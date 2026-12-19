@@ -2112,6 +2112,8 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/workspace/dialogs.rs ask_password_for_test", REACHES),
     ("app/workspace/home_page.rs home_card_drag_for_test", MOTION),
     ("app/workspace/nav.rs run_menu_row_for_test", INSIDE),
+    // Asks as a locked PDF does: the test fixture has no password-protected file.
+    ("app/workspace/pdf.rs ask_pdf_password_for_test", REACHES),
     ("app/workspace/recycle_page.rs recycle_for_test", REACHES),
     (
         "app/workspace/report_page.rs set_report_text_for_test",
@@ -2146,6 +2148,11 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ),
     (
         "app/workspace/settings_panel.rs settings_panel_for_test",
+        REACHES,
+    ),
+    // Opens the tint picker: Appearance has more than one "Custom" control.
+    (
+        "app/workspace/settings_panel.rs open_settings_color_picker_for_test",
         REACHES,
     ),
     (
