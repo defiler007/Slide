@@ -272,7 +272,12 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContex
     fs.insert_dir(r"C:\", vec![dir("w")]);
     fs.insert_dir(
         r"C:\w",
-        vec![dir("sub"), file("a.txt", 5), file("b.txt", 1)],
+        vec![
+            dir("sub"),
+            file("a.txt", 5),
+            file("b.txt", 1),
+            file("locked.pdf", 1),
+        ],
     );
     fs.insert_dir(r"C:\w\sub", vec![file("a.txt", 4)]);
     let shell = Arc::new(FakeShell::default());
@@ -402,6 +407,30 @@ const SURFACES: &[Surface] = &[
             });
         },
         sources: &["dialog:archive-password"],
+    },
+    Surface {
+        name: "PDF password",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            ws.update_in(cx, |ws, window, cx| {
+                ws.open_pdf_tab(0, PathBuf::from(r"C:\w\locked.pdf"), window, cx);
+            });
+            cx.run_until_parked();
+            ws.update_in(cx, |ws, window, cx| {
+                ws.ask_pdf_password_for_test(window, cx);
+            });
+        },
+        sources: &["dialog:pdf-password"],
+    },
+    Surface {
+        name: "settings color picker",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            cx.dispatch_action(crate::workspace::OpenSettings);
+            cx.run_until_parked();
+            ws.update(cx, |ws, cx| ws.open_settings_color_picker_for_test(cx));
+        },
+        sources: &["dialog:settings-color-picker"],
     },
     Surface {
         name: "empty the Recycle Bin",
@@ -1343,6 +1372,8 @@ keyboard_reach_tests! {
     name_conflict_by_keyboard => "name conflict",
     network_drive_by_keyboard => "network drive",
     archive_password_by_keyboard => "archive password",
+    pdf_password_by_keyboard => "PDF password",
+    settings_color_picker_by_keyboard => "settings color picker",
     empty_bin_by_keyboard => "empty the Recycle Bin",
     workspaces_by_keyboard => "workspaces",
     #[cfg_attr(not(windows), ignore = "the uninstaller is Windows only")]

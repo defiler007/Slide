@@ -427,7 +427,7 @@ mod tests {
         let line = format_line(
             "T",
             log::Level::Warn,
-            "arke::explorer",
+            "slide::explorer",
             Some("crates/app/src/explorer.rs"),
             Some(1),
             format_args!("x"),

@@ -509,27 +509,25 @@ impl Workspace {
             .children(self.tab_strip_under_bar(window, cx))
             .child(toolbar)
             .child(body);
-        if locked {
-            if let Some(dialog) = password {
-                page = page.child(dialog);
-            } else {
-                page = page.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .bg(theme::paper())
-                        .child(
-                            Button::new("pdf-unlock", t!("pdf.unlock").into_owned()).on_click(
-                                cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.ask_pdf_password(window, cx);
-                                }),
-                            ),
+        if let Some(dialog) = password {
+            page = page.child(dialog);
+        } else if locked {
+            page = page.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(theme::paper())
+                    .child(
+                        Button::new("pdf-unlock", t!("pdf.unlock").into_owned()).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.ask_pdf_password(window, cx);
+                            }),
                         ),
-                );
-            }
+                    ),
+            );
         }
         Some(page.into_any_element())
     }
@@ -673,6 +671,16 @@ impl Workspace {
         let ix = self.active;
         self.show_pdf_password(ix, false, window, cx);
         cx.notify();
+    }
+
+    /// Opens the password dialog on the active PDF tab, as a locked file does.
+    #[cfg(test)]
+    pub(crate) fn ask_pdf_password_for_test(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ask_pdf_password(window, cx);
     }
 
     pub(super) fn print_open_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {

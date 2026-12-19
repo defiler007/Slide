@@ -874,7 +874,7 @@ mod tests {
                 Step::DeleteShortcut(
                     Shortcut::Startup,
                     PathBuf::from(
-                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                        r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Slide.lnk"
                     )
                 ),
                 Step::ForgetPasswords,
@@ -916,7 +916,7 @@ mod tests {
                     Step::DeleteShortcut(
                         Shortcut::Startup,
                         PathBuf::from(
-                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Arke.lnk"
+                            r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Slide.lnk"
                         )
                     ),
                     Step::DeleteExe(PathBuf::from(r"C:\Users\me\AppData\Tools\slide.exe")),
@@ -959,7 +959,7 @@ mod tests {
     fn matches_its_own_exe_only() {
         let exe = Path::new(r"C:\Users\me\AppData\Local\Programs\Slide\slide.exe");
         assert!(crate::instance::same_file(
-            Path::new(r"c:\users\ME\appdata\local\programs\slide\ARKE.EXE"),
+            Path::new(r"c:\users\ME\appdata\local\programs\slide\SLIDE.EXE"),
             exe
         ));
         assert!(!crate::instance::same_file(

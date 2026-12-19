@@ -450,7 +450,7 @@ mod tests {
         let exe = Path::new(r"C:\Program Files\Slide\slide.exe");
         for same in [
             r"C:\Program Files\Slide\slide.exe",
-            r"c:\program files\slide\ARKE.EXE",
+            r"c:\program files\slide\SLIDE.EXE",
             r"C:/Program Files/Slide/slide.exe",
             r"\\?\C:\Program Files\Slide\slide.exe",
         ] {
@@ -637,7 +637,7 @@ mod tests {
         assert_ne!(portable, INSTALLED);
         assert_eq!(
             portable,
-            for_exe(Path::new(r"d:\tools\ARKE\Arke.exe"), false),
+            for_exe(Path::new(r"d:\tools\slide\Slide.exe"), false),
             "the same exe however it is spelled"
         );
         assert_ne!(

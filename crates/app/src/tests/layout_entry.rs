@@ -161,7 +161,7 @@ fn a_hidden_item_listed_in_settings_shows_again(cx: &mut TestAppContext) {
 }
 
 /// Right click on the sidebar's empty space (below the tabs, which is the vertical tab strip's
-/// empty room), on the horizontal strip's own row after its tabs, and on the pane bar's Up button
+/// empty room), on the title row's empty room with tabs on top, and on the pane bar's Up button
 /// offers "Edit layout…", which opens the editor.
 #[gpui::test]
 fn edit_layout_is_in_the_right_click_of_places_that_cant_be_hidden(cx: &mut TestAppContext) {
@@ -184,13 +184,14 @@ fn edit_layout_is_in_the_right_click_of_places_that_cant_be_hidden(cx: &mut Test
     // Up, in the pane bar (the path box keeps its own menu).
     try_menu(cx, "up");
 
-    // The strip's own row, after the tabs: the window menu stays and "Edit layout…" ends it.
+    // Tabs on top share the title row: its empty drag area keeps the window menu, and
+    // "Edit layout…" ends it.
     change(cx, |st| {
         st.tab_layout = TabLayout::Horizontal;
         st.tab_strip_place = TabStripPlace::OwnRow;
     });
-    side_menus::right_click(cx, "strip-drag");
-    let rows = side_menus::labels(cx).expect("the strip's empty room opens a menu");
+    side_menus::right_click(cx, "title-drag");
+    let rows = side_menus::labels(cx).expect("the title row's empty room opens a menu");
     assert!(
         rows.contains(&t!("window.minimize").into_owned()),
         "{rows:?}"

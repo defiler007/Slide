@@ -770,12 +770,34 @@ impl Workspace {
     pub(crate) fn settings_panel_for_test(&self) -> Option<Entity<SettingsPanel>> {
         self.pages.settings.as_ref().map(|p| p.panel.clone())
     }
+
+    /// Opens the selection-tint color picker on the Settings page.
+    pub(crate) fn open_settings_color_picker_for_test(&mut self, cx: &mut Context<Self>) {
+        if let Some(panel) = self.settings_panel_for_test() {
+            panel.update(cx, |panel, cx| {
+                panel.open_color_picker(color_picker::PickerTarget::Tint, cx);
+            });
+        }
+    }
 }
 
 impl SettingsPanel {
-    /// The Settings search box for the window's title row.
+    /// The Settings search box for the window's title row. The page's keys (Tab, Down through
+    /// the hits) stay with it there: the title row is outside the Settings page's own tree.
     pub(super) fn title_search_box(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        search::search_box(&self.search, window, cx)
+        div()
+            .id("settings-title-search")
+            .key_context("SettingsPage")
+            .on_action(cx.listener(Self::close))
+            .on_action(cx.listener(Self::dropdown_up))
+            .on_action(cx.listener(Self::dropdown_down))
+            .on_action(cx.listener(Self::dropdown_accept))
+            .on_action(cx.listener(Self::next_control))
+            .on_action(cx.listener(Self::prev_control))
+            .on_action(cx.listener(Self::other_area))
+            .on_action(cx.listener(Self::focus_settings_search))
+            .child(search::search_box(&self.search, window, cx))
+            .into_any_element()
     }
 
     /// Puts the keyboard in the Settings search box.

@@ -780,7 +780,7 @@ fn search_box_scopes_reach_the_whole_computer(cx: &mut TestAppContext) {
     fs.insert_dir(
         r"C:\deep\reports",
         vec![
-            Entry::new("quarterly-report-2026.pdf", EntryKind::File, 1, None, 0),
+            Entry::new("quarterly-report-2026.txt", EntryKind::File, 1, None, 0),
             Entry::new("other.txt", EntryKind::File, 1, None, 0),
         ],
     );
@@ -828,7 +828,7 @@ fn search_box_scopes_reach_the_whole_computer(cx: &mut TestAppContext) {
     loop {
         cx.run_until_parked();
         let hits = view.update(cx, |v, _| final_hits(v));
-        if hits == [r"C:\deep\reports\quarterly-report-2026.pdf"] {
+        if hits == [r"C:\deep\reports\quarterly-report-2026.txt"] {
             break;
         }
         let status = global.update(cx, |g, _| g.status);
@@ -838,13 +838,13 @@ fn search_box_scopes_reach_the_whole_computer(cx: &mut TestAppContext) {
 
     // Enter opens with the default app.
     cx.simulate_keystrokes("enter");
-    let file = PathBuf::from(r"C:\deep\reports\quarterly-report-2026.pdf");
+    let file = PathBuf::from(r"C:\deep\reports\quarterly-report-2026.txt");
     wait_shell("open file", || shell.opened.lock().contains(&file));
 
     // Down into the list, Shift+Enter: open the containing folder and select the item.
     cx.simulate_keystrokes("down shift-enter");
     wait_until(cx, &view, "file selected", |v| {
-        loaded(r"C:\deep\reports")(v) && selected_names(v) == ["quarterly-report-2026.pdf"]
+        loaded(r"C:\deep\reports")(v) && selected_names(v) == ["quarterly-report-2026.txt"]
     });
     view.update(cx, |v, _| {
         assert_eq!(

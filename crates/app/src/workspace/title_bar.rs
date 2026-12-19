@@ -21,7 +21,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Pixels, Window, div, prelude::*
 use rust_i18n::t;
 
 use super::sidebar::SidebarAction;
-use super::{OpenPalette, Workspace, drag_area, tabstrip};
+use super::{OpenPalette, Workspace, drag_area, drag_area_opening, tabstrip};
 use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
@@ -228,11 +228,15 @@ impl Workspace {
             .when(fold.new_tab, |d| d.child(Self::title_new_tab(cx)))
             // The empty title bar: the window's drag area, never narrower than its minimum.
             .child(
-                drag_area("title-drag", cx)
-                    .debug_selector(|| "title-drag".to_owned())
-                    .flex_1()
-                    .min_w(tabstrip::drag_min())
-                    .h_full(),
+                drag_area_opening(
+                    "title-drag",
+                    cx.entity().downgrade(),
+                    Workspace::open_strip_menu,
+                )
+                .debug_selector(|| "title-drag".to_owned())
+                .flex_1()
+                .min_w(tabstrip::drag_min())
+                .h_full(),
             )
             .children(self.render_title_search(window, cx))
             .child(

@@ -1450,6 +1450,7 @@ impl Explorer {
                 // levels are decided from the bar's width on the frame before, so while the bar
                 // narrows (a resize, the preview pane sliding in) they come out a few pixels
                 // over, and the drive's short name, squeezed by them, blinked out (#538).
+                let drive = crumb.is_some() && i == 0 && !is_last;
                 let shrink = match crumb {
                     None => 0.,
                     Some(_) if is_last => 1.,
@@ -1459,14 +1460,15 @@ impl Explorer {
                 let piece = match crumb {
                     // Collapsed levels: list them for direct jumps.
                     None => more_piece(i, hidden.clone(), cx),
-                    Some((label, target)) => crumb_piece(i, label, target, is_last, cx),
+                    Some((label, target)) => crumb_piece(i, label, target, is_last, drive, cx),
                 };
                 div()
                     .debug_selector(move || format!("crumb-{i}"))
                     .flex()
                     .items_center()
-                    .min_w_0()
-                    .flex_shrink(shrink)
+                    .when(!drive, |d| d.min_w_0())
+                    .when(drive, |d| d.flex_none())
+                    .when(!drive, |d| d.flex_shrink(shrink))
                     .children(chevron)
                     .child(piece)
                     .into_any_element()
@@ -1897,6 +1899,7 @@ fn crumb_piece(
     label: String,
     target: PathBuf,
     is_last: bool,
+    drive: bool,
     cx: &mut Context<Explorer>,
 ) -> AnyElement {
     // Takes drops into its folder, and a drag resting on it opens it (all but the last, which is
@@ -1918,8 +1921,9 @@ fn crumb_piece(
         .cursor_pointer()
         .whitespace_nowrap()
         // When space runs out earlier segments truncate first; the current folder truncates last.
-        .min_w_0()
-        .truncate()
+        // The drive stays whole: a squeezed "C:" is no drive at all (#538).
+        .when(!drive, |d| d.min_w_0().truncate())
+        .when(drive, |d| d.flex_none())
         .when(is_last, |d| {
             d.text_size(theme::fs_15())
                 .font_weight(theme::FW_STRONG)

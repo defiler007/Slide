@@ -1108,11 +1108,17 @@ fn the_drive_stays_whole_while_the_path_folds(cx: &mut TestAppContext) {
         let crumb = cx
             .debug_bounds("crumb-0")
             .unwrap_or_else(|| panic!("{width} px: the drive is drawn"));
-        assert!(
-            near(crumb.size.width, drive, 0.5),
-            "{width} px: the drive is {crumb:?}, whole {drive:?}"
-        );
-        folded |= cx.debug_bounds("crumb-more").is_some();
+        let more = cx.debug_bounds("crumb-more");
+        // Once even the drive and the current folder don't fit, the drive goes into "…"
+        // (`collapse_crumbs`). While it is shown, it stays whole.
+        let drive_shown = more.is_none_or(|more| more.origin != crumb.origin);
+        if drive_shown {
+            assert!(
+                near(crumb.size.width, drive, 0.5),
+                "{width} px: the drive is {crumb:?}, whole {drive:?}"
+            );
+        }
+        folded |= more.is_some();
     }
     assert!(folded, "the path folded on the way");
 }

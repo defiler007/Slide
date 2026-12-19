@@ -874,7 +874,7 @@ fn strip_drag_area(cx: &mut Context<Workspace>) -> gpui::Stateful<gpui::Div> {
 type OpenMenu = fn(&mut Workspace, gpui::Point<gpui::Pixels>, &Window, &mut Context<Workspace>);
 
 /// A window drag area whose right click opens a menu with `open`.
-fn drag_area_opening(
+pub(super) fn drag_area_opening(
     id: &'static str,
     ws: gpui::WeakEntity<Workspace>,
     open: OpenMenu,

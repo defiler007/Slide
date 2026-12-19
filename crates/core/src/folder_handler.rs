@@ -1533,7 +1533,7 @@ mod tests {
     fn release_file_names_count_as_arke() {
         for name in [
             "slide.exe",
-            "Arke.exe",
+            "Slide.exe",
             "slide-0.1.1.exe",
             "slide-0.1.1-arm64.exe",
             "slide-0.2.0-nightly.20261112.exe",
@@ -1975,7 +1975,7 @@ mod tests {
     #[test]
     fn patterns_recognise_only_arke_commands() {
         let cmd_pattern = Pattern::Command(r#" "%1""#.into());
-        assert!(cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Arke.EXE"))));
+        assert!(cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x y\Slide.EXE"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(&cmd(r"C:\x\other.exe"))));
         assert!(!cmd_pattern.matches(&RegValue::sz(r#""C:\x\slide.exe" --home"#)));
         assert!(!cmd_pattern.matches(&RegValue::sz(r"C:\x\slide.exe %1")));
