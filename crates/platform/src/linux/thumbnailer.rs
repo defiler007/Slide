@@ -7,7 +7,7 @@
 //!
 //! A cached picture counts only while its `Thumb::URI`, `Thumb::MTime` and `Thumb::Size` (when
 //! given) still match the file. A thumbnailer that failed on a file is written down in Arke's own
-//! `fail/arke` folder and not run on that file again for a day: the file may be readable by then
+//! `fail/slide` folder and not run on that file again for a day: the file may be readable by then
 //! (a newer thumbnailer, a download that was still going on). Other programs' failures aren't
 //! believed: their thumbnailers may not be the ones installed now.
 //!
@@ -47,10 +47,10 @@ const BUCKETS: [(u32, &str); 4] = [
 ];
 
 /// Arke's own folder of failures, under the cache's `fail`.
-const FAIL_DIR: &str = "arke";
+const FAIL_DIR: &str = "slide";
 
 /// What the cache's pictures Arke writes say made them.
-const SOFTWARE: &str = "Arke";
+const SOFTWARE: &str = "Slide";
 
 /// Largest cached picture read: thumbnails are a few hundred kilobytes at most.
 const MAX_CACHED: u64 = 32 * 1024 * 1024;
@@ -365,7 +365,7 @@ fn write_private(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
         .mode(0o700)
         .create(dir)?;
     let temp = dir.join(format!(
-        ".{name}.arke-{}-{}",
+        ".{name}.slide-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
@@ -684,7 +684,7 @@ impl Scratch {
     pub(super) fn new() -> std::io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("arke-thumb-{}-{n}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("slide-thumb-{}-{n}", std::process::id()));
         let make = || std::fs::DirBuilder::new().mode(0o700).create(&dir);
         match make() {
             // Left by an Arke that had the same process id and ended mid-way.
@@ -858,7 +858,7 @@ impl Output {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
         let path = dir.join(format!(
-            ".gnome_desktop_thumbnail.arke-{}-{}-{nanos}.png",
+            ".gnome_desktop_thumbnail.slide-{}-{}-{nanos}.png",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -940,7 +940,7 @@ mod tests {
         .unwrap();
         let second = with_text(
             &first,
-            &[("Thumb::URI", "file:///new"), ("Software", "Arke")],
+            &[("Thumb::URI", "file:///new"), ("Software", "Slide")],
         )
         .unwrap();
         let mut text = png_text(&second);
@@ -949,7 +949,7 @@ mod tests {
             text,
             [
                 ("Other".to_owned(), "kept".to_owned()),
-                ("Software".to_owned(), "Arke".to_owned()),
+                ("Software".to_owned(), "Slide".to_owned()),
                 ("Thumb::URI".to_owned(), "file:///new".to_owned()),
             ]
         );
@@ -1046,7 +1046,7 @@ mod tests {
         // No temporary file left behind.
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
         let text = png_text(&std::fs::read(&file).unwrap());
-        assert!(text.contains(&("Software".to_owned(), "Arke".to_owned())));
+        assert!(text.contains(&("Software".to_owned(), "Slide".to_owned())));
         assert!(text.contains(&("Thumb::Size".to_owned(), "1234".to_owned())));
         // Found for its size and smaller ones, from the bigger folder.
         assert!(cache.find(&source, 256).is_some());
@@ -1072,7 +1072,7 @@ mod tests {
         assert!(cache.failed(&source));
         assert!(
             dir.path()
-                .join("fail/arke")
+                .join("fail/slide")
                 .join(cache_name(&source.uri))
                 .is_file()
         );
@@ -1223,7 +1223,7 @@ MimeType=video/mp4;video/x-matroska;application/ogg;
     /// one word, whatever it holds, and a desktop thumbnailer for the type comes first.
     #[test]
     fn the_video_host_thumbnails_videos_last() {
-        let host = video_host_thumbnailer(Path::new("/opt/my apps/100%/arke-video-host")).unwrap();
+        let host = video_host_thumbnailer(Path::new("/opt/my apps/100%/slide-video-host")).unwrap();
         let job = Job {
             input: Path::new("/v/a clip.mkv"),
             uri: "file:///v/a%20clip.mkv",
@@ -1238,14 +1238,14 @@ MimeType=video/mp4;video/x-matroska;application/ogg;
         assert_eq!(
             line,
             [
-                "/opt/my apps/100%/arke-video-host",
+                "/opt/my apps/100%/slide-video-host",
                 "--thumbnail",
                 "/v/a clip.mkv",
                 "/tmp/t.png",
                 "128"
             ]
         );
-        assert!(video_host_thumbnailer(Path::new("/opt/it's/arke-video-host")).is_none());
+        assert!(video_host_thumbnailer(Path::new("/opt/it's/slide-video-host")).is_none());
         let totem = parse(TOTEM).unwrap();
         let all = Thumbnailers(vec![totem.clone(), host.clone()]);
         let lineage = |t: &str| vec![t.to_owned()];

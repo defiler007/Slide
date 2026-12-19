@@ -644,7 +644,7 @@ impl Remotes {
             Ok(out) => (out, None),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && !dest.is_dir() => {
                 let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let part = dest.with_file_name(format!("arke-new-{}-{n}.tmp", std::process::id()));
+                let part = dest.with_file_name(format!("slide-new-{}-{n}.tmp", std::process::id()));
                 (new(&part)?, Some(part))
             }
             Err(e) => return Err(e.into()),
@@ -790,7 +790,7 @@ impl Remotes {
             mark_used(&local);
             return Ok(local);
         }
-        let part = local.with_extension("arke-part");
+        let part = local.with_extension("slide-part");
         self.download_file(url, &part, &NoProgress)?;
         if let Some(time) = entry.modified
             && let Ok(file) = std::fs::File::options().write(true).open(&part)
@@ -942,7 +942,7 @@ mod tests {
         let front = Arc::new(CdnFront {
             gets: parking_lot::Mutex::default(),
         });
-        let cache = std::env::temp_dir().join(format!("arke-hub-redirect-{}", std::process::id()));
+        let cache = std::env::temp_dir().join(format!("slide-hub-redirect-{}", std::process::id()));
         let hub = Remotes::new(RemotesConfig {
             known_hosts: None,
             cache_dir: cache.clone(),
@@ -977,7 +977,7 @@ mod tests {
     fn plain_http_is_allowed_per_origin_and_can_be_taken_back() {
         let hub = Remotes::new(RemotesConfig {
             known_hosts: None,
-            cache_dir: std::env::temp_dir().join("arke-hub-insecure-test"),
+            cache_dir: std::env::temp_dir().join("slide-hub-insecure-test"),
             secrets: Arc::new(crate::creds::NoSecrets),
             transport: Arc::new(NoHttp),
             portable: Arc::new(crate::mtp::NoDevices),

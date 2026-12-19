@@ -85,7 +85,7 @@ pub(crate) fn serve<R: Into<Reply>>(
     handler: impl Fn(Request) -> R + Send + 'static,
 ) {
     let spawned = std::thread::Builder::new()
-        .name("arke-instance".into())
+        .name("slide-instance".into())
         .spawn(move || {
             let Listener(listener) = listener;
             loop {
@@ -167,7 +167,7 @@ fn send_to(
     let message = encode(req);
     let (tx, rx) = flume::bounded(1);
     let spawned = std::thread::Builder::new()
-        .name("arke-instance-client".into())
+        .name("slide-instance-client".into())
         .spawn(move || {
             let _ = tx.send(exchange(&endpoint, token.as_deref(), &message));
         });
@@ -208,7 +208,7 @@ fn talk_for_status(connection: &mut Connection, token: Option<&str>, message: &[
     }
 }
 
-/// Sends an integration API request (`arke --api <json>`) to the resident process and waits at
+/// Sends an integration API request (`slide --api <json>`) to the resident process and waits at
 /// most `timeout` for its reply, on a helper thread like [`send`].
 pub(crate) fn ask(json: &str, timeout: Duration) -> Asked {
     match endpoint() {
@@ -221,7 +221,7 @@ fn ask_at(endpoint: Endpoint, json: &str, token: Option<String>, timeout: Durati
     let message = encode(&Request::Api(json.to_owned()));
     let (tx, rx) = flume::bounded(1);
     let spawned = std::thread::Builder::new()
-        .name("arke-instance-api".into())
+        .name("slide-instance-api".into())
         .spawn(move || {
             let asked = match connect(&endpoint) {
                 Ok(mut connection) => talk_for_reply(&mut connection, token.as_deref(), &message),
@@ -276,7 +276,7 @@ fn quit_at(endpoint: &Endpoint, exe: &Path, timeout: Duration) -> Quit {
     let (tx, rx) = flume::bounded(1);
     let (asked, exe) = (endpoint.clone(), exe.to_path_buf());
     let spawned = std::thread::Builder::new()
-        .name("arke-instance-quit".into())
+        .name("slide-instance-quit".into())
         .spawn(move || {
             let Ok(mut connection) = connect(&asked) else {
                 let _ = tx.send(Answer::Plain);
@@ -337,7 +337,7 @@ mod tests {
 
     /// Each test uses its own socket in a temp folder so it never touches a running Arke.
     fn test_endpoint(dir: &tempfile::TempDir, tag: &str) -> Endpoint {
-        Endpoint::in_dir(dir.path(), &format!("arke-test.{tag}"))
+        Endpoint::in_dir(dir.path(), &format!("slide-test.{tag}"))
     }
 
     fn open_req(ms: u64) -> Request {
@@ -397,7 +397,7 @@ mod tests {
         });
         // The resident process is this test binary.
         let me = std::env::current_exe().unwrap();
-        let other = Path::new("/opt/arke/arke");
+        let other = Path::new("/opt/slide/slide");
         match quit_at(&endpoint, other, Duration::from_millis(100)) {
             Quit::OtherCopy(exe) => assert!(same_file(&exe, &me), "{}", exe.display()),
             outcome => panic!("expected another copy, got {outcome:?}"),
@@ -501,7 +501,7 @@ mod tests {
             SendOutcome::NoServer
         );
         assert_eq!(
-            quit_at(&endpoint, Path::new("/x/arke"), Duration::from_millis(10)),
+            quit_at(&endpoint, Path::new("/x/slide"), Duration::from_millis(10)),
             Quit::Gone,
             "nothing to quit"
         );

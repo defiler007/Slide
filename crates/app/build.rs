@@ -7,7 +7,7 @@
 //!   - `ARKE_CHANNEL`: `stable`, `rc`, `nightly`; defaults to `dev`
 //!   - `ARKE_COMMIT`: short commit hash; defaults to asking git
 //!   - `ARKE_RELEASES_REPO`: GitHub repo with releases (`owner/name`); empty disables update checks
-//! - Icon and file version info (`arke.rc` template). The icon is generated from SVG by
+//! - Icon and file version info (`slide.rc` template). The icon is generated from SVG by
 //!   `cargo run -p genicon`.
 
 #![expect(
@@ -200,7 +200,7 @@ fn whats_new_media(manifest: &Path, channel: &str) {
 }
 
 /// DLLs that only the window (graphics, text, accessibility, networking, devices) needs are
-/// loaded on first use instead of at start. A short-lived `arke.exe` that only hands a folder to
+/// loaded on first use instead of at start. A short-lived `slide.exe` that only hands a folder to
 /// the running Arke (Win+E, opening a folder from another program, `--api`) then skips them.
 /// A delayed load that fails is an exception that ends the process, so what is here must be
 /// there or never called:
@@ -244,9 +244,9 @@ fn delay_load() {
         return;
     }
     for dll in DELAY_LOADED {
-        println!("cargo:rustc-link-arg-bin=arke=/DELAYLOAD:{dll}");
+        println!("cargo:rustc-link-arg-bin=slide=/DELAYLOAD:{dll}");
     }
-    println!("cargo:rustc-link-arg-bin=arke=delayimp.lib");
+    println!("cargo:rustc-link-arg-bin=slide=delayimp.lib");
 }
 
 /// The checkout's git directory: `.git` itself, or in a linked worktree the folder its `.git` file
@@ -292,7 +292,7 @@ fn main() {
     {
         println!(
             "cargo::error=Arke builds for Windows only for now. See \"Will there be a Linux or \
-             macOS version?\" in the README: https://github.com/Koimsurai/Arke#faq"
+             macOS version?\" in the README: https://github.com/defiler007/Slide#faq"
         );
         return;
     }
@@ -334,8 +334,8 @@ fn main() {
     pack_interface_texts(&manifest);
     delay_load();
 
-    println!("cargo:rerun-if-changed=arke.rc");
-    println!("cargo:rerun-if-changed=assets/brand/arke.ico");
+    println!("cargo:rerun-if-changed=slide.rc");
+    println!("cargo:rerun-if-changed=assets/brand/slide.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -354,16 +354,16 @@ fn main() {
         .map(u32::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let icon = manifest.join("assets/brand/arke.ico");
-    let template = std::fs::read_to_string(manifest.join("arke.rc"))
-        .unwrap_or_else(|err| panic!("cannot read arke.rc: {err}"));
+    let icon = manifest.join("assets/brand/slide.ico");
+    let template = std::fs::read_to_string(manifest.join("slide.rc"))
+        .unwrap_or_else(|err| panic!("cannot read slide.rc: {err}"));
     let rc = template
         .replace("@ICON@", &icon.display().to_string().replace('\\', "/"))
         .replace("@FILEVERSION@", &file_version)
         .replace("@VERSION@", &version);
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("arke.rc");
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("slide.rc");
     std::fs::write(&out, rc).unwrap_or_else(|err| panic!("cannot write {}: {err}", out.display()));
     embed_resource::compile(&out, embed_resource::NONE)
         .manifest_optional()
-        .unwrap_or_else(|err| panic!("cannot compile Windows resource arke.rc: {err}"));
+        .unwrap_or_else(|err| panic!("cannot compile Windows resource slide.rc: {err}"));
 }

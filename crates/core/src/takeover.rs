@@ -131,7 +131,7 @@ fn through_archive(name: &str) -> bool {
         .any(|part| crate::archive::archive_kind(part).is_some())
 }
 
-/// What `arke.exe <argument>` does when the shell starts it as the folder handler.
+/// What `slide.exe <argument>` does when the shell starts it as the folder handler.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     /// Arke shows it.
@@ -863,7 +863,7 @@ impl Repeats {
     }
 
     /// The record as text, for processes that each live too briefly to keep it (the folder
-    /// handler's `arke.exe`): one line per request, `<ms>\t<target>`, and `!\t<target>` for each
+    /// handler's `slide.exe`): one line per request, `<ms>\t<target>`, and `!\t<target>` for each
     /// target stopped.
     pub fn to_text(&self) -> String {
         let seen = self.seen.iter().map(|(key, at)| format!("{at}\t{key}\n"));
@@ -1135,24 +1135,27 @@ mod tests {
 
     #[test]
     fn routes_what_the_shell_passes_as_the_folder_handler() {
-        let arke = Route::Arke;
-        assert_eq!(route_argument(r"C:\Users\me"), arke(folder(r"C:\Users\me")));
-        assert_eq!(route_argument(r#""D:\a b""#), arke(folder(r"D:\a b")));
-        assert_eq!(route_argument(r"C:\"), arke(folder(r"C:\")));
+        let slide = Route::Arke;
+        assert_eq!(
+            route_argument(r"C:\Users\me"),
+            slide(folder(r"C:\Users\me"))
+        );
+        assert_eq!(route_argument(r#""D:\a b""#), slide(folder(r"D:\a b")));
+        assert_eq!(route_argument(r"C:\"), slide(folder(r"C:\")));
         assert_eq!(
             route_argument(r"\\srv\share\x"),
-            arke(folder(r"\\srv\share\x"))
+            slide(folder(r"\\srv\share\x"))
         );
         assert_eq!(
             route_argument("docs"),
-            arke(folder("docs")),
+            slide(folder("docs")),
             "relative stays"
         );
         // A bare server (Win+R `\\192.168.1.5`, #676): Arke lists its shares.
-        assert_eq!(route_argument(r"\\nas"), arke(folder(r"\\nas")));
+        assert_eq!(route_argument(r"\\nas"), slide(folder(r"\\nas")));
         assert_eq!(
             route_argument(r"\\192.168.1.5\"),
-            arke(folder(r"\\192.168.1.5"))
+            slide(folder(r"\\192.168.1.5"))
         );
         for not_a_server in [r"\\?\", r"\\.\", r"\\", r"\\nas\share", r"C:\"] {
             assert_eq!(bare_server(not_a_server), None, "{not_a_server}");
@@ -1162,20 +1165,20 @@ mod tests {
             "shell:::{F874310E-B6B7-47DC-BC84-B9E6B38F5903}",
             "shell:MyComputerFolder",
         ] {
-            assert_eq!(route_argument(home), arke(Target::Home), "{home}");
+            assert_eq!(route_argument(home), slide(Target::Home), "{home}");
         }
         for bin in [
             "::{645FF040-5081-101B-9F08-00AA002F954E}",
             "shell:RecycleBinFolder",
         ] {
-            assert_eq!(route_argument(bin), arke(Target::RecycleBin), "{bin}");
+            assert_eq!(route_argument(bin), slide(Target::RecycleBin), "{bin}");
         }
         // Arke's own spelling of a place in an archive, which nothing else can open.
         let place = "archive://C:/docs/pack.zip!/photos";
-        assert_eq!(route_argument(place), arke(folder(place)));
+        assert_eq!(route_argument(place), slide(folder(place)));
         // An archive file and a path through one, as they came: Arke looks what they are (#1063).
         for archive in [r"C:\d\a.zip", r"C:\Temp\a.7z\inner", r"\\nas\s\b.rar"] {
-            assert_eq!(route_argument(archive), arke(folder(archive)), "{archive}");
+            assert_eq!(route_argument(archive), slide(folder(archive)), "{archive}");
         }
     }
 
@@ -1257,9 +1260,9 @@ mod tests {
     #[test]
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn test_root_filter_limits_what_is_taken() {
-        let root = Path::new(r"C:\Temp\arke-test");
-        let inside = Target::Folder(PathBuf::from(r"C:\Temp\arke-test\sub"));
-        let outside = Target::Folder(PathBuf::from(r"C:\Temp\arke-test2"));
+        let root = Path::new(r"C:\Temp\slide-test");
+        let inside = Target::Folder(PathBuf::from(r"C:\Temp\slide-test\sub"));
+        let outside = Target::Folder(PathBuf::from(r"C:\Temp\slide-test2"));
         assert!(allowed_by_test_root(&inside, None));
         assert!(allowed_by_test_root(&outside, None));
         assert!(allowed_by_test_root(&Target::Home, None));
@@ -1871,7 +1874,7 @@ mod tests {
         }
     }
 
-    /// The folder handler's `arke.exe` lives too briefly to keep the count: it goes through a
+    /// The folder handler's `slide.exe` lives too briefly to keep the count: it goes through a
     /// file, which reads back what it wrote and skips what a cut-short write left.
     #[test]
     fn repeats_survive_as_text() {

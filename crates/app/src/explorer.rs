@@ -502,6 +502,8 @@ pub(crate) enum AppEvent {
     },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
+    /// Open this PDF from a folder on this PC in a tab of its own (`workspace/pdf.rs`).
+    OpenPdf(PathBuf),
     /// Archives opened in a new tab or the other pane that Arke goes into, as folders
     /// (`explorer/enter.rs`).
     EnterArchives {
@@ -714,6 +716,10 @@ pub(crate) enum ExplorerEvent {
     OpenInNewTab {
         path: PathBuf,
         activate: bool,
+    },
+    /// A `.pdf` from a folder on this PC: the window opens it in a PDF tab.
+    OpenPdf {
+        path: PathBuf,
     },
     /// Open `path` in the other side of this tab's split, splitting the tab first when it isn't.
     OpenInSplit {

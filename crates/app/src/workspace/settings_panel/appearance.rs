@@ -4,6 +4,7 @@
 //! accent and image boxes, the image's thumbnail and the installed fonts.
 
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,8 +16,8 @@ use gpui::{
 use rust_i18n::t;
 
 use super::rows::{
-    OptionFont, Ui, card, choice, choice_with, expander, row, row_over, set, sub_row, sub_row_with,
-    text_button,
+    OptionFont, Ui, card, choice, choice_with, expander, expander_reset_in_body, row, row_over,
+    set, sub_row, sub_row_with, sub_row_without_reset, switch, text_button, two_controls,
 };
 use super::tiles::{
     Held, THEME_TILE, mode_tiles, pick, radio_group, swatch, swatch_ring, swatch_size,
@@ -26,7 +27,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
 use crate::settings::{
-    Accent, DarkShade, Density, Material, Settings, SettingsStore, ThemeMode, Tint,
+    Accent, DarkShade, Density, Material, SelectionColor, Settings, SettingsStore, ThemeMode, Tint,
 };
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -175,6 +176,271 @@ pub(super) fn accent(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
         Some(t!("settings.accent_desc")),
         Some(accent_label(p.s.accent)),
         accent_body(p, cx),
+    )
+}
+
+/// Selected files: how strongly they are tinted, and the tint color. The outline is the row
+/// under this one, so each has its own "↺".
+pub(super) fn selection(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    expander_reset_in_body(
+        "selection",
+        Icon::Accent,
+        t!("settings.selection"),
+        t!("settings.selection_desc"),
+        selection_summary(p.s),
+        p.panel.expanded.contains("selection"),
+        selection_body(p, cx),
+        cx,
+    )
+}
+
+/// Whether the selection expander is open, so the outline row can join it.
+pub(super) fn selection_open(p: &Page<'_>) -> bool {
+    p.panel.expanded.contains("selection")
+}
+
+fn selection_summary(s: &Settings) -> AnyElement {
+    let tint = format!("{}%", s.selection_tint.min(200));
+    let outline = if s.selection_outline {
+        t!("onboarding.on")
+    } else {
+        t!("onboarding.off")
+    };
+    div()
+        .text_color(theme::text_muted())
+        .child(format!("{tint} · {outline}"))
+        .into_any_element()
+}
+
+fn selection_body(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let s = p.s;
+    let mut body = div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .child(sub_row(
+            t!("settings.selection_tint"),
+            tint_slider(s.selection_tint, p),
+        ))
+        .child(sub_row_without_reset(
+            t!("settings.selection_tint_color"),
+            color_choice(
+                "selection-tint-color",
+                super::color_picker::PickerTarget::Tint,
+                s.selection_tint_color,
+                |st, color| st.selection_tint_color = color,
+                p,
+            ),
+        ));
+    if let SelectionColor::Color(color) = s.selection_tint_color {
+        body = body.child(sub_row_without_reset(
+            t!("settings.custom"),
+            super::color_picker::color_box(super::color_picker::PickerTarget::Tint, color, cx),
+        ));
+    }
+    body.into_any_element()
+}
+
+/// Outline of selected files: on or off, width (1–8 px) and color.
+pub(super) fn selection_outline(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let s = p.s;
+    let mut body = div().flex().flex_col().gap(theme::s_8());
+    if s.selection_outline {
+        body = body.child(sub_row_without_reset(
+            t!("settings.selection_outline"),
+            switch("selection-outline", s.selection_outline, |st| {
+                st.selection_outline = !st.selection_outline;
+            }),
+        ));
+        body = body
+            .child(sub_row(
+                t!("settings.selection_outline_width"),
+                width_slider(s.selection_outline_width, p),
+            ))
+            .child(sub_row_without_reset(
+                t!("settings.selection_outline_color"),
+                color_choice(
+                    "selection-outline-color",
+                    super::color_picker::PickerTarget::Outline,
+                    s.selection_outline_color,
+                    |st, color| st.selection_outline_color = color,
+                    p,
+                ),
+            ));
+        if let SelectionColor::Color(color) = s.selection_outline_color {
+            body = body.child(sub_row_without_reset(
+                t!("settings.custom"),
+                super::color_picker::color_box(
+                    super::color_picker::PickerTarget::Outline,
+                    color,
+                    cx,
+                ),
+            ));
+        }
+    } else {
+        body = body.child(sub_row(
+            t!("settings.selection_outline"),
+            switch("selection-outline", s.selection_outline, |st| {
+                st.selection_outline = !st.selection_outline;
+            }),
+        ));
+    }
+    div()
+        .px(theme::s_16())
+        .pb(theme::s_4())
+        .child(body)
+        .into_any_element()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ColorPick {
+    Theme,
+    Custom,
+}
+
+fn color_choice(
+    id: &'static str,
+    target: super::color_picker::PickerTarget,
+    current: SelectionColor,
+    apply: impl Fn(&mut Settings, SelectionColor) + Clone + 'static,
+    p: &Page<'_>,
+) -> AnyElement {
+    let pick = match current {
+        SelectionColor::Theme => ColorPick::Theme,
+        SelectionColor::Color(_) => ColorPick::Custom,
+    };
+    let fallback = chosen_accent(p.s.accent).unwrap_or(theme::ARKE_ACCENT);
+    let view = p.ui.view.clone();
+    choice_with(
+        id,
+        &[
+            (ColorPick::Theme, t!("settings.selection_theme")),
+            (ColorPick::Custom, t!("settings.custom")),
+        ],
+        pick,
+        move |value, cx| {
+            let color = match value {
+                ColorPick::Theme => SelectionColor::Theme,
+                ColorPick::Custom => match current {
+                    SelectionColor::Color(color) => SelectionColor::Color(color),
+                    SelectionColor::Theme => SelectionColor::Color(fallback),
+                },
+            };
+            let apply = apply.clone();
+            set(cx, move |st| apply(st, color));
+            let _ = view.update(cx, |this, cx| match value {
+                ColorPick::Custom => this.open_color_picker(target, cx),
+                ColorPick::Theme => this.dismiss_color_picker(target, cx),
+            });
+        },
+        None,
+        p.ui,
+    )
+}
+
+fn tint_slider(value: u8, p: &Page<'_>) -> AnyElement {
+    let value = value.min(200);
+    percent_slider(
+        "selection-tint",
+        t!("settings.selection_tint").into_owned(),
+        value,
+        200,
+        10,
+        Rc::clone(&p.panel.selection_tint_drag),
+        |fraction| ((fraction * 200.).round() as u8).min(200),
+        |st, v| st.selection_tint = v,
+        format!("{value}%"),
+    )
+}
+
+fn width_slider(value: u8, p: &Page<'_>) -> AnyElement {
+    let value = value.clamp(1, 8);
+    percent_slider(
+        "selection-outline-width",
+        t!("settings.selection_outline_width").into_owned(),
+        value,
+        8,
+        1,
+        Rc::clone(&p.panel.selection_outline_drag),
+        |fraction| (1. + fraction * 7.).round() as u8,
+        |st, v| st.selection_outline_width = v.clamp(1, 8),
+        format!("{value} px"),
+    )
+}
+
+fn percent_slider(
+    id: &'static str,
+    label: String,
+    value: u8,
+    max: u8,
+    step: u8,
+    drag: Rc<Cell<bool>>,
+    from_fraction: impl Fn(f32) -> u8 + 'static,
+    apply: impl Fn(&mut Settings, u8) + Clone + 'static,
+    shown: String,
+) -> AnyElement {
+    let fraction = if id == "selection-outline-width" {
+        f32::from(value.saturating_sub(1)) / 7.
+    } else {
+        f32::from(value) / f32::from(max)
+    };
+    let apply_slide = apply.clone();
+    let track = crate::slider::slider(
+        fraction,
+        drag,
+        Rc::new(move |fraction: f32, _: &mut Window, cx: &mut App| {
+            let next = from_fraction(fraction);
+            let apply_slide = apply_slide.clone();
+            set(cx, move |st| apply_slide(st, next));
+        }),
+    )
+    .w(slider_w());
+    let slider = div()
+        .id(id)
+        .a11y(gpui::Role::Slider, label)
+        .a11y_node(move |node| {
+            node.set_numeric_value(f64::from(value));
+            node.set_min_numeric_value(if id == "selection-outline-width" {
+                1.
+            } else {
+                0.
+            });
+            node.set_max_numeric_value(f64::from(max));
+            node.set_numeric_value_step(f64::from(step));
+        })
+        .key_stop()
+        .rounded(theme::r_8())
+        .on_key_down({
+            let apply = apply.clone();
+            move |event: &gpui::KeyDownEvent, _, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                let min = if id == "selection-outline-width" {
+                    1
+                } else {
+                    0
+                };
+                let to = match event.keystroke.key.as_str() {
+                    "left" | "down" => value.saturating_sub(step).max(min),
+                    "right" | "up" => value.saturating_add(step).min(max),
+                    "home" => min,
+                    "end" => max,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                let apply = apply.clone();
+                set(cx, move |st| apply(st, to));
+            }
+        })
+        .child(track);
+    two_controls(
+        div()
+            .text_size(theme::fs_12())
+            .text_color(theme::text_muted())
+            .child(shown),
+        theme::s_8(),
+        slider,
     )
 }
 
@@ -988,5 +1254,114 @@ impl SettingsPanel {
                 input.set_text(text, cx);
             }
         });
+        self.sync_selection_inputs(window, cx);
     }
+
+    fn sync_selection_inputs(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let settings = SettingsStore::global(cx).read(cx).settings.clone();
+        let tint = selection_hex(settings.selection_tint_color, settings.accent);
+        let outline = selection_hex(settings.selection_outline_color, settings.accent);
+        for (input, text) in [
+            (self.selection_tint_input.clone(), tint),
+            (self.selection_outline_input.clone(), outline),
+        ] {
+            if input.focus_handle(cx).is_focused(window) {
+                continue;
+            }
+            input.update(cx, |input, cx| {
+                if input.text() != text {
+                    input.set_text(text, cx);
+                }
+            });
+        }
+    }
+
+    pub(super) fn on_selection_tint_input(
+        &mut self,
+        input: &Entity<TextInput>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        apply_selection_hex(input, event, |s, color| s.selection_tint_color = color, cx);
+        sync_picker_hex(
+            self,
+            input,
+            event,
+            super::color_picker::PickerTarget::Tint,
+            cx,
+        );
+        if matches!(event, InputEvent::Confirm | InputEvent::Cancel) {
+            self.refocus_after_hex(window, cx);
+            self.sync_selection_inputs(window, cx);
+        }
+    }
+
+    pub(super) fn on_selection_outline_input(
+        &mut self,
+        input: &Entity<TextInput>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        apply_selection_hex(
+            input,
+            event,
+            |s, color| s.selection_outline_color = color,
+            cx,
+        );
+        sync_picker_hex(
+            self,
+            input,
+            event,
+            super::color_picker::PickerTarget::Outline,
+            cx,
+        );
+        if matches!(event, InputEvent::Confirm | InputEvent::Cancel) {
+            self.refocus_after_hex(window, cx);
+            self.sync_selection_inputs(window, cx);
+        }
+    }
+
+    fn refocus_after_hex(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.color_picker.is_some() {
+            return;
+        }
+        window.focus(&self.focus, cx);
+    }
+}
+
+fn selection_hex(color: SelectionColor, accent: Accent) -> String {
+    Accent::hex(color.rgb().unwrap_or_else(|| accent_color(accent)))
+}
+
+fn apply_selection_hex(
+    input: &Entity<TextInput>,
+    event: &InputEvent,
+    apply: impl FnOnce(&mut Settings, SelectionColor),
+    cx: &mut Context<SettingsPanel>,
+) {
+    if let Some(color) = complete_selection_hex(input, event, cx) {
+        set(cx, |s| apply(s, SelectionColor::Color(color)));
+    }
+}
+
+fn sync_picker_hex(
+    panel: &mut SettingsPanel,
+    input: &Entity<TextInput>,
+    event: &InputEvent,
+    target: super::color_picker::PickerTarget,
+    cx: &App,
+) {
+    if let Some(color) = complete_selection_hex(input, event, cx) {
+        panel.sync_picker_from_hex(target, color);
+    }
+}
+
+fn complete_selection_hex(input: &Entity<TextInput>, event: &InputEvent, cx: &App) -> Option<u32> {
+    let text = input.read(cx).committed_text();
+    let complete = text.trim().trim_start_matches('#').len() == 6;
+    (complete || *event == InputEvent::Confirm)
+        .then(|| Accent::parse_hex(&text))
+        .flatten()
 }

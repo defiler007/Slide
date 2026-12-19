@@ -2,9 +2,9 @@
 
 <p align="center"><a href="CONTRIBUTING.md">English</a> · <a href="CONTRIBUTING.zh-CN.md">简体中文</a> · <a href="CONTRIBUTING.zh-TW.md">繁體中文</a> · <a href="CONTRIBUTING.ja.md">日本語</a> · <a href="CONTRIBUTING.de.md">Deutsch</a> · <a href="CONTRIBUTING.es.md">Español</a> · <b>Português (Brasil)</b> · <a href="CONTRIBUTING.ru.md">Русский</a> · <a href="CONTRIBUTING.fr.md">Français</a> · <a href="CONTRIBUTING.ko.md">한국어</a></p>
 
-Relatos de erros, ideias e opiniões são muito bem-vindos como [issues](https://github.com/Koimsurai/Arke/issues), e dúvidas de uso
-nas [Discussions](https://github.com/Koimsurai/Arke/discussions). Se alguém já pediu a mesma coisa, dê um 👍 nessa issue em vez de
-abrir outra: as [funções mais pedidas](https://github.com/Koimsurai/Arke/issues/1716) fixadas são contadas assim.
+Relatos de erros, ideias e opiniões são muito bem-vindos como [issues](https://github.com/defiler007/Slide/issues), e dúvidas de uso
+nas [Discussions](https://github.com/defiler007/Slide/discussions). Se alguém já pediu a mesma coisa, dê um 👍 nessa issue em vez de
+abrir outra: as [funções mais pedidas](https://github.com/defiler007/Slide/issues/1716) fixadas são contadas assim.
 
 ## Pull requests
 
@@ -19,7 +19,7 @@ diga onde na issue; muitas vezes isso já é a maior parte da correção.
 ## Traduções
 
 Os idiomas do Arke são traduzidos com IA e revisados à mão, então correções de quem fala o idioma são a ajuda mais útil. Use o
-[formulário de tradução](https://github.com/Koimsurai/Arke/issues/new?template=translation.yml): qual idioma, onde no Arke, o que
+[formulário de tradução](https://github.com/defiler007/Slide/issues/new?template=translation.yml): qual idioma, onde no Arke, o que
 está escrito agora e o que deveria estar. Várias correções pequenas de um mesmo idioma podem ir em uma só issue.
 
 Traduções de forks ou patches não são aceitas, pelo mesmo motivo dos pull requests: cada texto precisa ficar nos mesmos arquivos e

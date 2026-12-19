@@ -916,7 +916,7 @@ mod tests {
     )]
     fn this_machines_send_to_reads_quickly() {
         let _com = crate::windows::fileops::Com::init().unwrap();
-        let tmp_dir = crate::windows::long_tempdir("arke-sendto-real-");
+        let tmp_dir = crate::windows::long_tempdir("slide-sendto-real-");
         let file = tmp_dir.path().join("sendto.txt");
         std::fs::write(&file, "x").unwrap();
         let handler = MenuHandler::send_to();
@@ -1006,7 +1006,7 @@ mod tests {
 
     #[test]
     fn send_to_lists_its_folder_as_explorer_names_it() {
-        let tmp_dir = crate::windows::long_tempdir("arke-sendto-");
+        let tmp_dir = crate::windows::long_tempdir("slide-sendto-");
         let dir = tmp_dir.path().to_path_buf();
         let _com = crate::windows::fileops::Com::init().unwrap();
         let send_to = send_to_folder_with_shortcut(&dir);
@@ -1022,7 +1022,7 @@ mod tests {
     #[test]
     #[ignore = "starts cmd.exe through the shell; run by hand"]
     fn a_file_sent_to_a_shortcut_reaches_its_program() {
-        let tmp_dir = crate::windows::long_tempdir("arke-sendto-run-");
+        let tmp_dir = crate::windows::long_tempdir("slide-sendto-run-");
         let dir = tmp_dir.path().to_path_buf();
         let _com = crate::windows::fileops::Com::init().unwrap();
         let send_to = send_to_folder_with_shortcut(&dir);
@@ -1047,7 +1047,7 @@ mod tests {
     /// files away from where they were; File Explorer's Send To copies.
     #[test]
     fn a_file_sent_to_a_folder_on_its_drive_is_copied() {
-        let tmp_dir = crate::windows::long_tempdir("arke-sendto-copy-");
+        let tmp_dir = crate::windows::long_tempdir("slide-sendto-copy-");
         let dir = tmp_dir.path();
         // SAFETY: first OLE call on this test's thread, which ends with the test.
         unsafe { windows::Win32::System::Ole::OleInitialize(None) }.unwrap();
@@ -1215,7 +1215,7 @@ mod tests {
         use std::cell::RefCell;
         use std::rc::Rc;
         let _com = crate::windows::fileops::Com::init().unwrap();
-        let tmp_dir = crate::windows::long_tempdir("arke-explorer-command-");
+        let tmp_dir = crate::windows::long_tempdir("slide-explorer-command-");
         let file = tmp_dir.path().join("one.txt");
         std::fs::write(&file, "x").unwrap();
         let items = sent(&file);

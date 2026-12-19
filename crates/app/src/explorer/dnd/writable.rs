@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn a_file_locked_again_after_the_drop_is_copied_writable() {
         let guard = tempfile::Builder::new()
-            .prefix("arke-writable-test-")
+            .prefix("slide-writable-test-")
             .tempdir()
             .unwrap();
         let (from, to) = (guard.path().join("from"), guard.path().join("to"));

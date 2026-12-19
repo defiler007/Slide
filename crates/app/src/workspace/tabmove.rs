@@ -471,9 +471,11 @@ impl Workspace {
             return;
         };
         if self.tabs.len() == 1 {
+            self.release_all_pdfs(window, cx);
             window.remove_window();
             return;
         }
+        self.release_pdf_at(ix, window, cx);
         self.tabs.remove(ix);
         if self.active > ix || self.active >= self.tabs.len() {
             self.active = self.active.saturating_sub(1);

@@ -1329,35 +1329,37 @@ impl Workspace {
             .whats_new
             .as_ref()
             .filter(|p| self.shows(&p.owner))?;
-        let top_bar = div()
-            .h(theme::h_bar())
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme::s_2())
-            .pr(theme::s_8())
-            .children(Self::page_lead(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .px(theme::s_8())
-                    .child(
-                        svg()
-                            .path(Icon::Bolt.path())
-                            .size(theme::icon())
-                            .text_color(theme::text_muted()),
-                    )
-                    .child(
-                        div()
-                            .font_weight(theme::FW_STRONG)
-                            .child(t!("whats_new.title").into_owned()),
-                    ),
-            )
-            .child(super::drag_area("whats-new-drag", cx).flex_1().h_full())
-            .children(Self::page_caption(window, cx));
+        let top_bar = (!Self::tabs_in_title(cx)).then(|| {
+            div()
+                .h(theme::h_bar())
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::s_2())
+                .pr(theme::s_8())
+                .children(Self::page_lead(cx))
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .px(theme::s_8())
+                        .child(
+                            svg()
+                                .path(Icon::Bolt.path())
+                                .size(theme::icon())
+                                .text_color(theme::text_muted()),
+                        )
+                        .child(
+                            div()
+                                .font_weight(theme::FW_STRONG)
+                                .child(t!("whats_new.title").into_owned()),
+                        ),
+                )
+                .child(super::drag_area("whats-new-drag", cx).flex_1().h_full())
+                .children(Self::page_caption(window, cx))
+        });
         Some(
             div()
                 .id("whats-new-page")
@@ -1366,7 +1368,7 @@ impl Workspace {
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(top_bar)
+                .children(top_bar)
                 .children(self.tab_strip_under_bar(window, cx))
                 .child(
                     div()

@@ -824,7 +824,7 @@ pub fn flatten_single_folder(dest: &Path) -> io::Result<bool> {
         .iter()
         .any(|c| c.to_string_lossy().to_lowercase() == inner_name.to_string_lossy().to_lowercase());
     if clash {
-        let aside = dest.join(format!("{}.arke-flatten", inner_name.to_string_lossy()));
+        let aside = dest.join(format!("{}.slide-flatten", inner_name.to_string_lossy()));
         fs::rename(&inner, &aside)?;
         inner = aside;
     }
@@ -2413,7 +2413,7 @@ mod tests {
     impl Sandbox {
         fn new(tag: &str) -> Self {
             let guard = tempfile::Builder::new()
-                .prefix(&format!("arke-archive-test-{tag}-"))
+                .prefix(&format!("slide-archive-test-{tag}-"))
                 .tempdir()
                 .unwrap();
             Self(guard.path().to_path_buf(), guard)
@@ -3602,7 +3602,10 @@ mod tests {
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert!(left.iter().all(|n| !n.starts_with(".arke-tar")), "{left:?}");
+        assert!(
+            left.iter().all(|n| !n.starts_with(".slide-tar")),
+            "{left:?}"
+        );
     }
 
     #[cfg(windows)]

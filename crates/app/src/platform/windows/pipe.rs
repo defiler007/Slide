@@ -52,7 +52,7 @@ fn pipe_name() -> Vec<u16> {
         let key = dir.to_string_lossy().to_lowercase();
         format!("-p{:016x}", arke_core::hash::fnv1a(key.as_bytes()))
     });
-    let name = format!(r"\\.\pipe\arke{profile}{portable}.{session}.{user}");
+    let name = format!(r"\\.\pipe\slide{profile}{portable}.{session}.{user}");
     arke_core::wide(name)
 }
 
@@ -206,7 +206,7 @@ fn serve_for<R: Into<Reply>>(
     handler: impl Fn(Request) -> R + Send + 'static,
 ) {
     let spawned = std::thread::Builder::new()
-        .name("arke-instance".into())
+        .name("slide-instance".into())
         .spawn(move || {
             let Listener { first, name, sid } = listener;
             // Only fails with the instance that worked for the first one, so not realistically.
@@ -303,7 +303,7 @@ fn send_to(name: Vec<u16>, req: &Request, timeout: Duration) -> SendOutcome {
     let message = encode(req);
     let (tx, rx) = flume::bounded(1);
     let spawned = std::thread::Builder::new()
-        .name("arke-instance-client".into())
+        .name("slide-instance-client".into())
         .spawn(move || {
             let _ = tx.send(exchange(&name, &message));
         });
@@ -407,7 +407,7 @@ fn talk_for_status(pipe: &Pipe, message: &[u8]) -> Option<u8> {
     (ok.is_ok() && read == 1).then_some(reply[0])
 }
 
-/// Sends an integration API request (`arke.exe --api <json>`) to the resident process and waits
+/// Sends an integration API request (`slide.exe --api <json>`) to the resident process and waits
 /// at most `timeout` for its reply, on a helper thread like [`send`].
 pub(crate) fn ask(json: &str, timeout: Duration) -> Asked {
     ask_at(pipe_name(), json, timeout)
@@ -417,7 +417,7 @@ fn ask_at(name: Vec<u16>, json: &str, timeout: Duration) -> Asked {
     let message = encode(&Request::Api(json.to_owned()));
     let (tx, rx) = flume::bounded(1);
     let spawned = std::thread::Builder::new()
-        .name("arke-instance-api".into())
+        .name("slide-instance-api".into())
         .spawn(move || {
             let asked = match connect(&name) {
                 Ok(pipe) => talk_for_reply(&pipe, &message),
@@ -507,7 +507,7 @@ fn quit_at(name: &[u16], exe: &Path, timeout: Duration) -> Quit {
     let (tx, rx) = flume::bounded(1);
     let (pipe_name, exe) = (name.to_vec(), exe.to_path_buf());
     let spawned = std::thread::Builder::new()
-        .name("arke-instance-quit".into())
+        .name("slide-instance-quit".into())
         .spawn(move || {
             let Ok(pipe) = connect(&pipe_name) else {
                 let _ = tx.send(Answer::Plain);
@@ -590,7 +590,7 @@ mod tests {
 
     /// Each test uses its own pipe name so it never touches a running Arke.
     fn test_pipe(tag: &str) -> Vec<u16> {
-        arke_core::wide(format!(r"\\.\pipe\arke-test.{tag}.{}", std::process::id()))
+        arke_core::wide(format!(r"\\.\pipe\slide-test.{tag}.{}", std::process::id()))
     }
 
     fn open_req(ms: u64) -> Request {
@@ -647,7 +647,7 @@ mod tests {
         });
         // The resident process is this test binary.
         let me = std::env::current_exe().unwrap();
-        let other = Path::new(r"C:\Program Files\Arke\arke.exe");
+        let other = Path::new(r"C:\Program Files\Slide\slide.exe");
         match quit_at(&name, other, Duration::from_millis(100)) {
             Quit::OtherCopy(exe) => assert!(same_file(&exe, &me), "{}", exe.display()),
             outcome => panic!("expected another copy, got {outcome:?}"),
@@ -827,7 +827,7 @@ mod tests {
         assert_eq!(
             quit_at(
                 &name,
-                Path::new(r"C:\x\arke.exe"),
+                Path::new(r"C:\x\slide.exe"),
                 Duration::from_millis(10)
             ),
             Quit::Gone,

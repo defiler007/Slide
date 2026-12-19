@@ -270,6 +270,7 @@ fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     };
     let session = Session {
@@ -338,7 +339,13 @@ fn settle(cx: &mut VisualTestContext) {
 #[gpui::test]
 fn tabs_keep_their_widths_while_closing_with_the_mouse(cx: &mut TestAppContext) {
     let dirs = [
-        r"C:\a", r"C:\b", r"C:\c", r"C:\d", r"C:\e", r"C:\f", r"C:\g",
+        r"C:\Quarterly Reports 2026 a",
+        r"C:\Quarterly Reports 2026 b",
+        r"C:\Quarterly Reports 2026 c",
+        r"C:\Quarterly Reports 2026 d",
+        r"C:\Quarterly Reports 2026 e",
+        r"C:\Quarterly Reports 2026 f",
+        r"C:\Quarterly Reports 2026 g",
     ];
     let (ws, cx) = window(cx, &dirs);
     // Seven tabs are squeezed here (the strip is the window less the sidebar); four aren't.

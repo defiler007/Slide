@@ -10,7 +10,7 @@ use rust_i18n::t;
 use super::tooltips::note_menu_open;
 use super::{
     CompareFolders, DuplicateTab, GoHome, OpenPalette, OpenSetupGuide, OpenTerminal,
-    OpenWorkspaces, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
+    OpenWorkspaces, PrintPdf, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
     strip_drag_area, tabmove, tabstrip, update_page,
 };
 use crate::a11y::A11yExt as _;
@@ -144,6 +144,9 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::open_palette))
             .on_action(cx.listener(Self::open_command_palette))
             .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(|this, _: &PrintPdf, window, cx| {
+                this.print_open_pdf(window, cx);
+            }))
             .on_action(cx.listener(Self::close_active))
             .on_action(cx.listener(Self::reopen_closed_tab))
             .on_action(cx.listener(Self::next_tab))
@@ -173,6 +176,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, a: &crate::explorer::FocusFilter, window, cx| {
                 // A page with a search box of its own (the Recycle Bin, Home) keeps the key
                 // (#559); otherwise the page steps aside for the folder under it (#77).
+                if this.pdf_find_key(window, cx) {
+                    return;
+                }
                 if !this.focus_page_search(window, cx) {
                     this.page_key(window, cx, |e, window, cx| e.focus_filter(a, window, cx));
                 }
@@ -392,25 +398,29 @@ impl Workspace {
             .flex()
             .flex_col()
             .child(self.sidebar.clone());
-        // Settings and Recycle Bin pages replace the panes; the sidebar stays.
-        let content = match self.render_settings_page(window, cx) {
-            Some(page) => self.over_covered_pane(page, cx),
-            None => match self.render_recycle_page(window, cx) {
+        // A PDF tab, then Settings and Recycle Bin pages, replace the panes; the sidebar stays.
+        let content = if let Some(page) = self.render_pdf_page(window, cx) {
+            page
+        } else {
+            match self.render_settings_page(window, cx) {
                 Some(page) => self.over_covered_pane(page, cx),
-                None => match self.render_home_page(window, cx) {
-                    Some(page) => page,
-                    None => {
-                        if let Some(page) = self.render_whats_new_page(window, cx) {
-                            self.over_covered_pane(page, cx)
-                        } else if let Some(page) = self.render_welcome_page(window, cx) {
-                            self.over_covered_pane(page, cx)
-                        } else {
-                            self.hand_start_clock(start_clock, cx);
-                            self.render_panes(window, cx)
+                None => match self.render_recycle_page(window, cx) {
+                    Some(page) => self.over_covered_pane(page, cx),
+                    None => match self.render_home_page(window, cx) {
+                        Some(page) => page,
+                        None => {
+                            if let Some(page) = self.render_whats_new_page(window, cx) {
+                                self.over_covered_pane(page, cx)
+                            } else if let Some(page) = self.render_welcome_page(window, cx) {
+                                self.over_covered_pane(page, cx)
+                            } else {
+                                self.hand_start_clock(start_clock, cx);
+                                self.render_panes(window, cx)
+                            }
                         }
-                    }
+                    },
                 },
-            },
+            }
         };
         // Tabs in the title bar: the window's title row (tabs, window buttons) is over whatever
         // the tab shows, which then has no title row of its own (`title_bar.rs`).
@@ -510,7 +520,9 @@ impl Workspace {
     /// and lets them go once it is off the strip. The tabs over the strip take its hover, so the
     /// strip's own hover can't tell.
     fn strip_leave_watch(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.strip.hold.get()?;
+        if !self.holding_tab_widths() {
+            return None;
+        }
         let ws = cx.entity().downgrade();
         Some(
             gpui::canvas(
@@ -551,29 +563,22 @@ impl Workspace {
                 // Pinned tabs are as wide as their title needs and don't shrink, like a
                 // browser's (#1513).
                 let pinned = self.tabs[ix].pinned;
-                let pinned_w = if pinned && !in_title {
-                    Some(self.pinned_tab_width(ix, window, cx))
-                } else {
-                    None
-                };
+                let width = self.strip_tab_width(ix, window, cx);
+                let pinned_w = (pinned && !in_title).then_some(width);
                 div()
                     .when_some(pinned_w, |d, w| d.w(w).flex_none())
                     // Down to a width that keeps the titles apart (#533); past that the strip
-                    // scrolls.
+                    // scrolls. A short tab stays at its content width.
                     .when(!pinned && !in_title, |d| {
-                        d.w(self.unpinned_tab_width())
-                            .min_w(crate::theme::scaled_px(tabstrip::TAB_MIN_W))
+                        d.w(width)
+                            .min_w(width.min(crate::theme::scaled_px(tabstrip::TAB_MIN_W)))
                             .flex_shrink(1.)
                     })
                     // In the title bar every tab gives way, down to its icon, before the "All
                     // tabs" list shows (U-2-4).
                     .when(in_title, |d| {
-                        d.w(if pinned {
-                            crate::theme::scaled_px(tabstrip::PINNED_TAB_W)
-                        } else {
-                            self.unpinned_tab_width()
-                        })
-                            .min_w(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W))
+                        d.w(width)
+                            .min_w(width.min(crate::theme::scaled_px(tabstrip::TITLE_TAB_MIN_W)))
                             .flex_shrink(1.)
                     })
                     .child({
@@ -600,12 +605,16 @@ impl Workspace {
         }
         // Tabs cut off: scroll buttons at both ends of the tabs say so and step to them (#541).
         // In the title bar the "All tabs" list after them does instead (`title_bar.rs`).
-        let edges = tabstrip::StripEdges::of(scroll);
-        let strip_w = in_title.then(|| self.title_strip_width()).flatten();
+        let edges = tabstrip::StripEdges::of(scroll, self.strip.width.get());
+        let on_title_row = Self::tabs_in_title(cx);
+        let strip_w = on_title_row
+            .then(|| self.title_strip_width(window, cx))
+            .flatten();
         let strip = div()
             .id("tab-strip")
             .debug_selector(|| "tab-strip".to_owned())
             .relative()
+            .child(tabstrip::measure_width(&self.strip.width))
             .child(self.tab_area_recorder(tabmove::AreaPart::Strip))
             .a11y(gpui::Role::TabList, self.tabs_label(cx))
             // Dropping a tab between tabs or on the empty space to the right moves it to the end.
@@ -615,7 +624,7 @@ impl Workspace {
             .flex()
             .items_center()
             .gap(theme::s_4());
-        let strip = if in_title {
+        let strip = if on_title_row {
             // Its tabs' own widths, or what the title row leaves them when that is less, giving
             // way down to nothing; the row's empty drag area is what is left over. The width is
             // the basis, so a row that turns out narrower than counted still shrinks it.
@@ -657,14 +666,16 @@ impl Workspace {
             )
             .when(edges.overflow && !in_title, |d| {
                 d.child(Self::strip_scroll_button(true, edges.forward, cx))
-                    // Every tab, to pick one without scrolling to it: as in the title bar.
-                    .child(Self::all_tabs_list(tabstrip::TitleFold::KEPT, cx))
+                    // On the title row the list is drawn once, after the strip (`title_bar.rs`).
+                    .when(!on_title_row, |d| {
+                        d.child(Self::all_tabs_list(tabstrip::TitleFold::KEPT, cx))
+                    })
             })
             // After the tabs, so it reads their layout of this frame.
-            .when(in_title, |d| d.child(self.strip_watch(edges)))
+            .when(on_title_row, |d| d.child(self.strip_watch(edges)))
             // Maximized, the screen's top edge is the pointer's stop: the tabs reach it, where the
             // title row's drag area would take the click and start moving the window (#1095).
-            .when(in_title && window.is_maximized(), |d| {
+            .when(on_title_row && window.is_maximized(), |d| {
                 d.child(
                     div()
                         .id("tab-strip-edge")
@@ -682,7 +693,7 @@ impl Workspace {
                         })),
                 )
             })
-            .when(!in_title, |d| d.children(self.strip_row_end(edges, cx)))
+            .when(!on_title_row, |d| d.children(self.strip_row_end(edges, cx)))
             .into_any_element()
     }
 

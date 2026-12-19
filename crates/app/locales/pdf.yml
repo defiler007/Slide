@@ -1,0 +1,195 @@
+_version: 2
+# PDF tab: password, find, comments, print.
+
+pdf.print:
+  en: Print
+  zh-TW: 列印
+  zh-CN: 打印
+  de: Drucken
+  es: Imprimir
+  pt-BR: Imprimir
+  ja: 印刷
+  ru: Печать
+  fr: Imprimer
+  ko: 인쇄
+  th: พิมพ์
+  vi: In
+  it: Stampa
+  pl: Drukuj
+  uk: Друк
+pdf.search:
+  en: Search this PDF
+  zh-TW: 搜尋此 PDF
+  zh-CN: 搜索此 PDF
+  de: Dieses PDF durchsuchen
+  es: Buscar en este PDF
+  pt-BR: Pesquisar neste PDF
+  ja: このPDFを検索
+  ru: Искать в этом PDF
+  fr: Rechercher dans ce PDF
+  ko: 이 PDF 검색
+  th: ค้นหาใน PDF นี้
+  vi: Tìm trong PDF này
+  it: Cerca in questo PDF
+  pl: Szukaj w tym PDF
+  uk: Шукати в цьому PDF
+pdf.find:
+  en: Find
+  zh-TW: 尋找
+  zh-CN: 查找
+  de: Suchen
+  es: Buscar
+  pt-BR: Localizar
+  ja: 検索
+  ru: Найти
+  fr: Rechercher
+  ko: 찾기
+  th: ค้นหา
+  vi: Tìm
+  it: Trova
+  pl: Znajdź
+  uk: Знайти
+pdf.comments:
+  en: Comments
+  zh-TW: 註解
+  zh-CN: 注释
+  de: Kommentare
+  es: Comentarios
+  pt-BR: Comentários
+  ja: コメント
+  ru: Комментарии
+  fr: Commentaires
+  ko: 주석
+  th: ข้อคิดเห็น
+  vi: Chú thích
+  it: Commenti
+  pl: Komentarze
+  uk: Коментарі
+pdf.no_comments:
+  en: This PDF has no comments.
+  zh-TW: 這份 PDF 沒有註解。
+  zh-CN: 此 PDF 没有注释。
+  de: Dieses PDF hat keine Kommentare.
+  es: Este PDF no tiene comentarios.
+  pt-BR: Este PDF não tem comentários.
+  ja: この PDF にコメントはありません。
+  ru: В этом PDF нет комментариев.
+  fr: Ce PDF n’a pas de commentaires.
+  ko: 이 PDF에는 주석이 없습니다.
+  th: PDF นี้ไม่มีข้อคิดเห็น
+  vi: PDF này không có chú thích.
+  it: Questo PDF non ha commenti.
+  pl: Ten plik PDF nie ma komentarzy.
+  uk: У цьому PDF немає коментарів.
+pdf.comment_on_page:
+  en: "Page %{page}"
+  zh-TW: "第 %{page} 頁"
+  zh-CN: "第 %{page} 页"
+  de: "Seite %{page}"
+  es: "Página %{page}"
+  pt-BR: "Página %{page}"
+  ja: "%{page} ページ"
+  ru: "Страница %{page}"
+  fr: "Page %{page}"
+  ko: "%{page}페이지"
+  th: "หน้า %{page}"
+  vi: "Trang %{page}"
+  it: "Pagina %{page}"
+  pl: "Strona %{page}"
+  uk: "Сторінка %{page}"
+pdf.comment_empty:
+  en: (No text)
+  zh-TW: （沒有文字）
+  zh-CN: （没有文字）
+  de: (Kein Text)
+  es: (Sin texto)
+  pt-BR: (Sem texto)
+  ja: （テキストなし）
+  ru: (Нет текста)
+  fr: (Pas de texte)
+  ko: (텍스트 없음)
+  th: (ไม่มีข้อความ)
+  vi: (Không có chữ)
+  it: (Nessun testo)
+  pl: (Brak tekstu)
+  uk: (Немає тексту)
+pdf.password_title:
+  en: Password required
+  zh-TW: 需要密碼
+  zh-CN: 需要密码
+  de: Kennwort erforderlich
+  es: Se requiere contraseña
+  pt-BR: Senha necessária
+  ja: パスワードが必要です
+  ru: Требуется пароль
+  fr: Mot de passe requis
+  ko: 암호 필요
+  th: ต้องใช้รหัสผ่าน
+  vi: Cần mật khẩu
+  it: Password richiesta
+  pl: Wymagane hasło
+  uk: Потрібен пароль
+pdf.password_intro:
+  en: "%{name} is password protected."
+  zh-TW: "%{name} 受密碼保護。"
+  zh-CN: "%{name} 受密码保护。"
+  de: "%{name} ist kennwortgeschützt."
+  es: "%{name} está protegido con contraseña."
+  pt-BR: "%{name} está protegido por senha."
+  ja: "%{name} はパスワードで保護されています。"
+  ru: "%{name} защищён паролем."
+  fr: "%{name} est protégé par mot de passe."
+  ko: "%{name}은(는) 암호로 보호되어 있습니다."
+  th: "%{name} มีการป้องกันด้วยรหัสผ่าน"
+  vi: "%{name} được bảo vệ bằng mật khẩu."
+  it: "%{name} è protetto da password."
+  pl: "%{name} jest chroniony hasłem."
+  uk: "%{name} захищено паролем."
+pdf.password:
+  en: Password
+  zh-TW: 密碼
+  zh-CN: 密码
+  de: Kennwort
+  es: Contraseña
+  pt-BR: Senha
+  ja: パスワード
+  ru: Пароль
+  fr: Mot de passe
+  ko: 암호
+  th: รหัสผ่าน
+  vi: Mật khẩu
+  it: Password
+  pl: Hasło
+  uk: Пароль
+pdf.password_wrong:
+  en: That password didn't open the PDF.
+  zh-TW: 這個密碼無法開啟 PDF。
+  zh-CN: 该密码无法打开此 PDF。
+  de: Mit diesem Kennwort ließ sich das PDF nicht öffnen.
+  es: Esa contraseña no abrió el PDF.
+  pt-BR: Essa senha não abriu o PDF.
+  ja: そのパスワードでは PDF を開けませんでした。
+  ru: Этот пароль не открыл PDF.
+  fr: Ce mot de passe n’a pas ouvert le PDF.
+  ko: 그 암호로는 PDF를 열 수 없습니다.
+  th: รหัสผ่านนั้นเปิด PDF ไม่ได้
+  vi: Mật khẩu đó không mở được PDF.
+  it: Quella password non ha aperto il PDF.
+  pl: To hasło nie otworzyło pliku PDF.
+  uk: Цей пароль не відкрив PDF.
+pdf.unlock:
+  en: Unlock
+  zh-TW: 解除鎖定
+  zh-CN: 解锁
+  de: Entsperren
+  es: Desbloquear
+  pt-BR: Desbloquear
+  ja: ロック解除
+  ru: Разблокировать
+  fr: Déverrouiller
+  ko: 잠금 해제
+  th: ปลดล็อก
+  vi: Mở khóa
+  it: Sblocca
+  pl: Odblokuj
+  uk: Розблокувати

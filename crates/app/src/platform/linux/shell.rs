@@ -67,7 +67,7 @@ fn entry_words() -> Vec<desktop_entry::Words> {
     words
 }
 
-/// `arke --desktop-entry`: prints Arke's application menu entry for the program on the `PATH`
+/// `slide --desktop-entry`: prints Arke's application menu entry for the program on the `PATH`
 /// (`Exec=arke`), in every language Arke has, and exits. The release tarball and the
 /// distribution packages ship it (`packaging/linux/bundle.sh`), so it says what the entry Arke
 /// writes itself says.
@@ -75,7 +75,7 @@ pub(crate) const DESKTOP_ENTRY_ARG: &str = "--desktop-entry";
 
 /// What [`DESKTOP_ENTRY_ARG`] does.
 pub(crate) fn print_desktop_entry() -> std::process::ExitCode {
-    match desktop_entry::menu_entry(Path::new("arke"), &entry_words()) {
+    match desktop_entry::menu_entry(Path::new("slide"), &entry_words()) {
         Ok(text) => {
             crate::bench_index::console::stdout(&text);
             std::process::ExitCode::SUCCESS
@@ -258,7 +258,7 @@ fn records_as_recent(path: &Path, temp: &Path) -> bool {
     let launcher = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("desktop"));
-    let in_arke_temp = [crate::paths::APP_DIR, "Arke drops"]
+    let in_arke_temp = [crate::paths::APP_DIR, "Slide drops"]
         .iter()
         .any(|name| path.starts_with(temp.join(name)));
     !launcher && !in_arke_temp && !path.is_dir()
@@ -1157,7 +1157,7 @@ impl Shell for SystemShell {
         // The icons are the Windows icon's PNG images; none to remove.
         let icons = if on {
             desktop_entry::ico_pngs(
-                include_bytes!("../../../assets/brand/arke.ico"),
+                include_bytes!("../../../assets/brand/slide.ico"),
                 &desktop_entry::ICON_SIZES,
             )
         } else {
@@ -1189,6 +1189,6 @@ mod tests {
         assert!(!records_as_recent(Path::new("/home/me/app.desktop"), temp));
         let remote = temp.join(crate::paths::APP_DIR).join("remote/host/a.txt");
         assert!(!records_as_recent(&remote, temp));
-        assert!(!records_as_recent(&temp.join("Arke drops/1/a.txt"), temp));
+        assert!(!records_as_recent(&temp.join("Slide drops/1/a.txt"), temp));
     }
 }

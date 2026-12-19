@@ -117,7 +117,13 @@ impl Workspace {
             }
             SidebarAction::HomeSettings => self.open_settings_for_home(window, cx),
             SidebarAction::ToggleFollow(on) => self.set_follow(!on, cx),
-            SidebarAction::OpenFile(path) => self.open_with_shell(path, cx),
+            SidebarAction::OpenFile(path) => {
+                if crate::workspace::pdf::opens_in_tab(&path, cx) {
+                    self.open_pdf_tab(self.active, path, window, cx);
+                } else {
+                    self.open_with_shell(path, cx);
+                }
+            }
             SidebarAction::OpenAsFolder(folder) => {
                 self.run_home_event(&crate::home::HomeEvent::OpenFolder(folder), window, cx);
             }

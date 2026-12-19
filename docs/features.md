@@ -4,7 +4,7 @@ What Arke does, in more detail than the [README](../README.md). What changed whe
 [changelog](../CHANGELOG.md), every shortcut in the [keyboard guide](keyboard.md).
 
 *Experimental* features are covered by automated tests and local test servers but not yet widely
-used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
+used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcome.
 
 ## Browse
 
@@ -203,7 +203,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   the folder opens. Windows' own folders, which File Explorer can't open either, say so instead.
 - Archives open as folders, with their own place in the path bar, tabs, history and favorites. A
   double click goes in unless another program is the default for the type; "Open as a folder" in the
-  menu always does. `arke.exe pack.zip`, a path through an archive, and an archive another program
+  menu always does. `slide.exe pack.zip`, a path through an archive, and an archive another program
   opens as a folder (with "Open folders in Arke" on) lead into it too. A zip shows compressed size
   and ratio as columns, and what needs a password has a lock. Properties shows what the archive
   says of an item, and "Extract" in the toolbar and the background menu extracts all of it.
@@ -278,7 +278,7 @@ Wayland, x86_64 and ARM64. `install.sh` installs it in your home folder without 
 to date; `.deb`, `.rpm` and Arch packages install it for the whole system and leave updates to the
 package manager ([packages and distributions](../packaging/linux/README.md)). Not everything on this
 page is there yet: what works so far is tracked in
-[#65](https://github.com/Koimsurai/Arke/issues/65).
+[#65](https://github.com/defiler007/Slide/issues/65).
 
 ## Accessibility
 
@@ -289,5 +289,5 @@ who use a screen reader every day is very welcome, other screen readers included
 What works, from the keyboard and with a screen reader: the file list, the sidebar, tabs, the path
 bar, the toolbar, search, Settings, menus and the Properties window. F6 and Shift+F6 move between the
 areas. Some dialogs haven't been checked yet. If something can't be reached or isn't announced, please
-[open an issue](https://github.com/Koimsurai/Arke/issues) and mention your screen reader and its
+[open an issue](https://github.com/defiler007/Slide/issues) and mention your screen reader and its
 version.

@@ -347,7 +347,11 @@ impl Workspace {
     /// The folder files dropped on tab `ix` go into: what its active side shows, unless a page
     /// (Home, Settings, the Recycle Bin) covers it.
     pub(super) fn tab_drop_folder(&self, ix: usize, cx: &App) -> Option<PathBuf> {
-        let view = self.tabs.get(ix)?.view();
+        let tab = self.tabs.get(ix)?;
+        if tab.is_pdf() {
+            return None;
+        }
+        let view = tab.view();
         if self.page_icon(view.entity_id()).is_some() {
             return None;
         }

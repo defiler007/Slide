@@ -42,6 +42,7 @@ mod nav;
 mod pages;
 mod palette_overlay;
 mod panes;
+pub(crate) mod pdf;
 pub(crate) mod pindrop;
 mod place_rename;
 mod rail;
@@ -127,7 +128,9 @@ actions!(
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
-        GoHome
+        GoHome,
+        /// Ctrl+P on a PDF tab: the Windows print dialog for that file.
+        PrintPdf
     ]
 );
 
@@ -156,6 +159,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
+        KeyBinding::new("ctrl-p", PrintPdf, ctx),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
@@ -219,6 +223,8 @@ struct Tab {
     compare: Option<saved::CompareState>,
     /// Dual pane put together from two tabs (`panes::Merged`, #1300).
     merged: Option<panes::Merged>,
+    /// A PDF opened from a normal folder: this tab shows [`pdf::PdfPane`] instead of the list.
+    pdf: Option<pdf::PdfPane>,
 }
 
 impl Tab {
@@ -255,7 +261,12 @@ impl Tab {
             synced: false,
             compare: None,
             merged: None,
+            pdf: None,
         }
+    }
+
+    const fn is_pdf(&self) -> bool {
+        self.pdf.is_some()
     }
 }
 
@@ -742,6 +753,12 @@ impl Workspace {
         cx.defer_in(window, |this, _, cx| this.check_pinned_leaves(cx));
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
+        // GPU textures of a PdfView leak unless `release` runs while the window still exists.
+        let pdf_close = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            let _ = pdf_close.update(cx, |this, cx| this.release_all_pdfs(window, cx));
+            true
+        });
         this
     }
 

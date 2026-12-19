@@ -247,7 +247,7 @@ mod tests {
     fn routing(local: Arc<dyn Fs>) -> RoutingFs {
         let remotes = Remotes::new(crate::RemotesConfig {
             known_hosts: None,
-            cache_dir: std::env::temp_dir().join(format!("arke-routing-{}", std::process::id())),
+            cache_dir: std::env::temp_dir().join(format!("slide-routing-{}", std::process::id())),
             secrets: Arc::new(crate::creds::NoSecrets),
             transport: Arc::new(NoHttp),
             portable: Arc::new(crate::mtp::NoDevices),

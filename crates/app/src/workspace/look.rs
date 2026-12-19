@@ -34,6 +34,13 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_dark_gray(look.dark_shade == crate::settings::DarkShade::Gray);
     theme::set_sidebar_collapsed(look.sidebar_collapsed);
     theme::set_accent(accent);
+    theme::set_selection_look(
+        look.selection_tint,
+        look.selection_tint_color.rgb(),
+        look.selection_outline,
+        look.selection_outline_width,
+        look.selection_outline_color.rgb(),
+    );
     theme::set_tint(match look.tint {
         crate::settings::Tint::None
         | crate::settings::Tint::Paper

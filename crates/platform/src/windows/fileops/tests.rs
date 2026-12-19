@@ -30,7 +30,7 @@ fn a_cancel_stops_in_the_middle_of_a_big_file() {
     fs::File::create(&big).unwrap().set_len(LEN).unwrap();
     let other = std::env::var_os("ARKE_BIG_TO").map(|dir| {
         tempfile::Builder::new()
-            .prefix("arke-fileop-test-bigcancel-")
+            .prefix("slide-fileop-test-bigcancel-")
             .tempdir_in(dir.to_string_lossy().replace('/', r"\"))
             .unwrap()
     });
@@ -89,7 +89,7 @@ struct Sandbox(
 
 impl Sandbox {
     fn new(tag: &str) -> Self {
-        let guard = crate::windows::long_tempdir(&format!("arke-fileop-test-{tag}-"));
+        let guard = crate::windows::long_tempdir(&format!("slide-fileop-test-{tag}-"));
         Self(guard.path().to_path_buf(), guard)
     }
 
@@ -373,7 +373,7 @@ fn recycle_bin_lists_purges_and_restores_temp_files() {
                 && item.from.components().any(|c| {
                     c.as_os_str()
                         .to_string_lossy()
-                        .starts_with("arke-fileop-test-bin-")
+                        .starts_with("slide-fileop-test-bin-")
                 })
         })
         .collect();
@@ -1366,7 +1366,7 @@ fn bulk_delete_timing() {
                 && item.from.components().any(|c| {
                     c.as_os_str()
                         .to_string_lossy()
-                        .starts_with("arke-fileop-test-bench-")
+                        .starts_with("slide-fileop-test-bench-")
                 })
         })
         .collect();
@@ -1383,7 +1383,7 @@ fn bulk_delete_timing() {
         if leftover
             .file_name()
             .to_string_lossy()
-            .starts_with("arke-fileop-test-bench-")
+            .starts_with("slide-fileop-test-bench-")
         {
             let _ = fs::remove_dir_all(leftover.path());
         }

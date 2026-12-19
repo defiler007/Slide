@@ -18,7 +18,7 @@ pub use super::APP_ID;
 pub const ICON_SIZES: [u32; 3] = [48, 128, 256];
 
 /// Arke's name in the application menu, the same in every language.
-const NAME: &str = "Arke";
+const NAME: &str = "Slide";
 
 /// The words of the entry in one language. The app hands them in from its locale files, one
 /// `Words` per language, the one without a `locale` first.
@@ -390,22 +390,22 @@ mod tests {
         };
         assert_eq!(
             h.menu_file(),
-            Path::new("/h/.local/share/applications/io.github.koimsurai.Arke.desktop")
+            Path::new("/h/.local/share/applications/io.github.defiler007.Slide.desktop")
         );
         assert_eq!(
             h.autostart_file(),
-            Path::new("/h/.config/autostart/io.github.koimsurai.Arke.desktop")
+            Path::new("/h/.config/autostart/io.github.defiler007.Slide.desktop")
         );
         assert_eq!(
             h.icon_file(128),
-            Path::new("/h/.local/share/icons/hicolor/128x128/apps/io.github.koimsurai.Arke.png")
+            Path::new("/h/.local/share/icons/hicolor/128x128/apps/io.github.defiler007.Slide.png")
         );
     }
 
     #[test]
     fn exec_words_are_quoted_when_reserved_characters_need_it() {
-        assert_eq!(exec_word("/usr/bin/arke"), "/usr/bin/arke");
-        assert_eq!(exec_word("/opt/My Apps/arke"), "\"/opt/My Apps/arke\"");
+        assert_eq!(exec_word("/usr/bin/slide"), "/usr/bin/slide");
+        assert_eq!(exec_word("/opt/My Apps/slide"), "\"/opt/My Apps/slide\"");
         assert_eq!(exec_word("/a/it's"), "\"/a/it's\"");
         assert_eq!(exec_word("/a/\"q\""), "\"/a/\\\"q\\\"\"");
         assert_eq!(exec_word("/a/$HOME`x`"), "\"/a/\\$HOME\\`x\\`\"");
@@ -440,21 +440,21 @@ mod tests {
 
     #[test]
     fn the_menu_entry_has_what_the_spec_asks() {
-        let text = menu_entry(Path::new("/opt/Arke App/arke"), &words()).unwrap();
+        let text = menu_entry(Path::new("/opt/Arke App/slide"), &words()).unwrap();
         assert!(text.starts_with("[Desktop Entry]\nType=Application\n"));
-        assert!(text.contains("\nName=Arke\n"));
+        assert!(text.contains("\nName=Slide\n"));
         assert!(text.contains("\nGenericName=File Manager\nGenericName[de]=Dateimanager\n"));
         assert!(text.contains("\nComment=Browse files\nComment[de]=Dateien\\\\Ordner\n"));
-        assert!(text.contains("\nExec=\"/opt/Arke App/arke\" %U\n"));
-        assert!(text.contains("\nIcon=io.github.koimsurai.Arke\n"));
+        assert!(text.contains("\nExec=\"/opt/Arke App/slide\" %U\n"));
+        assert!(text.contains("\nIcon=io.github.defiler007.Slide\n"));
         assert!(text.contains("\nTerminal=false\n"));
         assert!(text.contains("\nCategories=System;FileTools;FileManager;\n"));
         assert!(text.contains("\nMimeType=inode/directory;\n"));
         assert!(text.contains("\nStartupNotify=true\n"));
-        assert!(text.contains("\nStartupWMClass=io.github.koimsurai.Arke\n"));
+        assert!(text.contains("\nStartupWMClass=io.github.defiler007.Slide\n"));
         assert!(text.contains("\nActions=new-window;\n"));
         assert!(text.contains("\n[Desktop Action new-window]\n"));
-        assert!(text.contains("\nExec=\"/opt/Arke App/arke\" --new-window %U\n"));
+        assert!(text.contains("\nExec=\"/opt/Arke App/slide\" --new-window %U\n"));
         // The action's keys come after its header.
         let (main, action) = text.split_once("[Desktop Action new-window]").unwrap();
         assert!(!main.contains("--new-window"));
@@ -464,9 +464,9 @@ mod tests {
 
     #[test]
     fn the_autostart_entry_starts_in_the_background() {
-        let text = autostart_entry(Path::new("/usr/bin/arke"), &words()).unwrap();
-        assert!(text.contains("\nName=Arke\nComment=Browse files\nComment[de]="));
-        assert!(text.contains("\nExec=/usr/bin/arke --background\n"));
+        let text = autostart_entry(Path::new("/usr/bin/slide"), &words()).unwrap();
+        assert!(text.contains("\nName=Slide\nComment=Browse files\nComment[de]="));
+        assert!(text.contains("\nExec=/usr/bin/slide --background\n"));
         assert!(text.contains("\nX-GNOME-Autostart-enabled=true\n"));
         assert!(text.contains("\nTerminal=false\n"));
         assert!(!text.contains("%U"));
@@ -483,7 +483,7 @@ mod tests {
     fn entries_are_written_and_taken_away() {
         let dir = tempfile::tempdir().unwrap();
         let h = homes(dir.path());
-        let exe = Path::new("/usr/bin/arke");
+        let exe = Path::new("/usr/bin/slide");
         let icons = vec![(48, b"png48".to_vec()), (128, b"png128".to_vec())];
         write_menu_entry(&h, true, exe, &icons, &words()).unwrap();
         write_autostart(&h, true, exe, &words()).unwrap();
@@ -514,11 +514,11 @@ mod tests {
     fn an_old_entry_is_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let h = homes(dir.path());
-        write_menu_entry(&h, true, Path::new("/old/arke"), &[], &words()).unwrap();
-        write_menu_entry(&h, true, Path::new("/new/arke"), &[], &words()).unwrap();
+        write_menu_entry(&h, true, Path::new("/old/slide"), &[], &words()).unwrap();
+        write_menu_entry(&h, true, Path::new("/new/slide"), &[], &words()).unwrap();
         let text = fs::read_to_string(h.menu_file()).unwrap();
-        assert!(text.contains("Exec=/new/arke %U"));
-        assert!(!text.contains("/old/arke"));
+        assert!(text.contains("Exec=/new/slide %U"));
+        assert!(!text.contains("/old/slide"));
     }
 
     /// A script `name` in `dir` that can be run.
@@ -540,11 +540,11 @@ mod tests {
         let root = dir.path();
         let icon = format!("icons/hicolor/48x48/apps/{APP_ID}.png");
         // A bundle with nothing in it but what the installer looks for.
-        let app = root.join("bundle/arke.app");
-        script(&app.join("bin"), "arke", "echo arke 0.0.0");
+        let app = root.join("bundle/slide.app");
+        script(&app.join("bin"), "slide", "echo slide 0.0.0");
         for (file, text) in [
             (icon.clone(), "png"),
-            (format!("applications/{APP_ID}.desktop"), "Exec=arke %U\n"),
+            (format!("applications/{APP_ID}.desktop"), "Exec=slide %U\n"),
         ] {
             let path = app.join("share").join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -556,7 +556,7 @@ mod tests {
             .arg(&tarball)
             .arg("-C")
             .arg(root.join("bundle"))
-            .arg("arke.app")
+            .arg("slide.app")
             .status()
             .unwrap();
         assert!(packed.success());

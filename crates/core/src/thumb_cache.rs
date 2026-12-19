@@ -1140,7 +1140,7 @@ mod tests {
     impl TempDir {
         fn new(tag: &str) -> Self {
             let guard = tempfile::Builder::new()
-                .prefix(&format!("arke-thumbcache-{tag}-"))
+                .prefix(&format!("slide-thumbcache-{tag}-"))
                 .tempdir()
                 .unwrap();
             Self(guard.path().to_path_buf(), guard)
@@ -1543,7 +1543,7 @@ mod tests {
         let base =
             std::env::var_os("ARKE_THUMB_BENCH_DIR").map_or_else(std::env::temp_dir, PathBuf::from);
         let guard = tempfile::Builder::new()
-            .prefix("arke-thumb-bench-")
+            .prefix("slide-thumb-bench-")
             .tempdir_in(&base)
             .unwrap();
         let dir = guard.path().join("thumbs");

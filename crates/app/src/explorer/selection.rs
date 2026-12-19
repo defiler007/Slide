@@ -808,9 +808,22 @@ impl Explorer {
         self.open_file_sorted(path, None, cx);
     }
 
+    /// The pane is listing a folder on this PC, not an archive, a server or a phone.
+    fn in_normal_folder(&self) -> bool {
+        self.current_path()
+            .or_else(|| self.display_path())
+            .is_some_and(|folder| !arke_core::site::off_disk(folder))
+    }
+
     fn open_file_sorted(&self, path: PathBuf, sort: Option<arke_core::SortSpec>, cx: &mut App) {
         if arke_core::archive_path::in_archive(&path) {
             self.open_packed(vec![path], cx);
+            return;
+        }
+        // A PDF in a folder on this PC opens in a tab of its own (`workspace/pdf.rs`).
+        if crate::workspace::pdf::opens_in_tab(&path, cx) && self.in_normal_folder() {
+            crate::search_history::SearchHistory::record(&path, false, cx);
+            let _ = self.events_tx.send(AppEvent::OpenPdf(path));
             return;
         }
         // Opened files rank first among same-name results in "This PC" search.
@@ -833,14 +846,14 @@ impl Explorer {
                 return;
             }
             let started = std::time::Instant::now();
-            let arke = shell.opens_with_arke(&path);
+            let slide = shell.opens_with_arke(&path);
             // The program's name is read before the file is handed over: in a slow open
             // (#1059) the log tells this step from the next ones (`Shell::open`).
             let checked = started.elapsed();
             if checked.as_millis() >= 100 {
                 log::info!("open {}: program checked in {checked:?}", path.display());
             }
-            if arke {
+            if slide {
                 log::info!("{} opens with Arke: not handed to Windows", path.display());
                 let error = crate::shell::ShellError::OpensWithArke;
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
@@ -885,6 +898,27 @@ impl Explorer {
             .into_iter()
             .partition(|path| arke_core::archive_path::in_archive(path));
         self.open_packed(packed, cx);
+        // PDFs in a folder on this PC each open in a tab of their own.
+        let (pdfs, paths): (Vec<_>, Vec<_>) = if self.in_normal_folder() {
+            paths
+                .into_iter()
+                .partition(|path| crate::workspace::pdf::opens_in_tab(path, cx))
+        } else {
+            (Vec::new(), paths)
+        };
+        for path in pdfs {
+            crate::search_history::SearchHistory::record(&path, false, cx);
+            let _ = self.events_tx.send(AppEvent::OpenPdf(path));
+        }
+        if paths.is_empty() {
+            return;
+        }
+        if paths.len() == 1 {
+            if let Some(path) = paths.into_iter().next() {
+                self.open_file(path, cx);
+            }
+            return;
+        }
         let is_shortcut =
             |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
         let (shortcuts, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(is_shortcut);

@@ -17,7 +17,7 @@
 //! The navigation group (back, forward, refresh) stays in the sidebar's top row or the panes'
 //! bars (`Settings::nav_place`): in the title bar it would take the tabs' room.
 
-use gpui::{AnyElement, App, ClickEvent, Context, Window, div, prelude::*};
+use gpui::{AnyElement, App, ClickEvent, Context, Pixels, Window, div, prelude::*, px};
 use rust_i18n::t;
 
 use super::sidebar::SidebarAction;
@@ -27,25 +27,27 @@ use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 
 impl Workspace {
-    /// The tab strip is in the title bar (tabs on top, placed there).
+    /// The tab strip is in the title row (tabs on top). Search stays on that row unless the
+    /// strip is placed in the title bar, where it moves into the path box.
     pub(super) fn tabs_in_title(cx: &App) -> bool {
-        crate::explorer::tabs_in_title_bar(cx)
+        Self::horizontal_tabs(cx)
     }
 
-    /// The tabs are on top in a row of their own, under the title row: the default with tabs on
-    /// top.
-    pub(super) fn strip_own_row(cx: &App) -> bool {
-        Self::horizontal_tabs(cx) && !Self::tabs_in_title(cx)
+    /// Search is on the title row with the tabs (tabs on top, not placed in the title bar).
+    pub(super) fn search_on_title_row(cx: &App) -> bool {
+        Self::horizontal_tabs(cx) && !crate::explorer::tabs_in_title_bar(cx)
     }
 
-    /// How tall the rows above the panes (or the page) are: the title row, and the tab strip's
-    /// own row under it.
-    pub(super) fn top_rows_height(cx: &App) -> gpui::Pixels {
-        if Self::strip_own_row(cx) {
-            theme::h_bar() * 2.
-        } else {
-            theme::h_bar()
-        }
+    /// The tabs are on top in a row of their own, under the title row. Horizontal tabs now share
+    /// the title row with search, so this is off.
+    pub(super) fn strip_own_row(_cx: &App) -> bool {
+        false
+    }
+
+    /// How tall the rows above the panes (or the page) are: the title row, which holds the tabs
+    /// when they are on top.
+    pub(super) fn top_rows_height(_cx: &App) -> gpui::Pixels {
+        theme::h_bar()
     }
 
     /// The window buttons at the end of a page's own title row; none with the tabs in the title
@@ -127,7 +129,9 @@ impl Workspace {
     }
 
     /// Which of the title row's buttons stay on it, from where the row was laid out last.
-    fn title_fold(&self) -> tabstrip::TitleFold {
+    /// Search is not reserved here: the tabs take their width first, and search hides when
+    /// even its minimum no longer fits.
+    fn title_fold(&self, _cx: &App) -> tabstrip::TitleFold {
         let cells = &self.strip.title;
         tabstrip::title_fold(
             cells.row.get(),
@@ -139,20 +143,18 @@ impl Workspace {
         )
     }
 
-    /// How wide the tab strip is drawn in the title bar: the tabs at their own widths and no
-    /// more, or what the row leaves them once its other parts and the drag area's minimum have
-    /// theirs, whichever is less. So the tabs take their normal width first and shrink only when
-    /// the row is full, and the drag area is what is left over. `None` before the row was laid
-    /// out (the strip then takes its content's width).
-    pub(super) fn title_strip_width(&self) -> Option<gpui::Pixels> {
-        let cells = &self.strip.title;
-        let row = cells.row.get();
-        if row <= gpui::Pixels::ZERO {
-            return None;
-        }
-        let fold = self.title_fold();
+    /// The tabs at their own widths, with the gaps between them.
+    fn natural_tabs_width(&self, window: &Window, cx: &App) -> Pixels {
         let gap = theme::s_4();
-        // The row's other parts, as `title_fold` counts them: the list button is always counted.
+        (0..self.tabs.len())
+            .map(|ix| self.strip_tab_width(ix, window, cx))
+            .fold(gap, |sum, w| sum + w + gap)
+    }
+
+    /// The title row's parts besides the tabs and the search: tail, chrome, the list button,
+    /// Workspaces, "+", and the drag area's minimum.
+    fn title_other_width(&self, fold: tabstrip::TitleFold) -> Pixels {
+        let cells = &self.strip.title;
         let mut other =
             cells.tail.get() + tabstrip::title_chrome() + theme::h_ctl() + tabstrip::drag_min();
         if fold.workspaces {
@@ -161,29 +163,40 @@ impl Workspace {
         if fold.new_tab {
             other += theme::h_ctl();
         }
-        // The tabs and the gaps between them, with a gap of slack for the strip's own first child.
-        let natural = self
-            .tabs
-            .iter()
-            .map(|tab| {
-                if tab.pinned {
-                    theme::scaled_px(tabstrip::PINNED_TAB_W)
-                } else {
-                    self.unpinned_tab_width()
-                }
-            })
-            .fold(gap, |sum, w| sum + w + gap);
-        Some(natural.min((row - other).max(gpui::Pixels::ZERO)))
+        other
+    }
+
+    /// How wide the tab strip is drawn in the title bar: the tabs at their own widths and no
+    /// more, or what the row leaves them once its other parts and the drag area's minimum have
+    /// theirs, whichever is less. So the tabs take their normal width first and shrink only when
+    /// the row is full, and the drag area is what is left over. `None` before the row was laid
+    /// out (the strip then takes its content's width).
+    pub(super) fn title_strip_width(&self, window: &Window, cx: &App) -> Option<gpui::Pixels> {
+        let cells = &self.strip.title;
+        let row = cells.row.get();
+        if row <= gpui::Pixels::ZERO {
+            return None;
+        }
+        let fold = self.title_fold(cx);
+        let mut other = self.title_other_width(fold);
+        if let Some(search) = self.title_search_width(window, cx) {
+            other += search + title_search_gap();
+        }
+        Some(
+            self.natural_tabs_width(window, cx)
+                .min((row - other).max(gpui::Pixels::ZERO)),
+        )
     }
 
     /// The window's title row with the tab strip in it (see the module docs), over the panes or
     /// the page the active tab shows.
     pub(super) fn render_title_tabs(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let cells = self.strip.title.clone();
-        let fold = self.title_fold();
-        let edges = tabstrip::StripEdges::of(&self.strip.scroll);
-        // The list shows the tabs that don't fit, and what the row had no room for.
-        let list = edges.overflow || !fold.workspaces || !fold.new_tab;
+        let fold = self.title_fold(cx);
+        let edges = tabstrip::StripEdges::of(&self.strip.scroll, self.strip.width.get());
+        // The list shows the tabs that don't fit, and what the row had no room for. One tab
+        // needs no list of its own.
+        let list = (self.tabs.len() > 1 && edges.overflow) || !fold.workspaces || !fold.new_tab;
         let ops = self
             .active_view()
             .clone()
@@ -210,7 +223,7 @@ impl Workspace {
                 d.child(Self::workspaces_button(cx.entity().downgrade()))
                     .child(drag_area("title-ws-end", cx).flex_none().w(theme::s_4()).h_full())
             })
-            .child(self.render_tab_strip(true, window, cx))
+            .child(self.render_tab_strip(crate::explorer::tabs_in_title_bar(cx), window, cx))
             .when(list, |d| d.child(Self::all_tabs_list(fold, cx)))
             .when(fold.new_tab, |d| d.child(Self::title_new_tab(cx)))
             // The empty title bar: the window's drag area, never narrower than its minimum.
@@ -221,6 +234,7 @@ impl Workspace {
                     .min_w(tabstrip::drag_min())
                     .h_full(),
             )
+            .children(self.render_title_search(window, cx))
             .child(
                 div()
                     .relative()
@@ -362,4 +376,99 @@ impl Workspace {
         }
         items
     }
+
+    /// Search sits on the title row with the tabs, except when the strip is placed in the title
+    /// bar and a folder's path box holds it. A PDF tab has no path box, so its search stays here.
+    fn title_search_wanted(&self, cx: &App) -> bool {
+        Self::search_on_title_row(cx) || (Self::tabs_in_title(cx) && self.pdf_open())
+    }
+
+    /// Width for the title search: leftover after the tabs, or none when even the minimum
+    /// doesn't fit.
+    fn title_search_width(&self, window: &Window, cx: &App) -> Option<Pixels> {
+        if !self.title_search_wanted(cx) {
+            return None;
+        }
+        let row = self.strip.title.row.get();
+        if row <= px(0.) {
+            return Some(theme::scaled_px(280.));
+        }
+        let fold = self.title_fold(cx);
+        let other = self.title_other_width(fold);
+        // Tabs keep their own widths first. Search takes what they leave, and hides when even
+        // the minimum no longer fits.
+        let leftover =
+            (row - other - self.natural_tabs_width(window, cx) - title_search_gap()).max(px(0.));
+        (leftover >= title_search_min()).then(|| leftover.min(title_search_max()))
+    }
+
+    /// The search box on the title row, when there is room for it.
+    fn render_title_search(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let width = self.title_search_width(window, cx)?;
+        let search = self.active_title_search(width, window, cx)?;
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .child(
+                    drag_area("title-search-gap", cx)
+                        .debug_selector(|| "title-search-gap".to_owned())
+                        .flex_none()
+                        .w(title_search_gap())
+                        .h_full(),
+                )
+                .child(
+                    div()
+                        .id("title-search-slot")
+                        .debug_selector(|| "title-search-slot".to_owned())
+                        .flex_none()
+                        .w(width)
+                        .min_w(title_search_min())
+                        .max_w(title_search_max())
+                        .h(theme::h_ctl())
+                        .child(search),
+                )
+                .into_any_element(),
+        )
+    }
+
+    /// The search box of whatever the active tab shows.
+    fn active_title_search(
+        &self,
+        width: Pixels,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if self.pdf_open() {
+            return self.pdf_search_box(cx);
+        }
+        if self.settings_open() {
+            let panel = self.pages.settings.as_ref()?.panel.clone();
+            return Some(panel.update(cx, |panel, cx| panel.title_search_box(window, cx)));
+        }
+        if let Some(search) = self.shown_page_search(cx) {
+            return Some(search.into_any_element());
+        }
+        if self.page_shown() {
+            return None;
+        }
+        let view = self.active_view().clone();
+        Some(view.update(cx, |e, cx| e.render_title_search_box(width, window, cx)))
+    }
+}
+
+/// Narrowest the title search rests at before it hides.
+fn title_search_min() -> Pixels {
+    theme::scaled_px(160.)
+}
+
+/// Widest the title search grows.
+fn title_search_max() -> Pixels {
+    theme::scaled_px(350.)
+}
+
+/// Room kept between the tabs and the search box.
+fn title_search_gap() -> Pixels {
+    theme::scaled_px(30.)
 }

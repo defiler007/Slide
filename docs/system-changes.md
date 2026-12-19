@@ -4,8 +4,8 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
 
 ## Files and shortcuts
 
-- Settings live in `%APPDATA%\Arke`; the search index, the log and downloaded updates in
-  `%LOCALAPPDATA%\Arke`, and so do the names and icons of the items other programs had in the last
+- Settings live in `%APPDATA%\Slide`; the search index, the log and downloaded updates in
+  `%LOCALAPPDATA%\Slide`, and so do the names and icons of the items other programs had in the last
   context menus, without names of files. Nothing is kept of those while "Remember folders you visit" is
   off.
 - "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Arke in the Start
@@ -44,8 +44,8 @@ register Arke's folder-open COM class under `HKEY_LOCAL_MACHINE\Software\Classes
 `{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}`, with "run as the signed-in user", so Arke never runs as
 administrator). Declined, only those programs keep using File Explorer.
 
-**Undoing it.** Whatever was there before is saved to `%APPDATA%\Arke\folder-handler-backup.json` and
-put back exactly when you turn the setting off or run `arke --restore-explorer`. Turning it off or
+**Undoing it.** Whatever was there before is saved to `%APPDATA%\Slide\folder-handler-backup.json` and
+put back exactly when you turn the setting off or run `slide --restore-explorer`. Turning it off or
 removing Arke asks to remove the COM class again.
 
 Arke also keeps watching for new File Explorer windows for the cases the registration can't reach,
@@ -103,13 +103,13 @@ only downloads signed with its own key, so a mirror or proxy can't slip in a cha
 Settings › About and updates › **Remove Arke from this PC**. It turns off "Open folders in Arke" and
 puts the previous folder handler back, removes the search service if you installed it (Windows asks
 for administrator approval for that part), the shortcuts, saved SFTP, WebDAV and FTP passwords, the jump
-list, `%LOCALAPPDATA%\Arke`, `%APPDATA%\Arke` (unless you tick "Keep my settings") and finally the exe
+list, `%LOCALAPPDATA%\Slide`, `%APPDATA%\Slide` (unless you tick "Keep my settings") and finally the exe
 itself, then shows what it removed.
 
-From a terminal or a script: `arke --uninstall`, with `--keep-settings`, `--quiet` (no dialogs, only
+From a terminal or a script: `slide --uninstall`, with `--keep-settings`, `--quiet` (no dialogs, only
 the administrator prompt) or `--dry-run` (only lists what it would remove). Installed with Scoop?
-`arke --uninstall` leaves the exe to it; remove it with `scoop uninstall arke`.
+`slide --uninstall` leaves the exe to it; remove it with `scoop uninstall slide`.
 
-Removing Arke by hand instead? Turn "Open folders in Arke" off (or run `arke --restore-explorer`)
+Removing Arke by hand instead? Turn "Open folders in Arke" off (or run `slide --restore-explorer`)
 **before** deleting the exe, so folders keep opening in File Explorer. Already deleted it and folders
-don't open? Run `arke --restore-explorer` with any copy of Arke, a portable one too.
+don't open? Run `slide --restore-explorer` with any copy of Arke, a portable one too.

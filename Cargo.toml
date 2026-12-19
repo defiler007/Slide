@@ -18,7 +18,7 @@ members = [
 ]
 default-members = ["crates/app", "crates/indexd"]
 # Patched copies of upstream crates (see third_party/README.md), not workspace members.
-exclude = ["third_party"]
+exclude = ["third_party", "vendor"]
 
 [workspace.package]
 # Arke's version. Only the crates that use it take it (`arke-app` and `arke-indexd`): a crate with a
@@ -128,7 +128,7 @@ anyhow = "1"
 tempfile = "3"
 # UI translations, embedded at compile time
 rust-i18n = "4"
-# Settings file (%APPDATA%\Arke\settings.json)
+# Settings file (%APPDATA%\Slide\settings.json)
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Release tooling and update verification
@@ -214,7 +214,7 @@ inefficient_to_string = "warn"
 # ─── Profiles
 [profile.dev]
 # File and line numbers are enough for panics and the log's backtraces; full debug info made
-# arke.pdb over 500 MB and most of the link time. For a debugger: cargo build --profile dbg.
+# slide.pdb over 500 MB and most of the link time. For a debugger: cargo build --profile dbg.
 debug = "line-tables-only"
 
 # Optimize dependencies in dev builds; unoptimized GPUI rendering is misleadingly slow
@@ -281,3 +281,5 @@ xim-ctext = { path = "third_party/xim-ctext" }
 # The matcher of nucleo: a substring that ends a name with a non-ASCII char in it was not found
 # (#1648). Drop this once a nucleo-matcher after 0.3.1 has the fix.
 nucleo-matcher = { path = "third_party/nucleo-matcher" }
+# Host-driven find: Slide sets the PDF query from the title search box.
+gpui-pdf = { path = "vendor/gpui-pdf" }

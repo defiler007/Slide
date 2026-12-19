@@ -147,7 +147,7 @@ impl MessageWindow {
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 w!("STATIC"),
-                w!("arke-clipboard"),
+                w!("slide-clipboard"),
                 WINDOW_STYLE(0),
                 0,
                 0,
@@ -526,7 +526,7 @@ mod shell_clipboard_tests {
     /// Shell IDList Array, and the cut marker.
     #[test]
     fn shell_data_object_has_files_ids_and_the_cut_flag() {
-        let tmp_dir = crate::windows::long_tempdir("arke-clip-");
+        let tmp_dir = crate::windows::long_tempdir("slide-clip-");
         let dir = tmp_dir.path().to_path_buf();
         let a = dir.join("a.txt");
         // Non-ASCII on purpose: paths must survive the data object intact.

@@ -413,7 +413,7 @@ fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no folder to write in"))?;
     std::fs::create_dir_all(dir)?;
     let mut temp = path.clone().into_os_string();
-    temp.push(".arke-new");
+    temp.push(".slide-new");
     let temp = PathBuf::from(temp);
     let written = write_over(&temp, &path, text);
     if written.is_err() {
@@ -437,7 +437,7 @@ fn write_over(temp: &Path, path: &Path, text: &str) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    const ARKE: &str = "io.github.koimsurai.Arke.desktop";
+    const ARKE: &str = "io.github.defiler007.Slide.desktop";
 
     fn places(root: &Path, desktops: &[&str]) -> Places {
         Places {
@@ -481,11 +481,11 @@ mod tests {
     fn setting_a_default_keeps_every_other_line() {
         let text = "# mine\n[Default Applications]\ntext/plain=gedit.desktop;\n\n\
                     [Added Associations]\nimage/png=eog.desktop;\n";
-        let set = with_default(text, "inode/directory", Some("arke.desktop;"));
+        let set = with_default(text, "inode/directory", Some("slide.desktop;"));
         assert_eq!(
             set,
             "# mine\n[Default Applications]\ntext/plain=gedit.desktop;\n\
-             inode/directory=arke.desktop;\n\n[Added Associations]\nimage/png=eog.desktop;\n"
+             inode/directory=slide.desktop;\n\n[Added Associations]\nimage/png=eog.desktop;\n"
         );
         // Replaced in place, and taken out again.
         let replaced = with_default(&set, "inode/directory", Some("b.desktop;"));
@@ -523,7 +523,7 @@ mod tests {
         let before = "[Default Applications]\ninode/directory=org.gnome.Nautilus.desktop;\n\
                       text/plain=gedit.desktop;\n";
         put(&list, before);
-        let exe = Path::new("/opt/arke/arke");
+        let exe = Path::new("/opt/slide/slide");
         let done = register(&places, ARKE, exe, "--file-manager-service").unwrap();
         assert_eq!(done.files, 2);
         let text = read(&list);
@@ -539,7 +539,7 @@ mod tests {
         assert_eq!(user_default(&places).as_deref(), Some(ARKE));
         assert!(service_is_ours(&places));
         assert!(
-            read(&places.service_file()).contains("Exec=/opt/arke/arke --file-manager-service\n")
+            read(&places.service_file()).contains("Exec=/opt/slide/slide --file-manager-service\n")
         );
         // Again: nothing to write, and the record still holds the first values.
         assert_eq!(
@@ -632,10 +632,10 @@ mod tests {
 
     #[test]
     fn exec_words_are_quoted_when_the_bus_would_split_them() {
-        assert_eq!(exec_word(OsStr::new("/usr/bin/arke")), "/usr/bin/arke");
+        assert_eq!(exec_word(OsStr::new("/usr/bin/slide")), "/usr/bin/slide");
         assert_eq!(
-            exec_word(OsStr::new("/home/a b/it's/arke")),
-            r"'/home/a b/it'\''s/arke'"
+            exec_word(OsStr::new("/home/a b/it's/slide")),
+            r"'/home/a b/it'\''s/slide'"
         );
         assert_eq!(exec_word(OsStr::new("")), "''");
     }

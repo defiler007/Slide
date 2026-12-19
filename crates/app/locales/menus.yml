@@ -248,37 +248,37 @@ ctx.split_off:
   pl: Wróć do jednego okienka
   uk: Повернутися до однієї панелі
 menu.set_background:
-  en: Set as Arke background
-  zh-TW: "設為 Arke 背景"
-  zh-CN: 设为 Arke 背景
-  de: Als Arke-Hintergrund festlegen
-  es: Establecer como fondo de Arke
-  pt-BR: Definir como plano de fundo do Arke
-  ja: Arke の背景に設定
-  ru: "Сделать фоном Arke"
-  fr: "Définir comme arrière-plan d'Arke"
-  ko: "Arke 배경으로 설정"
-  th: "ตั้งเป็นพื้นหลังของ Arke"
-  vi: Đặt làm nền của Arke
-  it: Imposta come sfondo di Arke
-  pl: Ustaw jako tło Arke
-  uk: Зробити фоном Arke
+  en: Set as Slide background
+  zh-TW: "設為 Slide 背景"
+  zh-CN: 设为 Slide 背景
+  de: Als Slide-Hintergrund festlegen
+  es: Establecer como fondo de Slide
+  pt-BR: Definir como plano de fundo do Slide
+  ja: Slide の背景に設定
+  ru: "Сделать фоном Slide"
+  fr: "Définir comme arrière-plan de Slide"
+  ko: "Slide 배경으로 설정"
+  th: "ตั้งเป็นพื้นหลังของ Slide"
+  vi: Đặt làm nền của Slide
+  it: Imposta come sfondo di Slide
+  pl: Ustaw jako tło Slide
+  uk: Зробити фоном Slide
 menu.import_settings:
-  en: Import as Arke settings
-  zh-TW: 匯入 Arke 設定
-  zh-CN: 导入 Arke 设置
-  de: Als Arke-Einstellungen importieren
-  es: Importar como configuración de Arke
-  pt-BR: Importar como configurações do Arke
-  ja: Arke の設定としてインポート
-  ru: "Импортировать как параметры Arke"
-  fr: "Importer comme paramètres d'Arke"
-  ko: "Arke 설정으로 가져오기"
-  th: "นำเข้าเป็นการตั้งค่าของ Arke"
-  vi: Nhập làm cài đặt Arke
-  it: Importa come impostazioni di Arke
-  pl: Importuj jako ustawienia Arke
-  uk: Імпортувати як налаштування Arke
+  en: Import as Slide settings
+  zh-TW: 匯入 Slide 設定
+  zh-CN: 导入 Slide 设置
+  de: Als Slide-Einstellungen importieren
+  es: Importar como configuración de Slide
+  pt-BR: Importar como configurações do Slide
+  ja: Slide の設定としてインポート
+  ru: "Импортировать как параметры Slide"
+  fr: "Importer comme paramètres de Slide"
+  ko: "Slide 설정으로 가져오기"
+  th: "นำเข้าเป็นการตั้งค่าของ Slide"
+  vi: Nhập làm cài đặt Slide
+  it: Importa come impostazioni di Slide
+  pl: Importuj jako ustawienia Slide
+  uk: Імпортувати як налаштування Slide
 openwith.title:
   en: Open with
   zh-TW: 「以…開啟」的程式
@@ -1452,53 +1452,53 @@ tray.open:
   pl: Nowe okno
   uk: Створити вікно
 tray.takeover:
-  en: Open folders in Arke
-  zh-TW: 用 Arke 開啟資料夾
-  zh-CN: 用 Arke 打开文件夹
-  de: Ordner in Arke öffnen
-  es: Abrir carpetas en Arke
-  pt-BR: Abrir pastas no Arke
-  ja: フォルダーを Arke で開く
-  ru: "Открывать папки в Arke"
-  fr: "Ouvrir les dossiers dans Arke"
-  ko: "Arke에서 폴더 열기"
-  th: "เปิดโฟลเดอร์ใน Arke"
-  vi: Mở thư mục bằng Arke
-  it: Apri le cartelle in Arke
-  pl: Otwieraj foldery w Arke
-  uk: Відкривати папки в Arke
+  en: Open folders in Slide
+  zh-TW: 用 Slide 開啟資料夾
+  zh-CN: 用 Slide 打开文件夹
+  de: Ordner in Slide öffnen
+  es: Abrir carpetas en Slide
+  pt-BR: Abrir pastas no Slide
+  ja: フォルダーを Slide で開く
+  ru: "Открывать папки в Slide"
+  fr: "Ouvrir les dossiers dans Slide"
+  ko: "Slide에서 폴더 열기"
+  th: "เปิดโฟลเดอร์ใน Slide"
+  vi: Mở thư mục bằng Slide
+  it: Apri le cartelle in Slide
+  pl: Otwieraj foldery w Slide
+  uk: Відкривати папки в Slide
 tray.quit:
-  en: Quit Arke
-  zh-TW: 結束 Arke
-  zh-CN: 退出 Arke
-  de: Arke beenden
-  es: Salir de Arke
-  pt-BR: Sair do Arke
-  ja: Arke を終了
-  ru: "Выйти из Arke"
-  fr: "Quitter Arke"
-  ko: "Arke 종료"
-  th: "ออกจาก Arke"
-  vi: Thoát Arke
-  it: Esci da Arke
-  pl: Zakończ Arke
-  uk: Вийти з Arke
+  en: Quit Slide
+  zh-TW: 結束 Slide
+  zh-CN: 退出 Slide
+  de: Slide beenden
+  es: Salir de Slide
+  pt-BR: Sair do Slide
+  ja: Slide を終了
+  ru: "Выйти из Slide"
+  fr: "Quitter Slide"
+  ko: "Slide 종료"
+  th: "ออกจาก Slide"
+  vi: Thoát Slide
+  it: Esci da Slide
+  pl: Zakończ Slide
+  uk: Вийти з Slide
 tray.update:
-  en: "Update to Arke %{version}"
-  zh-TW: "更新到 Arke %{version}"
-  zh-CN: "更新到 Arke %{version}"
-  de: Auf Arke %{version} aktualisieren
-  es: Actualizar a Arke %{version}
-  pt-BR: Atualizar para o Arke %{version}
-  ja: Arke %{version} に更新
-  ru: "Обновить до Arke %{version}"
-  fr: "Mettre à jour vers Arke %{version}"
-  ko: "Arke %{version}(으)로 업데이트"
-  th: "อัปเดตเป็น Arke %{version}"
-  vi: Cập nhật lên Arke %{version}
-  it: Aggiorna ad Arke %{version}
-  pl: Zaktualizuj do Arke %{version}
-  uk: Оновити до Arke %{version}
+  en: "Update to Slide %{version}"
+  zh-TW: "更新到 Slide %{version}"
+  zh-CN: "更新到 Slide %{version}"
+  de: Auf Slide %{version} aktualisieren
+  es: Actualizar a Slide %{version}
+  pt-BR: Atualizar para o Slide %{version}
+  ja: Slide %{version} に更新
+  ru: "Обновить до Slide %{version}"
+  fr: "Mettre à jour vers Slide %{version}"
+  ko: "Slide %{version}(으)로 업데이트"
+  th: "อัปเดตเป็น Slide %{version}"
+  vi: Cập nhật lên Slide %{version}
+  it: Aggiorna ad Slide %{version}
+  pl: Zaktualizuj do Slide %{version}
+  uk: Оновити до Slide %{version}
 menu.host_blocked:
   en: "The Windows menu was blocked (usually by antivirus)"
   zh-TW: "Windows 選單遭到封鎖（通常是防毒軟體）"
@@ -2257,7 +2257,7 @@ menu.add_to_shelf:
   it: Aggiungi allo scaffale
   pl: Dodaj do półki
   uk: Додати на полицю
-# ─── Access keys of Arke's own context menus: the letter only, in every language. The key is the
+# ─── Access keys of Slide's own context menus: the letter only, in every language. The key is the
 # first such letter in the matching menu.* label (the key names are in the access_tests of
 # explorer/menu/access.rs); Chinese and Japanese write it after the text, as "(C)". "-" is no key.
 # Within one menu level every letter must differ (a unit test checks it for each language).

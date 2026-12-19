@@ -2,12 +2,12 @@
 //! decoders the system picks may be anyone's, and one that crashes or hangs must cost only its
 //! video.
 //!
-//! - Windows: `arke.exe --video-host` runs Media Foundation's media engine (`arke_platform`'s
+//! - Windows: `slide.exe --video-host` runs Media Foundation's media engine (`arke_platform`'s
 //!   `windows/video.rs`), which decodes on the GPU and plays the sound; each new frame is copied
 //!   into a ring of textures shared with Arke, which GPUI draws as a surface
 //!   (`gpui::SharedTexture`). Decoders Windows picks (Store codec extensions, codec packs) never
 //!   load into Arke.
-//! - Linux: `arke-video-host`, a program of its own next to `arke` (`crates/video-host`), plays
+//! - Linux: `arke-video-host`, a program of its own next to `slide` (`crates/video-host`), plays
 //!   with GStreamer and its sound sink; each new frame is copied into a ring of NV12 pictures in
 //!   shared memory (`arke_video::ring`), whose descriptor comes over the host's output, a socket,
 //!   with the `opened` report. GPUI draws it as a surface too (`gpui::SharedFrames`,
@@ -46,7 +46,7 @@ pub(crate) use arke_video::protocol::{Command, PlayState, Report};
 use arke_video::protocol::{decode, encode};
 use parking_lot::Mutex;
 
-/// Starts arke.exe as the video host only: no window, no tray, no settings (Windows; Linux's host
+/// Starts slide.exe as the video host only: no window, no tray, no settings (Windows; Linux's host
 /// is a program of its own).
 pub(crate) const HOST_ARG: &str = "--video-host";
 /// The host exits after this long without a video (Linux's host keeps its own).
@@ -66,7 +66,7 @@ const SPAWN_COOLDOWN: Duration = Duration::from_secs(60);
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
 /// Linux's host program, next to Arke's.
 #[cfg(target_os = "linux")]
-const HOST_PROGRAM: &str = "arke-video-host";
+const HOST_PROGRAM: &str = "slide-video-host";
 
 // ───────────────────────── Host side ─────────────────────────
 
@@ -147,7 +147,7 @@ impl arke_video::host::Player for WindowsPlayer {
     }
 }
 
-/// Entry point of `arke.exe --video-host`: plays what Arke asks until Arke closes its input, or
+/// Entry point of `slide.exe --video-host`: plays what Arke asks until Arke closes its input, or
 /// for [`IDLE`] nothing is open. Test builds play with a fake player; on Linux the host is
 /// `arke-video-host`, and Arke itself plays nothing.
 pub(crate) fn run() {

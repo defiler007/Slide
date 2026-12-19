@@ -187,7 +187,7 @@ pub fn registered_type_icon(ext: &str, px: u32) -> Option<Thumbnail> {
     let _com = Com::init().ok()?;
     let index = icon_index(std::ffi::OsStr::new(&format!("file.{ext}")), 0x80)?;
     // A type nothing registered: Windows' blank document.
-    let blank = icon_index(std::ffi::OsStr::new("file.arke-unregistered-type"), 0x80)?;
+    let blank = icon_index(std::ffi::OsStr::new("file.slide-unregistered-type"), 0x80)?;
     if index == blank {
         return None;
     }
@@ -787,7 +787,7 @@ mod tests {
     #[test]
     fn fonts_have_a_thumbnail_handler_through_extract_image() {
         assert!(has_thumbnail_handler("ttf"));
-        assert!(!has_thumbnail_handler("arke-no-such-type-777"));
+        assert!(!has_thumbnail_handler("slide-no-such-type-777"));
     }
 
     /// Windows' made-up "EXT File" name (in its own language) is never asked for an extension

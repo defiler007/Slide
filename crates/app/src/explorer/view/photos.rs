@@ -715,28 +715,31 @@ fn tile_picture(image: Arc<RenderImage>, (w, h): (f32, f32)) -> gpui::Img {
 /// picture, one in the accent's own colors too.
 fn selection_layer(state: TileState, radius: Pixels, group: &SharedString) -> AnyElement {
     let layer = div().absolute().inset_0().rounded(radius);
-    let ring = |layer: gpui::Div, color| {
-        layer.border_2().border_color(color).child(
+    let ring = |layer: gpui::Div, color, width: Pixels| {
+        layer.border(width).border_color(color).child(
             div()
                 .absolute()
                 .inset_0()
-                .rounded(radius - px(2.))
-                .border_2()
+                .rounded(radius - width)
+                .border(width)
                 .border_color(theme::surface()),
         )
     };
     if state.selected {
-        let color = if state.focused {
-            theme::signal()
-        } else {
-            theme::line_strong()
-        };
-        return ring(layer, color)
+        let (width, color) = theme::selection_outline().unwrap_or_else(|| {
+            let color = if state.focused {
+                theme::signal()
+            } else {
+                theme::line_strong()
+            };
+            (px(2.), color)
+        });
+        return ring(layer, color, width)
             .bg(theme::list_selection(state.focused))
             .into_any_element();
     }
     if state.cursor && state.focused {
-        return ring(layer, theme::signal_line()).into_any_element();
+        return ring(layer, theme::signal_line(), px(2.)).into_any_element();
     }
     layer
         .group_hover(group.clone(), |s| s.bg(theme::wash()))

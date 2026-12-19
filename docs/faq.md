@@ -3,7 +3,7 @@
 [简体中文](faq.zh-CN.md)
 
 Things people ask about again and again. Each answer says what happens, why, and what to do. If yours
-isn't here, [Discussions](https://github.com/Koimsurai/Arke/discussions) is the place for questions,
+isn't here, [Discussions](https://github.com/defiler007/Slide/discussions) is the place for questions,
 and Settings › About and updates › Report a problem opens a bug report with the details filled in.
 
 ## Opening folders and Win+E
@@ -25,14 +25,14 @@ instead. Details:
 The desktop is part of File Explorer, and on some PCs it opens folders by itself instead of asking
 which program should. Arke then sees the new File Explorer window, opens the folder and closes that
 window, so it shows for a moment. Folders opened from other programs, shortcuts and Win+E go to Arke
-directly. Tracked in [#1862](https://github.com/Koimsurai/Arke/issues/1862).
+directly. Tracked in [#1862](https://github.com/defiler007/Slide/issues/1862).
 
 ### Some folders still open in File Explorer while it has a window open
 
 A tab add-on for File Explorer, such as QTTabBar, moves each new File Explorer window into a tab of
 the window already open. Arke then never sees a new window to take the folder from, so the folder
 stays in File Explorer. Without File Explorer windows open, or without the add-on, folders open in
-Arke ([#1974](https://github.com/Koimsurai/Arke/issues/1974)).
+Arke ([#1974](https://github.com/defiler007/Slide/issues/1974)).
 
 ### This PC or Win+E opens my user folder, not the drives
 
@@ -42,7 +42,7 @@ drives and favorites.
 ### Open and Save dialogs in other programs are still Windows' own
 
 Replacing them needs code inside every other program, which Arke doesn't do by default. Why, and
-where it stands: [Discussion #1288](https://github.com/Koimsurai/Arke/discussions/1288).
+where it stands: [Discussion #1288](https://github.com/defiler007/Slide/discussions/1288).
 
 ## Context menus
 
@@ -59,7 +59,7 @@ with Report a problem.
 ### Search results are only shown as a list
 
 Results from subfolders and the whole computer use the Details view for now. Icons and Photos views
-for search results are tracked in [#1211](https://github.com/Koimsurai/Arke/issues/1211).
+for search results are tracked in [#1211](https://github.com/defiler007/Slide/issues/1211).
 
 ### Whole-computer search misses files changed while Arke was closed
 
@@ -82,11 +82,11 @@ the phone shows only some folders, or none, until it is unlocked.
 ### On Linux, Settings › About still shows the old version after an upgrade
 
 Arke keeps running in the background after its windows close, so the old version stays in memory
-until it quits. Run `arke --quit` and open Arke again.
+until it quits. Run `slide --quit` and open Arke again.
 
 ### Where is the log if Arke won't start?
 
-`%LOCALAPPDATA%\Arke\arke.log` on Windows, `~/.local/state/arke/arke.log` on Linux. Attach it to a bug
+`%LOCALAPPDATA%\Slide\slide.log` on Windows, `~/.local/state/slide/slide.log` on Linux. Attach it to a bug
 report.
 
 ### Is this download the real Arke?

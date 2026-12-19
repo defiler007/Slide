@@ -198,7 +198,7 @@ mod tests {
 
     impl Deep {
         fn new(tag: &str) -> Self {
-            let root = crate::windows::long_tempdir(&format!("arke-longpath-{tag}-"));
+            let root = crate::windows::long_tempdir(&format!("slide-longpath-{tag}-"));
             let deep = root
                 .path()
                 .join("a".repeat(arke_core::path::NAME_MAX))

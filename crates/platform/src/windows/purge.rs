@@ -556,7 +556,7 @@ mod tests {
 
     impl Sandbox {
         fn new(name: &str) -> Self {
-            let guard = crate::windows::long_tempdir(&format!("arke-purge-{name}-"));
+            let guard = crate::windows::long_tempdir(&format!("slide-purge-{name}-"));
             Self(guard.path().to_path_buf(), guard)
         }
         fn file(&self, rel: &str, text: &str) -> PathBuf {
@@ -575,7 +575,7 @@ mod tests {
     }
 
     /// Timing for #9, not a check. Run with
-    /// `cargo test -p arke-app --bin arke purge_timing -- --ignored --nocapture`.
+    /// `cargo test -p arke-app --bin slide purge_timing -- --ignored --nocapture`.
     #[test]
     #[ignore = "benchmark: writes 20,000 files to %TEMP%"]
     #[expect(

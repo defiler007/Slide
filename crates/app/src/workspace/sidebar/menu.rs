@@ -880,6 +880,18 @@ impl Workspace {
         Some(menu.items.iter().map(|(l, _)| l.to_string()).collect())
     }
 
+    /// The icon of each row of the open menu.
+    #[cfg(test)]
+    pub(crate) fn menu_glyphs(&self) -> Option<Vec<Option<Icon>>> {
+        let menu = self.menu.as_ref()?;
+        Some(
+            menu.items
+                .iter()
+                .map(|(_, action)| self.menu_row_glyph(action))
+                .collect(),
+        )
+    }
+
     /// The second line of each row of the open menu ("" for none).
     #[cfg(test)]
     pub(crate) fn menu_details(&self) -> Option<Vec<String>> {
@@ -1192,6 +1204,17 @@ impl Workspace {
         )
     }
 
+    /// The icon of a menu row. A PDF in the "All tabs" list uses the same preview icon as its
+    /// tab.
+    pub(super) fn menu_row_glyph(&self, action: &SidebarAction) -> Option<Icon> {
+        if let SidebarAction::SwitchToTab(ix) = action
+            && self.tabs.get(*ix).is_some_and(Tab::is_pdf)
+        {
+            return Some(Icon::Preview);
+        }
+        menu_glyph(action)
+    }
+
     /// The key or click shown on the right of a menu row, as the file list's menu shows its
     /// keys: Ctrl+click for "Open in new tab" (nothing else tells it), and the tab and window
     /// keys as they are set in Settings.
@@ -1285,7 +1308,7 @@ impl Workspace {
             let glyph = if history.is_some() {
                 None
             } else {
-                menu_glyph(&action)
+                self.menu_row_glyph(&action)
             };
             let mark = div()
                 .size(theme::icon())

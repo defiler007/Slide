@@ -1,9 +1,9 @@
-﻿; Arke's installer (Inno Setup 6.7.4 or later; 6.6 brought dark mode).
+; Arke's installer (Inno Setup 6.7.4 or later; 6.6 brought dark mode).
 ;
-;   iscc /DAppVersion=0.4.0 /DArch=x64 /DSourceExe=..\dist\arke-0.4.0.exe /O..\dist installer\arke.iss
+;   iscc /DAppVersion=0.4.0 /DArch=x64 /DSourceExe=..\dist\slide-0.4.0.exe /O..\dist installer\slide.iss
 ;
 ; `cargo xtask build` runs this when Inno Setup is installed. It installs for the current user by
-; default (%LOCALAPPDATA%\Programs\Arke, no administrator approval); the first dialog also offers
+; default (%LOCALAPPDATA%\Programs\Slide, no administrator approval); the first dialog also offers
 ; "all users" (Program Files). Besides the files it only writes the uninstall entry Windows lists
 ; under Settings > Apps, and for all users Arke's COM class (see [Registry]).
 ;
@@ -19,17 +19,17 @@
 ; desktop shell (crates/app/src/platform/windows/redirection_guard.rs). An update is per-user and
 ; silent, so the updater turns the mitigation off for it (/NOREDIRECTIONGUARD); an install started
 ; by hand keeps it.
-; Uninstalling runs `arke.exe --uninstall --quiet` first, which undoes what Arke changed itself
+; Uninstalling runs `slide.exe --uninstall --quiet` first, which undoes what Arke changed itself
 ; (the search service, "Open folders in Arke", saved passwords, its data folders). Settings are
 ; kept or removed as asked; /KEEPSETTINGS or /REMOVESETTINGS answer for the in-app "Remove Arke".
 ;
-; The program file goes in as arke.exe.new, is started once to see that it runs, and takes the name
-; arke.exe by two renames, the old one becoming arke.exe.kept (`PutNewIn`). Left to Inno Setup, the
+; The program file goes in as slide.exe.new, is started once to see that it runs, and takes the name
+; slide.exe by two renames, the old one becoming slide.exe.kept (`PutNewIn`). Left to Inno Setup, the
 ; old file is deleted before the new one takes its name, and rolling back doesn't bring it back, so
-; a rename that failed left no Arke at all (#1723); and whatever runs from arke.exe had to be ended
+; a rename that failed left no Arke at all (#1723); and whatever runs from slide.exe had to be ended
 ; first, with the windows of the programs in Arke's menu helper (#1739). A running program can be
 ; renamed, and goes on with the file it started from.
-; When an update fails, the old version is there or goes back, and is started again. If no arke.exe
+; When an update fails, the old version is there or goes back, and is started again. If no slide.exe
 ; can be had at all, folders are handed back to File Explorer. Setup's log is kept as
 ; setup-failed.log beside Arke's own log, and the download's signature is renamed to .failed: no
 ; Arke runs a download without its signature, and one that knows the mark doesn't put that version
@@ -51,7 +51,7 @@
   #define WizardMode "dynamic"
 #endif
 #ifndef SourceExe
-  #error Pass /DSourceExe=<path to arke.exe>
+  #error Pass /DSourceExe=<path to slide.exe>
 #endif
 #if Arch == "arm64"
   #define ArchSuffix "-arm64"
@@ -63,17 +63,17 @@
 
 [Setup]
 AppId={{3593FF9D-559F-4CAF-98F5-21A310C846D4}
-AppName=Arke
+AppName=Slide
 AppVersion={#AppVersion}
-AppVerName=Arke {#AppVersion}
-AppPublisher=Arke contributors
-AppPublisherURL=https://github.com/Koimsurai/Arke
-AppSupportURL=https://github.com/Koimsurai/Arke/issues
-AppUpdatesURL=https://github.com/Koimsurai/Arke/releases
+AppVerName=Slide {#AppVersion}
+AppPublisher=Slide contributors
+AppPublisherURL=https://github.com/defiler007/Slide
+AppSupportURL=https://github.com/defiler007/Slide/issues
+AppUpdatesURL=https://github.com/defiler007/Slide/releases
 VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)}
-VersionInfoProductName=Arke
-VersionInfoDescription=Arke setup
-DefaultDirName={autopf}\Arke
+VersionInfoProductName=Slide
+VersionInfoDescription=Slide setup
+DefaultDirName={autopf}\Slide
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 PrivilegesRequired=lowest
@@ -81,10 +81,10 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed={#ArchAllowed}
 ArchitecturesInstallIn64BitMode={#ArchAllowed}
 MinVersion=10.0.17763
-OutputBaseFilename=arke-{#AppVersion}{#ArchSuffix}-setup
-SetupIconFile=..\crates\app\assets\brand\arke.ico
-UninstallDisplayIcon={app}\arke.exe
-UninstallDisplayName=Arke
+OutputBaseFilename=slide-{#AppVersion}{#ArchSuffix}-setup
+SetupIconFile=..\crates\app\assets\brand\slide.ico
+UninstallDisplayIcon={app}\slide.exe
+UninstallDisplayName=Slide
 WizardStyle=modern {#WizardMode}
 WizardSizePercent=100
 WizardImageFile=wizard-100.bmp,wizard-125.bmp,wizard-150.bmp,wizard-175.bmp,wizard-200.bmp
@@ -124,22 +124,22 @@ en.SelectTasksLabel2=Select the additional tasks you would like Setup to perform
 #if Arch == "arm64"
 ; What Setup says on a PC `ArchitecturesAllowed` leaves out (a Windows too old has a message of its
 ; own). Its usual text blames the version of Windows (#1507).
-en.WindowsVersionNotSupported=This is the ARM64 version of Arke, for Windows PCs with an ARM processor. This PC needs the other one: arke-setup.exe, on the same download page.
+en.WindowsVersionNotSupported=This is the ARM64 version of Slide, for Windows PCs with an ARM processor. This PC needs the other one: slide-setup.exe, on the same download page.
 #if ZhTw
-zhtw.WindowsVersionNotSupported=這是 Arke 的 ARM64 版，給使用 ARM 處理器的 Windows 電腦。這台電腦要用另一個安裝檔：同一個下載頁的 arke-setup.exe。
+zhtw.WindowsVersionNotSupported=這是 Slide 的 ARM64 版，給使用 ARM 處理器的 Windows 電腦。這台電腦要用另一個安裝檔：同一個下載頁的 slide-setup.exe。
 #endif
 #if ZhCn
-zhcn.WindowsVersionNotSupported=这是 Arke 的 ARM64 版，给使用 ARM 处理器的 Windows 电脑。这台电脑要用另一个安装包：同一个下载页的 arke-setup.exe。
+zhcn.WindowsVersionNotSupported=这是 Slide 的 ARM64 版，给使用 ARM 处理器的 Windows 电脑。这台电脑要用另一个安装包：同一个下载页的 slide-setup.exe。
 #endif
 #endif
 
 [CustomMessages]
-en.KeepSettings=Keep your Arke settings, pinned folders and workspaces for next time?
+en.KeepSettings=Keep your Slide settings, pinned folders and workspaces for next time?
 #if ZhTw
-zhtw.KeepSettings=要保留 Arke 的設定、釘選的資料夾和工作區，下次安裝時繼續使用嗎？
+zhtw.KeepSettings=要保留 Slide 的設定、釘選的資料夾和工作區，下次安裝時繼續使用嗎？
 #endif
 #if ZhCn
-zhcn.KeepSettings=要保留 Arke 的设置、固定的文件夹和工作区，下次安装时继续使用吗？
+zhcn.KeepSettings=要保留 Slide 的设置、固定的文件夹和工作区，下次安装时继续使用吗？
 #endif
 
 [Tasks]
@@ -148,41 +148,41 @@ zhcn.KeepSettings=要保留 Arke 的设置、固定的文件夹和工作区，�
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "arke.exe.new"; Flags: ignoreversion; AfterInstall: PutNewIn
+Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "slide.exe.new"; Flags: ignoreversion; AfterInstall: PutNewIn
 
 [UninstallDelete]
-; Setup only knows arke.exe.new.
-Type: files; Name: "{app}\arke.exe"
-Type: files; Name: "{app}\arke.exe.kept*"
+; Setup only knows slide.exe.new.
+Type: files; Name: "{app}\slide.exe"
+Type: files; Name: "{app}\slide.exe.kept*"
 
 [Icons]
 ; The installed copy's AppUserModelID (`crates/platform/src/windows/app_id.rs`): pinned from
 ; these, Arke shares the taskbar button of its windows (#589).
 ; An update makes none (`Updating`): one the user deleted stays deleted, one they moved stays where
-; it is, and one that is there isn't touched (it points at the same arke.exe).
-Name: "{autoprograms}\Arke"; Filename: "{app}\arke.exe"; AppUserModelID: "Koimsurai.Arke"; Check: IsFirstInstall
-Name: "{autodesktop}\Arke"; Filename: "{app}\arke.exe"; AppUserModelID: "Koimsurai.Arke"; Tasks: desktopicon; Check: IsFirstInstall
+; it is, and one that is there isn't touched (it points at the same slide.exe).
+Name: "{autoprograms}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defiler007.Slide"; Check: IsFirstInstall
+Name: "{autodesktop}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defiler007.Slide"; Tasks: desktopicon; Check: IsFirstInstall
 
 [Registry]
 ; All users only (#451): "Open folders in Arke" points folders at Arke's COM class from HKCU, but a
 ; program running as administrator doesn't read per-user COM classes, so it got "Class not
 ; registered". The class in HKLM lets it reach Arke; RunAs "Interactive User" makes COM start
-; arke.exe as the signed-in user, never as administrator. On its own (the setting off) nothing uses
+; slide.exe as the signed-in user, never as administrator. On its own (the setting off) nothing uses
 ; it. Uninstalling deletes both keys.
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: ""; ValueData: "Arke"; Flags: uninsdeletekey; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: ""; ValueData: "Slide"; Flags: uninsdeletekey; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "AppID"; ValueData: "{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; Check: IsAdminInstallMode
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\arke.exe"""; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"""; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\AppID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Flags: uninsdeletekey; Check: IsAdminInstallMode
 
 [Run]
 ; Each Arke started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself
 ; again through the desktop shell, or the programs it opens stay tied to Setup (#414).
-Filename: "{app}\arke.exe"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,Arke}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\slide.exe"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,Slide}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; After an update Arke reopens the tabs that were open (`--after-update`; 0: the old process is
 ; already gone, there is nothing to wait for).
-Filename: "{app}\arke.exe"; Parameters: "--after-update 0"; Check: LaunchAfterUpdate; Flags: nowait runasoriginaluser
+Filename: "{app}\slide.exe"; Parameters: "--after-update 0"; Check: LaunchAfterUpdate; Flags: nowait runasoriginaluser
 ; Updated while Arke ran in the background with no window open: back in the background.
-Filename: "{app}\arke.exe"; Parameters: "--from-setup --background"; Check: LaunchInBackground; Flags: nowait runasoriginaluser
+Filename: "{app}\slide.exe"; Parameters: "--from-setup --background"; Check: LaunchInBackground; Flags: nowait runasoriginaluser
 
 [Code]
 const
@@ -196,7 +196,7 @@ var
   Exe, Kept, KeptVersion: String;
   { The new program file is in place and starts. }
   Installed: Boolean;
-  { [Run] starts whatever arke.exe is there, the old one too. }
+  { [Run] starts whatever slide.exe is there, the old one too. }
   StartedByRun: Boolean;
   { An Arke of this install mode is there already (set before anything is installed: Setup writes
     its own entry at the end). }
@@ -254,7 +254,7 @@ begin
   Log(Format('%s to %s: %d', [ExtractFileName(From), ExtractFileName(Target), Ord(Result)]));
 end;
 
-{ Frees the name arke.exe.kept. What an update before left there is deleted, or moved aside while
+{ Frees the name slide.exe.kept. What an update before left there is deleted, or moved aside while
   something still runs from it; the next Arke that starts deletes those too
   (crates/app/src/update.rs, `clean_up_old`). }
 procedure FreeKept;
@@ -293,7 +293,7 @@ begin
 end;
 
 { No Arke is left to open folders with: File Explorer opens them again, and Win+E. What
-  `arke --restore-explorer` does, for when there is no program to run
+  `slide --restore-explorer` does, for when there is no program to run
   (crates/core/src/folder_handler.rs). The setting and Arke's own record of what was there before
   stay, so an Arke installed later takes folders over again. }
 procedure HandFoldersBack;
@@ -310,7 +310,7 @@ var
   Code: Integer;
 begin
   Result := '';
-  Exe := ExpandConstant('{app}\arke.exe');
+  Exe := ExpandConstant('{app}\slide.exe');
   Kept := Exe + '.kept';
   Updating := RegKeyExists(HKA, UninstallKey);
   if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion) then
@@ -322,7 +322,7 @@ begin
   end;
 end;
 
-{ The new program file is there as arke.exe.new (before [Run]): it takes the place of the old one if
+{ The new program file is there as slide.exe.new (before [Run]): it takes the place of the old one if
   it starts, which security software may prevent. On a first install there is nothing to lose. }
 procedure PutNewIn;
 var
@@ -362,7 +362,7 @@ begin
   { Arke would find the download again and put it in by itself, over and over. The file itself is
     in use while Setup runs. }
   Source := ExpandConstant('{srcexe}');
-  if Pos('\arke\updates\', Lowercase(Source)) > 0 then
+  if Pos('\slide\updates\', Lowercase(Source)) > 0 then
   begin
     DeleteFile(Source + '.failed');
     RenameFile(Source + '.minisig', Source + '.failed');
@@ -381,7 +381,7 @@ begin
   end;
   Log(Format('Arke was not installed. The version from before is there: %d', [Ord(Back)]));
   if DirExists(ExpandConstant('{localappdata}\Arke')) then
-    FileCopy(ExpandConstant('{log}'), ExpandConstant('{localappdata}\Arke\setup-failed.log'), False);
+    FileCopy(ExpandConstant('{log}'), ExpandConstant('{localappdata}\Slide\setup-failed.log'), False);
 end;
 
 { The last thing Setup does, after a failure and a cancel too. }
@@ -430,21 +430,21 @@ begin
     Params := '--uninstall --quiet';
     if KeepSettings then
       Params := Params + ' --keep-settings';
-    Exec(ExpandConstant('{app}\arke.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{app}\slide.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, Code);
     { Arke has quit, but Windows may hold its exe a moment longer: wait until it can go. }
     for I := 1 to 30 do
     begin
-      if not FileExists(ExpandConstant('{app}\arke.exe')) then
+      if not FileExists(ExpandConstant('{app}\slide.exe')) then
         Break;
-      if DeleteFile(ExpandConstant('{app}\arke.exe')) then
+      if DeleteFile(ExpandConstant('{app}\slide.exe')) then
         Break;
       Sleep(500);
     end;
   end;
-  { There was no arke.exe to undo it (#1723): folders would stay with a program that is gone. }
+  { There was no slide.exe to undo it (#1723): folders would stay with a program that is gone. }
   if CurUninstallStep = usPostUninstall then
   begin
-    Exe := ExpandConstant('{app}\arke.exe');
+    Exe := ExpandConstant('{app}\slide.exe');
     if not FileExists(Exe) then
       HandFoldersBack;
   end;

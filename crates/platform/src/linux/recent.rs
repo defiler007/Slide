@@ -146,7 +146,7 @@ const EMPTY_LIST: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 "#;
 
 /// The name Arke's opens are recorded under, as GTK records a program's (`g_get_application_name`).
-const APP_NAME: &str = "Arke";
+const APP_NAME: &str = "Slide";
 
 /// `xml` with `path` opened at `now` with `exec`: its old `<bookmark>`s cut ([`without`]) and a
 /// new one added at the end, which keeps the earliest `added` and the other programs' records.
@@ -282,7 +282,7 @@ pub(super) fn format_time(time: SystemTime) -> String {
 /// program reading it never sees half of it. A list that was there keeps who may read and write
 /// it.
 fn write_list(list: &Path, text: &str) -> std::io::Result<()> {
-    let temp = list.with_extension(format!("xbel.arke-{}", std::process::id()));
+    let temp = list.with_extension(format!("xbel.slide-{}", std::process::id()));
     let result = (|| {
         let mut out = std::fs::File::create(&temp)?;
         out.write_all(text.as_bytes())?;
@@ -513,7 +513,7 @@ mod tests {
             "{out}"
         );
         assert!(
-            out.contains(r#"name="Arke" exec="&apos;gedit %U&apos;""#)
+            out.contains(r#"name="Slide" exec="&apos;gedit %U&apos;""#)
                 && out.contains(r#"count="1""#),
             "{out}"
         );
@@ -547,7 +547,7 @@ mod tests {
             out.contains(r#"<bookmark:application name="gedit" exec="&apos;gedit %u&apos;" modified="2024-05-02T10:00:00Z" count="1"/>"#),
             "{out}"
         );
-        assert!(out.contains(r#"name="Arke""#));
+        assert!(out.contains(r#"name="Slide""#));
         assert_eq!(parse(&out)[0].path, path);
         assert_eq!(parse(&out).len(), 3);
     }

@@ -1105,7 +1105,7 @@ mod drag_tests {
     #[test]
     #[ignore = "starts cmd.exe through the shell; run by hand"]
     fn files_dropped_on_a_shortcut_reach_its_program() {
-        let tmp_dir = crate::windows::long_tempdir("arke-drop-");
+        let tmp_dir = crate::windows::long_tempdir("slide-drop-");
         let dir = tmp_dir.path().to_path_buf();
         let file = dir.join("dropped.txt");
         std::fs::write(&file, "x").unwrap();
@@ -1173,7 +1173,7 @@ mod drag_tests {
     /// could wait on the network) and keep the plain object.
     #[test]
     fn drags_of_local_files_carry_shell_ids() {
-        let tmp_dir = crate::windows::long_tempdir("arke-drag-");
+        let tmp_dir = crate::windows::long_tempdir("slide-drag-");
         let dir = tmp_dir.path().to_path_buf();
         let a = dir.join("a.txt");
         let b = dir.join("b 報告.txt");
@@ -1201,7 +1201,7 @@ mod drag_tests {
     fn a_drop_can_go_on_in_the_background() {
         use windows::Win32::UI::Shell::IDataObjectAsyncCapability;
         use windows::core::Interface as _;
-        let tmp_dir = crate::windows::long_tempdir("arke-drag-async-");
+        let tmp_dir = crate::windows::long_tempdir("slide-drag-async-");
         let file = tmp_dir.path().join("a.txt");
         std::fs::write(&file, "a").unwrap();
         let _com = Com::init().unwrap();
@@ -1333,7 +1333,7 @@ mod drag_tests {
     /// its length.
     #[test]
     fn drags_from_one_folder_match_explorers() {
-        let tmp_dir = crate::windows::long_tempdir("arke-drag-ex-");
+        let tmp_dir = crate::windows::long_tempdir("slide-drag-ex-");
         let dir = tmp_dir.path().to_path_buf();
         let a = dir.join("a.txt");
         let b = dir.join("b 報告.txt");
@@ -1341,10 +1341,10 @@ mod drag_tests {
         std::fs::write(&b, "b").unwrap();
         let paths = [a, b];
         let _com = Com::init().unwrap();
-        let arke = drag_data_object(&paths).unwrap();
-        add_hdrop(&arke, &paths).unwrap();
+        let slide = drag_data_object(&paths).unwrap();
+        add_hdrop(&slide, &paths).unwrap();
         let explorer = explorer_object(&paths);
-        assert_eq!(formats(&arke), formats(&explorer));
+        assert_eq!(formats(&slide), formats(&explorer));
         // SAFETY: registers (or looks up) a format name.
         let ids = unsafe { RegisterClipboardFormatW(w!("Shell IDList Array")) } as u16;
         // SAFETY: registers (or looks up) a format name.
@@ -1352,9 +1352,9 @@ mod drag_tests {
         for (cf, what) in [(CF_HDROP.0, "CF_HDROP"), (name, "FileNameW")] {
             let theirs = bytes(&explorer, cf);
             assert!(theirs.is_some(), "Explorer offers {what}");
-            assert_eq!(bytes(&arke, cf), theirs, "{what}");
+            assert_eq!(bytes(&slide, cf), theirs, "{what}");
         }
-        let (our_folder, our_items) = cida(&bytes(&arke, ids).unwrap());
+        let (our_folder, our_items) = cida(&bytes(&slide, ids).unwrap());
         let (their_folder, their_items) = cida(&bytes(&explorer, ids).unwrap());
         assert_eq!(our_items, their_items, "items");
         assert_eq!(path_of(&our_folder), dir.to_string_lossy());
@@ -1365,7 +1365,7 @@ mod drag_tests {
     /// Items from different folders (search results) still go in one object, all of them.
     #[test]
     fn drags_from_several_folders_carry_every_id() {
-        let tmp_dir = crate::windows::long_tempdir("arke-drag-mix-");
+        let tmp_dir = crate::windows::long_tempdir("slide-drag-mix-");
         let dir = tmp_dir.path().to_path_buf();
         let sub = dir.join("sub");
         std::fs::create_dir_all(&sub).unwrap();

@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# The app is a library (`arke_app`) so tests and benchmarks can use it; `arke.exe` is a thin
+# The app is a library (`arke_app`) so tests and benchmarks can use it; `slide.exe` is a thin
 # main around it. Doc comments here are prose, not examples: no doctests.
 [lib]
 name = "arke_app"
@@ -15,7 +15,7 @@ path = "src/lib.rs"
 doctest = false
 
 [[bin]]
-name = "arke"
+name = "slide"
 path = "src/main.rs"
 
 [dependencies]
@@ -28,6 +28,7 @@ arke-ui.workspace = true
 # The video host's protocol and loop; on Linux its frames' shared memory (#37)
 arke-video.workspace = true
 gpui.workspace = true
+gpui-pdf = { version = "=0.8.3", features = ["search", "forms"] }
 gpui_platform.workspace = true
 flume.workspace = true
 log.workspace = true
@@ -53,7 +54,7 @@ tar.workspace = true
 # GPUI's Linux platform: without a window system it runs headless and opens no window.
 [target.'cfg(target_os = "linux")'.dependencies]
 gpui_platform = { workspace = true, features = ["wayland", "x11"] }
-# The whole-computer search service (`arke --indexd`), as on Windows.
+# The whole-computer search service (`slide --indexd`), as on Windows.
 arke-indexd.workspace = true
 
 # Arke is Windows-only for now; on other targets build.rs stops with a clear message instead of
@@ -74,6 +75,8 @@ features = [
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    # PDF printing: StartDoc/StartPage on the printer DC
+    "Win32_Storage_Xps",
     # Always keep on this device / free up space (CfSetPinState)
     "Win32_Storage_CloudFilters",
     "Win32_System_Com",
@@ -95,6 +98,8 @@ features = [
     "Win32_System_Threading",
     "Win32_System_Time",
     "Win32_System_Variant",
+    "Win32_UI_Controls",
+    "Win32_UI_Controls_Dialogs",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
     "Win32_UI_WindowsAndMessaging",

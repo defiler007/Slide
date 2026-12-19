@@ -661,7 +661,7 @@ mod tests {
     impl Place {
         fn new() -> Self {
             let dir = tempfile::Builder::new()
-                .prefix("arke-test-refused-")
+                .prefix("slide-test-refused-")
                 .tempdir()
                 .unwrap();
             fs::create_dir(dir.path().join("src")).unwrap();

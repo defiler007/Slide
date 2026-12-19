@@ -664,12 +664,12 @@ mod tests {
     #[test]
     fn markup_is_dropped_for_display() {
         assert_eq!(
-            plain("**Never freezes.** Run `arke --uninstall`"),
-            "Never freezes. Run arke --uninstall"
+            plain("**Never freezes.** Run `slide --uninstall`"),
+            "Never freezes. Run slide --uninstall"
         );
         assert_eq!(
-            plain("[arke.exe](https://example.com/x) · [b](u)"),
-            "arke.exe · b"
+            plain("[slide.exe](https://example.com/x) · [b](u)"),
+            "slide.exe · b"
         );
         assert_eq!(plain("a [bracket] stays"), "a [bracket] stays");
     }

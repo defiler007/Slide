@@ -1155,11 +1155,11 @@ fn accent_swatches_and_custom(cx: &mut TestAppContext) {
     use crate::settings::Accent;
     let (_ws, cx) = window(cx);
     settings_at(cx, 1);
-    let arke = t!("accent.arke").into_owned();
+    let slide = t!("accent.arke").into_owned();
     let custom = t!("settings.custom").into_owned();
     let t = tree(cx);
     assert_eq!(
-        named_as(&t, "RadioButton", &arke)["aria"]["toggled"],
+        named_as(&t, "RadioButton", &slide)["aria"]["toggled"],
         Value::String("True".into())
     );
     assert_eq!(
@@ -1172,7 +1172,7 @@ fn accent_swatches_and_custom(cx: &mut TestAppContext) {
     );
     // The theme's tiles, the dark style, then the swatches.
     cx.simulate_keystrokes("tab tab tab");
-    assert_eq!(focus_desc(&tree(cx)), Some(format!("RadioButton {arke}")));
+    assert_eq!(focus_desc(&tree(cx)), Some(format!("RadioButton {slide}")));
     cx.simulate_keystrokes("right");
     assert_eq!(
         settings_now(cx).accent,

@@ -388,7 +388,7 @@ mod tests {
     impl Sandbox {
         fn new(tag: &str) -> Self {
             let guard = tempfile::Builder::new()
-                .prefix(&format!("arke-test-legacy-tools-{tag}-"))
+                .prefix(&format!("slide-test-legacy-tools-{tag}-"))
                 .tempdir()
                 .expect("sandbox");
             Self(guard.path().to_path_buf(), guard)

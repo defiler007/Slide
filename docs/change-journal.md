@@ -34,7 +34,7 @@ Earlier versions let you raise the journal size in Settings. Windows can make an
 larger, but it never makes one smaller again: asked for a smaller size, it keeps the current one
 and still reports success. This was checked on Windows 11 by asking for 32 MB on a 128 MB journal,
 waiting, filling the journal until Windows trimmed it, and remounting the drive; the journal stayed
-at its larger size every time (see [#150](https://github.com/Koimsurai/Arke/issues/150)).
+at its larger size every time (see [#150](https://github.com/defiler007/Slide/issues/150)).
 
 Since the journal is shared, a larger one is a change to your system that other programs see too,
 and since rebuilding Arke's index takes seconds, Arke doesn't need it.
@@ -69,12 +69,12 @@ Linux file systems keep no such journal, so on Linux the search service keeps on
 the same switch (Settings › Search › Live updates (background service)), approved with your
 administrator password.
 
-- **What it is.** A systemd service, `arke-indexd.service`, that starts at boot and follows each
+- **What it is.** A systemd service, `slide-indexd.service`, that starts at boot and follows each
   disk Arke indexes as a whole with fanotify: one mark per file system, however many folders it
   has. Without it Arke watches folders with inotify, which needs one watch per folder and runs out
   on large disks (Arke then says some folders update only daily).
 - **What it records.** Only the paths that changed, never what's in the files, in
-  `/var/lib/arke-indexd`. The newest 262,144 changes per disk are kept, about a day of a busy
+  `/var/lib/slide-indexd`. The newest 262,144 changes per disk are kept, about a day of a busy
   disk; when Arke was closed longer than that, it walks that disk again, as on Windows.
 - **Who sees what.** It answers only the users who installed it (each user who turns it on is
   added), and each of them hears only of changes in folders they can open themselves: another
@@ -86,9 +86,9 @@ administrator password.
   anew and Arke walks that disk once. Changes made while the service isn't running (the last
   moments of a shutdown, another system on the same disk) aren't recorded; Arke's daily check
   catches them.
-- **Which program it runs.** A package's `/usr/bin/arke`, where it is, so updating the package
+- **Which program it runs.** A package's `/usr/bin/slide`, where it is, so updating the package
   updates the service. Arke run from anywhere else (the tarball in a home folder, `/opt`) is
-  copied to `/usr/local/sbin/arke-indexd` first: what runs as root must be something only root
+  copied to `/usr/local/sbin/slide-indexd` first: what runs as root must be something only root
   can change, and under SELinux (Fedora, RHEL) only a program in a folder of programs may run
   unconfined, as the service needs to follow whole file systems.
 - **Disks mounted later** (USB drives, `nofail` and automounted disks) are followed from the
@@ -104,6 +104,6 @@ administrator password.
   programs.arke.enable = true;
   programs.arke.searchService.enable = true;  # every normal user; or set .users
   ```
-- **Removing it.** Turn the switch off again, or run `sudo arke --indexd uninstall`. Removing
+- **Removing it.** Turn the switch off again, or run `sudo slide --indexd uninstall`. Removing
   Arke's package without doing so leaves a service that no longer starts; the command above, run
   with a copy of Arke, removes it.

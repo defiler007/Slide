@@ -43,8 +43,8 @@ JSON format, reachable two ways.
 ### 2. The command line (for scripts)
 
 ```
-arke.exe --api "{\"v\":1,\"cmd\":\"state\"}"
-echo {"v":1,"cmd":"state"} | arke.exe --api -
+slide.exe --api "{\"v\":1,\"cmd\":\"state\"}"
+echo {"v":1,"cmd":"state"} | slide.exe --api -
 ```
 
 - `--api -` reads the request from standard input (cmd and most shells), which avoids quoting it
@@ -58,9 +58,9 @@ echo {"v":1,"cmd":"state"} | arke.exe --api -
   none; it doesn't start Arke.
 - `open` and `run` act on the Arke window used last.
 - A relative `path` is taken from the folder the command runs in.
-- `arke.exe "D:\Folder"` keeps working as before (in single window mode it opens a tab in the
+- `slide.exe "D:\Folder"` keeps working as before (in single window mode it opens a tab in the
   window used last). Given an archive, it opens it as a folder.
-- `arke.exe --search "text"` opens a new window that searches the whole computer for `text`
+- `slide.exe --search "text"` opens a new window that searches the whole computer for `text`
   (the same as Ctrl+K and typing it). It starts Arke when none is running.
 
 ## Requests
@@ -90,7 +90,7 @@ ignored.
 - The hits come in the order the This PC search lists them. The index holds names only, so a
   `content:` filter is ignored, and it leaves out what Settings › Search leaves out (excluded
   drives and folders, hidden and system items).
-- Only the command line (`arke.exe --api`, which uses Arke's pipe) searches. A `search` sent as
+- Only the command line (`slide.exe --api`, which uses Arke's pipe) searches. A `search` sent as
   `WM_COPYDATA` is answered `unavailable` without running: that message is handled on the
   window's own thread, which a query must not hold up.
 - Only exact name matches are returned (the similar, fuzzy names the This PC search adds when
@@ -302,7 +302,7 @@ The folders of every tab:
 
 ```powershell
 [Console]::OutputEncoding = [Text.Encoding]::UTF8   # non-ASCII paths
-$state = arke.exe --api '{"v":1,"cmd":"state"}' | ConvertFrom-Json
+$state = slide.exe --api '{"v":1,"cmd":"state"}' | ConvertFrom-Json
 $state.windows.tabs.panes.location | Where-Object kind -eq 'folder' | Select-Object -ExpandProperty path
 ```
 
@@ -310,5 +310,5 @@ Build requests with `ConvertTo-Json` to get paths escaped right:
 
 ```powershell
 $request = @{ v = 1; cmd = 'open'; path = 'D:\Work'; new_tab = $true } | ConvertTo-Json -Compress
-arke.exe --api $request
+slide.exe --api $request
 ```

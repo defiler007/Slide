@@ -22,7 +22,7 @@ use russh_sftp::protocol::{
 };
 
 /// The only account.
-pub const USER: &str = "arke";
+pub const USER: &str = "slide";
 /// Its password.
 pub const PASSWORD: &str = "correct horse";
 

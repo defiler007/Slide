@@ -1,36 +1,36 @@
 //! Arke: a file explorer for Windows that never hangs.
 //!
 //! Usage:
-//!   arke [path]
-//!   arke --new-window [path]    a window of its own even when Settings › "Single window" is on
-//!   arke <path> --bench startup|scroll|scroll-grid [--bench-out file]
-//!   arke --bench index [--bench-out file]   build the search index headless, report time and
+//!   slide [path]
+//!   slide --new-window [path]    a window of its own even when Settings › "Single window" is on
+//!   slide <path> --bench startup|scroll|scroll-grid [--bench-out file]
+//!   slide --bench index [--bench-out file]   build the search index headless, report time and
 //!                                           memory (see `bench_index.rs`)
-//!   arke [folder] --bench list [--bench-out file]   list and sort 100,000 items headless
+//!   slide [folder] --bench list [--bench-out file]   list and sort 100,000 items headless
 //!                                           (see `bench_list.rs`)
-//!   arke --check-listing <folder> [--out file]   (Windows) compare how Arke lists every folder
+//!   slide --check-listing <folder> [--out file]   (Windows) compare how Arke lists every folder
 //!                                           below it with how std does (see `check_listing.rs`)
-//!   arke --no-resident [path]   don't use or become the resident process
-//!   arke --quit                 quit the resident process
-//!   arke --api <json>           an integration API request; prints the JSON reply (see `api.rs`
+//!   slide --no-resident [path]   don't use or become the resident process
+//!   slide --quit                 quit the resident process
+//!   slide --api <json>           an integration API request; prints the JSON reply (see `api.rs`
 //!                               and `docs/integration.md`)
-//!   arke --home                 what Win+E runs while "Open folders in Arke" is on: opens a window
+//!   slide --home                 what Win+E runs while "Open folders in Arke" is on: opens a window
 //!                               like starting Arke (Settings › "New windows open to")
-//!   arke --search <text>        a new window searching the whole computer for <text>
-//!   arke --restore-explorer     undo the folder handler registration and turn the setting off
-//!   arke --uninstall [--keep-settings] [--quiet] [--dry-run]
+//!   slide --search <text>        a new window searching the whole computer for <text>
+//!   slide --restore-explorer     undo the folder handler registration and turn the setting off
+//!   slide --uninstall [--keep-settings] [--quiet] [--dry-run]
 //!                               remove Arke from this PC (see `uninstall.rs`)
-//!   arke --shell-host           (internal) hidden context menu process, see `shell_host.rs`
-//!   arke --thumb-host           (internal) hidden video thumbnail process, see `thumb_host.rs`
-//!   arke --video-host           (internal) hidden process playing Quick Look's videos, see `video_host.rs`
-//!   arke --pick-file            (internal) one file dialog for Settings, see `platform/src/windows/picker.rs`
-//!   arke --admin-helper         (internal, Linux, started by pkexec as root) runs one operation as
+//!   slide --shell-host           (internal) hidden context menu process, see `shell_host.rs`
+//!   slide --thumb-host           (internal) hidden video thumbnail process, see `thumb_host.rs`
+//!   slide --video-host           (internal) hidden process playing Quick Look's videos, see `video_host.rs`
+//!   slide --pick-file            (internal) one file dialog for Settings, see `platform/src/windows/picker.rs`
+//!   slide --admin-helper         (internal, Linux, started by pkexec as root) runs one operation as
 //!                               administrator, see `platform/linux/admin.rs`
-//!   arke --polkit-policy        (Linux) prints the polkit action the packages install for it
-//!   arke -Embedding             (internal) COM starts Arke for the folder verbs, see
+//!   slide --polkit-policy        (Linux) prints the polkit action the packages install for it
+//!   slide -Embedding             (internal) COM starts Arke for the folder verbs, see
 //!                               `platform/windows/folder_com.rs`
-//!   arke --com-check            (internal) whether COM reaches that class
-//!   arke --register-elevated "<exe>" / --unregister-elevated "<exe>"
+//!   slide --com-check            (internal) whether COM reaches that class
+//!   slide --register-elevated "<exe>" / --unregister-elevated "<exe>"
 //!                               (internal, run as administrator) that class for programs running
 //!                               as administrator, see `platform/windows/machine_class.rs`
 //!
@@ -202,12 +202,12 @@ use crate::tray::install_tray;
 use crate::window_place::use_mica;
 use arke_core::takeover::Target;
 
-/// Single binary: `arke --indexd <command>` is the background service (arke-indexd) and opens no
+/// Single binary: `slide --indexd <command>` is the background service (arke-indexd) and opens no
 /// window.
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) const INDEXD_ARG: &str = "--indexd";
 
-/// Runs Arke with this process's command line: what `arke.exe` does (its `main` only calls
+/// Runs Arke with this process's command line: what `slide.exe` does (its `main` only calls
 /// this). Returns the process's exit code.
 pub fn run() -> std::process::ExitCode {
     text_input::set_edit_labels(edit_label);
@@ -225,7 +225,7 @@ pub fn run() -> std::process::ExitCode {
     if args.get(1).map(String::as_str) == Some(INDEXD_ARG) {
         return arke_indexd::cli::run(args[2..].to_vec(), Some(INDEXD_ARG));
     }
-    // Before app_main: no log file (it would hold %LOCALAPPDATA%\Arke open), residency or window.
+    // Before app_main: no log file (it would hold %LOCALAPPDATA%\Slide open), residency or window.
     #[cfg(windows)]
     if args.get(1).map(String::as_str) == Some(uninstall::ARG) {
         rust_i18n::set_locale(&platform::sys::ui_locale());
@@ -235,7 +235,7 @@ pub fn run() -> std::process::ExitCode {
     if args.get(1).map(String::as_str) == Some(check_listing::ARG) {
         return check_listing::run(std::env::args_os().skip(2));
     }
-    // `arke.exe --api <json>`: asks the running Arke, prints its reply and exits (`api.rs`).
+    // `slide.exe --api <json>`: asks the running Arke, prints its reply and exits (`api.rs`).
     // `--api -` reads the request from stdin: Windows PowerShell 5.1 drops the quotes inside an
     // argument it passes to a program, so piping the JSON is the way that works everywhere.
     if args.get(1).map(String::as_str) == Some(api::ARG) {
@@ -319,7 +319,7 @@ pub fn run() -> std::process::ExitCode {
     std::process::ExitCode::SUCCESS
 }
 
-/// The folder handler's `arke.exe` hands what Arke doesn't show to File Explorer, unless it keeps
+/// The folder handler's `slide.exe` hands what Arke doesn't show to File Explorer, unless it keeps
 /// coming back ([`open_request::hand_back`], #913): then nothing more is started, and that is
 /// logged once.
 fn hand_to_explorer(target: &str) {
@@ -378,7 +378,7 @@ fn app_main(mut args: Args) {
     }
     args.path = args.path.take().map(open_request::into_archive);
 
-    // `arke --quit` (the installer before it replaces the exe): returns once the resident Arke is
+    // `slide --quit` (the installer before it replaces the exe): returns once the resident Arke is
     // gone, so its files are free.
     if args.quit {
         // Only this copy: the installer and uninstaller of one copy must not close another.

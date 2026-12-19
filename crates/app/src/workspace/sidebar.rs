@@ -987,6 +987,9 @@ impl Workspace {
     /// The page over each of `tab`'s panes, as [`Self::page_title`] gives it. A tab's row asks
     /// for them once, for its titles, its tooltip and its icon.
     fn pane_pages(&self, tab: &Tab) -> Vec<Option<(String, Icon)>> {
+        if let Some(pdf) = &tab.pdf {
+            return vec![Some((pdf.title(), crate::assets::Icon::Preview))];
+        }
         tab.panes
             .iter()
             .map(|p| self.page_title(p.view.entity_id()))
@@ -995,6 +998,9 @@ impl Workspace {
 
     /// [`Self::tab_tip`] from `pages`, the [`Self::pane_pages`] of `tab`.
     fn tip_of(tab: &Tab, pages: &[Option<(String, Icon)>], cx: &App) -> Option<String> {
+        if let Some(pdf) = &tab.pdf {
+            return Some(arke_core::path::shown_text(&pdf.path));
+        }
         let lines: Vec<String> = tab
             .panes
             .iter()

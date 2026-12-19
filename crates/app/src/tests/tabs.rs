@@ -615,6 +615,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     };
     cx.update(|cx| {
@@ -1423,7 +1424,7 @@ fn precision_touchpad_swipes_go_back_and_forward(cx: &mut TestAppContext) {
     );
 }
 
-/// Home where the tab starts, as when Arke takes File Explorer's Home over: nothing comes
+/// Home where the tab starts, as when Slide takes File Explorer's Home over: nothing comes
 /// before it in the history.
 fn start_on_home(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
     ws.update_in(cx, |ws, window, cx| {
@@ -2146,7 +2147,7 @@ fn closing_a_page_tab_returns_to_the_tab_it_came_from(cx: &mut TestAppContext) {
     assert_eq!(active(&ws, cx), 0, "settings was tab {settings_tab}");
 }
 
-/// #116: a window opened with no path after the settings were already read (a resident Arke, or
+/// #116: a window opened with no path after the settings were already read (a resident Slide, or
 /// the read finishing before the window listens for it) still goes where Startup says, without
 /// waiting for some later settings change to notice.
 #[gpui::test]
@@ -3225,13 +3226,13 @@ fn window_title_follows_the_active_tab(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "alpha", loaded(r"C:\alpha"));
     cx.run_until_parked();
-    assert_eq!(cx.window_title().as_deref(), Some("alpha - Arke"));
+    assert_eq!(cx.window_title().as_deref(), Some("alpha - Slide"));
     open_tabs(&ws, cx, &[r"C:\beta"]);
     cx.run_until_parked();
-    assert_eq!(cx.window_title().as_deref(), Some("beta - Arke"));
+    assert_eq!(cx.window_title().as_deref(), Some("beta - Slide"));
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.run_until_parked();
-    assert_eq!(cx.window_title().as_deref(), Some("alpha - Arke"));
+    assert_eq!(cx.window_title().as_deref(), Some("alpha - Slide"));
 }
 
 /// In a split tab the title follows the pane in use; a page names the window after the page.
@@ -3247,15 +3248,15 @@ fn window_title_follows_the_active_pane_and_names_pages(cx: &mut TestAppContext)
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "alpha", loaded(r"C:\alpha"));
     let title = |cx: &mut VisualTestContext| cx.window_title().unwrap_or_default();
-    let page = |key: &str| format!("{} - Arke", t!(key));
+    let page = |key: &str| format!("{} - Slide", t!(key));
 
     let (left, right) = split_to(&ws, cx, r"C:\beta");
     right.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
     cx.run_until_parked();
-    assert_eq!(title(cx), "beta - Arke");
+    assert_eq!(title(cx), "beta - Slide");
     left.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
     cx.run_until_parked();
-    assert_eq!(title(cx), "alpha - Arke");
+    assert_eq!(title(cx), "alpha - Slide");
 
     ws.update_in(cx, |ws, window, cx| {
         ws.open_external(Target::RecycleBin, Vec::new(), window, cx);
@@ -3273,7 +3274,7 @@ fn window_title_follows_the_active_pane_and_names_pages(cx: &mut TestAppContext)
     // Back to the split tab.
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     cx.run_until_parked();
-    assert_eq!(title(cx), "alpha - Arke");
+    assert_eq!(title(cx), "alpha - Slide");
 }
 
 // --- History menus that go stale, the timeline, pinned tabs (#152) ---
@@ -3785,6 +3786,7 @@ fn saved_workspaces_match_pinned_tabs_in_any_spelling(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     };
     let tabs = vec![tab(r"c:\work\", true), tab(r"C:\x", false)];
@@ -4065,6 +4067,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         home: false,
         page: None,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     };
     let session = Session {
@@ -4354,6 +4357,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         home,
         page: None,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     };
     let session = Session {
@@ -4413,6 +4417,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
         home: false,
         page,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     };
     let session = Session {

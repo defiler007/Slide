@@ -265,7 +265,7 @@ mod tests {
     impl Scratch {
         fn new(tag: &str) -> Self {
             let dir = std::env::temp_dir()
-                .join(format!("arke-test-fastmove-{tag}-{}", std::process::id()));
+                .join(format!("slide-test-fastmove-{tag}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(dir.join("src")).unwrap();
             fs::create_dir_all(dir.join("dst")).unwrap();

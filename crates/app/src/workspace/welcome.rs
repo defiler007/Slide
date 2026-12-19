@@ -1585,34 +1585,36 @@ impl Workspace {
             .welcome
             .as_ref()
             .filter(|p| self.shows(&p.owner))?;
-        let top_bar = div()
-            .h(theme::h_bar())
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(theme::s_2())
-            .pr(theme::s_8())
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .px(theme::s_8())
-                    .child(
-                        svg()
-                            .path(Icon::Explorer.path())
-                            .size(theme::icon())
-                            .text_color(theme::text_muted()),
-                    )
-                    .child(
-                        div()
-                            .font_weight(theme::FW_STRONG)
-                            .child(t!("onboarding.welcome").into_owned()),
-                    ),
-            )
-            .child(super::drag_area("welcome-drag", cx).flex_1().h_full())
-            .child(crate::explorer::caption_buttons(window));
+        let top_bar = (!Self::tabs_in_title(cx)).then(|| {
+            div()
+                .h(theme::h_bar())
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::s_2())
+                .pr(theme::s_8())
+                .child(
+                    div()
+                        .flex()
+                        .flex_none()
+                        .items_center()
+                        .gap(theme::s_8())
+                        .px(theme::s_8())
+                        .child(
+                            svg()
+                                .path(Icon::Explorer.path())
+                                .size(theme::icon())
+                                .text_color(theme::text_muted()),
+                        )
+                        .child(
+                            div()
+                                .font_weight(theme::FW_STRONG)
+                                .child(t!("onboarding.welcome").into_owned()),
+                        ),
+                )
+                .child(super::drag_area("welcome-drag", cx).flex_1().h_full())
+                .child(crate::explorer::caption_buttons(window))
+        });
         Some(
             div()
                 .id("welcome-tab")
@@ -1621,7 +1623,7 @@ impl Workspace {
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(top_bar)
+                .children(top_bar)
                 .children(self.tab_strip_under_bar(window, cx))
                 .child(
                     div()
@@ -2055,7 +2057,7 @@ fn takeover_preview(takeover: Takeover, (width, height): (f32, f32)) -> gpui::Di
         .size(px(10.))
         .text_color(c.accent);
     // A small Arke window: frame, paper and a selected row.
-    let arke = div()
+    let slide = div()
         .w(px(26.))
         .h(px(20.))
         .flex_none()
@@ -2081,7 +2083,7 @@ fn takeover_preview(takeover: Takeover, (width, height): (f32, f32)) -> gpui::Di
         .bg(c.frame);
     match takeover {
         Takeover::Off => base.child(glyph(Icon::Explorer)),
-        Takeover::Folders => base.child(glyph(Icon::Folder)).child(arrow).child(arke),
+        Takeover::Folders => base.child(glyph(Icon::Folder)).child(arrow).child(slide),
         Takeover::FoldersAndWinE => base
             .child(
                 div()
@@ -2096,7 +2098,7 @@ fn takeover_preview(takeover: Takeover, (width, height): (f32, f32)) -> gpui::Di
                     .child("Win+E"),
             )
             .child(arrow)
-            .child(arke),
+            .child(slide),
     }
 }
 

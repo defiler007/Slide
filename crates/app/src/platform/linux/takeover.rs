@@ -2,11 +2,11 @@
 //! Arke is made the app that opens folders in the user's `mimeapps.list`, and, while it runs,
 //! answers for the desktop's file manager on the session bus (`org.freedesktop.FileManager1`),
 //! which browsers' "Show in folder" and the desktops' own tools call. With no Arke running the
-//! bus starts one for the call (`arke --file-manager-service`, by an activation file in the
+//! bus starts one for the call (`slide --file-manager-service`, by an activation file in the
 //! user's data folder). Turning the setting off puts back what was there before
 //! (`arke_platform::linux::folder_handler`).
 //!
-//! The bus's calls reach the app the way a second `arke` does: as requests on the resident
+//! The bus's calls reach the app the way a second `slide` does: as requests on the resident
 //! Arke's socket, from a thread of their own, so the bus never waits for Arke's UI. The name is
 //! only taken while the setting is on, so Arke's own "Show in the file manager" never asks
 //! itself ([`file_manager_is_arke`]).
@@ -35,7 +35,7 @@ pub(crate) use super::super::unported::takeover::{
 use crate::instance::{self, OpenRequest, Request, SendOutcome};
 use crate::settings::SettingsStore;
 
-/// `arke --file-manager-service`: how the session bus starts Arke for a call to the file manager.
+/// `slide --file-manager-service`: how the session bus starts Arke for a call to the file manager.
 const SERVICE_ARG: &str = "--file-manager-service";
 
 /// Arke's record of what it replaced, in its settings folder.
@@ -258,7 +258,7 @@ fn start_router() -> flume::Sender<Asked> {
     tx
 }
 
-/// Hands one call to the resident Arke as the requests a second `arke` sends: a folder opened,
+/// Hands one call to the resident Arke as the requests a second `slide` sends: a folder opened,
 /// items selected in their folder, the Properties window. The caller's startup id goes with the
 /// first, whose window it lets take the focus (a token is good once).
 fn hand_over(Asked { call, startup_id }: Asked) {
@@ -385,7 +385,7 @@ pub(crate) fn describe_registration() -> Vec<String> {
     ]
 }
 
-/// `arke --restore-explorer`: puts back the app that opened folders before Arke and turns the
+/// `slide --restore-explorer`: puts back the app that opened folders before Arke and turns the
 /// setting off so it is not registered again at the next start. Returns whether everything
 /// worked. A portable copy may do it too: it undoes the installed Arke's, by its record.
 pub(crate) fn restore_cli() -> bool {

@@ -10,7 +10,7 @@ use super::*;
 /// The guard deletes the folder when dropped.
 fn sandbox_with_secret(tag: &str) -> (PathBuf, tempfile::TempDir) {
     let guard = tempfile::Builder::new()
-        .prefix(&format!("arke-archive-password-{tag}-"))
+        .prefix(&format!("slide-archive-password-{tag}-"))
         .tempdir()
         .unwrap();
     let sandbox = guard.path().to_path_buf();

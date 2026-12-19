@@ -119,11 +119,26 @@ pub(super) fn sub_row_with(
     desc: Option<Cow<'static, str>>,
     control: AnyElement,
 ) -> AnyElement {
+    sub_row_reset(title, desc, control, true)
+}
+
+/// A [`sub_row`] that leaves the row's "↺" for a later line, so the reset can sit beside a
+/// slider rather than the first control of the group.
+pub(super) fn sub_row_without_reset(title: Cow<'static, str>, control: AnyElement) -> AnyElement {
+    sub_row_reset(title, None, control, false)
+}
+
+fn sub_row_reset(
+    title: Cow<'static, str>,
+    desc: Option<Cow<'static, str>>,
+    control: AnyElement,
+    take_reset: bool,
+) -> AnyElement {
     let a11y = crate::a11y::active();
     let title = SharedString::from(title.into_owned());
     let spoken = desc.as_ref().map(|d| SharedString::from(d.to_string()));
     let lit = search::note(&title, spoken.as_deref());
-    let reset = reset::take_reset(false);
+    let reset = take_reset.then(|| reset::take_reset(false)).flatten();
     let row = div()
         .pl(theme::s_16() + icon_col() + theme::s_16())
         .pr(theme::s_16())
@@ -717,9 +732,46 @@ pub(in crate::workspace) fn expander(
     expander_spoken(id, icon, title, (desc, None), summary, open, body, cx)
 }
 
+/// An [`expander`] whose "↺" is left for a line in the body, so a reset can sit beside a slider.
+pub(super) fn expander_reset_in_body(
+    id: &'static str,
+    icon: Icon,
+    title: impl Into<SharedString>,
+    desc: Cow<'static, str>,
+    summary: AnyElement,
+    open: bool,
+    body: AnyElement,
+    cx: &mut Context<SettingsPanel>,
+) -> AnyElement {
+    expander_core(
+        id,
+        icon,
+        title,
+        (desc, None),
+        summary,
+        open,
+        body,
+        false,
+        cx,
+    )
+}
+
 /// [`expander`] whose current value a screen reader reads with the header, before the
 /// description: a state, such as Updates' "Arke is up to date" (#322).
 pub(in crate::workspace) fn expander_spoken(
+    id: &'static str,
+    icon: Icon,
+    title: impl Into<SharedString>,
+    desc: (Cow<'static, str>, Option<String>),
+    summary: AnyElement,
+    open: bool,
+    body: AnyElement,
+    cx: &mut Context<SettingsPanel>,
+) -> AnyElement {
+    expander_core(id, icon, title, desc, summary, open, body, true, cx)
+}
+
+fn expander_core(
     id: &'static str,
     icon: Icon,
     title: impl Into<SharedString>,
@@ -727,12 +779,13 @@ pub(in crate::workspace) fn expander_spoken(
     summary: AnyElement,
     open: bool,
     body: AnyElement,
+    header_reset: bool,
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
     let title: SharedString = title.into();
     let lit = search::note(&title, Some(&*desc));
     // The header is the control: after a reset the keyboard goes back to it.
-    let reset = reset::take_reset(true);
+    let reset = header_reset.then(|| reset::take_reset(true)).flatten();
     let card = div()
         .flex()
         .flex_col()

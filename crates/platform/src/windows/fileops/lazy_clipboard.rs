@@ -484,7 +484,7 @@ fn create_window() -> Option<HWND> {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             w!("ArkeClipboardOwner"),
-            w!("arke-clipboard"),
+            w!("slide-clipboard"),
             WINDOW_STYLE(0),
             0,
             0,
@@ -943,7 +943,7 @@ mod tests {
     #[test]
     fn the_real_ids_hold_the_folder_and_each_item() {
         let dir =
-            crate::windows::long_temp_dir().join(format!("arke-lazy-ids-{}", std::process::id()));
+            crate::windows::long_temp_dir().join(format!("slide-lazy-ids-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let a = dir.join("a.txt");
         let b = dir.join("b 報告.txt");
@@ -988,7 +988,7 @@ mod tests {
     /// another way, through the user's folder say).
     #[test]
     fn ids_by_name_in_the_folder_are_those_of_the_whole_paths() {
-        let tmp = crate::windows::long_tempdir("arke-lazy-ids-");
+        let tmp = crate::windows::long_tempdir("slide-lazy-ids-");
         let names = ["a.txt", "b 報告.txt", "sub"];
         let paths: Vec<PathBuf> = names.iter().map(|n| tmp.path().join(n)).collect();
         std::fs::write(&paths[0], "a").unwrap();

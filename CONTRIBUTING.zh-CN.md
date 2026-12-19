@@ -2,9 +2,9 @@
 
 <p align="center"><a href="CONTRIBUTING.md">English</a> · <b>简体中文</b> · <a href="CONTRIBUTING.zh-TW.md">繁體中文</a> · <a href="CONTRIBUTING.ja.md">日本語</a> · <a href="CONTRIBUTING.de.md">Deutsch</a> · <a href="CONTRIBUTING.es.md">Español</a> · <a href="CONTRIBUTING.pt-BR.md">Português (Brasil)</a> · <a href="CONTRIBUTING.ru.md">Русский</a> · <a href="CONTRIBUTING.fr.md">Français</a> · <a href="CONTRIBUTING.ko.md">한국어</a></p>
 
-非常欢迎用 [issue](https://github.com/Koimsurai/Arke/issues) 回报问题、提想法和意见，使用上的问题请到
-[Discussions](https://github.com/Koimsurai/Arke/discussions)。如果已经有人提过同样的需求，请在那个 issue 按
-👍，不要另开新的：置顶的[最多人要的功能](https://github.com/Koimsurai/Arke/issues/1716)就是按这个计算的。
+非常欢迎用 [issue](https://github.com/defiler007/Slide/issues) 回报问题、提想法和意见，使用上的问题请到
+[Discussions](https://github.com/defiler007/Slide/discussions)。如果已经有人提过同样的需求，请在那个 issue 按
+👍，不要另开新的：置顶的[最多人要的功能](https://github.com/defiler007/Slide/issues/1716)就是按这个计算的。
 
 ## Pull request
 
@@ -17,7 +17,7 @@
 ## 翻译
 
 Arke 的各语言由 AI 翻译再人工检查，所以懂这个语言的人帮忙指正是最有用的帮助。请用
-[翻译表单](https://github.com/Koimsurai/Arke/issues/new?template=translation.yml)：哪个语言、在 Arke 的哪里、现在的文字、
+[翻译表单](https://github.com/defiler007/Slide/issues/new?template=translation.yml)：哪个语言、在 Arke 的哪里、现在的文字、
 建议改成什么。同一个语言的几处小问题可以写在同一个 issue。
 
 不接受来自 fork 或补丁的翻译，理由和 pull request 一样：每段文字都要留在同样的文件里，经过和其他文字一样的检查。

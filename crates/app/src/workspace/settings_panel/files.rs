@@ -131,6 +131,14 @@ on_off_row!(
     "single-click",
     single_click
 );
+on_off_row!(
+    pdf_in_app,
+    Icon::Preview,
+    t!("settings.pdf_in_app"),
+    Some(t!("settings.pdf_in_app_desc")),
+    "pdf-in-app",
+    pdf_in_app
+);
 
 /// While single clicks open (`registry.rs`), whether resting the pointer selects (#46).
 pub(super) fn point_to_select(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {

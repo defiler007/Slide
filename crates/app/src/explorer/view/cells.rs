@@ -83,11 +83,9 @@ pub(in crate::explorer) fn row_wash(
         .top(inset)
         .bottom(inset)
         .rounded(theme::r_row())
-        .border_1()
-        .border_color(if is_cursor && focused {
-            theme::signal_line()
-        } else {
-            theme::clear()
+        .map(|d| {
+            let (width, color) = theme::selection_edge(is_selected, is_cursor, focused);
+            d.border(width).border_color(color)
         })
         .when(is_selected, |d| d.bg(theme::list_selection(focused)))
         .when(!is_selected, |d| {

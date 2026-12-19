@@ -1523,7 +1523,7 @@ mod tests {
     /// "test(folder_listing_speed)" --run-ignored all --no-capture`). Also worth running on a
     /// OneDrive folder, an exFAT disk and a subst drive. This crate's tests count every
     /// allocation, which costs the threads that help with a big folder the most: for real numbers
-    /// take `arke --bench list`.
+    /// take `slide --bench list`.
     #[test]
     #[ignore = "benchmark: lists the folder in ARKE_LIST_DIR"]
     #[expect(
@@ -1548,7 +1548,7 @@ mod tests {
             println!("{name}: {:.2?}", took[ROUNDS / 2]);
         };
         println!("{} items", list_of(&dir).len());
-        median("arke", &|| list_of(&dir));
+        median("slide", &|| list_of(&dir));
         median("FindFirstFileExW", &|| {
             find_dir(&wide(dir.join("*")), volume_of(&dir))
                 .unwrap()
@@ -1882,7 +1882,7 @@ mod tests {
     /// describe is what stat says, and a deleted file needs no lookup. Closing returns at once.
     #[test]
     fn described_changes_match_stat() {
-        let dir = std::env::temp_dir().join(format!("arke-winfs-ex-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("slide-winfs-ex-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let seen: Arc<Mutex<Vec<Change>>> = Arc::default();
@@ -1932,7 +1932,7 @@ mod tests {
     /// the folder was opened with (#645).
     #[test]
     fn a_folder_past_260_characters_is_watched() {
-        let base = std::env::temp_dir().join(format!("arke-winfs-long-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("slide-winfs-long-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let dir = base.join("a".repeat(200)).join("b".repeat(100));
         assert!(dir.as_os_str().len() > 260);

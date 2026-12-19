@@ -103,7 +103,7 @@ pub(crate) fn install_tray(
         }
     })
     .detach();
-    // Quitting from elsewhere (arke --quit, last window closed) also removes the icon, so no ghost
+    // Quitting from elsewhere (slide --quit, last window closed) also removes the icon, so no ghost
     // icon lingers until hovered.
     cx.on_app_quit(|_| async { platform::tray::remove() })
         .detach();

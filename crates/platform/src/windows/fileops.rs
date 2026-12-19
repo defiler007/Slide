@@ -416,7 +416,7 @@ mod mta_worker_tests {
     /// moved file arrives.
     #[test]
     fn a_move_from_a_multithreaded_thread_runs_on_its_own_sta_thread() {
-        let tmp = crate::windows::long_tempdir("arke-mta-");
+        let tmp = crate::windows::long_tempdir("slide-mta-");
         let from = tmp.path().join("from");
         let to = tmp.path().join("to");
         std::fs::create_dir_all(&from).unwrap();

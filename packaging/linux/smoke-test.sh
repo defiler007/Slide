@@ -18,18 +18,18 @@ dist=$(cd "$1" && pwd)
 version=${2:-}
 arch=${3:-$(uname -m)}
 here=$(cd "$(dirname "$0")" && pwd)
-app_id=io.github.koimsurai.Arke
+app_id=io.github.defiler007.Slide
 if [ -z "$version" ]; then
-    for tarball in "$dist"/arke-*-linux-"$arch".tar.gz; do
+    for tarball in "$dist"/slide-*-linux-"$arch".tar.gz; do
         [ -z "$version" ] || {
             echo "smoke-test: more than one tarball for $arch in $dist; name the version" >&2
             exit 2
         }
-        version=${tarball##*/arke-}
+        version=${tarball##*/slide-}
         version=${version%-linux-"$arch".tar.gz}
     done
 fi
-name="arke-$version-linux-$arch"
+name="slide-$version-linux-$arch"
 [ -f "$dist/$name.tar.gz" ] || {
     echo "smoke-test: no $name.tar.gz in $dist" >&2
     exit 2
@@ -52,13 +52,13 @@ check_video_host() {
         *) fail "$1 ended with $status" ;;
     esac
 }
-# `arke --version` starts and names this build.
+# `slide --version` starts and names this build.
 check_version() {
     out=$("$@" --version) || fail "$* --version failed"
     echo "$out"
     case "$out" in
         "arke $version" | "arke $version "*) ;;
-        *) fail "$* --version said '$out', not arke $version" ;;
+        *) fail "$* --version said '$out', not slide $version" ;;
     esac
 }
 
@@ -93,12 +93,12 @@ case "$family" in
         marker=archlinux
         ;;
 esac
-check_version arke
-check_video_host /usr/bin/arke-video-host
+check_version slide
+check_video_host /usr/bin/slide-video-host
 # Through /usr/sbin where that is a link to /usr/bin (Arch, Fedora).
-[ "$(readlink -f "$(command -v arke)")" = "$(readlink -f /usr/bin/arke)" ] ||
-    fail "arke is $(command -v arke), not /usr/bin/arke"
-[ "$(cat /usr/share/arke/packaged-by)" = "$marker" ] || fail "packaged-by isn't $marker"
+[ "$(readlink -f "$(command -v slide)")" = "$(readlink -f /usr/bin/slide)" ] ||
+    fail "arke is $(command -v slide), not /usr/bin/slide"
+[ "$(cat /usr/share/slide/packaged-by)" = "$marker" ] || fail "packaged-by isn't $marker"
 for file in "/usr/share/applications/$app_id.desktop" \
     "/usr/share/icons/hicolor/256x256/apps/$app_id.png" \
     "/usr/share/icons/hicolor/scalable/apps/$app_id.svg" \
@@ -106,8 +106,8 @@ for file in "/usr/share/applications/$app_id.desktop" \
     "/usr/share/metainfo/$app_id.metainfo.xml"; do
     [ -f "$file" ] || fail "the package has no $file"
 done
-grep -q '^Exec=arke %U$' "/usr/share/applications/$app_id.desktop" ||
-    fail "the package's menu entry doesn't start arke"
+grep -q '^Exec=slide %U$' "/usr/share/applications/$app_id.desktop" ||
+    fail "the package's menu entry doesn't start slide"
 
 step "install the tarball for a user"
 # Every desktop has tar and gzip; the smallest container images may not.
@@ -132,17 +132,17 @@ as_user $user_env sh "$here/install.sh"
 # shellcheck disable=SC2086
 as_user $user_env sh "$here/install.sh"
 # shellcheck disable=SC2086
-check_version as_user $user_env "$home/.local/bin/arke"
-[ -x "$home/.local/arke.app/bin/arke" ] || fail "no ~/.local/arke.app/bin/arke"
-check_video_host "$home/.local/arke.app/bin/arke-video-host"
-[ ! -e "$home/.local/arke.app/share/arke/packaged-by" ] || fail "the tarball says it is a package"
+check_version as_user $user_env "$home/.local/bin/slide"
+[ -x "$home/.local/slide.app/bin/slide" ] || fail "no ~/.local/slide.app/bin/slide"
+check_video_host "$home/.local/slide.app/bin/slide-video-host"
+[ ! -e "$home/.local/slide.app/share/slide/packaged-by" ] || fail "the tarball says it is a package"
 entry="$home/.local/share/applications/$app_id.desktop"
-grep -q "^Exec=$home/.local/arke.app/bin/arke %U\$" "$entry" ||
-    fail "the menu entry doesn't start ~/.local/arke.app/bin/arke: $(grep '^Exec=' "$entry")"
+grep -q "^Exec=$home/.local/slide.app/bin/slide %U\$" "$entry" ||
+    fail "the menu entry doesn't start ~/.local/slide.app/bin/slide: $(grep '^Exec=' "$entry")"
 [ -f "$home/.local/share/icons/hicolor/256x256/apps/$app_id.png" ] || fail "no icon"
 # shellcheck disable=SC2086
 as_user $user_env sh "$here/install.sh" --uninstall
-for gone in "$home/.local/arke.app" "$home/.local/bin/arke" "$entry" \
+for gone in "$home/.local/slide.app" "$home/.local/bin/slide" "$entry" \
     "$home/.local/share/icons/hicolor/256x256/apps/$app_id.png"; do
     [ ! -e "$gone" ] || fail "--uninstall left $gone"
 done
@@ -150,12 +150,12 @@ rm -rf "$home"
 
 step "remove the package"
 case "$family" in
-    deb) DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq arke ;;
-    dnf) dnf -y -q remove arke ;;
-    zypper) zypper -n -q remove arke ;;
-    archlinux) pacman -R --noconfirm arke ;;
+    deb) DEBIAN_FRONTEND=noninteractive apt-get remove -y -qq slide ;;
+    dnf) dnf -y -q remove slide ;;
+    zypper) zypper -n -q remove slide ;;
+    archlinux) pacman -R --noconfirm slide ;;
 esac
-[ ! -e /usr/bin/arke ] || fail "/usr/bin/arke is still there"
-[ ! -e /usr/bin/arke-video-host ] || fail "/usr/bin/arke-video-host is still there"
-[ ! -e /usr/share/arke/packaged-by ] || fail "/usr/share/arke/packaged-by is still there"
+[ ! -e /usr/bin/slide ] || fail "/usr/bin/slide is still there"
+[ ! -e /usr/bin/slide-video-host ] || fail "/usr/bin/slide-video-host is still there"
+[ ! -e /usr/share/slide/packaged-by ] || fail "/usr/share/slide/packaged-by is still there"
 step "passed"

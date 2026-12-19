@@ -99,8 +99,9 @@ impl Workspace {
                 pinned: tab.pinned,
                 name: tab.name.clone().filter(|_| tab.pinned),
                 synced: tab.synced && panes.len() > 1,
-                home: self.tab_has_home(ix),
+                home: self.tab_has_home(ix) && tab.pdf.is_none(),
                 page: self.tab_page(ix),
+                pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
                 panes,
                 other: serde_json::Map::new(),
             });
@@ -156,7 +157,7 @@ impl Workspace {
                 tab.ratio,
                 tab.pinned,
                 tab.synced && panes > 1,
-                self.tab_has_home(ix),
+                self.tab_has_home(ix) && tab.pdf.is_none(),
                 self.tab_page(ix),
             );
             let have = (
@@ -168,9 +169,11 @@ impl Workspace {
                 saved_tab.page,
             );
             let own_name = tab.name.as_deref().filter(|_| tab.pinned);
+            let pdf = tab.pdf.as_ref().map(|pdf| pdf.path.as_path());
             if saved_tab.panes.len() != panes
                 || have != want
                 || saved_tab.name.as_deref() != own_name
+                || saved_tab.pdf.as_deref() != pdf
             {
                 return false;
             }

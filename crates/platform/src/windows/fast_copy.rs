@@ -1440,7 +1440,7 @@ fn worth_compressing(path: &Path) -> bool {
 /// Part of a name that makes this engine, and only this one, refuse the item in tests, as security
 /// software does (#993).
 #[cfg(test)]
-pub(crate) const REFUSED: &str = "arke-refused";
+pub(crate) const REFUSED: &str = "slide-refused";
 
 #[cfg(test)]
 fn refuse_for_test(src: &Path) -> windows::core::Result<()> {
@@ -1458,7 +1458,7 @@ fn refuse_for_test(src: &Path) -> windows::core::Result<()> {
 /// Part of a target's path that makes it a drive that refuses flags in tests, as one redirected
 /// over Remote Desktop does (#1804).
 #[cfg(test)]
-const PLAIN_ONLY: &str = "arke-plain-only";
+const PLAIN_ONLY: &str = "slide-plain-only";
 
 /// Fails a copy to a [`PLAIN_ONLY`] place that asks for more than not to replace, and leaves
 /// `<copy>.refused` beside it, so that a test can count how often that was asked.
@@ -1826,7 +1826,7 @@ mod tests {
     impl Scratch {
         fn new(tag: &str) -> Self {
             let guard = tempfile::Builder::new()
-                .prefix(&format!("arke-test-fastcopy-{tag}-"))
+                .prefix(&format!("slide-test-fastcopy-{tag}-"))
                 .tempdir()
                 .unwrap();
             let dir = guard.path().to_path_buf();
@@ -2445,7 +2445,7 @@ mod tests {
     }
 
     /// Timing for 10,000 small files in 100 folders, this engine against Windows'. Run with
-    /// `cargo test -p arke-app --bin arke fast_copy_timing -- --ignored --nocapture`.
+    /// `cargo test -p arke-app --bin slide fast_copy_timing -- --ignored --nocapture`.
     #[test]
     #[ignore = "benchmark: writes 20,000 files to %TEMP%"]
     #[expect(
@@ -2528,7 +2528,7 @@ mod tests {
                 &text[i * 997..i * 997 + 4096],
             );
         }
-        let dest = share.join(format!("arke-test-fastcopy-{}", std::process::id()));
+        let dest = share.join(format!("slide-test-fastcopy-{}", std::process::id()));
         fs::create_dir_all(&dest).unwrap();
         let progress = OpProgress::default();
         let started = std::time::Instant::now();

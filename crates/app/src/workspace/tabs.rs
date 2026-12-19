@@ -26,6 +26,8 @@ pub(super) struct ClosedTab {
     synced: bool,
     /// The page the tab showed, which it comes back showing (#660).
     page: Option<ClosedPage>,
+    /// The PDF the tab showed, which it comes back showing.
+    pdf: Option<PathBuf>,
     together: Together,
     /// It was the tab shown.
     shown: bool,
@@ -172,7 +174,7 @@ impl Workspace {
     }
 
     /// Where the next tab opened from tab `opener` goes: after the last one of its run.
-    fn child_slot(&self, opener: usize, opener_id: u64) -> usize {
+    pub(super) fn child_slot(&self, opener: usize, opener_id: u64) -> usize {
         if opener == self.active
             && let Some((run_opener, last)) = self.opener_run
             && run_opener == opener_id
@@ -248,6 +250,9 @@ impl Workspace {
     /// The tab (and side of it) showing `path`, with no page over it.
     pub(crate) fn tab_showing(&self, path: &Path, cx: &App) -> Option<(usize, usize)> {
         self.tabs.iter().enumerate().find_map(|(t, tab)| {
+            if tab.is_pdf() {
+                return None;
+            }
             tab.panes
                 .iter()
                 .position(|pane| {
@@ -391,13 +396,19 @@ impl Workspace {
                 // Already on Home: there is nothing left to close.
                 if !self.home_open() {
                     self.remember_closed(ix, cx);
+                    self.release_pdf_at(ix, window, cx);
+                    if let Some(tab) = self.tabs.get_mut(ix) {
+                        tab.pdf = None;
+                    }
                     self.open_home_fresh(false, true, window, cx);
                 }
                 return;
             }
+            self.release_all_pdfs(window, cx);
             window.remove_window();
             return;
         }
+        self.release_pdf_at(ix, window, cx);
         self.remember_closed(ix, cx);
         // Dropping the tab stops its directory service, watchers and searches.
         self.tabs.remove(ix);
@@ -429,10 +440,11 @@ impl Workspace {
         let page = match self.tab_page(ix) {
             Some(crate::settings::SessionPage::Settings) => Some(ClosedPage::Settings),
             Some(crate::settings::SessionPage::Recycle) => Some(ClosedPage::Recycle),
-            None => self.tab_has_home(ix).then_some(ClosedPage::Home),
+            None => (tab.pdf.is_none() && self.tab_has_home(ix)).then_some(ClosedPage::Home),
         };
         Some(ClosedTab {
             page,
+            pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
             active_pane: tab.active_pane.min(paths.len() - 1),
             ratio: tab.ratio,
             pinned: tab.pinned,
@@ -460,13 +472,19 @@ impl Workspace {
 
     /// Closes the tabs `ids`, replaced by others: one Ctrl+Shift+T brings them all back. The
     /// caller says which tab is shown then.
-    pub(super) fn close_replaced(&mut self, ids: &[u64], cx: &App) {
+    pub(super) fn close_replaced(
+        &mut self,
+        ids: &[u64],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut together = Together::Last;
         // From the back, so indices stay valid; the first closed is restored last.
         for ix in (0..self.tabs.len()).rev() {
             if !ids.contains(&self.tabs[ix].id) {
                 continue;
             }
+            self.release_pdf_at(ix, window, cx);
             if let Some(closed) = self.closed_tab(ix, cx) {
                 self.push_closed(ClosedTab { together, ..closed });
                 together = Together::WithPrevious;
@@ -532,6 +550,9 @@ impl Workspace {
             }
             self.activate_pane(at, closed.active_pane, window, cx);
         }
+        if let Some(pdf) = closed.pdf {
+            self.attach_pdf(at, pdf, window, cx);
+        }
         // A page tab comes back as that page (#660), in its place.
         self.active = at;
         match closed.page {
@@ -552,6 +573,14 @@ impl Workspace {
 
     /// Tab context menu "Duplicate": opens a tab on the same folder next to it.
     pub(crate) fn duplicate_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self
+            .tabs
+            .get(ix)
+            .and_then(|t| t.pdf.as_ref().map(|pdf| pdf.path.clone()))
+        {
+            self.open_pdf_tab(ix, path, window, cx);
+            return;
+        }
         let Some(path) = self
             .tabs
             .get(ix)
@@ -621,6 +650,7 @@ impl Workspace {
             .enumerate()
             .map(|(ix, tab)| {
                 if tab.is_split()
+                    || tab.is_pdf()
                     || self.page_title(tab.view().entity_id()).is_some()
                     || self.tab_has_home(ix)
                 {
@@ -698,6 +728,7 @@ impl Workspace {
         for ix in (0..self.tabs.len()).rev() {
             let tab = &self.tabs[ix];
             if !tab.pinned && doomed.contains(&tab.id) {
+                self.release_pdf_at(ix, window, cx);
                 self.remember_closed(ix, cx);
                 self.tabs.remove(ix);
             }
@@ -861,6 +892,7 @@ impl Workspace {
                 name: None,
                 synced: false,
                 page: None,
+                pdf: None,
                 together: Together::Last,
                 shown: false,
             });
@@ -924,6 +956,12 @@ impl Workspace {
         // A pinned tab keeps what it shows, a page over it included: another folder opens beside it.
         if self.active_pinned_elsewhere(&path, cx) {
             self.open_child_tab(self.active, path, true, window, cx);
+            return;
+        }
+        // A PDF tab keeps the PDF: another folder opens beside it, as Home and Settings do.
+        if self.pdf_open() {
+            let at = self.tabs.len();
+            self.open_folder_tab(path, at, true, window, cx);
             return;
         }
         // A page over the tab gives way, even when the folder clicked is the one under it (#98);
@@ -992,7 +1030,7 @@ impl Workspace {
 
     /// A click on a folder in the sidebar: opens it here, or with Ctrl in a new tab, in the
     /// background or with Shift too in front, as a link in a browser (#291).
-    pub(super) fn open_clicked(
+    pub(crate) fn open_clicked(
         &mut self,
         path: PathBuf,
         modifiers: gpui::Modifiers,

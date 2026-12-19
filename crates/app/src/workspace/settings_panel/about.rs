@@ -172,7 +172,7 @@ fn about_header() -> AnyElement {
                     div()
                         .text_size(theme::fs_20())
                         .font_weight(theme::FW_STRONG)
-                        .child("Arke"),
+                        .child("Slide"),
                 )
                 .child(
                     div()
@@ -243,7 +243,7 @@ fn about_legal() -> AnyElement {
         .into_any_element()
 }
 
-/// "Licenses": writes the embedded third-party notices and license texts to `%LOCALAPPDATA%\Arke`
+/// "Licenses": writes the embedded third-party notices and license texts to `%LOCALAPPDATA%\Slide`
 /// as a `.txt`, which every PC can open (Notepad by default), and opens it. On a background thread.
 fn open_licenses() {
     crate::explorer::spawn_thread("open-licenses", || {

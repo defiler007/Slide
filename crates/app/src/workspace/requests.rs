@@ -282,7 +282,7 @@ impl Workspace {
         window.defer(cx, move |window, cx| window.dispatch_action(action, cx));
     }
 
-    /// `arke.exe --search <text>`: the active pane searches the whole computer for `text`.
+    /// `slide.exe --search <text>`: the active pane searches the whole computer for `text`.
     pub(crate) fn search_computer(
         &mut self,
         text: String,

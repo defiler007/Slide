@@ -317,7 +317,7 @@ fn beside(url: &RemoteUrl, what: &str) -> Result<RemoteUrl, RemoteError> {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
     let folder = url.parent().ok_or(RemoteError::NotFound)?;
-    Ok(folder.join(&format!("arke-{what}-{stamp}-{n}.tmp")))
+    Ok(folder.join(&format!("slide-{what}-{stamp}-{n}.tmp")))
 }
 
 /// Puts `new`, already on the server, in the place of what is at `url`. That is renamed out of
@@ -1125,8 +1125,8 @@ fn system_portable() -> Arc<dyn arke_remote::mtp::Portable> {
     system
 }
 
-/// The app's remote hub: host keys in `%APPDATA%\Arke\known_hosts`, downloads
-/// under `%TEMP%\Arke\remote`, passwords in Credential Manager. Applies the saved locations' key
+/// The app's remote hub: host keys in `%APPDATA%\Slide\known_hosts`, downloads
+/// under `%TEMP%\Slide\remote`, passwords in Credential Manager. Applies the saved locations' key
 /// files. Touches no network.
 pub(crate) fn start(
     store: &gpui::Entity<crate::settings::SettingsStore>,
@@ -1246,7 +1246,7 @@ pub(crate) fn allow_redirect(remotes: &Remotes, path: &Path, server: &str, cx: &
 pub(crate) fn test_remotes() -> Arc<Remotes> {
     Remotes::new(arke_remote::RemotesConfig {
         known_hosts: None,
-        cache_dir: std::env::temp_dir().join(format!("arke-test-remote-{}", std::process::id())),
+        cache_dir: std::env::temp_dir().join(format!("slide-test-remote-{}", std::process::id())),
         secrets: Arc::new(arke_remote::creds::NoSecrets),
         transport: Arc::new(NoHttp),
         portable: Arc::new(arke_remote::mtp::NoDevices),
@@ -2651,7 +2651,7 @@ pub(crate) mod tests {
             )]),
         );
         let cache = tempfile::Builder::new()
-            .prefix("arke-stage-test-")
+            .prefix("slide-stage-test-")
             .tempdir()
             .unwrap();
         let remotes = test_remotes_with(
@@ -2904,7 +2904,7 @@ pub(crate) mod tests {
     #[cfg_attr(not(windows), ignore = "Windows creation times and sharing modes")]
     fn old_copies_are_pruned_and_recent_or_open_ones_kept() {
         let dir = tempfile::Builder::new()
-            .prefix("arke-prune-test-")
+            .prefix("slide-prune-test-")
             .tempdir()
             .unwrap();
         let root = dir.path();

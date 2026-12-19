@@ -2,7 +2,7 @@
 
 Some requests come up again and again, and the answer to them is settled. Here is what Arke won't do,
 why, and what to use instead, so you don't have to open an issue and wait for the same reply. Issues
-that ask for these are closed with a link to the [short list](../README.md#what-arke-wont-do).
+that ask for these are closed with a link to the [short list](../README.md#what-slide-wont-do).
 
 ## Plugins or extensions that run inside Arke
 
@@ -28,7 +28,7 @@ has no supported way to swap them for another program. Every tool that does it r
 in place of the system one, and security software treats that as hijacking.
 
 If that ever changes for the dialogs, it will be an option that is off until you turn it on.
-[Where it stands](https://github.com/Koimsurai/Arke/discussions/1288) has the details and what you can
+[Where it stands](https://github.com/defiler007/Slide/discussions/1288) has the details and what you can
 do today.
 
 ## Running as administrator on its own
@@ -63,7 +63,7 @@ Shell does by default, wouldn't change it in Arke either.
 
 Planned: putting every item where you want it, Cut, Copy, Rename and Delete and other programs' items
 included. Submenus of your own are being considered together with custom commands
-([#218](https://github.com/Koimsurai/Arke/issues/218)). If something still doesn't fit after that, an
+([#218](https://github.com/defiler007/Slide/issues/218)). If something still doesn't fit after that, an
 issue that names the item and where it should go helps most.
 
 ## Network access you didn't ask for
@@ -82,7 +82,7 @@ browser engine would add a lot of size, memory and attack surface to every Arke 
 
 Settings are added when people's habits clearly split and there's no other way, not to turn every
 detail into an option. How I weigh interface and design suggestions is in
-[About UI and design suggestions](https://github.com/Koimsurai/Arke/discussions/620).
+[About UI and design suggestions](https://github.com/defiler007/Slide/discussions/620).
 
 ## Anything that makes Arke slower
 

@@ -601,7 +601,7 @@ pub fn type_page_title<E: gpui::Styled>(el: E) -> E {
         .text_color(text())
 }
 
-/// A window's or a hero's title (Properties, About's "Arke"): 20 px semibold.
+/// A window's or a hero's title (Properties, About's "Slide"): 20 px semibold.
 pub fn type_window_title<E: gpui::Styled>(el: E) -> E {
     el.text_size(fs_20())
         .font_weight(FW_STRONG)
@@ -983,11 +983,11 @@ fn pack(c: Rgba) -> u32 {
 
 /// How strongly `signal` washes selected rows so they stand out from the paper as much as with Arke
 /// orange: a fixed alpha leaves dark accents (blue, red) fainter than light ones (orange, amber).
-/// Same contrast against the paper also means text on the wash reads the same. `arke` is the
+/// Same contrast against the paper also means text on the wash reads the same. `slide` is the
 /// strength Arke orange has there.
-fn wash_strength(signal: Rgba, palette: &Palette, arke: f32) -> f32 {
-    let target = contrast(mix(palette.surface, palette.signal, arke), palette.surface);
-    let (mut low, mut high) = (arke * 0.5, arke * 2.);
+fn wash_strength(signal: Rgba, palette: &Palette, slide: f32) -> f32 {
+    let target = contrast(mix(palette.surface, palette.signal, slide), palette.surface);
+    let (mut low, mut high) = (slide * 0.5, slide * 2.);
     for _ in 0..16 {
         let mid = f32::midpoint(low, high);
         if contrast(mix(palette.surface, signal, mid), palette.surface) < target {
@@ -1463,16 +1463,151 @@ pub fn selection() -> Rgba {
     )
 }
 
+/// How strongly selected rows are tinted, as a percent of the theme wash (100 = the usual wash).
+static SELECTION_TINT: AtomicU32 = AtomicU32::new(100);
+/// Custom tint color, or [`NO_ACCENT`] to follow the theme.
+static SELECTION_TINT_COLOR: AtomicU32 = AtomicU32::new(NO_ACCENT);
+/// Draw a line around selected files.
+static SELECTION_OUTLINE: AtomicBool = AtomicBool::new(true);
+/// Outline width in pixels, 1 to 8.
+static SELECTION_OUTLINE_WIDTH: AtomicU32 = AtomicU32::new(1);
+/// Custom outline color, or [`NO_ACCENT`] to follow the theme.
+static SELECTION_OUTLINE_COLOR: AtomicU32 = AtomicU32::new(NO_ACCENT);
+
+/// Applies the selection highlight look. Returns whether it changed.
+pub fn set_selection_look(
+    tint: u8,
+    tint_color: Option<u32>,
+    outline: bool,
+    outline_width: u8,
+    outline_color: Option<u32>,
+) -> bool {
+    let tint = u32::from(tint.min(200));
+    let width = u32::from(outline_width.clamp(1, 8));
+    let tint_color = tint_color.map_or(NO_ACCENT, |c| c & 0x00ff_ffff);
+    let outline_color = outline_color.map_or(NO_ACCENT, |c| c & 0x00ff_ffff);
+    let changed = SELECTION_TINT.swap(tint, Ordering::Relaxed) != tint
+        || SELECTION_TINT_COLOR.swap(tint_color, Ordering::Relaxed) != tint_color
+        || SELECTION_OUTLINE.swap(outline, Ordering::Relaxed) != outline
+        || SELECTION_OUTLINE_WIDTH.swap(width, Ordering::Relaxed) != width
+        || SELECTION_OUTLINE_COLOR.swap(outline_color, Ordering::Relaxed) != outline_color;
+    if changed {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+fn selection_tint_scale() -> f32 {
+    SELECTION_TINT.load(Ordering::Relaxed) as f32 / 100.
+}
+
+fn stored_color(slot: &AtomicU32) -> Option<Rgba> {
+    let value = slot.load(Ordering::Relaxed);
+    (value != NO_ACCENT).then(|| hex(value))
+}
+
+fn scaled_wash(color: Rgba) -> Rgba {
+    alpha(color, (color.a * selection_tint_scale()).clamp(0., 1.))
+}
+
 /// Selected rows in the file list and keyboard-driven pickers: the accent wash while the list
 /// has keyboard focus (like Files and File Explorer), a neutral one once focus moves elsewhere,
 /// so the active pane stands out in split view. Stronger than [`signal_wash`] in the dark theme
-/// (#1308).
+/// (#1308). Strength and color follow [`set_selection_look`].
 pub fn list_selection(focused: bool) -> Rgba {
-    if focused {
+    if selection_tint_scale() <= 0. {
+        return alpha(signal(), 0.);
+    }
+    if let Some(color) = stored_color(&SELECTION_TINT_COLOR) {
+        let strength = if focused {
+            p().a_selected
+        } else {
+            p().a_wash_strong
+        };
+        return scaled_wash(alpha(color, strength));
+    }
+    let base = if focused {
         accent_over(&ACCENT_SELECTED, p().a_selected)
     } else {
         wash_strong()
+    };
+    scaled_wash(base)
+}
+
+/// The line around selected files, when that option is on: width and color.
+pub fn selection_outline() -> Option<(Pixels, Rgba)> {
+    SELECTION_OUTLINE.load(Ordering::Relaxed).then(|| {
+        let width = SELECTION_OUTLINE_WIDTH.load(Ordering::Relaxed).max(1) as f32;
+        let color = stored_color(&SELECTION_OUTLINE_COLOR).unwrap_or_else(signal);
+        (px(width), color)
+    })
+}
+
+/// Border of a list row or tile: the selection outline when it is on, else the keyboard cursor.
+pub fn selection_edge(selected: bool, cursor: bool, focused: bool) -> (Pixels, Rgba) {
+    if selected && let Some(edge) = selection_outline() {
+        return edge;
     }
+    if cursor && focused {
+        (px(1.), signal_line())
+    } else {
+        (px(1.), clear())
+    }
+}
+
+/// Opaque sRGB from 0xRRGGBB, for a color the user picked.
+pub fn rgb_color(color: u32) -> Rgba {
+    hex(color & 0x00ff_ffff)
+}
+
+/// HSV to 0xRRGGBB. `hue` is in degrees, `sat` and `val` in 0–1.
+pub fn hsv_rgb(hue: f32, sat: f32, val: f32) -> u32 {
+    pack(hsv(hue, sat, val))
+}
+
+/// HSV to sRGB. `hue` is in degrees, `sat` and `val` in 0–1.
+pub fn hsv(hue: f32, sat: f32, val: f32) -> Rgba {
+    let h = hue.rem_euclid(360.) / 60.;
+    let s = sat.clamp(0., 1.);
+    let v = val.clamp(0., 1.);
+    let c = v * s;
+    let x = c * (1. - (h % 2. - 1.).abs());
+    let m = v - c;
+    let (r, g, b) = match h as i32 {
+        0 => (c, x, 0.),
+        1 => (x, c, 0.),
+        2 => (0., c, x),
+        3 => (0., x, c),
+        4 => (x, 0., c),
+        _ => (c, 0., x),
+    };
+    Rgba {
+        r: r + m,
+        g: g + m,
+        b: b + m,
+        a: 1.,
+    }
+}
+
+/// 0xRRGGBB as hue (degrees), saturation and value (0–1). Gray keeps hue 0.
+pub fn hsv_of(color: u32) -> (f32, f32, f32) {
+    let r = ((color >> 16) & 0xff) as f32 / 255.;
+    let g = ((color >> 8) & 0xff) as f32 / 255.;
+    let b = (color & 0xff) as f32 / 255.;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let d = max - min;
+    let hue = if d <= f32::EPSILON {
+        0.
+    } else if (max - r).abs() <= f32::EPSILON {
+        60. * (((g - b) / d).rem_euclid(6.))
+    } else if (max - g).abs() <= f32::EPSILON {
+        60. * (((b - r) / d) + 2.)
+    } else {
+        60. * (((r - g) / d) + 4.)
+    };
+    let sat = if max <= f32::EPSILON { 0. } else { d / max };
+    (hue, sat, max)
 }
 
 /// Settings cards: on the paper, slightly lighter (like Windows 11 Settings cards). Border uses `line()`.
@@ -1659,11 +1794,11 @@ pub fn signal_wash() -> Rgba {
     accent_over(&ACCENT_WASH, p().a_signal_wash)
 }
 
-/// The accent as a wash: as strong as `slots` has it for the custom accent, else `arke`.
-fn accent_over(slots: &[AtomicU32; 2], arke: f32) -> Rgba {
+/// The accent as a wash: as strong as `slots` has it for the custom accent, else `slide`.
+fn accent_over(slots: &[AtomicU32; 2], slide: f32) -> Rgba {
     let value = slots[usize::from(is_dark())].load(Ordering::Relaxed);
     let strength = if value == NO_ACCENT {
-        arke
+        slide
     } else {
         f32::from_bits(value)
     };
@@ -2239,6 +2374,14 @@ mod tests {
         assert!(dialog_w() < dialog_w_wide());
     }
 
+    #[test]
+    fn hsv_round_trips_primary_colors() {
+        for color in [0xff0000, 0x00ff00, 0x0000ff, 0xffffff, 0x000000, 0xc2410c] {
+            let (h, s, v) = hsv_of(color);
+            assert_eq!(hsv_rgb(h, s, v), color, "{color:#08x}");
+        }
+    }
+
     /// Colored place icons read as graphics (3:1) on the sidebar and the paper in both themes,
     /// and no two places share a color.
     #[test]
@@ -2414,11 +2557,11 @@ mod tests {
                     "{rgb:06x} text on it is too faint: {:.2}",
                     contrast(on, signal)
                 );
-                for (arke, least) in [(palette.a_signal_wash, 9.5), (palette.a_selected, 7.5)] {
+                for (slide, least) in [(palette.a_signal_wash, 9.5), (palette.a_selected, 7.5)] {
                     let washed = mix(
                         palette.surface,
                         signal,
-                        wash_strength(signal, palette, arke),
+                        wash_strength(signal, palette, slide),
                     );
                     assert!(
                         contrast(palette.ink, washed) >= least,
@@ -2435,7 +2578,7 @@ mod tests {
     fn accent_washes_stand_out_alike() {
         for palette in [&LIGHT, &DARK, &GRAY] {
             for strength in [palette.a_signal_wash, palette.a_selected] {
-                let arke = contrast(
+                let slide = contrast(
                     mix(palette.surface, palette.signal, strength),
                     palette.surface,
                 );
@@ -2444,8 +2587,8 @@ mod tests {
                     let wash = wash_strength(signal, palette, strength);
                     let ratio = contrast(mix(palette.surface, signal, wash), palette.surface);
                     assert!(
-                        (ratio - arke).abs() < 0.01,
-                        "{name}: {ratio:.3} vs {arke:.3}"
+                        (ratio - slide).abs() < 0.01,
+                        "{name}: {ratio:.3} vs {slide:.3}"
                     );
                 }
             }

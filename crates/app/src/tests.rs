@@ -82,6 +82,7 @@ mod open_many;
 mod ops_panel;
 mod page_filter;
 mod paste_data;
+mod pdf_tab;
 mod phone_writes;
 mod photo_wall;
 mod place_menus;
@@ -3154,6 +3155,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
         home,
         page: None,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     }
 }

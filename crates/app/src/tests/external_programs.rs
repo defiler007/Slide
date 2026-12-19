@@ -189,7 +189,7 @@ fn wait_pipe_writes(cx: &mut VisualTestContext, shell: &FakeShell, n: usize) {
     assert_eq!(shell.pipe_writes.lock().len(), n, "pipe writes");
 }
 
-const PIPE_LINE: &str = r"pipe:\\.\pipe\arke-test-tool Toggle|{file}";
+const PIPE_LINE: &str = r"pipe:\\.\pipe\slide-test-tool Toggle|{file}";
 
 /// The pipe form of the preview setting writes one line to the pipe, as the item's path, and
 /// starts nothing; Space again writes again (the program toggles).
@@ -210,7 +210,7 @@ fn space_writes_to_the_preview_pipe_without_starting_a_program(cx: &mut TestAppC
     cx.simulate_keystrokes("down space");
     wait_pipe_writes(cx, &shell, 1);
     let line = (
-        r"\\.\pipe\arke-test-tool".to_owned(),
+        r"\\.\pipe\slide-test-tool".to_owned(),
         "Toggle|C:\\q\\a b.txt\r\n".to_owned(),
     );
     assert_eq!(
@@ -300,7 +300,7 @@ fn the_selection_change_is_told_to_the_open_preview_program(cx: &mut TestAppCont
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\q");
     wait_until(cx, &view, "load", loaded(r"C:\q"));
     let writes = || shell.pipe_writes.lock().clone();
-    let line = |text: &str| (r"\\.\pipe\arke-test-tool".to_owned(), text.to_owned());
+    let line = |text: &str| (r"\\.\pipe\slide-test-tool".to_owned(), text.to_owned());
 
     // Not open yet: moving tells nothing, whatever the message.
     set_programs(cx, "", PIPE_LINE);

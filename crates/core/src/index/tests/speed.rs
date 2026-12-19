@@ -202,7 +202,7 @@ fn index_bench_from_paths() {
         mb(built.len() * size_of::<Node>())
     );
 
-    let dir = std::env::temp_dir().join(format!("arke-index-bench-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("slide-index-bench-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("index.bin");
     {

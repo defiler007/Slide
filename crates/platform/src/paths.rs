@@ -2,13 +2,13 @@
 //! for programs, and adds Arke's own folder to them.
 //!
 //! - **Roaming**: what the user would want on another PC: settings, saved workspaces, the shelf,
-//!   folder views, search history, trusted host keys. `%APPDATA%\Arke` on Windows,
-//!   `$XDG_CONFIG_HOME/arke` (`~/.config/arke`) elsewhere.
+//!   folder views, search history, trusted host keys. `%APPDATA%\Slide` on Windows,
+//!   `$XDG_CONFIG_HOME/slide` (`~/.config/slide`) elsewhere.
 //! - **Local**: what belongs to this PC: the log, recycle bin usage records.
-//!   `%LOCALAPPDATA%\Arke` on Windows, `$XDG_STATE_HOME/arke` (`~/.local/state/arke`) elsewhere.
+//!   `%LOCALAPPDATA%\Slide` on Windows, `$XDG_STATE_HOME/slide` (`~/.local/state/slide`) elsewhere.
 //! - **Cache**: what Arke rebuilds: the search index, thumbnails, menu pictures, downloaded
-//!   updates. The local folder on Windows, `$XDG_CACHE_HOME/arke` (`~/.cache/arke`) elsewhere.
-//! - **Temp** (`%TEMP%\Arke`, `$TMPDIR/arke`): downloads from remote places.
+//!   updates. The local folder on Windows, `$XDG_CACHE_HOME/slide` (`~/.cache/slide`) elsewhere.
+//! - **Temp** (`%TEMP%\Slide`, `$TMPDIR/slide`): downloads from remote places.
 //!
 //! The variables are read on every call, never cached, so a process started with them pointing at
 //! a temp profile (the live checks and the crash log test do this) keeps all of its files there.
@@ -29,10 +29,10 @@ use std::sync::OnceLock;
 
 /// The folder name under each root.
 #[cfg(windows)]
-pub const APP_DIR: &str = "Arke";
+pub const APP_DIR: &str = "Slide";
 /// The folder name under each root.
 #[cfg(not(windows))]
-pub const APP_DIR: &str = "arke";
+pub const APP_DIR: &str = "slide";
 
 /// The roaming root itself (`%APPDATA%`, `$XDG_CONFIG_HOME`), for what lives outside Arke's
 /// folder, like the Start menu shortcuts.
@@ -104,14 +104,14 @@ pub fn home() -> PathBuf {
     std::env::var_os(var).map_or_else(|| PathBuf::from(root), PathBuf::from)
 }
 
-/// The folder next to `arke.exe` that holds everything in portable mode.
+/// The folder next to `slide.exe` that holds everything in portable mode.
 pub const PORTABLE_DATA_DIR: &str = "data";
 
 /// Names of the marker file that turns portable mode on without a `data` folder (the second for
 /// a file Explorer shows without its extension).
 const PORTABLE_MARKERS: [&str; 2] = ["portable", "portable.txt"];
 
-/// The `data` folder next to `arke.exe` when this copy is portable, `None` otherwise. Found on
+/// The `data` folder next to `slide.exe` when this copy is portable, `None` otherwise. Found on
 /// the first call.
 pub fn portable_dir() -> Option<&'static Path> {
     static PORTABLE: OnceLock<Option<PathBuf>> = OnceLock::new();
@@ -192,9 +192,9 @@ pub fn known_hosts_file() -> Option<PathBuf> {
     roaming_file("known_hosts")
 }
 
-/// `arke.log` in the local folder.
+/// `slide.log` in the local folder.
 pub fn log_file() -> Option<PathBuf> {
-    local_file("arke.log")
+    local_file("slide.log")
 }
 
 /// `index.bin` in the cache folder: the search index kept between runs.
@@ -266,7 +266,7 @@ mod tests {
             assert_eq!(settings_file(), None);
         }
         if let Some(dir) = local_dir() {
-            assert_eq!(log_file(), Some(dir.join("arke.log")));
+            assert_eq!(log_file(), Some(dir.join("slide.log")));
             assert_eq!(bin_usage_dir(), Some(dir.join("bin-usage")));
         } else {
             assert_eq!(log_file(), None);

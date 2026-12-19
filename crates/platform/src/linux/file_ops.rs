@@ -1372,7 +1372,7 @@ fn rename_into(from: &Path, to: &Path, replace: bool) -> io::Result<()> {
 fn temp_name(folder: &Path) -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    folder.join(format!(".arke-{}-{n}.part", std::process::id()))
+    folder.join(format!(".slide-{}-{n}.part", std::process::id()))
 }
 
 /// A new file in `folder` under a temporary name, readable and writable only by the user while

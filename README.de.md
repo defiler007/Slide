@@ -1,13 +1,13 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke-Logo"></p>
+<p align="center"><img src="crates/app/assets/brand/slide.svg" width="96" alt="Arke-Logo"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Slide</h1>
 
 <p align="center"><b>Ein Dateimanager für Windows, der nie hängt.</b><br>
 GPU-gerendert, in Rust geschrieben, eine kleine exe.</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="Neueste Version"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub-Sterne"></a>
+  <a href="https://github.com/defiler007/Slide/releases"><img src="https://img.shields.io/github/v/release/defiler007/Slide?label=version&color=c2410c" alt="Neueste Version"></a>
+  <a href="https://github.com/defiler007/Slide/stargazers"><img src="https://img.shields.io/github/stars/defiler007/Slide?style=flat&label=stars&color=c2410c" alt="GitHub-Sterne"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 und 11">
   <a href="#linux-vorschau"><img src="https://img.shields.io/badge/Linux-beta-c2410c" alt="Linux (Beta)"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
@@ -15,7 +15,7 @@ GPU-gerendert, in Rust geschrieben, eine kleine exe.</p>
 
 <p align="center">
   <a href="https://trendshift.io/repositories/358399"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/358399/daily?language=Rust&theme=dark"><img src="https://trendshift.io/api/badge/trendshift/repositories/358399/daily?language=Rust" width="250" height="55" alt="Trendshift: Platz 1 der Rust-Repositorys des Tages"></picture></a>
-  <a href="https://upstar.dev/r/Koimsurai/Arke"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Koimsurai/Arke/award/windows-dark.svg"><img src="https://upstar.dev/badge/Koimsurai/Arke/award/windows.svg" width="250" height="55" alt="Upstar, Windows: Aufsteiger der Woche, Platz 1"></picture></a>
+  <a href="https://upstar.dev/r/defiler007/Slide"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/defiler007/Slide/award/windows-dark.svg"><img src="https://upstar.dev/badge/defiler007/Slide/award/windows.svg" width="250" height="55" alt="Upstar, Windows: Aufsteiger der Woche, Platz 1"></picture></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>Deutsch</b> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
@@ -31,17 +31,17 @@ GPU-gerendert, in Rust geschrieben, eine kleine exe.</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **Installer** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **Portabel** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **Installer** | [slide-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-setup.exe) | [slide-arm64-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64-setup.exe) |
+| **Portabel** | [slide.exe](https://github.com/defiler007/Slide/releases/latest/download/slide.exe) | [slide-arm64.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64.exe) |
 
 Nicht sicher, welche Version? Die meisten PCs sind x64.
 
-[Alle Releases](https://github.com/Koimsurai/Arke/releases) · [Scoop](#installation) · [Linux-Vorschau](#linux-vorschau)
+[Alle Releases](https://github.com/defiler007/Slide/releases) · [Scoop](#installation) · [Linux-Vorschau](#linux-vorschau)
 
 </div>
 
 > [!IMPORTANT]
-> Arke wird nur hier auf [GitHub Releases](https://github.com/Koimsurai/Arke/releases) und über den [Scoop-Bucket](https://github.com/Koimsurai/scoop-bucket) veröffentlicht, mit einem Spiegel auf [SourceForge](https://sourceforge.net/projects/arke/). Andere Download-Seiten werden nicht von mir betrieben, und ihre Dateien stimmen nicht mit den offiziellen Releases überein; `arke-explorer.com` und `github.com/arke-file-explorer` [verbreiten Schadsoftware](https://github.com/Koimsurai/Arke/issues/1034). Zu jedem Release gibt es SHA-256-Prüfsummen zum Abgleichen, und Arke verlangt beim ersten Start nie Administratorrechte.
+> Arke wird nur hier auf [GitHub Releases](https://github.com/defiler007/Slide/releases) und über den [Scoop-Bucket](https://github.com/Koimsurai/scoop-bucket) veröffentlicht, mit einem Spiegel auf [SourceForge](https://sourceforge.net/projects/arke/). Andere Download-Seiten werden nicht von mir betrieben, und ihre Dateien stimmen nicht mit den offiziellen Releases überein; `arke-explorer.com` und `github.com/arke-file-explorer` [verbreiten Schadsoftware](https://github.com/defiler007/Slide/issues/1034). Zu jedem Release gibt es SHA-256-Prüfsummen zum Abgleichen, und Arke verlangt beim ersten Start nie Administratorrechte.
 
 <table align="center">
   <tr>
@@ -154,8 +154,8 @@ Beide Downloads sind dasselbe Arke, mit denselben Funktionen und Updates:
 Mit [Scoop](https://scoop.sh), das es danach auch aktuell hält:
 
 ```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
+scoop bucket add slide https://github.com/Koimsurai/scoop-bucket
+scoop install slide/slide
 ```
 
 Arke prüft etwa einmal pro Stunde auf GitHub, ob es eine neue Version gibt, und installiert nur
@@ -168,10 +168,10 @@ Arke läuft auch unter Linux, vorerst als Vorschau, die mit den Release Candidat
 Wayland, x86_64 und ARM64. Dieser Befehl installiert es ohne root in Ihrem Home-Verzeichnis:
 
 ```bash
-curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh
 ```
 
-[Pakete, Distributionen und was schon funktioniert](https://github.com/Koimsurai/Arke/issues/65) (auf
+[Pakete, Distributionen und was schon funktioniert](https://github.com/defiler007/Slide/issues/65) (auf
 Englisch)
 
 ## FAQ
@@ -200,12 +200,12 @@ jede Datei auf. Einstellungen › Info und Updates › **Arke von diesem PC entf
 
 Die exe-Dateien sind nicht codesigniert, und eine neue unsignierte exe hat bei SmartScreen keinen Ruf.
 Jede Version bringt SHA-256-Prüfsummen und einen VirusTotal-Scan mit, `gh attestation verify
-arke-<version>.exe -R Koimsurai/Arke` bestätigt, dass eine exe vom Release-Workflow dieses
+slide-<version>.exe -R defiler007/Slide` bestätigt, dass eine exe vom Release-Workflow dieses
 Repositorys gebaut wurde, und Sie können sie auch selbst aus dem Quellcode bauen.
 
 Manche Virenscanner blockieren jede neue Version, bis Sie sie erlauben. Wenn einer die neue Version
 nach einem Update stoppt, stellt Arke die zuvor genutzte Version wieder her und sagt es Ihnen;
-erlauben Sie `arke.exe` und aktualisieren Sie erneut.
+erlauben Sie `slide.exe` und aktualisieren Sie erneut.
 
 </details>
 
@@ -214,19 +214,19 @@ erlauben Sie `arke.exe` und aktualisieren Sie erneut.
 
 Für Linux gibt es eine [Vorschau](#linux-vorschau). macOS kommt später: Eine erste Untersuchung zeigt,
 dass Arke dort laufen kann, einen Termin gibt es aber noch nicht
-([aktueller Stand](https://github.com/Koimsurai/Arke/discussions/1314)).
+([aktueller Stand](https://github.com/defiler007/Slide/discussions/1314)).
 
 </details>
 
 ## Was Arke nicht macht
 
 Diese Wünsche kommen oft und sind entschieden; [die Gründe und was Sie stattdessen nutzen
-können](docs/what-arke-wont-do.md) (auf Englisch).
+können](docs/what-slide-wont-do.md) (auf Englisch).
 
 - **Plugins, die in Arke laufen.** Andere Programme arbeiten über die
   [Integrations-API](docs/integration.md) mit ihm zusammen.
 - **Standardmäßig Code in andere Programme einschleusen.** Ihre Öffnen- und Speichern-Dialoge zu
-  ersetzen würde das erfordern; [aktueller Stand](https://github.com/Koimsurai/Arke/discussions/1288).
+  ersetzen würde das erfordern; [aktueller Stand](https://github.com/defiler007/Slide/discussions/1288).
 - **Sich selbst als Administrator ausführen.** Nur der Vorgang, der es braucht, fragt danach.
 - **Sonderunterstützung für ein einzelnes Programm.**
 - **Das Windows-eigene Kontextmenü** anstelle des Arke-Menüs. Die Einträge anderer Programme stehen auch
@@ -245,8 +245,8 @@ verborgen), seinen Speicherverbrauch, die Virenschutzprodukte aus Windows-Sicher
 aktiv sind, die Virenschutz-Dateisystemfilter sowie für jedes Laufwerk Typ, Dateisystem, Dev Drive,
 BitLocker-Sperre und freien Speicher (Bezeichnungen verborgen). Sie sehen den genauen Text, bevor
 etwas gesendet wird. Wenn Arke nicht startet, liegt das Protokoll unter
-`%LOCALAPPDATA%\Arke\arke.log` (unter Linux `~/.local/state/arke/arke.log`). Ideen und Korrekturen am Wortlaut sind ebenfalls als
-[Issues](https://github.com/Koimsurai/Arke/issues) willkommen.
+`%LOCALAPPDATA%\Slide\slide.log` (unter Linux `~/.local/state/slide/slide.log`). Ideen und Korrekturen am Wortlaut sind ebenfalls als
+[Issues](https://github.com/defiler007/Slide/issues) willkommen.
 
 ## Arke unterstützen
 
@@ -261,7 +261,7 @@ nichts frei, und nichts zu geben ist völlig in Ordnung.
 Sie brauchen Windows 10 oder 11, die MSVC-Buildtools und rustup.
 
 ```bash
-cargo arke                     # run
+cargo slide                     # run
 cargo nextest run --workspace  # tests
 ```
 
@@ -298,11 +298,11 @@ vorgestellt von [Thurrott](https://www.thurrott.com/windows/windows-11/344630/ti
 [Neowin](https://www.neowin.net/news/all-new-windows-11-file-explorer-shows-insane-speed-feats-vs-official-microsoft-app/),
 [Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/),
 [Mado no Mori](https://forest.watch.impress.co.jp/docs/review/2163895.html) (Japanisch),
-[IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/) (Französisch) und
+[IT-Connect](https://www.it-connect.fr/slide-alternative-explorateur-fichiers-windows/) (Französisch) und
 [Ruan Yifengs Tech-Wochenrückblick #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)
 (Chinesisch). Es ist in [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
 [awesome-gpui](https://github.com/zed-industries/awesome-gpui) und bei
-[AlternativeTo](https://alternativeto.net/software/arke/about/) gelistet.
+[AlternativeTo](https://alternativeto.net/software/slide/about/) gelistet.
 
 ## Der Name
 
@@ -315,10 +315,10 @@ Ausschau. Der Name ist auch eine Verbeugung vor dem Browser Arc.
 
 ## Sterne im Zeitverlauf
 
-<a href="https://www.star-history.com/#Koimsurai/Arke&Date">
+<a href="https://www.star-history.com/#defiler007/Slide&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Koimsurai/Arke&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Koimsurai/Arke&type=Date" alt="Arkes GitHub-Sterne im Zeitverlauf">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date" alt="Arkes GitHub-Sterne im Zeitverlauf">
   </picture>
 </a>
 

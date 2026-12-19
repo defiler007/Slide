@@ -1035,11 +1035,7 @@ impl Explorer {
     /// trailing › and the blank area for clicking to edit, and with the search in the path box
     /// (tabs in the title bar) its magnifier.
     fn path_chrome(&self) -> Pixels {
-        let magnifier = if self.display.search_in_path {
-            theme::h_ctl_xs()
-        } else {
-            Pixels::ZERO
-        };
+        let magnifier = theme::h_ctl_xs();
         // The two ›, and the button of the recent locations.
         px(2.) + theme::s_4() * 2. + theme::s_20() * 3. + path_blank_min() + magnifier
     }
@@ -1311,9 +1307,11 @@ impl Explorer {
         let tail = current_dir
             .filter(|_| !compact && search_tag.is_none())
             .map(|dir| Self::tail_chevron(dir, tail_open, cx));
-        // Tabs in the title bar: the magnifier at the bar's end turns it into the search box.
-        let magnifier =
-            (self.display.search_in_path && !on_home).then(|| Self::path_search_magnifier(cx));
+        // The magnifier at the bar's end starts a search, as Ctrl+F does. With the tabs in the
+        // title bar it turns the path box into the search box; otherwise it focuses the title
+        // search.
+        let magnifier = (!compact && (!on_home || !self.display.search_in_path))
+            .then(|| Self::path_search_magnifier(cx));
         // The bar fills its slot. Pointed at, its hairline shows, as a text box's at rest; the
         // crumbs light up inside it.
         bar.cursor_text()
@@ -2320,7 +2318,7 @@ mod tests {
             Some(r"D:\…\2026\Quarterly\Final")
         );
         assert_eq!(
-            elide_path("/home/user/projects/arke/crates/app", 20).as_deref(),
+            elide_path("/home/user/projects/slide/crates/app", 20).as_deref(),
             Some("/home/…/crates/app")
         );
         // A network share keeps its server name.

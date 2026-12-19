@@ -50,7 +50,11 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.tabs.get(tab_ix).is_none_or(Tab::is_split) {
+        if self
+            .tabs
+            .get(tab_ix)
+            .is_none_or(|t| t.is_split() || t.is_pdf())
+        {
             return;
         }
         let mut pane = self.make_pane(path, None, Instant::now(), window, cx);
@@ -155,6 +159,8 @@ impl Workspace {
             || into >= self.tabs.len()
             || self.tabs[from].is_split()
             || self.tabs[into].is_split()
+            || self.tabs[from].is_pdf()
+            || self.tabs[into].is_pdf()
         {
             return;
         }

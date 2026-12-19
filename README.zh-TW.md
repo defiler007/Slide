@@ -1,13 +1,13 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke 標誌"></p>
+<p align="center"><img src="crates/app/assets/brand/slide.svg" width="96" alt="Arke 標誌"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Slide</h1>
 
 <p align="center"><b>永遠不卡的 Windows 檔案總管。</b><br>
 GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="最新版本"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub 星星數"></a>
+  <a href="https://github.com/defiler007/Slide/releases"><img src="https://img.shields.io/github/v/release/defiler007/Slide?label=version&color=c2410c" alt="最新版本"></a>
+  <a href="https://github.com/defiler007/Slide/stargazers"><img src="https://img.shields.io/github/stars/defiler007/Slide?style=flat&label=stars&color=c2410c" alt="GitHub 星星數"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 與 11">
   <a href="#linux-預覽版"><img src="https://img.shields.io/badge/Linux-beta-c2410c" alt="Linux 測試版"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
@@ -15,7 +15,7 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 
 <p align="center">
   <a href="https://trendshift.io/repositories/358399"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/358399/daily?language=Rust&theme=dark"><img src="https://trendshift.io/api/badge/trendshift/repositories/358399/daily?language=Rust" width="250" height="55" alt="Trendshift：Rust 專案日榜第 1"></picture></a>
-  <a href="https://upstar.dev/r/Koimsurai/Arke"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Koimsurai/Arke/award/windows-dark.svg"><img src="https://upstar.dev/badge/Koimsurai/Arke/award/windows.svg" width="250" height="55" alt="Upstar：Windows 類別竄升週榜第 1"></picture></a>
+  <a href="https://upstar.dev/r/defiler007/Slide"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/defiler007/Slide/award/windows-dark.svg"><img src="https://upstar.dev/badge/defiler007/Slide/award/windows.svg" width="250" height="55" alt="Upstar：Windows 類別竄升週榜第 1"></picture></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
@@ -31,17 +31,17 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **安裝版** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **免安裝版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **安裝版** | [slide-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-setup.exe) | [slide-arm64-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64-setup.exe) |
+| **免安裝版** | [slide.exe](https://github.com/defiler007/Slide/releases/latest/download/slide.exe) | [slide-arm64.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64.exe) |
 
 不確定選哪個？大多數電腦是 x64。
 
-[所有版本](https://github.com/Koimsurai/Arke/releases) · [Scoop](#安裝) · [Linux 預覽版](#linux-預覽版)
+[所有版本](https://github.com/defiler007/Slide/releases) · [Scoop](#安裝) · [Linux 預覽版](#linux-預覽版)
 
 </div>
 
 > [!IMPORTANT]
-> Arke 只在 [GitHub Releases](https://github.com/Koimsurai/Arke/releases) 和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 發布，[SourceForge](https://sourceforge.net/projects/arke/) 上有鏡像。其他下載站都不是我經營的，上面的檔案也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的檔案帶有木馬](https://github.com/Koimsurai/Arke/issues/1034)。每個版本都附有 SHA-256 校驗值可以核對；官方的 Arke 第一次啟動時也不會要求系統管理員權限。
+> Arke 只在 [GitHub Releases](https://github.com/defiler007/Slide/releases) 和 [Scoop bucket](https://github.com/Koimsurai/scoop-bucket) 發布，[SourceForge](https://sourceforge.net/projects/arke/) 上有鏡像。其他下載站都不是我經營的，上面的檔案也和官方版本不一致；`arke-explorer.com` 和 `github.com/arke-file-explorer` [提供的檔案帶有木馬](https://github.com/defiler007/Slide/issues/1034)。每個版本都附有 SHA-256 校驗值可以核對；官方的 Arke 第一次啟動時也不會要求系統管理員權限。
 
 <table align="center">
   <tr>
@@ -131,8 +131,8 @@ GPU 繪製，用 Rust 寫成，只有一個小小的執行檔。</p>
 用 [Scoop](https://scoop.sh) 安裝，之後也由它更新：
 
 ```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
+scoop bucket add slide https://github.com/Koimsurai/scoop-bucket
+scoop install slide/slide
 ```
 
 Arke 大約每小時向 GitHub 檢查一次新版本，而且只安裝用自己金鑰簽過的檔案。執行檔沒有 Windows 的程式碼簽章，第一次執行時
@@ -144,10 +144,10 @@ Arke 也能在 Linux 上執行，目前是隨候選版（RC）推出的預覽版
 不需要 root：
 
 ```bash
-curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh
 ```
 
-[安裝套件、支援的發行版和目前可用的功能](https://github.com/Koimsurai/Arke/issues/65)（英文）
+[安裝套件、支援的發行版和目前可用的功能](https://github.com/defiler007/Slide/issues/65)（英文）
 
 ## 常見問題
 
@@ -171,9 +171,9 @@ curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh
 <summary><b>為什麼 SmartScreen 或防毒軟體會警告？</b></summary>
 
 執行檔沒有程式碼簽章，新的未簽章執行檔在 SmartScreen 那裡沒有信譽。每個版本都附 SHA-256 校驗碼和 VirusTotal 掃描結果；
-`gh attestation verify arke-<版本>.exe -R Koimsurai/Arke` 可以確認執行檔是由這個 repo 的發行流程建置的，你也可以從原始碼自己建置。
+`gh attestation verify slide-<版本>.exe -R defiler007/Slide` 可以確認執行檔是由這個 repo 的發行流程建置的，你也可以從原始碼自己建置。
 
-有些防毒軟體會擋下每個新版本，直到你允許為止。如果更新後新版本被擋下，Arke 會換回原本的版本並告訴你；允許 `arke.exe`
+有些防毒軟體會擋下每個新版本，直到你允許為止。如果更新後新版本被擋下，Arke 會換回原本的版本並告訴你；允許 `slide.exe`
 後再更新一次即可。
 
 </details>
@@ -182,16 +182,16 @@ curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh
 <summary><b>會有 Linux 或 macOS 版嗎？</b></summary>
 
 Linux 已經有[預覽版](#linux-預覽版)。macOS 版會晚一點：第一輪研究確認 Arke 能在 Mac 上執行，但還沒有時程
-（[目前進度](https://github.com/Koimsurai/Arke/discussions/1314)）。
+（[目前進度](https://github.com/defiler007/Slide/discussions/1314)）。
 
 </details>
 
 ## Arke 不會做的事
 
-這些常有人提，答案已經確定；[原因和替代做法](docs/what-arke-wont-do.md)（英文）。
+這些常有人提，答案已經確定；[原因和替代做法](docs/what-slide-wont-do.md)（英文）。
 
 - **在 Arke 裡執行的外掛。** 其他程式透過[整合 API](docs/integration.md) 跟它搭配。
-- **預設就把程式碼放進其他程式。** 取代它們的「開啟」和「儲存」對話方塊就得這麼做，[目前的情況看這裡](https://github.com/Koimsurai/Arke/discussions/1288)。
+- **預設就把程式碼放進其他程式。** 取代它們的「開啟」和「儲存」對話方塊就得這麼做，[目前的情況看這裡](https://github.com/defiler007/Slide/discussions/1288)。
 - **自己以系統管理員身分執行。** 只有需要權限的那項操作會詢問。
 - **為單一程式特別支援。**
 - **換成 Windows 原生的右鍵選單。** 其他程式的項目在 Arke 的選單裡也有，想全部放在第一層，打開 設定 › 右鍵選單 ›「直接在選單中顯示『更多選項』的項目」。
@@ -202,8 +202,8 @@ Linux 已經有[預覽版](#linux-預覽版)。macOS 版會晚一點：第一輪
 
 ## 意見回饋
 
-**設定 › 關於與更新 › 回報問題** 會填好版本、主要設定和最近的記錄，帳戶、電腦、伺服器和檔案名稱都會先遮掉。另外也會附上 Arke 的安裝方式（資料夾名稱遮掉）和記憶體用量、Windows 安全性列出的防毒軟體與是否開啟、防毒的檔案系統篩選器，以及每個磁碟的類型、檔案系統、是否為 Dev Drive、BitLocker 是否鎖定和剩餘空間（標籤遮掉）。送出前會先看到完整內容。如果 Arke 打不開，記錄檔在 `%LOCALAPPDATA%\Arke\arke.log`（Linux 上是 `~/.local/state/arke/arke.log`）。想法和翻譯用詞的指正也歡迎開
-[issue](https://github.com/Koimsurai/Arke/issues)。
+**設定 › 關於與更新 › 回報問題** 會填好版本、主要設定和最近的記錄，帳戶、電腦、伺服器和檔案名稱都會先遮掉。另外也會附上 Arke 的安裝方式（資料夾名稱遮掉）和記憶體用量、Windows 安全性列出的防毒軟體與是否開啟、防毒的檔案系統篩選器，以及每個磁碟的類型、檔案系統、是否為 Dev Drive、BitLocker 是否鎖定和剩餘空間（標籤遮掉）。送出前會先看到完整內容。如果 Arke 打不開，記錄檔在 `%LOCALAPPDATA%\Slide\slide.log`（Linux 上是 `~/.local/state/slide/slide.log`）。想法和翻譯用詞的指正也歡迎開
+[issue](https://github.com/defiler007/Slide/issues)。
 
 ## 支持 Arke
 
@@ -214,7 +214,7 @@ Arke 免費、開源，沒有付費版，所有功能每個人都能用。如果
 需要 Windows 10 或 11、MSVC 建置工具與 rustup。
 
 ```bash
-cargo arke                     # 執行
+cargo slide                     # 執行
 cargo nextest run --workspace  # 測試
 ```
 
@@ -240,9 +240,9 @@ Arke 是播客 [Windows Weekly 第 1013 集](https://twit.tv/shows/windows-weekl
 [Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)、
 日本的[窗之杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)、德國的
 [WinFuture](https://winfuture.de/news,163197.html) 和法國的
-[IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/) 也介紹過它。Arke 還收錄在
+[IT-Connect](https://www.it-connect.fr/slide-alternative-explorateur-fichiers-windows/) 也介紹過它。Arke 還收錄在
 [awesome-rust](https://github.com/rust-unofficial/awesome-rust)、
-[awesome-gpui](https://github.com/zed-industries/awesome-gpui) 和 [AlternativeTo](https://alternativeto.net/software/arke/about/)。
+[awesome-gpui](https://github.com/zed-industries/awesome-gpui) 和 [AlternativeTo](https://alternativeto.net/software/slide/about/)。
 
 ## 名字的由來
 
@@ -252,10 +252,10 @@ Arke 是播客 [Windows Weekly 第 1013 集](https://twit.tv/shows/windows-weekl
 
 ## 星星數變化
 
-<a href="https://www.star-history.com/#Koimsurai/Arke&Date">
+<a href="https://www.star-history.com/#defiler007/Slide&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Koimsurai/Arke&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Koimsurai/Arke&type=Date" alt="Arke 的 GitHub 星星數變化">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date" alt="Arke 的 GitHub 星星數變化">
   </picture>
 </a>
 

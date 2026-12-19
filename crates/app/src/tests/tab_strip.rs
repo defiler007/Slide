@@ -178,6 +178,29 @@ fn many_tabs_keep_readable_titles(cx: &mut TestAppContext) {
     }
 }
 
+/// A tab is as wide as its title plus a little margin, so short names leave room for more tabs.
+#[gpui::test]
+fn tabs_adapt_to_their_titles(cx: &mut TestAppContext) {
+    let short = {
+        let (_ws, cx) = strip_with_names(cx, "Hi", 1, 1, 1400.);
+        bounds(cx, "tab-0").size.width
+    };
+    assert!(
+        short < theme::scaled_px(160.),
+        "a short name is narrower than the old minimum: {short:?}"
+    );
+    let (_ws, cx) = strip_with_tabs(cx, 1, 1, 1400.);
+    let long = bounds(cx, "tab-0").size.width;
+    assert!(
+        long > short + px(20.),
+        "a longer name makes a wider tab: {short:?} then {long:?}"
+    );
+    assert!(
+        long <= theme::scaled_px(200.) + px(0.5),
+        "a long name stops at the maximum: {long:?}"
+    );
+}
+
 /// An inactive tab's close button is hidden and leaves the title its room; it takes it only
 /// while the pointer rests on the tab (#533).
 #[gpui::test]
@@ -226,7 +249,7 @@ fn edges(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> (bool, bool) {
 /// dimmed at the ends, and step the strip about a tab at a time.
 #[gpui::test]
 fn scroll_buttons_show_when_the_tabs_overflow(cx: &mut TestAppContext) {
-    let (ws, cx) = strip_with_tabs(cx, 14, 3, 1200.);
+    let (ws, cx) = strip_with_tabs(cx, 14, 3, 1600.);
     assert!(
         cx.debug_bounds("strip-scroll-left").is_none()
             && cx.debug_bounds("strip-scroll-right").is_none(),
@@ -251,6 +274,10 @@ fn scroll_buttons_show_when_the_tabs_overflow(cx: &mut TestAppContext) {
     assert!(
         all.left() >= right.right() - px(0.5) && all.right() <= new_tab.left() + px(0.5),
         "between the forward button and +: {right:?} {all:?} {new_tab:?}"
+    );
+    assert!(
+        new_tab.left() - all.right() < theme::h_ctl(),
+        "only one All tabs button: {all:?} {new_tab:?}"
     );
 
     // Back at the start does nothing.

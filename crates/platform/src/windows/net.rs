@@ -745,7 +745,7 @@ mod tests {
                 .expect("this computer resolves")
                 .is_empty()
         );
-        assert!(super::resolve_wide("arke-test.invalid").is_err());
+        assert!(super::resolve_wide("slide-test.invalid").is_err());
     }
 
     use super::*;
@@ -822,7 +822,7 @@ mod tests {
         assert!(drive_target('Z').is_none());
         assert!(mapped_drive_label('Z').is_none());
         assert!(reconnect_drive('Z').is_err());
-        assert!(server_shares("arke-test-server").is_err());
+        assert!(server_shares("slide-test-server").is_err());
         crate::windows::dll::assert_not_loaded(
             &["mpr.dll", "netapi32.dll"],
             "after the gated calls",

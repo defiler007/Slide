@@ -520,6 +520,18 @@ impl Explorer {
         Some(both.children(ops).child(admin_mark()).into_any_element())
     }
 
+    /// The folder search box for the window's title row, at `width`.
+    pub(crate) fn render_title_search_box(
+        &mut self,
+        width: Pixels,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let state = self.search_box_state(window, cx);
+        self.sync_search_placeholder(width, window, cx);
+        self.render_search(state, width, window, cx)
+    }
+
     /// The search box with the pane's commands (it's drawn in the title row, outside the pane).
     fn render_search(
         &mut self,

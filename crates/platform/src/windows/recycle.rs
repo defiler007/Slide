@@ -463,7 +463,7 @@ mod tests {
     #[test]
     fn a_bin_folder_is_listed_from_its_records_in_batches() {
         use crate::windows::fast_recycle::encode;
-        let temp = crate::windows::long_tempdir("arke-test-binlist-");
+        let temp = crate::windows::long_tempdir("slide-test-binlist-");
         let dir = temp.path();
         let total = CHUNK * 2 + 5;
         for ix in 0..total {

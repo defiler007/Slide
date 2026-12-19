@@ -112,8 +112,8 @@ impl FakeHost {
 fn release(version: &str) -> Release {
     Release {
         version: version.into(),
-        exe_url: format!("https://example.test/arke-{version}.exe"),
-        exe_name: format!("arke-{version}.exe"),
+        exe_url: format!("https://example.test/slide-{version}.exe"),
+        exe_name: format!("slide-{version}.exe"),
         size: 100,
         sha_url: None,
         sig_url: String::new(),
@@ -123,7 +123,7 @@ fn release(version: &str) -> Release {
 }
 
 fn downloaded(version: &str) -> PathBuf {
-    PathBuf::from(format!(r"C:\fake\updates\arke-{version}.exe"))
+    PathBuf::from(format!(r"C:\fake\updates\slide-{version}.exe"))
 }
 
 fn fake_host(cx: &mut VisualTestContext) -> Arc<FakeHost> {
@@ -250,7 +250,7 @@ fn an_installer_waits_through_a_shutdown(cx: &mut TestAppContext) {
     host.applied.lock().clear();
 
     check_finds(cx, "99.1.0");
-    let setup = PathBuf::from(r"C:\fake\updates\arke-99.1.0-setup.exe");
+    let setup = PathBuf::from(r"C:\fake\updates\slide-99.1.0-setup.exe");
     host.report(Report::Done(Ok(setup.clone())));
     cx.run_until_parked();
     quit_as(cx, None);
@@ -770,7 +770,7 @@ fn no_background_update_without_residency_or_with_an_approval_prompt(cx: &mut Te
     let channel = cx.update(|cx| SettingsStore::global(cx).read(cx).settings.update_channel());
     cx.update(|cx| crate::update::checked(channel, Ok(Some(release("99.1.0"))), cx));
     cx.run_until_parked();
-    let setup = PathBuf::from(r"C:\fake\updates\arke-99.1.0-setup.exe");
+    let setup = PathBuf::from(r"C:\fake\updates\slide-99.1.0-setup.exe");
     host.report(Report::Done(Ok(setup)));
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_secs(

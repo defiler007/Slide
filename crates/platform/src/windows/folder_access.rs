@@ -402,7 +402,7 @@ mod tests {
 
     impl Locked {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("arke-{name}-{}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("slide-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("inside.txt"), "x").unwrap();
@@ -468,7 +468,7 @@ mod tests {
     /// A folder that lists, or isn't there, isn't refused.
     #[test]
     fn what_lists_or_is_gone_is_not_denied() {
-        let dir = std::env::temp_dir().join(format!("arke-folder-open-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("slide-folder-open-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(check(&dir), Access::NotDenied);
         assert_eq!(check(&dir.join("not there")), Access::NotDenied);
@@ -478,7 +478,7 @@ mod tests {
     /// A string that isn't a SID is refused before anything changes.
     #[test]
     fn a_bad_sid_changes_nothing() {
-        let dir = std::env::temp_dir().join(format!("arke-folder-sid-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("slide-folder-sid-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert!(grant(&dir, "not a sid").is_err());
         std::fs::remove_dir_all(&dir).unwrap();

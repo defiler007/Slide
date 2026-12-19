@@ -617,7 +617,7 @@ mod tests {
         let dir = std::env::temp_dir();
         // As made for the size, and scaled down and up by Windows.
         for (png, px) in [(false, 48), (true, 48), (false, 32), (true, 96)] {
-            let name = format!("arke-test-icon-{}-{png}-{px}.ico", std::process::id());
+            let name = format!("slide-test-icon-{}-{png}-{px}.ico", std::process::id());
             let path = dir.join(name);
             std::fs::write(&path, ico(48, [100, 60, 20, 128], png)).unwrap();
             let icon = resource_icon(&path, 0, px);
@@ -808,7 +808,7 @@ mod tests {
     /// dialog.
     #[test]
     fn an_unregistered_type_has_no_badge() {
-        assert!(super::default_app_icon("arke-test-no-such-type", 16).is_none());
+        assert!(super::default_app_icon("slide-test-no-such-type", 16).is_none());
     }
 
     /// On this machine, whatever opens .zip: when it is File Explorer (Windows' own), no badge.

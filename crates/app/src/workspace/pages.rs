@@ -233,6 +233,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.pdf_open() {
+            return self.focus_pdf_search(window, cx);
+        }
+        if self.settings_open() {
+            if let Some(panel) = self.pages.settings.as_ref().map(|p| p.panel.clone()) {
+                panel.update(cx, |panel, cx| panel.focus_title_search(window, cx));
+                return true;
+            }
+        }
         let Some(search) = self.shown_page_search(cx) else {
             return false;
         };
@@ -345,7 +354,8 @@ impl Workspace {
 
     /// Whether a page covers the active tab.
     pub(super) fn page_shown(&self) -> bool {
-        self.home_open()
+        self.pdf_open()
+            || self.home_open()
             || self.settings_open()
             || self.recycle_open()
             || self.whats_new_open()
@@ -382,6 +392,9 @@ impl Workspace {
 
     /// Focus handle of the page the active tab shows, if one covers its list.
     pub(super) fn page_focus(&self, cx: &App) -> Option<gpui::FocusHandle> {
+        if self.pdf_open() {
+            return self.pdf_focus();
+        }
         if self.settings_open() {
             return self.pages.settings.as_ref().map(|p| p.focus.clone());
         }
@@ -596,12 +609,15 @@ impl Workspace {
             })
             .map(|(title, _)| title);
         if let Some(page) = page {
-            return format!("{page} - Arke");
+            return format!("{page} - Slide");
+        }
+        if let Some((title, _)) = self.pdf_title(self.active) {
+            return format!("{title} - Slide");
         }
         let explorer = view.read(cx);
         match explorer.display_path() {
-            Some(_) => format!("{} - Arke", explorer.tab_title()),
-            None => "Arke".into(),
+            Some(_) => format!("{} - Slide", explorer.tab_title()),
+            None => "Slide".into(),
         }
     }
 

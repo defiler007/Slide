@@ -35,6 +35,9 @@ pub(super) const TITLE_TAB_MIN_W: f32 = 56.;
 /// The width of a pinned tab on top (logical pixels at 100%).
 pub(super) const PINNED_TAB_W: f32 = 132.;
 
+/// The widest an unpinned tab on top grows (logical pixels at 100%). Longer titles truncate.
+pub(super) const TAB_MAX_W: f32 = 200.;
+
 /// The least room the title bar keeps empty to drag the window by, with the tabs in it: about a
 /// button and a half, enough to grab the window. The tabs take the rest at their normal width
 /// before they shrink.
@@ -151,10 +154,12 @@ pub(super) struct Strip {
     pub(super) hovered: Rc<std::cell::Cell<Option<usize>>>,
     /// Where the title row was laid out, with the tabs in the title bar.
     pub(super) title: TitleCells,
-    /// After a tab was closed with the mouse, the width the unpinned tabs keep until the pointer
-    /// leaves the strip (#488), as in Chrome: the next tab's close button comes under the
-    /// pointer, so several can be closed in a row.
-    pub(super) hold: std::cell::Cell<Option<Pixels>>,
+    /// After a tab was closed with the mouse, the widths the remaining tabs keep until the
+    /// pointer leaves the strip (#488), as in Chrome: the next tab's close button comes under
+    /// the pointer, so several can be closed in a row.
+    pub(super) hold: std::cell::RefCell<Option<Vec<Pixels>>>,
+    /// The strip's laid-out width, including the scroll buttons while they show.
+    pub(super) width: Rc<std::cell::Cell<Pixels>>,
 }
 
 /// Whether the tabs overflow the strip and which ways it can scroll, as last laid out.
@@ -169,11 +174,16 @@ pub(super) struct StripEdges {
 }
 
 impl StripEdges {
-    /// From the strip's scroll handle.
-    pub(super) fn of(scroll: &ScrollHandle) -> Self {
+    /// From the strip's scroll handle. Overflow is judged against the whole strip, not the
+    /// tabs' viewport: the scroll buttons sit inside the strip, so once they show they shrink
+    /// that viewport and would otherwise keep overflow true after the tabs fit again.
+    pub(super) fn of(scroll: &ScrollHandle, strip: Pixels) -> Self {
         let max = scroll.max_offset().x;
         let x = scroll.offset().x;
-        let overflow = max > EDGE;
+        let view = scroll.bounds().size.width;
+        let content = view + max;
+        let room = if strip > Pixels::ZERO { strip } else { view };
+        let overflow = content > room + EDGE;
         Self {
             overflow,
             back: overflow && x < -EDGE,
@@ -310,12 +320,13 @@ impl Workspace {
     /// gives way inside the tab, which keeps its width).
     pub(super) fn strip_watch(&self, drawn: StripEdges) -> AnyElement {
         let scroll = self.strip.scroll.clone();
+        let strip = Rc::clone(&self.strip.width);
         let hovered = Rc::clone(&self.strip.hovered);
         let drawn_hover = hovered.get();
         canvas(
             move |_, window, cx| {
                 let hover = hovered_tab(&scroll, window, cx);
-                if StripEdges::of(&scroll) != drawn || hover != drawn_hover {
+                if StripEdges::of(&scroll, strip.get()) != drawn || hover != drawn_hover {
                     hovered.set(hover);
                     window.refresh();
                 }
@@ -329,22 +340,31 @@ impl Workspace {
         .into_any_element()
     }
 
-    /// The width an unpinned tab on top is given (it shrinks from there, see `TAB_MIN_W`): the
-    /// width of the tab just closed with the mouse while the pointer stays on the strip (#488),
-    /// else the usual one.
-    pub(super) fn unpinned_tab_width(&self) -> Pixels {
-        self.strip
-            .hold
-            .get()
-            .unwrap_or_else(|| theme::scaled_px(200.))
+    /// The widest a tab on top grows: the held width while tabs are closing (#488), else
+    /// [`TAB_MAX_W`].
+    pub(super) fn tab_max_width(&self) -> Pixels {
+        theme::scaled_px(TAB_MAX_W)
     }
 
-    /// The width of the pinned tab `ix` on top (#1513): what its title needs beside the icon and
-    /// the pin, up to a normal tab's width, so a name is whole while the strip has room and the
-    /// pin sits by it. It was a fixed width, which cut a name of ten characters in an empty strip.
-    /// A split tab and a tab being renamed get the normal width.
-    pub(super) fn pinned_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
-        let widest = self.unpinned_tab_width();
+    /// The width tab `ix` on top is given before the strip shrinks it: its title plus the icon,
+    /// close button and a little margin, up to [`TAB_MAX_W`]. While the pointer stays on the
+    /// strip after a close, the width that tab had then (#488).
+    pub(super) fn strip_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
+        if let Some(held) = self.strip.hold.borrow().as_ref()
+            && let Some(width) = held.get(ix).copied()
+            && width > Pixels::ZERO
+        {
+            return width;
+        }
+        if self.tabs.get(ix).is_some_and(|tab| tab.pinned) {
+            return self.pinned_tab_width(ix, window, cx);
+        }
+        self.content_tab_width(ix, window, cx)
+    }
+
+    /// The width an unpinned tab needs for its title, chrome and a little extra margin.
+    fn content_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
+        let widest = self.tab_max_width();
         let sidebar = self.sidebar.read(cx);
         let Some(row) = sidebar.props.tabs.rows.get(ix) else {
             return widest;
@@ -352,48 +372,69 @@ impl Workspace {
         if row.is_split() || sidebar.tab_rename_input(row.id).is_some() {
             return widest;
         }
-        let title = row.full_title();
-        let text = if title.is_empty() {
-            Pixels::ZERO
-        } else {
-            let run = gpui::TextRun {
-                len: title.len(),
-                font: theme::ui_font_at(gpui::FontWeight::NORMAL),
-                color: gpui::Hsla::default(),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            };
-            // Pinned tabs are drawn in the smaller size (`TabRow` in `render_tab`).
-            window
-                .text_system()
-                .shape_line(title, theme::fs_13(), &[run], None)
-                .width
+        let text = title_width(row.full_title(), theme::fs_14(), window);
+        // As `render_tab` lays a tab out: padding, icon, title, the close button's room, then a
+        // little extra so the name is not flush against the edges.
+        let chrome = theme::s_8()
+            + theme::icon()
+            + theme::s_8()
+            + close_room()
+            + theme::s_6()
+            + theme::s_8();
+        (text + chrome).clamp(theme::scaled_px(TITLE_TAB_MIN_W), widest)
+    }
+
+    /// The width of the pinned tab `ix` on top (#1513): what its title needs beside the icon and
+    /// the pin, up to a normal tab's width, so a name is whole while the strip has room and the
+    /// pin sits by it. It was a fixed width, which cut a name of ten characters in an empty strip.
+    /// A split tab and a tab being renamed get the normal width.
+    pub(super) fn pinned_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
+        let widest = self.tab_max_width();
+        let sidebar = self.sidebar.read(cx);
+        let Some(row) = sidebar.props.tabs.rows.get(ix) else {
+            return theme::scaled_px(PINNED_TAB_W);
         };
+        if row.is_split() || sidebar.tab_rename_input(row.id).is_some() {
+            return widest;
+        }
+        // Pinned tabs are drawn in the smaller size (`TabRow` in `render_tab`).
+        let text = title_width(row.full_title(), theme::fs_13(), window);
         // As `render_tab` lays a tab out: the padding, the icon, the title between gaps, the pin.
         let chrome =
             theme::s_8() * 3. + theme::icon() + theme::s_20() + theme::s_6() + theme::s_2();
         (text + chrome).clamp(theme::scaled_px(TITLE_TAB_MIN_W), widest)
     }
 
-    /// The tab `ix` on top is about to be closed with the mouse: the tabs left keep its width.
-    /// Closing another one meanwhile keeps the first width, so the strip doesn't creep.
+    /// The tab `ix` on top is about to be closed with the mouse: the tabs left keep the widths
+    /// they have now. Closing another one meanwhile keeps those first widths, so the strip
+    /// doesn't creep.
     pub(super) fn hold_tab_widths(&self, ix: usize) {
-        if self.strip.hold.get().is_some() {
+        if self.strip.hold.borrow().is_some() {
             return;
         }
-        let width = self
-            .strip
-            .scroll
-            .bounds_for_item(ix)
-            .map(|b| b.size.width)
-            .filter(|w| *w > Pixels::ZERO);
-        self.strip.hold.set(width);
+        let widths: Vec<Pixels> = (0..self.tabs.len())
+            .filter(|&i| i != ix)
+            .filter_map(|i| {
+                self.strip
+                    .scroll
+                    .bounds_for_item(i)
+                    .map(|b| b.size.width)
+                    .filter(|w| *w > Pixels::ZERO)
+            })
+            .collect();
+        if widths.len() + 1 == self.tabs.len() {
+            *self.strip.hold.borrow_mut() = Some(widths);
+        }
     }
 
     /// The tabs take their normal widths again. Whether they were held.
     pub(super) fn release_tab_widths(&self) -> bool {
-        self.strip.hold.take().is_some()
+        self.strip.hold.borrow_mut().take().is_some()
+    }
+
+    /// Whether the strip is holding tab widths after a close.
+    pub(super) fn holding_tab_widths(&self) -> bool {
+        self.strip.hold.borrow().is_some()
     }
 
     /// The pointer left the strip: the held widths go.
@@ -431,6 +472,25 @@ impl Workspace {
     }
 }
 
+/// How wide `title` is in the UI font at `size`.
+fn title_width(title: gpui::SharedString, size: Pixels, window: &Window) -> Pixels {
+    if title.is_empty() {
+        return Pixels::ZERO;
+    }
+    let run = gpui::TextRun {
+        len: title.len(),
+        font: theme::ui_font_at(gpui::FontWeight::NORMAL),
+        color: gpui::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(title, size, &[run], None)
+        .width
+}
+
 /// How far the strip's tabs are stretched up to the screen's top edge when the window is
 /// maximized: the room above the tabs in the title row, which is the window's drag area otherwise
 /// (`title_bar.rs`). A tab on top is `h_row` tall, centered in the row.
@@ -460,7 +520,7 @@ impl Workspace {
 
     /// Whether the strip's back and forward buttons work.
     pub(crate) fn strip_edges_for_test(&self) -> (bool, bool) {
-        let edges = StripEdges::of(&self.strip.scroll);
+        let edges = StripEdges::of(&self.strip.scroll, self.strip.width.get());
         (edges.back, edges.forward)
     }
 }

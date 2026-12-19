@@ -452,7 +452,7 @@ fn global(bytes: &[u8]) -> STGMEDIUM {
 /// A compound file in the temp folder with one stream, `body`, holding "message".
 fn message_storage() -> IStorage {
     let path = std::env::temp_dir().join(format!(
-        "arke-virtual-msg-{}-{:?}.msg",
+        "slide-virtual-msg-{}-{:?}.msg",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -828,7 +828,7 @@ impl IStream_Impl for FakeStream_Impl {
 /// An empty scratch folder for one test, and the guard that deletes it when dropped.
 pub fn scratch(name: &str) -> (PathBuf, tempfile::TempDir) {
     let guard = tempfile::Builder::new()
-        .prefix(&format!("arke-virtual-test-{name}-"))
+        .prefix(&format!("slide-virtual-test-{name}-"))
         .tempdir()
         .unwrap();
     (guard.path().to_path_buf(), guard)

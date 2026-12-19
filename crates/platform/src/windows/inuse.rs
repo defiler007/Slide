@@ -337,7 +337,7 @@ pub(crate) mod test_support {
     /// What [`hold_open`] holds: a file's path, or nothing (it only waits).
     const HOLD: &str = "ARKE_TEST_HOLD";
     /// The line [`hold_open`] prints once it holds the file.
-    const READY: &str = "arke-test-hold: ready";
+    const READY: &str = "slide-test-hold: ready";
 
     /// A child process, killed on drop (only ever the one this test started).
     pub(crate) struct Helper(pub(crate) Child);
@@ -455,7 +455,7 @@ mod tests {
 
     impl Sandbox {
         fn new(tag: &str) -> Self {
-            let guard = crate::windows::long_tempdir(&format!("arke-inuse-{tag}-"));
+            let guard = crate::windows::long_tempdir(&format!("slide-inuse-{tag}-"));
             Self(guard.path().to_path_buf(), guard)
         }
     }

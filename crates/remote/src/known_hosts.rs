@@ -1,5 +1,5 @@
 //! Trusted SSH host keys, in OpenSSH `known_hosts` format, kept in Arke's own file
-//! (`%APPDATA%\Arke\known_hosts`), not the user's `~/.ssh`.
+//! (`%APPDATA%\Slide\known_hosts`), not the user's `~/.ssh`.
 //!
 //! Lines are `host[,host...] algorithm base64 [comment]`; non-default ports are written
 //! `[host]:port`. Hashed (`|1|`) and marker (`@revoked`) lines from a copied OpenSSH file are
@@ -201,7 +201,7 @@ other ecdsa-sha2-nistp256 KEY3
         let tmp_dir = tempfile::tempdir().unwrap();
         let dir = tmp_dir.path().to_path_buf();
         // The folder doesn't exist yet either.
-        let path = dir.join("Arke").join("known_hosts");
+        let path = dir.join("Slide").join("known_hosts");
         let hosts = KnownHosts::new(Some(path.clone()));
         let k = key("[127.0.0.1]:2222", "DATA");
         assert_eq!(hosts.verdict(&k), Verdict::Unknown);

@@ -48,7 +48,7 @@ impl Workspace {
             && let Some(ix) = session
                 .tabs
                 .iter()
-                .position(|t| t.panes.len() == 1 && t.panes[0] == path)
+                .position(|t| t.pdf.is_none() && t.panes.len() == 1 && t.panes[0] == path)
         {
             let saved = session.tabs.remove(ix);
             if let Some(tab) = self.tabs.get_mut(self.active) {
@@ -141,8 +141,11 @@ impl Workspace {
                 tab.name = saved.name.clone().filter(|_| saved.pinned);
                 tab.synced = saved.synced && tab.is_split();
             }
+            if let Some(pdf) = saved.pdf.clone() {
+                self.attach_pdf(tab_ix, pdf, window, cx);
+            }
             ids.push(self.tabs.get(tab_ix).map(|t| t.id));
-            if saved.home {
+            if saved.home && saved.pdf.is_none() {
                 // Home over its folder, as it was left; back shows the folder.
                 self.active = tab_ix;
                 self.open_home_fresh(false, false, window, cx);

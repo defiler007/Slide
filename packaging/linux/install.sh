@@ -1,9 +1,9 @@
 #!/bin/sh
 # Installs Arke for the current user, without root:
 #
-#   curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh
 #
-# - the program in ~/.local/arke.app, started by ~/.local/bin/arke
+# - the program in ~/.local/slide.app, started by ~/.local/bin/slide
 # - Arke in the application menu: its entry and icons under ~/.local/share
 #
 # Run it again to update or repair; Arke also updates itself from the same tarball (Settings ›
@@ -12,22 +12,22 @@
 # Or, with --package, for the whole system through its package manager (apt, dnf, zypper or
 # pacman, with sudo), which then keeps Arke up to date:
 #
-#   curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh -s -- --package
+#   curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh -s -- --package
 #
 # That adds Arke's signed package repository (github.com/Koimsurai/arke-packages), trusting its
-# key only if it is the one named below, and installs the package `arke`.
+# key only if it is the one named below, and installs the package `slide`.
 #
 # ARKE_VERSION=0.13.0-rc.1  install that release instead of the newest one with Linux files
 # ARKE_CHANNEL=stable|rc    with --package: the repository's channel (stable once it has Arke for
 #                           Linux, else rc)
-# ARKE_BUNDLE_PATH=<file>   install this tarball (arke-<version>-linux-<arch>.tar.gz) instead of
+# ARKE_BUNDLE_PATH=<file>   install this tarball (slide-<version>-linux-<arch>.tar.gz) instead of
 #                           downloading one
 #
 # Modelled on Zed's script/install.sh.
 set -eu
 
-repo=Koimsurai/Arke
-app_id=io.github.koimsurai.Arke
+repo=defiler007/Slide
+app_id=io.github.defiler007.Slide
 packages_site=https://koimsurai.github.io/arke-packages
 # The key the package repositories are signed with (Koimsurai/arke-packages' README), and the
 # SHA-256 of its file there (arke-packages.asc), checked before the key is trusted.
@@ -40,7 +40,7 @@ main() {
     fi
     [ -n "${HOME:-}" ] || fail "HOME is not set"
     local_dir="$HOME/.local"
-    app="$local_dir/arke.app"
+    app="$local_dir/slide.app"
     bin_dir="$local_dir/bin"
     data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
     case "$data_home" in /*) ;; *) data_home="$HOME/.local/share" ;; esac
@@ -67,35 +67,35 @@ main() {
 
     mkdir -p "$local_dir"
     # Unpacked next to where it goes, so putting it in place is a rename, not a copy.
-    work=$(mktemp -d "$local_dir/.arke-install.XXXXXX")
+    work=$(mktemp -d "$local_dir/.slide-install.XXXXXX")
     trap 'rm -rf "$work"' EXIT INT TERM
 
     if [ -n "${ARKE_BUNDLE_PATH:-}" ]; then
         tarball=$ARKE_BUNDLE_PATH
         [ -f "$tarball" ] || fail "$tarball not found"
     else
-        tarball="$work/arke.tar.gz"
+        tarball="$work/slide.tar.gz"
         download_release
     fi
 
     mkdir "$work/unpacked"
     tar -xzf "$tarball" -C "$work/unpacked"
-    [ -x "$work/unpacked/arke.app/bin/arke" ] || fail "$tarball has no arke.app/bin/arke"
+    [ -x "$work/unpacked/slide.app/bin/slide" ] || fail "$tarball has no slide.app/bin/slide"
 
     # The new copy goes in by two renames; the old one (Arke may be running from it) goes after.
     if [ -e "$app" ]; then
         mv "$app" "$work/previous"
     fi
-    if ! mv "$work/unpacked/arke.app" "$app"; then
+    if ! mv "$work/unpacked/slide.app" "$app"; then
         [ -e "$work/previous" ] && mv "$work/previous" "$app"
         fail "could not put Arke in $app"
     fi
 
     mkdir -p "$bin_dir"
-    ln -sfn "$app/bin/arke" "$bin_dir/arke"
+    ln -sfn "$app/bin/slide" "$bin_dir/slide"
     install_menu_entry
 
-    if version=$("$app/bin/arke" --version 2>/dev/null); then
+    if version=$("$app/bin/slide" --version 2>/dev/null); then
         echo "Installed ${version#arke } in $app"
     else
         echo "Installed Arke in $app, but it doesn't start here yet: it needs libraries every" >&2
@@ -103,9 +103,9 @@ main() {
         echo "https://github.com/$repo/blob/main/packaging/linux/README.md)." >&2
     fi
     case ":${PATH:-}:" in
-        *":$bin_dir:"*) echo "Start it from the application menu, or run: arke" ;;
+        *":$bin_dir:"*) echo "Start it from the application menu, or run: slide" ;;
         *)
-            echo "Start it from the application menu, or run: $bin_dir/arke"
+            echo "Start it from the application menu, or run: $bin_dir/slide"
             echo "($bin_dir isn't on your PATH; add it there to run plain \`arke\`.)"
             ;;
     esac
@@ -123,11 +123,11 @@ download_release() {
     else
         version=$(newest_linux_release) || fail "found no release with Linux files for $arch"
     fi
-    url="https://github.com/$repo/releases/download/v$version/arke-$version-linux-$arch.tar.gz"
+    url="https://github.com/$repo/releases/download/v$version/slide-$version-linux-$arch.tar.gz"
     echo "Downloading $url"
     fetch "$url" "$tarball"
-    fetch "$url.sha256" "$work/arke.tar.gz.sha256"
-    expected=$(cut -d ' ' -f 1 <"$work/arke.tar.gz.sha256")
+    fetch "$url.sha256" "$work/slide.tar.gz.sha256"
+    expected=$(cut -d ' ' -f 1 <"$work/slide.tar.gz.sha256")
     [ "$expected" = "$(sha256_of "$tarball")" ] || fail "the download doesn't match its SHA-256 (try again)"
 }
 
@@ -147,7 +147,7 @@ sha256_of() {
 newest_linux_release() {
     fetch "https://api.github.com/repos/$repo/releases?per_page=100" "$work/releases.json"
     found=$(tr ',' '\n' <"$work/releases.json" |
-        sed -n "s|.*/releases/download/v\([^/\"]*\)/arke-\1-linux-$arch\.tar\.gz\".*|\1|p")
+        sed -n "s|.*/releases/download/v\([^/\"]*\)/slide-\1-linux-$arch\.tar\.gz\".*|\1|p")
     stable=$(printf '%s\n' "$found" | grep -v -e - | head -n 1)
     rc=$(printf '%s\n' "$found" | grep -e '-rc\.[0-9][0-9]*$' | head -n 1)
     if [ -n "$stable" ]; then
@@ -170,7 +170,7 @@ fetch() {
     fi
 }
 
-# The menu entry Arke ships (`arke --desktop-entry`, Exec=arke) with the full path to this copy,
+# The menu entry Arke ships (`slide --desktop-entry`, Exec=slide) with the full path to this copy,
 # since ~/.local/bin is often not on the PATH a desktop session starts programs with; the icons
 # where the icon theme looks for the user's own.
 install_menu_entry() {
@@ -181,10 +181,10 @@ install_menu_entry() {
         cp -f "$icon" "$data_home/$relative"
     done
     mkdir -p "$data_home/applications"
-    program=$(exec_word "$app/bin/arke")
+    program=$(exec_word "$app/bin/slide")
     while IFS= read -r line || [ -n "$line" ]; do
         case "$line" in
-            "Exec=arke" | "Exec=arke "*) printf 'Exec=%s%s\n' "$program" "${line#Exec=arke}" ;;
+            "Exec=slide" | "Exec=slide "*) printf 'Exec=%s%s\n' "$program" "${line#Exec=slide}" ;;
             *) printf '%s\n' "$line" ;;
         esac
     done <"$app/share/applications/$app_id.desktop" >"$entry.tmp"
@@ -217,7 +217,7 @@ exec_word() {
     esac
 }
 
-# --package: adds Arke's package repository for the system's package manager and installs `arke`
+# --package: adds Arke's package repository for the system's package manager and installs `slide`
 # from it, so the package manager updates it from then on.
 install_package() {
     if [ "$(id -u)" -eq 0 ]; then
@@ -259,43 +259,43 @@ install_package() {
 
     if command -v apt-get >/dev/null 2>&1; then
         $sudo install -d -m 755 /etc/apt/keyrings
-        $sudo install -m 644 "$key" /etc/apt/keyrings/arke.asc
-        printf 'Types: deb\nURIs: %s/deb\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/arke.asc\n' \
-            "$packages_site" "$channel" | $sudo tee /etc/apt/sources.list.d/arke.sources >/dev/null
+        $sudo install -m 644 "$key" /etc/apt/keyrings/slide.asc
+        printf 'Types: deb\nURIs: %s/deb\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/slide.asc\n' \
+            "$packages_site" "$channel" | $sudo tee /etc/apt/sources.list.d/slide.sources >/dev/null
         $sudo apt-get update
-        $sudo apt-get install -y arke
+        $sudo apt-get install -y slide
     elif command -v zypper >/dev/null 2>&1; then
         $sudo rpm --import "$key"
-        $sudo zypper --non-interactive removerepo "arke-$channel" >/dev/null 2>&1 || true
-        $sudo zypper --non-interactive addrepo "$packages_site/rpm/arke-$channel.repo"
-        $sudo zypper --non-interactive refresh "arke-$channel"
-        $sudo zypper --non-interactive install arke
+        $sudo zypper --non-interactive removerepo "slide-$channel" >/dev/null 2>&1 || true
+        $sudo zypper --non-interactive addrepo "$packages_site/rpm/slide-$channel.repo"
+        $sudo zypper --non-interactive refresh "slide-$channel"
+        $sudo zypper --non-interactive install slide
     elif command -v dnf >/dev/null 2>&1; then
         $sudo rpm --import "$key"
-        fetch "$packages_site/rpm/arke-$channel.repo" "$work/arke.repo"
-        $sudo install -m 644 "$work/arke.repo" "/etc/yum.repos.d/arke-$channel.repo"
-        $sudo dnf install -y arke
+        fetch "$packages_site/rpm/slide-$channel.repo" "$work/slide.repo"
+        $sudo install -m 644 "$work/slide.repo" "/etc/yum.repos.d/slide-$channel.repo"
+        $sudo dnf install -y slide
     elif command -v pacman >/dev/null 2>&1; then
         $sudo pacman-key --add "$key"
         $sudo pacman-key --lsign-key "$packages_key"
         if ! grep -q 'arke-packages' /etc/pacman.conf; then
-            printf '\n[arke]\nServer = %s/arch/%s/$arch\n' "$packages_site" "$channel" |
+            printf '\n[slide]\nServer = %s/arch/%s/$arch\n' "$packages_site" "$channel" |
                 $sudo tee -a /etc/pacman.conf >/dev/null
         fi
-        $sudo pacman -Sy --noconfirm arke
+        $sudo pacman -Sy --noconfirm slide
     else
         fail "found no apt, dnf, zypper or pacman; run this without --package to install for yourself"
     fi
 
     echo "Installed Arke through the package manager, from the $channel channel; it updates Arke from now on."
-    if [ -e "$HOME/.local/arke.app" ]; then
-        echo "An Arke installed for you alone is still in ~/.local/arke.app: \`sh install.sh --uninstall\` removes it."
+    if [ -e "$HOME/.local/slide.app" ]; then
+        echo "An Arke installed for you alone is still in ~/.local/slide.app: \`sh install.sh --uninstall\` removes it."
     fi
 }
 
 uninstall() {
-    if [ -L "$bin_dir/arke" ] && [ "$(readlink "$bin_dir/arke")" = "$app/bin/arke" ]; then
-        rm -f "$bin_dir/arke"
+    if [ -L "$bin_dir/slide" ] && [ "$(readlink "$bin_dir/slide")" = "$app/bin/slide" ]; then
+        rm -f "$bin_dir/slide"
     fi
     rm -f "$entry"
     rm -f "$data_home"/icons/hicolor/*/apps/"$app_id".*
@@ -304,7 +304,7 @@ uninstall() {
         update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
     fi
     refresh_icon_cache
-    echo "Removed Arke from $app (your settings in ~/.config/arke stay)"
+    echo "Removed Arke from $app (your settings in ~/.config/slide stay)"
 }
 
 main "$@"

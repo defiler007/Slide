@@ -14,12 +14,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Arke contributors"
-      VALUE "FileDescription", "Arke"
+      VALUE "CompanyName", "Slide contributors"
+      VALUE "FileDescription", "Slide"
       VALUE "FileVersion", "@VERSION@"
-      VALUE "InternalName", "arke"
-      VALUE "OriginalFilename", "arke.exe"
-      VALUE "ProductName", "Arke"
+      VALUE "InternalName", "slide"
+      VALUE "OriginalFilename", "slide.exe"
+      VALUE "ProductName", "Slide"
       VALUE "ProductVersion", "@VERSION@"
     END
   END

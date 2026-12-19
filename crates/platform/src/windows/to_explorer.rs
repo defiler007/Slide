@@ -197,7 +197,7 @@ mod tests {
             .is_some()
         }));
         assert!(!open_named(
-            r"::{26EE0668-A00A-44D7-9371-BEB064C98683}\0\arke-test-nowhere"
+            r"::{26EE0668-A00A-44D7-9371-BEB064C98683}\0\slide-test-nowhere"
         ));
     }
 }

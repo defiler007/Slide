@@ -1,7 +1,7 @@
 //! Settings > About > "Remove Arke from this PC": a danger button and a confirmation dialog that
 //! lists what goes (from `uninstall::plan`, so it matches what runs), with "Keep my settings".
 //!
-//! Confirming starts `arke --uninstall --wait-pid <this process>` and quits; that process removes
+//! Confirming starts `slide --uninstall --wait-pid <this process>` and quits; that process removes
 //! everything once this one is gone and shows the summary (`uninstall.rs`).
 
 use gpui::{App, ClickEvent, Context, FocusHandle, KeyBinding, Window, actions, div, prelude::*};
@@ -102,7 +102,7 @@ impl SettingsPanel {
         }
     }
 
-    /// "Remove Arke": hands over to `arke --uninstall` and quits.
+    /// "Remove Arke": hands over to `slide --uninstall` and quits.
     fn confirm_uninstall(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = self.uninstall.as_mut() else {
             return;

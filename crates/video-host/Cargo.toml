@@ -6,10 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# A program of its own, next to `arke`: Arke never links GStreamer, so it starts on systems
+# A program of its own, next to `slide`: Arke never links GStreamer, so it starts on systems
 # without it. Packages recommend GStreamer rather than depend on it (packaging/linux/nfpm.yaml).
 [[bin]]
-name = "arke-video-host"
+name = "slide-video-host"
 path = "src/main.rs"
 test = true
 doctest = false

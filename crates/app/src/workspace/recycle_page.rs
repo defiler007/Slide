@@ -43,6 +43,8 @@ impl Workspace {
         if self.go_to_page(existing.as_ref(), window, cx) {
             return;
         }
+        // A PDF tab keeps the PDF: the Recycle Bin opens beside it.
+        let new_tab = new_tab || self.pdf_open();
         if new_tab {
             self.open_page_tab(window, cx);
         } else {
@@ -231,13 +233,17 @@ impl Workspace {
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs); the
         // search box is the paper's first row, where a folder tab's path box is.
         let in_title = Self::tabs_in_title(cx);
-        let search_row = search.clone().filter(|_| in_title).map(|s| {
-            crate::explorer::page_search_row(
-                s.into_any_element(),
-                (!pinned).then(|| pin().into_any_element()),
-                cx,
-            )
-        });
+        let search_in_path = crate::explorer::tabs_in_title_bar(cx);
+        let search_row = search
+            .clone()
+            .filter(|_| in_title && search_in_path)
+            .map(|s| {
+                crate::explorer::page_search_row(
+                    s.into_any_element(),
+                    (!pinned).then(|| pin().into_any_element()),
+                    cx,
+                )
+            });
         let top_bar = (!in_title).then(|| {
             let middle = Self::page_title_middle(
                 t!("recycle.title").into_owned(),

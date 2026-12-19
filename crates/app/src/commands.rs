@@ -154,6 +154,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::CloseTab
     ),
     command!(
+        "print_pdf",
+        WORKSPACE,
+        ["ctrl-p"],
+        crate::workspace::PrintPdf
+    ),
+    command!(
         "reopen_closed_tab",
         WORKSPACE,
         ["ctrl-shift-t"],

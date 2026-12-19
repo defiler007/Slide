@@ -1,6 +1,6 @@
 //! User settings: pins, favorite tiles, recent folders, tab layout, density, and the Settings page toggles.
 //!
-//! Stored in `%APPDATA%\Arke\settings.json`, never the registry. Reads and writes happen on background
+//! Stored in `%APPDATA%\Slide\settings.json`, never the registry. Reads and writes happen on background
 //! threads. Startup renders with defaults and updates once the file is read. Writes are debounced to
 //! coalesce bursts, and go to a temp file that is then renamed so a crash cannot leave a broken file.
 //!
@@ -26,7 +26,7 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 /// and the file is applied when it arrives (e.g. %APPDATA% on a slow network).
 const STARTUP_WAIT: Duration = Duration::from_millis(60);
 /// Most windows a restored session opens: each takes a moment to open, and many at once would
-/// keep a second `arke.exe` waiting.
+/// keep a second `slide.exe` waiting.
 pub(crate) const RESTORED_WINDOWS_MAX: usize = 20;
 /// Number of recent folders to remember.
 pub(crate) const RECENT_MAX: usize = 50;
@@ -283,7 +283,7 @@ pub(crate) enum ThemeMode {
     Dark,
 }
 
-/// Accent color for selection, focus and buttons. Stored as a string: `"arke"` (default orange),
+/// Accent color for selection, focus and buttons. Stored as a string: `"slide"` (default orange),
 /// `"windows"` (system accent) or `"#rrggbb"`. Anything else falls back to the default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
@@ -330,7 +330,7 @@ impl From<String> for Accent {
 impl From<Accent> for String {
     fn from(accent: Accent) -> Self {
         match accent {
-            Accent::Arke => "arke".into(),
+            Accent::Arke => "slide".into(),
             Accent::Windows => "windows".into(),
             Accent::Color(color) => Accent::hex(color).to_ascii_lowercase(),
         }
@@ -375,6 +375,43 @@ impl From<Tint> for String {
             Tint::Paper => "paper".into(),
             Tint::White => "white".into(),
             Tint::Color(color) => Accent::hex(color).to_ascii_lowercase(),
+        }
+    }
+}
+
+/// Color of the selection tint or outline. Stored as `"theme"` or `"#rrggbb"`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub(crate) enum SelectionColor {
+    #[default]
+    Theme,
+    /// 0xRRGGBB
+    Color(u32),
+}
+
+impl SelectionColor {
+    pub(crate) fn rgb(self) -> Option<u32> {
+        match self {
+            Self::Theme => None,
+            Self::Color(color) => Some(color),
+        }
+    }
+}
+
+impl From<String> for SelectionColor {
+    fn from(text: String) -> Self {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "theme" | "" => Self::Theme,
+            other => Accent::parse_hex(other).map_or(Self::Theme, Self::Color),
+        }
+    }
+}
+
+impl From<SelectionColor> for String {
+    fn from(color: SelectionColor) -> Self {
+        match color {
+            SelectionColor::Theme => "theme".into(),
+            SelectionColor::Color(color) => Accent::hex(color).to_ascii_lowercase(),
         }
     }
 }
@@ -477,6 +514,9 @@ pub(crate) struct SessionTab {
         deserialize_with = "lenient::expanded"
     )]
     pub(crate) expanded: Vec<Vec<String>>,
+    /// A PDF this tab was showing, so it comes back as that PDF.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) pdf: Option<PathBuf>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
     #[serde(flatten)]
@@ -1109,6 +1149,16 @@ pub(crate) struct Settings {
     pub(crate) layout_tip_seen: bool,
     pub(crate) accent: Accent,
     pub(crate) tint: Tint,
+    /// How strongly selected files are tinted, as a percent of the usual wash (0–200).
+    pub(crate) selection_tint: u8,
+    /// Theme accent, or a color of the user's own, for the selection tint.
+    pub(crate) selection_tint_color: SelectionColor,
+    /// Draw a line around selected files.
+    pub(crate) selection_outline: bool,
+    /// Width of that line, in pixels (1–8).
+    pub(crate) selection_outline_width: u8,
+    /// Theme accent, or a color of the user's own, for the selection outline.
+    pub(crate) selection_outline_color: SelectionColor,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
     /// UI font name; empty means default.
@@ -1197,6 +1247,8 @@ pub(crate) struct Settings {
     pub(crate) show_protected: bool,
     /// Open with a single click instead of double.
     pub(crate) single_click: bool,
+    /// Open PDFs from folders on this PC in a tab of their own. Off: the default program opens them.
+    pub(crate) pdf_in_app: bool,
     /// With [`single_click`](Self::single_click): resting the pointer on an item selects it, as
     /// Windows' "Single-click to open an item (point to select)" (#46). Off: it only highlights,
     /// as File Explorer on Windows 11 does.
@@ -1343,7 +1395,7 @@ pub(crate) struct Settings {
     pub(crate) open_with_extra: Vec<PathBuf>,
     /// Start in the background at Windows sign-in, via a shortcut in the Startup folder (no registry).
     pub(crate) autostart: bool,
-    /// A shortcut in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Arke.lnk`),
+    /// A shortcut in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Slide.lnk`),
     /// rewritten at every start so it follows a moved exe. No registry.
     pub(crate) start_menu: bool,
     /// The first-run card offering the Start menu shortcut was answered or dismissed.
@@ -1414,6 +1466,11 @@ impl Default for Settings {
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
+            selection_tint: 100,
+            selection_tint_color: SelectionColor::Theme,
+            selection_outline: true,
+            selection_outline_width: 1,
+            selection_outline_color: SelectionColor::Theme,
             material: Material::default(),
             dark_shade: DarkShade::default(),
             sidebar_collapsed: false,
@@ -1467,6 +1524,7 @@ impl Default for Settings {
             hide_dotfiles: cfg!(unix),
             show_protected: false,
             single_click: false,
+            pdf_in_app: true,
             point_to_select: true,
             full_dates: false,
             show_modified: true,
@@ -2233,7 +2291,7 @@ fn save_change(path: &Path, settings: &Settings, change: u64, written: &parking_
     }
 }
 
-/// `%APPDATA%\Arke\settings.json` (string handling only).
+/// `%APPDATA%\Slide\settings.json` (string handling only).
 pub(crate) fn default_path() -> Option<PathBuf> {
     crate::paths::settings_file()
 }
@@ -2384,6 +2442,8 @@ fn decode(bytes: &[u8]) -> serde_json::Result<Settings> {
     // are written as it understands them: a later version's migration must not change what an
     // existing key means, only move it to a new key.
     settings.version = settings.version.max(SETTINGS_VERSION);
+    settings.selection_tint = settings.selection_tint.min(200);
+    settings.selection_outline_width = settings.selection_outline_width.clamp(1, 8);
     Ok(settings)
 }
 
@@ -2715,7 +2775,10 @@ impl Settings {
             .flat_map(|w| w.session.tabs.iter())
             .filter(|t| t.pinned)
         {
-            if !tabs.iter().any(|t| t.panes == tab.panes) {
+            if !tabs
+                .iter()
+                .any(|t| t.panes == tab.panes && t.pdf == tab.pdf)
+            {
                 tabs.push(SessionTab {
                     home: false,
                     page: None,
@@ -2839,9 +2902,9 @@ pub(crate) fn export_json(settings: &Settings) -> Result<Vec<u8>, BackupError> {
 pub(crate) fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     let value: serde_json::Value = serde_json::from_slice(bytes).map_err(BackupError::NotJson)?;
-    let arke = value.get(EXPORT_MARK).is_some()
+    let slide = value.get(EXPORT_MARK).is_some()
         || (value.get("tab_layout").is_some() && value.get("density").is_some());
-    if !value.is_object() || !arke {
+    if !value.is_object() || !slide {
         return Err(BackupError::NotArke);
     }
     decode(bytes).map_err(BackupError::Broken)
@@ -3094,6 +3157,7 @@ mod tests {
             home: false,
             page: None,
             expanded: Vec::new(),
+            pdf: None,
             other: serde_json::Map::new(),
         };
         let window = |path: &str| SessionWindow {
@@ -3417,6 +3481,7 @@ mod tests {
             home: false,
             page: None,
             expanded: Vec::new(),
+            pdf: None,
             other: serde_json::Map::new(),
         });
         mine.session_windows.push(SessionWindow {
@@ -3874,6 +3939,40 @@ mod tests {
         assert_eq!(s.dav_redirects.len(), 1);
     }
 
+    /// Tint and outline of selected files persist.
+    #[test]
+    fn selection_highlight_survives_a_save() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.selection_tint, 100);
+        assert_eq!(defaults.selection_tint_color, SelectionColor::Theme);
+        assert!(defaults.selection_outline);
+        assert_eq!(defaults.selection_outline_width, 1);
+        assert_eq!(defaults.selection_outline_color, SelectionColor::Theme);
+        let saved = Settings {
+            selection_tint: 140,
+            selection_tint_color: SelectionColor::Color(0x5b5fc7),
+            selection_outline: true,
+            selection_outline_width: 4,
+            selection_outline_color: SelectionColor::Color(0xaf5bc7),
+            ..Settings::default()
+        };
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+        assert_eq!(back.selection_tint, 140);
+        assert_eq!(back.selection_tint_color, SelectionColor::Color(0x5b5fc7));
+        assert!(back.selection_outline);
+        assert_eq!(back.selection_outline_width, 4);
+        assert_eq!(
+            back.selection_outline_color,
+            SelectionColor::Color(0xaf5bc7)
+        );
+        let old: Settings = serde_json::from_str(r#"{"show_checkboxes": true}"#).unwrap();
+        assert_eq!(old.selection_tint, 100);
+        assert!(old.selection_outline);
+        assert_eq!(old.selection_outline_width, 1);
+        assert_eq!(old.selection_tint_color, SelectionColor::Theme);
+        assert_eq!(old.selection_outline_color, SelectionColor::Theme);
+    }
+
     /// #528: the status chip is on by default, also in a settings file from before it, and
     /// turned off it stays off.
     #[test]
@@ -4106,6 +4205,7 @@ mod tests {
                         home: false,
                         page: None,
                         expanded: Vec::new(),
+                        pdf: None,
                         other: object(serde_json::json!({"color": "red"})),
                     }],
                     active: 0,
@@ -4266,6 +4366,7 @@ mod tests {
                 home: false,
                 page: Some(SessionPage::Recycle),
                 expanded: vec![vec!["src".to_owned(), r"src\app".to_owned()], Vec::new()],
+                pdf: None,
                 other: serde_json::Map::new(),
             }],
             active: 0,
@@ -4652,6 +4753,7 @@ mod tests {
                 home: false,
                 page: Some(SessionPage::Settings),
                 expanded: Vec::new(),
+                pdf: None,
                 other: serde_json::Map::new(),
             }],
             active: 0,

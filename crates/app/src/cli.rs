@@ -1,4 +1,4 @@
-//! The command line: the flags `arke.exe` reads, and the folder argument as the shell
+//! The command line: the flags `slide.exe` reads, and the folder argument as the shell
 //! passes it. `lib.rs` has the usage.
 
 use std::path::PathBuf;
@@ -46,11 +46,11 @@ pub(crate) struct Args {
     pub(crate) from_setup: bool,
 }
 
-/// `arke --version`: prints the version (and commit) and exits, starting nothing else. What the
+/// `slide --version`: prints the version (and commit) and exits, starting nothing else. What the
 /// packaging tests run to see that the program starts on a system.
 pub(crate) const VERSION_ARG: &str = "--version";
 
-/// What [`VERSION_ARG`] does: `arke 0.12.2 (1a2b3c4d)`.
+/// What [`VERSION_ARG`] does: `slide 0.12.2 (1a2b3c4d)`.
 pub(crate) fn print_version() -> std::process::ExitCode {
     // A GUI program has no console of its own: write to the one it was started from.
     crate::bench_index::console::attach();
@@ -63,9 +63,9 @@ pub(crate) fn print_version() -> std::process::ExitCode {
 
 fn version_line(version: &str, commit: &str) -> String {
     if commit.is_empty() {
-        format!("arke {version}\n")
+        format!("slide {version}\n")
     } else {
-        format!("arke {version} ({commit})\n")
+        format!("slide {version} ({commit})\n")
     }
 }
 
@@ -142,7 +142,7 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
                 update::mark_just_updated();
             }
             Some(flag) if platform::takeover::is_server_start_arg(flag) => args.embedding = true,
-            // An empty argument (`arke.exe ""`, a shortcut with an empty %1) names no folder.
+            // An empty argument (`slide.exe ""`, a shortcut with an empty %1) names no folder.
             _ if arg.is_empty() => {}
             _ => args.path = Some(path_arg(&arg)),
         }
@@ -155,7 +155,7 @@ fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) -> Args {
     args
 }
 
-/// A folder argument as the shell passes it. The registered command is `"arke.exe" "%1"`, and for a
+/// A folder argument as the shell passes it. The registered command is `"slide.exe" "%1"`, and for a
 /// drive root `%1` ends in a backslash (`"C:\"`), which the command line rules read as an escaped
 /// quote: the argument arrives as `C:"`, with whatever came after it on the line (PowerShell's
 /// `Start-Process` leaves a space there). No path has a quote in it, so it goes with the rest, and
@@ -230,7 +230,8 @@ mod arg_tests {
         let mut wide: Vec<u16> = r"C:\a".encode_utf16().collect();
         wide.push(0xD800);
         let folder = crate::platform::sys::os_string_from_wide(&wide);
-        let flags = text_args_from(["arke.exe".into(), "--api".into(), folder.clone()].into_iter());
+        let flags =
+            text_args_from(["slide.exe".into(), "--api".into(), folder.clone()].into_iter());
         assert_eq!(flags[1], "--api");
         assert_eq!(flags[2], "C:\\a\u{FFFD}");
         let args = parse_args_from([folder].into_iter());
@@ -241,7 +242,7 @@ mod arg_tests {
     #[test]
     #[cfg_attr(not(windows), ignore = "Windows drive letters")]
     fn the_shells_drive_root_argument_gets_its_backslash_back() {
-        // `"arke.exe" "C:\"` arrives as `C:"`.
+        // `"slide.exe" "C:\"` arrives as `C:"`.
         assert_eq!(parse(&["C:\""]).path, Some(PathBuf::from(r"C:\")));
         // From PowerShell's `Start-Process`, which ends the line with a space.
         assert_eq!(parse(&["C:\" "]).path, Some(PathBuf::from(r"C:\")));
@@ -289,9 +290,9 @@ mod arg_tests {
     fn the_version_line_names_the_commit_when_known() {
         assert_eq!(
             version_line("0.12.2", "1a2b3c4d"),
-            "arke 0.12.2 (1a2b3c4d)\n"
+            "slide 0.12.2 (1a2b3c4d)\n"
         );
-        assert_eq!(version_line("0.13.0-rc.1", ""), "arke 0.13.0-rc.1\n");
+        assert_eq!(version_line("0.13.0-rc.1", ""), "slide 0.13.0-rc.1\n");
     }
 
     #[test]

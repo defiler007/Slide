@@ -3,7 +3,7 @@
 [English](faq.md)
 
 大家反复问到的问题。每条都写了会发生什么、为什么、怎么办。这里没有的，使用问题请到
-[Discussions](https://github.com/Koimsurai/Arke/discussions)，设置 › 关于与更新 › 反馈问题 会开好一份附上版本和日志的问题回报。
+[Discussions](https://github.com/defiler007/Slide/discussions)，设置 › 关于与更新 › 反馈问题 会开好一份附上版本和日志的问题回报。
 
 ## 打开文件夹与 Win+E
 
@@ -20,13 +20,13 @@
 
 桌面本身是文件资源管理器的一部分，有些电脑上它会自己打开文件夹，不询问该用哪个程序。Arke 看到新的文件资源管理器窗口后，
 会打开那个文件夹并关掉该窗口，所以会短暂出现一下。从其他程序、快捷方式和 Win+E 打开的文件夹会直接进 Arke。
-在 [#1862](https://github.com/Koimsurai/Arke/issues/1862) 追踪。
+在 [#1862](https://github.com/defiler007/Slide/issues/1862) 追踪。
 
 ### 文件资源管理器开着窗口时，有些文件夹仍在文件资源管理器里打开
 
 QTTabBar 这类文件资源管理器的标签页插件，会把每个新开的文件资源管理器窗口并进已打开窗口的标签页里。Arke 看不到新窗口，
 也就接不走那个文件夹，所以它留在文件资源管理器里。没有开着文件资源管理器窗口时，或卸载插件后，文件夹会在 Arke 里打开
-（[#1974](https://github.com/Koimsurai/Arke/issues/1974)）。
+（[#1974](https://github.com/defiler007/Slide/issues/1974)）。
 
 ### “此电脑”或 Win+E 打开的是用户文件夹，不是磁盘
 
@@ -35,7 +35,7 @@ QTTabBar 这类文件资源管理器的标签页插件，会把每个新开的�
 ### 其他程序的打开／保存对话框还是 Windows 自己的
 
 要替换它们得把代码放进每个其他程序里，Arke 默认不这么做。原因和目前进度：
-[Discussion #1288](https://github.com/Koimsurai/Arke/discussions/1288)。
+[Discussion #1288](https://github.com/defiler007/Slide/discussions/1288)。
 
 ## 右键菜单
 
@@ -49,7 +49,7 @@ Arke 在另一个进程里读取其他程序的菜单项，这样慢或坏掉的
 ### 搜索结果只能用列表显示
 
 子文件夹和整台电脑的搜索结果目前用详细信息视图。搜索结果的图标和照片视图在
-[#1211](https://github.com/Koimsurai/Arke/issues/1211) 追踪。
+[#1211](https://github.com/defiler007/Slide/issues/1211) 追踪。
 
 ### 全电脑搜索找不到 Arke 关闭期间改动的文件
 
@@ -68,11 +68,11 @@ Arke 能像文件资源管理器一样把文件复制到手机和电子书阅读
 
 ### Linux 上升级后，设置 › 关于 还是显示旧版本
 
-Arke 关掉窗口后会继续在后台运行，所以旧版本会留在内存里直到它退出。运行 `arke --quit` 再重新打开 Arke。
+Arke 关掉窗口后会继续在后台运行，所以旧版本会留在内存里直到它退出。运行 `slide --quit` 再重新打开 Arke。
 
 ### Arke 打不开时日志在哪里？
 
-Windows 是 `%LOCALAPPDATA%\Arke\arke.log`，Linux 是 `~/.local/state/arke/arke.log`。请附在问题回报里。
+Windows 是 `%LOCALAPPDATA%\Slide\slide.log`，Linux 是 `~/.local/state/slide/slide.log`。请附在问题回报里。
 
 ### 这个下载是真的 Arke 吗？
 

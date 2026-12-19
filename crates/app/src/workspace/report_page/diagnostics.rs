@@ -78,7 +78,7 @@ fn exe_roots() -> Vec<(ExePlace, &'static str, Option<String>)> {
     ]
 }
 
-/// The names of `rest` (`\Programs\Arke\arke.exe`), each masked by [`scrub::mask_name`].
+/// The names of `rest` (`\Programs\Slide\slide.exe`), each masked by [`scrub::mask_name`].
 fn mask_names(rest: &str) -> String {
     rest.split('\\')
         .map(scrub::mask_name)
@@ -565,33 +565,33 @@ mod tests {
     #[test]
     fn the_exe_path_shows_its_place_and_hides_names() {
         assert_eq!(
-            exe_place(r"C:\Program Files\Arke\arke.exe", &roots()),
+            exe_place(r"C:\Program Files\Slide\slide.exe", &roots()),
             (
                 ExePlace::ProgramFiles,
-                r"%ProgramFiles%\Arke\arke.exe".to_owned()
+                r"%ProgramFiles%\Slide\slide.exe".to_owned()
             )
         );
         assert_eq!(
-            exe_place(r"c:\program files (x86)\My Tools\arke.exe", &roots()),
+            exe_place(r"c:\program files (x86)\My Tools\slide.exe", &roots()),
             (
                 ExePlace::ProgramFiles,
-                r"%ProgramFiles(x86)%\***\arke.exe".to_owned()
+                r"%ProgramFiles(x86)%\***\slide.exe".to_owned()
             )
         );
         assert_eq!(
             exe_place(
-                r"C:\Users\alice\AppData\Local\Programs\Arke\arke.exe",
+                r"C:\Users\alice\AppData\Local\Programs\Slide\slide.exe",
                 &roots()
             ),
             (
                 ExePlace::LocalAppData,
-                r"%LOCALAPPDATA%\Programs\Arke\arke.exe".to_owned()
+                r"%LOCALAPPDATA%\Programs\Slide\slide.exe".to_owned()
             )
         );
         // A verbatim prefix and forward slashes change nothing.
         assert_eq!(
             exe_place(
-                r"\\?\C:/Users/alice/AppData/Local/Programs/Arke/arke.exe",
+                r"\\?\C:/Users/alice/AppData/Local/Programs/Slide/slide.exe",
                 &roots()
             )
             .0,
@@ -603,28 +603,31 @@ mod tests {
     #[test]
     fn an_exe_elsewhere_keeps_only_its_drive() {
         assert_eq!(
-            exe_place(r"d:\Tools\alice\arke-0.13.0.exe", &roots()),
+            exe_place(r"d:\Tools\alice\slide-0.13.0.exe", &roots()),
             (ExePlace::Other, r"D:\***\***\***.exe".to_owned())
         );
         assert_eq!(
-            exe_place(r"C:\Users\alice\scoop\apps\arke\current\arke.exe", &roots()),
+            exe_place(
+                r"C:\Users\alice\scoop\apps\slide\current\slide.exe",
+                &roots()
+            ),
             (
                 ExePlace::Other,
-                r"C:\Users\***\scoop\apps\arke\current\arke.exe".to_owned()
+                r"C:\Users\***\scoop\apps\slide\current\slide.exe".to_owned()
             )
         );
         assert_eq!(
-            exe_place(r"\\nas\tools\arke.exe", &roots()),
-            (ExePlace::Other, r"\\<server>\***\arke.exe".to_owned())
+            exe_place(r"\\nas\tools\slide.exe", &roots()),
+            (ExePlace::Other, r"\\<server>\***\slide.exe".to_owned())
         );
         assert_eq!(
-            exe_place(r"\\?\UNC\nas\tools\arke.exe", &roots()).1,
-            r"\\<server>\***\arke.exe"
+            exe_place(r"\\?\UNC\nas\tools\slide.exe", &roots()).1,
+            r"\\<server>\***\slide.exe"
         );
         // A root that merely starts the same isn't the root.
         assert_eq!(
-            exe_place(r"C:\Program Files2\arke.exe", &roots()),
-            (ExePlace::Other, r"C:\***\arke.exe".to_owned())
+            exe_place(r"C:\Program Files2\slide.exe", &roots()),
+            (ExePlace::Other, r"C:\***\slide.exe".to_owned())
         );
     }
 
@@ -763,10 +766,10 @@ mod tests {
     /// The latest crash's module, by file name alone: no folder of the user's is named.
     #[test]
     fn the_last_crash_names_its_module_without_folders() {
-        let log = "[t INFO  arke] a\n\
-            [crash] exception 0xC0000005 at 0x1 in module C:\\Users\\bob\\arke.exe+0x10 (thread main)\n\
-            [crash] called from arke.exe+0x2\n\
-            [t INFO  arke] b\n\
+        let log = "[t INFO  slide] a\n\
+            [crash] exception 0xC0000005 at 0x1 in module C:\\Users\\bob\\slide.exe+0x10 (thread main)\n\
+            [crash] called from slide.exe+0x2\n\
+            [t INFO  slide] b\n\
             [crash] exception 0xC0000409 at 0x2 in module C:\\Program Files\\Foo\\hook.dll+0x1A2 \
             (thread ui), read of 0x0\n";
         assert_eq!(
@@ -774,7 +777,7 @@ mod tests {
             "- Last crash: hook.dll+0x1A2 (exception 0xC0000409, thread ui)\n"
         );
         assert_eq!(
-            crash_line("[t INFO  arke] nothing\n"),
+            crash_line("[t INFO  slide] nothing\n"),
             "- Last crash: none in the log\n"
         );
     }
@@ -782,20 +785,20 @@ mod tests {
     /// Menu reads that were held up, hosts stopped for it and hosts that ended during a command.
     #[test]
     fn context_menu_trouble_is_counted_from_the_log() {
-        let log = "[t INFO  arke] menu host: a menu still not read after 5 s, at filling \"Open with\"; \
+        let log = "[t INFO  slide] menu host: a menu still not read after 5 s, at filling \"Open with\"; \
             on its stack: a.dll, b.dll\n\
-            [t INFO  arke] menu host: a menu still not read after 6 s, at the extensions adding \
+            [t INFO  slide] menu host: a menu still not read after 6 s, at the extensions adding \
             their items; on its stack: a.dll\n\
-            [t WARN  arke] menu host: no menu 5 s after it got to it; stopped\n\
-            [t WARN  arke] menu host: ended during a command, exit code: 0xc0000005\n\
-            [t INFO  arke] menu host: 120 ms for the menu\n";
+            [t WARN  slide] menu host: no menu 5 s after it got to it; stopped\n\
+            [t WARN  slide] menu host: ended during a command, exit code: 0xc0000005\n\
+            [t INFO  slide] menu host: 120 ms for the menu\n";
         assert_eq!(
             menu_trouble_line(log),
             "- Context menu extensions: 2 stuck reads (on the stack: a.dll 2x, b.dll 1x), \
              1 host stopped after a timeout, 1 host ended during a command\n"
         );
         assert_eq!(
-            menu_trouble_line("[t INFO  arke] x\n"),
+            menu_trouble_line("[t INFO  slide] x\n"),
             "- Context menu extensions: no stuck or crashed reads in the log\n"
         );
     }

@@ -63,9 +63,9 @@ use crate::types::{
 /// The argument that starts Arke's program as the helper (and as nothing else, under `pkexec`).
 pub const HELPER_ARG: &str = "--admin-helper";
 /// The polkit action the packages install for the helper ([`policy`]).
-pub const ACTION_ID: &str = "io.github.koimsurai.Arke.file-operations";
+pub const ACTION_ID: &str = "io.github.defiler007.Slide.file-operations";
 /// Where the packages put the program, which the polkit action names.
-pub const PACKAGED_PROGRAM: &str = "/usr/bin/arke";
+pub const PACKAGED_PROGRAM: &str = "/usr/bin/slide";
 
 /// The longest request line the helper reads: room for a copy of a large selection.
 pub const MAX_REQUEST: usize = 64 * 1024 * 1024;
@@ -1221,7 +1221,7 @@ pub fn current_uid() -> u32 {
     unsafe { libc::getuid() }
 }
 
-/// `arke --admin-helper`, run by `pkexec` as root: serves one request over stdin and stdout and
+/// `slide --admin-helper`, run by `pkexec` as root: serves one request over stdin and stdout and
 /// exits. Refuses to run unless it is root and `pkexec` started it.
 pub fn run_helper() -> ExitCode {
     // SAFETY: `geteuid` has no preconditions and can't fail.
@@ -1378,7 +1378,7 @@ fn xml(text: &str) -> String {
 }
 
 /// The polkit action file the packages install
-/// (`/usr/share/polkit-1/actions/io.github.koimsurai.Arke.policy`): running the helper of
+/// (`/usr/share/polkit-1/actions/io.github.defiler007.Slide.policy`): running the helper of
 /// [`PACKAGED_PROGRAM`] needs an administrator's password, which the session keeps for a few
 /// minutes (`auth_admin_keep`), and the prompt says why in the user's language. Without it (a
 /// copy installed in the home folder), `pkexec` asks with its own words, every time.
@@ -1388,7 +1388,7 @@ pub fn policy(words: &[PolicyWords]) -> String {
          <!DOCTYPE policyconfig PUBLIC \"-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN\"\n \
          \"http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd\">\n\
          <policyconfig>\n  <vendor>Arke</vendor>\n  \
-         <vendor_url>https://github.com/Koimsurai/Arke</vendor_url>\n",
+         <vendor_url>https://github.com/defiler007/Slide</vendor_url>\n",
     );
     let _ = writeln!(out, "  <icon_name>{}</icon_name>", super::APP_ID);
     let _ = writeln!(out, "  <action id=\"{ACTION_ID}\">");
@@ -1908,7 +1908,7 @@ mod tests {
         let me = current_uid();
         let tmp = tempfile::tempdir().unwrap();
         fs::set_permissions(tmp.path(), fs::Permissions::from_mode(0o700)).unwrap();
-        let program = tmp.path().join("arke");
+        let program = tmp.path().join("slide");
         fs::write(&program, b"#!/bin/sh\n").unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(trusted_program(&program, me));
@@ -1922,7 +1922,7 @@ mod tests {
 
         let open = tmp.path().join("open");
         fs::create_dir(&open).unwrap();
-        let inside = open.join("arke");
+        let inside = open.join("slide");
         fs::copy(&program, &inside).unwrap();
         fs::set_permissions(&inside, fs::Permissions::from_mode(0o755)).unwrap();
         fs::set_permissions(&open, fs::Permissions::from_mode(0o777)).unwrap();
@@ -2051,7 +2051,7 @@ mod tests {
             },
         ]);
         assert!(text.contains("<allow_active>auth_admin_keep</allow_active>"));
-        assert!(text.contains(">/usr/bin/arke</annotate>"));
+        assert!(text.contains(">/usr/bin/slide</annotate>"));
         assert!(text.contains(">--admin-helper</annotate>"));
         assert!(text.contains("<message>Arke needs &lt;permission&gt; &amp; more</message>"));
         assert!(text.contains("<description xml:lang=\"zh_TW\">"));
@@ -2075,11 +2075,11 @@ mod tests {
         });
         let line = encode(&ToHelper::Run(Box::new(request(&op, "").unwrap()))).unwrap();
         // Arke's end stays open while the helper works: its end of input would cancel.
-        let (input, mut arke) = io::pipe().unwrap();
-        writeln!(arke, "{line}").unwrap();
+        let (input, mut slide) = io::pipe().unwrap();
+        writeln!(slide, "{line}").unwrap();
         let mut output = Vec::new();
         serve(input, &mut output, current_uid()).unwrap();
-        drop(arke);
+        drop(slide);
         let reports: Vec<FromHelper> = String::from_utf8(output)
             .unwrap()
             .lines()

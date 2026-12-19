@@ -502,7 +502,7 @@ mod tests {
     /// Folders made back are reported by the topmost one made, once.
     #[test]
     fn missing_folders_are_made_and_the_topmost_is_reported() {
-        let root = crate::windows::long_tempdir("arke-notify-");
+        let root = crate::windows::long_tempdir("slide-notify-");
         let deep = root.path().join("a").join("b").join("c");
         make_folders(&deep).unwrap();
         assert!(deep.is_dir());

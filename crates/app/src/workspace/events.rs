@@ -186,6 +186,9 @@ impl Workspace {
             ExplorerEvent::OpenInNewTab { path, activate } => {
                 self.open_child_tab(tab_ix, path.clone(), *activate, window, cx);
             }
+            ExplorerEvent::OpenPdf { path } => {
+                self.open_pdf_tab(tab_ix, path.clone(), window, cx);
+            }
             ExplorerEvent::OpenInSplit { path } => {
                 self.open_in_split(tab_ix, pane_ix, path.clone(), window, cx);
             }
@@ -345,26 +348,26 @@ mod sign_in_reopen_tests {
 
     #[test]
     fn fills_in_the_user_that_signed_in() {
-        let done = p("http://arke@127.0.0.1:63110");
+        let done = p("http://slide@127.0.0.1:63110");
         assert_eq!(
             reopen(p("http://127.0.0.1:63110/docs/a"), &done),
-            p("http://arke@127.0.0.1:63110/docs/a")
+            p("http://slide@127.0.0.1:63110/docs/a")
         );
         assert_eq!(
             reopen(p("http://127.0.0.1:63110"), &done),
-            p("http://arke@127.0.0.1:63110")
+            p("http://slide@127.0.0.1:63110")
         );
         assert_eq!(
             reopen(p("http://other@127.0.0.1:63110/docs"), &done),
-            p("http://arke@127.0.0.1:63110/docs")
+            p("http://slide@127.0.0.1:63110/docs")
         );
     }
 
     #[test]
     fn leaves_everything_else_alone() {
-        let done = p("http://arke@127.0.0.1:63110/x");
+        let done = p("http://slide@127.0.0.1:63110/x");
         for same in [
-            "http://arke@127.0.0.1:63110/docs",
+            "http://slide@127.0.0.1:63110/docs",
             "http://127.0.0.1:63111/docs",
             "https://127.0.0.1:63110/docs",
             "http://example.com:63110/docs",

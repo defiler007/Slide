@@ -181,8 +181,119 @@ fn tabs_in_the_title_bar_share_its_row(cx: &mut TestAppContext) {
     );
 }
 
-/// The default layouts stay as they were: the search box in the middle of the title row, no
-/// magnifier in the path box; with the tabs on top in their own row, the strip under it.
+/// Title search shrinks as tabs take the row, and hides when even its minimum no longer fits.
+#[gpui::test]
+fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
+    let (ws, _view, cx) = open(cx, 1500.);
+    place(
+        cx,
+        TabLayout::Horizontal,
+        TabStripPlace::OwnRow,
+        NavPlace::SidebarTop,
+    );
+    let search = bounds(cx, "filter-box");
+    let plus = bounds(cx, "strip-new-tab");
+    let layout = bounds(cx, "toggle-tab-layout");
+    assert!(
+        drawn(cx, "title-search-slot"),
+        "one tab leaves room for the title search"
+    );
+    assert!(
+        search.size.width <= theme::scaled_px(350.) + px(0.5),
+        "search stays within 350 px: {search:?}"
+    );
+    assert!(
+        search.left() >= plus.right() + theme::scaled_px(30.) - px(0.5),
+        "30 px between the tabs and search: {plus:?} {search:?}"
+    );
+    assert!(
+        near(search.right(), layout.left(), 8.),
+        "search sits on the right of the title row: {search:?} {layout:?}"
+    );
+    for i in 0..2 {
+        ws.update_in(cx, |ws, window, cx| {
+            let at = ws.tab_views().count();
+            ws.open_tab(PathBuf::from(tab_folder(i)), at, true, window, cx);
+        });
+    }
+    settle(cx);
+    assert!(
+        drawn(cx, "filter-box"),
+        "a few tabs still leave room for search"
+    );
+    let after = bounds(cx, "filter-box");
+    assert!(
+        after.size.width <= search.size.width + px(0.5),
+        "search does not grow as tabs take the row: {search:?} then {after:?}"
+    );
+    assert!(
+        after.left() >= bounds(cx, "strip-new-tab").right() + theme::scaled_px(30.) - px(0.5),
+        "the 30 px gap stays: {after:?}"
+    );
+    for i in 2..TABS {
+        ws.update_in(cx, |ws, window, cx| {
+            let at = ws.tab_views().count();
+            ws.open_tab(PathBuf::from(tab_folder(i)), at, true, window, cx);
+        });
+    }
+    settle(cx);
+    cx.simulate_resize(size(px(900.), px(650.)));
+    settle(cx);
+    assert!(
+        !drawn(cx, "title-search-slot") && !drawn(cx, "filter-box"),
+        "search hides when the tabs leave less than its minimum"
+    );
+}
+
+/// One tab whose name fits: no scroll arrows and no "All tabs" list, even after the window
+/// was narrow enough for the search to hide.
+#[gpui::test]
+fn one_fitting_tab_hides_the_overflow_arrows(cx: &mut TestAppContext) {
+    let (ws, _view, cx) = open(cx, 1500.);
+    place(
+        cx,
+        TabLayout::Horizontal,
+        TabStripPlace::OwnRow,
+        NavPlace::SidebarTop,
+    );
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 1);
+    let check = |cx: &mut VisualTestContext, width: f32| {
+        let tabs = bounds(cx, "tab-strip-tabs");
+        let title = bounds(cx, "tab-title-0");
+        assert!(
+            title.size.width > px(8.)
+                && title.left() >= tabs.left() - px(0.5)
+                && title.right() <= tabs.right() + px(0.5),
+            "{width}: the tab name fits in the tab bar: {title:?} in {tabs:?}"
+        );
+        assert!(
+            !drawn(cx, "strip-scroll-left") && !drawn(cx, "strip-scroll-right"),
+            "{width}: the name fits, so the scroll arrows stay hidden"
+        );
+        assert!(
+            !drawn(cx, "all-tabs"),
+            "{width}: one tab needs no All tabs list"
+        );
+    };
+    check(cx, 1500.);
+    for width in [900., 700.] {
+        cx.simulate_resize(size(px(width), px(650.)));
+        settle(cx);
+        check(cx, width);
+    }
+    cx.simulate_resize(size(px(600.), px(650.)));
+    settle(cx);
+    assert!(
+        !drawn(cx, "all-tabs"),
+        "one tab needs no All tabs list even when the window is very narrow"
+    );
+    cx.simulate_resize(size(px(1500.), px(650.)));
+    settle(cx);
+    check(cx, 1500.);
+}
+
+/// The default layouts keep the search box in the title row. With tabs on top the strip shares
+/// that row, and the path box ends in the search magnifier.
 #[gpui::test]
 fn the_default_layouts_keep_the_search_in_the_title_row(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx, 1500.);
@@ -201,14 +312,26 @@ fn the_default_layouts_keep_the_search_in_the_title_row(cx: &mut TestAppContext)
             title.contains(&search.center()),
             "the search box is in the title row"
         );
-        assert!(!drawn(cx, "path-search"), "no magnifier in the path box");
         assert!(
-            !drawn(cx, "title-drag"),
-            "the window's own title row isn't drawn"
+            drawn(cx, "path-search"),
+            "the path box ends in the magnifier"
         );
-        assert_eq!(drawn(cx, "tab-strip"), strip_row);
         if strip_row {
-            assert!(bounds(cx, "tab-strip").top() >= title.bottom() - px(0.5));
+            assert!(
+                drawn(cx, "title-drag"),
+                "tabs on top use the window title row"
+            );
+            let strip = bounds(cx, "tab-strip");
+            assert!(
+                strip.top() >= title.top() - px(0.5) && strip.bottom() <= title.bottom() + px(0.5),
+                "the tabs share the title row: {strip:?} in {title:?}"
+            );
+        } else {
+            assert!(
+                !drawn(cx, "title-drag"),
+                "the window's own title row isn't drawn"
+            );
+            assert!(!drawn(cx, "tab-strip"));
         }
     }
 }
@@ -582,19 +705,33 @@ fn the_tabs_take_their_width_before_the_drag_area_does(cx: &mut TestAppContext) 
     let (ws, _view, cx) = open_in_title(cx, 1600., NavPlace::SidebarTop);
     open_tabs(&ws, cx, 2);
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 3);
-    let full = theme::scaled_px(200.);
-    for selector in ["tab-0", "tab-1", "tab-2"] {
-        let tab = bounds(cx, selector);
+    let max = theme::scaled_px(200.);
+    for (tab_id, title_id) in [
+        ("tab-0", "tab-title-0"),
+        ("tab-1", "tab-title-1"),
+        ("tab-2", "tab-title-2"),
+    ] {
+        let tab = bounds(cx, tab_id);
+        let title = bounds(cx, title_id);
         assert!(
-            near(tab.size.width, full, 1.),
-            "{selector} keeps its full width: {tab:?}"
+            tab.size.width <= max + px(0.5) && tab.size.width > title.size.width,
+            "{tab_id} is as wide as its name needs: {tab:?}"
+        );
+        assert!(
+            title.right() <= tab.right() + px(0.5),
+            "{tab_id}'s name fits: {title:?} in {tab:?}"
         );
     }
-    let row = bounds(cx, "title-row");
+    assert!(
+        bounds(cx, "tab-1").size.width < max - px(8.),
+        "a short name makes a narrower tab: {:?}",
+        bounds(cx, "tab-1")
+    );
+    let strip = bounds(cx, "tab-strip");
     let drag = bounds(cx, "title-drag");
     assert!(
-        drag.size.width < row.size.width * 0.45,
-        "the drag area is what is left, not the bulk of the row: {drag:?} in {row:?}"
+        drag.left() >= strip.right() - px(0.5),
+        "the drag area is what the tabs leave: {drag:?} after {strip:?}"
     );
     assert!(!drawn(cx, "all-tabs"), "everything fits");
 }
@@ -620,9 +757,14 @@ fn a_narrow_window_keeps_the_drag_area(cx: &mut TestAppContext) {
     };
     check(cx);
     let tab = bounds(cx, "tab-0");
+    let title = bounds(cx, "tab-title-0");
     assert!(
-        tab.size.width < theme::scaled_px(200.),
-        "the tabs shrank first: {tab:?}"
+        tab.size.width <= theme::scaled_px(200.) + px(0.5),
+        "the tabs stay within the maximum width: {tab:?}"
+    );
+    assert!(
+        title.size.width > px(8.),
+        "the tabs shrank first, and the title still shows: {title:?} in {tab:?}"
     );
 
     let workspaces_shown = drawn(cx, "open-workspaces");

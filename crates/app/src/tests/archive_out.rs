@@ -39,7 +39,7 @@ pub(super) struct World {
 impl World {
     pub(super) fn new() -> Self {
         let dir = tempfile::Builder::new()
-            .prefix("arke-archive-out-")
+            .prefix("slide-archive-out-")
             .tempdir()
             .unwrap();
         make_zip(&dir.path().join(PLAIN[0]));

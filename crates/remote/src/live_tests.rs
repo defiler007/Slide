@@ -17,7 +17,7 @@ use crate::{HostKey, NoProgress, RemoteError, Remotes, RemotesConfig, TransferSi
 /// A folder of its own, and the guard that deletes it when dropped (also when a test panics).
 fn temp_dir(tag: &str) -> (PathBuf, tempfile::TempDir) {
     let guard = tempfile::Builder::new()
-        .prefix(&format!("arke-sftp-{tag}-"))
+        .prefix(&format!("slide-sftp-{tag}-"))
         .tempdir()
         .unwrap();
     (guard.path().to_path_buf(), guard)
@@ -232,7 +232,7 @@ fn unreachable_servers_fail_fast() {
     let started = std::time::Instant::now();
     assert!(matches!(hub.list(&url), Err(RemoteError::Unreachable(_))));
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
-    let bad = RemoteUrl::from_path(Path::new("sftp://u@arke-test.invalid/")).unwrap();
+    let bad = RemoteUrl::from_path(Path::new("sftp://u@slide-test.invalid/")).unwrap();
     assert!(matches!(hub.list(&bad), Err(RemoteError::NoSuchHost(_))));
 }
 
@@ -402,7 +402,7 @@ fn no_upload_leftovers(dir: &Path) -> bool {
         let left = std::fs::read_dir(dir)
             .unwrap()
             .flatten()
-            .any(|item| item.file_name().to_string_lossy().contains(".arke-"));
+            .any(|item| item.file_name().to_string_lossy().contains(".slide-"));
         if !left {
             return true;
         }
@@ -487,7 +487,7 @@ fn browses_and_changes_an_ftp_server_in_every_listing_layout() {
         )
         .unwrap();
         let commands = server.commands();
-        assert!(commands.iter().any(|c| c.starts_with("STOR /docs/.arke-")));
+        assert!(commands.iter().any(|c| c.starts_with("STOR /docs/.slide-")));
         assert!(commands.iter().any(|c| c == "RNTO /docs/up.bin"));
         assert!(!commands.iter().any(|c| c == "STOR /docs/up.bin"));
         let mut data: &[u8] = b"second";
@@ -707,7 +707,7 @@ fn hostile_names_in_an_ftp_listing_never_reach_a_command() {
 
 /// #1169 against a real FTP server (the one in a VM): `ARKE_TEST_FTP` is a folder of it that may be
 /// written to (`ftp://user@host[:port]/some/folder`), `ARKE_TEST_FTP_PASSWORD` the user's
-/// password. A folder `arke-test-<pid>` is made inside it, used and deleted again; if a step
+/// password. A folder `slide-test-<pid>` is made inside it, used and deleted again; if a step
 /// fails, it is left there. The names with Chinese characters come last, and fail on a server that
 /// can't take them in UTF-8 or GBK.
 #[test]
@@ -724,7 +724,7 @@ fn works_against_a_real_ftp_server() {
         hub.set_insecure_allowed(&base, true);
     }
     hub.sign_in(&base, password, false).unwrap();
-    let dir = base.join(&format!("arke-test-{}", std::process::id()));
+    let dir = base.join(&format!("slide-test-{}", std::process::id()));
     hub.mkdir(&dir).unwrap();
     assert!(matches!(hub.mkdir(&dir), Err(RemoteError::Exists)));
     let upload = |name: &str, bytes: &[u8]| {
@@ -878,7 +878,7 @@ fn a_real_phone_lists_a_big_folder_and_goes_on() {
         said.unwrap();
     };
     let count = |url: &RemoteUrl| hub.list(url).map(|entries| entries.len().to_string());
-    let mine = home.join(&format!("arke-live-{}", std::process::id()));
+    let mine = home.join(&format!("slide-live-{}", std::process::id()));
     timed("list", &|| count(&home));
     timed("list again", &|| count(&home));
     timed("make a folder", &|| {
@@ -920,7 +920,7 @@ fn a_real_phone_pulled_halfway_keeps_no_part() {
         .find(|d| d.name == name)
         .unwrap();
     let home = RemoteUrl::from_path(Path::new(&format!("mtp://{}/{folder}", device.key))).unwrap();
-    let mine = home.join(&format!("arke-live-{}", std::process::id()));
+    let mine = home.join(&format!("slide-live-{}", std::process::id()));
     hub.mkdir(&mine).unwrap();
     let big = vec![5u8; 600 * 1024 * 1024];
     let file = mine.join("big.bin");
@@ -992,12 +992,12 @@ fn a_real_phone_takes_every_change() {
     println!("access: {:?}", hub.ask_phone_access(&home));
     for entry in hub.list(&home).unwrap() {
         // Left by a run that was cut off.
-        if entry.name.starts_with("arke-live-") || entry.name.starts_with("arke-step-") {
+        if entry.name.starts_with("slide-live-") || entry.name.starts_with("slide-step-") {
             let gone = hub.delete(&home.join(&entry.name), &NoProgress);
             println!("an earlier run's {}: {gone:?}", entry.name);
         }
     }
-    let mine = home.join(&format!("arke-live-{}", std::process::id()));
+    let mine = home.join(&format!("slide-live-{}", std::process::id()));
     hub.mkdir(&mine).unwrap();
 
     let wrong = std::cell::RefCell::new(Vec::new());

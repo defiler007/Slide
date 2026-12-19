@@ -3,9 +3,9 @@
 <p align="center"><a href="CONTRIBUTING.md">English</a> · <a href="CONTRIBUTING.zh-CN.md">简体中文</a> · <a href="CONTRIBUTING.zh-TW.md">繁體中文</a> · <a href="CONTRIBUTING.ja.md">日本語</a> · <a href="CONTRIBUTING.de.md">Deutsch</a> · <a href="CONTRIBUTING.es.md">Español</a> · <a href="CONTRIBUTING.pt-BR.md">Português (Brasil)</a> · <a href="CONTRIBUTING.ru.md">Русский</a> · <b>Français</b> · <a href="CONTRIBUTING.ko.md">한국어</a></p>
 
 Les rapports de bogue, les idées et les retours sont les bienvenus sous forme
-d'[issues](https://github.com/Koimsurai/Arke/issues), et les questions d'utilisation dans les
-[Discussions](https://github.com/Koimsurai/Arke/discussions). Si quelqu'un a déjà demandé la même chose, ajoutez un 👍 à cette
-issue plutôt que d'en ouvrir une nouvelle : les [fonctions les plus demandées](https://github.com/Koimsurai/Arke/issues/1716)
+d'[issues](https://github.com/defiler007/Slide/issues), et les questions d'utilisation dans les
+[Discussions](https://github.com/defiler007/Slide/discussions). Si quelqu'un a déjà demandé la même chose, ajoutez un 👍 à cette
+issue plutôt que d'en ouvrir une nouvelle : les [fonctions les plus demandées](https://github.com/defiler007/Slide/issues/1716)
 épinglées sont comptées ainsi.
 
 ## Pull requests
@@ -23,7 +23,7 @@ avez trouvé la cause dans le code, indiquez l'endroit dans l'issue ; c'est souv
 
 Les langues d'Arke sont traduites avec l'IA et relues à la main, donc les corrections de personnes qui parlent la langue sont l'aide
 la plus utile. Utilisez le
-[formulaire de traduction](https://github.com/Koimsurai/Arke/issues/new?template=translation.yml) : quelle langue, à quel endroit
+[formulaire de traduction](https://github.com/defiler007/Slide/issues/new?template=translation.yml) : quelle langue, à quel endroit
 d'Arke, ce qui est écrit maintenant et ce qui devrait l'être. Plusieurs petites corrections dans une même langue peuvent aller dans
 une seule issue.
 

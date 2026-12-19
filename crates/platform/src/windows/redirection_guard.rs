@@ -202,7 +202,7 @@ pub fn restart_unguarded(by_policy: impl FnOnce() -> bool) -> bool {
     }
 }
 
-/// Marks an Arke the installer starts (`installer/arke.iss`); an update's `--after-update 0` says
+/// Marks an Arke the installer starts (`installer/slide.iss`); an update's `--after-update 0` says
 /// the same.
 pub const FROM_SETUP_ARG: &str = "--from-setup";
 
@@ -416,34 +416,34 @@ mod tests {
     fn relaunch_keeps_the_arguments_as_they_came() {
         // What Setup's [Run] entries pass.
         assert_eq!(
-            parameters(r#""C:\Users\me\AppData\Local\Programs\Arke\arke.exe" --after-update 0"#),
+            parameters(r#""C:\Users\me\AppData\Local\Programs\Slide\slide.exe" --after-update 0"#),
             "--relaunched --after-update 0"
         );
         assert_eq!(
-            parameters(r#""C:\Program Files\Arke\arke.exe" --background"#),
+            parameters(r#""C:\Program Files\Slide\slide.exe" --background"#),
             "--relaunched --background"
         );
         assert_eq!(
-            parameters(r#""C:\Program Files\Arke\arke.exe""#),
+            parameters(r#""C:\Program Files\Slide\slide.exe""#),
             "--relaunched"
         );
         assert_eq!(
-            parameters(r#""C:\Program Files\Arke\arke.exe"   "#),
+            parameters(r#""C:\Program Files\Slide\slide.exe"   "#),
             "--relaunched"
         );
         // Unquoted program name, tabs, quoting inside the arguments.
         assert_eq!(
-            parameters("arke.exe\t\"D:\\My Folder\" --new-window"),
+            parameters("slide.exe\t\"D:\\My Folder\" --new-window"),
             "--relaunched \"D:\\My Folder\" --new-window"
         );
-        assert_eq!(parameters("arke.exe"), "--relaunched");
+        assert_eq!(parameters("slide.exe"), "--relaunched");
         // A drive root as the shell passes it stays exactly as it came (`parse_args` reads it).
         assert_eq!(
-            parameters(r#""C:\Arke\arke.exe" "C:\""#),
+            parameters(r#""C:\Slide\slide.exe" "C:\""#),
             r#"--relaunched "C:\""#
         );
         // A program name whose quote never closes is all name.
-        assert_eq!(parameters(r#""C:\Arke\arke.exe --quit"#), "--relaunched");
+        assert_eq!(parameters(r#""C:\Slide\slide.exe --quit"#), "--relaunched");
         assert_eq!(parameters(""), "--relaunched");
     }
 }

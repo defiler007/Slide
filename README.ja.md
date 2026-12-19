@@ -1,13 +1,13 @@
-<p align="center"><img src="crates/app/assets/brand/arke.svg" width="96" alt="Arke ロゴ"></p>
+<p align="center"><img src="crates/app/assets/brand/slide.svg" width="96" alt="Arke ロゴ"></p>
 
-<h1 align="center">Arke</h1>
+<h1 align="center">Slide</h1>
 
 <p align="center"><b>フリーズしない Windows 用ファイル マネージャー。</b><br>
 GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 <p align="center">
-  <a href="https://github.com/Koimsurai/Arke/releases"><img src="https://img.shields.io/github/v/release/Koimsurai/Arke?label=version&color=c2410c" alt="最新リリース"></a>
-  <a href="https://github.com/Koimsurai/Arke/stargazers"><img src="https://img.shields.io/github/stars/Koimsurai/Arke?style=flat&label=stars&color=c2410c" alt="GitHub のスター数"></a>
+  <a href="https://github.com/defiler007/Slide/releases"><img src="https://img.shields.io/github/v/release/defiler007/Slide?label=version&color=c2410c" alt="最新リリース"></a>
+  <a href="https://github.com/defiler007/Slide/stargazers"><img src="https://img.shields.io/github/stars/defiler007/Slide?style=flat&label=stars&color=c2410c" alt="GitHub のスター数"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-c2410c" alt="Windows 10 および 11">
   <a href="#linux-プレビュー版"><img src="https://img.shields.io/badge/Linux-beta-c2410c" alt="Linux（ベータ）"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-c2410c" alt="AGPL-3.0"></a>
@@ -15,7 +15,7 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 <p align="center">
   <a href="https://trendshift.io/repositories/358399"><picture><source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/358399/daily?language=Rust&theme=dark"><img src="https://trendshift.io/api/badge/trendshift/repositories/358399/daily?language=Rust" width="250" height="55" alt="Trendshift: Rust リポジトリのデイリー 1 位"></picture></a>
-  <a href="https://upstar.dev/r/Koimsurai/Arke"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Koimsurai/Arke/award/windows-dark.svg"><img src="https://upstar.dev/badge/Koimsurai/Arke/award/windows.svg" width="250" height="55" alt="Upstar: Windows 部門の週間急上昇 1 位"></picture></a>
+  <a href="https://upstar.dev/r/defiler007/Slide"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/defiler007/Slide/award/windows-dark.svg"><img src="https://upstar.dev/badge/defiler007/Slide/award/windows.svg" width="250" height="55" alt="Upstar: Windows 部門の週間急上昇 1 位"></picture></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português (Brasil)</a> · <a href="README.ru.md">Русский</a> · <a href="README.fr.md">Français</a> · <a href="README.ko.md">한국어</a></p>
@@ -31,17 +31,17 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 | | x64 | ARM64 |
 | --- | --- | --- |
-| **インストーラー** | [arke-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-setup.exe) | [arke-arm64-setup.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64-setup.exe) |
-| **ポータブル版** | [arke.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke.exe) | [arke-arm64.exe](https://github.com/Koimsurai/Arke/releases/latest/download/arke-arm64.exe) |
+| **インストーラー** | [slide-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-setup.exe) | [slide-arm64-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64-setup.exe) |
+| **ポータブル版** | [slide.exe](https://github.com/defiler007/Slide/releases/latest/download/slide.exe) | [slide-arm64.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64.exe) |
 
 どちらか迷ったら、ほとんどの PC は x64 です。
 
-[すべてのリリース](https://github.com/Koimsurai/Arke/releases) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
+[すべてのリリース](https://github.com/defiler007/Slide/releases) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
 
 </div>
 
 > [!IMPORTANT]
-> Arke を公開しているのは [GitHub Releases](https://github.com/Koimsurai/Arke/releases) と [Scoop bucket](https://github.com/Koimsurai/scoop-bucket)、ミラーの [SourceForge](https://sourceforge.net/projects/arke/) だけです。ほかのダウンロードサイトは私が運営しているものではなく、そこにあるファイルは公式リリースと一致しません。`arke-explorer.com` と `github.com/arke-file-explorer` は[マルウェアを配布しています](https://github.com/Koimsurai/Arke/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、公式の Arke が初回起動時に管理者権限を求めることはありません。
+> Arke を公開しているのは [GitHub Releases](https://github.com/defiler007/Slide/releases) と [Scoop bucket](https://github.com/Koimsurai/scoop-bucket)、ミラーの [SourceForge](https://sourceforge.net/projects/arke/) だけです。ほかのダウンロードサイトは私が運営しているものではなく、そこにあるファイルは公式リリースと一致しません。`arke-explorer.com` と `github.com/arke-file-explorer` は[マルウェアを配布しています](https://github.com/defiler007/Slide/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、公式の Arke が初回起動時に管理者権限を求めることはありません。
 
 <table align="center">
   <tr>
@@ -129,8 +129,8 @@ Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほ
 [Scoop](https://scoop.sh) を使う場合は次のとおりです。以降は Scoop が最新の状態に保ちます。
 
 ```bash
-scoop bucket add arke https://github.com/Koimsurai/scoop-bucket
-scoop install arke/arke
+scoop bucket add slide https://github.com/Koimsurai/scoop-bucket
+scoop install slide/slide
 ```
 
 Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、自身の鍵で署名されたファイルだけをインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
@@ -140,10 +140,10 @@ Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、�
 Arke は Linux でも動きます。今のところリリース候補版（RC）と一緒に公開するプレビュー版で、X11 と Wayland、x86_64 と ARM64 に対応しています。次のコマンドは root なしでホーム フォルダーにインストールします。
 
 ```bash
-curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh
 ```
 
-[パッケージ、対応ディストリビューション、現在使える機能](https://github.com/Koimsurai/Arke/issues/65)（英語）
+[パッケージ、対応ディストリビューション、現在使える機能](https://github.com/defiler007/Slide/issues/65)（英語）
 
 ## FAQ
 
@@ -164,25 +164,25 @@ curl -fsSL https://github.com/Koimsurai/Arke/releases/latest/download/install.sh
 <details>
 <summary><b>SmartScreen やウイルス対策ソフトが警告するのはなぜですか?</b></summary>
 
-exe はコード署名されておらず、署名のない新しい exe は SmartScreen での評価がないためです。各リリースには SHA-256 チェックサムと VirusTotal のスキャン結果が付いています。`gh attestation verify arke-<version>.exe -R Koimsurai/Arke` で、exe がこのリポジトリのリリース ワークフローでビルドされたことを確認でき、ソースから自分でビルドすることもできます。
+exe はコード署名されておらず、署名のない新しい exe は SmartScreen での評価がないためです。各リリースには SHA-256 チェックサムと VirusTotal のスキャン結果が付いています。`gh attestation verify slide-<version>.exe -R defiler007/Slide` で、exe がこのリポジトリのリリース ワークフローでビルドされたことを確認でき、ソースから自分でビルドすることもできます。
 
-ウイルス対策ソフトによっては、許可するまで新しいバージョンのたびにブロックされます。更新後に新しいバージョンが止められた場合、Arke は元のバージョンに戻してそのことを知らせます。`arke.exe` を許可してから、もう一度更新してください。
+ウイルス対策ソフトによっては、許可するまで新しいバージョンのたびにブロックされます。更新後に新しいバージョンが止められた場合、Arke は元のバージョンに戻してそのことを知らせます。`slide.exe` を許可してから、もう一度更新してください。
 
 </details>
 
 <details>
 <summary><b>Linux 版や macOS 版は出ますか?</b></summary>
 
-Linux は[プレビュー版](#linux-プレビュー版)があります。macOS はそのあとです。最初の調査で Mac でも動くことは確認できましたが、時期は未定です（[現在の状況](https://github.com/Koimsurai/Arke/discussions/1314)）。
+Linux は[プレビュー版](#linux-プレビュー版)があります。macOS はそのあとです。最初の調査で Mac でも動くことは確認できましたが、時期は未定です（[現在の状況](https://github.com/defiler007/Slide/discussions/1314)）。
 
 </details>
 
 ## Arke がやらないこと
 
-これらは何度も寄せられる要望で、答えはすでに決まっています。[理由と代わりに使えるもの](docs/what-arke-wont-do.md)（英語）。
+これらは何度も寄せられる要望で、答えはすでに決まっています。[理由と代わりに使えるもの](docs/what-slide-wont-do.md)（英語）。
 
 - **Arke の中で動くプラグイン。** ほかのプログラムは[連携 API](docs/integration.md)（英語）を通じて Arke と連携します。
-- **既定でほかのプログラムにコードを入れること。**「開く」「保存」ダイアログの置き換えにはそれが必要です（[現在の状況](https://github.com/Koimsurai/Arke/discussions/1288)）。
+- **既定でほかのプログラムにコードを入れること。**「開く」「保存」ダイアログの置き換えにはそれが必要です（[現在の状況](https://github.com/defiler007/Slide/discussions/1288)）。
 - **自分から管理者として実行すること。** 必要な操作のときだけ、その操作について確認します。
 - **特定のプログラムだけの特別対応。**
 - **Windows 標準のコンテキスト メニューへの切り替え。** ほかのプログラムの項目は Arke のメニューにもあり、すべてを最初の階層に表示することもできます。
@@ -193,7 +193,7 @@ Linux は[プレビュー版](#linux-プレビュー版)があります。macOS 
 
 ## フィードバック
 
-**設定 › バージョン情報と更新 › 問題を報告** を使うと、バージョン、主な設定、最新のログ行が入力された issue が作成されます。アカウント名、コンピューター名、サーバー名、ファイル名は取り除かれます。Arke のインストール方法 (フォルダー名は伏せます) とメモリ使用量、Windows セキュリティに表示されるウイルス対策製品とそのオン/オフ、ウイルス対策のファイル システム フィルター、各ドライブの種類、ファイル システム、Dev Drive かどうか、BitLocker のロック状態、空き容量 (ラベルは伏せます) も含まれます。送信前に内容をそのまま確認できます。Arke が起動しない場合、ログは `%LOCALAPPDATA%\Arke\arke.log` (Linux では `~/.local/state/arke/arke.log`) にあります。アイデアや表現の修正も [issue](https://github.com/Koimsurai/Arke/issues) で歓迎します。
+**設定 › バージョン情報と更新 › 問題を報告** を使うと、バージョン、主な設定、最新のログ行が入力された issue が作成されます。アカウント名、コンピューター名、サーバー名、ファイル名は取り除かれます。Arke のインストール方法 (フォルダー名は伏せます) とメモリ使用量、Windows セキュリティに表示されるウイルス対策製品とそのオン/オフ、ウイルス対策のファイル システム フィルター、各ドライブの種類、ファイル システム、Dev Drive かどうか、BitLocker のロック状態、空き容量 (ラベルは伏せます) も含まれます。送信前に内容をそのまま確認できます。Arke が起動しない場合、ログは `%LOCALAPPDATA%\Slide\slide.log` (Linux では `~/.local/state/slide/slide.log`) にあります。アイデアや表現の修正も [issue](https://github.com/defiler007/Slide/issues) で歓迎します。
 
 ## Arke を支援する
 
@@ -204,7 +204,7 @@ Arke は無料のオープンソースで、有料版はなく、すべての機
 Windows 10 または 11、MSVC ビルド ツール、rustup が必要です。
 
 ```bash
-cargo arke                     # run
+cargo slide                     # run
 cargo nextest run --workspace  # tests
 ```
 
@@ -223,7 +223,7 @@ Arke は、あなたやあなたのファイルに関するデータを一切収
 
 Arke は、Zed エディターの UI フレームワークである [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) の上に作られています。検索構文は [Everything](https://www.voidtools.com/) に倣い、見た目は [Files](https://files.community/) アプリから多くを学び、タブのサイドバーは Arc ブラウザーへのオマージュです。[LINUX DO](https://linux.do) コミュニティに感謝します。
 
-Arke はポッドキャスト [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) のおすすめアプリに選ばれ、[窓の杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)、[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)（英語）、[Neowin](https://www.neowin.net/news/all-new-windows-11-file-explorer-shows-insane-speed-feats-vs-official-microsoft-app/)（英語）、[Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)（英語）、[WinFuture](https://winfuture.de/news,163197.html)（ドイツ語）、[IT-Connect](https://www.it-connect.fr/arke-alternative-explorateur-fichiers-windows/)（フランス語）、[阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)（中国語）で紹介されました。[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/arke/about/) に掲載されています。
+Arke はポッドキャスト [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) のおすすめアプリに選ばれ、[窓の杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)、[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)（英語）、[Neowin](https://www.neowin.net/news/all-new-windows-11-file-explorer-shows-insane-speed-feats-vs-official-microsoft-app/)（英語）、[Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)（英語）、[WinFuture](https://winfuture.de/news,163197.html)（ドイツ語）、[IT-Connect](https://www.it-connect.fr/slide-alternative-explorateur-fichiers-windows/)（フランス語）、[阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)（中国語）で紹介されました。[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/slide/about/) に掲載されています。
 
 ## 名前の由来
 
@@ -231,10 +231,10 @@ Arke（アルケー）は、ギリシャ神話の虹の女神で神々の使者�
 
 ## スター数の推移
 
-<a href="https://www.star-history.com/#Koimsurai/Arke&Date">
+<a href="https://www.star-history.com/#defiler007/Slide&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Koimsurai/Arke&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Koimsurai/Arke&type=Date" alt="Arke の GitHub スター数の推移">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date" alt="Arke の GitHub スター数の推移">
   </picture>
 </a>
 

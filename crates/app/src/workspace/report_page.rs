@@ -161,7 +161,7 @@ fn environment() -> String {
         "Windows"
     };
     format!(
-        "- Arke: {}\n- {label}: {}\n- Installed from: {}\n- Locale: {}\n",
+        "- Slide: {}\n- {label}: {}\n- Installed from: {}\n- Locale: {}\n",
         build_info::describe(),
         system_version(),
         installed_from(crate::update::package_manager()),
@@ -1002,16 +1002,16 @@ mod tests {
             report.contains("\n- Installed from: "),
             "where Arke came from"
         );
-        let url = issue_url("me/arke-releases", &report);
+        let url = issue_url("me/slide-releases", &report);
         assert!(
             url.starts_with(
-                "https://github.com/me/arke-releases/issues/new?template=bug_report.yml&version="
+                "https://github.com/me/slide-releases/issues/new?template=bug_report.yml&version="
             ),
             "the bug form, with no title: {url}"
         );
         assert_eq!(
-            super::idea_url("me/arke-releases"),
-            "https://github.com/me/arke-releases/issues/new?template=feature_request.yml",
+            super::idea_url("me/slide-releases"),
+            "https://github.com/me/slide-releases/issues/new?template=feature_request.yml",
             "an idea carries no report"
         );
         assert!(url.contains(&format!("&version={}", encode(crate::build_info::VERSION))));
@@ -1040,21 +1040,21 @@ mod tests {
     #[test]
     fn a_very_long_log_still_fits_the_url() {
         let lines: Vec<String> = (0..3000)
-            .map(|i| format!("[2026-11-16T00:00:00Z INFO  arke] line number {i} with some words"))
+            .map(|i| format!("[2026-11-16T00:00:00Z INFO  slide] line number {i} with some words"))
             .collect();
         let report = format!(
-            "## Environment\n\n- Arke: x\n\n## {}\n\n```\n{}\n```\n",
+            "## Environment\n\n- Slide: x\n\n## {}\n\n```\n{}\n```\n",
             t!("report.log"),
             lines.join("\n")
         );
-        let url = issue_url("me/arke", &report);
+        let url = issue_url("me/slide", &report);
         assert!(url.len() <= MAX_URL, "{}", url.len());
         assert!(url.contains(&encode("line number 2999 ")));
     }
 
     fn report_of(log: &[String]) -> String {
         format!(
-            "## Environment\n\n- Arke: x\n\n## {}\n\n```\n{}\n```\n",
+            "## Environment\n\n- Slide: x\n\n## {}\n\n```\n{}\n```\n",
             t!("report.log"),
             log.join("\n")
         )
@@ -1065,10 +1065,10 @@ mod tests {
     #[test]
     fn a_copied_report_fits_a_github_issue() {
         let mut lines: Vec<String> = (0..3000)
-            .map(|i| format!(r"[2026-12-15T00:00:00Z INFO  arke] 第 {i} 行 C:\使用者\文件\報告"))
+            .map(|i| format!(r"[2026-12-15T00:00:00Z INFO  slide] 第 {i} 行 C:\使用者\文件\報告"))
             .collect();
-        lines[40] = "[crash] exception 0xC0000005 at 0x1 in module arke.exe+0x1".into();
-        lines[41] = "[crash] called from arke.exe+0x2".into();
+        lines[40] = "[crash] exception 0xC0000005 at 0x1 in module slide.exe+0x1".into();
+        lines[41] = "[crash] called from slide.exe+0x2".into();
         let report = report_of(&lines);
         let copied = to_paste(&report, MAX_PASTE);
         let length = copied.chars().count();
@@ -1080,7 +1080,7 @@ mod tests {
         );
         let log = format!("```\n…\n{}\n{}\n…\n[2026", lines[40], lines[41]);
         assert!(copied.contains(&log), "{}", &copied[..400]);
-        assert!(copied.starts_with("## Environment\n\n- Arke: x\n\n"));
+        assert!(copied.starts_with("## Environment\n\n- Slide: x\n\n"));
         assert!(copied.ends_with(&format!("{}\n```\n", lines[2999])));
         let whole = copied.lines().filter(|l| l.starts_with("[2026"));
         assert!(
@@ -1098,7 +1098,7 @@ mod tests {
     #[test]
     fn many_crashes_are_cut_too() {
         let lines: Vec<String> = (0..2000)
-            .map(|i| format!("[crash] exception {i} in module arke.exe, called from far away"))
+            .map(|i| format!("[crash] exception {i} in module slide.exe, called from far away"))
             .collect();
         let copied = to_paste(&report_of(&lines), MAX_PASTE).into_owned();
         assert!(copied.chars().count() <= MAX_PASTE);
@@ -1158,13 +1158,13 @@ mod tests {
     #[test]
     fn the_url_keeps_errors_and_what_surrounds_the_latest_one() {
         let mut lines: Vec<String> = (0..3000)
-            .map(|i| format!("[2026-12-15T00:00:00.000+08:00 INFO  arke] line number {i} 中"))
+            .map(|i| format!("[2026-12-15T00:00:00.000+08:00 INFO  slide] line number {i} 中"))
             .collect();
-        lines[10] = "[2026-12-15T00:00:00.000+08:00 WARN  arke] early warning".into();
+        lines[10] = "[2026-12-15T00:00:00.000+08:00 WARN  slide] early warning".into();
         lines[40] = "[crash] exception 0xC0000005 at 0x1 in module x.dll+0x1 (thread main)".into();
-        lines[1500] = "[2026-12-15T00:00:00.000+08:00 ERROR arke] the latest error".into();
+        lines[1500] = "[2026-12-15T00:00:00.000+08:00 ERROR slide] the latest error".into();
         let report = report_of(&lines);
-        let url = issue_url("me/arke", &report);
+        let url = issue_url("me/slide", &report);
         assert!(url.len() <= MAX_URL, "{}", url.len());
         let at = |text: &str| url.find(&encode(text));
         let (warn, crash, error) = (
@@ -1198,14 +1198,14 @@ mod tests {
     #[test]
     fn a_long_log_keeps_its_newest_lines() {
         let lines: Vec<String> = (0..400)
-            .map(|i| format!("[2026-11-16T00:00:00Z INFO  arke] line number {i} with some words"))
+            .map(|i| format!("[2026-11-16T00:00:00Z INFO  slide] line number {i} with some words"))
             .collect();
         let report = format!(
-            "## Environment\n\n- Arke: x\n\n## {}\n\n```\n{}\n```\n",
+            "## Environment\n\n- Slide: x\n\n## {}\n\n```\n{}\n```\n",
             t!("report.log"),
             lines.join("\n")
         );
-        let url = issue_url("me/arke", &report);
+        let url = issue_url("me/slide", &report);
         assert!(url.len() <= MAX_URL, "{}", url.len());
         assert!(
             url.contains(&encode("line number 399 ")),

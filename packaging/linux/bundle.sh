@@ -1,17 +1,17 @@
 #!/bin/sh
 # Packages a Linux release build of Arke (one program, several wrappers):
 #
-#   packaging/linux/bundle.sh <version> <x86_64|aarch64> <path to the arke program> <out dir>
+#   packaging/linux/bundle.sh <version> <x86_64|aarch64> <path to the slide program> <out dir>
 #
-# - arke-<version>-linux-<arch>.tar.gz: arke.app/ with bin/arke, bin/arke-video-host (Quick
-#   Look's video player, built beside arke: crates/video-host), the menu entry, the icons and
+# - slide-<version>-linux-<arch>.tar.gz: slide.app/ with bin/slide, bin/slide-video-host (Quick
+#   Look's video player, built beside slide: crates/video-host), the menu entry, the icons and
 #   the license texts. install.sh puts it in ~/.local; Arke updates itself from it (update.rs).
 # - with nFPM on the PATH (or NFPM naming it): the same program as
-#   arke-<version>-linux-<arch>.deb, .rpm and .pkg.tar.zst (nfpm.yaml). Those also hold
-#   /usr/share/arke/packaged-by, so Arke leaves their updates to the package manager.
+#   slide-<version>-linux-<arch>.deb, .rpm and .pkg.tar.zst (nfpm.yaml). Those also hold
+#   /usr/share/slide/packaged-by, so Arke leaves their updates to the package manager.
 #   ARKE_REQUIRE_PACKAGES=1 makes a missing nFPM an error (the release workflow sets it).
 #
-# The menu entry comes from the program itself (`arke --desktop-entry`), in all of Arke's
+# The menu entry comes from the program itself (`slide --desktop-entry`), in all of Arke's
 # languages, so the program must run here: build on the architecture it is for.
 # `cargo xtask build` runs this after compiling; it writes the .sha256 files.
 set -eu
@@ -38,28 +38,28 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 mkdir -p "$dist"
 dist=$(cd "$dist" && pwd)
-app_id=io.github.koimsurai.Arke
-name="arke-$version-linux-$arch"
+app_id=io.github.defiler007.Slide
+name="slide-$version-linux-$arch"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
-app="$work/arke.app"
+app="$work/slide.app"
 
-install -Dm755 "$program" "$app/bin/arke"
+install -Dm755 "$program" "$app/bin/slide"
 # Plays Quick Look's videos with GStreamer, which only it links: without GStreamer it doesn't
 # start and Arke shows videos' poster frames instead. Arke looks for it beside itself.
-video_host="$(dirname "$program")/arke-video-host"
+video_host="$(dirname "$program")/slide-video-host"
 [ -f "$video_host" ] || {
     echo "bundle.sh: no $video_host (cargo build -p arke-video-host)" >&2
     exit 1
 }
-install -Dm755 "$video_host" "$app/bin/arke-video-host"
-"$app/bin/arke" --desktop-entry >"$work/entry.desktop"
+install -Dm755 "$video_host" "$app/bin/slide-video-host"
+"$app/bin/slide" --desktop-entry >"$work/entry.desktop"
 install -Dm644 "$work/entry.desktop" "$app/share/applications/$app_id.desktop"
-# The polkit action for "Continue as administrator" (`arke --admin-helper` as root), for the
-# packages to install; install.sh leaves it out (it names /usr/bin/arke, see README.md).
-"$app/bin/arke" --polkit-policy >"$work/arke.policy"
-install -Dm644 "$work/arke.policy" "$app/share/polkit-1/actions/$app_id.policy"
+# The polkit action for "Continue as administrator" (`slide --admin-helper` as root), for the
+# packages to install; install.sh leaves it out (it names /usr/bin/slide, see README.md).
+"$app/bin/slide" --polkit-policy >"$work/slide.policy"
+install -Dm644 "$work/slide.policy" "$app/share/polkit-1/actions/$app_id.policy"
 # What software centers show (AppStream), with this release in it.
 epoch=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || date +%s)}
 release_date=$(date -u -d "@$epoch" +%Y-%m-%d)
@@ -67,19 +67,19 @@ sed -e "s/@VERSION@/$version/" -e "s/@DATE@/$release_date/" \
     "$here/$app_id.metainfo.xml" >"$work/metainfo.xml"
 install -Dm644 "$work/metainfo.xml" "$app/share/metainfo/$app_id.metainfo.xml"
 for size in 48 128 256; do
-    install -Dm644 "$here/icons/arke-$size.png" \
+    install -Dm644 "$here/icons/slide-$size.png" \
         "$app/share/icons/hicolor/${size}x$size/apps/$app_id.png"
 done
-install -Dm644 "$root/crates/app/assets/brand/arke.svg" \
+install -Dm644 "$root/crates/app/assets/brand/slide.svg" \
     "$app/share/icons/hicolor/scalable/apps/$app_id.svg"
 for doc in LICENSE THIRD_PARTY_LICENSES.md THIRD_PARTY_NOTICES.md; do
-    install -Dm644 "$root/$doc" "$app/share/doc/arke/$doc"
+    install -Dm644 "$root/$doc" "$app/share/doc/slide/$doc"
 done
 
 # The same bytes for the same input: fixed owner, order and times, and gzip without a name or
 # time stamp.
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" \
-    -C "$work" -cf - arke.app | gzip -9n >"$dist/$name.tar.gz"
+    -C "$work" -cf - slide.app | gzip -9n >"$dist/$name.tar.gz"
 echo "bundle.sh: $dist/$name.tar.gz"
 
 nfpm=${NFPM:-nfpm}

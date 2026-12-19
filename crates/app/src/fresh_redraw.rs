@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! set ARKE_TEST_COMMANDS=1
-//! arke.exe --api {"v":1,"cmd":"fresh_redraw"}
+//! slide.exe --api {"v":1,"cmd":"fresh_redraw"}
 //! ```
 //!
 //! What it forgets (the UI thread, once, then every window is drawn again):

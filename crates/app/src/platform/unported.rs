@@ -214,7 +214,7 @@ pub(crate) mod takeover {
     ) {
     }
 
-    /// `arke --restore-explorer`: nothing was registered here, so nothing is left to undo.
+    /// `slide --restore-explorer`: nothing was registered here, so nothing is left to undo.
     #[cfg(not(target_os = "linux"))] // Ported: `linux/takeover.rs`.
     pub(crate) fn restore_cli() -> bool {
         true

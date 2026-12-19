@@ -2,7 +2,7 @@
 //! client).
 //!
 //! The service also lives here, entered through [`cli::run`]: release builds run it as
-//! `arke --indexd <command>`, and development can use the standalone `arke-indexd`.
+//! `slide --indexd <command>`, and development can use the standalone `arke-indexd`.
 //!
 //! - Windows: reads the NTFS USN journal and MFT; a demand-started system service, reached over
 //!   a named pipe.

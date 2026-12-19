@@ -7,11 +7,11 @@
 
 use super::*;
 
-/// `%TEMP%\arke-compress-<tag>-<random>\Report` with `a.txt`, `b.txt` and `c.txt`. The guard
+/// `%TEMP%\slide-compress-<tag>-<random>\Report` with `a.txt`, `b.txt` and `c.txt`. The guard
 /// deletes the folder when dropped.
 fn sandbox(tag: &str) -> (PathBuf, tempfile::TempDir) {
     let guard = tempfile::Builder::new()
-        .prefix(&format!("arke-compress-{tag}-"))
+        .prefix(&format!("slide-compress-{tag}-"))
         .tempdir()
         .unwrap();
     let dir = guard.path().join("Report");

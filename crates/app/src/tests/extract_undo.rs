@@ -28,7 +28,7 @@ fn older() -> Undo {
 impl<'a> Extracting<'a> {
     fn start(cx: &'a mut TestAppContext) -> Self {
         let dir = tempfile::Builder::new()
-            .prefix("arke-extract-undo-")
+            .prefix("slide-extract-undo-")
             .tempdir()
             .unwrap();
         let file_at = std::fs::File::create(dir.path().join("one.zip")).unwrap();

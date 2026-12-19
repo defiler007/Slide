@@ -367,6 +367,12 @@ impl Workspace {
             tab.name
                 .clone()
                 .filter(|_| tab.pinned)
+                .or_else(|| {
+                    self.tabs
+                        .iter()
+                        .position(|t| t.id == tab.id)
+                        .and_then(|ix| self.pdf_title(ix).map(|(title, _)| title))
+                })
                 .or_else(|| self.page_title(view.entity_id()).map(|(title, _)| title))
                 .unwrap_or_else(|| view.read(cx).folder_title().to_string())
         });
@@ -440,7 +446,7 @@ impl Workspace {
                 active = Some(id);
             }
         }
-        self.close_replaced(&replaced, cx);
+        self.close_replaced(&replaced, window, cx);
         self.keep_pins_first();
         self.saved.shown = (!opened.is_empty()).then(|| ShownWorkspace {
             name: saved.name.clone(),
@@ -488,7 +494,11 @@ impl Workspace {
                     .update(cx, |e, _| e.restore_expanded(path.clone(), names));
             }
         }
-        Some(tab.id)
+        let id = tab.id;
+        if let Some(pdf) = saved.pdf.clone() {
+            self.attach_pdf(ix, pdf, window, cx);
+        }
+        Some(id)
     }
 }
 

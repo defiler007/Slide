@@ -1,4 +1,4 @@
-//! The one line a file operation leaves in `arke.log` when it ends, so "the copy got stuck" or
+//! The one line a file operation leaves in `slide.log` when it ends, so "the copy got stuck" or
 //! "some items failed" can be read from the log without asking.
 //!
 //! What it says: how many items, how many bytes, how long, which path ran it (the copy engine,

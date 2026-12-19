@@ -353,6 +353,8 @@ pub(crate) struct RecentFile {
 pub(crate) enum HomeEvent {
     /// Open the folder in the current tab (drive, network location)
     OpenFolder(PathBuf),
+    /// Open this PDF from a folder on this PC in a tab of its own.
+    OpenPdf(PathBuf),
     /// Open the folder in a new tab (middle click or Ctrl+click), in the background unless
     /// `activate` (Ctrl+Shift+click); Home stays then.
     OpenInNewTab { path: PathBuf, activate: bool },
@@ -878,8 +880,13 @@ impl HomePage {
     }
 
     /// Opens a recent file in its program, or as a folder when it is an archive Arke goes into.
+    /// A PDF on this PC opens in a tab of its own.
     fn open_file(&self, path: PathBuf, cx: &mut Context<Self>) {
         crate::search_history::SearchHistory::record(&path, false, cx);
+        if crate::workspace::pdf::opens_in_tab(&path, cx) {
+            cx.emit(HomeEvent::OpenPdf(path));
+            return;
+        }
         let shell = Arc::clone(&self.shell);
         let archive = as_folder(&path);
         let (tx, rx) = flume::bounded(1);

@@ -1,7 +1,7 @@
 //! "More options": reads the Windows context menu, including third-party shell extensions,
 //! so Arke can draw it itself.
 //!
-//! Runs only inside the menu host (`arke.exe --shell-host`, see `shell_host.rs`), because
+//! Runs only inside the menu host (`slide.exe --shell-host`, see `shell_host.rs`), because
 //! reading the menu loads extensions that must stay out of Arke's process. The menu is built
 //! with `IContextMenu::QueryContextMenu` but never shown; each item's text, icon, submenu and
 //! state is read and sent back. A chosen item is run with `InvokeCommand` on the same
@@ -1615,7 +1615,7 @@ mod tests {
         reason = "a by-hand measurement prints what it found"
     )]
     fn the_whole_menu_doesnt_wait_for_send_to() {
-        let tmp_dir = crate::windows::long_tempdir("arke-whole-sendto-");
+        let tmp_dir = crate::windows::long_tempdir("slide-whole-sendto-");
         let file = tmp_dir.path().join("sendto.txt");
         std::fs::write(&file, "x").unwrap();
         let read = || {
@@ -1696,7 +1696,7 @@ mod tests {
                 }
             }
         }
-        let tmp_dir = crate::windows::long_tempdir("arke-verbs-");
+        let tmp_dir = crate::windows::long_tempdir("slide-verbs-");
         let dir = tmp_dir.path().to_path_buf();
         let file = dir.join("verbs.txt");
         std::fs::write(&file, "x").unwrap();
@@ -1816,7 +1816,7 @@ mod tests {
     #[test]
     #[ignore = "reads this machine's Windows menu; run by hand"]
     fn items_from_two_folders_get_one_menu() {
-        let tmp_dir = crate::windows::long_tempdir("arke-two-folders-");
+        let tmp_dir = crate::windows::long_tempdir("slide-two-folders-");
         let base = tmp_dir.path().to_path_buf();
         let files: Vec<PathBuf> = ["a", "b"]
             .iter()
@@ -1824,7 +1824,7 @@ mod tests {
                 let dir = base.join(dir);
                 std::fs::create_dir_all(&dir).unwrap();
                 // The same name in both, as search results often have.
-                let file = dir.join("arke-item.txt");
+                let file = dir.join("slide-item.txt");
                 std::fs::write(&file, "x").unwrap();
                 file
             })
@@ -2151,7 +2151,7 @@ mod tests {
             kind: HandlerKind::Extension,
             parent: None,
         };
-        let tmp = crate::windows::long_tempdir("arke-ext-init-");
+        let tmp = crate::windows::long_tempdir("slide-ext-init-");
         let dir = tmp.path().to_path_buf();
         let items = [dir.join("one"), dir.join("two")];
         for item in &items {

@@ -1,4 +1,4 @@
-//! `arke-video-host`: Arke's video host on Linux, a program of its own next to `arke`.
+//! `arke-video-host`: Arke's video host on Linux, a program of its own next to `slide`.
 //!
 //! - With no arguments, it plays the videos Arke's Quick Look asks for with GStreamer (#37),
 //!   speaking `arke_video`'s protocol on its input and output (`player.rs`). Arke starts it and
@@ -72,7 +72,7 @@ fn linux() -> ExitCode {
             )
         }
         _ => {
-            say("usage: arke-video-host [--details <file> | --thumbnail <file> <out.png> <size>]");
+            say("usage: slide-video-host [--details <file> | --thumbnail <file> <out.png> <size>]");
             ExitCode::from(2)
         }
     }

@@ -44,6 +44,7 @@ mod about;
 mod appearance;
 mod arrangement;
 mod backup;
+mod color_picker;
 mod context_menu;
 mod exclude_box;
 mod files;
@@ -107,6 +108,7 @@ pub(super) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-f6", OtherArea, Some("SettingsPage")),
     ]);
     reset::bind_keys(cx);
+    color_picker::bind_keys(cx);
 }
 
 /// The Settings page open in a tab: which tab owns it (it closes if that tab's folder changes)
@@ -167,6 +169,12 @@ pub(crate) struct SettingsPanel {
     report_scrollbar: ScrollbarDrag,
     /// Accent hex input (`#RRGGBB`).
     accent_input: Entity<TextInput>,
+    /// Selection tint hex input, in the color picker.
+    selection_tint_input: Entity<TextInput>,
+    /// Selection outline hex input, in the color picker.
+    selection_outline_input: Entity<TextInput>,
+    /// The color picker over the page, while a custom selection color is being chosen.
+    color_picker: Option<color_picker::ColorPicker>,
     /// Expanded cards.
     expanded: HashSet<&'static str>,
     /// Background image path input.
@@ -221,6 +229,10 @@ pub(crate) struct SettingsPanel {
     backdrop: Option<appearance::BackdropThumb>,
     /// Whether a slider (the background's opacity, the default icon size) is being dragged.
     slider_drag: Rc<Cell<bool>>,
+    /// Whether the selection tint-strength slider is being dragged.
+    selection_tint_drag: Rc<Cell<bool>>,
+    /// Whether the selection outline-width slider is being dragged.
+    selection_outline_drag: Rc<Cell<bool>>,
     /// "Remove Arke from this PC" confirmation, when open.
     #[cfg(windows)]
     pub(super) uninstall: Option<super::uninstall_page::UninstallAsk>,
@@ -761,6 +773,16 @@ impl Workspace {
 }
 
 impl SettingsPanel {
+    /// The Settings search box for the window's title row.
+    pub(super) fn title_search_box(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        search::search_box(&self.search, window, cx)
+    }
+
+    /// Puts the keyboard in the Settings search box.
+    pub(super) fn focus_title_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_settings_search(&crate::explorer::FocusFilter, window, cx);
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "the page's whole state is made here, field by field"
@@ -781,6 +803,42 @@ impl SettingsPanel {
             input
         });
         subscriptions.push(cx.subscribe_in(&accent_input, window, Self::on_accent_input));
+        let selection_tint_input = cx.new(|cx| {
+            let mut input = TextInput::new("#RRGGBB", cx).key_stop();
+            input.set_text(
+                Accent::hex(
+                    settings
+                        .selection_tint_color
+                        .rgb()
+                        .unwrap_or_else(|| appearance::accent_color(settings.accent)),
+                ),
+                cx,
+            );
+            input
+        });
+        subscriptions.push(cx.subscribe_in(
+            &selection_tint_input,
+            window,
+            Self::on_selection_tint_input,
+        ));
+        let selection_outline_input = cx.new(|cx| {
+            let mut input = TextInput::new("#RRGGBB", cx).key_stop();
+            input.set_text(
+                Accent::hex(
+                    settings
+                        .selection_outline_color
+                        .rgb()
+                        .unwrap_or_else(|| appearance::accent_color(settings.accent)),
+                ),
+                cx,
+            );
+            input
+        });
+        subscriptions.push(cx.subscribe_in(
+            &selection_outline_input,
+            window,
+            Self::on_selection_outline_input,
+        ));
         let image_input = cx.new(|cx| {
             let mut input =
                 TextInput::new(t!("settings.background_path").to_string(), cx).key_stop();
@@ -898,6 +956,9 @@ impl SettingsPanel {
             report_scroll: ScrollHandle::new(),
             report_scrollbar: ScrollbarDrag::default(),
             accent_input,
+            selection_tint_input,
+            selection_outline_input,
+            color_picker: None,
             // Everything starts collapsed to keep the page short, but a color of the user's own
             // shows its hue strip and code.
             expanded: if appearance::custom_accent(settings.accent) {
@@ -930,6 +991,8 @@ impl SettingsPanel {
             dropdown_window,
             backdrop: None,
             slider_drag: Rc::default(),
+            selection_tint_drag: Rc::default(),
+            selection_outline_drag: Rc::default(),
             #[cfg(windows)]
             uninstall: None,
             #[cfg(windows)]
@@ -967,6 +1030,10 @@ impl SettingsPanel {
     /// then the page is left.
     fn close(&mut self, _: &CloseSettings, window: &mut Window, cx: &mut Context<Self>) {
         if self.close_dropdown(cx) {
+            return;
+        }
+        if self.color_picker.is_some() {
+            self.cancel_color_picker(window, cx);
             return;
         }
         if self.menu_editor.is_some() {
@@ -1503,29 +1570,33 @@ impl Render for SettingsPanel {
         self.sync_dropdown_popup(window, cx);
         let s = SettingsStore::global(cx).read(cx).settings.clone();
         let tabs_in_title = Workspace::tabs_in_title(cx);
-        let search_box = search::search_box(&self.search, window, cx);
-        // Tabs in the title bar: no title row of the page's own (the window's has the tabs and
-        // the window buttons); the search box heads the settings' own column, as wide as the
-        // cards under it, and the categories run the paper's full height beside it.
+        let search_in_paper = crate::explorer::tabs_in_title_bar(cx);
+        // Tabs on the title row: the page has no title row of its own. With the strip placed in
+        // the title bar the search box heads the settings' own column; otherwise it is on the
+        // window's title row with the tabs.
         let (top_bar, search_row) = if tabs_in_title {
-            let row = div()
-                .flex_none()
-                .w_full()
-                .px(theme::s_32())
-                .pt(theme::s_16())
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(page_max_w())
-                        .h(theme::h_ctx())
-                        .flex()
-                        .items_center()
-                        .child(search_box),
-                );
-            (None, Some(row))
+            let row = search_in_paper.then(|| {
+                let search_box = search::search_box(&self.search, window, cx);
+                div()
+                    .flex_none()
+                    .w_full()
+                    .px(theme::s_32())
+                    .pt(theme::s_16())
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(page_max_w())
+                            .h(theme::h_ctx())
+                            .flex()
+                            .items_center()
+                            .child(search_box),
+                    )
+            });
+            (None, row)
         } else {
+            let search_box = search::search_box(&self.search, window, cx);
             (Some(self.render_top_bar(search_box, window, cx)), None)
         };
         let strip_room = Self::strip_room(cx);
@@ -1534,6 +1605,7 @@ impl Render for SettingsPanel {
         #[cfg(not(windows))]
         let uninstall_dialog: Option<AnyElement> = None;
         let reset_dialog = self.reset_dialog(cx);
+        let color_picker_dialog = self.color_picker_dialog(window, cx);
         let compact = window.viewport_size().width < nav_compact_below();
         // The window grew past the icons: the names are in the list again.
         if !compact {
@@ -1629,7 +1701,8 @@ impl Render for SettingsPanel {
                         Rc::clone(&self.scrollbar_drag),
                     ))
                     .children(uninstall_dialog)
-                    .children(reset_dialog),
+                    .children(reset_dialog)
+                    .children(color_picker_dialog),
             )
     }
 }

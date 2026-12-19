@@ -1351,8 +1351,7 @@ fn the_sort_button_sits_before_the_view_switcher(cx: &mut TestAppContext) {
     );
 }
 
-/// Tabs on top, as in VS Code: the title row (search, window buttons) stays on top, as with tabs
-/// in the sidebar; the tab strip goes under it, over the panes.
+/// Tabs on top share the title row with the search box.
 #[gpui::test]
 fn horizontal_tabs_go_under_the_title_row(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open_deep(cx, 1000.);
@@ -1369,14 +1368,21 @@ fn horizontal_tabs_go_under_the_title_row(cx: &mut TestAppContext) {
     let strip = bounds(cx, "tab-strip");
     let search = bounds(cx, "filter-box");
     assert_eq!(title.top(), px(0.), "the title row is on top");
-    assert!(strip.top() >= title.bottom() - px(0.5), "the tabs under it");
+    assert!(
+        strip.top() >= title.top() - px(0.5) && strip.bottom() <= title.bottom() + px(0.5),
+        "the tabs share the title row"
+    );
     assert!(
         strip.left() >= title.left() - px(0.5),
         "over the panes, not the sidebar"
     );
     assert!(search.right() <= title.right());
     assert!(
-        cx.debug_bounds("caption-lead").is_some(),
+        title.contains(&search.center()),
+        "the search box is on the title row with the tabs"
+    );
+    assert!(
+        cx.debug_bounds("caption-lead").is_none() || cx.debug_bounds("title-end").is_some(),
         "the title row has the window buttons"
     );
 

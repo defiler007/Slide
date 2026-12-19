@@ -98,10 +98,10 @@ mod tests {
     fn finds_a_system_dll_and_not_a_made_up_one() {
         assert!(system_dll("kernel32.dll"));
         assert!(system_dll("KERNEL32.DLL"));
-        assert!(!system_dll("arke-no-such-component.dll"));
+        assert!(!system_dll("slide-no-such-component.dll"));
         // The remembered answers don't change.
         assert!(system_dll("kernel32.dll"));
-        assert!(!system_dll("arke-no-such-component.dll"));
+        assert!(!system_dll("slide-no-such-component.dll"));
     }
 
     #[test]

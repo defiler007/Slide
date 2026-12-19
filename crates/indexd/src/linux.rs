@@ -8,15 +8,15 @@
 //! others lay out `/` and `/home`; the service then mounts the file system's top level in its own
 //! mount namespace and marks that, which covers every subvolume ([`mounts`]).
 //!
-//! - Started by systemd at boot (`arke-indexd.service`, [`install`]), as root, with only the
+//! - Started by systemd at boot (`slide-indexd.service`, [`install`]), as root, with only the
 //!   capabilities it uses: `CAP_SYS_ADMIN` for fanotify and the btrfs mount,
 //!   `CAP_DAC_READ_SEARCH` to turn fanotify's folder handles into paths, `CAP_SETUID` and
 //!   `CAP_SETGID` to check paths as the connected user ([`privacy`]).
 //! - Never reads a file's contents; its journal holds paths.
-//! - Each disk's journal is saved under `/var/lib/arke-indexd` and taken up again after a clean
+//! - Each disk's journal is saved under `/var/lib/slide-indexd` and taken up again after a clean
 //!   stop. After a crash, or a disk changed while the service wasn't following it, its journal
 //!   starts anew under a new ID, and Arke rebuilds that disk's index ([`changelog`]).
-//! - Arke connects over `/run/arke-indexd/socket` ([`server`]). Only the users who installed or
+//! - Arke connects over `/run/slide-indexd/socket` ([`server`]). Only the users who installed or
 //!   were added get an answer, and each only paths they could list themselves: root sees every
 //!   user's files, the journal holds them all.
 
@@ -33,6 +33,6 @@ mod service;
 
 /// Where the service keeps its journals, the disks to follow and the users it answers
 /// (systemd's `StateDirectory`).
-pub(crate) const STATE_DIR: &str = "/var/lib/arke-indexd";
+pub(crate) const STATE_DIR: &str = "/var/lib/slide-indexd";
 /// Where the socket and the service's own mounts are (systemd's `RuntimeDirectory`).
-pub(crate) const RUNTIME_DIR: &str = "/run/arke-indexd";
+pub(crate) const RUNTIME_DIR: &str = "/run/slide-indexd";

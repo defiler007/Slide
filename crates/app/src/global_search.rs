@@ -2,7 +2,7 @@
 //! default).
 //!
 //! - Indexes local fixed drives (no network or removable drives), stored at
-//!   `%LOCALAPPDATA%\Arke\index.bin`.
+//!   `%LOCALAPPDATA%\Slide\index.bin`.
 //! - The walk runs on a background thread at lowest I/O priority (`THREAD_MODE_BACKGROUND_BEGIN`).
 //!   A hard disk is walked by one thread, depth first, one partition after the other
 //!   ([`root_drives`], #1329).
@@ -662,7 +662,7 @@ impl GlobalSearch {
         if self.service_busy || crate::paths::is_portable() || service_from_config() {
             return;
         }
-        // Single binary: the service is `arke --indexd …` (Windows copies it to Program Files on
+        // Single binary: the service is `slide --indexd …` (Windows copies it to Program Files on
         // install; Linux uses a package's program where it is, copies another).
         let Ok(exe) = std::env::current_exe() else {
             return;
@@ -742,7 +742,7 @@ pub(crate) fn service_from_config() -> bool {
 }
 
 /// The oldest service program that still does everything this Arke needs from it. The service
-/// is a copy of `arke.exe` made at install, replaced only by an update that asks for
+/// is a copy of `slide.exe` made at install, replaced only by an update that asks for
 /// administrator approval, and the pipe protocol keeps working across versions (a new request an
 /// old service doesn't know just makes Arke fall back, see `arke_indexd::proto`). So an Arke
 /// update must not ask for that approval each time: raise this only in a release that changes
@@ -1219,7 +1219,7 @@ pub(crate) fn distinct_volumes(
     kept
 }
 
-/// `%LOCALAPPDATA%\Arke\index.bin` (string handling only).
+/// `%LOCALAPPDATA%\Slide\index.bin` (string handling only).
 pub(crate) fn default_cache_path() -> Option<PathBuf> {
     crate::paths::index_cache_file()
 }

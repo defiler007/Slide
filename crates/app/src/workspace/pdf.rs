@@ -1,0 +1,851 @@
+//! PDF tabs: a `.pdf` opened from a folder on this PC opens in a tab of its own, which owns a
+//! [`gpui_pdf::PdfView`]. Closing the tab (or the window) calls [`PdfView::release`] so the
+//! viewer's GPU textures are freed.
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use arke_core::pdf_annots::{PdfComment, PdfMark};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable,
+    SharedString, Subscription, Window, div, prelude::*,
+};
+use gpui_pdf::{Highlight, NormRect, PdfEvent, PdfStyle, PdfView};
+use rust_i18n::t;
+
+use super::{Tab, Workspace, home};
+use crate::assets::Icon;
+use crate::components::{Button, ButtonVariant, Dialog, DialogButtons, error_line};
+use crate::net_dialog::{field, label};
+use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
+use crate::text_input::{InputEvent, TextInput};
+use crate::theme;
+
+/// The viewer a PDF tab owns, and the file it shows.
+pub(super) struct PdfPane {
+    pub(super) path: PathBuf,
+    pub(super) view: Entity<PdfView>,
+    /// Keyboard focus while this tab is shown, so workspace keys such as Ctrl+P still run.
+    focus: FocusHandle,
+    comments: Vec<PdfComment>,
+    comments_open: bool,
+    annots_loaded: bool,
+    annots_serial: u64,
+    /// Password that opened an encrypted file, kept only while the tab is open so annotations
+    /// can be read. Never logged or saved.
+    password: Option<String>,
+    password_dialog: Option<Entity<PdfPasswordDialog>>,
+    search: Entity<PdfSearch>,
+    _events: Subscription,
+    _password_events: Option<Subscription>,
+    _search_events: Subscription,
+}
+
+/// Title-row search for a PDF tab: typing finds text in the open document.
+struct PdfSearch {
+    title: String,
+    search: Entity<SearchBox>,
+}
+
+impl FilterPage for PdfSearch {
+    fn filter_target(&self) -> Option<FilterTarget> {
+        Some(FilterTarget::Items)
+    }
+
+    fn search_scope(&self) -> (Icon, SharedString) {
+        (Icon::Preview, self.title.clone().into())
+    }
+
+    fn search_placeholder(&self, _: &App) -> SharedString {
+        t!("pdf.search").into_owned().into()
+    }
+
+    fn search_box(&self) -> Option<Entity<SearchBox>> {
+        Some(self.search.clone())
+    }
+}
+
+/// Last PDF path a test asked to print. Tests skip the Windows print dialog.
+#[cfg(test)]
+pub(crate) static PDF_PRINT_FOR_TEST: parking_lot::Mutex<Option<PathBuf>> =
+    parking_lot::Mutex::new(None);
+
+/// A `.pdf` on this PC's file system: not in an archive, not on a server or a phone.
+pub(crate) fn disk_pdf(path: &Path) -> bool {
+    !arke_core::site::off_disk(path)
+        && !arke_core::archive_path::in_archive(path)
+        && path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+}
+
+/// Whether this PDF should open in a tab here, rather than in the default program.
+pub(crate) fn opens_in_tab(path: &Path, cx: &gpui::App) -> bool {
+    disk_pdf(path)
+        && crate::settings::SettingsStore::try_global(cx)
+            .is_none_or(|store| store.read(cx).settings.pdf_in_app)
+}
+
+fn pdf_style() -> PdfStyle {
+    PdfStyle {
+        bg: theme::paper().into(),
+        border: theme::line().into(),
+        placeholder_bg: theme::surface().into(),
+        placeholder_fg: theme::text_muted().into(),
+        header_fg: theme::text().into(),
+        header_muted: theme::text_muted().into(),
+    }
+}
+
+impl PdfPane {
+    pub(super) fn title(&self) -> String {
+        self.path.file_name().map_or_else(
+            || self.path.to_string_lossy().into_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        )
+    }
+}
+
+impl Workspace {
+    /// Opens `path` in a PDF tab after tab `opener`, or brings the tab already showing it forward.
+    pub(crate) fn open_pdf_tab(
+        &mut self,
+        opener: usize,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(ix) = self.tabs.iter().position(|tab| {
+            tab.pdf
+                .as_ref()
+                .is_some_and(|pdf| arke_core::path::key(&pdf.path) == arke_core::path::key(&path))
+        }) {
+            self.activate(ix, window, cx);
+            return;
+        }
+        let Some(opener_id) = self.tabs.get(opener).map(|t| t.id) else {
+            return;
+        };
+        let at = self.child_slot(opener, opener_id);
+        let folder = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(home);
+        let pane = self.make_pane(folder, None, std::time::Instant::now(), window, cx);
+        self.release_tab_widths();
+        let at = at.clamp(self.pinned_count(), self.tabs.len());
+        self.tabs.insert(at, Tab::new(pane));
+        self.attach_pdf(at, path, window, cx);
+        self.activate(at, window, cx);
+        cx.notify();
+    }
+
+    /// Puts a PDF viewer on tab `ix`. A path that isn't a PDF on this PC is left alone.
+    pub(super) fn attach_pdf(
+        &mut self,
+        ix: usize,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !disk_pdf(&path) {
+            return;
+        }
+        let open_path = path.clone();
+        let shell = Arc::clone(&self.services.shell);
+        let owner = crate::explorer::Explorer::owner_from(window);
+        let view = cx.new(|cx| PdfView::new(path.clone(), Rc::new(pdf_style), Rc::new(|| 1.0), cx));
+        view.update(cx, |view, _| {
+            let path = open_path.clone();
+            let shell = Arc::clone(&shell);
+            view.set_on_open_external(Rc::new(move |_, _| {
+                let path = path.clone();
+                let shell = Arc::clone(&shell);
+                crate::explorer::spawn_thread("pdf-open-external", move || {
+                    let opened = if shell.opens_with_arke(&path) {
+                        shell.choose_app(&path, owner)
+                    } else {
+                        shell.open(&path, None)
+                    };
+                    if let Err(error) = opened {
+                        log::warn!("could not open {} outside: {error}", path.display());
+                    }
+                });
+            }));
+        });
+        let events = cx.subscribe_in(&view, window, Self::on_pdf_event);
+        let title = path.file_name().map_or_else(
+            || path.to_string_lossy().into_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let search = cx.new(|cx| {
+            let page = cx.weak_entity();
+            let box_ = cx.new(|cx| SearchBox::new(page, window, cx));
+            PdfSearch {
+                title,
+                search: box_,
+            }
+        });
+        let search_box = search.read(cx).search.clone();
+        let search_events = cx.subscribe_in(&search_box, window, Self::on_pdf_search);
+        if let Some(tab) = self.tabs.get_mut(ix) {
+            tab.pdf = Some(PdfPane {
+                path,
+                view,
+                focus: cx.focus_handle(),
+                comments: Vec::new(),
+                comments_open: false,
+                annots_loaded: false,
+                annots_serial: 0,
+                password: None,
+                password_dialog: None,
+                search,
+                _events: events,
+                _password_events: None,
+                _search_events: search_events,
+            });
+        }
+        self.load_pdf_annots(ix, cx);
+    }
+
+    fn on_pdf_event(
+        &mut self,
+        view: &Entity<PdfView>,
+        event: &PdfEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ix) = self
+            .tabs
+            .iter()
+            .position(|tab| tab.pdf.as_ref().is_some_and(|pdf| pdf.view == *view))
+        else {
+            return;
+        };
+        match event {
+            PdfEvent::LockChanged => {
+                let locked = view.read(cx).is_locked();
+                let wrong = view.read(cx).unlock_failed();
+                if locked {
+                    self.show_pdf_password(ix, wrong, window, cx);
+                } else if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
+                    pdf.password_dialog = None;
+                    pdf._password_events = None;
+                    pdf.annots_loaded = false;
+                    self.load_pdf_annots(ix, cx);
+                }
+            }
+            PdfEvent::LoadFailed => {
+                if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
+                    pdf.password_dialog = None;
+                    pdf._password_events = None;
+                }
+            }
+            PdfEvent::FieldClicked { .. } => {}
+        }
+        cx.notify();
+    }
+
+    fn show_pdf_password(
+        &mut self,
+        ix: usize,
+        wrong: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(name) = self
+            .tabs
+            .get(ix)
+            .and_then(|tab| tab.pdf.as_ref())
+            .map(PdfPane::title)
+        else {
+            return;
+        };
+        let dialog = cx.new(|cx| PdfPasswordDialog::new(name, wrong, window, cx));
+        let events = cx.subscribe_in(&dialog, window, Self::on_pdf_password);
+        if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
+            pdf.password_dialog = Some(dialog);
+            pdf._password_events = Some(events);
+        }
+    }
+
+    fn on_pdf_password(
+        &mut self,
+        dialog: &Entity<PdfPasswordDialog>,
+        event: &PdfPasswordEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ix) = self.tabs.iter().position(|tab| {
+            tab.pdf
+                .as_ref()
+                .and_then(|pdf| pdf.password_dialog.as_ref())
+                .is_some_and(|open| open == dialog)
+        }) else {
+            return;
+        };
+        match event {
+            PdfPasswordEvent::Submit(password) => {
+                if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
+                    pdf.password = Some(password.clone());
+                    pdf.view
+                        .update(cx, |view, cx| view.unlock(password.clone(), cx));
+                }
+            }
+            PdfPasswordEvent::Closed => {
+                if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
+                    pdf.password_dialog = None;
+                    pdf._password_events = None;
+                }
+                self.close_tab(ix, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn load_pdf_annots(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get(ix).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        if pdf.annots_loaded {
+            return;
+        }
+        let path = pdf.path.clone();
+        let password = pdf.password.clone().unwrap_or_default();
+        let view = pdf.view.clone();
+        let serial = {
+            let pdf = self
+                .tabs
+                .get_mut(ix)
+                .and_then(|tab| tab.pdf.as_mut())
+                .unwrap();
+            pdf.annots_serial = pdf.annots_serial.wrapping_add(1);
+            pdf.annots_serial
+        };
+        cx.spawn(async move |this, cx| {
+            let loaded = cx
+                .background_executor()
+                .spawn(async move {
+                    let bytes = std::fs::read(&path).unwrap_or_default();
+                    arke_core::pdf_annots::read(&bytes, &password)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.apply_pdf_annots(&view, serial, loaded.0, loaded.1, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn apply_pdf_annots(
+        &mut self,
+        view: &Entity<PdfView>,
+        serial: u64,
+        marks: Vec<PdfMark>,
+        comments: Vec<PdfComment>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pdf) = self
+            .tabs
+            .iter_mut()
+            .find_map(|tab| tab.pdf.as_mut().filter(|pdf| pdf.view == *view))
+        else {
+            return;
+        };
+        if pdf.annots_serial != serial || view.read(cx).is_locked() {
+            return;
+        }
+        pdf.comments = comments;
+        pdf.annots_loaded = true;
+        let highlights: Vec<Highlight> = marks
+            .into_iter()
+            .enumerate()
+            .map(|(i, mark)| Highlight {
+                id: i as u64 + 1,
+                page: mark.page,
+                quote: String::new(),
+                occurrence: 0,
+                color: gpui::Rgba {
+                    r: mark.r,
+                    g: mark.g,
+                    b: mark.b,
+                    a: 1.,
+                }
+                .into(),
+                region: Some(NormRect {
+                    x: mark.x,
+                    y: mark.y,
+                    w: mark.w,
+                    h: mark.h,
+                }),
+            })
+            .collect();
+        view.update(cx, |view, cx| view.set_highlights(highlights, cx));
+        cx.notify();
+    }
+
+    /// The PDF the active tab shows, if it is a PDF tab.
+    pub(super) fn pdf_open(&self) -> bool {
+        self.tabs.get(self.active).is_some_and(Tab::is_pdf)
+    }
+
+    /// Title and icon of tab `ix` when it is a PDF tab.
+    pub(super) fn pdf_title(&self, ix: usize) -> Option<(String, Icon)> {
+        self.tabs
+            .get(ix)
+            .and_then(|tab| tab.pdf.as_ref())
+            .map(|pdf| (pdf.title(), Icon::Preview))
+    }
+
+    /// Focus handle of the PDF the active tab shows.
+    pub(super) fn pdf_focus(&self) -> Option<FocusHandle> {
+        self.tabs
+            .get(self.active)
+            .and_then(|tab| tab.pdf.as_ref())
+            .map(|pdf| pdf.focus.clone())
+    }
+
+    /// Draws the active tab's PDF viewer, with the same title row and tab strip as the other
+    /// pages that replace the panes.
+    pub(super) fn render_pdf_page(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
+        let comments_open = pdf.comments_open;
+        let comments = pdf.comments.clone();
+        let view = pdf.view.clone();
+        let focus = pdf.focus.clone();
+        let title = pdf.title();
+        let locked = view.read(cx).is_locked();
+        let password = pdf.password_dialog.clone();
+        // Tabs in the title bar: the window's title row already has the tabs and the window
+        // buttons (`title_bar.rs`).
+        let in_title = Self::tabs_in_title(cx);
+        let top_bar = (!in_title).then(|| {
+            let search = pdf.search.read(cx).search.clone();
+            let middle = Self::page_title_middle(
+                title,
+                Icon::Preview,
+                Some(search.into_any_element()),
+                ["pdf-drag", "pdf-drag-end"],
+                &cx.entity().downgrade(),
+                window,
+                cx,
+            );
+            div()
+                .id("pdf-title-row")
+                .debug_selector(|| "pdf-title-row".to_owned())
+                .h(theme::h_bar())
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::s_2())
+                .pr(theme::s_8())
+                .children(Self::page_lead(cx))
+                .children(middle)
+                .children(Self::page_caption(window, cx).map(|caption| {
+                    div()
+                        .debug_selector(|| "pdf-caption".to_owned())
+                        .child(caption)
+                }))
+        });
+        let toolbar = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_8())
+            .px(theme::s_8())
+            .h(theme::h_ctl())
+            .border_b_1()
+            .border_color(theme::line())
+            .bg(theme::paper())
+            .child(
+                Button::new("pdf-print", t!("pdf.print").into_owned())
+                    .variant(ButtonVariant::Quiet)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.print_open_pdf(window, cx);
+                    })),
+            )
+            .child(
+                Button::new("pdf-comments", t!("pdf.comments").into_owned())
+                    .variant(ButtonVariant::Quiet)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.toggle_pdf_comments(cx);
+                    })),
+            )
+            .child(
+                Button::new("pdf-find", t!("pdf.find").into_owned())
+                    .variant(ButtonVariant::Quiet)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.find_in_pdf(window, cx);
+                    })),
+            );
+        let mut body = div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .child(div().flex_1().min_w_0().min_h_0().child(view.clone()));
+        if comments_open {
+            body = body.child(self.pdf_comments_panel(&comments, cx));
+        }
+        let mut page = div()
+            .id("pdf-page")
+            .debug_selector(|| "pdf-page".to_owned())
+            .key_context("PdfPage")
+            .track_focus(&focus)
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .size_full()
+            .children(top_bar)
+            .children(self.tab_strip_under_bar(window, cx))
+            .child(toolbar)
+            .child(body);
+        if locked {
+            if let Some(dialog) = password {
+                page = page.child(dialog);
+            } else {
+                page = page.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(theme::paper())
+                        .child(
+                            Button::new("pdf-unlock", t!("pdf.unlock").into_owned()).on_click(
+                                cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.ask_pdf_password(window, cx);
+                                }),
+                            ),
+                        ),
+                );
+            }
+        }
+        Some(page.into_any_element())
+    }
+
+    fn pdf_comments_panel(&self, comments: &[PdfComment], cx: &mut Context<Self>) -> AnyElement {
+        let mut list = div()
+            .id("pdf-comments")
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+            .p(theme::s_8())
+            .w(theme::scaled_px(260.))
+            .h_full()
+            .border_l_1()
+            .border_color(theme::line())
+            .bg(theme::surface())
+            .overflow_y_scroll();
+        if comments.is_empty() {
+            list = list.child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(t!("pdf.no_comments").into_owned()),
+            );
+        }
+        for (i, comment) in comments.iter().enumerate() {
+            let page = comment.page;
+            let heading = if comment.author.is_empty() {
+                t!("pdf.comment_on_page", page = page + 1).into_owned()
+            } else {
+                format!(
+                    "{} · {}",
+                    comment.author,
+                    t!("pdf.comment_on_page", page = page + 1)
+                )
+            };
+            let text = if comment.text.is_empty() {
+                t!("pdf.comment_empty").into_owned()
+            } else {
+                comment.text.clone()
+            };
+            list = list.child(
+                div()
+                    .id(("pdf-comment", i))
+                    .flex()
+                    .flex_col()
+                    .gap(theme::s_4())
+                    .p(theme::s_8())
+                    .rounded(theme::r_8())
+                    .bg(theme::paper())
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.go_pdf_page(page, cx);
+                    }))
+                    .child(
+                        div()
+                            .text_size(theme::fs_12())
+                            .text_color(theme::text_muted())
+                            .child(heading),
+                    )
+                    .child(div().text_size(theme::fs_13()).child(text)),
+            );
+        }
+        list.into_any_element()
+    }
+
+    fn toggle_pdf_comments(&mut self, cx: &mut Context<Self>) {
+        if let Some(pdf) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.pdf.as_mut())
+        {
+            pdf.comments_open = !pdf.comments_open;
+            cx.notify();
+        }
+    }
+
+    fn go_pdf_page(&mut self, page: usize, cx: &mut Context<Self>) {
+        if let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) {
+            pdf.view.update(cx, |view, cx| view.go_to_page(page, cx));
+        }
+    }
+
+    fn find_in_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = self.focus_pdf_search(window, cx);
+    }
+
+    /// The title search box of the PDF the active tab shows.
+    pub(super) fn pdf_search_box(&self, cx: &App) -> Option<AnyElement> {
+        let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
+        Some(pdf.search.read(cx).search.clone().into_any_element())
+    }
+
+    /// Ctrl+F on a PDF: the title search box takes the keyboard.
+    pub(super) fn focus_pdf_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(search) = self
+            .tabs
+            .get(self.active)
+            .and_then(|tab| tab.pdf.as_ref())
+            .map(|pdf| pdf.search.read(cx).search.clone())
+        else {
+            return false;
+        };
+        search.update(cx, |search, cx| search.focus(window, cx));
+        true
+    }
+
+    fn on_pdf_search(
+        &mut self,
+        search: &Entity<SearchBox>,
+        event: &SearchBoxEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pdf) = self.tabs.iter().find_map(|tab| {
+            tab.pdf
+                .as_ref()
+                .filter(|pdf| pdf.search.read(cx).search == *search)
+        }) else {
+            return;
+        };
+        let view = pdf.view.clone();
+        let focus = pdf.focus.clone();
+        match event {
+            SearchBoxEvent::Changed => {
+                let query = search.read(cx).query(cx);
+                view.update(cx, |view, cx| view.set_search_query(query, cx));
+            }
+            SearchBoxEvent::Confirm => {
+                view.update(cx, |view, cx| view.next_match(cx));
+            }
+            SearchBoxEvent::ToList { .. } => {
+                view.update(cx, |view, cx| view.close_search(cx));
+                window.focus(&focus, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn ask_pdf_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ix = self.active;
+        self.show_pdf_password(ix, false, window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn print_open_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        let path = pdf.path.clone();
+        let password = pdf.password.clone().unwrap_or_default();
+        #[cfg(test)]
+        {
+            *PDF_PRINT_FOR_TEST.lock() = Some(path);
+            let _ = (window, password, cx);
+            return;
+        }
+        #[cfg(not(test))]
+        {
+            let owner = crate::explorer::Explorer::owner_from(window);
+            crate::explorer::spawn_thread("pdf-print", move || {
+                if let Err(error) = crate::platform::sys::print_pdf_file(&path, &password, owner) {
+                    log::warn!("could not print {}: {error}", path.display());
+                }
+            });
+            let _ = cx;
+        }
+    }
+
+    pub(super) fn pdf_find_key(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.pdf_open() {
+            return false;
+        }
+        self.focus_pdf_search(window, cx)
+    }
+
+    /// Frees the GPU textures of the PDF tab at `ix`, if it is one. The tab itself stays.
+    pub(super) fn release_pdf_at(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(pdf) = self.tabs.get(ix).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        pdf.view
+            .clone()
+            .update(cx, |view, cx| view.release(window, cx));
+    }
+
+    /// Frees every PDF tab's GPU textures (the window is closing).
+    pub(super) fn release_all_pdfs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for ix in 0..self.tabs.len() {
+            self.release_pdf_at(ix, window, cx);
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PdfPasswordEvent {
+    Submit(String),
+    Closed,
+}
+
+struct PdfPasswordDialog {
+    name: String,
+    wrong: bool,
+    focus: FocusHandle,
+    password: Entity<TextInput>,
+    _input: Subscription,
+}
+
+impl EventEmitter<PdfPasswordEvent> for PdfPasswordDialog {}
+
+impl Focusable for PdfPasswordDialog {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl PdfPasswordDialog {
+    fn new(name: String, wrong: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let password = cx.new(|cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_masked(true, cx);
+            input
+        });
+        let input = cx.subscribe_in(&password, window, Self::on_input);
+        window.focus(&password.focus_handle(cx), cx);
+        Self {
+            name,
+            wrong,
+            focus: cx.focus_handle(),
+            password,
+            _input: input,
+        }
+    }
+
+    fn on_input(
+        &mut self,
+        _: &Entity<TextInput>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Confirm => self.submit(window, cx),
+            InputEvent::Cancel => cx.emit(PdfPasswordEvent::Closed),
+            InputEvent::Changed => {
+                if std::mem::take(&mut self.wrong) {
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let password = self.password.read(cx).text().to_owned();
+        if password.is_empty() {
+            window.focus(&self.password.focus_handle(cx), cx);
+            return;
+        }
+        self.password.update(cx, |input, cx| input.set_text("", cx));
+        cx.emit(PdfPasswordEvent::Submit(password));
+    }
+}
+
+impl gpui::Render for PdfPasswordDialog {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
+        Dialog::new("pdf-password", t!("pdf.password_title").into_owned())
+            .appear(!self.wrong)
+            .focus_scope(&self.focus)
+            .on_dismiss(cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| {
+                cx.emit(PdfPasswordEvent::Closed);
+            }))
+            .child(
+                div()
+                    .text_color(theme::text_muted())
+                    .child(t!("pdf.password_intro", name = self.name.clone()).into_owned()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(theme::s_4())
+                    .child(label(t!("pdf.password").into_owned()))
+                    .child(field(&self.password, window, cx)),
+            )
+            .when(self.wrong, |d| {
+                d.child(error_line(t!("pdf.password_wrong").into_owned()))
+            })
+            .buttons(DialogButtons::new(
+                Button::new("pdf-password-cancel", t!("confirm.cancel").into_owned()).on_click(
+                    cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PdfPasswordEvent::Closed)),
+                ),
+                Button::new("pdf-password-ok", t!("pdf.unlock").into_owned()).on_click(
+                    cx.listener(|this, _: &ClickEvent, window, cx| this.submit(window, cx)),
+                ),
+            ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::disk_pdf;
+    use std::path::Path;
+
+    #[test]
+    fn only_pdfs_on_the_disk_open_in_a_tab() {
+        assert!(disk_pdf(Path::new(r"C:\docs\report.pdf")));
+        assert!(disk_pdf(Path::new(r"C:\docs\Report.PDF")));
+        assert!(!disk_pdf(Path::new(r"C:\docs\report.txt")));
+        assert!(!disk_pdf(Path::new(
+            r"archive://C:/docs/pack.zip!/inner.pdf"
+        )));
+        assert!(!disk_pdf(Path::new("sftp://host/docs/report.pdf")));
+    }
+}

@@ -1,4 +1,4 @@
-//! Video playback for Quick Look (#37), run only in the video host process (`arke.exe
+//! Video playback for Quick Look (#37), run only in the video host process (`slide.exe
 //! --video-host`, the app's `video_host.rs`), never in Arke's: the decoders it loads may be anyone's
 //! (Store codec extensions, codec packs) and may crash or hang.
 //!
@@ -439,9 +439,9 @@ impl Player {
                 | D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX.0) as u32,
         };
         // SAFETY: opens Arke's process (the same user's) only to duplicate handles into it.
-        let arke = unsafe { OpenProcess(PROCESS_DUP_HANDLE, false, arke_pid) }
+        let slide = unsafe { OpenProcess(PROCESS_DUP_HANDLE, false, arke_pid) }
             .map_err(adapter("Arke's process"))?;
-        let arke = OwnedHandle(arke);
+        let slide = OwnedHandle(slide);
         let mut handles = Vec::with_capacity(RING);
         let made = (0..RING).try_for_each(|_| {
             let mut texture: Option<ID3D11Texture2D> = None;
@@ -473,7 +473,7 @@ impl Player {
                 DuplicateHandle(
                     this,
                     local.0,
-                    arke.0,
+                    slide.0,
                     &raw mut remote,
                     0,
                     false,
@@ -491,7 +491,7 @@ impl Player {
                 // SAFETY: closes a handle this function duplicated into Arke's process.
                 let closed = unsafe {
                     DuplicateHandle(
-                        arke.0,
+                        slide.0,
                         HANDLE(handle as usize as *mut core::ffi::c_void),
                         HANDLE::default(),
                         std::ptr::null_mut(),

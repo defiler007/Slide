@@ -1,4 +1,4 @@
-# Starts a built Arke (target\debug\arke.exe) with a throwaway profile and checks what UI Automation
+# Starts a built Arke (target\debug\slide.exe) with a throwaway profile and checks what UI Automation
 # sees of it, the way a screen reader or the keyboard does: controls without names, buttons that
 # cannot be invoked, focusable elements that are not in the tree, and a Tab walk that must move
 # focus and come back round (no keyboard trap). Used by uia-scan.yml.
@@ -96,13 +96,13 @@ if ($CheckDesktop) {
 }
 
 # ---- 2. Start Arke on a throwaway profile ----
-$profileDir = Join-Path $env:RUNNER_TEMP "arke-profile-$Page"
+$profileDir = Join-Path $env:RUNNER_TEMP "slide-profile-$Page"
 Remove-Item $profileDir -Recurse -Force -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force "$profileDir\Roaming\Arke", "$profileDir\Local" | Out-Null
+New-Item -ItemType Directory -Force "$profileDir\Roaming\Slide", "$profileDir\Local" | Out-Null
 $settings = @{ whats_new_auto = $false; keep_running = $false; update_auto = $false; open_folders_in_arke = $false
   welcome_seen = $true; theme = 'light'; start_location = 'home_page'
   window = @{ x = 60; y = 60; width = 1100; height = 700; maximized = $false } }
-[IO.File]::WriteAllText("$profileDir\Roaming\Arke\settings.json", ($settings | ConvertTo-Json -Depth 4))
+[IO.File]::WriteAllText("$profileDir\Roaming\Slide\settings.json", ($settings | ConvertTo-Json -Depth 4))
 $env:APPDATA = "$profileDir\Roaming"; $env:LOCALAPPDATA = "$profileDir\Local"
 $env:ARKE_NO_FOLDER_HANDLER = '1'; $env:ARKE_UNINSTALL_SANDBOX = '1'; $env:ARKE_NO_TRAY = '1'
 
@@ -112,7 +112,7 @@ Remove-Item $fixture -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$fixture\alpha", "$fixture\beta", "$fixture\gamma" | Out-Null
 1..12 | ForEach-Object { Set-Content "$fixture\file-$_.txt" "file $_" }
 
-$exe = Join-Path $PWD 'target\debug\arke.exe'
+$exe = Join-Path $PWD 'target\debug\slide.exe'
 $proc = if ($Page -eq 'folder') { Start-Process $exe $fixture -PassThru } else { Start-Process $exe -PassThru }
 $window = [IntPtr]::Zero
 for ($i = 0; $i -lt 120 -and $window -eq [IntPtr]::Zero; $i++) {
@@ -247,7 +247,7 @@ if (-not $cycle -and $walkFail.Count -eq 0) { $walkFail.Add("focus never came ba
 
 # ---- 5. Report ----
 Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-Copy-Item "$profileDir\Local\Arke\arke.log" $out -ErrorAction SilentlyContinue
+Copy-Item "$profileDir\Local\Slide\slide.log" $out -ErrorAction SilentlyContinue
 
 $grouped = @($findings | Group-Object Rule, Type, Name, Class | ForEach-Object {
   $f = $_.Group[0]

@@ -5,10 +5,10 @@
 The translations cover this page up to Translations; development and releases are in English only.
 
 Bug reports, ideas and feedback are very welcome as
-[issues](https://github.com/Koimsurai/Arke/issues), and questions in
-[Discussions](https://github.com/Koimsurai/Arke/discussions). If someone asked for the same thing
+[issues](https://github.com/defiler007/Slide/issues), and questions in
+[Discussions](https://github.com/defiler007/Slide/discussions). If someone asked for the same thing
 already, add a 👍 to that issue instead of opening a new one: the pinned
-[most requested features](https://github.com/Koimsurai/Arke/issues/1716) are counted from those.
+[most requested features](https://github.com/defiler007/Slide/issues/1716) are counted from those.
 The notes below are for building Arke yourself or working on a fork.
 
 ## Pull requests
@@ -28,7 +28,7 @@ of the fix.
 
 Arke's languages are translated with AI and checked by hand, so corrections from people who speak
 them are the most useful help there is. Use the
-[translation form](https://github.com/Koimsurai/Arke/issues/new?template=translation.yml): which
+[translation form](https://github.com/defiler007/Slide/issues/new?template=translation.yml): which
 language, where in Arke, what it says now and what it should say. Several small fixes in one
 language can go in one issue.
 
@@ -40,7 +40,7 @@ before the stable release.
 ## Development
 
 ```bash
-cargo arke                     # run
+cargo slide                     # run
 cargo nextest run --workspace  # tests (GPUI UI tests run headless)
 cargo lint                     # clippy with -D warnings
 cargo fmt --all
@@ -83,13 +83,13 @@ Ground rules for the code:
   `crates/remote/locales/remote.yml`, every key in every language Arke ships.
 - Anything Arke leaves on the system outside its own folders (a shortcut, a Credential Manager
   entry, the jump list, the search service) must also be undone by "Remove Arke from this PC"
-  (`crates/app/src/uninstall.rs`). Try `arke --uninstall` only on a copy of the exe with
+  (`crates/app/src/uninstall.rs`). Try `slide --uninstall` only on a copy of the exe with
   `APPDATA` and `LOCALAPPDATA` pointing into `%TEMP%` and `ARKE_UNINSTALL_SANDBOX=1`, which leaves
   out the service, saved passwords and the jump list; `--dry-run` only lists the steps.
 - "Report a problem" passes the log through `arke_core::scrub`, which hides the profile folder,
   account, computer and server names. Still never log passwords or file contents.
 - Tests must not touch real user files; use `FakeFs` or a temp directory made with the `tempfile` crate (`tempfile::tempdir()`, deleted on drop, also when a test panics), not a name of your own under `%TEMP%`.
-- Files under `%APPDATA%\Arke` and `%LOCALAPPDATA%\Arke` (and their XDG counterparts) are located only through `crates/platform/src/paths.rs`.
+- Files under `%APPDATA%\Slide` and `%LOCALAPPDATA%\Slide` (and their XDG counterparts) are located only through `crates/platform/src/paths.rs`.
 - Calls into the operating system go in `crates/platform` (arke-platform), one module per system
   (`windows` so far). It never depends on arke-app or GPUI: what it needs of the app (settings,
   translated words, the version) is passed in, and the text users see for its errors is the app's
@@ -179,8 +179,8 @@ The release workflow fails if the tag isn't the version xtask would publish (the
 version for stable, the next version plus `-rc.N` for an RC). Tests and the build run with a
 read-only token; only the final job, which uploads what was built, can write to the repo.
 
-`cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`arke-<version>.exe` for
-x64 and `arke-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and
+`cargo xtask build <nightly|rc|stable>` packages locally into `dist/` (`slide-<version>.exe` for
+x64 and `slide-<version>-arm64.exe`, each with a `.sha256` used by the updater, release notes and
 `THIRD_PARTY_LICENSES.md`). It first regenerates `THIRD_PARTY_LICENSES.md`, the full license texts
 of everything in the exe, with [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 (`cargo install cargo-about --locked --features cli`; `about.toml` mirrors the `deny.toml`
@@ -190,6 +190,6 @@ ARM64 needs the MSVC ARM64 build tools; `--arch x64` builds only x64. `cargo xta
 `release.toml` and needs `GITHUB_TOKEN`; with `--prebuilt` it uploads what is already in `dist/`
 instead of building. Each published file has a `.sha256` and a minisign `.minisig` (signed with
 `MINISIGN_SECRET_KEY`; the public key is in `crates/app/src/update_sig.rs`), and a stable release's
-copies under names without the version (`arke.exe`, `arke-arm64.exe`, `arke-setup.exe`,
-`arke-arm64-setup.exe`, the README's download links) have their own `.sha256` and `.minisig`, so a
-download through those links can be verified too (`minisign -Vm arke.exe -P <public key>`).
+copies under names without the version (`slide.exe`, `slide-arm64.exe`, `slide-setup.exe`,
+`slide-arm64-setup.exe`, the README's download links) have their own `.sha256` and `.minisig`, so a
+download through those links can be verified too (`minisign -Vm slide.exe -P <public key>`).

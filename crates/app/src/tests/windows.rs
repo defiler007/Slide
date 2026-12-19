@@ -1,5 +1,5 @@
 //! GPUI tests for windows and sessions: single window mode routing what other programs and a
-//! second `arke.exe` ask for (`open_request.rs`), and the last session saving and restoring
+//! second `slide.exe` ask for (`open_request.rs`), and the last session saving and restoring
 //! every window (`session.rs`).
 
 use super::*;
@@ -111,6 +111,7 @@ fn tab(path: &str) -> SessionTab {
         home: false,
         page: None,
         expanded: Vec::new(),
+        pdf: None,
         other: serde_json::Map::new(),
     }
 }
@@ -186,7 +187,7 @@ fn saved_window(paths: &[&str], place: Option<WindowPlace>) -> SessionWindow {
     }
 }
 
-/// A folder from another program, a second `arke.exe <folder>` or Win+E while a window is open:
+/// A folder from another program, a second `slide.exe <folder>` or Win+E while a window is open:
 /// a tab in that window, no second window.
 #[gpui::test]
 fn single_window_mode_opens_what_comes_from_outside_as_tabs(cx: &mut TestAppContext) {
@@ -981,7 +982,7 @@ fn restored_windows_keep_their_order_in_the_taskbar(cx: &mut TestAppContext) {
     assert_eq!(taskbar, [Some(2), Some(0), Some(1)]);
 }
 
-/// A second `arke.exe` waits for its answer for 2 s, then opens a window of its own: the request
+/// A second `slide.exe` waits for its answer for 2 s, then opens a window of its own: the request
 /// that restores the session is answered once the front window is up, the others open after, and
 /// at most 20 come back.
 #[gpui::test]
@@ -1010,7 +1011,7 @@ fn restoring_answers_after_the_front_window_and_opens_at_most_twenty(cx: &mut Te
 
 fn settings_file(name: &str, json: &str) -> (PathBuf, tempfile::TempDir) {
     let guard = tempfile::Builder::new()
-        .prefix(&format!("arke-{name}-"))
+        .prefix(&format!("slide-{name}-"))
         .tempdir()
         .unwrap();
     let path = guard.path().join("settings.json");
@@ -1344,7 +1345,7 @@ fn a_file_that_opens_with_arke_is_shown_not_handed_back(cx: &mut TestAppContext)
 
 /// #913's hard stop: the same folder asked for again and again within a few seconds (Arke and the
 /// shell handing it to each other) opens a window the first few times, then nothing more. Each
-/// request is still answered as handled, or the `arke.exe` that sent it would open a window
+/// request is still answered as handled, or the `slide.exe` that sent it would open a window
 /// itself. Another folder opens as usual.
 #[gpui::test]
 fn a_request_that_keeps_coming_back_stops_opening_windows(cx: &mut TestAppContext) {

@@ -13,8 +13,8 @@ pub(crate) use arke_platform::linux::secrets::SecretService as SystemSecrets;
 /// Closes the descriptor of a ring of frames a video host handed over (`video_host.rs`).
 pub(crate) use arke_video::ring::close as close_shared_handle;
 
-/// Linux's one-shot helpers: `arke --desktop-entry` ([`super::shell::DESKTOP_ENTRY_ARG`]) and
-/// `arke --polkit-policy` ([`super::admin::POLICY_ARG`]).
+/// Linux's one-shot helpers: `slide --desktop-entry` ([`super::shell::DESKTOP_ENTRY_ARG`]) and
+/// `slide --polkit-policy` ([`super::admin::POLICY_ARG`]).
 pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
     match args.get(1).map(String::as_str) {
         Some(super::shell::DESKTOP_ENTRY_ARG) => Some(super::shell::print_desktop_entry()),
@@ -45,7 +45,7 @@ pub(crate) fn run_elevated(exe: &std::path::Path, args: &str) -> std::io::Result
     super::admin::run_program(exe, args)
 }
 
-/// `arke --admin-helper`, started by `pkexec` to run an operation as administrator
+/// `slide --admin-helper`, started by `pkexec` to run an operation as administrator
 /// (`admin.rs`); started by `pkexec` for anything else, Arke's program refuses to run.
 pub(crate) fn admin_helper(args: &[String]) -> Option<std::process::ExitCode> {
     super::admin::helper(args)

@@ -1,14 +1,14 @@
 //! Arke's identity on the taskbar: its AppUserModelID, and what a pinned window starts (#589).
 //!
 //! Without one, Windows groups and pins a window by the process it belongs to and pins that
-//! process's command line. Windows opened later by the resident Arke belong to `arke.exe
+//! process's command line. Windows opened later by the resident Arke belong to `slide.exe
 //! --background`, so a pin made from one of them started Arke in the background: no window, and
 //! nothing seemed to happen. Each window now names Arke's ID and the relaunch command, a plain
-//! `arke.exe`; Windows only uses a window's relaunch command when the window has an ID of its own.
+//! `slide.exe`; Windows only uses a window's relaunch command when the window has an ID of its own.
 //! The process takes the same ID (its jump list is the one shown on that taskbar button), and so do
 //! the shortcuts Arke and its installer make, so a pin from the Start menu groups with the windows.
 //!
-//! The installed copy (the installer's) is `Koimsurai.Arke`; any other copy (portable, winget's,
+//! The installed copy (the installer's) is `defiler007.Slide`; any other copy (portable, winget's,
 //! a build) gets an ID of its own from where its exe is, so two copies don't share a taskbar
 //! button or a jump list, as before when Windows derived the ID from the exe path.
 //!
@@ -39,11 +39,11 @@ use windows::core::PCWSTR;
 
 use crate::types::WindowRef;
 
-/// The installed copy's ID (the installer's shortcuts carry it too, `installer/arke.iss`).
-pub const INSTALLED: &str = "Koimsurai.Arke";
+/// The installed copy's ID (the installer's shortcuts carry it too, `installer/slide.iss`).
+pub const INSTALLED: &str = "defiler007.Slide";
 
 /// What a relaunch shows: Arke's name.
-const DISPLAY_NAME: &str = "Arke";
+const DISPLAY_NAME: &str = "Slide";
 
 /// The window properties Arke sets, the ID first.
 const KEYS: [PROPERTYKEY; 4] = [
@@ -152,7 +152,7 @@ fn store_of(hwnd: isize) -> windows::core::Result<IPropertyStore> {
 }
 
 /// Gives `window`, one of Arke's live windows, the ID `id` and the relaunch command of the exe at
-/// `exe`: pinned, it starts a plain `arke.exe` with its icon. UI thread.
+/// `exe`: pinned, it starts a plain `slide.exe` with its icon. UI thread.
 pub fn label_window(window: WindowRef, id: &str, exe: &Path) {
     let hwnd = window.raw();
     let store = match store_of(hwnd) {
@@ -189,7 +189,7 @@ pub fn label_window(window: WindowRef, id: &str, exe: &Path) {
 
 /// Gives the notification area icon's window `hwnd` the ID Arke's name: Windows says a notification
 /// is from the program with the ID, by its Start menu shortcut, and shows the ID itself where there
-/// is none, as for a portable copy ("Koimsurai.Arke.8a9d…"). Taken off by [`forget_window`]. UI
+/// is none, as for a portable copy ("defiler007.Slide.8a9d…"). Taken off by [`forget_window`]. UI
 /// thread.
 pub(crate) fn name_notifier(hwnd: isize) {
     if LABELED.lock().contains(&hwnd) {
@@ -447,19 +447,19 @@ mod tests {
 
     #[test]
     fn only_this_exe_counts() {
-        let exe = Path::new(r"C:\Program Files\Arke\arke.exe");
+        let exe = Path::new(r"C:\Program Files\Slide\slide.exe");
         for same in [
-            r"C:\Program Files\Arke\arke.exe",
-            r"c:\program files\arke\ARKE.EXE",
-            r"C:/Program Files/Arke/arke.exe",
-            r"\\?\C:\Program Files\Arke\arke.exe",
+            r"C:\Program Files\Slide\slide.exe",
+            r"c:\program files\slide\ARKE.EXE",
+            r"C:/Program Files/Slide/slide.exe",
+            r"\\?\C:\Program Files\Slide\slide.exe",
         ] {
             assert!(starts_exe(Path::new(same), exe), "{same}");
         }
         for other in [
-            r"C:\Program Files\Arke\unins000.exe",
-            r"D:\Tools\Arke\arke.exe",
-            r"C:\Program Files\Arke\arke.exe.bak",
+            r"C:\Program Files\Slide\unins000.exe",
+            r"D:\Tools\Slide\slide.exe",
+            r"C:\Program Files\Slide\slide.exe.bak",
             r"C:\Windows\explorer.exe",
             "",
         ] {
@@ -470,7 +470,7 @@ mod tests {
     /// A folder under %TEMP% for one test; only it is ever touched.
     fn scratch(tag: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
-            .prefix(&format!("arke-test-pins-{tag}-"))
+            .prefix(&format!("slide-test-pins-{tag}-"))
             .tempdir()
             .unwrap()
     }
@@ -555,7 +555,7 @@ mod tests {
 
     /// Shortcuts in a temp folder, to stand-ins for the exe (text files: nothing is started).
     #[test]
-    fn arkes_shortcuts_take_the_id_and_others_are_left_alone() {
+    fn slides_shortcuts_take_the_id_and_others_are_left_alone() {
         let _com = crate::windows::fileops::Com::init().unwrap();
         let dir = scratch("update");
         // In long form, as a shortcut gives its target: %TEMP% can be an 8.3 path (`RUNNER~1`).
@@ -566,7 +566,7 @@ mod tests {
         std::fs::write(&other, b"").unwrap();
         let link = |name: &str| root.join(name);
         make_link(&link("plain.lnk"), &exe, "", None);
-        make_link(&link("old.lnk"), &exe, "", Some("Koimsurai.Arke.old"));
+        make_link(&link("old.lnk"), &exe, "", Some("defiler007.Slide.old"));
         make_link(&link("background.lnk"), &exe, "--background", None);
         make_link(&link("folder.lnk"), &exe, r#""C:\Work""#, None);
         make_link(&link("current.lnk"), &exe, "", Some(INSTALLED));
@@ -625,15 +625,15 @@ mod tests {
     #[test]
     fn the_installed_copy_has_the_installers_id() {
         assert_eq!(
-            for_exe(Path::new(r"C:\Program Files\Arke\arke.exe"), true),
-            "Koimsurai.Arke"
+            for_exe(Path::new(r"C:\Program Files\Slide\slide.exe"), true),
+            "defiler007.Slide"
         );
     }
 
     #[test]
     fn another_copy_has_an_id_of_its_own_from_its_path() {
-        let portable = for_exe(Path::new(r"D:\Tools\Arke\arke.exe"), false);
-        assert!(portable.starts_with("Koimsurai.Arke."), "{portable}");
+        let portable = for_exe(Path::new(r"D:\Tools\Slide\slide.exe"), false);
+        assert!(portable.starts_with("defiler007.Slide."), "{portable}");
         assert_ne!(portable, INSTALLED);
         assert_eq!(
             portable,
@@ -642,7 +642,7 @@ mod tests {
         );
         assert_ne!(
             portable,
-            for_exe(Path::new(r"D:\Build\target\debug\arke.exe"), false),
+            for_exe(Path::new(r"D:\Build\target\debug\slide.exe"), false),
             "a build elsewhere is another copy"
         );
         // Windows takes at most 128 characters, without spaces.
@@ -663,12 +663,15 @@ mod tests {
 
     #[test]
     fn a_pin_starts_the_exe_alone() {
-        let exe = Path::new(r"C:\Program Files\Arke\arke.exe");
-        assert_eq!(relaunch_command(exe), r#""C:\Program Files\Arke\arke.exe""#);
+        let exe = Path::new(r"C:\Program Files\Slide\slide.exe");
+        assert_eq!(
+            relaunch_command(exe),
+            r#""C:\Program Files\Slide\slide.exe""#
+        );
         assert!(
             !relaunch_command(exe).contains("--"),
             "never the resident process's flags"
         );
-        assert_eq!(icon_resource(exe), r"C:\Program Files\Arke\arke.exe,0");
+        assert_eq!(icon_resource(exe), r"C:\Program Files\Slide\slide.exe,0");
     }
 }

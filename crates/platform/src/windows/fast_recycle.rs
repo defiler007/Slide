@@ -1636,7 +1636,7 @@ fn decode(bytes: &[u8]) -> Option<Record> {
 ///
 /// On a version not seen before, the first item moved to a bin is checked: Windows' item count
 /// for that drive (`SHQueryRecycleBinW`, which lists the whole bin, so it is slow on a big one)
-/// must go up. The version is then noted in `%LOCALAPPDATA%\Arke\bin-usage\counted.txt` and never
+/// must go up. The version is then noted in `%LOCALAPPDATA%\Slide\bin-usage\counted.txt` and never
 /// checked again. If Windows didn't count it, the item is put back and every later one goes to
 /// the engine until Arke restarts; that isn't noted, since it may have been a one-off (the bin
 /// emptied at the same moment). A bin that was empty proves nothing that way (the shell may not
@@ -1821,7 +1821,7 @@ pub mod test_support {
         /// the bin.
         pub fn new(tag: &str) -> Self {
             purge_leftovers(tag);
-            let guard = crate::windows::long_tempdir(&format!("arke-test-fastbin-{tag}-"));
+            let guard = crate::windows::long_tempdir(&format!("slide-test-fastbin-{tag}-"));
             let primed = prime_bin();
             Self(guard.path().to_path_buf(), primed, guard)
         }
@@ -1843,7 +1843,7 @@ pub mod test_support {
     /// it never shows among what a test finds from its sandbox.
     fn prime_bin() -> Vec<crate::types::RecycledItem> {
         let dir = crate::windows::long_temp_dir()
-            .join(format!("arke-test-fastbin-prime-{}", std::process::id()));
+            .join(format!("slide-test-fastbin-prime-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         if fs::create_dir_all(&dir).is_err() {
             return Vec::new();
@@ -2074,7 +2074,7 @@ pub mod test_support {
     /// Bin items an earlier, interrupted run of the test `tag` left: their origin is one of its
     /// sandboxes (which may be gone by now). Long paths come back from the bin with `\\?\`.
     pub(crate) fn purge_leftovers(tag: &str) {
-        let prefix = format!("arke-test-fastbin-{tag}-");
+        let prefix = format!("slide-test-fastbin-{tag}-");
         let Ok(items) = crate::windows::recycle::list() else {
             return;
         };
@@ -2122,7 +2122,7 @@ mod tests {
     /// above it is one. While it is held, neither can be renamed away, and files still go in.
     #[test]
     fn a_held_folder_is_no_link_and_stays_put() {
-        let tmp = crate::windows::long_tempdir("arke-test-hold-");
+        let tmp = crate::windows::long_tempdir("slide-test-hold-");
         let root = tmp.path();
         let bin = root.join(r"bin\me");
         fs::create_dir_all(&bin).unwrap();
@@ -2354,7 +2354,7 @@ mod tests {
 
     impl Scratch {
         fn new(tag: &str) -> Self {
-            let guard = crate::windows::long_tempdir(&format!("arke-test-binlimit-{tag}-"));
+            let guard = crate::windows::long_tempdir(&format!("slide-test-binlimit-{tag}-"));
             Self(guard.path().to_path_buf(), guard)
         }
     }
@@ -3232,7 +3232,7 @@ mod tests {
     }
 
     /// Timing against the engine on the same kind of folder. Run with
-    /// `cargo test -p arke-app --bin arke fast_recycle_timing -- --ignored --nocapture`.
+    /// `cargo test -p arke-app --bin slide fast_recycle_timing -- --ignored --nocapture`.
     #[test]
     #[ignore = "benchmark: writes 20,000 files to %TEMP% and uses the Recycle Bin"]
     #[expect(
@@ -3256,11 +3256,11 @@ mod tests {
         purge(&recycled_from(&sb.0));
     }
 
-    /// `count` small files named `arke-test-<tag>-NNNNN.txt` directly in the sandbox.
+    /// `count` small files named `slide-test-<tag>-NNNNN.txt` directly in the sandbox.
     fn loose_files(sb: &Sandbox, tag: &str, count: usize) -> Vec<PathBuf> {
         (0..count)
             .map(|i| {
-                let path = sb.0.join(format!("arke-test-{tag}-{i:05}.txt"));
+                let path = sb.0.join(format!("slide-test-{tag}-{i:05}.txt"));
                 fs::write(&path, b"x").unwrap();
                 path
             })
@@ -3322,7 +3322,7 @@ mod tests {
     }
 
     /// Timing for 20,000 loose files in one delete. Run with
-    /// `cargo test -p arke-app --bin arke loose_files_timing -- --ignored --nocapture`.
+    /// `cargo test -p arke-app --bin slide loose_files_timing -- --ignored --nocapture`.
     #[test]
     #[ignore = "benchmark: writes 20,000 files to %TEMP% and uses the Recycle Bin"]
     #[expect(
@@ -3410,11 +3410,11 @@ mod tests {
         }
         // The engine visits every file itself, which is what fast recycle is there to avoid.
         timed("a folder of 20,000 files", 3, true, &|sb| {
-            vec![tree(sb, "arke-test-many")]
+            vec![tree(sb, "slide-test-many")]
         });
         timed("that folder and a file", 3, true, &|sb| {
             let mut paths = loose_files(sb, "fits", 1);
-            paths.push(tree(sb, "arke-test-many"));
+            paths.push(tree(sb, "slide-test-many"));
             paths
         });
     }

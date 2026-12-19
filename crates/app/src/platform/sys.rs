@@ -10,7 +10,7 @@ pub(crate) use super::port::sys::current_user_sid;
 #[cfg(windows)]
 pub(crate) use arke_indexd::sec::current_user_sid;
 
-// The whole-computer search service (arke-indexd, `arke --indexd`; Windows: the USN journal and
+// The whole-computer search service (arke-indexd, `slide --indexd`; Windows: the USN journal and
 // MFT, Linux: fanotify): whether it is installed and its version, its journal of the drives'
 // changes and file tables, whose profile folders it lists without contents, and who to install
 // it for (Windows: the user's SID, Linux: their uid)
@@ -306,7 +306,7 @@ pub(crate) use super::windows::{long_tempdir, profile_label};
 pub(crate) use super::port::sys::before_quit;
 #[cfg(windows)]
 pub(crate) use super::windows::before_quit;
-// The platform's one-shot helper commands of arke.exe (`None`: not one of them)
+// The platform's one-shot helper commands of slide.exe (`None`: not one of them)
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::run_helper;
 // Off Windows, the helper that runs an operation as administrator, started by the system's
@@ -370,6 +370,11 @@ pub(crate) use super::windows::icons::video_thumbnail_why as make_video_thumbnai
 pub(crate) use super::windows::icons::cloud_thumbnail as make_cloud_thumbnail;
 #[cfg(all(windows, not(test)))]
 pub(crate) use super::windows::pdf::render_page as render_pdf_page;
+// Print a PDF from Slide: the Windows print dialog, then the pages drawn here.
+#[cfg(not(windows))]
+pub(crate) use super::port::sys::print_pdf_file;
+#[cfg(windows)]
+pub(crate) use super::windows::print_pdf_file;
 // A video's or audio file's details (frame size, length, bitrate) from the system's property
 // handlers, which `thumb_host.rs` also keeps out of Arke's process.
 #[cfg(all(windows, not(test)))]

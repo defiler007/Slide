@@ -1,5 +1,5 @@
 //! Lists folders as Arke does, by handle (`by_handle.rs`), and with `FindFirstFileExW` as std asks
-//! it, and compares what they say: `arke --check-listing`. For trying the first on drives and
+//! it, and compares what they say: `slide --check-listing`. For trying the first on drives and
 //! file systems nobody at hand has.
 //!
 //! It only reads folders. No file is opened, links and junctions are not followed, and an

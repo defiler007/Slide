@@ -599,6 +599,58 @@ pub(super) static ROWS: &[Row] = &[
     .holds(plain!(accent, |s| Cow::Owned(appearance::accent_label(
         s.accent
     )))),
+    Row::new(
+        (P::Appearance, G::Colors, 35),
+        "selection",
+        "settings.selection",
+        appearance::selection,
+    )
+    .words(&[
+        "highlight",
+        "selected",
+        "outline",
+        "border",
+        "tint",
+        "margin",
+    ])
+    .holds(Holds::Value(Value {
+        differs: |s, d| {
+            s.selection_tint != d.selection_tint || s.selection_tint_color != d.selection_tint_color
+        },
+        copy: |to, from| {
+            to.selection_tint = from.selection_tint;
+            to.selection_tint_color = from.selection_tint_color;
+        },
+        words: |s| Cow::Owned(format!("{}%", s.selection_tint.min(200))),
+    })),
+    Row::new(
+        (P::Appearance, G::Colors, 36),
+        "selection-outline",
+        "settings.selection_outline",
+        appearance::selection_outline,
+    )
+    .sub()
+    .when(appearance::selection_open)
+    .words(&["outline", "border", "width", "pixels"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| {
+            s.selection_outline != d.selection_outline
+                || s.selection_outline_width != d.selection_outline_width
+                || s.selection_outline_color != d.selection_outline_color
+        },
+        copy: |to, from| {
+            to.selection_outline = from.selection_outline;
+            to.selection_outline_width = from.selection_outline_width;
+            to.selection_outline_color = from.selection_outline_color;
+        },
+        words: |s| {
+            Cow::Owned(if s.selection_outline {
+                format!("{} px", s.selection_outline_width.clamp(1, 8))
+            } else {
+                t!("onboarding.off").into_owned()
+            })
+        },
+    })),
     // The window background: the material (Windows 11), and the tint as its line, or the card's
     // own row where there is no material.
     Row::new(
@@ -756,6 +808,14 @@ pub(super) static ROWS: &[Row] = &[
         files::single_click,
     )
     .holds(on_off!(single_click)),
+    Row::new(
+        (P::Browsing, G::Clicking, 15),
+        "pdf-in-app",
+        "settings.pdf_in_app",
+        files::pdf_in_app,
+    )
+    .words(&["pdf", "external", "default program"])
+    .holds(on_off!(pdf_in_app)),
     Row::new(
         (P::Browsing, G::Clicking, 20),
         "point-to-select",
@@ -1694,6 +1754,36 @@ mod tests {
         assert_eq!(s.theme, ThemeMode::Dark, "the theme stays");
         assert_eq!(s.dark_shade, DarkShade::Black);
         assert_eq!(keys(&s), ["theme"]);
+    }
+
+    /// Tint and outline of selected files reset on their own.
+    #[test]
+    fn selection_tint_and_outline_reset_apart() {
+        let defaults = Settings::default();
+        let mut s = Settings {
+            selection_tint: 40,
+            selection_outline: false,
+            selection_outline_width: 6,
+            ..Settings::default()
+        };
+        let keys = |s: &Settings| {
+            changed(s, Some(PageId::Appearance))
+                .iter()
+                .map(|r| r.key)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&s), ["selection", "selection-outline"]);
+        let tint = find("selection").expect("the tint is a row");
+        copy_rows(&[tint], &mut s, &defaults);
+        assert_eq!(s.selection_tint, 100, "the tint goes back");
+        assert!(!s.selection_outline, "the outline stays");
+        assert_eq!(s.selection_outline_width, 6);
+        assert_eq!(keys(&s), ["selection-outline"]);
+        let outline = find("selection-outline").expect("the outline is a row");
+        copy_rows(&[outline], &mut s, &defaults);
+        assert!(s.selection_outline);
+        assert_eq!(s.selection_outline_width, 1);
+        assert!(changed(&s, None).is_empty());
     }
 
     /// The parts of Home are marked and reset one by one (#1551), by the user's own choice: what

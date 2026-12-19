@@ -298,6 +298,15 @@ pub(crate) fn open_in_explorer(_target: &str) -> bool {
     false
 }
 
+/// Prints a PDF from the app: not supported here.
+pub(crate) fn print_pdf_file(
+    _path: &Path,
+    _password: &str,
+    _owner: Option<WindowRef>,
+) -> Result<(), ShellError> {
+    Err(ShellError::Unsupported)
+}
+
 /// Runs `exe` as administrator and waits for it: not supported here.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn run_elevated(_exe: &Path, _args: &str) -> io::Result<u32> {

@@ -353,9 +353,8 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     assert_eq!(current(cx).tab_strip_place, TabStripPlace::OwnRow);
     assert!(told(cx, &said("layout.place_own_row")));
     click(cx, "layout-done");
-    // The panes' title row is "title-row" too; only the window's own (tabs in the title bar)
-    // has the drag area.
-    assert!(!drawn(cx, "title-drag"), "the tabs stay in their own row");
+    // Tabs on top share the window's title row with search.
+    assert!(drawn(cx, "title-drag"), "the tabs share the title row");
     assert!(drawn(cx, "tab-strip"));
 
     // And back to the sidebar, without leaving the editor for the sidebar's own button.

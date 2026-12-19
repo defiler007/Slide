@@ -280,7 +280,7 @@ mod tests {
 
     /// A temp folder of `count` files of 100 bytes, deleted with the guard.
     fn files(count: usize) -> (tempfile::TempDir, Vec<PathBuf>) {
-        let dir = crate::windows::long_tempdir("arke-test-recycle-");
+        let dir = crate::windows::long_tempdir("slide-test-recycle-");
         let paths = (0..count)
             .map(|i| {
                 let path = dir.path().join(format!("f{i:02}.bin"));

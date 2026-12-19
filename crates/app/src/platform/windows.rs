@@ -6,6 +6,7 @@ pub(crate) mod folder_com;
 pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
 pub(crate) mod machine_class;
+pub(crate) mod pdf_print;
 pub(crate) mod pipe;
 pub(crate) mod placeholders;
 mod remote_clip;
@@ -316,7 +317,7 @@ pub(crate) fn ui_activity() -> Option<crate::ui_stall::UiSample> {
     })
 }
 
-/// Marks `window` as Arke's on the taskbar, so that pinned it starts a plain `arke.exe` (#589),
+/// Marks `window` as Arke's on the taskbar, so that pinned it starts a plain `slide.exe` (#589),
 /// whatever the process that opened it was started with (`--background`). UI thread, as the window
 /// opens. Not in tests, whose windows aren't the system's.
 pub(crate) fn label_app_window(window: WindowRef) {
@@ -592,7 +593,7 @@ fn bytes_under(dir: &Path) -> u64 {
     })
 }
 
-/// The one-shot helper commands of arke.exe that only Windows has, run before anything else:
+/// The one-shot helper commands of slide.exe that only Windows has, run before anything else:
 /// `--pick-file`, a Browse button's file dialog in its own process (`picker.rs`), and
 /// `--com-check`, whether the shell reaches Arke's folder-open COM class (`folder_com.rs`), and
 /// `--register-elevated` / `--unregister-elevated`, the short elevated run that registers that
@@ -1306,7 +1307,7 @@ impl Shell for WinShell {
     }
 
     fn opens_with_arke(&self, path: &Path) -> bool {
-        // "Open with › Arke" (or "Always") makes the type's program `Applications\arke.exe`'s
+        // "Open with › Arke" (or "Always") makes the type's program `Applications\slide.exe`'s
         // command; a type Windows opens with anything else names another program, or none. By
         // name: another copy of Arke (an older install, a portable one) hands the file to this
         // one all the same.
@@ -3000,12 +3001,21 @@ pub(crate) fn restore_window(window: WindowRef) {
     let _ = unsafe { ShowWindowAsync(HWND(hwnd as *mut _), SW_RESTORE) };
 }
 
+/// Prints `path` from Slide: the Windows print dialog, then the pages drawn here.
+pub(crate) fn print_pdf_file(
+    path: &Path,
+    password: &str,
+    owner: Option<WindowRef>,
+) -> Result<(), ShellError> {
+    pdf_print::print_pdf_file(path, password, owner)
+}
+
 /// Opens `target` (a path or `shell:::{CLSID}`), something Arke can't show, in File Explorer. A
 /// place of the shell's is opened past Arke's folder verb ([`to_explorer`]); a path, or a place
 /// the shell can't read by its name, is given to `explorer.exe`. Should a target still come
 /// straight back to Arke (#913), the callers stop handing it over after a few rounds
 /// (`open_request::hand_back`). Runs before any other initialization (the folder handler path of
-/// `arke.exe`).
+/// `slide.exe`).
 pub(crate) fn open_in_explorer(target: &str) -> bool {
     use windows::Win32::UI::Shell::SEE_MASK_FLAG_NO_UI;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -3429,7 +3439,7 @@ mod tests {
         let temp = Path::new(r"C:\Users\u\AppData\Local\Temp");
         assert!(in_arke_temp(&temp.join(r"Arke\remote\h\a.txt"), temp));
         assert!(in_arke_temp(&temp.join(r"ARKE\Remote\a.txt"), temp));
-        assert!(in_arke_temp(&temp.join(r"Arke drops\1\a.txt"), temp));
+        assert!(in_arke_temp(&temp.join(r"Slide drops\1\a.txt"), temp));
         assert!(!in_arke_temp(&temp.join("a.txt"), temp));
         assert!(!in_arke_temp(&temp.join(r"Arkeology\a.txt"), temp));
         assert!(!in_arke_temp(Path::new(r"C:\Docs\a.txt"), temp));
@@ -3446,7 +3456,7 @@ mod tests {
     /// Real shortcuts in a temp folder: the target reads back, and a name clash gets a number.
     #[test]
     fn creates_shortcuts_that_point_back() {
-        let tmp_dir = crate::platform::windows::long_tempdir("arke-lnk-");
+        let tmp_dir = crate::platform::windows::long_tempdir("slide-lnk-");
         let dir = tmp_dir.path().to_path_buf();
         // Non-ASCII name: the target must read back intact through the shell link API.
         let target = dir.join("報告.txt");
@@ -3548,11 +3558,11 @@ fn records_as_recent(path: &Path) -> bool {
 }
 
 /// Whether `path` is under Arke's folders in `temp`: `Arke` (holds the remote cache, see
-/// `paths::remote_cache_dir`) or `Arke drops` ([`arke_core::path::key`]), not the folder itself.
+/// `paths::remote_cache_dir`) or `Slide drops` ([`arke_core::path::key`]), not the folder itself.
 /// Pure.
 fn in_arke_temp(path: &Path, temp: &Path) -> bool {
     let path = arke_core::path::key(path);
-    [crate::paths::APP_DIR, "Arke drops"].iter().any(|name| {
+    [crate::paths::APP_DIR, "Slide drops"].iter().any(|name| {
         let root = arke_core::path::key(&temp.join(name));
         path != root && arke_core::path::key_within(&path, &root)
     })

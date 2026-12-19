@@ -280,7 +280,8 @@ impl Workspace {
             return;
         }
         // A pinned tab keeps its folder: Home gets a tab of its own, as a folder does (#1558).
-        let new_tab = new_tab || self.active_keeps_folder(cx);
+        // A PDF tab keeps the PDF the same way.
+        let new_tab = new_tab || self.active_keeps_folder(cx) || self.pdf_open();
         self.open_home_fresh(new_tab, start || new_tab, window, cx);
     }
 
@@ -449,6 +450,10 @@ impl Workspace {
             self.open_child_tab(self.active, path.clone(), *activate, window, cx);
             return;
         }
+        if let HomeEvent::OpenPdf(path) = event {
+            self.open_pdf_tab(self.active, path.clone(), window, cx);
+            return;
+        }
         if self.home_opens_elsewhere(event, window, cx) {
             return;
         }
@@ -464,6 +469,7 @@ impl Workspace {
             }
             HomeEvent::OpenRecycle => self.open_recycle(false, window, cx),
             HomeEvent::OpenInNewTab { .. }
+            | HomeEvent::OpenPdf(_)
             | HomeEvent::Menu { .. }
             | HomeEvent::PartMenu { .. }
             | HomeEvent::RenameFavorite(_)
@@ -514,6 +520,7 @@ impl Workspace {
                 None => return false,
             },
             HomeEvent::OpenRecycle
+            | HomeEvent::OpenPdf(_)
             | HomeEvent::OpenInNewTab { .. }
             | HomeEvent::Menu { .. }
             | HomeEvent::PartMenu { .. }
@@ -812,11 +819,14 @@ impl Workspace {
         // Tabs in the title bar: no title row of the page's own (the window's has the tabs); the
         // search box ends the path row, after the path box, as in File Explorer.
         let in_title = Self::tabs_in_title(cx);
+        // Search in the path row only when the strip is placed in the title bar; otherwise the
+        // window's title row has it with the tabs.
+        let search_in_path = crate::explorer::tabs_in_title_bar(cx);
         let in_row = page
             .view
             .read(cx)
             .search_box()
-            .filter(|_| in_title)
+            .filter(|_| in_title && search_in_path)
             .map(IntoElement::into_any_element);
         // The path bar, where a folder's is (#479): the pane under Home draws it, and gives the
         // keyboard back to the page when done.

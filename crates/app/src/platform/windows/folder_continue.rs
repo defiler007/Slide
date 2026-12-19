@@ -2,9 +2,9 @@
 //! File Explorer's Continue does; what it grants, and which folders it leaves alone, is in
 //! `arke_platform::windows::folder_access`.
 //!
-//! - Arke itself never runs as administrator (`docs/what-arke-wont-do.md`). A separate, short run
+//! - Arke itself never runs as administrator (`docs/what-slide-wont-do.md`). A separate, short run
 //!   of the same exe does the change after the system's permission prompt ([`run_cli`]):
-//!   `arke.exe --grant-folder-access <SID> "<folder>"`. It takes exactly those two arguments:
+//!   `slide.exe --grant-folder-access <SID> "<folder>"`. It takes exactly those two arguments:
 //!   an account's SID (a local, domain or Microsoft Entra account, never a group such as
 //!   Everyone) and an absolute local folder that isn't a drive's root. It checks again that the
 //!   folder isn't one of Windows' own, changes that folder's permissions only, and exits.
@@ -20,7 +20,7 @@ use std::process::ExitCode;
 use crate::shell::{AccessGrant, ShellError};
 use arke_platform::windows::folder_access;
 
-/// `arke.exe --grant-folder-access <SID> "<folder>"`.
+/// `slide.exe --grant-folder-access <SID> "<folder>"`.
 pub(crate) const ARG: &str = "--grant-folder-access";
 
 /// The elevated run's exit code when the folder's permissions changed.
@@ -103,7 +103,7 @@ fn perform(job: &Job) -> u8 {
     }
 }
 
-/// `arke.exe --grant-folder-access <SID> "<folder>"`, started elevated by [`grant`]; `None` for
+/// `slide.exe --grant-folder-access <SID> "<folder>"`, started elevated by [`grant`]; `None` for
 /// any other command line.
 pub(crate) fn run_cli(args: &[String]) -> Option<ExitCode> {
     if args.get(1).map(String::as_str) != Some(ARG) {
@@ -180,29 +180,29 @@ mod tests {
     #[test]
     fn the_elevated_run_only_takes_an_account_and_a_local_folder() {
         assert_eq!(
-            parse(&args(&["arke.exe", ARG, SID, r"C:\Users\other"])),
+            parse(&args(&["slide.exe", ARG, SID, r"C:\Users\other"])),
             Some(Job {
                 sid: SID.to_owned(),
                 folder: PathBuf::from(r"C:\Users\other"),
             })
         );
         let entra = "S-1-12-1-1234567890-1234567890-1234567890-1234567890";
-        assert!(parse(&args(&["arke.exe", ARG, entra, r"D:\Data\x"])).is_some());
+        assert!(parse(&args(&["slide.exe", ARG, entra, r"D:\Data\x"])).is_some());
         for list in [
-            &["arke.exe", ARG, SID][..],
-            &["arke.exe", ARG, SID, r"C:\x", r"C:\y"][..],
-            &["arke.exe", "--grant", SID, r"C:\x"][..],
-            &["arke.exe", ARG, "S-1-1-0", r"C:\x"][..],
-            &["arke.exe", ARG, "S-1-5-32-545", r"C:\x"][..],
-            &["arke.exe", ARG, "S-1-5-18", r"C:\x"][..],
-            &["arke.exe", ARG, "S-1-5-21-", r"C:\x"][..],
-            &["arke.exe", ARG, "S-1-5-21-1-x-3", r"C:\x"][..],
-            &["arke.exe", ARG, SID, r"C:\"][..],
-            &["arke.exe", ARG, SID, r"x\y"][..],
-            &["arke.exe", ARG, SID, r"\\server\share\x"][..],
-            &["arke.exe", ARG, SID, r"\\?\C:\x"][..],
-            &["arke.exe", ARG, SID, r#"C:\x" --y ""#][..],
-            &["arke.exe", ARG, SID, ""][..],
+            &["slide.exe", ARG, SID][..],
+            &["slide.exe", ARG, SID, r"C:\x", r"C:\y"][..],
+            &["slide.exe", "--grant", SID, r"C:\x"][..],
+            &["slide.exe", ARG, "S-1-1-0", r"C:\x"][..],
+            &["slide.exe", ARG, "S-1-5-32-545", r"C:\x"][..],
+            &["slide.exe", ARG, "S-1-5-18", r"C:\x"][..],
+            &["slide.exe", ARG, "S-1-5-21-", r"C:\x"][..],
+            &["slide.exe", ARG, "S-1-5-21-1-x-3", r"C:\x"][..],
+            &["slide.exe", ARG, SID, r"C:\"][..],
+            &["slide.exe", ARG, SID, r"x\y"][..],
+            &["slide.exe", ARG, SID, r"\\server\share\x"][..],
+            &["slide.exe", ARG, SID, r"\\?\C:\x"][..],
+            &["slide.exe", ARG, SID, r#"C:\x" --y ""#][..],
+            &["slide.exe", ARG, SID, ""][..],
         ] {
             assert_eq!(parse(&args(list)), None, "{list:?}");
         }

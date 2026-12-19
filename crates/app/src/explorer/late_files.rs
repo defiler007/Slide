@@ -209,7 +209,7 @@ mod tests {
 
     fn temp() -> tempfile::TempDir {
         tempfile::Builder::new()
-            .prefix("arke-late-test-")
+            .prefix("slide-late-test-")
             .tempdir()
             .unwrap()
     }
@@ -266,7 +266,7 @@ mod tests {
         let paths = [dir.path().join("gone.txt")];
         assert!(!wait(&paths, &AtomicBool::new(false)));
         assert!(!wait(&paths, &AtomicBool::new(true)), "cancelled");
-        let elsewhere = [PathBuf::from(r"C:\arke-test-no-such-folder\gone.txt")];
+        let elsewhere = [PathBuf::from(r"C:\slide-test-no-such-folder\gone.txt")];
         assert!(!are_late(&elsewhere), "deleted files aren't waited for");
     }
 }

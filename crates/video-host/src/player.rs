@@ -595,7 +595,7 @@ fn picture_sink(
                 .build(),
         )
         .build();
-    let bin = gst::Bin::with_name("arke-picture");
+    let bin = gst::Bin::with_name("slide-picture");
     let built = (|| {
         bin.add(&sink)?;
         let pad = sink
@@ -622,12 +622,12 @@ fn scale_in_cuda(picture: &gst::Element) {
     else {
         return;
     };
-    if ghost.is_linked() || bin.by_name("arke-cuda-scale").is_some() {
+    if ghost.is_linked() || bin.by_name("slide-cuda-scale").is_some() {
         return;
     }
     let (Ok(scale), Ok(download)) = (
         gst::ElementFactory::make("cudaconvertscale")
-            .name("arke-cuda-scale")
+            .name("slide-cuda-scale")
             .build(),
         gst::ElementFactory::make("cudadownload").build(),
     ) else {

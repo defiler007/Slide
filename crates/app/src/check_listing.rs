@@ -1,4 +1,4 @@
-//! `arke --check-listing <folder> [--out <file>]`: lists every folder below `<folder>` the way
+//! `slide --check-listing <folder> [--out <file>]`: lists every folder below `<folder>` the way
 //! Arke does and the way std does, and compares the two item by item
 //! ([`arke_core::listing_check`], which says what it leaves out). For checking a drive or a file
 //! system that behaves unlike the others.
@@ -25,7 +25,7 @@ pub(crate) const ARG: &str = "--check-listing";
 pub(crate) fn run(args: impl Iterator<Item = OsString>) -> ExitCode {
     console::attach();
     let Some((folder, out)) = parse(args) else {
-        console::stderr("usage: arke --check-listing <folder> [--out <file>]\n");
+        console::stderr("usage: slide --check-listing <folder> [--out <file>]\n");
         return ExitCode::FAILURE;
     };
     let folder = std::path::absolute(&folder).unwrap_or(folder);
@@ -73,7 +73,7 @@ fn progress(report: &Report, elapsed: Duration) -> String {
 
 fn text(folder: &Path, report: &Report, elapsed: Duration) -> String {
     let mut s = format!(
-        "== arke check listing {}\nfolder: {}\n",
+        "== slide check listing {}\nfolder: {}\n",
         crate::build_info::VERSION,
         folder.display()
     );

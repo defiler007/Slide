@@ -3,7 +3,7 @@
 //!
 //! `IFileOpenDialog` loads third-party shell extensions (namespace extensions, thumbnail and
 //! preview handlers, icon overlays) into the process that shows it, and Arke never loads those
-//! itself (see `shell_host.rs`). So the dialog runs in a short-lived child, `arke.exe
+//! itself (see `shell_host.rs`). So the dialog runs in a short-lived child, `slide.exe
 //! --pick-file`: Arke writes one JSON request line to its stdin, the child shows the dialog
 //! owned by Arke's window (modal to it, as an in-process dialog would be) and writes one JSON
 //! reply line with the chosen path, then exits.
@@ -34,7 +34,7 @@ use crate::types::WindowRef;
 use crate::windows::fileops::Com;
 use arke_core::wide;
 
-/// Starts arke.exe as a one-shot file dialog: no window of its own, no tray, no settings.
+/// Starts slide.exe as a one-shot file dialog: no window of its own, no tray, no settings.
 pub const PICK_ARG: &str = "--pick-file";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -53,7 +53,7 @@ struct Reply {
 
 // ───────────────────────── Child side ─────────────────────────
 
-/// Entry point of `arke.exe --pick-file`: one request in, one reply out.
+/// Entry point of `slide.exe --pick-file`: one request in, one reply out.
 pub fn run() {
     let mut line = String::new();
     let request = std::io::stdin()

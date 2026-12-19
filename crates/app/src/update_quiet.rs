@@ -104,7 +104,7 @@ pub(crate) trait Host: Send + Sync {
     /// this user, in a folder it can write to).
     fn installs_silently(&self) -> bool;
     /// Whether the installer failed on `version` before this Arke started, which may be why it
-    /// started (`installer/arke.iss` put the old version back).
+    /// started (`installer/slide.iss` put the old version back).
     fn failed_before(&self, version: &str) -> bool;
     /// Whether Windows is shutting down or signing out.
     fn shutting_down(&self) -> bool;
@@ -942,7 +942,7 @@ impl Host for RealHost {
                 return false;
             };
             // Program Files (an all-users install) can't be written without approval.
-            let probe = dir.join(format!(".arke-update-{}", std::process::id()));
+            let probe = dir.join(format!(".slide-update-{}", std::process::id()));
             let writable = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)

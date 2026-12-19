@@ -1,4 +1,4 @@
-//! Command line for the background service on Linux: `arke --indexd <command>`, or the
+//! Command line for the background service on Linux: `slide --indexd <command>`, or the
 //! standalone `arke-indexd <command>` in development.
 //!
 //! ```text
