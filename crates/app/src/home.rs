@@ -37,7 +37,7 @@ use arke_core::format::format_size;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
-use crate::explorer::enter::{as_folder, opens_here};
+use crate::explorer::enter::{archives_as_folders, as_folder, opens_here};
 use crate::explorer::scope::Scope;
 use crate::explorer::{DropPlace, TakesDrops as _, path_icon, shown_file_name, spawn_thread};
 use crate::key_reorder::KeyMove;
@@ -353,7 +353,7 @@ pub(crate) struct RecentFile {
 pub(crate) enum HomeEvent {
     /// Open the folder in the current tab (drive, network location)
     OpenFolder(PathBuf),
-    /// Open this PDF from a folder on this PC in a tab of its own.
+    /// Show this local PDF over Home until Back.
     OpenPdf(PathBuf),
     /// Open the folder in a new tab (middle click or Ctrl+click), in the background unless
     /// `activate` (Ctrl+Shift+click); Home stays then.
@@ -880,15 +880,16 @@ impl HomePage {
     }
 
     /// Opens a recent file in its program, or as a folder when it is an archive Arke goes into.
-    /// A PDF on this PC opens in a tab of its own.
+    /// Local PDFs open over Home when the internal viewer is enabled.
     fn open_file(&self, path: PathBuf, cx: &mut Context<Self>) {
         crate::search_history::SearchHistory::record(&path, false, cx);
-        if crate::workspace::pdf::opens_in_tab(&path, cx) {
+        if crate::workspace::pdf::opens_in_place(&path, cx) {
             cx.emit(HomeEvent::OpenPdf(path));
             return;
         }
         let shell = Arc::clone(&self.shell);
         let archive = as_folder(&path);
+        let as_folders = archives_as_folders(cx);
         let (tx, rx) = flume::bounded(1);
         if archive.is_some() {
             cx.spawn(async move |this, cx| {
@@ -901,7 +902,7 @@ impl HomePage {
         }
         spawn_thread("home-open", move || {
             if let Some(folder) = archive
-                && opens_here(&*shell, &path)
+                && opens_here(&*shell, &path, as_folders)
             {
                 let _ = tx.send(folder);
                 return;

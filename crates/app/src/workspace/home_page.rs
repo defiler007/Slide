@@ -451,7 +451,7 @@ impl Workspace {
             return;
         }
         if let HomeEvent::OpenPdf(path) = event {
-            self.open_pdf_tab(self.active, path.clone(), window, cx);
+            self.open_pdf_here(self.active, path.clone(), window, cx);
             return;
         }
         if self.home_opens_elsewhere(event, window, cx) {

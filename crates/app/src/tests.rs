@@ -123,6 +123,7 @@ mod tab_drag;
 mod tab_menu;
 mod tab_strip;
 mod tabs;
+mod tags;
 mod tests_columns;
 mod tests_commands;
 mod tests_home_favorites;
@@ -2727,6 +2728,28 @@ fn click_drawn_with(
         .debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} should be drawn"));
     cx.simulate_click(bounds.center(), modifiers);
+    cx.run_until_parked();
+}
+
+/// Activates the drawn item with a full double-click, including both releases.
+fn double_click_drawn(cx: &mut VisualTestContext, selector: &'static str) {
+    let position = name_at(cx, selector);
+    let button = gpui::MouseButton::Left;
+    let modifiers = gpui::Modifiers::none();
+    cx.simulate_click(position, modifiers);
+    cx.simulate_event(gpui::MouseDownEvent {
+        button,
+        position,
+        modifiers,
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(gpui::MouseUpEvent {
+        button,
+        position,
+        modifiers,
+        click_count: 2,
+    });
     cx.run_until_parked();
 }
 

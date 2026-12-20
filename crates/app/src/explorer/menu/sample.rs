@@ -1,4 +1,4 @@
-//! The menus Settings › Context menu › Customize menu order draws, one for each kind of menu
+//! The menus Settings › Context menu › Edit context menu draws, one for each kind of menu
 //! (#1431): every row that kind can have, named as the real menus name them, put in the layout's
 //! order the way the real ones are (`as_set`), with the pinned commands in their spots. So the
 //! page shows what a right click shows, and each row says what moves when it is dragged.
@@ -12,7 +12,7 @@ use rust_i18n::t;
 use super::access::own_access;
 use super::build::{
     add_cloud_items, archive_menu, buttons_as_rows, file_pin_label, hide_entries, more_options,
-    order_slot, pin_label, remote_menu,
+    order_slot, pin_label, remote_menu, tag_submenu,
 };
 use super::open_with::open_with_submenu;
 use super::{KEYED, MenuCommand, MenuEntry, MenuItem, action, decorate, item, lab, lab_with};
@@ -23,8 +23,6 @@ use crate::shell::Access;
 
 /// What a name of a file stands for in a sample's row.
 const NAME: &str = "…";
-/// The archive a sample's "Compress" makes.
-const ZIP: &str = "….zip";
 
 /// The kinds of menu Settings shows the order for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,15 +88,14 @@ impl MenuKind {
     /// Every row this kind of menu can have, as built.
     fn built(self) -> Vec<MenuEntry> {
         match self {
-            Self::File => file(false),
+            Self::File | Self::Search => file(self),
             Self::Folder => folder(),
             Self::Background => background(),
             Self::Several => several(),
             // Of the items in it, as a right click on one opens; its empty space has the rows of
             // a folder's.
-            Self::Archive => archive_menu(file(false), false),
-            Self::Remote => remote_menu(file(false)),
-            Self::Search => file(true),
+            Self::Archive => archive_menu(file(self), false),
+            Self::Remote => remote_menu(file(self)),
             Self::Side => side(),
         }
     }
@@ -409,14 +406,13 @@ fn extract_rows() -> [MenuEntry; 2] {
 }
 
 /// "Compress" and "Move to new folder", and the rows of a split view.
-fn moving_rows() -> [MenuEntry; 5] {
+fn moving_rows() -> [MenuEntry; 7] {
     use MenuCommand as C;
+    let [zip, seven, advanced] = super::build::compression_rows(NAME);
     [
-        item(
-            lab_with("compress", t!("menu.compress", name = ZIP), ZIP),
-            None,
-            C::Compress,
-        ),
+        zip,
+        seven,
+        advanced,
         item(
             lab("move_new", t!("menu.move_to_new_folder")),
             None,
@@ -458,14 +454,22 @@ fn closing_rows(rows: &mut Vec<MenuEntry>, new_folder: bool, rename: bool) {
     add_cloud_items(rows, false);
 }
 
-/// One file's menu (`search`: a search result's), every row it can have.
-fn file(search: bool) -> Vec<MenuEntry> {
+/// One file's menu, every row it can have.
+fn file(kind: MenuKind) -> Vec<MenuEntry> {
     use MenuCommand as C;
+    let search = kind == MenuKind::Search;
     let mut rows = vec![
         item(lab("open", t!("menu.open")), Some("Enter"), C::Open),
-        item(t!("menu.open_as_folder"), None, C::OpenAsFolder),
-        MenuEntry::Separator,
+        item(t!("menu.open_as_folder"), KEYED, C::OpenAsFolder),
     ];
+    if kind != MenuKind::Remote {
+        rows.push(item(
+            lab("open_tab", t!("menu.open_in_new_tab")),
+            KEYED,
+            C::OpenInNewTab,
+        ));
+    }
+    rows.push(MenuEntry::Separator);
     rows.extend(extract_rows());
     rows.extend([
         MenuEntry::Separator,
@@ -515,6 +519,7 @@ fn file(search: bool) -> Vec<MenuEntry> {
             ),
         ]);
     }
+    rows.push(tag_submenu(Vec::new()));
     rows.push(open_with_submenu(&[]));
     rows.push(item(file_pin_label(false), None, C::TogglePin));
     closing_rows(&mut rows, false, !search);
@@ -600,6 +605,7 @@ fn several() -> Vec<MenuEntry> {
             C::OpenInNewWindow,
         ),
     ]);
+    rows.push(tag_submenu(Vec::new()));
     closing_rows(&mut rows, false, true);
     rows
 }

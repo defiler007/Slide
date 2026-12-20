@@ -1,0 +1,257 @@
+_version: 2
+props.binary_description:
+  en: File description
+  zh-TW: 檔案描述
+  zh-CN: 文件描述
+  de: Dateibeschreibung
+  es: Descripción del archivo
+  pt-BR: Descrição do arquivo
+  ja: ファイルの説明
+  ru: Описание файла
+  fr: Description du fichier
+  ko: 파일 설명
+  th: คำอธิบายไฟล์
+  vi: Mô tả tệp
+  it: Descrizione file
+  pl: Opis pliku
+  uk: Опис файлу
+props.binary_description_tip:
+  en: How the developer describes this program or library.
+  zh-TW: 開發者對此程式或程式庫的說明。
+  zh-CN: 开发者对此程序或库的说明。
+  de: So beschreibt der Entwickler dieses Programm oder diese Bibliothek.
+  es: Descripción del programa o de la biblioteca proporcionada por el desarrollador.
+  pt-BR: Como o desenvolvedor descreve este programa ou biblioteca.
+  ja: 開発元によるこのプログラムまたはライブラリの説明です。
+  ru: Описание программы или библиотеки от разработчика.
+  fr: Description du programme ou de la bibliothèque fournie par le développeur.
+  ko: 개발자가 제공한 프로그램 또는 라이브러리 설명입니다.
+  th: คำอธิบายโปรแกรมหรือไลบรารีนี้ที่ผู้พัฒนาระบุไว้
+  vi: Mô tả của nhà phát triển về chương trình hoặc thư viện này.
+  it: Descrizione del programma o della libreria fornita dallo sviluppatore.
+  pl: Opis programu lub biblioteki podany przez twórcę.
+  uk: Опис програми або бібліотеки від розробника.
+props.binary_file_version:
+  en: File version
+  zh-TW: 檔案版本
+  zh-CN: 文件版本
+  de: Dateiversion
+  es: Versión del archivo
+  pt-BR: Versão do arquivo
+  ja: ファイル バージョン
+  ru: Версия файла
+  fr: Version du fichier
+  ko: 파일 버전
+  th: เวอร์ชันไฟล์
+  vi: Phiên bản tệp
+  it: Versione file
+  pl: Wersja pliku
+  uk: Версія файлу
+props.binary_file_version_tip:
+  en: The version of this file may differ from the version of the whole product.
+  zh-TW: 此檔案的版本可能與整個產品的版本不同。
+  zh-CN: 此文件的版本可能与整个产品的版本不同。
+  de: Die Version dieser Datei kann von der Version des gesamten Produkts abweichen.
+  es: La versión de este archivo puede diferir de la del producto completo.
+  pt-BR: A versão deste arquivo pode ser diferente da versão do produto completo.
+  ja: このファイルのバージョンは、製品全体のバージョンと異なる場合があります。
+  ru: Версия этого файла может отличаться от версии всего продукта.
+  fr: La version de ce fichier peut différer de celle du produit dans son ensemble.
+  ko: 이 파일의 버전은 전체 제품 버전과 다를 수 있습니다.
+  th: เวอร์ชันของไฟล์นี้อาจต่างจากเวอร์ชันของผลิตภัณฑ์โดยรวม
+  vi: Phiên bản của tệp này có thể khác với phiên bản của toàn bộ sản phẩm.
+  it: La versione di questo file può essere diversa da quella del prodotto completo.
+  pl: Wersja tego pliku może różnić się od wersji całego produktu.
+  uk: Версія цього файлу може відрізнятися від версії всього продукту.
+props.binary_product:
+  en: Product name
+  zh-TW: 產品名稱
+  zh-CN: 产品名称
+  de: Produktname
+  es: Nombre del producto
+  pt-BR: Nome do produto
+  ja: 製品名
+  ru: Название продукта
+  fr: Nom du produit
+  ko: 제품 이름
+  th: ชื่อผลิตภัณฑ์
+  vi: Tên sản phẩm
+  it: Nome prodotto
+  pl: Nazwa produktu
+  uk: Назва продукту
+props.binary_product_tip:
+  en: The application or software package this file belongs to.
+  zh-TW: 此檔案所屬的應用程式或軟體套件。
+  zh-CN: 此文件所属的应用程序或软件包。
+  de: Die Anwendung oder das Softwarepaket, zu dem diese Datei gehört.
+  es: Aplicación o paquete de software al que pertenece este archivo.
+  pt-BR: Aplicativo ou pacote de software ao qual este arquivo pertence.
+  ja: このファイルが含まれるアプリケーションまたはソフトウェア パッケージです。
+  ru: Приложение или пакет программ, в состав которого входит этот файл.
+  fr: Application ou suite logicielle dont fait partie ce fichier.
+  ko: 이 파일이 포함된 응용 프로그램 또는 소프트웨어 패키지입니다.
+  th: แอปพลิเคชันหรือชุดซอฟต์แวร์ที่มีไฟล์นี้เป็นส่วนประกอบ
+  vi: Ứng dụng hoặc gói phần mềm chứa tệp này.
+  it: Applicazione o pacchetto software di cui fa parte questo file.
+  pl: Aplikacja lub pakiet oprogramowania, którego częścią jest ten plik.
+  uk: Програма або пакет програмного забезпечення, до якого належить цей файл.
+props.binary_product_version:
+  en: Product version
+  zh-TW: 產品版本
+  zh-CN: 产品版本
+  de: Produktversion
+  es: Versión del producto
+  pt-BR: Versão do produto
+  ja: 製品バージョン
+  ru: Версия продукта
+  fr: Version du produit
+  ko: 제품 버전
+  th: เวอร์ชันผลิตภัณฑ์
+  vi: Phiên bản sản phẩm
+  it: Versione prodotto
+  pl: Wersja produktu
+  uk: Версія продукту
+props.binary_product_version_tip:
+  en: The product release recorded in this file, which may not be the one currently installed.
+  zh-TW: 檔案中記錄的產品版本，可能與目前安裝的版本不同。
+  zh-CN: 文件中记录的产品版本，可能与当前安装的版本不同。
+  de: Die in der Datei angegebene Produktversion kann von der installierten Version abweichen.
+  es: Versión del producto indicada en este archivo. Puede no coincidir con la instalada.
+  pt-BR: Versão do produto indicada neste arquivo. Pode ser diferente da versão instalada.
+  ja: このファイルに記録された製品バージョンです。現在インストールされているものとは異なる場合があります。
+  ru: Версия продукта, указанная в файле. Она может отличаться от установленной.
+  fr: Version du produit indiquée dans ce fichier. Elle peut différer de la version installée.
+  ko: 파일에 기록된 제품 버전으로, 현재 설치된 버전과 다를 수 있습니다.
+  th: เวอร์ชันผลิตภัณฑ์ที่บันทึกไว้ในไฟล์นี้ ซึ่งอาจต่างจากเวอร์ชันที่ติดตั้งอยู่
+  vi: Phiên bản sản phẩm ghi trong tệp này có thể khác với phiên bản đang cài đặt.
+  it: Versione del prodotto indicata nel file. Può essere diversa da quella installata.
+  pl: Wersja produktu zapisana w pliku. Może różnić się od zainstalowanej wersji.
+  uk: Версія продукту, зазначена у файлі. Вона може відрізнятися від установленої.
+props.binary_company:
+  en: Company
+  zh-TW: 公司
+  zh-CN: 公司
+  de: Firma
+  es: Empresa
+  pt-BR: Empresa
+  ja: 会社名
+  ru: Компания
+  fr: Société
+  ko: 회사
+  th: บริษัท
+  vi: Công ty
+  it: Società
+  pl: Firma
+  uk: Компанія
+props.binary_company_tip:
+  en: The company named in the file. This does not verify who published it.
+  zh-TW: 檔案中列出的公司名稱，無法據此驗證發行者身分。
+  zh-CN: 文件中列出的公司名称，不能用于验证发布者的身份。
+  de: Die in der Datei genannte Firma. Diese Angabe bestätigt nicht die Identität des Herausgebers.
+  es: Empresa indicada en el archivo. Este dato no verifica la identidad del editor.
+  pt-BR: Empresa indicada no arquivo. Esse dado não confirma quem o publicou.
+  ja: ファイルに記載された会社名です。発行元の身元を証明するものではありません。
+  ru: Компания, указанная в файле. Это не подтверждение подлинности издателя.
+  fr: Société indiquée dans le fichier. Ce nom ne garantit pas l’identité de l’éditeur.
+  ko: 파일에 기재된 회사 이름입니다. 게시자의 신원을 보증하지 않습니다.
+  th: ชื่อบริษัทที่ระบุในไฟล์ ข้อมูลนี้ไม่ได้ยืนยันตัวตนของผู้เผยแพร่
+  vi: Công ty được ghi trong tệp. Thông tin này không xác thực danh tính nhà phát hành.
+  it: Società indicata nel file. Questo dato non conferma l’identità dell’autore della pubblicazione.
+  pl: Firma podana w pliku. Ta informacja nie potwierdza tożsamości wydawcy.
+  uk: Компанія, зазначена у файлі. Ці дані не підтверджують особу видавця.
+props.binary_copyright:
+  en: Copyright
+  zh-TW: 著作權
+  zh-CN: 版权
+  de: Urheberrecht
+  es: Derechos de autor
+  pt-BR: Direitos autorais
+  ja: 著作権
+  ru: Авторские права
+  fr: Droits d’auteur
+  ko: 저작권
+  th: ลิขสิทธิ์
+  vi: Bản quyền
+  it: Copyright
+  pl: Prawa autorskie
+  uk: Авторські права
+props.binary_copyright_tip:
+  en: The copyright notice included in the file, not the full license terms.
+  zh-TW: 檔案中的著作權聲明，並非完整的授權條款。
+  zh-CN: 文件中的版权声明，并非完整的许可条款。
+  de: Der Urheberrechtshinweis in der Datei, nicht die vollständigen Lizenzbedingungen.
+  es: Aviso de derechos de autor del archivo, no las condiciones completas de la licencia.
+  pt-BR: Aviso de direitos autorais do arquivo, não os termos completos da licença.
+  ja: ファイルに含まれる著作権表示です。ライセンス条項の全文ではありません。
+  ru: Уведомление об авторских правах из файла, а не полные условия лицензии.
+  fr: Mention des droits d’auteur figurant dans le fichier, et non les conditions complètes de la licence.
+  ko: 파일에 포함된 저작권 고지이며 전체 사용권 계약은 아닙니다.
+  th: ประกาศลิขสิทธิ์ในไฟล์ ไม่ใช่ข้อกำหนดสิทธิ์การใช้งานฉบับเต็ม
+  vi: Thông báo bản quyền trong tệp, không phải toàn bộ điều khoản cấp phép.
+  it: Avviso di copyright incluso nel file, non il testo completo della licenza.
+  pl: Informacja o prawach autorskich zawarta w pliku, a nie pełne warunki licencji.
+  uk: Повідомлення про авторські права у файлі, а не повні умови ліцензії.
+props.binary_original_filename:
+  en: Original filename
+  zh-TW: 原始檔名
+  zh-CN: 原始文件名
+  de: Originaldateiname
+  es: Nombre de archivo original
+  pt-BR: Nome original do arquivo
+  ja: 元のファイル名
+  ru: Исходное имя файла
+  fr: Nom de fichier d’origine
+  ko: 원본 파일 이름
+  th: ชื่อไฟล์เดิม
+  vi: Tên tệp gốc
+  it: Nome file originale
+  pl: Oryginalna nazwa pliku
+  uk: Початкове ім’я файлу
+props.binary_original_filename_tip:
+  en: The name recorded by the developer stays the same even if you rename the file.
+  zh-TW: 即使重新命名檔案，開發者記錄的檔名也不會改變。
+  zh-CN: 即使重命名文件，开发者记录的文件名也不会改变。
+  de: Der vom Entwickler hinterlegte Name bleibt auch beim Umbenennen der Datei erhalten.
+  es: El nombre registrado por el desarrollador no cambia al renombrar el archivo.
+  pt-BR: O nome registrado pelo desenvolvedor não muda quando você renomeia o arquivo.
+  ja: ファイル名を変更しても、開発元が記録した名前は変わりません。
+  ru: Имя, заданное разработчиком, сохраняется даже после переименования файла.
+  fr: Le nom indiqué par le développeur reste le même si vous renommez le fichier.
+  ko: 파일 이름을 바꿔도 개발자가 기록한 이름은 그대로 유지됩니다.
+  th: ชื่อที่ผู้พัฒนาบันทึกไว้จะคงเดิมแม้ว่าคุณจะเปลี่ยนชื่อไฟล์
+  vi: Tên do nhà phát triển ghi lại vẫn giữ nguyên ngay cả khi bạn đổi tên tệp.
+  it: Il nome registrato dallo sviluppatore resta invariato anche se si rinomina il file.
+  pl: Nazwa zapisana przez twórcę pozostaje taka sama nawet po zmianie nazwy pliku.
+  uk: Ім’я, записане розробником, зберігається навіть після перейменування файлу.
+props.binary_architecture:
+  en: Architecture
+  zh-TW: 架構
+  zh-CN: 体系结构
+  de: Architektur
+  es: Arquitectura
+  pt-BR: Arquitetura
+  ja: アーキテクチャ
+  ru: Архитектура
+  fr: Architecture
+  ko: 아키텍처
+  th: สถาปัตยกรรม
+  vi: Kiến trúc
+  it: Architettura
+  pl: Architektura
+  uk: Архітектура
+props.binary_architecture_tip:
+  en: The processor type listed in the file header, not necessarily the one in this PC.
+  zh-TW: 檔案標頭中列出的處理器類型，不一定與此電腦的處理器相同。
+  zh-CN: 文件头中列出的处理器类型，不一定与此电脑的处理器相同。
+  de: Der im Dateikopf angegebene Prozessortyp kann von dem dieses PCs abweichen.
+  es: Tipo de procesador indicado en la cabecera del archivo. Puede no coincidir con el de este equipo.
+  pt-BR: Tipo de processador indicado no cabeçalho do arquivo. Pode ser diferente do usado neste computador.
+  ja: ファイルのヘッダーに記載されたプロセッサの種類です。この PC のものとは異なる場合があります。
+  ru: Тип процессора из заголовка файла. Он может отличаться от процессора этого компьютера.
+  fr: Type de processeur indiqué dans l’en-tête du fichier. Il peut différer de celui de ce PC.
+  ko: 파일 헤더에 기록된 프로세서 유형으로, 이 PC의 프로세서 유형과 다를 수 있습니다.
+  th: ชนิดของหน่วยประมวลผลที่ระบุในส่วนหัวของไฟล์ ซึ่งอาจต่างจากที่ใช้ในพีซีเครื่องนี้
+  vi: Loại bộ xử lý ghi trong phần đầu tệp, có thể khác với loại máy tính này đang dùng.
+  it: Tipo di processore indicato nell’intestazione del file. Può essere diverso da quello di questo PC.
+  pl: Typ procesora podany w nagłówku pliku. Może być inny niż w tym komputerze.
+  uk: Тип процесора, зазначений у заголовку файлу. Він може відрізнятися від типу процесора цього комп’ютера.

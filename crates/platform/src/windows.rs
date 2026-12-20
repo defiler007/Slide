@@ -3,8 +3,10 @@
 //! the plain system queries are here.
 
 pub mod app_id;
+pub mod authenticode;
 pub(crate) mod bin_evict;
 pub(crate) mod bin_usage;
+pub mod binary;
 pub mod bitlocker;
 pub mod cloud;
 pub mod devnotify;
@@ -32,6 +34,7 @@ pub mod media_info;
 pub mod menu;
 pub mod menu_parts;
 pub mod net;
+pub mod office;
 pub mod open_together;
 pub mod open_with;
 pub mod open_with_launcher;

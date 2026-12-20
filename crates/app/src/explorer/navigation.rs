@@ -147,6 +147,7 @@ impl Explorer {
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
         let probe = path.clone();
+        let as_folders = super::enter::archives_as_folders(cx);
         let (tx, rx) = flume::bounded(1);
         spawn_thread("locked-nav-probe", move || {
             let (stat_tx, stat_rx) = flume::bounded(1);
@@ -156,7 +157,7 @@ impl Explorer {
                     && fs.stat(&probe).is_ok_and(|e| !e.is_dir_like());
                 // An archive Arke goes into is a folder to open a tab on.
                 let folder = super::enter::as_folder(&probe)
-                    .filter(|_| is_file && super::enter::opens_here(&*shell, &probe));
+                    .filter(|_| is_file && super::enter::opens_here(&*shell, &probe, as_folders));
                 let _ = stat_tx.send((is_file, folder));
             });
             let _ = tx.send(stat_rx.recv_timeout(LOCKED_PROBE_WAIT).unwrap_or_default());
@@ -334,7 +335,7 @@ impl Explorer {
         match action {
             ErrorAction::Retry(path) | ErrorAction::BrokenDrive(path) => self.retry(path, cx),
             ErrorAction::RetryOp(op) => self.retry_op(*op, cx),
-            ErrorAction::OpenDefault(path) => self.open_file(path, cx),
+            ErrorAction::OpenDefault(path) => self.open_default_app(path, cx),
             ErrorAction::ArchivePassword(path) => self.give_password(path),
             ErrorAction::Login(path) => {
                 // Arke's own dialog (opened by Workspace) asks for credentials and reopens this tab

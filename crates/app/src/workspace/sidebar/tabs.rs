@@ -629,8 +629,11 @@ impl Sidebar {
             row.children(self.tab_halves(ix, active.then_some(tab.active_pane), tab, cx))
         } else {
             let title = tab.titles.first().cloned().unwrap_or_default();
-            // Home, Settings and Recycle Bin use their own page icon.
-            let icon = if let Some(icon) = tab.page {
+            // Home, Settings and Recycle Bin use their own page icon. A PDF uses the same
+            // picture as its file in the list.
+            let icon = if let Some(look) = tab.file {
+                crate::file_icons::icon(look, theme::icon())
+            } else if let Some(icon) = tab.page {
                 svg()
                     .path(icon.path())
                     .size(theme::icon())

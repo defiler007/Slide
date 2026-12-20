@@ -36,6 +36,22 @@ fn derive_access(letter: char, label: &str, skip: Option<&str>, after: bool) -> 
 /// The access key of row `name` with `label`, under `locale`'s `access.*` letter; `None` where it
 /// has none.
 fn access_in(locale: &str, name: &str, label: &str, skip: Option<&str>) -> Option<Access> {
+    // Keep the existing localized ZIP mnemonic. Digits are free even in a full file menu;
+    // point at the extension, never a digit in the selected file's name.
+    match name {
+        "compress_7z" => {
+            return Some(Access {
+                key: '7',
+                at: if writes_key_after(locale) {
+                    None
+                } else {
+                    label.rfind(".7z").map(|i| i + 1)
+                },
+            });
+        }
+        "compress_options" => return Some(Access { key: '0', at: None }),
+        _ => {}
+    }
     let key = access_key(name);
     let letter = t!(key.as_str(), locale = locale).chars().next()?;
     letter
@@ -266,37 +282,37 @@ mod access_tests {
         (
             "file_archive",
             "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
-         copy rename delete extract_to extract_here copy_rel link keep free",
+         copy rename delete extract_to extract_here copy_rel link keep free tag_file",
         ),
         (
             "file_archive_rm",
             "open compress move_new choose_app fav_file_remove shelf copy_path reveal props more \
-         cut copy rename delete extract_to extract_here copy_rel link keep free",
+         cut copy rename delete extract_to extract_here copy_rel link keep free tag_file",
         ),
         (
             "files_archives",
             "open compress move_new shelf copy_path reveal props more cut copy rename delete \
-         extract_each extract_here copy_rel keep free",
+         extract_each extract_here copy_rel keep free tag_file",
         ),
         (
             "file_image",
             "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
-         copy rename delete set_bg copy_rel link keep free",
+         copy rename delete set_bg copy_rel link keep free tag_file",
         ),
         (
             "file_image_rm",
             "open compress move_new choose_app fav_file_remove shelf copy_path reveal props more \
-         cut copy rename delete set_bg copy_rel link keep free",
+         cut copy rename delete set_bg copy_rel link keep free tag_file",
         ),
         (
             "file_json",
             "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
-         copy rename delete import copy_rel link keep free",
+         copy rename delete import copy_rel link keep free tag_file",
         ),
         (
             "file_lnk",
             "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
-         copy rename delete file_location copy_rel link keep free",
+         copy rename delete file_location copy_rel link keep free tag_file",
         ),
         (
             "background",
@@ -403,7 +419,7 @@ mod access_tests {
          import=menu.import_settings compress=menu.compress move_new=menu.move_to_new_folder \
          new_window=menu.open_new_window link=menu.go_to_link_target \
          file_location=menu.open_file_location choose_app=menu.open_with_menu \
-         choose_other=menu.choose_another_app \
+         choose_other=menu.choose_another_app tag_file=menu.tag_file \
          shelf=menu.add_to_shelf copy_path=menu.copy_path copy_rel=menu.copy_relative_path \
          reveal=menu.reveal_in_explorer props=menu.properties more=menu.more_options \
          keep=menu.keep_on_device free=menu.free_up_space cut=menu.cut copy=menu.copy \
@@ -527,7 +543,9 @@ mod access_tests {
 
     /// Letters taken from File Explorer that its own words have and ours don't: "Pin to Quick
     /// access" is Q there, and so is our "Add to favorites" (#702), shown as `(Q)` after the text.
-    const AFTER_THE_TEXT: [(&str, &str); 4] = [
+    const AFTER_THE_TEXT: [(&str, &str); 5] = [
+        // Every letter of "Tag file" is already taken in the archive menu.
+        ("en", "tag_file"),
         ("en", "fav_add"),
         ("en", "fav_remove"),
         ("en", "fav_file_add"),

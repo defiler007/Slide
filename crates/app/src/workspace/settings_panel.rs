@@ -44,7 +44,7 @@ mod about;
 mod appearance;
 mod arrangement;
 mod backup;
-mod color_picker;
+pub(crate) mod color_picker;
 mod context_menu;
 mod exclude_box;
 mod files;
@@ -197,7 +197,7 @@ pub(crate) struct SettingsPanel {
     app_input: Entity<TextInput>,
     /// The keyboard on the rows of the "Open with" programs (#836).
     menu_rows: super::menuprefs::RowKeys,
-    /// Context menu › Customize menu order, while it is open: a page of its own over the Context
+    /// Context menu › Edit context menu, while it is open: a page of its own over the Context
     /// menu page (#1431).
     pub(super) menu_editor: Option<super::menu_editor::Editor>,
     /// About › Updates: the download route (`update_route.rs`).
@@ -1048,7 +1048,7 @@ impl SettingsPanel {
         cx.notify();
     }
 
-    /// Esc: an open dropdown closes first, then the menu order's page goes back to Context menu,
+    /// Esc: an open dropdown closes first, then the menu editor goes back to Context menu,
     /// then the page is left.
     fn close(&mut self, _: &CloseSettings, window: &mut Window, cx: &mut Context<Self>) {
         if self.close_dropdown(cx) {
@@ -1065,7 +1065,7 @@ impl SettingsPanel {
         cx.emit(SettingsEvent::Close);
     }
 
-    /// Context menu › "Customize menu order": its page, from the top, the keyboard on it (#1431).
+    /// Context menu › "Edit context menu": its page, from the top, the keyboard on it (#1431).
     pub(super) fn open_menu_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // From the search's results too: the page is Context menu's.
         if let Some(ix) = PAGES
@@ -1082,7 +1082,7 @@ impl SettingsPanel {
         cx.notify();
     }
 
-    /// Back from the menu order's page to the Context menu page, the keyboard on the page.
+    /// Back from the menu editor to the Context menu page, the keyboard on the page.
     pub(super) fn close_menu_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu_editor = None;
         self.dropdown = None;

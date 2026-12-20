@@ -1,0 +1,49 @@
+_version: 2
+access.tag_file:
+  en: "B"
+  zh-TW: "B"
+  zh-CN: "B"
+  de: "G"
+  es: "I"
+  pt-BR: "R"
+  ja: "B"
+  ru: "Т"
+  fr: "É"
+  ko: "B"
+  th: "B"
+  vi: "Ắ"
+  it: "N"
+  pl: "I"
+  uk: "М"
+menu.tag_file:
+  en: Tag file
+  zh-TW: 為檔案加上標籤
+  zh-CN: 为文件添加标签
+  de: Datei taggen
+  es: Etiquetar archivo
+  pt-BR: Marcar arquivo com etiqueta
+  ja: ファイルにタグを付ける
+  ru: Добавить метку файлу
+  fr: Étiqueter le fichier
+  ko: 파일에 태그 지정
+  th: ติดแท็กไฟล์
+  vi: Gắn thẻ cho tệp
+  it: Assegna tag al file
+  pl: Oznacz plik tagiem
+  uk: Додати мітку до файлу
+menu.edit_tags:
+  en: Edit tags…
+  zh-TW: 編輯標籤…
+  zh-CN: 编辑标签…
+  de: Tags bearbeiten…
+  es: Editar etiquetas…
+  pt-BR: Editar etiquetas…
+  ja: タグを編集…
+  ru: Изменить метки…
+  fr: Modifier les étiquettes…
+  ko: 태그 편집…
+  th: แก้ไขแท็ก…
+  vi: Chỉnh sửa thẻ…
+  it: Modifica tag…
+  pl: Edytuj tagi…
+  uk: Редагувати мітки…

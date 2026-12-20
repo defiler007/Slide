@@ -174,6 +174,7 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
         "its bar over the pane's"
     );
     assert!(over(cx, "layout-piece-network", "network-header"));
+    assert!(over(cx, "layout-piece-tags", "tags-header"));
     let cut = read_as("sel.cut", "layout.tag_selection");
     tab_to(cx, &cut);
     cx.simulate_keystrokes("alt-shift-left");
@@ -608,6 +609,7 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
             SidebarSection::Shelf,
             SidebarSection::ThisPc,
             SidebarSection::Network,
+            SidebarSection::Tags,
         ] {
             st.set_hidden(section, true);
         }
@@ -621,6 +623,7 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
     click(cx, "edit-layout");
     assert!(drawn(cx, "sidebar-column"), "back while editing");
     assert!(drawn(cx, "hidden-section-network"));
+    assert!(drawn(cx, "hidden-section-tags"));
     click(cx, "layout-piece-network");
     assert!(
         current(cx)

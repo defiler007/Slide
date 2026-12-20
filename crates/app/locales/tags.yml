@@ -1,0 +1,34 @@
+_version: 2
+
+tags.star:
+  en: Star
+  zh-TW: 星號
+  zh-CN: 星标
+  de: Stern
+  es: Estrella
+  pt-BR: Estrela
+  ja: スター
+  ru: Звезда
+  fr: Étoile
+  ko: 별표
+  th: ดาว
+  vi: Sao
+  it: Stella
+  pl: Gwiazdka
+  uk: Зірка
+tags.work:
+  en: Work
+  zh-TW: 工作
+  zh-CN: 工作
+  de: Arbeit
+  es: Trabajo
+  pt-BR: Trabalho
+  ja: 仕事
+  ru: Работа
+  fr: Travail
+  ko: 업무
+  th: งาน
+  vi: Công việc
+  it: Lavoro
+  pl: Praca
+  uk: Робота

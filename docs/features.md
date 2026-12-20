@@ -166,6 +166,15 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   a file opens with, SHA-256 and unblocking downloaded files. Windows' own is one click away. A whole
   drive is counted in seconds, from the search index or, with the search service, from the drive's
   file table the way WizTree does.
+- Hover over a Properties row or action for an explanation. The Details card shows metadata
+  saved in PDFs, Word documents, Excel workbooks and PowerPoint presentations. A PDF's declared
+  standard is not a conformance check. On Windows, EXE and DLL files show architecture and
+  version information without running the file. Online-only files aren't downloaded for details.
+- **Digital signatures** appears when Properties finds a signature. For embedded Windows
+  signatures it shows the signer, issuer, digest algorithm, certificate dates and timestamp
+  when available. Windows checks each signature offline, without a live revocation check.
+  A red warning appears if the file's contents no longer match a signature.
+  PDF and Office Open XML signatures show the document's own declarations, marked **Not checked**.
 
 ## Places
 
@@ -201,9 +210,14 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 - A folder you have no permission to open offers "Get access permanently…", File Explorer's
   Continue: after administrator approval your account is added to the folder's permissions and
   the folder opens. Windows' own folders, which File Explorer can't open either, say so instead.
-- Archives open as folders, with their own place in the path bar, tabs, history and favorites. A
-  double click goes in unless another program is the default for the type; "Open as a folder" in the
-  menu always does. `slide.exe pack.zip`, a path through an archive, and an archive another program
+- For local PDFs, double-click or Enter opens the file in the current tab when "Open PDFs in
+  Slide" is on, or uses the default program when it is off. The menu's "Open" always uses the
+  current tab. Back restores the folder or Home. "Open in new tab" and Ctrl+Enter use a
+  separate Slide tab regardless of the setting.
+- Archives open as folders, with their own place in the path bar, tabs, history and favorites.
+  Double-click or Enter goes into the archive in the current tab when "Open archives as folders"
+  is on, or uses the default program when it is off. The menu's "Open" uses the default program;
+  "Open as a folder" goes inside. `slide.exe pack.zip`, a path through an archive, and an archive another program
   opens as a folder (with "Open folders in Arke" on) lead into it too. A zip shows compressed size
   and ratio as columns, and what needs a password has a lock. Properties shows what the archive
   says of an item, and "Extract" in the toolbar and the background menu extracts all of it.
@@ -218,8 +232,15 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   a crash leaves the old one whole; what isn't touched is copied as it is, without compressing it
   again. What goes into a zip with a password gets the same password. Other formats, split or
   signed zips and archives in archives say why they can't be changed, and don't offer it.
+- Select an archive file and press Alt+Enter to see its format and, where the headers provide
+  them, compression methods, file and folder counts, encryption and solid status. The size bars
+  compare the original files with the whole archive, including headers and split volumes.
+  Hover over the compression method to see recorded dictionary sizes and the 7z block count.
+- Create ZIP or 7z archives with the quick commands or choose "Compress…" to change the method,
+  CPU threads and encryption. Solid compression is optional and off by default. LZ4 in 7z needs
+  a compatible reader; NanaZip 7.0 cannot open these archives.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
-  and RAR, compress to zip. Files out of a downloaded archive keep its mark of the web, as in
+  and RAR. Files out of a downloaded archive keep its mark of the web, as in
   File Explorer, whichever way they come out. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all). The format is told by the file's first
   bytes, the extension only when they say nothing, so a compressed tar called `.tar` opens too.
@@ -237,7 +258,7 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   were the last time for that kind of item; one picked before Windows has answered runs as soon as it
   has.
   "Copy path" writes paths in quotes, as they are, or with forward slashes, as you choose.
-  Settings › Context menu › Customize menu order shows each kind of menu (a file's, a folder's, the
+  Settings › Context menu › Edit context menu shows each kind of menu (a file's, a folder's, the
   empty space's, several items', in an archive, on a server or phone, a search result's, the
   sidebar's) as a right click shows it: drag its rows into one order shared by all of them, Cut,
   Copy, Rename and Delete out of the icon row or back, pinned commands of other programs among

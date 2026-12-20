@@ -53,7 +53,7 @@ pub(super) fn copy_path_style(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> A
     )
 }
 
-/// "Customize menu order": its page, where the menus are arranged by dragging (#1431).
+/// "Edit context menu": its page, where the menus are arranged by dragging (#1431).
 pub(super) fn customize(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::ViewList,

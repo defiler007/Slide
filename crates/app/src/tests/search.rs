@@ -151,6 +151,7 @@ pub(super) fn filter_name(facet: arke_core::index_query::Facet) -> String {
         Facet::Type => t!("filter.type"),
         Facet::Size => t!("filter.size"),
         Facet::Date => t!("filter.date"),
+        Facet::Tag => t!("filter.tags"),
         Facet::Content => t!("filter.contents"),
     }
     .into_owned()
@@ -906,8 +907,10 @@ fn search_panel_keyboard(cx: &mut TestAppContext) {
     wait_until(cx, &view, "type filter", |v| view_names(v) == ["a.jpg"]);
     // Right to Clear filters (shown while a filter is set), Delete on a filter removes it.
     cx.simulate_keystrokes("right right right");
+    assert_eq!(state(cx), on(PanelItem::Filter(Facet::Tag)));
+    cx.simulate_keystrokes("right");
     assert_eq!(state(cx).1, Some(panel_name(PanelItem::ClearFilters)));
-    cx.simulate_keystrokes("left left left delete");
+    cx.simulate_keystrokes("left left left left delete");
     assert!(view.update(cx, |v, _| v.query.is_empty()));
 
     // Down to Contents (Tab would leave the panel: it is one stop), Space: the box takes focus
@@ -935,6 +938,55 @@ fn search_panel_keyboard(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!state(cx).0);
     assert!(!panel_shown(cx), "Esc closes the panel");
+}
+
+/// The last custom tag in a long list is reachable, even with another condition and name set.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn tag_dropdown_keeps_other_conditions_and_searches_across_folders(cx: &mut TestAppContext) {
+    use crate::explorer::scope::Scope;
+    use arke_core::index_query::Facet;
+
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\here", vec![file("plan.pdf", 1)]);
+    fs.insert_dir(
+        r"C:\other",
+        vec![
+            file("plan.pdf", 1),
+            file("plan.txt", 2),
+            file("memo.pdf", 3),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\here");
+    wait_until(cx, &view, "folder", loaded(r"C:\here"));
+    cx.update(|_, cx| {
+        for ix in 0..12 {
+            crate::tags::save(None, &format!("Extra {ix}"), "📌", 0x336699, cx).unwrap();
+        }
+        let id = crate::tags::save(None, "To review", "📎", 0x336699, cx).unwrap();
+        let paths = ["plan.pdf", "plan.txt", "memo.pdf"].map(|n| Path::new(r"C:\other").join(n));
+        crate::tags::toggle(&paths, id, cx);
+    });
+    let query = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.query.clone());
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_input("ext:pdf plan");
+    cx.simulate_keystrokes("alt-down down right right right enter");
+    assert_eq!(panel_read(cx).2, Some((filter_name(Facet::Tag), Some(0))));
+    cx.simulate_keystrokes("end enter");
+    assert_eq!(query(cx), r#"ext:pdf tag:"To review" plan"#);
+    wait_until(cx, &view, "tagged PDF", |v| {
+        v.scope() == Scope::Computer && final_hits(v) == [r"C:\other\plan.pdf"]
+    });
+    // Reopening starts on the selected tag; its predecessor is another custom tag.
+    cx.simulate_keystrokes("enter up enter");
+    assert_eq!(query(cx), r#"ext:pdf tag:"Extra 11" plan"#);
+    cx.simulate_keystrokes("delete");
+    assert_eq!(query(cx), "ext:pdf plan");
+    // "All tagged files" is distinct from removing the filter.
+    cx.simulate_keystrokes("enter down enter");
+    assert_eq!(query(cx), "ext:pdf tag: plan");
+    cx.simulate_keystrokes("end enter");
+    assert_eq!(query(cx), "plan", "Clear filters keeps the file name");
 }
 
 /// "This PC" puts the copy the user opens first among same-name results, until the history is

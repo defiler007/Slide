@@ -149,6 +149,19 @@ pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
     )
 }
 
+/// The same visibility setting as the Tags heading's menu and the layout editor.
+pub(super) fn sidebar_tags(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let section = SidebarSection::Tags;
+    card(
+        Icon::Tag,
+        t!("settings.sidebar_tags"),
+        None,
+        switch("sidebar-tags", !p.s.is_hidden(section), move |st| {
+            st.set_hidden(section, !st.is_hidden(section));
+        }),
+    )
+}
+
 /// Home itself, on or off: the same as hiding it from the sidebar's menu. Under it on the card, a
 /// switch for each part it shows (#1551). The recent files (#710 #1021) are one of them; Windows'
 /// own "show recently used files" still turns that list off for every program.

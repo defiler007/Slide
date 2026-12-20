@@ -83,9 +83,8 @@ hashbrown = { version = "0.16", default-features = false }
 # Fuzzy matching (Helix's engine). MPL-2.0, used unmodified; see THIRD_PARTY_NOTICES.md
 nucleo = "0.5"
 # Archive support: zip, tar and .tar.gz. Every method 7-Zip, WinRAR and Bandizip write into a zip
-# (#341), and passwords: ZipCrypto and AES (#346). Not the crate's zstd: that is the C library
-# (zstd-sys), with its encoder; zstd entries are decoded by ruzstd instead.
-zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "bzip2", "lzma", "xz", "ppmd", "aes-crypto"] }
+# (#341), and passwords: ZipCrypto and AES (#346). ZIP and 7z share the native Zstandard encoder.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64", "bzip2", "lzma", "xz", "ppmd", "aes-crypto", "zstd"] }
 # zstd decoder in pure Rust (MIT), for zip entries compressed with it (#341)
 ruzstd = "0.9"
 # CRC-32 of the zstd entries ruzstd decodes; already in the build through flate2
@@ -101,8 +100,7 @@ lopdf = { version = "0.47", default-features = false }
 flate2 = "1"
 # 7z in pure Rust (Apache-2.0): exact Unicode names, byte progress and cancel, and it works on
 # Windows 10, whose tar.exe has no LZMA. Also BZip2 and Deflate, and AES-256 passwords (#346).
-# Not zstd: 7-Zip itself doesn't write it (only forks do), and it would be the C library.
-sevenz-rust2 = { version = "0.25", default-features = false, features = ["ppmd", "bzip2", "deflate", "aes256"] }
+sevenz-rust2 = { version = "0.25", default-features = false, features = ["compress", "ppmd", "bzip2", "deflate", "aes256", "zstd", "lz4"] }
 # Thumbnails and previews; same version as gpui so decoded frames can be handed over directly.
 # These are all the formats in the build (gpui's patched copies ask for no others). `ico`: icon
 # files are images to `filetype`, and the preview pane decodes them.
@@ -124,7 +122,7 @@ parking_lot = "0.12"
 # Typed errors for library and platform code (domain layers); tools use anyhow
 thiserror = "2"
 anyhow = "1"
-# Tests' temp folders: removed on drop, so also when a test panics
+# No-clobber archive publishing and tests' temp folders.
 tempfile = "3"
 # UI translations, embedded at compile time
 rust-i18n = "4"

@@ -226,17 +226,23 @@ impl Explorer {
 }
 
 impl Explorer {
-    /// Screen reader name of an item of the folder shown.
+    /// Screen reader name of an item in the views without Details columns.
     pub(super) fn item_a11y_label(&self, entry: &Entry) -> String {
         // As it is shown: a folder's localized name (#370), no extension while they are hidden
         // (#880).
-        self.row_a11y_label(&self.shown_name_of(entry), entry, None)
+        self.row_a11y_label(&self.shown_name_of(entry), entry, None, "")
     }
 
     /// What a screen reader reads of an item, in every view (#1687): its name as shown, then the
     /// columns the view has, in their order. The views without columns show the name alone, so
     /// that is all they read. `hit`: the item is that search result, with the location shown.
-    fn row_a11y_label(&self, name: &str, entry: &Entry, hit: Option<(&SearchHit, &str)>) -> String {
+    fn row_a11y_label(
+        &self,
+        name: &str,
+        entry: &Entry,
+        hit: Option<(&SearchHit, &str)>,
+        tags: &str,
+    ) -> String {
         // The line a content search found is in the Name column, after the name.
         let found = hit
             .and_then(|(hit, _)| hit.snippet.as_deref())
@@ -244,14 +250,20 @@ impl Explorer {
         let cells = self
             .shown_columns()
             .into_iter()
-            .map(|col| self.cell_a11y_text(col, entry, hit));
+            .map(|col| self.cell_a11y_text(col, entry, hit, tags));
         let parts: Vec<String> = found.into_iter().chain(cells).collect();
         crate::a11y::item_label(name, &parts)
     }
 
     /// What a screen reader reads of `entry`'s cell in `col`: what the column shows, with dates
     /// and sizes in full. Nothing for an empty cell or one still being worked out.
-    fn cell_a11y_text(&self, col: Col, entry: &Entry, hit: Option<(&SearchHit, &str)>) -> String {
+    fn cell_a11y_text(
+        &self,
+        col: Col,
+        entry: &Entry,
+        hit: Option<(&SearchHit, &str)>,
+        tags: &str,
+    ) -> String {
         use super::super::sizes::FolderSize;
         let date =
             |time: Option<SystemTime>| time.map_or_default(|t| self.services.shell.format_time(t));
@@ -269,6 +281,7 @@ impl Explorer {
                 .map_or_default(|target| target.to_string()),
             Col::Dimensions => self.dimensions_text(entry).to_string(),
             Col::Length => self.length_text(entry).to_string(),
+            Col::Tags => tags.to_owned(),
             Col::Packed => self.packed_text(entry),
             Col::Ratio => self.ratio_text(entry),
             Col::Size if entry.is_dir_like() => {
@@ -581,12 +594,17 @@ impl Explorer {
                     .then(|| self.item_checkbox(ix, is_selected, cx));
                 // Where an input method's composition shows (`list_ime.rs`).
                 let ime_anchor = (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
+                let tags = if cells {
+                    self.tag_text(&entry.name, cx)
+                } else {
+                    super::super::details::TagText::default()
+                };
                 self.row_shell(ix, is_selected, is_cursor, focused, cx)
                     .when_some(decor.tip(), |d, tip| {
                         d.tooltip(crate::workspace::tooltip(tip))
                     })
                     .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                        self.item_a11y_label(entry)
+                        self.row_a11y_label(&self.shown_name_of(entry), entry, None, &tags.text)
                     })
                     .map(|row| self.tree_a11y(ix, entry, row, cx))
                     .map(|row| decor.dress(row))
@@ -609,7 +627,7 @@ impl Explorer {
                             .child(self.name_column(ix, entry, rename_input, &decor, cx)),
                     )
                     .when(columns, |d| d.children(Self::column_row_tail(entry)))
-                    .when(cells, |d| d.children(self.detail_cells(entry)))
+                    .when(cells, |d| d.children(self.detail_cells(entry, &tags)))
                     .children(ime_anchor)
                     .into_any_element()
             })
@@ -1580,6 +1598,7 @@ impl Explorer {
         let cursor = self.search.cursor;
         let name = decor.name();
         let location = hit_location(base, hit);
+        let tags = self.tag_text(&hit.rel, cx);
         let is_selected = self.hit_selected(ix, hit);
         // As in a folder's rows: no ring when the cursor is the only selected item.
         let is_cursor = cursor == Some(ix) && !(is_selected && self.search_selected_count() <= 1);
@@ -1589,7 +1608,7 @@ impl Explorer {
             .then(|| self.item_checkbox(ix, is_selected, cx));
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                self.row_a11y_label(&name, entry, Some((hit, location.as_str())))
+                self.row_a11y_label(&name, entry, Some((hit, location.as_str())), &tags.text)
             })
             .map(|row| decor.dress(row))
             // The Name column, as wide as the header's. A content match shows its line
@@ -1636,6 +1655,9 @@ impl Explorer {
                             .children(decor.state_badge(ix).map(gpui::Styled::ml_auto)),
                     ),
             )
+            .when(self.col_shown(Col::Tags), |row| {
+                row.child(tags.cell(self.col_width(Col::Tags)))
+            })
             .child(Self::location_cell(ix, &hit.rel, location, cx))
             .child(
                 date_cell(
@@ -1881,6 +1903,7 @@ impl Explorer {
             .on_action(cx.listener(Self::open_in_split))
             .on_action(cx.listener(Self::show_properties))
             .on_action(cx.listener(Self::open_location))
+            .on_action(cx.listener(Self::open_as_folder_key))
             .on_action(cx.listener(Self::move_left))
             .on_action(cx.listener(Self::move_right))
             .on_action(cx.listener(|this, _: &super::super::LookZoomIn, window, cx| {

@@ -331,9 +331,10 @@ pub(crate) struct Confirm {
     keys: ConfirmKeys,
 }
 
-/// The confirmation dialog's own state: the one open and a cancelled one fading out. Only this
-/// module changes it; tests see the fading one.
+/// Dialogs sharing the pane's modal layer and keyboard guard.
 pub(crate) struct ConfirmDialog {
+    pub(super) tag_editor: Option<Box<super::tag_editor::Editor>>,
+    pub(super) compression: Option<Box<super::menu::compression::OptionsDialog>>,
     /// Open confirmation dialog (before delete, extension change).
     open: Option<Confirm>,
     /// A cancelled confirmation fading out.
@@ -347,6 +348,8 @@ pub(crate) struct ConfirmDialog {
 impl ConfirmDialog {
     pub(super) const fn new() -> Self {
         Self {
+            tag_editor: None,
+            compression: None,
             open: None,
             closing: None,
             conflicts: super::conflict_dialog::Asks::new(),
@@ -354,9 +357,12 @@ impl ConfirmDialog {
         }
     }
 
-    /// A dialog is open (not one fading out): a confirmation or the name conflict dialog.
+    /// A dialog is open (not one fading out).
     pub(super) const fn is_open(&self) -> bool {
-        self.open.is_some() || self.conflicts.is_open()
+        self.open.is_some()
+            || self.conflicts.is_open()
+            || self.tag_editor.is_some()
+            || self.compression.is_some()
     }
 }
 
@@ -919,6 +925,12 @@ impl Explorer {
         let viewport = window.viewport_size();
         if let Some(confirm) = &self.confirm_dialog.open {
             return Some(Self::confirm_dialog(confirm, None, viewport, cx));
+        }
+        if let Some(editor) = &self.confirm_dialog.tag_editor {
+            return Some(editor.render(window, cx));
+        }
+        if let Some(options) = &self.confirm_dialog.compression {
+            return Some(options.render(window, cx));
         }
         // A cancelled dialog fading out. Its buttons and veil act on the open dialog, which is
         // already gone, so they do nothing meanwhile.

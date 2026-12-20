@@ -110,28 +110,58 @@ impl Properties {
         let mut out = Vec::new();
         if let Some(packed) = facts.packed {
             let text = Self::size_text(packed);
-            out.push(InfoRow::plain("props-packed", t!("col.packed"), text));
+            out.push(InfoRow::plain(
+                "props-packed",
+                t!("col.packed"),
+                text,
+                t!("props_tip.packed"),
+            ));
         }
         if let Some(percent) = facts.saved_percent() {
             let text = format!("{percent}%");
-            out.push(InfoRow::plain("props-ratio", t!("col.ratio"), text));
+            out.push(InfoRow::plain(
+                "props-ratio",
+                t!("col.ratio"),
+                text,
+                t!("props_tip.member_ratio"),
+            ));
         }
         // Of several items, each has its own.
         if self.single().is_some_and(|row| !row.entry.is_dir_like()) {
             if let Some(method) = facts.method {
                 let name = zip_method_name(method);
-                out.push(InfoRow::plain("props-method", t!("props.method"), name));
+                out.push(InfoRow::plain(
+                    "props-method",
+                    t!("props.method"),
+                    name,
+                    t!("props_tip.method"),
+                ));
             }
             if let Some(crc) = facts.crc32 {
-                out.push(InfoRow::plain("props-crc", "CRC-32", format!("{crc:08X}")));
+                out.push(InfoRow::plain(
+                    "props-crc",
+                    "CRC-32",
+                    format!("{crc:08X}"),
+                    t!("props_tip.crc"),
+                ));
             }
         }
         if facts.encrypted {
             let text = t!("archive.locked").into_owned();
-            out.push(InfoRow::plain("props-locked", "", text));
+            out.push(InfoRow::plain(
+                "props-locked",
+                "",
+                text,
+                t!("props_tip.locked"),
+            ));
         }
         if let Some(why) = &archived.fixed {
-            out.push(InfoRow::plain("props-fixed", "", why.to_string()));
+            out.push(InfoRow::plain(
+                "props-fixed",
+                "",
+                why.to_string(),
+                t!("props_tip.fixed"),
+            ));
         }
         out
     }

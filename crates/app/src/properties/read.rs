@@ -9,7 +9,7 @@ use arke_core::filetype::{can_thumbnail, can_video_thumbnail, wants_system_icon,
 use arke_core::{Entry, EntryKind};
 use gpui::RenderImage;
 
-use super::{Drive, Loaded, PhotoMeta, Row, is_drive_root, root_of};
+use super::{Drive, FileInfo, Loaded, PhotoMeta, Row, details::Kind, is_drive_root, root_of};
 use crate::explorer::Services;
 use crate::shell::FileDetails;
 
@@ -92,6 +92,7 @@ pub(super) fn read_items(
     let blocked = single
         .filter(|r| !r.entry.is_dir_like() && !r.entry.is_cloud_placeholder())
         .is_some_and(|r| shell.is_blocked(&r.path));
+    let file_info = single.and_then(Kind::for_item).map(FileInfo::Loading);
     let places = if single.is_some_and(|r| r.entry.is_dir_like()) {
         shell.load_places()
     } else {
@@ -109,6 +110,8 @@ pub(super) fn read_items(
         icon,
         picture,
         photo,
+        file_info,
+        signatures: Vec::new(),
         blocked,
         places,
         archived: None,

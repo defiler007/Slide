@@ -251,6 +251,8 @@ impl Sidebar {
         let this_pc_hidden = settings.is_hidden(SidebarSection::ThisPc);
         let network_collapsed = settings.is_collapsed(SidebarSection::Network);
         let network_hidden = settings.is_hidden(SidebarSection::Network);
+        let tags_collapsed = settings.is_collapsed(SidebarSection::Tags);
+        let tags_hidden = settings.is_hidden(SidebarSection::Tags);
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
@@ -364,6 +366,13 @@ impl Sidebar {
                         );
                     } else if editing {
                         items.push(hidden_section_row(Item::Network));
+                    }
+                }
+                Item::Tags => {
+                    if !tags_hidden {
+                        self.render_tags(tags_collapsed, rule, &mut items, cx);
+                    } else if editing {
+                        items.push(hidden_section_row(Item::Tags));
                     }
                 }
                 _ => {}

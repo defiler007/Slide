@@ -140,6 +140,7 @@ impl Explorer {
         on_name: bool,
         event: &MouseDownEvent,
         window: &Window,
+        cx: &gpui::App,
     ) -> Option<Vec<Arc<str>>> {
         let selected = self
             .view()
@@ -148,7 +149,7 @@ impl Explorer {
         if selected
             || is_double_click(event.click_count)
             || !self.marquee_allowed()
-            || !self.press_on_blank(ix, on_name, event.position, window)
+            || !self.press_on_blank(ix, on_name, event.position, window, cx)
         {
             return None;
         }
@@ -194,6 +195,7 @@ impl Explorer {
         on_name: bool,
         position: Point<Pixels>,
         window: &Window,
+        cx: &gpui::App,
     ) -> bool {
         let columns = self.columns_active();
         let details = self.view_mode == ViewMode::Details && !self.search.mode;
@@ -247,7 +249,7 @@ impl Explorer {
             }
             let width = self.col_width(col);
             if x < start + width {
-                let text = self.cell_text_width(col, entry, &text_w).min(width);
+                let text = self.cell_text_width(col, entry, &text_w, cx).min(width);
                 let at = x - start;
                 // Size is aligned right, the others left.
                 return if col == Col::Size {

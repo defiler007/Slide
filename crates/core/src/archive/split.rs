@@ -231,6 +231,15 @@ impl Reopen<'_> {
 }
 
 impl Source {
+    /// Physical bytes of all volumes, excluding the synthetic central directory of a
+    /// spanned ZIP. For a plain archive the caller already has the file's size.
+    pub(super) fn split_size(&self) -> Option<u64> {
+        match self {
+            Self::Plain(_) => None,
+            Self::Split(split) => Some(split.parts.end()),
+        }
+    }
+
     /// Opens `archive` (already open as `file`) as `kind`: the set it belongs to when its name
     /// is a byte-split volume, or its disks when it is the last disk of a split zip.
     pub(super) fn open(

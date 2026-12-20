@@ -48,6 +48,7 @@ mod access;
 mod archive;
 mod build;
 mod commands;
+pub(super) mod compression;
 mod drop_parts;
 mod keys;
 mod lazy;
@@ -200,6 +201,10 @@ pub(crate) enum MenuCommand {
     OpenTerminal,
     /// Compress the selection into one zip.
     Compress,
+    /// Compress the selection with the default 7z settings.
+    Compress7z,
+    /// Choose a file name, format and compression options.
+    CompressAdvanced,
     /// Move the selection into a new folder.
     MoveToNewFolder,
     /// Split view: copy the selection to the other pane's folder (Alt+C).
@@ -297,6 +302,9 @@ pub(crate) enum MenuCommand {
     FreeUpSpace,
     /// Put the targets on the shelf.
     AddToShelf,
+    /// Assign a tag to every selected file, or remove it if all already have it.
+    ToggleTag(u64),
+    EditTags,
     /// Split view, from the pane row's "⋯": synchronized browsing on or off.
     ToggleSync,
     /// Split view, from the pane row's "⋯": compare the two folders, or stop.
@@ -348,7 +356,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Cut | C::DropMove | C::MoveToPeer => Icon::Cut,
         C::Copy | C::CopyAddress | C::DropCopy | C::CopyToPeer | C::CopyText => Icon::Copy,
         C::Paste => Icon::Paste,
-        C::Rename | C::EditAddress => Icon::Rename,
+        C::Rename | C::EditAddress | C::EditTags => Icon::Rename,
         C::Delete | C::DeleteForever | C::ClearHistory | C::DropRecycle | C::DropDelete => {
             Icon::Trash
         }
@@ -357,7 +365,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Undo => Icon::Undo,
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
-        C::Compress | C::ExtractAll => Icon::Zip,
+        C::Compress | C::Compress7z | C::CompressAdvanced | C::ExtractAll => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
         C::ViewList => Icon::ViewFlow,
@@ -430,6 +438,7 @@ pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
         C::Redo => "redo",
         C::Refresh => "refresh",
         C::OpenInNewTab => "open_in_new_tab",
+        C::OpenAsFolder => "open_as_folder",
         C::CopyToPeer => "copy_to_peer",
         C::MoveToPeer => "move_to_peer",
         C::AddToShelf => "add_to_shelf",
@@ -502,6 +511,8 @@ pub(crate) struct MenuItem {
     icon: Option<MenuIcon>,
     /// Arke's own icon (`icon` is the one carried by Windows menu items).
     glyph: Option<Icon>,
+    /// A user-defined tag's emoji and RGB color. Keep the emoji even when checked.
+    tag: Option<(SharedString, u32)>,
     checked: bool,
     /// Default command, drawn bold.
     bold: bool,
@@ -555,7 +566,7 @@ impl MenuEntry {
 
     const fn has_mark(&self) -> bool {
         match self {
-            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.checked,
+            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.tag.is_some() || i.checked,
             Self::Submenu { icon, glyph, .. } => icon.is_some() || glyph.is_some(),
             Self::Actions(_) | Self::Separator => false,
         }
@@ -594,6 +605,7 @@ impl MenuEntry {
                     enabled,
                     icon: icon(i),
                     glyph: None,
+                    tag: None,
                     checked,
                     bold: default,
                     danger: false,
@@ -710,6 +722,7 @@ const fn text_row(
         enabled,
         icon: None,
         glyph: None,
+        tag: None,
         checked: false,
         bold: false,
         danger: false,

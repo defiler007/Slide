@@ -1,4 +1,4 @@
-//! GPUI tests for the sidebar's sections (`workspace/sidebar.rs`): Favorites, This PC and Network
+//! GPUI tests for the sidebar's sections (`workspace/sidebar.rs`): Favorites, This PC, Network and Tags
 //! each collapse to their heading and expand again with a click (remembered in the
 //! settings), Favorites' heading comes before its tiles (#648), a drop on a collapsed heading still
 //! lands, and a shadow under the Home row shows
@@ -227,6 +227,72 @@ fn network_collapses_to_its_heading(cx: &mut TestAppContext) {
     click(cx, at);
     assert!(!collapsed(cx, SidebarSection::Network));
     assert!(drawn(cx, &share));
+}
+
+#[gpui::test]
+fn tags_collapse_and_the_keyboard_reaches_their_rows(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    change(cx, |st| {
+        st.sidebar_order = vec!["tags".to_owned(), "home".to_owned()];
+    });
+    let id = cx.update(|_, cx| {
+        crate::tags::save(None, "Project notes", "📒", 0x42_63ce, cx).expect("new tag")
+    });
+    refresh(cx);
+    let row = format!("sidebar-tag-{id}");
+    assert!(drawn(cx, &row));
+    let at = bounds(cx, "tags-header").center();
+    click(cx, at);
+    assert!(collapsed(cx, SidebarSection::Tags));
+    assert!(!drawn(cx, &row));
+
+    let cursor =
+        |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).cursor());
+    for key in ["f6", "home", "right"] {
+        cx.simulate_keystrokes(key);
+        refresh(cx);
+    }
+    assert_eq!(cursor(cx).as_deref(), Some("section-tags-header"));
+    assert!(!collapsed(cx, SidebarSection::Tags));
+    assert!(drawn(cx, &row));
+    let first = cx.update(|_, cx| crate::tags::all(cx).into_iter().next().expect("a tag"));
+    cx.simulate_keystrokes("right");
+    refresh(cx);
+    assert_eq!(cursor(cx), Some(format!("sidebar-tag-{}", first.id)));
+    cx.simulate_keystrokes("left");
+    refresh(cx);
+    assert_eq!(cursor(cx).as_deref(), Some("section-tags-header"));
+
+    let query = |cx: &mut VisualTestContext| {
+        ws.update(cx, |ws, cx| ws.active_view().read(cx).query.clone())
+    };
+    cx.simulate_keystrokes("right enter");
+    refresh(cx);
+    assert_eq!(query(cx), crate::tags::term(&first.name));
+    let at = bounds(cx, &row).center();
+    click(cx, at);
+    assert_eq!(query(cx), crate::tags::term("Project notes"));
+}
+
+#[gpui::test]
+fn tags_visibility_is_shared_by_settings_and_the_heading_menu(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    let at = bounds(cx, "tags-header").center();
+    right_click(cx, at);
+    pick(&ws, cx, &hide_label("sidebar.tags"));
+    assert!(current(cx).is_hidden(SidebarSection::Tags));
+    assert!(!drawn(cx, "tags-header"));
+
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.page_sidebar_home"));
+    press_as(cx, "Switch", &t!("settings.sidebar_tags"));
+    assert!(!current(cx).is_hidden(SidebarSection::Tags));
+    assert!(drawn(cx, "tags-header"));
+    press_as(cx, "Switch", &t!("settings.sidebar_tags"));
+    assert!(!drawn(cx, "tags-header"));
+    show_again(&ws, cx, "network-header", &t!("sidebar.tags"));
+    assert!(drawn(cx, "tags-header"));
 }
 
 /// Every section's state is kept on its own, This PC's included.
@@ -897,14 +963,14 @@ fn the_headings_open_the_sections_menu_with_the_tabs_on_top(cx: &mut TestAppCont
     });
     refresh(cx);
     assert!(!drawn(cx, "tabs-header"), "the tabs are on top");
-    let hide = hide_label("sidebar.network");
-    let at = bounds(cx, "network-header").center();
+    let hide = hide_label("sidebar.tags");
+    let at = bounds(cx, "tags-header").center();
     right_click(cx, at);
     // The last of the sections without the tabs: it only moves up.
     assert_eq!(menu(&ws, cx), Some(heading_menu(&hide, true, false)));
     pick(&ws, cx, &hide);
-    assert_eq!(current(cx).hidden_sections, vec![SidebarSection::Network]);
-    assert!(!drawn(cx, "network-header"));
+    assert_eq!(current(cx).hidden_sections, vec![SidebarSection::Tags]);
+    assert!(!drawn(cx, "tags-header"));
 }
 
 /// A spot on the places list's scrollbar `from_bottom` above its lower end: right of the rows,
@@ -976,6 +1042,7 @@ fn section_headings_have_an_icon_and_follow_the_density(cx: &mut TestAppContext)
         "pin-list-label",
         "this-pc-header",
         "network-header",
+        "tags-header",
         "tabs-header",
     ];
     for density in [Density::Compact, Density::Standard, Density::Comfortable] {
@@ -996,7 +1063,7 @@ fn section_headings_have_an_icon_and_follow_the_density(cx: &mut TestAppContext)
                 "{density:?}: {id}'s icon comes first"
             );
         }
-        for id in &headings[..3] {
+        for id in &headings[..headings.len() - 1] {
             let rule = bounds(cx, &format!("{id}-rule"));
             let heading = bounds(cx, id);
             assert_eq!(rule.size.height, crate::theme::side_rule_h(), "{density:?}");

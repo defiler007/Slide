@@ -15,12 +15,11 @@ use super::archive::{is_archive, zip_stem_for_targets};
 use super::new_types::{NewList, new_rows};
 use super::{
     ContextMenu, EarlyMenu, KEYED, Label, MenuCommand, MenuEntry, MenuItem, OpenContextMenu,
-    OpenExtendedContextMenu, OpenWithApp, ShellMenuEvent, action, checked_item, checked_item_if,
-    decorate, glyph_for, item, item_if, lab, lab_with, open_with_list, placeholder,
+    OpenExtendedContextMenu, ShellMenuEvent, action, checked_item, checked_item_if, decorate,
+    glyph_for, item, item_if, lab, lab_with, open_with_list, placeholder,
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
-use crate::explorer::enter::as_folder;
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
 use crate::settings::SettingsStore;
 
@@ -279,7 +278,6 @@ impl Explorer {
             .map(|e| t!("menu.undo_op", op = t!(e.verb)).into_owned());
         let redo = crate::explorer::RedoStack::last(cx)
             .map(|e| t!("menu.redo_op", op = t!(e.verb)).into_owned());
-        let apps = open_with_list(&SettingsStore::global(cx).read(cx).settings);
         let cloud = self.cloud_state(&targets);
         // A single folder can be added to or removed from whole-PC search (network: add, local:
         // exclude).
@@ -300,9 +298,9 @@ impl Explorer {
             &targets,
             pinned,
             (undo, redo),
-            &apps,
             net_search,
             new_list.as_ref(),
+            cx,
         );
         if let Some(kept) = cloud {
             add_cloud_items(&mut entries, kept);
@@ -658,9 +656,9 @@ impl Explorer {
         targets: &[(PathBuf, bool)],
         pinned: bool,
         (undo, redo): (Option<String>, Option<String>),
-        apps: &[OpenWithApp],
         net_search: Option<bool>,
         new_list: Option<&NewList>,
+        cx: &mut App,
     ) -> Vec<MenuEntry> {
         use MenuCommand as C;
         if targets.is_empty() {
@@ -745,15 +743,28 @@ impl Explorer {
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
-        let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
-        // Open may hand them to a program; this always goes in.
-        if targets
+        // For PDFs, Enter matches Open only when the internal viewer is enabled.
+        let tab_file_count = targets
             .iter()
-            .all(|(path, dir)| !dir && as_folder(path).is_some())
-        {
-            entries.push(item(t!("menu.open_as_folder"), None, C::OpenAsFolder));
+            .filter(|(path, dir)| !dir && Self::file_tab(path).is_some())
+            .count();
+        let tab_files = tab_file_count == targets.len();
+        let enter_opens = tab_file_count == 0
+            || (tab_files
+                && targets
+                    .iter()
+                    .all(|(path, _)| crate::workspace::pdf::opens_in_place(path, cx)));
+        let mut entries = vec![item(
+            lab("open", t!("menu.open")),
+            enter_opens.then_some("Enter"),
+            C::Open,
+        )];
+        if tab_files && targets.iter().all(|(path, _)| is_archive(path)) {
+            // Shift+Enter in search results goes to the containing folder.
+            let key = if self.search.mode { None } else { KEYED };
+            entries.push(item(t!("menu.open_as_folder"), key, C::OpenAsFolder));
         }
-        if all_folders {
+        if all_folders || tab_files {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
                 KEYED,
@@ -853,15 +864,10 @@ impl Explorer {
         // Search results may span folders, so compress is only offered in the normal list.
         if !self.search.mode {
             entries.push(MenuEntry::Separator);
-            let zip = menu_name(&format!(
-                "{}.zip",
-                zip_stem_for_targets(self.current_path(), targets)
-            ));
-            entries.push(item(
-                lab_with("compress", t!("menu.compress", name = zip), &zip),
-                None,
-                C::Compress,
-            ));
+            entries.extend(compression_rows(&zip_stem_for_targets(
+                self.current_path(),
+                targets,
+            )));
             entries.push(item(
                 lab("move_new", t!("menu.move_to_new_folder")),
                 None,
@@ -892,6 +898,7 @@ impl Explorer {
         }
         // Apps the user added, single selection only: a folder's as rows of their own, a file's
         // in its "Open with" submenu (#821).
+        let apps = open_with_list(&SettingsStore::global(cx).read(cx).settings);
         if single && *is_dir {
             for (ix, app) in apps.iter().enumerate() {
                 entries.push(item(
@@ -925,17 +932,33 @@ impl Explorer {
                 C::OpenHitLocationInNewTab,
             ));
         }
-        // Single file: "Open with", a submenu as in File Explorer (#821); shortcuts also get
-        // "Open file location".
+        if single && !*is_dir && !self.search.mode && name.to_lowercase().ends_with(".lnk") {
+            entries.push(item(
+                lab("file_location", t!("menu.open_file_location")),
+                None,
+                C::OpenFileLocation,
+            ));
+        }
+        if targets
+            .iter()
+            .all(|(p, dir)| !dir && crate::tags::eligible(p))
+        {
+            let rows = crate::tags::all(cx)
+                .into_iter()
+                .map(|tag| {
+                    let checked = targets.iter().all(|(p, _)| crate::tags::has(p, tag.id, cx));
+                    MenuEntry::Item(MenuItem {
+                        tag: Some((tag.emoji.into(), tag.color)),
+                        checked,
+                        ..action(tag.name, C::ToggleTag(tag.id), true)
+                    })
+                })
+                .collect();
+            entries.push(tag_submenu(rows));
+        }
+        // Single file: "Open with", a submenu as in File Explorer (#821).
         if single && !*is_dir {
-            if !self.search.mode && name.to_lowercase().ends_with(".lnk") {
-                entries.push(item(
-                    lab("file_location", t!("menu.open_file_location")),
-                    None,
-                    C::OpenFileLocation,
-                ));
-            }
-            entries.push(super::open_with::open_with_submenu(apps));
+            entries.push(super::open_with::open_with_submenu(&apps));
             // A file can be a favorite too (#348), a row of the sidebar's list that opens it.
             entries.push(item(file_pin_label(pinned), None, C::TogglePin));
         }
@@ -1262,7 +1285,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::TogglePin => Some("pin"),
             C::OpenTerminal => Some("terminal"),
             C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("extract"),
-            C::Compress => Some("archive"),
+            C::Compress | C::Compress7z | C::CompressAdvanced => Some("archive"),
             C::CopyToPeer | C::MoveToPeer => Some("panes"),
             C::GoToLinkTarget
             | C::OpenFileLocation
@@ -1377,10 +1400,14 @@ const fn local_only(command: &MenuCommand) -> bool {
         command,
         C::OpenTerminal
             | C::Compress
+            | C::Compress7z
+            | C::CompressAdvanced
             | C::ExtractToFolder
             | C::ExtractHere
             | C::SetBackground
             | C::ImportSettings
+            | C::ToggleTag(_)
+            | C::EditTags
             | C::RevealInExplorer
             | C::OpenInNewWindow
             | C::Properties
@@ -1455,7 +1482,10 @@ const fn not_in_archive(command: &MenuCommand) -> bool {
     use MenuCommand as C;
     // Properties shows what the archive says, without asking the system; the others are given a
     // copy on the disk.
-    let there = matches!(command, C::Properties | C::Compress | C::ChooseApp);
+    let there = matches!(
+        command,
+        C::Properties | C::Compress | C::Compress7z | C::CompressAdvanced | C::ChooseApp
+    );
     (local_only(command) && !there) || matches!(command, C::GoToLinkTarget)
 }
 
@@ -1615,6 +1645,28 @@ fn part_cloud_items(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     entries
 }
 
+/// Keep the editor reachable even when the user has deleted every tag.
+pub(super) fn tag_submenu(mut children: Vec<MenuEntry>) -> MenuEntry {
+    if !children.is_empty() {
+        children.push(MenuEntry::Separator);
+    }
+    children.push(item(t!("menu.edit_tags"), None, MenuCommand::EditTags));
+    decorate(&mut children);
+    let label = t!("menu.tag_file");
+    MenuEntry::Submenu {
+        access: own_access("tag_file", &label, None),
+        label: label.into(),
+        enabled: true,
+        icon: None,
+        glyph: Some(Icon::Tag),
+        children,
+        shell: false,
+        lazy: None,
+        key: Some("tag_file"),
+        pin: None,
+    }
+}
+
 pub(super) fn more_options() -> MenuEntry {
     let label = t!("menu.more_options");
     let access = own_access("more", &label, None);
@@ -1632,8 +1684,30 @@ pub(super) fn more_options() -> MenuEntry {
     }
 }
 
-/// Zip file stem: a folder's name, or a file's name without extension (`report.docx` becomes
-/// `report.zip`).
+/// Keep the editor sample and the live menu together, including the extension of long names.
+pub(super) fn compression_rows(stem: &str) -> [MenuEntry; 3] {
+    use MenuCommand as C;
+    let zip = menu_name(&format!("{stem}.zip"));
+    let seven = menu_name(&format!("{stem}.7z"));
+    [
+        item(
+            lab_with("compress", t!("menu.compress", name = zip), &zip),
+            None,
+            C::Compress,
+        ),
+        item(
+            lab("compress_7z", t!("menu.compress", name = seven)),
+            None,
+            C::Compress7z,
+        ),
+        item(
+            lab("compress_options", format!("{}…", t!("op.compress"))),
+            None,
+            C::CompressAdvanced,
+        ),
+    ]
+}
+
 /// A file name inside a menu label: a long one keeps its start and end (the extension) around an
 /// ellipsis, so the menu keeps its usual width (#87).
 fn menu_name(name: &str) -> String {

@@ -36,7 +36,7 @@ impl Sums {
         match entry {
             Entry::Folder | Entry::Part => {}
             Entry::Link => self.links += 1,
-            Entry::File { size, crc } => {
+            Entry::File { size, crc, .. } => {
                 // Nothing to check in an empty file.
                 let crc = crc.or_else(|| (size == 0).then_some(0))?;
                 self.known.insert((size, crc));
@@ -55,6 +55,8 @@ enum Entry {
     Part,
     File {
         size: u64,
+        method: Option<&'static str>,
+        dictionary: Option<u64>,
         /// `None`: the archive has another kind of checksum.
         crc: Option<u32>,
     },
@@ -68,9 +70,67 @@ pub(super) fn read<P: AsRef<Path>>(volumes: &[P]) -> Option<Sums> {
     for volume in volumes {
         let file = File::open(volume).ok()?;
         let len = file.metadata().ok()?.len();
-        more = parse(BufReader::new(file), len, &mut sums).ok()??;
+        more = parse(BufReader::new(file), len, |entry| sums.add(entry)).ok()??;
     }
     (!more).then_some(sums)
+}
+
+/// Read ordinary single-volume RAR headers for Properties. Unlike extraction verification,
+/// this doesn't require CRCs or build an index, and doesn't follow a set to other volumes.
+pub(super) fn properties(file: File, info: &mut super::ArchiveProperties) {
+    let Ok(len) = file.metadata().map(|m| m.len()) else {
+        return;
+    };
+    let mut reader = BufReader::new(file);
+    let mut head = [0; 64];
+    let Ok(n) = reader.read(&mut head) else {
+        return;
+    };
+    if reader.rewind().is_err() {
+        return;
+    }
+    let (mut files, mut folders, mut bytes) = (0_u64, 0_u64, 0_u64);
+    let mut methods = Vec::new();
+    let mut dictionaries = Vec::new();
+    let complete = parse(reader, len, |entry| {
+        if files + folders >= 4096 {
+            return None;
+        }
+        match entry {
+            Entry::Folder => folders += 1,
+            Entry::Link => files += 1,
+            Entry::Part => return None,
+            Entry::File {
+                size,
+                method,
+                dictionary,
+                ..
+            } => {
+                files += 1;
+                bytes = bytes.checked_add(size)?;
+                if let Some(size) = dictionary
+                    && !dictionaries.contains(&size)
+                {
+                    dictionaries.push(size);
+                }
+                if let Some(method) = method
+                    && !methods.iter().any(|name| name == method)
+                {
+                    methods.push(method.to_owned());
+                }
+            }
+        }
+        Some(())
+    });
+    if matches!(complete, Ok(Some(false))) {
+        info.files = Some(files);
+        info.folders = Some(folders);
+        info.unpacked_size = Some(bytes);
+        info.methods = methods;
+        info.dictionary_sizes = dictionaries;
+        info.solid = solid(&head[..n]);
+        info.encrypted = Some(false);
+    }
 }
 
 /// Whether the RAR at `path` (the first volume of a set) is solid: each file is decoded on from the
@@ -111,14 +171,18 @@ fn solid(head: &[u8]) -> Option<bool> {
 }
 
 /// Adds one volume's to `sums`, and says whether another follows it.
-fn parse(mut reader: impl Read + Seek, len: u64, sums: &mut Sums) -> io::Result<Option<bool>> {
+fn parse(
+    mut reader: impl Read + Seek,
+    len: u64,
+    add: impl FnMut(Entry) -> Option<()>,
+) -> io::Result<Option<bool>> {
     let mut mark = [0; 8];
     reader.read_exact(&mut mark)?;
     if mark == RAR5 {
-        parse5(reader, len, sums)
+        parse5(reader, len, add)
     } else if mark.starts_with(&RAR4) {
         reader.seek(SeekFrom::Start(RAR4.len() as u64))?;
-        parse4(reader, len, sums)
+        parse4(reader, len, add)
     } else {
         Ok(None)
     }
@@ -162,7 +226,11 @@ impl<'a> Fields<'a> {
 
 // ───────────────────────── RAR5 ─────────────────────────
 
-fn parse5(mut reader: impl Read + Seek, len: u64, sums: &mut Sums) -> io::Result<Option<bool>> {
+fn parse5(
+    mut reader: impl Read + Seek,
+    len: u64,
+    mut add: impl FnMut(Entry) -> Option<()>,
+) -> io::Result<Option<bool>> {
     let mut at = RAR5.len() as u64;
     while at < len {
         reader.seek(SeekFrom::Start(at))?;
@@ -190,7 +258,7 @@ fn parse5(mut reader: impl Read + Seek, len: u64, sums: &mut Sums) -> io::Result
         };
         match block {
             Block::Entry(entry) => {
-                if sums.add(entry).is_none() {
+                if add(entry).is_none() {
                     return Ok(None);
                 }
             }
@@ -285,12 +353,35 @@ fn file5(mut fields: Fields<'_>, extra: &[u8]) -> Option<Block> {
     if flags & SIZE_UNKNOWN != 0 {
         return Some(Block::Unfit);
     }
-    Some(Block::Entry(Entry::File { size, crc }))
+    // RAR5's compression information stores the method in bits 7–9.
+    let (method, dictionary) = match fields.number().map(|info| ((info >> 7) & 7, info)) {
+        Some((0, _)) => (Some("Store"), None),
+        Some((1..=5, info)) => {
+            // Version 0 uses bits 10–13 for log2(dictionary / 128 KiB).
+            // Later versions use a different layout.
+            let dictionary = match (info & 0x3f, info >> 10) {
+                (0, exponent @ 0..=15) => Some((128 * 1024_u64) << exponent),
+                _ => None,
+            };
+            (Some("RAR5"), dictionary)
+        }
+        _ => (None, None),
+    };
+    Some(Block::Entry(Entry::File {
+        size,
+        crc,
+        method,
+        dictionary,
+    }))
 }
 
 // ───────────────────────── RAR4 ─────────────────────────
 
-fn parse4(mut reader: impl Read + Seek, len: u64, sums: &mut Sums) -> io::Result<Option<bool>> {
+fn parse4(
+    mut reader: impl Read + Seek,
+    len: u64,
+    mut add: impl FnMut(Entry) -> Option<()>,
+) -> io::Result<Option<bool>> {
     /// A header's fields that every block has.
     const COMMON: usize = 7;
     let mut goes_on = false;
@@ -311,7 +402,7 @@ fn parse4(mut reader: impl Read + Seek, len: u64, sums: &mut Sums) -> io::Result
         match block {
             Block::Entry(entry) => {
                 goes_on = matches!(entry, Entry::Part);
-                if sums.add(entry).is_none() {
+                if add(entry).is_none() {
                     return Ok(None);
                 }
             }
@@ -374,7 +465,16 @@ fn block4(header: &[u8]) -> Option<(Block, u64)> {
     let host = fields.u8()?;
     let crc = fields.u32()?;
     let _time = fields.u32()?;
-    let _version_and_method = fields.u16()?;
+    let version = fields.u8()?;
+    let (method, dictionary) = match fields.u8()? {
+        0x30 => (Some("Store"), None),
+        0x31..=0x35 => {
+            // RAR 2.0+ uses flag bits 5–7 for the dictionary (7 means a directory).
+            let dictionary = (version >= 20).then(|| (64 * 1024_u64) << ((flags & FOLDER) >> 5));
+            (Some("RAR4"), dictionary)
+        }
+        _ => (None, None),
+    };
     let _name_len = fields.u16()?;
     let attributes = fields.u32()?;
     let (high_packed, high_unpacked) = if flags & BIG == 0 {
@@ -396,6 +496,8 @@ fn block4(header: &[u8]) -> Option<(Block, u64)> {
         Block::Entry(Entry::File {
             size: whole(high_unpacked, unpacked),
             crc: Some(crc),
+            method,
+            dictionary,
         })
     };
     Some((block, data))
@@ -583,6 +685,21 @@ mod tests {
         fields.extend(attributes.to_le_bytes());
         fields.push(b'n');
         block4(0x74, 0x8000 | flags, &fields, data)
+    }
+
+    #[test]
+    fn rar4_dictionary_is_only_for_compressed_files() {
+        let stored = file4(0xc0, 2, 0x20, b"");
+        let mut fields = stored[7..].to_vec();
+        fields[18] = 0x33; // Normal compression.
+        let compressed = block4(0x74, 0x80c0, &fields, &[]);
+        for (header, expected) in [(stored, None), (compressed, Some(4 * 1024 * 1024))] {
+            let Some((Block::Entry(Entry::File { dictionary, .. }), _)) = super::block4(&header)
+            else {
+                panic!("expected a file");
+            };
+            assert_eq!(dictionary, expected);
+        }
     }
 
     #[test]

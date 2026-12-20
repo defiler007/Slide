@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use arke_core::archive::{Compression, Container};
 use arke_core::archive_path::in_archive;
 use arke_core::path::{shown, shown_text};
 use arke_core::site::{Site, off_disk, site_of};
@@ -117,16 +118,7 @@ impl Explorer {
                 let archives: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
                 self.open_as_folder(&archives, cx);
             }
-            C::OpenInNewTab => {
-                if !Self::open_folders_in_tabs(&targets, cx)
-                    && let Some((path, true)) = targets.first().cloned()
-                {
-                    cx.emit(ExplorerEvent::OpenInNewTab {
-                        path,
-                        activate: true,
-                    });
-                }
-            }
+            C::OpenInNewTab => Self::open_targets_in_tabs(&targets, targets.first().cloned(), cx),
             C::OpenInSplit => {
                 if let Some((path, true)) = targets.first().cloned() {
                     cx.emit(ExplorerEvent::OpenInSplit { path });
@@ -220,7 +212,15 @@ impl Explorer {
                 });
             }
             C::OpenTerminal => self.open_terminal(&targets),
-            C::Compress => self.start_compress(&targets, cx),
+            C::Compress | C::Compress7z => {
+                let format = if command == C::Compress {
+                    Container::Zip
+                } else {
+                    Container::SevenZip
+                };
+                self.start_compress(&targets, None, Compression::new(format), cx);
+            }
+            C::CompressAdvanced => self.compression_dialog(targets, window, cx),
             C::MoveToNewFolder => self.move_into_new_folder(cx),
             C::CopyToPeer | C::MoveToPeer => self.transfer_to_peer(command == C::MoveToPeer, cx),
             C::OpenInNewWindow => {
@@ -289,6 +289,11 @@ impl Explorer {
                     }
                 }
             }
+            C::ToggleTag(id) => {
+                let paths: Vec<_> = targets.into_iter().map(|(path, _)| path).collect();
+                crate::tags::toggle(&paths, id, cx);
+            }
+            C::EditTags => self.edit_tags(window, cx),
             C::AddToShelf => self.add_paths_to_shelf(targets.clone(), cx),
             C::OpenFileLocation => {
                 if let Some((path, false)) = targets.first().cloned() {
@@ -407,7 +412,7 @@ impl Explorer {
             .filter(|(_, is_dir)| !is_dir)
             .map(|(path, _)| path.clone())
             .collect();
-        self.open_files(files, cx);
+        self.open_menu_files(files, Some(self.sort), cx);
     }
 
     /// "Copy path": one path per line, written as Settings › Context menu says (#408 #391): in

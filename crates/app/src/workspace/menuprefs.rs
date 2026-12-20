@@ -195,6 +195,7 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         Icon::Folder,
         &["menu.go_to_link_target", "menu.open_file_location"],
     ),
+    entry("tag_file", Icon::Tag, &["menu.tag_file"]),
     entry("open_with", Icon::OpenWith, &["menu.open_with_menu"]),
     entry("shelf", Icon::Shelf, &["menu.add_to_shelf"]),
     entry(

@@ -1,0 +1,417 @@
+_version: 2
+props.pdf_version:
+  en: PDF version
+  zh-TW: PDF 版本
+  zh-CN: PDF 版本
+  de: PDF-Version
+  es: Versión de PDF
+  pt-BR: Versão do PDF
+  ja: PDF バージョン
+  ru: Версия PDF
+  fr: Version PDF
+  ko: PDF 버전
+  th: เวอร์ชัน PDF
+  vi: Phiên bản PDF
+  it: Versione PDF
+  pl: Wersja PDF
+  uk: Версія PDF
+props.pdf_version_tip:
+  en: The file header gives the PDF version. A higher version in the document catalog takes precedence.
+  zh-TW: PDF 版本記錄在檔頭中。若文件目錄指定較高版本，則以該版本為準。
+  zh-CN: PDF 版本记录在文件头中。如果文档目录指定了更高版本，则以该版本为准。
+  de: Die PDF-Version steht im Dateikopf. Eine höhere Version im Dokumentkatalog hat Vorrang.
+  es: La cabecera indica la versión del PDF. Si el catálogo del documento indica una versión superior, se usa esa.
+  pt-BR: O cabeçalho indica a versão do PDF. Se o catálogo do documento indicar uma versão superior, ela prevalece.
+  ja: PDF のバージョンはファイルヘッダーに記録されます。文書カタログにより新しいバージョンがある場合はそちらを優先します。
+  ru: Версия PDF указана в заголовке файла. Если в каталоге документа указана более новая версия, используется она.
+  fr: La version PDF figure dans l’en-tête du fichier. Une version supérieure dans le catalogue du document est prioritaire.
+  ko: 파일 헤더에 기록된 PDF 버전입니다. 문서 카탈로그에 더 높은 버전이 있으면 해당 버전을 사용합니다.
+  th: ส่วนหัวไฟล์ระบุเวอร์ชัน PDF หากแค็ตตาล็อกเอกสารระบุเวอร์ชันที่สูงกว่า จะใช้เวอร์ชันนั้น
+  vi: Phiên bản PDF nằm trong phần đầu tệp. Nếu danh mục tài liệu ghi phiên bản cao hơn thì dùng phiên bản đó.
+  it: La versione PDF è indicata nell’intestazione del file. Ha precedenza un’eventuale versione superiore nel catalogo del documento.
+  pl: Wersja PDF pochodzi z nagłówka pliku. Wyższa wersja podana w katalogu dokumentu ma pierwszeństwo.
+  uk: Версію PDF вказано в заголовку файлу. Якщо в каталозі документа вказано новішу версію, використовується вона.
+props.pdf_standard:
+  en: Declared standard
+  zh-TW: 宣告的標準
+  zh-CN: 声明的标准
+  de: Angegebener Standard
+  es: Estándar declarado
+  pt-BR: Padrão declarado
+  ja: 宣言された規格
+  ru: Заявленный стандарт
+  fr: Norme déclarée
+  ko: 선언된 표준
+  th: มาตรฐานที่ระบุ
+  vi: Tiêu chuẩn đã khai báo
+  it: Standard dichiarato
+  pl: Deklarowany standard
+  uk: Заявлений стандарт
+props.pdf_standard_tip:
+  en: Metadata may declare PDF/A for archiving, PDF/UA for accessibility or PDF/X for printing. Conformance has not been checked.
+  zh-TW: 中繼資料可宣告用於封存的 PDF/A、無障礙閱讀的 PDF/UA 或印刷的 PDF/X。未驗證是否符合標準。
+  zh-CN: 元数据可声明用于归档的 PDF/A、无障碍阅读的 PDF/UA 或印刷的 PDF/X。未验证是否符合标准。
+  de: Die Metadaten können PDF/A für Archivierung, PDF/UA für Barrierefreiheit oder PDF/X für Druck angeben. Die Einhaltung wurde nicht geprüft.
+  es: Los metadatos pueden indicar PDF/A para archivo, PDF/UA para accesibilidad o PDF/X para impresión. No se ha verificado el cumplimiento.
+  pt-BR: Os metadados podem indicar PDF/A para arquivamento, PDF/UA para acessibilidade ou PDF/X para impressão. A conformidade não foi verificada.
+  ja: メタデータで長期保存用の PDF/A、アクセシビリティ用の PDF/UA、印刷用の PDF/X などを宣言できます。規格への適合性は検証していません。
+  ru: В метаданных может быть указан PDF/A для архивации, PDF/UA для доступности или PDF/X для печати. Соответствие стандарту не проверялось.
+  fr: Les métadonnées peuvent indiquer PDF/A pour l’archivage, PDF/UA pour l’accessibilité ou PDF/X pour l’impression. La conformité n’a pas été vérifiée.
+  ko: 메타데이터에는 보관용 PDF/A, 접근성용 PDF/UA 또는 인쇄용 PDF/X가 명시될 수 있습니다. 표준 준수 여부는 확인하지 않았습니다.
+  th: ข้อมูลเมตาอาจระบุ PDF/A สำหรับเก็บถาวร PDF/UA สำหรับการช่วยการเข้าถึง หรือ PDF/X สำหรับงานพิมพ์ ยังไม่ได้ตรวจสอบว่าเป็นไปตามมาตรฐานหรือไม่
+  vi: Siêu dữ liệu có thể khai báo PDF/A để lưu trữ, PDF/UA để hỗ trợ tiếp cận hoặc PDF/X để in. Chưa kiểm tra sự tuân thủ tiêu chuẩn.
+  it: I metadati possono indicare PDF/A per l’archiviazione, PDF/UA per l’accessibilità o PDF/X per la stampa. La conformità non è stata verificata.
+  pl: Metadane mogą wskazywać PDF/A do archiwizacji, PDF/UA dla dostępności lub PDF/X do druku. Zgodność nie została sprawdzona.
+  uk: Метадані можуть указувати PDF/A для архівування, PDF/UA для доступності або PDF/X для друку. Відповідність стандарту не перевірено.
+props.pdf_pages:
+  en: Pages
+  zh-TW: 頁數
+  zh-CN: 页数
+  de: Seiten
+  es: Páginas
+  pt-BR: Páginas
+  ja: ページ数
+  ru: Страницы
+  fr: Pages
+  ko: 페이지 수
+  th: จำนวนหน้า
+  vi: Số trang
+  it: Pagine
+  pl: Liczba stron
+  uk: Кількість сторінок
+props.pdf_pages_tip:
+  en: Total pages reported by the PDF, regardless of the page numbers printed on them.
+  zh-TW: PDF 記錄的總頁數，與頁面上印出的頁碼無關。
+  zh-CN: PDF 记录的总页数，与页面上印出的页码无关。
+  de: Im PDF angegebene Gesamtzahl der Seiten, unabhängig von den aufgedruckten Seitenzahlen.
+  es: Total de páginas indicado por el PDF, independientemente de la numeración impresa.
+  pt-BR: Total de páginas indicado pelo PDF, independentemente da numeração impressa.
+  ja: 紙面に印刷されたページ番号に関係なく、PDF に記録されている総ページ数です。
+  ru: Общее число страниц по данным PDF независимо от напечатанной на них нумерации.
+  fr: Nombre total de pages indiqué par le PDF, indépendamment de la numérotation imprimée.
+  ko: 인쇄된 페이지 번호와 관계없이 PDF에 기록된 전체 페이지 수입니다.
+  th: จำนวนหน้าทั้งหมดที่ PDF ระบุ โดยไม่ขึ้นกับเลขหน้าที่พิมพ์บนเอกสาร
+  vi: Tổng số trang ghi trong PDF, không phụ thuộc vào số trang được in trên giấy.
+  it: Numero totale di pagine indicato nel PDF, indipendentemente dalla numerazione stampata.
+  pl: Łączna liczba stron według pliku PDF, niezależnie od wydrukowanej numeracji.
+  uk: Загальна кількість сторінок за даними PDF незалежно від надрукованої нумерації.
+props.pdf_size:
+  en: First page size
+  zh-TW: 首頁尺寸
+  zh-CN: 首页尺寸
+  de: Erste Seitengröße
+  es: Tamaño de la primera página
+  pt-BR: Tamanho da primeira página
+  ja: 先頭ページのサイズ
+  ru: Размер первой страницы
+  fr: Format de la première page
+  ko: 첫 페이지 크기
+  th: ขนาดหน้าแรก
+  vi: Kích thước trang đầu
+  it: Dimensioni prima pagina
+  pl: Rozmiar pierwszej strony
+  uk: Розмір першої сторінки
+props.pdf_size_tip:
+  en: Paper width × height after rotation, before cropping. Other pages may be different sizes.
+  zh-TW: 旋轉後、裁切前的紙張寬度 × 高度。其他頁面的尺寸可能不同。
+  zh-CN: 旋转后、裁剪前的纸张宽度 × 高度。其他页面的尺寸可能不同。
+  de: Papierbreite × Höhe nach dem Drehen, vor dem Zuschneiden. Andere Seiten können ein anderes Format haben.
+  es: Ancho × alto del papel tras la rotación y antes del recorte. Otras páginas pueden tener tamaños distintos.
+  pt-BR: Largura × altura do papel após a rotação e antes do corte. Outras páginas podem ter tamanhos diferentes.
+  ja: 回転後、トリミング前の用紙の幅 × 高さです。他のページはサイズが異なる場合があります。
+  ru: Ширина × высота листа после поворота, до обрезки. Размер других страниц может отличаться.
+  fr: Largeur × hauteur du papier après rotation, avant recadrage. Les autres pages peuvent avoir un format différent.
+  ko: 회전 후 자르기 전의 용지 너비 × 높이입니다. 다른 페이지의 크기는 다를 수 있습니다.
+  th: ความกว้าง × ความสูงของกระดาษหลังหมุนและก่อนครอบตัด หน้าอื่นอาจมีขนาดต่างกัน
+  vi: Chiều rộng × chiều cao của giấy sau khi xoay, trước khi cắt. Các trang khác có thể có kích thước khác.
+  it: Larghezza × altezza del foglio dopo la rotazione, prima del ritaglio. Le altre pagine possono avere dimensioni diverse.
+  pl: Szerokość × wysokość arkusza po obrocie, przed przycięciem. Inne strony mogą mieć różne rozmiary.
+  uk: Ширина × висота аркуша після повороту, до обрізання. Розмір інших сторінок може відрізнятися.
+props.pdf_encryption:
+  en: Encryption
+  zh-TW: 加密
+  zh-CN: 加密
+  de: Verschlüsselung
+  es: Cifrado
+  pt-BR: Criptografia
+  ja: 暗号化
+  ru: Шифрование
+  fr: Chiffrement
+  ko: 암호화
+  th: การเข้ารหัส
+  vi: Mã hóa
+  it: Crittografia
+  pl: Szyfrowanie
+  uk: Шифрування
+props.pdf_encrypted:
+  en: Encrypted
+  zh-TW: 已加密
+  zh-CN: 已加密
+  de: Verschlüsselt
+  es: Cifrado
+  pt-BR: Criptografado
+  ja: 暗号化あり
+  ru: Зашифровано
+  fr: Chiffré
+  ko: 암호화됨
+  th: เข้ารหัสแล้ว
+  vi: Đã mã hóa
+  it: Crittografato
+  pl: Zaszyfrowany
+  uk: Зашифровано
+props.pdf_unencrypted:
+  en: Not encrypted
+  zh-TW: 未加密
+  zh-CN: 未加密
+  de: Nicht verschlüsselt
+  es: Sin cifrar
+  pt-BR: Não criptografado
+  ja: 暗号化なし
+  ru: Не зашифровано
+  fr: Non chiffré
+  ko: 암호화되지 않음
+  th: ไม่ได้เข้ารหัส
+  vi: Không mã hóa
+  it: Non crittografato
+  pl: Niezaszyfrowany
+  uk: Не зашифровано
+props.pdf_encryption_tip:
+  en: An encrypted PDF may open without a password but still restrict printing or copying.
+  zh-TW: 加密的 PDF 可能不需密碼即可開啟，但仍限制列印或複製。
+  zh-CN: 加密的 PDF 可能无需密码即可打开，但仍会限制打印或复制。
+  de: Ein verschlüsseltes PDF kann sich ohne Passwort öffnen lassen und dennoch das Drucken oder Kopieren einschränken.
+  es: Un PDF cifrado puede abrirse sin contraseña y aun así limitar la impresión o la copia.
+  pt-BR: Um PDF criptografado pode abrir sem senha e ainda restringir a impressão ou a cópia.
+  ja: 暗号化された PDF はパスワードなしで開ける場合でも、印刷やコピーが制限されていることがあります。
+  ru: Зашифрованный PDF может открываться без пароля, но при этом ограничивать печать или копирование.
+  fr: Un PDF chiffré peut s’ouvrir sans mot de passe tout en limitant l’impression ou la copie.
+  ko: 암호화된 PDF는 비밀번호 없이 열리더라도 인쇄나 복사가 제한될 수 있습니다.
+  th: PDF ที่เข้ารหัสอาจเปิดได้โดยไม่ต้องใช้รหัสผ่าน แต่ยังจำกัดการพิมพ์หรือการคัดลอก
+  vi: PDF đã mã hóa có thể mở mà không cần mật khẩu nhưng vẫn hạn chế in hoặc sao chép.
+  it: Un PDF crittografato può aprirsi senza password ma limitare comunque la stampa o la copia.
+  pl: Zaszyfrowany PDF może otwierać się bez hasła, a mimo to ograniczać drukowanie lub kopiowanie.
+  uk: Зашифрований PDF може відкриватися без пароля, але обмежувати друк чи копіювання.
+props.pdf_title:
+  en: Title
+  zh-TW: 標題
+  zh-CN: 标题
+  de: Titel
+  es: Título
+  pt-BR: Título
+  ja: タイトル
+  ru: Название
+  fr: Titre
+  ko: 제목
+  th: ชื่อเรื่อง
+  vi: Tiêu đề
+  it: Titolo
+  pl: Tytuł
+  uk: Назва
+props.pdf_title_tip:
+  en: The title stored in the document can differ from the file name.
+  zh-TW: 文件中儲存的標題可能與檔名不同。
+  zh-CN: 文档中保存的标题可能与文件名不同。
+  de: Der im Dokument gespeicherte Titel kann vom Dateinamen abweichen.
+  es: El título guardado en el documento puede diferir del nombre del archivo.
+  pt-BR: O título salvo no documento pode ser diferente do nome do arquivo.
+  ja: 文書に保存されたタイトルはファイル名と異なる場合があります。
+  ru: Название в документе может отличаться от имени файла.
+  fr: Le titre enregistré dans le document peut différer du nom du fichier.
+  ko: 문서에 저장된 제목은 파일 이름과 다를 수 있습니다.
+  th: ชื่อเรื่องที่บันทึกในเอกสารอาจต่างจากชื่อไฟล์
+  vi: Tiêu đề lưu trong tài liệu có thể khác tên tệp.
+  it: Il titolo salvato nel documento può essere diverso dal nome del file.
+  pl: Tytuł zapisany w dokumencie może różnić się od nazwy pliku.
+  uk: Назва в документі може відрізнятися від імені файлу.
+props.pdf_author:
+  en: Author
+  zh-TW: 作者
+  zh-CN: 作者
+  de: Autor
+  es: Autor
+  pt-BR: Autor
+  ja: 作成者
+  ru: Автор
+  fr: Auteur
+  ko: 작성자
+  th: ผู้เขียน
+  vi: Tác giả
+  it: Autore
+  pl: Autor
+  uk: Автор
+props.pdf_author_tip:
+  en: The author named in the PDF metadata, not necessarily the owner of the file.
+  zh-TW: PDF 中繼資料列出的作者，不一定是檔案擁有者。
+  zh-CN: PDF 元数据中列出的作者，不一定是文件所有者。
+  de: Die in den PDF-Metadaten angegebene Person muss nicht Eigentümer der Datei sein.
+  es: El autor indicado en los metadatos del PDF no es necesariamente el propietario del archivo.
+  pt-BR: O autor indicado nos metadados do PDF pode não ser o proprietário do arquivo.
+  ja: PDF のメタデータに記録された作成者です。ファイルの所有者とは限りません。
+  ru: Автор из метаданных PDF не обязательно является владельцем файла.
+  fr: L’auteur indiqué dans les métadonnées du PDF n’est pas forcément le propriétaire du fichier.
+  ko: PDF 메타데이터에 기록된 작성자로, 파일 소유자와 다를 수 있습니다.
+  th: ผู้เขียนที่ระบุในข้อมูลเมตาของ PDF อาจไม่ใช่เจ้าของไฟล์
+  vi: Tác giả ghi trong siêu dữ liệu PDF không nhất thiết là chủ sở hữu tệp.
+  it: L’autore indicato nei metadati del PDF non è necessariamente il proprietario del file.
+  pl: Autor podany w metadanych PDF nie musi być właścicielem pliku.
+  uk: Автор із метаданих PDF не обов’язково є власником файлу.
+props.pdf_subject:
+  en: Subject
+  zh-TW: 主旨
+  zh-CN: 主题
+  de: Thema
+  es: Asunto
+  pt-BR: Assunto
+  ja: 件名
+  ru: Тема
+  fr: Sujet
+  ko: 주제
+  th: หัวข้อ
+  vi: Chủ đề
+  it: Oggetto
+  pl: Temat
+  uk: Тема
+props.pdf_subject_tip:
+  en: The topic or description saved in the PDF metadata.
+  zh-TW: PDF 中繼資料中儲存的主題或說明。
+  zh-CN: PDF 元数据中保存的主题或说明。
+  de: Das in den PDF-Metadaten gespeicherte Thema oder die Beschreibung.
+  es: El tema o la descripción guardados en los metadatos del PDF.
+  pt-BR: O assunto ou a descrição nos metadados do PDF.
+  ja: PDF のメタデータに保存された主題や説明です。
+  ru: Тема или описание из метаданных PDF.
+  fr: Sujet ou description enregistrés dans les métadonnées du PDF.
+  ko: PDF 메타데이터에 저장된 주제 또는 설명입니다.
+  th: หัวข้อหรือคำอธิบายที่บันทึกในข้อมูลเมตาของ PDF
+  vi: Chủ đề hoặc mô tả lưu trong siêu dữ liệu PDF.
+  it: L’argomento o la descrizione salvati nei metadati del PDF.
+  pl: Temat lub opis zapisany w metadanych PDF.
+  uk: Тема або опис із метаданих PDF.
+props.pdf_created:
+  en: Document created
+  zh-TW: 文件建立時間
+  zh-CN: 文档创建时间
+  de: Dokument erstellt
+  es: Creación del documento
+  pt-BR: Criação do documento
+  ja: 文書の作成日時
+  ru: Создание документа
+  fr: Création du document
+  ko: 문서 만든 날짜
+  th: สร้างเอกสารเมื่อ
+  vi: Ngày tạo tài liệu
+  it: Creazione documento
+  pl: Utworzono dokument
+  uk: Створення документа
+props.pdf_created_tip:
+  en: Creation date recorded in the PDF. Copying the file can give the copy a different creation date.
+  zh-TW: PDF 記錄的建立日期。複製檔案後，副本的建立日期可能不同。
+  zh-CN: PDF 记录的创建日期。复制文件后，副本的创建日期可能不同。
+  de: Im PDF gespeichertes Erstellungsdatum. Eine Dateikopie kann ein anderes Erstellungsdatum haben.
+  es: Fecha de creación registrada en el PDF. Una copia del archivo puede tener otra fecha de creación.
+  pt-BR: Data de criação registrada no PDF. Uma cópia do arquivo pode ter outra data de criação.
+  ja: PDF に記録された作成日時です。ファイルをコピーすると、コピーの作成日時は異なる場合があります。
+  ru: Дата создания из PDF. У копии файла дата создания может быть другой.
+  fr: Date de création enregistrée dans le PDF. Une copie du fichier peut avoir une autre date de création.
+  ko: PDF에 기록된 생성 날짜입니다. 파일을 복사하면 복사본의 생성 날짜는 달라질 수 있습니다.
+  th: วันที่สร้างที่บันทึกใน PDF เมื่อคัดลอกไฟล์ สำเนาอาจมีวันที่สร้างต่างออกไป
+  vi: Ngày tạo ghi trong PDF. Bản sao của tệp có thể có ngày tạo khác.
+  it: Data di creazione registrata nel PDF. Una copia del file può avere una data di creazione diversa.
+  pl: Data utworzenia zapisana w PDF. Kopia pliku może mieć inną datę utworzenia.
+  uk: Дата створення, записана в PDF. Дата створення копії файлу може відрізнятися.
+props.pdf_modified:
+  en: Document modified
+  zh-TW: 文件修改時間
+  zh-CN: 文档修改时间
+  de: Dokument geändert
+  es: Modificación del documento
+  pt-BR: Alteração do documento
+  ja: 文書の更新日時
+  ru: Изменение документа
+  fr: Modification du document
+  ko: 문서 수정 날짜
+  th: แก้ไขเอกสารเมื่อ
+  vi: Ngày sửa tài liệu
+  it: Modifica documento
+  pl: Zmieniono dokument
+  uk: Зміна документа
+props.pdf_modified_tip:
+  en: Last change recorded inside the PDF. The file system tracks its own modification time.
+  zh-TW: PDF 內記錄的最後修改時間。檔案系統會另外記錄修改時間。
+  zh-CN: PDF 内记录的最后修改时间。文件系统会单独记录修改时间。
+  de: Letzte im PDF vermerkte Änderung. Das Dateisystem erfasst die Änderungszeit separat.
+  es: Último cambio registrado en el PDF. El sistema de archivos guarda su propia fecha de modificación.
+  pt-BR: Última alteração registrada no PDF. O sistema de arquivos registra a data de alteração separadamente.
+  ja: PDF 内に記録された最終更新日時です。ファイルシステムは更新日時を別に管理します。
+  ru: Последнее изменение, записанное в PDF. Файловая система отдельно хранит время изменения файла.
+  fr: Dernière modification enregistrée dans le PDF. Le système de fichiers conserve sa propre date de modification.
+  ko: PDF에 기록된 마지막 변경 날짜입니다. 파일 시스템은 수정 시간을 별도로 기록합니다.
+  th: การแก้ไขล่าสุดที่บันทึกใน PDF ระบบไฟล์จะบันทึกเวลาแก้ไขแยกต่างหาก
+  vi: Lần sửa đổi cuối ghi trong PDF. Hệ thống tệp lưu thời gian sửa đổi riêng.
+  it: Ultima modifica registrata nel PDF. Il file system registra separatamente la data di modifica.
+  pl: Ostatnia zmiana zapisana w PDF. System plików osobno rejestruje czas modyfikacji.
+  uk: Остання зміна, записана в PDF. Файлова система окремо зберігає час зміни файлу.
+props.pdf_creator:
+  en: Source app
+  zh-TW: 原始應用程式
+  zh-CN: 源应用程序
+  de: Quellanwendung
+  es: Aplicación de origen
+  pt-BR: Aplicativo de origem
+  ja: 作成アプリ
+  ru: Исходная программа
+  fr: Application d’origine
+  ko: 원본 작성 앱
+  th: แอปต้นทาง
+  vi: Ứng dụng nguồn
+  it: App di origine
+  pl: Aplikacja źródłowa
+  uk: Вихідна програма
+props.pdf_creator_tip:
+  en: The app listed as creating the original document before conversion to PDF.
+  zh-TW: 記錄中用來建立原始文件的應用程式，之後文件才轉換為 PDF。
+  zh-CN: 记录中用于在转换为 PDF 之前创建原始文档的应用程序。
+  de: Die Anwendung, die laut Metadaten das ursprüngliche Dokument vor der PDF-Konvertierung erstellt hat.
+  es: Aplicación que figura como creadora del documento original antes de convertirlo a PDF.
+  pt-BR: Aplicativo indicado como criador do documento original antes da conversão para PDF.
+  ja: PDF に変換する前の元文書を作成したと記録されているアプリです。
+  ru: Приложение, указанное как создатель исходного документа до преобразования в PDF.
+  fr: Application indiquée comme ayant créé le document original avant sa conversion en PDF.
+  ko: PDF로 변환하기 전에 원본 문서를 작성한 것으로 기록된 앱입니다.
+  th: แอปที่ระบุว่าใช้สร้างเอกสารต้นฉบับก่อนแปลงเป็น PDF
+  vi: Ứng dụng được ghi là đã tạo tài liệu gốc trước khi chuyển sang PDF.
+  it: L’app indicata come autrice del documento originale prima della conversione in PDF.
+  pl: Aplikacja wskazana jako narzędzie do utworzenia dokumentu przed konwersją do PDF.
+  uk: Програма, у якій за даними PDF створено початковий документ до перетворення у PDF.
+props.pdf_producer:
+  en: PDF producer
+  zh-TW: PDF 產生工具
+  zh-CN: PDF 生成工具
+  de: PDF-Erzeuger
+  es: Generador de PDF
+  pt-BR: Gerador do PDF
+  ja: PDF 生成ツール
+  ru: Генератор PDF
+  fr: Générateur PDF
+  ko: PDF 생성 도구
+  th: เครื่องมือสร้าง PDF
+  vi: Công cụ tạo PDF
+  it: Generatore PDF
+  pl: Generator PDF
+  uk: Генератор PDF
+props.pdf_producer_tip:
+  en: The software or library that wrote the PDF file. It may differ from the source app.
+  zh-TW: 寫入 PDF 檔案的軟體或程式庫，可能與建立原始文件的應用程式不同。
+  zh-CN: 写入 PDF 文件的软件或程序库，可能与创建原始文档的应用程序不同。
+  de: Die Software oder Bibliothek, die die PDF-Datei geschrieben hat. Sie kann von der Quellanwendung abweichen.
+  es: Programa o biblioteca que generó el PDF. Puede ser distinto de la aplicación de origen.
+  pt-BR: Software ou biblioteca que gerou o PDF. Pode ser diferente do aplicativo de origem.
+  ja: PDF ファイルを書き出したソフトウェアやライブラリです。元文書を作成したアプリとは異なる場合があります。
+  ru: Программа или библиотека, записавшая PDF. Может отличаться от приложения, в котором создан исходный документ.
+  fr: Logiciel ou bibliothèque qui a généré le PDF. Il peut s’agir d’un outil différent de l’application d’origine.
+  ko: PDF 파일을 생성한 소프트웨어 또는 라이브러리입니다. 원본 작성 앱과 다를 수 있습니다.
+  th: ซอฟต์แวร์หรือไลบรารีที่เขียนไฟล์ PDF ซึ่งอาจต่างจากแอปต้นทาง
+  vi: Phần mềm hoặc thư viện đã ghi tệp PDF, có thể khác với ứng dụng tạo tài liệu gốc.
+  it: Il software o la libreria che ha generato il file PDF. Può essere diverso dall’app di origine.
+  pl: Program lub biblioteka, która zapisała plik PDF. Może to być inne narzędzie niż aplikacja źródłowa.
+  uk: Програма або бібліотека, яка записала файл PDF. Може відрізнятися від програми, де створено початковий документ.

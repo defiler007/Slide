@@ -56,12 +56,12 @@ Opening and navigating:
 
 | Keys | Action |
 | --- | --- |
-| Enter | Open the item (a folder opens in the same tab) |
-| Ctrl+Enter | Open the folder, or the archive Arke opens as one, in a new tab (several selected: each in its own, up to 8) |
-| Shift+Enter | Open file location (from search results, go to the folder that holds the item) |
+| Enter | Same as double-click. Folders open in the current tab. Archives and local PDFs open in the current tab when their respective internal handling setting is on, otherwise in the default program |
+| Ctrl+Enter | Open a folder, supported archive or local PDF in a separate Slide tab, even if double-click uses another app (up to 8 tabs) |
+| Shift+Enter | Open the selected archive as a folder (several selected: each in its own tab). From search results, go to the folder that holds the item |
 | Alt+Enter | Properties |
 | Backspace or Alt+Up | Go up to the parent folder |
-| Alt+Left, Alt+Right · Browser Back, Browser Forward | Back, forward (the keys of a keyboard or gesture software) |
+| Alt+Left, Alt+Right · Browser Back, Browser Forward | Back, forward. For a PDF opened in the current tab, Alt+Left restores the folder or Home |
 | F5 or Ctrl+R | Refresh |
 | Space | Quick look (preview) of the selected item; press it again or Esc to close |
 | K | In Quick Look on a video: play or pause |
@@ -313,10 +313,10 @@ Open a folder in a split from Go to folder with Shift+Enter.
 | Ctrl+F | Find a setting (the search box at the top) |
 | Up, Down, Enter | In an open dropdown or the settings found: move and choose |
 | Delete | Context menu: remove the "Open with" program the keyboard is on |
-| Shift+Alt+Up, Down · Shift+Alt+Home, End | Customize menu order: move the row the keyboard is on one place · to the first or last place |
-| Delete | Customize menu order: put the row the keyboard is on into Hidden items (in Hidden items: back into the menu) |
-| Ctrl+Z | Customize menu order: take the last change back |
-| Esc | Clear the search box, back from Customize menu order to Context menu, or close Settings |
+| Shift+Alt+Up, Down · Shift+Alt+Home, End | Edit context menu: move the row the keyboard is on one place · to the first or last place |
+| Delete | Edit context menu: put the row the keyboard is on into Hidden items (in Hidden items: back into the menu) |
+| Ctrl+Z | Edit context menu: take the last change back |
+| Esc | Clear the search box, back from Edit context menu to Context menu, or close Settings |
 
 Sections that expand and dropdowns open with Enter, or with the screen reader's default action.
 

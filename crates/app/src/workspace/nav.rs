@@ -285,6 +285,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.pdf_in_place() {
+            if back {
+                self.dismiss_pdf(window, cx);
+            }
+            return;
+        }
         if Self::across_tabs(cx) {
             self.step_timeline(back, window, cx);
             return;
@@ -364,7 +370,7 @@ impl Workspace {
             cx,
         );
         let view = self.active_view();
-        if !view.read(cx).can_go(back) {
+        if self.pdf_in_place() || !view.read(cx).can_go(back) {
             return plain;
         }
         let pane = view.entity_id();

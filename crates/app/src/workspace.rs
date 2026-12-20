@@ -54,6 +54,7 @@ mod restore;
 mod saved;
 mod session_save;
 mod settings_panel;
+pub(crate) use settings_panel::color_picker::{ColorChange, Spectrum};
 mod shelf_view;
 mod sidebar;
 mod sidebar_edge;
@@ -160,6 +161,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
         KeyBinding::new("ctrl-p", PrintPdf, ctx),
+        KeyBinding::new("alt-left", crate::explorer::GoBack, Some("PdfPage")),
+        KeyBinding::new("alt-right", crate::explorer::GoForward, Some("PdfPage")),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);

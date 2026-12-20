@@ -493,7 +493,7 @@ impl Sidebar {
                     .child(ghost_button(
                         "forward",
                         Icon::ArrowRight,
-                        can_forward,
+                        can_forward && !props.pdf_in_place,
                         forward_tip.clone(),
                         nav(|e, w, cx| e.go_forward(&GoForward, w, cx)),
                     ))
@@ -593,7 +593,8 @@ impl Sidebar {
         let Some(view) = props.view.clone() else {
             return div().into_any_element();
         };
-        if props.settings_open
+        if props.pdf_in_place
+            || props.settings_open
             || props.whats_new_open
             || props.welcome_open
             || ((props.recycle_open || props.home_open) && !can_back)
@@ -608,6 +609,10 @@ impl Sidebar {
                 true,
                 crate::commands::with_key(t!("nav.back"), "go_back", cx),
                 self.on_window(|this, _: &ClickEvent, window, cx| {
+                    if this.pdf_in_place() {
+                        this.dismiss_pdf(window, cx);
+                        return;
+                    }
                     // The welcome page alone: the tab it was opened from
                     // (What's new, Settings) comes back and stays.
                     if this.welcome_open() {
@@ -790,7 +795,7 @@ impl Sidebar {
 
     /// The buttons of `sections`, in their order: Home where it was moved among them, the
     /// favorites (the tiles, then the list with the Recycle Bin and the Shelf), the drives for This
-    /// PC; Network and the tabs have none here.
+    /// PC and the tags' glyphs; Network and the tabs have none here.
     fn rail_places(
         &self,
         sections: &[crate::layout::Item],
@@ -831,6 +836,20 @@ impl Sidebar {
                     if !drives.is_empty() {
                         places.push(divider());
                         places.extend(drives);
+                    }
+                }
+                Item::Tags if !super::sidebar::section_hidden(SidebarSection::Tags, cx) => {
+                    let tags = crate::tags::all(cx);
+                    if !places.is_empty() && !tags.is_empty() {
+                        places.push(divider());
+                    }
+                    for tag in tags {
+                        let glyph = Self::tag_glyph(tag.emoji);
+                        places.push(
+                            rail_button(("rail-tag", tag.id), glyph, &tag.name, false)
+                                .on_click(self.tag_click(tag.id))
+                                .into_any_element(),
+                        );
                     }
                 }
                 _ => {}
@@ -1269,6 +1288,8 @@ impl Sidebar {
         }
         let view = self.props.view.clone()?;
         let (can_back, can_forward, _) = view.read(cx).nav_state();
+        let can_back = can_back || self.props.pdf_in_place;
+        let can_forward = can_forward && !self.props.pdf_in_place;
         let button = |id: &'static str, glyph: Icon, label: String, enabled: bool| {
             div()
                 .id(id)
@@ -1304,9 +1325,13 @@ impl Sidebar {
                 .when(back_here, |d| {
                     d.child(
                         button("rail-back", Icon::ArrowLeft, back_tip, can_back)
-                            .on_click(move |_, window, cx| {
-                                view.update(cx, |e, cx| e.go_back(&GoBack, window, cx));
-                            })
+                            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
+                                if this.pdf_in_place() {
+                                    this.dismiss_pdf(window, cx);
+                                } else {
+                                    view.update(cx, |e, cx| e.go_back(&GoBack, window, cx));
+                                }
+                            }))
                             .on_mouse_down(MouseButton::Right, self.history_menu(true)),
                     )
                 })
@@ -1331,7 +1356,9 @@ impl Sidebar {
         };
         let active = ix == tabs.active;
         let title = tab.titles.get(tab.active_pane).cloned().unwrap_or_default();
-        let icon_el = if let Some(page_icon) = tab.page {
+        let icon_el = if let Some(look) = tab.file {
+            crate::file_icons::icon(look, theme::icon())
+        } else if let Some(page_icon) = tab.page {
             icon(page_icon, active)
         } else {
             // The folder's own icon, as on the tab (#1176).

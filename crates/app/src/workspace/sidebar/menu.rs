@@ -1204,13 +1204,13 @@ impl Workspace {
         )
     }
 
-    /// The icon of a menu row. A PDF in the "All tabs" list uses the same preview icon as its
-    /// tab.
+    /// The icon of a menu row. A PDF in the "All tabs" list is drawn as the file in the list,
+    /// so it has no command glyph.
     pub(super) fn menu_row_glyph(&self, action: &SidebarAction) -> Option<Icon> {
         if let SidebarAction::SwitchToTab(ix) = action
             && self.tabs.get(*ix).is_some_and(Tab::is_pdf)
         {
-            return Some(Icon::Preview);
+            return None;
         }
         menu_glyph(action)
     }
@@ -1303,9 +1303,18 @@ impl Workspace {
             // "Expand to open folder" in the menu of the sidebar's empty space has its check, and
             // "Show all as list" in the Favorites heading's.
             let checked = menu_checked(&action);
-            // A history folder is drawn as a folder, or as the drive or server it is; the other
-            // rows get their command's icon.
-            let glyph = if history.is_some() {
+            // A history folder is drawn as a folder, or as the drive or server it is; a PDF tab
+            // as the file in the list; the other rows get their command's icon.
+            let pdf = match &action {
+                SidebarAction::SwitchToTab(ix) if self.tabs.get(*ix).is_some_and(Tab::is_pdf) => {
+                    Some(arke_core::file_look::Look::of(
+                        arke_core::filetype::FileKind::Pdf,
+                        "pdf",
+                    ))
+                }
+                _ => None,
+            };
+            let glyph = if history.is_some() || pdf.is_some() {
                 None
             } else {
                 self.menu_row_glyph(&action)
@@ -1317,6 +1326,7 @@ impl Workspace {
                 .items_center()
                 .justify_center()
                 .children(history.map(folder_or_root))
+                .children(pdf.map(|look| crate::file_icons::icon(look, theme::icon())))
                 .children(glyph.map(|glyph| {
                     svg()
                         .path(glyph.path())

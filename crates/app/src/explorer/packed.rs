@@ -10,7 +10,7 @@ use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::{App, Context};
 use rust_i18n::t;
 
-use super::enter::{EnterIn, as_folder, opens_here};
+use super::enter::{EnterIn, archives_as_folders, as_folder, opens_here};
 use super::preview::PreviewPane;
 use super::{AppEvent, ErrorAction, Explorer, spawn_thread};
 use crate::op_center::OpCenter;
@@ -21,12 +21,11 @@ use crate::shell::{OpOutcome, OpProgress, Shell, ShellError};
 const SHOW_AFTER: Duration = Duration::from_millis(700);
 
 impl Explorer {
-    /// Opens the files `paths`, which are in archives, with their programs. Arke goes into the
-    /// archives among them as it does outside of one (`enter.rs`).
-    pub(super) fn open_packed(&self, paths: Vec<PathBuf>, cx: &mut App) {
+    /// Opens files inside archives. Only default activation may enter a nested archive.
+    pub(super) fn open_packed(&self, paths: Vec<PathBuf>, enter: bool, cx: &mut App) {
         self.with_copies(
             paths,
-            true,
+            enter,
             |shell, copies| {
                 // As for any file: what opens with Arke itself isn't handed over (#913).
                 if copies.iter().any(|copy| shell.opens_with_arke(copy)) {
@@ -98,8 +97,10 @@ impl Explorer {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         let running = Arc::clone(&progress);
+        let as_folders = archives_as_folders(cx);
         spawn_thread("open-packed", move || {
-            let goes_in = |p: &PathBuf| enter && as_folder(p).is_some() && opens_here(&*shell, p);
+            let goes_in =
+                |p: &PathBuf| enter && as_folder(p).is_some() && opens_here(&*shell, p, as_folders);
             let (archives, paths): (Vec<PathBuf>, Vec<PathBuf>) =
                 paths.into_iter().partition(goes_in);
             let mut folders: Vec<PathBuf> = archives.iter().filter_map(|p| as_folder(p)).collect();

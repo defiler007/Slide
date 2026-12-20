@@ -1,0 +1,50 @@
+_version: 2
+
+sidebar.tags:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Tags
+  es: Etiquetas
+  pt-BR: Etiquetas
+  ja: タグ
+  ru: Теги
+  fr: Étiquettes
+  ko: 태그
+  th: แท็ก
+  vi: Thẻ
+  it: Tag
+  pl: Tagi
+  uk: Теги
+sidebar.manage_tags:
+  en: Manage tags
+  zh-TW: 管理標籤
+  zh-CN: 管理标签
+  de: Tags verwalten
+  es: Administrar etiquetas
+  pt-BR: Gerenciar etiquetas
+  ja: タグを管理
+  ru: Управление тегами
+  fr: Gérer les étiquettes
+  ko: 태그 관리
+  th: จัดการแท็ก
+  vi: Quản lý thẻ
+  it: Gestisci tag
+  pl: Zarządzaj tagami
+  uk: Керування тегами
+settings.sidebar_tags:
+  en: Show tags in the sidebar
+  zh-TW: 在側邊欄顯示標籤
+  zh-CN: 在侧边栏中显示标签
+  de: Tags in der Seitenleiste anzeigen
+  es: Mostrar etiquetas en la barra lateral
+  pt-BR: Mostrar etiquetas na barra lateral
+  ja: サイドバーにタグを表示する
+  ru: Показывать теги на боковой панели
+  fr: Afficher les étiquettes dans la barre latérale
+  ko: 사이드바에 태그 표시
+  th: แสดงแท็กในแถบด้านข้าง
+  vi: Hiển thị thẻ trên thanh bên
+  it: Mostra i tag nella barra laterale
+  pl: Pokaż tagi na pasku bocznym
+  uk: Показувати теги на бічній панелі

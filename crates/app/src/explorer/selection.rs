@@ -8,7 +8,7 @@ use std::time::Instant;
 use arke_core::{Entry, NavKind, SearchHit, Selection};
 use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
 
-use super::enter::{EnterIn, as_folder, opens_here};
+use super::enter::{EnterIn, archives_as_folders, as_folder, opens_here};
 use super::{
     AppEvent, CursorFirst, CursorLast, CursorLeft, CursorNext, CursorPrev, CursorRight, Escape,
     Explorer, ExplorerEvent, ExtendFirst, ExtendLast, ExtendLeft, ExtendNext, ExtendPageDown,
@@ -669,49 +669,70 @@ impl Explorer {
         }
     }
 
-    /// Ctrl+Enter: opens the folder under the cursor in a new tab, or, with several folders
-    /// selected, each of them in one of its own, as many as "Open file location in new tab" opens
-    /// ([`MAX_LOCATION_TABS`](super::search_select::MAX_LOCATION_TABS)).
+    /// Ctrl+Enter: the cursor can be on an item even when nothing is selected.
     pub(super) fn open_in_new_tab(
         &mut self,
         _: &OpenInNewTab,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let targets = self.menu_targets();
-        if Self::open_folders_in_tabs(&targets, cx) {
-            return;
+        let mut targets = self.menu_targets();
+        let cursor = self.current_cursor().and_then(|ix| self.path_at(ix));
+        if targets.is_empty() {
+            targets.extend(cursor.clone());
         }
-        if let Some(ix) = self.current_cursor()
-            && let Some((path, true)) = self.path_at(ix)
-        {
-            cx.emit(ExplorerEvent::OpenInNewTab {
-                path,
-                activate: true,
-            });
-            return;
-        }
-        let files: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
-        self.open_archives_in(&files, EnterIn::Tab { activate: true });
+        Self::open_targets_in_tabs(&targets, cursor, cx);
     }
 
-    /// Opens the folders among `targets`, each in a tab of its own with the first in front. Does
-    /// nothing and says false when there aren't several.
-    pub(super) fn open_folders_in_tabs(
+    /// An explicit tab request never consults the default program or the ordinary Open settings.
+    pub(super) fn file_tab(path: &Path) -> Option<ExplorerEvent> {
+        if crate::workspace::pdf::disk_pdf(path) {
+            return Some(ExplorerEvent::OpenPdf {
+                path: path.to_path_buf(),
+            });
+        }
+        Some(ExplorerEvent::OpenInNewTab {
+            path: as_folder(path)?,
+            activate: true,
+        })
+    }
+
+    /// The menu uses its captured targets; Ctrl+Enter gives priority to several selected folders
+    /// or the folder under the cursor, as before.
+    pub(super) fn open_targets_in_tabs(
         targets: &[(PathBuf, bool)],
+        cursor: Option<(PathBuf, bool)>,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         let folders: Vec<(PathBuf, Vec<Arc<str>>)> = targets
             .iter()
             .filter(|(_, is_dir)| *is_dir)
             .map(|(path, _)| (path.clone(), Vec::new()))
             .take(super::search_select::MAX_LOCATION_TABS)
             .collect();
-        let several = folders.len() > 1;
-        if several {
+        if folders.len() > 1 {
             cx.emit(ExplorerEvent::OpenLocations { folders });
+        } else if let Some((path, true)) = cursor {
+            cx.emit(ExplorerEvent::OpenInNewTab {
+                path,
+                activate: true,
+            });
+        } else {
+            let tabs: Vec<_> = targets
+                .iter()
+                .filter(|(_, dir)| !dir)
+                .filter_map(|(path, _)| Self::file_tab(path))
+                .take(super::search_select::MAX_LOCATION_TABS)
+                .collect();
+            // Foreground tabs land immediately after the opener. Open the first one last so
+            // the tabs follow list order and the first ends up in front.
+            for tab in tabs.into_iter().rev() {
+                if let ExplorerEvent::OpenPdf { path } = &tab {
+                    crate::search_history::SearchHistory::record(path, false, cx);
+                }
+                cx.emit(tab);
+            }
         }
-        several
     }
 
     /// "Open in split pane": the folder under the cursor opens beside this one.
@@ -723,7 +744,7 @@ impl Explorer {
     ) {
         match self.current_cursor().and_then(|ix| self.path_at(ix)) {
             Some((path, true)) => cx.emit(ExplorerEvent::OpenInSplit { path }),
-            Some((path, false)) => self.open_archives_in(&[path], EnterIn::Split),
+            Some((path, false)) => self.open_archives_in(&[path], EnterIn::Split, cx),
             None => {}
         }
     }
@@ -754,6 +775,29 @@ impl Explorer {
     ) {
         if let Some(ix) = self.search.cursor {
             self.open_hit_location(ix, cx);
+        }
+    }
+
+    /// Shift+Enter: in search results, the item's folder; otherwise the selected archives, each
+    /// opened as a folder. Several archives each get a tab.
+    pub(super) fn open_as_folder_key(
+        &mut self,
+        _: &super::OpenAsFolder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.search.mode {
+            self.open_location(&OpenLocation, window, cx);
+            return;
+        }
+        let archives: Vec<PathBuf> = self
+            .menu_targets()
+            .into_iter()
+            .filter(|(path, dir)| !dir && as_folder(path).is_some())
+            .map(|(path, _)| path)
+            .collect();
+        if !archives.is_empty() {
+            self.open_as_folder(&archives, cx);
         }
     }
 
@@ -794,38 +838,52 @@ impl Explorer {
 
     /// Opens with the default app, in this view's sort order (Photos steps through the folder in
     /// it). ShellExecuteExW loads third-party shell extensions, so it runs on a dedicated STA
-    /// thread. Shortcuts (`.lnk`) to folders open in Arke instead of Explorer, and so do archives
-    /// the system has no program of its own for (`explorer/enter.rs`). Any other file whose type
+    /// thread. Shortcuts (`.lnk`) to folders open in Slide instead of Explorer, and so do archives
+    /// configured to open as folders (`explorer/enter.rs`). Any other file whose type
     /// Windows opens with Arke itself isn't handed over: that would only start Arke with it again,
     /// over and over (#913); the tab says so instead.
-    pub(super) fn open_file(&self, path: PathBuf, cx: &mut App) {
+    pub(super) fn open_file(&self, path: PathBuf, cx: &mut Context<Self>) {
         self.open_file_sorted(path, Some(self.sort), cx);
     }
 
     /// [`Self::open_file`] for a file that isn't in the folder shown, which has no view order to
     /// step in: a recent file on Home, a favorite file in the sidebar (#348).
-    pub(crate) fn open_file_elsewhere(&self, path: PathBuf, cx: &mut App) {
+    pub(crate) fn open_file_elsewhere(&self, path: PathBuf, cx: &mut Context<Self>) {
         self.open_file_sorted(path, None, cx);
     }
 
-    /// The pane is listing a folder on this PC, not an archive, a server or a phone.
-    fn in_normal_folder(&self) -> bool {
-        self.current_path()
-            .or_else(|| self.display_path())
-            .is_some_and(|folder| !arke_core::site::off_disk(folder))
+    fn open_file_sorted(
+        &self,
+        path: PathBuf,
+        sort: Option<arke_core::SortSpec>,
+        cx: &mut Context<Self>,
+    ) {
+        if arke_core::archive_path::in_archive(&path) {
+            self.open_packed(vec![path], true, cx);
+            return;
+        }
+        // Locality belongs to the file, not the pane underneath a favorite or search result.
+        if crate::workspace::pdf::opens_in_place(&path, cx) {
+            crate::search_history::SearchHistory::record(&path, false, cx);
+            cx.emit(ExplorerEvent::OpenPdfHere { path });
+            return;
+        }
+        let archive = as_folder(&path);
+        self.open_via_shell(path, sort, archive, cx);
     }
 
-    fn open_file_sorted(&self, path: PathBuf, sort: Option<arke_core::SortSpec>, cx: &mut App) {
-        if arke_core::archive_path::in_archive(&path) {
-            self.open_packed(vec![path], cx);
-            return;
-        }
-        // A PDF in a folder on this PC opens in a tab of its own (`workspace/pdf.rs`).
-        if crate::workspace::pdf::opens_in_tab(&path, cx) && self.in_normal_folder() {
-            crate::search_history::SearchHistory::record(&path, false, cx);
-            let _ = self.events_tx.send(AppEvent::OpenPdf(path));
-            return;
-        }
+    /// The explicit fallback for an unreadable archive must not try to enter it again.
+    pub(super) fn open_default_app(&self, path: PathBuf, cx: &mut App) {
+        self.open_via_shell(path, Some(self.sort), None, cx);
+    }
+
+    fn open_via_shell(
+        &self,
+        path: PathBuf,
+        sort: Option<arke_core::SortSpec>,
+        archive: Option<PathBuf>,
+        cx: &mut App,
+    ) {
         // Opened files rank first among same-name results in "This PC" search.
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.services.shell);
@@ -833,10 +891,10 @@ impl Explorer {
         let shortcut = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
-        let archive = as_folder(&path);
+        let as_folders = archives_as_folders(cx);
         spawn_thread("shell-open", move || {
             if let Some(folder) = archive
-                && opens_here(&*shell, &path)
+                && opens_here(&*shell, &path, as_folders)
             {
                 let _ = tx.send(AppEvent::OpenFolder(folder));
                 return;
@@ -882,52 +940,73 @@ impl Explorer {
         });
     }
 
-    /// Opens several files at once (#747): those that open with the same program go to it in one
-    /// call, as File Explorer hands them over, so three videos open as one playlist in one
-    /// window. Shortcuts open one by one (one to a folder opens it in Arke). A single file
-    /// takes [`Self::open_file`]'s way.
-    pub(in crate::explorer) fn open_files(&self, mut paths: Vec<PathBuf>, cx: &mut App) {
-        if paths.len() < 2 {
-            if let Some(path) = paths.pop() {
-                self.open_file(path, cx);
-            }
-            return;
+    /// Enter on several files: the same preferences as a double-click on each.
+    fn open_files(&self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let (pdfs, paths) = paths
+            .into_iter()
+            .partition(|path| crate::workspace::pdf::opens_in_place(path, cx));
+        Self::open_pdfs_here(pdfs, cx);
+        self.open_remaining_files(paths, Some(self.sort), true, cx);
+    }
+
+    /// Open in a file menu is explicit, independent of double-click preferences. The first
+    /// local PDF gets this tab; any others open beside it. Archives go to their program.
+    pub(crate) fn open_menu_files(
+        &self,
+        paths: Vec<PathBuf>,
+        sort: Option<arke_core::SortSpec>,
+        cx: &mut Context<Self>,
+    ) {
+        let (pdfs, paths) = paths
+            .into_iter()
+            .partition(|path| crate::workspace::pdf::disk_pdf(path));
+        Self::open_pdfs_here(pdfs, cx);
+        self.open_remaining_files(paths, sort, false, cx);
+    }
+
+    fn open_pdfs_here(pdfs: Vec<PathBuf>, cx: &mut Context<Self>) {
+        // Child tabs are inserted immediately after this tab. Show the first PDF last so
+        // this tab stays in front and the others follow selection order.
+        for (ix, path) in pdfs.into_iter().enumerate().rev() {
+            crate::search_history::SearchHistory::record(&path, false, cx);
+            cx.emit(if ix == 0 {
+                ExplorerEvent::OpenPdfHere { path }
+            } else {
+                ExplorerEvent::OpenPdf { path }
+            });
         }
-        // Files in archives are unpacked together.
+    }
+
+    /// Files sharing a program go to it in one call (#747). Shortcuts open individually.
+    /// Only default activation may enter archives, including archives inside other archives.
+    fn open_remaining_files(
+        &self,
+        paths: Vec<PathBuf>,
+        sort: Option<arke_core::SortSpec>,
+        enter_archives: bool,
+        cx: &mut App,
+    ) {
         let (packed, paths): (Vec<_>, Vec<_>) = paths
             .into_iter()
             .partition(|path| arke_core::archive_path::in_archive(path));
-        self.open_packed(packed, cx);
-        // PDFs in a folder on this PC each open in a tab of their own.
-        let (pdfs, paths): (Vec<_>, Vec<_>) = if self.in_normal_folder() {
-            paths
-                .into_iter()
-                .partition(|path| crate::workspace::pdf::opens_in_tab(path, cx))
-        } else {
-            (Vec::new(), paths)
-        };
-        for path in pdfs {
-            crate::search_history::SearchHistory::record(&path, false, cx);
-            let _ = self.events_tx.send(AppEvent::OpenPdf(path));
-        }
+        self.open_packed(packed, enter_archives, cx);
         if paths.is_empty() {
-            return;
-        }
-        if paths.len() == 1 {
-            if let Some(path) = paths.into_iter().next() {
-                self.open_file(path, cx);
-            }
             return;
         }
         let is_shortcut =
             |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
         let (shortcuts, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(is_shortcut);
         for path in shortcuts {
-            self.open_file(path, cx);
+            self.open_via_shell(path, sort, None, cx);
         }
         if files.len() < 2 {
             for path in files {
-                self.open_file(path, cx);
+                let archive = if enter_archives {
+                    as_folder(&path)
+                } else {
+                    None
+                };
+                self.open_via_shell(path, sort, archive, cx);
             }
             return;
         }
@@ -936,12 +1015,12 @@ impl Explorer {
         }
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
-        let sort = self.sort;
+        let as_folders = archives_as_folders(cx);
         spawn_thread("shell-open", move || {
             // Archives Arke goes into, each in a tab.
-            let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) = files
-                .into_iter()
-                .partition(|p| as_folder(p).is_some() && opens_here(&*shell, p));
+            let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) = files.into_iter().partition(|p| {
+                enter_archives && as_folder(p).is_some() && opens_here(&*shell, p, as_folders)
+            });
             if !folders.is_empty() {
                 let folders = folders.iter().filter_map(|p| as_folder(p)).collect();
                 let how = EnterIn::Tab { activate: true };
@@ -957,7 +1036,7 @@ impl Explorer {
             if files.is_empty() {
                 return;
             }
-            for (path, error) in shell.open_many(&files, Some(sort)) {
+            for (path, error) in shell.open_many(&files, sort) {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
             }
         });
@@ -976,7 +1055,7 @@ impl Explorer {
         // On the row's blank space, not its icon or a text: dragged, it draws a marquee, as in
         // File Explorer (#917). Decided before this press changes the selection, which a marquee
         // with Ctrl keeps.
-        let marquee_base = self.blank_press_base(ix, on_name, event, window);
+        let marquee_base = self.blank_press_base(ix, on_name, event, window, cx);
         self.press.after_marquee = false;
         window.focus(&self.list_focus, cx);
         self.press.row = true;
@@ -1301,7 +1380,7 @@ impl Explorer {
     fn open_row_in_tab(&self, ix: usize, activate: bool, cx: &mut Context<Self>) {
         match self.path_at(ix) {
             Some((path, true)) => cx.emit(ExplorerEvent::OpenInNewTab { path, activate }),
-            Some((path, false)) => self.open_archives_in(&[path], EnterIn::Tab { activate }),
+            Some((path, false)) => self.open_archives_in(&[path], EnterIn::Tab { activate }, cx),
             None => {}
         }
     }

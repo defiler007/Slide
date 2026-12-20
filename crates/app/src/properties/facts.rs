@@ -54,10 +54,14 @@ impl Properties {
     }
 
     fn contains_text(usage: &Usage) -> String {
+        Self::item_counts(usage.files, usage.folders)
+    }
+
+    pub(super) fn item_counts(files: u64, folders: u64) -> String {
         t!(
             "props.contains",
-            files = tn!("props.n_files", count_usize(usage.files)),
-            folders = tn!("props.n_folders", count_usize(usage.folders))
+            files = tn!("props.n_files", count_usize(files)),
+            folders = tn!("props.n_folders", count_usize(folders))
         )
         .into_owned()
     }
@@ -134,16 +138,22 @@ impl Properties {
         }
         let shows = self.single().map_or(first, |row| &row.path).clone();
         let text = shown_text(first);
-        let row = InfoRow::link("props-location", t!("col.location"), text, Some(shows));
-        Some(row)
+        Some(InfoRow {
+            link: Some(shows),
+            ..InfoRow::plain(
+                "props-location",
+                t!("col.location"),
+                text,
+                t!("props_tip.location"),
+            )
+        })
     }
 
-    /// The facts of the General card, then the Time card, in order.
+    /// The facts of the General card, in order.
     pub(super) fn info_rows(&self) -> Vec<InfoRow> {
         let Some(loaded) = self.loaded.as_ref() else {
             return Vec::new();
         };
-        let shell = &self.services.shell;
         let mut out = Vec::new();
         let single = self.single();
         out.extend(self.location_row());
@@ -172,6 +182,7 @@ impl Properties {
                         text
                     },
                 ),
+                t!("props_tip.size"),
             );
             size_row.stoppable = walking;
             out.push(size_row);
@@ -182,6 +193,7 @@ impl Properties {
                     "props-ondisk",
                     t!("props.size_on_disk"),
                     on_disk.map_or(calculating, Self::size_text),
+                    t!("props_tip.ondisk"),
                 ));
             }
             if self.any_folder() {
@@ -190,6 +202,7 @@ impl Properties {
                     t!("props.contains_label"),
                     self.usage()
                         .map_or_else(|| t!("props.calculating").into_owned(), Self::contains_text),
+                    t!("props_tip.contains"),
                 ));
             }
             // A picture's size in pixels, which was only in the line under the name.
@@ -198,27 +211,8 @@ impl Properties {
                     "props-dimensions",
                     t!("preview.dimensions"),
                     format!("{} × {}", photo.width, photo.height),
+                    t!("props_tip.dimensions"),
                 ));
-            }
-        }
-        if let Some(row) = single {
-            let time = |t: Option<std::time::SystemTime>| t.map(|t| shell.format_time_long(t));
-            if let Some(photo) = loaded
-                .photo
-                .as_ref()
-                .and_then(|p| p.info.as_ref())
-                .and_then(|i| i.taken.clone())
-            {
-                out.push(InfoRow::time("props-taken", t!("props.taken"), photo));
-            }
-            if let Some(text) = time(row.entry.created) {
-                out.push(InfoRow::time("props-created", t!("col.created"), text));
-            }
-            if let Some(text) = time(row.entry.modified) {
-                out.push(InfoRow::time("props-modified", t!("col.modified"), text));
-            }
-            if let Some(text) = time(loaded.details.accessed) {
-                out.push(InfoRow::time("props-accessed", t!("props.accessed"), text));
             }
         }
         if loaded.unreadable > 0 {
@@ -226,9 +220,60 @@ impl Properties {
                 "props-unreadable",
                 String::new(),
                 tn!("props.unreadable", loaded.unreadable).into_owned(),
+                t!("props_tip.unreadable"),
             ));
         }
         out
+    }
+
+    pub(super) fn time_rows(&self) -> Vec<InfoRow> {
+        let (Some(loaded), Some(row)) = (&self.loaded, self.single()) else {
+            return Vec::new();
+        };
+        let mut rows = Vec::new();
+        if let Some(taken) = loaded
+            .photo
+            .as_ref()
+            .and_then(|p| p.info.as_ref())
+            .and_then(|i| i.taken.clone())
+        {
+            rows.push(InfoRow::plain(
+                "props-taken",
+                t!("props.taken"),
+                taken,
+                t!("props_tip.taken"),
+            ));
+        }
+        for (id, label, time, tip) in [
+            (
+                "props-created",
+                t!("col.created"),
+                row.entry.created,
+                t!("props_tip.created"),
+            ),
+            (
+                "props-modified",
+                t!("col.modified"),
+                row.entry.modified,
+                t!("props_tip.modified"),
+            ),
+            (
+                "props-accessed",
+                t!("props.accessed"),
+                loaded.details.accessed,
+                t!("props_tip.accessed"),
+            ),
+        ] {
+            if let Some(time) = time {
+                rows.push(InfoRow::plain(
+                    id,
+                    label,
+                    self.services.shell.format_time_long(time),
+                    tip,
+                ));
+            }
+        }
+        rows
     }
 
     /// Where the space goes: bytes per category (biggest first, none left out when empty), the

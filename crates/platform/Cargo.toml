@@ -90,6 +90,10 @@ features = [
     "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Security_Authorization",
+    # Inspect embedded Authenticode signatures and signer certificates in Properties.
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
     # Saved network credentials go to Windows Credential Manager
     "Win32_Security_Credentials",
     # Jump list titles (PKEY_Title)

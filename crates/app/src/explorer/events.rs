@@ -122,7 +122,6 @@ impl Explorer {
                 cx.notify();
             }
             AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
-            AppEvent::OpenPdf(path) => cx.emit(ExplorerEvent::OpenPdf { path }),
             AppEvent::EnterArchives { folders, how } => Self::enter_archives(folders, how, cx),
             AppEvent::ArchiveFacts {
                 dir,
@@ -791,7 +790,7 @@ impl Explorer {
             .as_ref()
             .is_some_and(|p| p.kind == NavKind::Refresh);
         match super::enter::as_folder(&path) {
-            Some(folder) if !refresh => self.arrived_at_archive(path, folder),
+            Some(folder) if !refresh => self.arrived_at_archive(path, folder, cx),
             _ => self.arrived_at_plain_file(path, cx),
         }
     }

@@ -170,6 +170,74 @@ fn open_with_opens_choose_another_app_for_one_file(cx: &mut TestAppContext) {
     assert_eq!(shell.chose_app.lock().len(), 1);
 }
 
+#[gpui::test]
+fn tag_menu_checks_only_tags_shared_by_every_file(cx: &mut TestAppContext) {
+    use crate::tags;
+    let root = if cfg!(windows) { r"C:\tags" } else { "/tags" };
+    let fs = FakeFs::new();
+    fs.insert_dir(root, vec![dir("docs"), file("a.txt", 1), file("b.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), root);
+    wait_until(cx, &view, "load", loaded(root));
+    let tag_file = t!("menu.tag_file");
+    let edit = t!("menu.edit_tags").into_owned();
+    let open = |cx: &mut VisualTestContext, ix| {
+        right_click(&view, cx, Some(ix));
+        super::popup_menus::highlight_row(cx, &tag_file);
+        cx.simulate_keystrokes("right");
+        view.update(cx, |v, _| {
+            let menu = v.context_menu.open.as_ref().unwrap();
+            (menu.labels_at(1), menu.checked_labels_at(1))
+        })
+    };
+    let id = cx.update(|_, cx| {
+        let id = tags::save(None, "Review", "🔎", 0x33_77_bb, cx).unwrap();
+        for tag in tags::all(cx) {
+            if tag.id != id {
+                tags::delete(tag.id, cx);
+            }
+        }
+        id
+    });
+    let (rows, checks) = open(cx, 1);
+    assert_eq!(rows, ["Review", "—", edit.as_str()]);
+    assert!(checks.is_empty());
+    cx.simulate_keystrokes("enter");
+    let tagged = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            ["a.txt", "b.txt"].map(|name| tags::has(&Path::new(root).join(name), id, cx))
+        })
+    };
+    assert_eq!(tagged(cx), [true, false]);
+
+    cx.simulate_keystrokes("home down shift-down");
+    assert!(open(cx, 2).1.is_empty());
+    cx.simulate_keystrokes("enter");
+    assert_eq!(tagged(cx), [true, true]);
+    assert_eq!(open(cx, 1).1, ["Review"]);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(tagged(cx), [false, false]);
+
+    cx.update(|_, cx| tags::delete(id, cx));
+    assert_eq!(open(cx, 1).0, [edit]);
+    cx.simulate_keystrokes("escape escape");
+    for row in [None, Some(0)] {
+        right_click(&view, cx, row);
+        assert!(
+            !menu_labels(&view, cx)
+                .unwrap()
+                .contains(&format!("{tag_file} ›"))
+        );
+        cx.simulate_keystrokes("escape");
+    }
+    cx.simulate_keystrokes("ctrl-a");
+    right_click(&view, cx, Some(1));
+    assert!(
+        !menu_labels(&view, cx)
+            .unwrap()
+            .contains(&format!("{tag_file} ›"))
+    );
+}
+
 /// The layout the first change to a kind of menu starts from draws its menus as they are built: a
 /// plain file's, an archive's, a picture's, a settings backup's, several files', and one in a
 /// cloud folder, whose own two rows have a line below them that the others haven't (#1431).
@@ -543,13 +611,12 @@ fn context_menu_items_selection_and_keyboard(cx: &mut TestAppContext) {
     assert_eq!(labels.first(), Some(&format!("{} ›", t!("menu.new"))));
     cx.simulate_keystrokes("escape");
 
-    // Keyboard: Shift+F10 opens the menu; Down x7 then Enter runs the seventh enabled item (after
-    // "Add to favorites" and "Add to shelf"). Cut, copy, rename and delete are in the icon row,
-    // and the keyboard uses their shortcuts.
+    // Keyboard: Shift+F10 opens the menu; arrow keys reach Copy path past the file submenus.
     *shell.clipboard_text.lock() = None;
     cx.simulate_keystrokes("home down shift-f10");
     assert!(menu_labels(&view, cx).is_some());
-    cx.simulate_keystrokes("down down down down down down down enter");
+    super::popup_menus::highlight_row(cx, &t!("menu.copy_path"));
+    cx.simulate_keystrokes("enter");
     wait_shell("copy path", || shell.clipboard_text.lock().is_some());
     assert_eq!(
         shell.clipboard_text.lock().as_deref(),
@@ -611,6 +678,7 @@ fn hidden_menu_items_leave_the_context_menu(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     right_click(&view, cx, Some(1));
     let zip = menu_labels(&view, cx).unwrap();
+    assert!(!zip.contains(&new_tab), "{zip:?}");
     let extract = [
         t!("menu.extract_here").into_owned(),
         t!("menu.extract_to", name = "pack").into_owned(),

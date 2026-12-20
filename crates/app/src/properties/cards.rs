@@ -9,13 +9,19 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::{Counting, Drive, EST_GAP, EST_HEADING, HashState, Properties, Tri};
+use super::{
+    Counting, Drive, EST_GAP, EST_HEADING, FileInfo, HashState, Properties, Tri,
+    details::{Detail, Kind},
+};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{CheckState, Checkbox};
 use crate::keynav::KeyStop as _;
 use crate::shell::{ATTR_HIDDEN, ATTR_READONLY};
 use crate::theme;
+use crate::workspace::tooltip;
+
+mod archive;
 
 /// Width of the labels in the rows.
 const LABEL_W: gpui::Pixels = px(100.);
@@ -24,12 +30,13 @@ const LABEL_W: gpui::Pixels = px(100.);
 struct CardRow {
     element: AnyElement,
     height: f32,
+    tip: Option<SharedString>,
 }
 
 const ROW_H: f32 = 42.;
 
 /// The row layout of every card: label on the left, the value (and what goes with it) after it.
-fn field(label: String, value: AnyElement, height: f32) -> CardRow {
+fn field(label: String, value: AnyElement, height: f32, tip: impl Into<SharedString>) -> CardRow {
     // What's on the right is read with the row's label ("Size, 3 B"; "Location, C:\...").
     let a11y = crate::a11y::active();
     CardRow {
@@ -55,11 +62,12 @@ fn field(label: String, value: AnyElement, height: f32) -> CardRow {
             .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
             .into_any_element(),
         height: height.max(ROW_H),
+        tip: Some(tip.into()),
     }
 }
 
 /// A row with a single control (a check box), no label column.
-fn wide(element: AnyElement, height: f32) -> CardRow {
+fn wide(element: AnyElement, height: f32, tip: Option<SharedString>) -> CardRow {
     CardRow {
         element: div()
             .min_h(px(ROW_H))
@@ -70,6 +78,7 @@ fn wide(element: AnyElement, height: f32) -> CardRow {
             .child(element)
             .into_any_element(),
         height: height.max(ROW_H),
+        tip,
     }
 }
 
@@ -86,6 +95,34 @@ fn text_value(id: &'static str, text: impl Into<SharedString>) -> AnyElement {
         .into_any_element()
 }
 
+fn detail_row(item: &Detail, group: usize, heading: bool) -> CardRow {
+    let id = item.id;
+    let label = if heading {
+        format!("{} {}", item.label, group + 1)
+    } else {
+        item.label.clone()
+    };
+    let value = div()
+        .id((id, group))
+        .debug_selector(move || {
+            if group == 0 {
+                id.to_owned()
+            } else {
+                format!("{id}-{group}")
+            }
+        })
+        .a11y_row_text(item.value.clone().into())
+        .aria_description(item.tip.clone())
+        .min_w_0()
+        .text_size(theme::fs_13())
+        .text_color(theme::text())
+        .when(heading, |d| d.font_weight(theme::FW_STRONG))
+        .line_clamp(3)
+        .text_ellipsis()
+        .child(item.value.clone());
+    field(label, value.into_any_element(), ROW_H, item.tip.clone())
+}
+
 fn problem_text(id: &'static str, text: &str) -> CardRow {
     CardRow {
         element: div()
@@ -99,6 +136,7 @@ fn problem_text(id: &'static str, text: &str) -> CardRow {
             .child(text.to_owned())
             .into_any_element(),
         height: 32.,
+        tip: None,
     }
 }
 
@@ -143,6 +181,8 @@ fn card(icon: Icon, title: String, rows: Vec<CardRow>) -> (AnyElement, f32) {
                 .overflow_hidden()
                 .children(rows.into_iter().enumerate().map(|(ix, row)| {
                     div()
+                        .id((icon.path(), ix))
+                        .when_some(row.tip, |d, tip| d.tooltip(tooltip(tip)))
                         .when(ix > 0, |d| d.border_t_1().border_color(theme::line()))
                         .child(row.element)
                 })),
@@ -155,10 +195,12 @@ fn card(icon: Icon, title: String, rows: Vec<CardRow>) -> (AnyElement, f32) {
 pub(super) fn button(
     id: &'static str,
     label: impl std::fmt::Display,
+    tip: impl Into<SharedString>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     crate::components::Button::new(id, label.to_string())
         .in_row()
+        .tooltip(tooltip(tip))
         .key_stop()
         .on_click(on_click)
         .into_any_element()
@@ -169,11 +211,13 @@ pub(super) fn button(
 fn button_on(
     id: &'static str,
     label: impl std::fmt::Display,
+    tip: impl Into<SharedString>,
     focus: &gpui::FocusHandle,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     crate::components::Button::new(id, label.to_string())
         .in_row()
+        .tooltip(tooltip(tip))
         .key_stop()
         .track_focus(focus)
         .on_click(on_click)
@@ -185,6 +229,7 @@ fn button_on(
 fn link(
     id: &'static str,
     text: impl Into<SharedString>,
+    tip: impl Into<SharedString>,
     focus: Option<&gpui::FocusHandle>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -193,6 +238,7 @@ fn link(
         .id(id)
         .debug_selector(move || id.to_owned())
         .a11y_row_button(text.clone())
+        .tooltip(tooltip(tip))
         .key_stop()
         .when_some(focus, |d, focus| {
             d.track_focus(&focus.clone().tab_stop(true))
@@ -260,9 +306,67 @@ fn category_name(category: Category) -> String {
 }
 
 impl Properties {
+    pub(super) fn file_card(&self) -> Option<(AnyElement, f32)> {
+        let info = self.loaded.as_ref()?.file_info.as_ref()?;
+        let archive = matches!(
+            info,
+            FileInfo::Archive(_) | FileInfo::Loading(Kind::Archive)
+        );
+        let (icon, title) = if archive {
+            (Icon::Zip, t!("props.compression"))
+        } else {
+            (Icon::ViewList, t!("ctx.view_details"))
+        };
+        let rows = match info {
+            FileInfo::Loading(_) => {
+                let id = if archive {
+                    "props-archive-loading"
+                } else {
+                    "props-details-loading"
+                };
+                vec![wide(text_value(id, t!("info.loading")), ROW_H, None)]
+            }
+            FileInfo::Archive(Err(error)) => vec![problem_text("props-archive-error", error)],
+            FileInfo::Archive(Ok(details)) => archive::archive_rows(
+                details,
+                details.split_size.unwrap_or(self.single()?.entry.size),
+            ),
+            FileInfo::Fields(fields) if fields.is_empty() => vec![wide(
+                text_value("props-details-empty", t!("props_tip.unavailable")),
+                ROW_H,
+                None,
+            )],
+            FileInfo::Fields(fields) => fields
+                .iter()
+                .map(|item| detail_row(item, 0, false))
+                .collect(),
+        };
+        Some(card(icon, title.into_owned(), rows))
+    }
+
+    pub(super) fn signature_card(&self) -> Option<(AnyElement, f32)> {
+        let signatures = &self.loaded.as_ref()?.signatures;
+        if signatures.is_empty() {
+            return None;
+        }
+        let mut rows = Vec::new();
+        if signatures.iter().any(|signature| signature.digest_mismatch) {
+            rows.push(problem_text(
+                "props-signature-warning",
+                &t!("signature.tamper_warning"),
+            ));
+        }
+        for (group, signature) in signatures.iter().enumerate() {
+            for (index, item) in signature.rows.iter().enumerate() {
+                rows.push(detail_row(item, group, signatures.len() > 1 && index == 0));
+            }
+        }
+        Some(card(Icon::Lock, t!("signature.title").into_owned(), rows))
+    }
+
     pub(super) fn general_card(&self, cx: &mut Context<Self>) -> (AnyElement, f32) {
         let mut rows = Vec::new();
-        for info in self.info_rows().into_iter().filter(|r| !r.time) {
+        for info in self.info_rows() {
             let id = info.id;
             let stoppable = info.stoppable;
             let value: AnyElement = match info.link {
@@ -293,6 +397,7 @@ impl Properties {
                     d.child(link(
                         "props-stop",
                         t!("props.stop").to_string(),
+                        t!("props_tip.stop"),
                         None,
                         // Stop goes once pressed: the keyboard stays in the window (#795).
                         cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -302,7 +407,7 @@ impl Properties {
                     ))
                 })
                 .into_any_element();
-            rows.push(field(info.label, value, ROW_H));
+            rows.push(field(info.label, value, ROW_H, info.tip));
         }
         if let Some(drive) = self.loaded.as_ref().and_then(|l| l.drive.clone()) {
             rows.extend(Self::drive_rows(&drive));
@@ -359,6 +464,7 @@ impl Properties {
                 }))
                 .into_any_element(),
             ROW_H + 8.,
+            t!("props_tip.target"),
         )
     }
 
@@ -387,17 +493,33 @@ impl Properties {
                     .bg(theme::signal()),
             )
             .into_any_element();
-        let mut rows = vec![wide(bar, ROW_H)];
+        let mut rows = vec![wide(bar, ROW_H, Some(t!("props_tip.capacity").into()))];
         // An id each: a screen reader keeps one node per id, so a shared one dropped two rows.
-        for (id, label, bytes) in [
-            ("props-drive-used", t!("props.used"), used),
-            ("props-drive-free", t!("props.free"), drive.free),
-            ("props-drive-total", t!("props.capacity"), drive.total),
+        for (id, label, bytes, tip) in [
+            (
+                "props-drive-used",
+                t!("props.used"),
+                used,
+                t!("props_tip.used"),
+            ),
+            (
+                "props-drive-free",
+                t!("props.free"),
+                drive.free,
+                t!("props_tip.free"),
+            ),
+            (
+                "props-drive-total",
+                t!("props.capacity"),
+                drive.total,
+                t!("props_tip.capacity"),
+            ),
         ] {
             rows.push(field(
                 label.into_owned(),
                 text_value(id, Self::size_text(bytes)),
                 ROW_H,
+                tip,
             ));
         }
         if !drive.file_system.is_empty() {
@@ -405,6 +527,7 @@ impl Properties {
                 t!("props.file_system").into_owned(),
                 text_value("props-file-system", drive.file_system.clone()),
                 ROW_H,
+                t!("props_tip.filesystem"),
             ));
         }
         rows
@@ -439,19 +562,20 @@ impl Properties {
                 .child(button(
                     "props-change-app",
                     t!("props.change"),
+                    t!("props_tip.change_app"),
                     cx.listener(|this, _: &ClickEvent, window, _| this.change_default_app(window)),
                 ))
                 .into_any_element(),
             ROW_H + 4.,
+            t!("props_tip.app"),
         ))
     }
 
     pub(super) fn time_card(&self) -> Option<(AnyElement, f32)> {
         let rows: Vec<CardRow> = self
-            .info_rows()
+            .time_rows()
             .into_iter()
-            .filter(|r| r.time)
-            .map(|r| field(r.label, text_value(r.id, r.value), ROW_H))
+            .map(|r| field(r.label, text_value(r.id, r.value), ROW_H, r.tip))
             .collect();
         (!rows.is_empty()).then(|| card(Icon::Clock, t!("props.times").into_owned(), rows))
     }
@@ -460,6 +584,7 @@ impl Properties {
         &self,
         id: &'static str,
         label: String,
+        tip: impl Into<SharedString>,
         bit: u32,
         cx: &mut Context<Self>,
     ) -> CardRow {
@@ -469,6 +594,7 @@ impl Properties {
                 let _ = this.update(cx, |this, cx| this.toggle_attribute(bit, cx));
             }),
             ROW_H,
+            Some(tip.into()),
         )
     }
 
@@ -482,6 +608,7 @@ impl Properties {
             HashState::Idle => button_on(
                 "props-hash",
                 t!("props.hash_calculate"),
+                t!("props_tip.hash"),
                 focus,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.start_hash(cx)),
             ),
@@ -493,6 +620,7 @@ impl Properties {
                 .child(link(
                     "props-hash-cancel",
                     t!("props.cancel").to_string(),
+                    t!("props_tip.hash_cancel"),
                     Some(focus),
                     cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_hash(cx)),
                 ))
@@ -518,6 +646,7 @@ impl Properties {
                     .child(button_on(
                         "props-hash-copy",
                         t!("props.hash_copy"),
+                        t!("props_tip.hash_copy"),
                         focus,
                         cx.listener(move |this, _: &ClickEvent, _, _| {
                             this.copy_text(copy.clone());
@@ -532,7 +661,12 @@ impl Properties {
         } else {
             ROW_H
         };
-        Some(field("SHA-256".to_owned(), value, height))
+        Some(field(
+            "SHA-256".to_owned(),
+            value,
+            height,
+            t!("props_tip.hash"),
+        ))
     }
 
     pub(super) fn security_card(&self, cx: &mut Context<Self>) -> (AnyElement, f32) {
@@ -540,12 +674,14 @@ impl Properties {
             self.attribute_row(
                 "props-readonly",
                 t!("props.read_only").into_owned(),
+                t!("props_tip.readonly"),
                 ATTR_READONLY,
                 cx,
             ),
             self.attribute_row(
                 "props-hidden",
                 t!("props.hidden").into_owned(),
+                t!("props_tip.hidden"),
                 ATTR_HIDDEN,
                 cx,
             ),
@@ -566,6 +702,7 @@ impl Properties {
                     },
                 ),
                 ROW_H,
+                Some(t!("props_tip.recursive").into()),
             ));
         }
         if let Some(e) = self.attr_error.as_ref() {
@@ -577,6 +714,7 @@ impl Properties {
                 button(
                     "props-unblock",
                     t!("props.unblock"),
+                    t!("props_tip.unblock"),
                     // Unblock goes once done: the keyboard stays in the window (#795).
                     cx.listener(|this, _: &ClickEvent, window, cx| {
                         window.focus(&this.focus, cx);
@@ -584,6 +722,7 @@ impl Properties {
                     }),
                 ),
                 ROW_H,
+                t!("props_tip.unblock"),
             ));
         }
         if let Some(e) = self.unblock_error.as_ref() {
@@ -658,6 +797,7 @@ impl Properties {
                 .child(legend)
                 .into_any_element(),
             height: 40. + lines * 20.,
+            tip: Some(t!("props_tip.space").into()),
         }];
         let biggest = view.largest.first().map_or(1, |(_, b)| (*b).max(1)) as f32;
         for (name, bytes) in &view.largest {
@@ -712,6 +852,7 @@ impl Properties {
                     )
                     .into_any_element(),
                 height: 44.,
+                tip: Some(t!("props_tip.space").into()),
             });
         }
         Some(card(Icon::Sort, t!("props.space").into_owned(), rows))
@@ -758,6 +899,7 @@ impl Properties {
                 .child(placeholder(8., 0.5))
                 .into_any_element(),
             height: 40. + 3. * 20.,
+            tip: None,
         }];
         // The three biggest folders go here.
         for width in [0.6, 0.45, 0.3] {
@@ -774,6 +916,7 @@ impl Properties {
                     .child(placeholder(3., 1.))
                     .into_any_element(),
                 height: 44.,
+                tip: None,
             });
         }
         Some(card(Icon::Sort, t!("props.space").into_owned(), rows))

@@ -66,7 +66,7 @@ pub(crate) struct RemovedFavorite {
     default_tiles: bool,
 }
 
-/// A sidebar section. Favorites, the Windows folders, This PC and Network collapse to their
+/// A sidebar section. Favorites, This PC, Network and Tags collapse to their
 /// heading; Home and the Recycle Bin (their rows) never collapse, nor do the tabs. Every one but
 /// the tabs can be hidden (#323); the tiles belong to Favorites. The Shelf hides but doesn't
 /// collapse here: its own row opens and closes its items.
@@ -77,6 +77,7 @@ pub(crate) enum SidebarSection {
     Favorites,
     ThisPc,
     Network,
+    Tags,
     /// Added in 0.11; 0.10 skips the name (`known_sections`) and shows the Shelf.
     Shelf,
     /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
@@ -820,6 +821,8 @@ pub(crate) struct ColumnWidths {
     pub(crate) link_target: Option<u16>,
     pub(crate) dimensions: Option<u16>,
     pub(crate) length: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tags: Option<u16>,
     pub(crate) location: Option<u16>,
     /// Those of a zip, written once the user sized them: most files never have them.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -846,6 +849,7 @@ impl ColumnWidths {
             Col::LinkTarget => self.link_target,
             Col::Dimensions => self.dimensions,
             Col::Length => self.length,
+            Col::Tags => self.tags,
             Col::Location => self.location,
             Col::Packed => self.packed,
             Col::Ratio => self.ratio,
@@ -865,6 +869,7 @@ impl ColumnWidths {
             Col::LinkTarget => &mut self.link_target,
             Col::Dimensions => &mut self.dimensions,
             Col::Length => &mut self.length,
+            Col::Tags => &mut self.tags,
             Col::Location => &mut self.location,
             Col::Packed => &mut self.packed,
             Col::Ratio => &mut self.ratio,
@@ -1126,7 +1131,8 @@ pub(crate) struct Settings {
     /// from "Show hidden items" in the sidebar's menus; Home and the path bar still list them.
     pub(crate) hidden_places: Vec<PathBuf>,
     /// The sidebar's sections in the order arranged (`layout.rs` keys: `home`, `favorites`,
-    /// `this_pc`, `network`, `tabs`), empty for the built-in order. Unknown keys are skipped and a
+    /// `recycle_bin`, `shelf`, `this_pc`, `network`, `tags`, `tabs`), empty for the built-in
+    /// order. Unknown keys are skipped and a
     /// section it doesn't name keeps its built-in place, as in [`Settings::menu_order`].
     pub(crate) sidebar_order: Vec<String>,
     /// The pane bar's buttons in the order arranged, the actions' and the view tools' together
@@ -1247,8 +1253,10 @@ pub(crate) struct Settings {
     pub(crate) show_protected: bool,
     /// Open with a single click instead of double.
     pub(crate) single_click: bool,
-    /// Open PDFs from folders on this PC in a tab of their own. Off: the default program opens them.
+    /// Activate local PDFs in the current tab. Off: the default program opens them.
     pub(crate) pdf_in_app: bool,
+    /// Open archives as folders in Slide. Off: the default archiving program opens them.
+    pub(crate) archives_as_folders: bool,
     /// With [`single_click`](Self::single_click): resting the pointer on an item selects it, as
     /// Windows' "Single-click to open an item (point to select)" (#46). Off: it only highlights,
     /// as File Explorer on Windows 11 does.
@@ -1297,6 +1305,7 @@ pub(crate) struct Settings {
     pub(crate) column_view_widths: ColumnViewWidths,
     pub(crate) show_type: bool,
     pub(crate) show_size: bool,
+    pub(crate) show_tags: bool,
     /// Extension, Attributes (R/H/S/A), Link target, Dimensions and Length columns, hidden by
     /// default.
     pub(crate) show_extension: bool,
@@ -1525,6 +1534,7 @@ impl Default for Settings {
             show_protected: false,
             single_click: false,
             pdf_in_app: true,
+            archives_as_folders: true,
             point_to_select: true,
             full_dates: false,
             show_modified: true,
@@ -1540,6 +1550,7 @@ impl Default for Settings {
             column_view_widths: ColumnViewWidths::default(),
             show_type: true,
             show_size: true,
+            show_tags: true,
             show_extension: false,
             show_attributes: false,
             show_link_target: false,

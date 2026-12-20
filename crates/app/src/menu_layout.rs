@@ -28,7 +28,7 @@ use std::rc::Rc;
 /// built has rows of one in two places, which a layout couldn't draw: `extract` is "Extract to"
 /// and "Extract here" (`archive` is "Compress"), `panes` copying and moving to the other pane,
 /// `target` a link's target and a file's location.
-pub(crate) const ENTRIES: [&str; 27] = [
+pub(crate) const ENTRIES: [&str; 28] = [
     "open",
     "new_tab",
     "new",
@@ -44,6 +44,7 @@ pub(crate) const ENTRIES: [&str; 27] = [
     "panes",
     "new_window",
     "target",
+    "tag_file",
     "open_with",
     "shelf",
     "cloud",
@@ -89,7 +90,7 @@ pub(crate) fn item_of(hidden: &str) -> Option<&str> {
 /// they fit, in groups as there. It draws none of the others just as built; what a layout lacks is
 /// added by it. Only lines every menu with the rows around them has are in it: the one below the
 /// cloud's rows comes with them (`part_cloud_items`).
-pub(crate) const DEFAULT: [&str; 37] = [
+pub(crate) const DEFAULT: [&str; 38] = [
     "icon:cut",
     "icon:copy",
     "icon:rename",
@@ -118,6 +119,7 @@ pub(crate) const DEFAULT: [&str; 37] = [
     LINE,
     "new_window",
     "target",
+    "tag_file",
     "open_with",
     "shelf",
     "cloud",
@@ -848,7 +850,7 @@ mod tests {
             written(&layout),
             "icon:cut icon:copy icon:rename icon:delete open new_tab - new search_folder - view \
              - extract - set_background - import_settings - archive move_new_folder - panes \
-             - new_window target open_with pin terminal shelf cloud \
+             - new_window target tag_file open_with pin terminal shelf cloud \
              copy_path relative_path reveal properties - pin:A more_options"
         );
         let built: Vec<&str> = BACKGROUND.iter().map(|(label, _)| *label).collect();

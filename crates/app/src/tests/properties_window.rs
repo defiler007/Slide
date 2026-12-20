@@ -9,6 +9,8 @@ use super::*;
 use crate::properties::{Properties, Tri};
 use crate::shell::{ATTR_HIDDEN, ATTR_READONLY};
 
+mod details;
+
 pub(super) const PLACEHOLDER: u32 = 0x40_0000;
 
 pub(super) fn at(secs: u64) -> SystemTime {
@@ -452,6 +454,93 @@ fn a_hung_disk_never_freezes_the_window(cx: &mut TestAppContext) {
     assert!(view.update(cx, |v, _| v.is_stopped_for_test()));
 }
 
+#[gpui::test]
+fn archive_properties_compare_actual_sizes(cx: &mut TestAppContext) {
+    use gpui::{px, size};
+    use std::io::Write as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("docs.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("report.txt", options).unwrap();
+    zip.write_all(&[0; 2048]).unwrap();
+    let packed = zip.finish().unwrap().metadata().unwrap().len();
+
+    let fs = FakeFs::new();
+    fs.insert_dir(dir.path(), vec![file("docs.zip", packed)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &fs, &shell, &[(path.to_str().unwrap(), false)]);
+    ready(cx, &view);
+    wait_screen(cx, "archive details", |cx| {
+        cx.debug_bounds("props-archive-format").is_some()
+    });
+    assert!(
+        info(cx, "Archive format")
+            .unwrap()
+            .eq_ignore_ascii_case("zip")
+    );
+    assert_eq!(info(cx, "Compression method").as_deref(), Some("Deflate"));
+    assert_eq!(info(cx, "Contains").as_deref(), Some("1 file, 0 folders"));
+    assert_eq!(info(cx, "Encryption").as_deref(), Some("Off"));
+    assert_eq!(
+        info(cx, "Original size").as_deref(),
+        Some("2.0 KB (2,048 bytes)")
+    );
+    assert_eq!(info(cx, "Compressed size"), Some(format!("{packed} bytes")));
+    assert!(info(cx, "Ratio").unwrap().ends_with("% saved"));
+    for width in [480., 1100.] {
+        cx.simulate_resize(size(px(width), px(1000.)));
+        cx.run_until_parked();
+        let original = cx.debug_bounds("props-original-bar").unwrap();
+        let compressed = cx.debug_bounds("props-compressed-bar").unwrap();
+        let expected = original.size.width * (packed as f32 / 2048.);
+        assert!(compressed.size.width > px(0.));
+        assert!((compressed.size.width - expected).abs() < px(2.));
+    }
+    details::check_tips(
+        cx,
+        &[
+            "props-archive-format",
+            "props-archive-method",
+            "props-archive-ratio",
+            "props-archive-contains",
+            "props-archive-encryption",
+            "props-original",
+            "props-compressed",
+        ],
+    );
+}
+
+#[gpui::test]
+fn archive_placeholders_are_not_inspected(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let dir = tempfile::tempdir().unwrap();
+    fs.insert_dir(
+        dir.path(),
+        vec![Entry::new(
+            "cloud.7z",
+            EntryKind::File,
+            5000,
+            None,
+            PLACEHOLDER,
+        )],
+    );
+    let path = dir.path().join("cloud.7z");
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &fs, &shell, &[(path.to_str().unwrap(), false)]);
+    ready(cx, &view);
+    assert!(info(cx, "Size").is_some());
+    for id in [
+        "props-archive-loading",
+        "props-archive-error",
+        "props-archive-format",
+    ] {
+        assert!(cx.debug_bounds(id).is_none());
+    }
+}
+
 /// A cloud file that is not on this device: no icon is read for it, no program is asked about its
 /// content, and it takes no space on disk.
 #[gpui::test]
@@ -477,6 +566,13 @@ fn a_cloud_placeholder_is_never_opened(cx: &mut TestAppContext) {
         shell.icons.lock().is_empty(),
         "an .exe placeholder gets no icon read from it"
     );
+    for id in [
+        "props-details-loading",
+        "props-details-empty",
+        "props-binary-description",
+    ] {
+        assert!(cx.debug_bounds(id).is_none());
+    }
     assert_eq!(
         info(cx, "Size on disk").as_deref(),
         Some("0 bytes"),

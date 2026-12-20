@@ -109,6 +109,8 @@ pub(super) struct SearchPanel {
     pub(super) menu: Option<Facet>,
     /// Highlighted row of that menu.
     pub(super) menu_cursor: usize,
+    /// Keeps the selected option in view even in a long tag list.
+    pub(super) menu_scroll: gpui::ScrollHandle,
     /// Whether that row is lit: only once a key moved it or the menu was opened with the keys.
     /// Opened with the mouse, the row under the pointer is the only one lit.
     pub(super) menu_keys: bool,
@@ -131,6 +133,7 @@ impl SearchPanel {
         Self {
             menu: None,
             menu_cursor: 0,
+            menu_scroll: gpui::ScrollHandle::new(),
             menu_keys: false,
             focus,
             cursor: PanelItem::Scope(Scope::Here),
@@ -138,6 +141,12 @@ impl SearchPanel {
             dismissed: false,
             strip_open: false,
         }
+    }
+
+    pub(super) fn reveal_menu_cursor(&self) {
+        // The divider after the first option is a child too.
+        self.menu_scroll
+            .scroll_to_item(self.menu_cursor + usize::from(self.menu_cursor > 0));
     }
 
     /// Opens the panel with the keyboard at `at` and no menu open.
@@ -297,6 +306,10 @@ fn to_results(found: Found, generation: arke_core::service::Gen) -> SearchResult
 pub(super) struct PcQuery {
     serial: u64,
     task: Option<gpui::Task<()>>,
+    /// Tag queries don't depend on the state of the file index.
+    pub(super) tagged: bool,
+    /// A single-tag view follows edits to that tag's name.
+    tag: Option<(u64, String)>,
     count: Option<usize>,
     watch: Option<gpui::Subscription>,
 }
@@ -306,6 +319,8 @@ impl PcQuery {
         Self {
             serial: 0,
             task: None,
+            tagged: false,
+            tag: None,
             count: None,
             watch: None,
         }
@@ -315,6 +330,8 @@ impl PcQuery {
     pub(super) fn cancel(&mut self) {
         self.serial += 1;
         self.task = None;
+        self.tagged = false;
+        self.tag = None;
     }
 }
 
@@ -375,7 +392,7 @@ impl Explorer {
             self.search.results = None;
             self.search.cursor = None;
             self.reset_search_pick();
-            self.pc_query.task = None;
+            self.pc_query.cancel();
         }
         self.search.global = global;
         if scope == Scope::Here {
@@ -492,7 +509,7 @@ impl Explorer {
             return at;
         }
         match at {
-            PanelItem::ClearFilters => PanelItem::Filter(Facet::Date),
+            PanelItem::ClearFilters => PanelItem::Filter(Facet::Tag),
             _ => PanelItem::Scope(self.scope()),
         }
     }
@@ -512,7 +529,7 @@ impl Explorer {
 
     fn panel_move(&mut self, mv: Move, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(facet) = self.panel.menu {
-            let count = self.menu_choices(facet).len().max(1);
+            let count = self.menu_choices(facet, cx).len().max(1);
             self.panel.menu_keys = true;
             match mv {
                 Move::Up => self.panel.menu_cursor = (self.panel.menu_cursor + count - 1) % count,
@@ -535,6 +552,7 @@ impl Explorer {
                     return;
                 }
             }
+            self.panel.reveal_menu_cursor();
             cx.notify();
             return;
         }
@@ -687,11 +705,112 @@ impl Explorer {
             .on_key_down(cx.listener(Self::panel_key_down))
     }
 
+    /// Tag results share the PC result list, not the optional whole-PC index.
+    pub(super) fn on_tags_changed(&mut self, cx: &mut Context<Self>) {
+        if self.search.global && self.pc_query.tagged {
+            if let Some((id, term)) = &self.pc_query.tag
+                && self.query == *term
+                && let Some(tag) = crate::tags::all(cx).iter().find(|t| t.id == *id)
+                && crate::tags::term(&tag.name) != self.query
+            {
+                self.query = crate::tags::term(&tag.name);
+                // A panel or sidebar pick is a token; a term still being typed is plain text.
+                if let [token] = self.filter_terms.as_mut_slice() {
+                    token.clone_from(&self.query);
+                } else {
+                    self.filter_input
+                        .update(cx, |input, cx| input.set_text(&self.query, cx));
+                }
+            }
+            self.run_global(cx);
+        }
+        cx.notify();
+    }
+
+    /// Stat only the assigned files, off the UI thread. A cancelled query drops the receiver
+    /// so a long scan stops when the user changes the text or leaves the results.
+    fn run_tag_search(
+        &mut self,
+        candidates: crate::tags::Candidates,
+        rest: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let fs = self.services.fs.clone();
+        let show_hidden = self.display.show_hidden;
+        let query = iq::Query::parse(rest, crate::platform::sys::clock());
+        let serial = self.pc_query.serial;
+        let generation = self.search.service.current_gen();
+        let (tx, rx) = flume::bounded(1);
+        super::spawn_thread("tag-search", move || {
+            let mut hits = Vec::new();
+            let mut scanned = 0;
+            let mut errors = 0;
+            let mut matches = arke_core::filter::entry_matcher(&query);
+            for path in candidates.paths() {
+                if tx.is_disconnected() {
+                    return;
+                }
+                scanned += 1;
+                let Ok(entry) = fs.stat(path) else {
+                    errors += 1;
+                    continue;
+                };
+                if entry.is_dir_like() || entry.concealed(show_hidden) || !matches(&entry) {
+                    continue;
+                }
+                hits.push(Arc::new(SearchHit {
+                    rel: Arc::from(path.to_string_lossy().as_ref()),
+                    entry,
+                    snippet: None,
+                }));
+            }
+            let _ = tx.send(SearchResults {
+                root: PathBuf::new(),
+                generation,
+                scanned,
+                errors,
+                matched: u32::try_from(hits.len()).unwrap_or(u32::MAX),
+                hits: Arc::new(hits),
+                searching: false,
+                truncated: false,
+                contents: false,
+                read: 0,
+                similar: 0,
+            });
+        });
+        self.pc_query.task = Some(cx.spawn(async move |this, cx| {
+            let Ok(found) = rx.recv_async().await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                if this.pc_query.serial == serial && this.search.global {
+                    let results = this.arrange_results(found);
+                    this.show_search_results(results);
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
     /// Query "this PC" in the background and swap in results when they arrive (dropped if the text
     /// or scope changed meanwhile). Old results stay until then to avoid flicker.
     pub(crate) fn run_global(&mut self, cx: &mut Context<Self>) {
-        self.watch_global(cx);
         self.pc_query.serial += 1;
+        self.pc_query.tag = None;
+        self.pc_query.tagged = false;
+        if let Some((names, rest)) = iq::take_tags(&self.query) {
+            self.pc_query.tagged = true;
+            let candidates = crate::tags::Candidates::new(&names, cx);
+            if names.len() == 1
+                && rest.is_empty()
+                && let Some(tag) = candidates.single()
+            {
+                self.pc_query.tag = Some((tag.id, crate::tags::term(&tag.name)));
+            }
+            self.run_tag_search(candidates, &rest, cx);
+            return;
+        }
+        self.watch_global(cx);
         let serial = self.pc_query.serial;
         // The index has names only: `content:` is left out (the result area says so).
         let query = iq::without_content(&self.query).trim().to_string();
@@ -738,7 +857,7 @@ impl Explorer {
             return;
         };
         self.pc_query.watch = Some(cx.observe(&global, |this: &mut Self, global, cx| {
-            if this.active_scope() != Scope::Computer {
+            if this.active_scope() != Scope::Computer || this.pc_query.tagged {
                 return;
             }
             let count = global.read(cx).total_count();
@@ -756,6 +875,12 @@ impl Explorer {
     /// Left side of the context bar (this PC): match count and index status.
     pub(super) fn computer_info(&self, cx: &App) -> Vec<String> {
         let mut parts = Vec::new();
+        if self.pc_query.tagged {
+            if let Some(r) = &self.search.results {
+                parts.push(tn!("info.matched", r.hits.len()).into_owned());
+            }
+            return parts;
+        }
         if let Some(r) = &self.search.results {
             // The index returns only the top matches, so the total is unknown. Exact and similar
             // matches are capped apart.
@@ -787,7 +912,8 @@ impl Explorer {
     /// incomplete ([`index_incomplete`]) and nothing has been found yet (a search that finished
     /// empty would otherwise read as "no matches").
     pub(crate) fn shows_building_state(&self, cx: &App) -> bool {
-        index_incomplete(cx)
+        !self.pc_query.tagged
+            && index_incomplete(cx)
             && self
                 .search
                 .results
@@ -798,7 +924,10 @@ impl Explorer {
     /// Placeholder for "this PC" when there's nothing to list yet (off, no text, still indexing);
     /// `None` once there are results.
     pub(super) fn computer_placeholder(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !Self::computer_enabled(cx) {
+        if self.pc_query.tagged && !iq::has_content_term(&self.query) {
+            return None;
+        }
+        if !self.pc_query.tagged && !Self::computer_enabled(cx) {
             return Some(Self::computer_off_state(cx));
         }
         if iq::has_content_term(&self.query) {
@@ -948,6 +1077,11 @@ impl Explorer {
     pub(crate) fn search_place(&self) -> Option<String> {
         if !self.search.mode || self.query.trim().is_empty() {
             return None;
+        }
+        if let Some((_, tag)) = &self.pc_query.tag
+            && self.search.global
+        {
+            return Some(tag.clone());
         }
         Some(match self.scope() {
             Scope::Computer => Scope::Computer.label().into_owned(),
@@ -1251,14 +1385,18 @@ impl Explorer {
             } else {
                 t!("scope.open_hint").into_owned()
             });
+        // Keep the trailing filters reachable when the window is narrower than the usual
+        // panel. The filter group wraps at this width.
+        let width = box_width
+            .max(theme::search_panel_w())
+            .min((window.viewport_size().width - theme::s_8() * 2.).max(Pixels::ZERO));
         let panel = div()
             .id("search-panel")
             .key_context(PANEL_CONTEXT)
             .track_focus(&self.panel.focus)
             .a11y(gpui::Role::Group, t!("search.panel"))
             .relative()
-            // At least as wide as the box above it, so the two line up.
-            .w(panel_width(box_width))
+            .w(width)
             .p(theme::s_16())
             .flex()
             .flex_col()
@@ -1295,10 +1433,11 @@ impl Explorer {
             .child(self.render_filter_section(cursor, cx))
             .child(footer)
             // Last, so it covers what is below its button.
-            .children(self.render_filter_menu(keyboard, cx));
+            .children(self.render_filter_menu(keyboard, window, cx));
         let panel = Self::bind_panel_actions(panel, cx);
         float_under_box(
             box_width,
+            width,
             crate::motion::appear(panel, "search-panel-appear", 0., -crate::motion::NUDGE),
         )
     }
@@ -1326,19 +1465,13 @@ impl crate::page_filter::FilterPage for Explorer {
     }
 }
 
-/// Width of the search panel under a box `box_width` wide: its own width, or the box's when
-/// that is wider.
-pub(super) fn panel_width(box_width: Pixels) -> Pixels {
-    box_width.max(theme::search_panel_w())
-}
-
 /// The search panel's place: under the box `box_width` wide, centered on it (lined up with it
 /// when the box is as wide), kept inside the window.
-fn float_under_box(box_width: Pixels, panel: AnyElement) -> AnyElement {
+fn float_under_box(box_width: Pixels, width: Pixels, panel: AnyElement) -> AnyElement {
     div()
         .absolute()
         .top(theme::h_ctl() + theme::s_4())
-        .left((box_width - panel_width(box_width)) / 2.)
+        .left((box_width - width) / 2.)
         .child(
             deferred(
                 anchored()
@@ -1550,6 +1683,7 @@ mod tests {
                 Filter(Facet::Type),
                 Filter(Facet::Size),
                 Filter(Facet::Date),
+                Filter(Facet::Tag),
                 ClearFilters,
             ],
             vec![Contents],
@@ -1573,6 +1707,10 @@ mod tests {
         assert_eq!(step(&rows, here, Move::End), Some(computer));
         // Down keeps the column; a shorter row takes its last item.
         assert_eq!(step(&rows, computer, Move::Down), Some(Filter(Facet::Date)));
+        assert_eq!(
+            step(&rows, ClearFilters, Move::Left),
+            Some(Filter(Facet::Tag))
+        );
         assert_eq!(step(&rows, ClearFilters, Move::Down), Some(Contents));
         assert_eq!(step(&rows, Contents, Move::Down), Some(Contents));
         assert_eq!(step(&rows, Contents, Move::Up), Some(Filter(Facet::Type)));

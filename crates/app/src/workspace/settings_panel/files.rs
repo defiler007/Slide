@@ -139,6 +139,14 @@ on_off_row!(
     "pdf-in-app",
     pdf_in_app
 );
+on_off_row!(
+    archives_as_folders,
+    Icon::FtArchive,
+    t!("settings.archives_as_folders"),
+    Some(t!("settings.archives_as_folders_desc")),
+    "archives-as-folders",
+    archives_as_folders
+);
 
 /// While single clicks open (`registry.rs`), whether resting the pointer selects (#46).
 pub(super) fn point_to_select(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {

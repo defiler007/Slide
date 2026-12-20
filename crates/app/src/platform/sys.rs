@@ -375,6 +375,13 @@ pub(crate) use super::windows::pdf::render_page as render_pdf_page;
 pub(crate) use super::port::sys::print_pdf_file;
 #[cfg(windows)]
 pub(crate) use super::windows::print_pdf_file;
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::authenticode;
+// An executable's or library's version resource and machine type, read without running it.
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::binary::read as read_binary_details;
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::office::read as read_legacy_office_details;
 // A video's or audio file's details (frame size, length, bitrate) from the system's property
 // handlers, which `thumb_host.rs` also keeps out of Arke's process.
 #[cfg(all(windows, not(test)))]

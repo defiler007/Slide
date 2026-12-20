@@ -375,12 +375,24 @@ pub enum Facet {
     Size,
     /// `dm:`.
     Date,
+    /// `tag:` (matched against Slide's tag catalog, not the file index).
+    Tag,
     /// `content:`.
     Content,
 }
 
+fn tag_name(token: &str) -> Option<&str> {
+    let (field, name) = token.split_once(':')?;
+    field
+        .eq_ignore_ascii_case("tag")
+        .then(|| name.trim_matches('"').trim())
+}
+
 /// The facet of one term, `None` for name text (anything not recognized as a filter).
 fn facet_of(token: &str) -> Option<Facet> {
+    if tag_name(token).is_some() {
+        return Some(Facet::Tag);
+    }
     let mut q = Query::default();
     if !q.apply_filter(token, Clock::default()) || !q.globs.is_empty() {
         // A wildcard name has no chip: it stays in the text, where it is typed.
@@ -529,6 +541,12 @@ pub fn date_state(input: &str, clock: Clock) -> FacetState<DatePreset> {
     state_of(&terms, found)
 }
 
+/// A single tag name (empty for all tagged files), or the typed intersection of several tags.
+pub fn tag_state(input: &str) -> FacetState<&str> {
+    let terms = facet_terms(input, Facet::Tag);
+    state_of(&terms, terms.first().copied().and_then(tag_name))
+}
+
 /// Replaces every term of `facet` with `term` (or just removes them with `None`). Other text
 /// keeps its order; the new term goes where the first old one was, or at the end.
 pub fn set_facet(input: &str, facet: Facet, term: Option<&str>) -> String {
@@ -585,29 +603,28 @@ pub fn set_content_search(input: &str, on: bool) -> String {
     out.join(" ")
 }
 
-/// The conditions in `input` (Type, Size and Date terms, which the search box shows as tokens), in
+/// The conditions in `input` (Type, Size, Date and Tag terms, shown as tokens), in
 /// order, and the text left. `finished_only`: a term still being typed (the last one, with nothing
 /// after it) stays in the text, and the text keeps its own spacing, less the space after each term
 /// taken; otherwise every condition is taken and the text is trimmed. `content:` stays in the
 /// text, where it is typed.
 pub fn take_conditions(input: &str, finished_only: bool) -> (Vec<String>, String) {
-    let found = tokens(input);
-    let open_end = !input.ends_with(char::is_whitespace);
     let mut terms = Vec::new();
     let mut rest = String::with_capacity(input.len());
     let mut from = 0;
-    for (i, &(at, token)) in found.iter().enumerate() {
-        let typing = finished_only && open_end && i + 1 == found.len();
+    for (at, token) in tokens(input) {
+        // A space inside an unfinished quoted tag name doesn't end the term.
+        let end = at + token.len();
+        let typing = finished_only && end == input.len();
         let condition = matches!(
             facet_of(token),
-            Some(Facet::Type | Facet::Size | Facet::Date)
+            Some(Facet::Type | Facet::Size | Facet::Date | Facet::Tag)
         );
         if !condition || typing {
             continue;
         }
         rest.push_str(&input[from..at]);
         terms.push(token.to_owned());
-        let end = at + token.len();
         from = input[end..]
             .chars()
             .next()
@@ -632,6 +649,25 @@ pub fn join_conditions(terms: &[String], text: &str) -> String {
         out.push_str(text);
     }
     out
+}
+
+/// Separate Slide's local tag terms from the filename and metadata query. Like `content:`,
+/// a tag can contain spaces when quoted. A quoted filename containing `tag:` stays a name.
+#[must_use]
+pub fn take_tags(input: &str) -> Option<(Vec<&str>, String)> {
+    if !input.contains(':') {
+        return None;
+    }
+    let mut tags = Vec::new();
+    let mut rest = Vec::new();
+    for (_, token) in tokens(input) {
+        if let Some(name) = tag_name(token) {
+            tags.push(name);
+        } else {
+            rest.push(token);
+        }
+    }
+    (!tags.is_empty()).then(|| (tags, rest.join(" ")))
 }
 
 /// Input without any `content:` term (for "This PC", which can't search contents).
@@ -907,6 +943,32 @@ mod tests {
         );
         assert_eq!(join_conditions(&owned(&["type:image"]), ""), "type:image");
         assert_eq!(join_conditions(&[], "x "), "x ");
+    }
+
+    #[test]
+    fn tag_conditions_keep_quoted_names_and_replace_only_tags() {
+        let partial = r#"tag:"To "#;
+        assert_eq!(take_conditions(partial, true), (vec![], partial.to_owned()));
+        let input = r#"plan TAG:"To review" size:>1mb tag:Team "tag:literal" ext:pdf"#;
+        assert_eq!(
+            tag_state(input),
+            FacetState::Custom(r#"TAG:"To review" tag:Team"#.into())
+        );
+        let replaced = set_facet(input, Facet::Tag, Some(r#"tag:"Next week""#));
+        assert_eq!(tag_state(&replaced), FacetState::Preset("Next week"));
+        let rest = r#"plan size:>1mb "tag:literal" ext:pdf"#;
+        assert_eq!(take_tags(&replaced), Some((vec!["Next week"], rest.into())));
+        assert_eq!(set_facet(input, Facet::Tag, None), rest);
+        assert_eq!(tag_state(rest), FacetState::Off);
+        assert_eq!(tag_state("tag:"), FacetState::Preset(""));
+        assert_eq!(
+            take_conditions(r#"tag:"To review" plan"#, true),
+            (vec![r#"tag:"To review""#.to_owned()], "plan".to_owned())
+        );
+        assert_eq!(
+            set_content_search("tag:Team plan", true),
+            r#"tag:Team content:"plan""#
+        );
     }
 
     #[test]

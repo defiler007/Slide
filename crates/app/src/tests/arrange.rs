@@ -224,7 +224,7 @@ fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
 
 /// Shift+Alt with Up on a section's heading moves the section among the ones shown: saved, the
 /// keyboard stays on the heading and a screen reader hears where it went. The tabs are a section
-/// too: moved above Network, Network is drawn below them.
+/// too: moved above Tags, Tags is drawn below them.
 #[gpui::test]
 fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open(cx);
@@ -256,18 +256,19 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "this_pc",
             "shelf",
             "network",
+            "tags",
             "tabs"
         ]
     );
     assert_eq!(cursor(cx).as_deref(), Some("section-this-pc-header"));
-    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 3, 7)));
+    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 3, 8)));
     assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "shelf-row").top());
     // Back down: the built-in order again, nothing stored.
     cx.simulate_keystrokes("alt-shift-down");
     settle(cx);
     assert!(current(cx).sidebar_order.is_empty());
 
-    // The tabs move up past Network, which goes below them.
+    // The tabs move up past Tags, which goes below them.
     assert!(!drawn(cx, "sidebar-places-below"));
     cx.simulate_keystrokes("escape");
     settle(cx);
@@ -282,13 +283,14 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "recycle_bin",
             "shelf",
             "this_pc",
+            "network",
             "tabs",
-            "network"
+            "tags"
         ]
     );
-    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 5, 7)));
+    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 6, 8)));
     assert!(drawn(cx, "sidebar-places-below"));
-    assert!(bounds(cx, "network-header").top() > bounds(cx, "tabs-header").top());
+    assert!(bounds(cx, "tags-header").top() > bounds(cx, "tabs-header").top());
     // Right under the tabs, with the free room below it (#1091).
     let tabs = bounds(cx, "sidebar-tabs-frame");
     let below = bounds(cx, "sidebar-places-below");

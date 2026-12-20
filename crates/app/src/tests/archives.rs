@@ -75,14 +75,24 @@ const ENTRIES: &[EntryPoint] = &[
         "folders_open_and_lead_back_out",
     ),
     works(
-        "opening the archive: a double click, Enter, Open, its path typed",
-        "goes into it, or to the program chosen for its type",
+        "opening the archive: a double click, Enter, its path typed",
+        "goes into it, or to the default program when that setting is off",
         "an_archive_opens_as_its_type_does",
     ),
     works(
-        "opening the archive in a new tab or the other pane",
-        "the same, and nothing when a program has the type",
+        "\"Open\" in the archive's menu",
+        "opens it with its default program whatever the setting",
+        "archive_menu_open_always_uses_the_default_app",
+    ),
+    works(
+        "a middle click on the archive or opening it in the other pane",
+        "the same, and nothing when archives open in the default program",
         "archives_open_in_tabs_and_the_other_pane",
+    ),
+    works(
+        "\"Open in new tab\" and Ctrl+Enter on an archive",
+        "opens it in a tab whatever the program is",
+        "explicit_archive_tabs_ignore_the_default_program",
     ),
     works(
         "\"Open as a folder\" in the menus",
@@ -537,13 +547,12 @@ fn wait_tab(ws: &Entity<Workspace>, cx: &mut VisualTestContext, what: &str, plac
     }
 }
 
-/// Enter, Open and a path typed go into an archive the system shows as a folder itself, and hand
-/// it to its program when there is one.
+/// Enter, double-click and a path typed go into an archive while Settings opens archives as
+/// folders, and hand it to the default program when that setting is off.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn an_archive_opens_as_its_type_does(cx: &mut TestAppContext) {
     let world = World::new();
-    world.shell.folder_types.lock().push("zip");
     let (_ws, view, cx) = world.window(cx, r"C:\t");
     let opened = || world.shell.opened.lock().clone();
 
@@ -552,9 +561,8 @@ fn an_archive_opens_as_its_type_does(cx: &mut TestAppContext) {
     wait_until(cx, &view, "into the zip", loaded(ROOTS[0]));
     cx.simulate_keystrokes("alt-left");
     wait_until(cx, &view, "back out of it", loaded(r"C:\t"));
-    right_click(&view, cx, Some(2));
-    run_command(&view, cx, MenuCommand::Open);
-    wait_until(cx, &view, "Open does the same", loaded(ROOTS[0]));
+    double_click_drawn(cx, "name:pack.zip");
+    wait_until(cx, &view, "double-click goes in", loaded(ROOTS[0]));
     type_path(cx, r"C:\t\docs");
     wait_until(cx, &view, "elsewhere", loaded(r"C:\t\docs"));
     type_path(cx, r"C:\t\pack.zip");
@@ -565,6 +573,17 @@ fn an_archive_opens_as_its_type_does(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("alt-left");
     wait_until(cx, &view, "one step back", loaded(r"C:\t\docs"));
 
+    go(&view, cx, r"C:\t");
+    click_drawn(cx, "name:pack.7z");
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "into the 7z as well", loaded(ROOTS[1]));
+    assert_eq!(opened(), Vec::<PathBuf>::new());
+
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.archives_as_folders = false, cx);
+        });
+    });
     let other = PathBuf::from(r"C:\t\pack.7z");
     go(&view, cx, r"C:\t");
     click_drawn(cx, "name:pack.7z");
@@ -591,22 +610,74 @@ fn an_archive_opens_as_its_type_does(cx: &mut TestAppContext) {
     world.assert_kept_in(cx);
 }
 
-/// A tab for an archive Arke goes into, by the ways a folder gets one; none for the others.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn archive_menu_open_always_uses_the_default_app(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    let zip = PathBuf::from(r"C:\t\pack.zip");
+    for internal in [true, false] {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.archives_as_folders = internal, cx);
+            });
+        });
+        right_click(&view, cx, Some(2));
+        view.update(cx, |v, _| {
+            let menu = v.context_menu.open.as_ref().unwrap();
+            assert!(menu.commands().contains(&MenuCommand::Open));
+            assert_eq!(menu.shortcut_of(&t!("menu.open")), None);
+            assert_eq!(
+                menu.shortcut_of(&t!("menu.open_as_folder")),
+                Some("Shift+Enter")
+            );
+        });
+        run_command(&view, cx, MenuCommand::Open);
+        wait_shell_in(cx, "Open runs the archive program", || {
+            !world.shell.opened.lock().is_empty()
+        });
+        assert_eq!(world.shell.opened.lock().pop(), Some(zip.clone()));
+        assert!(view.update(cx, |v, _| loaded(r"C:\t")(v)));
+    }
+    double_click_drawn(cx, "name:pack.zip");
+    wait_shell_in(cx, "double-click with archive handling off", || {
+        !world.shell.opened.lock().is_empty()
+    });
+    assert_eq!(*world.shell.opened.lock(), [zip]);
+    assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 1);
+}
+
+/// Middle click and the split pane respect the archive activation setting.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn archives_open_in_tabs_and_the_other_pane(cx: &mut TestAppContext) {
     let world = World::new();
-    world.shell.folder_types.lock().push("zip");
     let (ws, view, cx) = world.window(cx, r"C:\t");
     middle_click_drawn(cx, "name:pack.zip");
     wait_tab(&ws, cx, "a middle click", ROOTS[0]);
     assert!(view.update(cx, |v, _| loaded(r"C:\t")(v)));
 
     middle_click_drawn(cx, "name:pack.7z");
+    wait_tab(&ws, cx, "the 7z as well", ROOTS[1]);
     world.assert_kept_in(cx);
-    assert_eq!(ws.update(cx, |ws, cx| tab_paths(ws, cx)).len(), 2);
+    assert_eq!(ws.update(cx, |ws, cx| tab_paths(ws, cx)).len(), 3);
     assert!(world.shell.opened.lock().is_empty());
 
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.archives_as_folders = false, cx);
+        });
+    });
+    middle_click_drawn(cx, "name:pack.7z");
+    world.assert_kept_in(cx);
+    assert_eq!(ws.update(cx, |ws, cx| tab_paths(ws, cx)).len(), 3);
+    assert!(world.shell.opened.lock().is_empty());
+
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.archives_as_folders = true, cx);
+        });
+    });
     click_drawn(cx, "name:pack.zip");
     cx.dispatch_action(crate::explorer::OpenInSplit);
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -618,6 +689,100 @@ fn archives_open_in_tabs_and_the_other_pane(cx: &mut TestAppContext) {
     let panes = ws.update(cx, |ws, _| ws.pane_views());
     let pane = panes.iter().find(|pane| **pane != view).unwrap();
     wait_until(cx, pane, "in the other pane", loaded(ROOTS[0]));
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn explicit_archive_tabs_ignore_the_default_program(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.archives_as_folders = false, cx);
+        });
+    });
+    right_click(&view, cx, Some(2));
+    view.update(cx, |v, _| {
+        let menu = v.context_menu.open.as_ref().unwrap();
+        assert_eq!(
+            menu.shortcut_of(&t!("menu.open_in_new_tab")),
+            Some("Ctrl+Enter")
+        );
+    });
+    run_command(&view, cx, MenuCommand::OpenInNewTab);
+    wait_tab(&ws, cx, "the zip from its menu", ROOTS[0]);
+    assert_eq!(ws.update(cx, |ws, _| ws.active), 1);
+
+    cx.simulate_keystrokes("ctrl-1");
+    cx.run_until_parked();
+    click_drawn(cx, "name:pack.7z");
+    cx.simulate_keystrokes("ctrl-enter");
+    wait_tab(&ws, cx, "the 7z from the keyboard", ROOTS[1]);
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.active, 1);
+        assert_eq!(
+            tab_paths(ws, cx),
+            [r"C:\t", ROOTS[1], ROOTS[0]].map(|path| Some(PathBuf::from(path)))
+        );
+    });
+    assert!(world.shell.opened.lock().is_empty());
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn mixed_menu_open_keeps_the_pdf_here_and_sends_archives_out(cx: &mut TestAppContext) {
+    let world = World::new();
+    world.disk.add_file(Path::new(r"C:\t"), "notes.pdf", 1);
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    view.update(cx, |v, _| {
+        v.selection
+            .select_names(["notes.pdf".into(), "pack.7z".into(), "pack.zip".into()]);
+    });
+    right_click(&view, cx, Some(1));
+    run_command(&view, cx, MenuCommand::Open);
+    wait_shell_in(cx, "both archives handed over", || {
+        !world.shell.opened_batches.lock().is_empty()
+    });
+    assert_eq!(
+        *world.shell.opened_batches.lock(),
+        [vec![
+            PathBuf::from(r"C:\t\pack.7z"),
+            PathBuf::from(r"C:\t\pack.zip")
+        ]]
+    );
+    ws.update(cx, |ws, cx| {
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].pdf, Some(PathBuf::from(r"C:\t\notes.pdf")));
+    });
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn archive_and_pdf_tabs_follow_selection_order(cx: &mut TestAppContext) {
+    let world = World::new();
+    world.disk.add_file(Path::new(r"C:\t"), "notes.pdf", 1);
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    view.update(cx, |v, _| {
+        v.selection
+            .select_names(["notes.pdf".into(), "pack.zip".into()]);
+    });
+    right_click(&view, cx, Some(1));
+    view.update(cx, |v, _| {
+        let menu = v.context_menu.open.as_ref().unwrap();
+        assert!(menu.commands().contains(&MenuCommand::OpenInNewTab));
+        assert!(!menu.commands().contains(&MenuCommand::OpenAsFolder));
+    });
+    run_command(&view, cx, MenuCommand::OpenInNewTab);
+    wait_tab(&ws, cx, "zip beside PDF", ROOTS[0]);
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.active, 1);
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(tabs.len(), 3);
+        assert_eq!(tabs[1].pdf, Some(PathBuf::from(r"C:\t\notes.pdf")));
+        assert_eq!(tab_paths(ws, cx)[2], Some(PathBuf::from(ROOTS[0])));
+    });
+    assert!(world.shell.opened.lock().is_empty());
 }
 
 /// "Open as a folder" goes in whatever the program for the type is; with several, each gets a tab.
@@ -639,11 +804,35 @@ fn open_as_a_folder_goes_in_either_way(cx: &mut TestAppContext) {
 
     go(&view, cx, r"C:\t");
     click_drawn(cx, "name:pack.7z");
+    cx.simulate_keystrokes("shift-enter");
+    wait_until(cx, &view, "Shift+Enter goes in", loaded(ROOTS[1]));
+
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.archives_as_folders = false, cx);
+        });
+    });
+    go(&view, cx, r"C:\t");
+    click_drawn(cx, "name:pack.zip");
+    cx.simulate_keystrokes("shift-enter");
+    wait_until(cx, &view, "Shift+Enter still goes in", loaded(ROOTS[0]));
+
+    go(&view, cx, r"C:\t");
+    click_drawn(cx, "name:pack.7z");
     cx.simulate_keystrokes("shift-down");
     right_click(&view, cx, Some(1));
     run_command(&view, cx, MenuCommand::OpenAsFolder);
     for root in ROOTS {
         wait_tab(&ws, cx, "a tab for each", root);
+    }
+    // The first of those tabs is in front; go back on the folder's own view, then open both
+    // archives with the key.
+    click_drawn(cx, "tab-0");
+    go(&view, cx, r"C:\t");
+    click_drawn(cx, "name:pack.7z");
+    cx.simulate_keystrokes("shift-down shift-enter");
+    for root in ROOTS {
+        wait_tab(&ws, cx, "Shift+Enter opens each", root);
     }
     assert!(world.shell.opened.lock().is_empty());
     world.assert_kept_in(cx);

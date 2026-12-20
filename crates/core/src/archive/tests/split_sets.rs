@@ -161,6 +161,12 @@ fn a_split_zip_extracts_on_one_thread_and_on_several() {
 
     let listing = list_path(ArchiveKind::Zip, first, 100, &fake_big5).unwrap();
     assert_eq!((listing.files, listing.size), (40, 120_000));
+    let props = archive_properties(first).unwrap();
+    assert_eq!(props.unpacked_size, Some(120_000));
+    assert_eq!(
+        props.split_size,
+        Some(volumes.iter().map(|(_, data)| data.len() as u64).sum())
+    );
     let tree = super::tree::tree_of(first);
     assert_eq!(tree.len(), 44);
     assert_eq!(tree.totals(NodeId::ROOT).size, 120_000);
@@ -307,6 +313,11 @@ fn a_zip_on_many_disks_extracts_on_several_threads() {
     let disks = write_spanned(&sb.0, "many", &files, 1000, true);
     assert!(disks > 5, "{disks}");
     let zip = sb.0.join("many.zip");
+    let physical = fs::read_dir(&sb.0)
+        .unwrap()
+        .map(|entry| entry.unwrap().metadata().unwrap().len())
+        .sum::<u64>();
+    assert_eq!(archive_properties(&zip).unwrap().split_size, Some(physical));
     for workers in [1, 4] {
         let out = sb.0.join(format!("out{workers}"));
         let summary = extract_set(&zip, &out, workers).unwrap();

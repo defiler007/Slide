@@ -817,6 +817,14 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["pdf", "external", "default program"])
     .holds(on_off!(pdf_in_app)),
     Row::new(
+        (P::Browsing, G::Clicking, 16),
+        "archives-as-folders",
+        "settings.archives_as_folders",
+        files::archives_as_folders,
+    )
+    .words(&["zip", "archive", "folder", "default program"])
+    .holds(on_off!(archives_as_folders)),
+    Row::new(
         (P::Browsing, G::Clicking, 20),
         "point-to-select",
         "settings.point_to_select",
@@ -1131,6 +1139,13 @@ pub(super) static ROWS: &[Row] = &[
     // The sections shown and their order are arranged in the sidebar itself (`layout.rs`,
     // R-10): hidden ones come back from its menus, and "Reset all" keeps them as the user's own.
     Row::new(
+        (P::SidebarHome, G::Sidebar, 30),
+        "sidebar-tags",
+        "settings.sidebar_tags",
+        tabs_sidebar::sidebar_tags,
+    )
+    .words(&["tags", "labels"]),
+    Row::new(
         (P::SidebarHome, G::Sidebar, 40),
         "recycle-pinned",
         "settings.recycle_pinned",
@@ -1365,7 +1380,7 @@ pub(super) static ROWS: &[Row] = &[
         "menuorder.title",
         context_menu::customize,
     )
-    .words(&["order", "separator", "hide", "reorder", "icons"])
+    .words(&["customize", "order", "separator", "hide", "reorder", "icons"])
     .holds(Holds::UserData),
     Row::new(
         (P::ContextMenu, G::OpenWith, 10),

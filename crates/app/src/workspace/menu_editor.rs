@@ -1,4 +1,4 @@
-//! Settings › Context menu › Customize menu order (#1431, #823): a page of its own, over the
+//! Settings › Context menu › Edit context menu (#1431, #823): a page of its own, over the
 //! Context menu page, that shows a menu as a right click shows it and arranges it by dragging.
 //!
 //! - One order for every menu (`menu_layout.rs`); the choice above the menu says which kind of
@@ -1296,8 +1296,7 @@ fn hidden_box(
             div()
                 .px(theme::s_16())
                 .pb(theme::s_8())
-                .text_size(theme::fs_12())
-                .text_color(theme::text_subtle())
+                .map(theme::type_page_section)
                 .child(t!("menuorder.hidden").into_owned()),
         )
         .children(rows)
@@ -1688,8 +1687,8 @@ mod tests {
         &[
             (
                 K::File,
-                "open - extract - set_background - import_settings - pin \
-                 - archive move_new_folder - panes - target open_with shelf cloud \
+                "open new_tab - extract - set_background - import_settings - pin \
+                 - archive move_new_folder - panes - target tag_file open_with shelf cloud \
                  copy_path relative_path reveal properties - more_options",
             ),
             (
@@ -1698,7 +1697,7 @@ mod tests {
             ),
             (
                 K::Archive,
-                "open - pin - archive move_new_folder - panes - open_with shelf \
+                "open new_tab - pin - archive move_new_folder - panes - open_with shelf \
                  copy_path relative_path properties",
             ),
             (
@@ -1707,8 +1706,8 @@ mod tests {
             ),
             (
                 K::Search,
-                "open - extract - set_background - import_settings - pin - panes \
-                 - target open_with shelf cloud \
+                "open new_tab - extract - set_background - import_settings - pin - panes \
+                 - target tag_file open_with shelf cloud \
                  copy_path relative_path reveal properties - more_options",
             ),
             (
@@ -1725,9 +1724,9 @@ mod tests {
         &[
             (
                 K::File,
-                "open - extract - set_background - import_settings - archive move_new_folder \
-                 - panes - target open_with shelf cloud copy_path relative_path reveal \
-                 - pin properties - more_options",
+                "open new_tab - extract - set_background - import_settings - archive \
+                 move_new_folder - panes - target tag_file open_with shelf cloud copy_path \
+                 relative_path reveal - pin properties - more_options",
             ),
             (
                 K::Folder,
@@ -1738,12 +1737,12 @@ mod tests {
             (
                 K::Several,
                 "open new_tab - extract - archive move_new_folder - panes \
-                 - new_window shelf cloud copy_path relative_path reveal - properties \
+                 - new_window tag_file shelf cloud copy_path relative_path reveal - properties \
                  - more_options",
             ),
             (
                 K::Archive,
-                "open - archive move_new_folder - panes - open_with shelf \
+                "open new_tab - archive move_new_folder - panes - open_with shelf \
                  copy_path relative_path - pin properties",
             ),
             (
@@ -1752,8 +1751,8 @@ mod tests {
             ),
             (
                 K::Search,
-                "open - extract - set_background - import_settings - panes \
-                 - target open_with shelf cloud copy_path relative_path reveal \
+                "open new_tab - extract - set_background - import_settings - panes \
+                 - target tag_file open_with shelf cloud copy_path relative_path reveal \
                  - pin properties - more_options",
             ),
             (
@@ -1771,8 +1770,8 @@ mod tests {
         &[
             (
                 K::File,
-                "open - extract - set_background - import_settings - archive move_new_folder \
-                 - panes - pin - reveal target open_with shelf cloud \
+                "open new_tab - extract - set_background - import_settings - archive \
+                 move_new_folder - panes - pin - reveal target tag_file open_with shelf cloud \
                  copy_path relative_path properties more_options",
             ),
             (
@@ -1788,11 +1787,11 @@ mod tests {
             (
                 K::Several,
                 "open new_tab new_window - extract - archive move_new_folder - panes \
-                 - reveal shelf cloud copy_path relative_path properties more_options",
+                 - reveal tag_file shelf cloud copy_path relative_path properties more_options",
             ),
             (
                 K::Archive,
-                "open - archive move_new_folder - panes - pin - open_with shelf \
+                "open new_tab - archive move_new_folder - panes - pin - open_with shelf \
                  copy_path relative_path properties",
             ),
             (
@@ -1801,8 +1800,8 @@ mod tests {
             ),
             (
                 K::Search,
-                "open - extract - set_background - import_settings - panes - pin \
-                 - reveal target open_with shelf cloud \
+                "open new_tab - extract - set_background - import_settings - panes - pin \
+                 - reveal target tag_file open_with shelf cloud \
                  copy_path relative_path properties more_options",
             ),
         ]

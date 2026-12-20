@@ -1,6 +1,5 @@
-//! PDF tabs: a `.pdf` opened from a folder on this PC opens in a tab of its own, which owns a
-//! [`gpui_pdf::PdfView`]. Closing the tab (or the window) calls [`PdfView::release`] so the
-//! viewer's GPU textures are freed.
+//! A PDF can own a new tab or cover the current tab until Back. Leaving the viewer calls
+//! [`PdfView::release`] so the viewer's GPU textures are freed.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -26,6 +25,8 @@ use crate::theme;
 pub(super) struct PdfPane {
     pub(super) path: PathBuf,
     pub(super) view: Entity<PdfView>,
+    /// An in-place viewer keeps the existing panes and their navigation state underneath.
+    in_place: bool,
     /// Keyboard focus while this tab is shown, so workspace keys such as Ctrl+P still run.
     focus: FocusHandle,
     comments: Vec<PdfComment>,
@@ -80,8 +81,8 @@ pub(crate) fn disk_pdf(path: &Path) -> bool {
             .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
 }
 
-/// Whether this PDF should open in a tab here, rather than in the default program.
-pub(crate) fn opens_in_tab(path: &Path, cx: &gpui::App) -> bool {
+/// Whether activating this PDF opens it in the current tab instead of the default program.
+pub(crate) fn opens_in_place(path: &Path, cx: &gpui::App) -> bool {
     disk_pdf(path)
         && crate::settings::SettingsStore::try_global(cx)
             .is_none_or(|store| store.read(cx).settings.pdf_in_app)
@@ -142,6 +143,37 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Use the originating tab even if another tab already shows this file.
+    pub(super) fn open_pdf_here(
+        &mut self,
+        ix: usize,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.release_pdf_at(ix, window, cx);
+        self.attach_pdf(ix, path, window, cx);
+        if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
+            pdf.in_place = true;
+        }
+        self.activate(ix, window, cx);
+    }
+
+    pub(super) fn pdf_in_place(&self) -> bool {
+        self.tabs
+            .get(self.active)
+            .and_then(|tab| tab.pdf.as_ref())
+            .is_some_and(|pdf| pdf.in_place)
+    }
+
+    /// Back returns to the original contents without stepping the pane's folder history.
+    pub(super) fn dismiss_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.release_pdf_at(self.active, window, cx);
+        self.tabs[self.active].pdf = None;
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+
     /// Puts a PDF viewer on tab `ix`. A path that isn't a PDF on this PC is left alone.
     pub(super) fn attach_pdf(
         &mut self,
@@ -194,6 +226,7 @@ impl Workspace {
             tab.pdf = Some(PdfPane {
                 path,
                 view,
+                in_place: false,
                 focus: cx.focus_handle(),
                 comments: Vec::new(),
                 comments_open: false,

@@ -129,6 +129,195 @@ fn one_item_keeps_its_own_name(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn quick_seven_zip_uses_the_same_selection_and_collision_rules(cx: &mut TestAppContext) {
+    let (dir, _guard) = sandbox("quick-seven");
+    std::fs::write(dir.join("Report.7z"), "old").unwrap();
+    let (_, view, cx) = open(cx, &dir, vec![file("Report.7z", 3)]);
+    view.update(cx, |v, _| {
+        v.selection
+            .select_names(["a.txt", "b.txt"].map(Arc::<str>::from));
+    });
+    right_click(&view, cx, Some(0));
+    let labels = menu_labels(&view, cx).unwrap();
+    assert!(labels.contains(&t!("menu.compress", name = "Report.7z").into_owned()));
+    assert!(labels.contains(&format!("{}…", t!("op.compress"))));
+    run_command(&view, cx, MenuCommand::Compress7z);
+    wait_until(cx, &view, "7z", |v| v.archives.jobs.is_empty());
+    assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("Report.7z")).unwrap(),
+        "old"
+    );
+    let path = dir.join("Report (2).7z");
+    let listing = arke_core::archive::list(
+        arke_core::archive::ArchiveKind::SevenZip,
+        std::fs::File::open(path).unwrap(),
+        10,
+        &|_| String::new(),
+    )
+    .unwrap();
+    assert_eq!(listing.files, 2);
+    assert_eq!(selected(&view, cx), ["Report (2).7z"]);
+}
+
+#[gpui::test]
+fn advanced_compression_selects_zip_and_zstd_by_keyboard(cx: &mut TestAppContext) {
+    let (dir, _guard) = sandbox("advanced-zip");
+    let (_, view, cx) = open(cx, &dir, Vec::new());
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::CompressAdvanced);
+    frames(cx);
+    assert!(cx.debug_bounds("compression-dictionary").is_some());
+    cx.simulate_input("bundle");
+    cx.simulate_keystrokes("tab right");
+    frames(cx);
+    assert!(cx.debug_bounds("compression-dictionary").is_none());
+    assert!(cx.debug_bounds("compression-solid").is_none());
+    cx.simulate_keystrokes("tab right right");
+    frames(cx);
+    let start = cx.debug_bounds("compression-start").unwrap().center();
+    cx.simulate_click(start, gpui::Modifiers::none());
+    frames(cx);
+    wait_until(cx, &view, "Zstd ZIP", |v| v.archives.jobs.is_empty());
+    assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+    let file = std::fs::File::open(dir.join("bundle.zip")).unwrap();
+    let mut archive = zip::ZipArchive::new(file).unwrap();
+    let entry = archive.by_name("a.txt").unwrap();
+    assert_eq!(entry.compression(), zip::CompressionMethod::Zstd);
+}
+
+#[gpui::test]
+fn solid_compression_is_opt_in_when_returning_to_7z(cx: &mut TestAppContext) {
+    let (dir, _guard) = sandbox("solid-default");
+    let (_, view, cx) = open(cx, &dir, Vec::new());
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::CompressAdvanced);
+    frames(cx);
+    screen::connect(cx);
+    let checked = |cx: &mut VisualTestContext| {
+        screen::Screen::read(cx)
+            .named(&t!("compression.solid"))
+            .toggled()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(checked(cx), "False");
+    let solid = cx.debug_bounds("compression-solid").unwrap().center();
+    cx.simulate_click(solid, gpui::Modifiers::none());
+    frames(cx);
+    assert_eq!(checked(cx), "True");
+    for id in ["compression-format-1", "compression-format-0"] {
+        let format = cx.debug_bounds(id).unwrap().center();
+        cx.simulate_click(format, gpui::Modifiers::none());
+        frames(cx);
+    }
+    assert_eq!(checked(cx), "False");
+}
+
+#[gpui::test]
+fn advanced_compression_creates_lz4_seven_zip(cx: &mut TestAppContext) {
+    let (dir, _guard) = sandbox("lz4");
+    let (_, view, cx) = open(cx, &dir, Vec::new());
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::CompressAdvanced);
+    frames(cx);
+    let lz4 = cx.debug_bounds("compression-method-3").unwrap().center();
+    cx.simulate_click(lz4, gpui::Modifiers::none());
+    frames(cx);
+    assert!(cx.debug_bounds("compression-level").is_none());
+    assert!(cx.debug_bounds("compression-dictionary").is_none());
+    assert!(cx.debug_bounds("compression-compatibility").is_some());
+    let start = cx.debug_bounds("compression-start").unwrap().center();
+    cx.simulate_click(start, gpui::Modifiers::none());
+    frames(cx);
+    wait_until(cx, &view, "LZ4", |v| v.archives.jobs.is_empty());
+    assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+    let listing = arke_core::archive::list(
+        arke_core::archive::ArchiveKind::SevenZip,
+        std::fs::File::open(dir.join("a.7z")).unwrap(),
+        10,
+        &|_| String::new(),
+    )
+    .unwrap();
+    assert_eq!(listing.files, 1);
+}
+
+#[gpui::test]
+fn compression_controls_offer_hover_help(cx: &mut TestAppContext) {
+    use arke_core::archive::Container;
+    use gpui::{Modifiers, point, px, size};
+
+    let (dir, _guard) = sandbox("tips");
+    let (_, view, cx) = open(cx, &dir, Vec::new());
+    cx.simulate_resize(size(px(1200.), px(900.)));
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::CompressAdvanced);
+    frames(cx);
+    let hover = |cx: &mut VisualTestContext, id: &'static str| {
+        cx.simulate_mouse_move(point(px(5.), px(5.)), None, Modifiers::none());
+        frames(cx);
+        assert!(cx.debug_bounds("tooltip-card").is_none());
+        let control = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        cx.simulate_mouse_move(control.center(), None, Modifiers::none());
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(800));
+        frames(cx);
+        assert!(
+            cx.debug_bounds("tooltip-card").is_some(),
+            "no help for {id}"
+        );
+    };
+    for id in [
+        "compression-name",
+        "compression-format-0",
+        "compression-format-1",
+        "compression-level",
+        "compression-dictionary",
+        "compression-solid",
+        "compression-password",
+        "compression-confirm",
+        "compression-names", // disabled until a password is entered
+        "compression-cancel",
+        "compression-start",
+    ] {
+        hover(cx, id);
+    }
+    if cx.debug_bounds("compression-threads").is_some() {
+        hover(cx, "compression-threads");
+    }
+    for format in [Container::SevenZip, Container::Zip] {
+        if format == Container::Zip {
+            let zip = cx.debug_bounds("compression-format-1").unwrap().center();
+            cx.simulate_click(zip, Modifiers::none());
+            frames(cx);
+        }
+        for index in 0..format.methods().len() {
+            hover(cx, format!("compression-method-{index}").leak());
+        }
+    }
+}
+
+#[gpui::test]
+fn advanced_compression_rejects_paths_and_escape_cancels(cx: &mut TestAppContext) {
+    let (dir, _guard) = sandbox("cancel-dialog");
+    let (_, view, cx) = open(cx, &dir, Vec::new());
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::CompressAdvanced);
+    frames(cx);
+    cx.simulate_input("../outside");
+    cx.simulate_keystrokes("enter");
+    frames(cx);
+    assert!(cx.debug_bounds("compression-level").is_some());
+    cx.simulate_keystrokes("escape");
+    frames(cx);
+    assert!(cx.debug_bounds("compression-level").is_none());
+    assert!(view.update(cx, |v, _| v.archives.jobs.is_empty()));
+    assert!(!dir.parent().unwrap().join("outside.7z").exists());
+}
+
+#[gpui::test]
 fn the_new_archive_is_selected_and_renamed(cx: &mut TestAppContext) {
     let (dir, _guard) = sandbox("rename");
     let (fs, view, cx) = open(cx, &dir, Vec::new());

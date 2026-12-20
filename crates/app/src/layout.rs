@@ -110,6 +110,7 @@ pub(crate) enum Item {
     Shelf,
     ThisPc,
     Network,
+    Tags,
     /// The vertical tabs (with the tabs on top, the sidebar has none).
     Tabs,
 }
@@ -144,6 +145,7 @@ impl Region {
                 Item::Shelf,
                 Item::ThisPc,
                 Item::Network,
+                Item::Tags,
                 Item::Tabs,
             ],
         }
@@ -197,7 +199,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 27] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -223,6 +225,7 @@ impl Item {
         Self::Shelf,
         Self::ThisPc,
         Self::Network,
+        Self::Tags,
         Self::Tabs,
     ];
 
@@ -254,6 +257,7 @@ impl Item {
             Self::Shelf => "shelf",
             Self::ThisPc => "this_pc",
             Self::Network => "network",
+            Self::Tags => "tags",
             Self::Tabs => "tabs",
         }
     }
@@ -281,6 +285,7 @@ impl Item {
             | Self::Shelf
             | Self::ThisPc
             | Self::Network
+            | Self::Tags
             | Self::Tabs => Region::Sidebar,
         }
     }
@@ -328,6 +333,7 @@ impl Item {
             Self::Shelf => t!("shelf.title"),
             Self::ThisPc => t!("sidebar.this_pc"),
             Self::Network => t!("sidebar.network"),
+            Self::Tags => t!("sidebar.tags"),
             Self::Tabs => t!("sidebar.tabs"),
         }
     }
@@ -341,6 +347,7 @@ impl Item {
             Self::Shelf => SidebarSection::Shelf,
             Self::ThisPc => SidebarSection::ThisPc,
             Self::Network => SidebarSection::Network,
+            Self::Tags => SidebarSection::Tags,
             _ => return None,
         })
     }
@@ -354,6 +361,7 @@ impl Item {
             SidebarSection::Shelf => Self::Shelf,
             SidebarSection::ThisPc => Self::ThisPc,
             SidebarSection::Network => Self::Network,
+            SidebarSection::Tags => Self::Tags,
         }
     }
 
@@ -940,7 +948,7 @@ mod tests {
             ],
             ..Settings::default()
         };
-        // Home, Favorites, the Recycle Bin, the Shelf, the Windows folders and This PC weren't
+        // Home, Favorites, the Recycle Bin, the Shelf, This PC and Tags weren't
         // named: Home goes first (nothing before it), the others after the one before them in
         // the built-in order (as an order stored before 0.13 brings the new sections in).
         assert_eq!(
@@ -952,7 +960,8 @@ mod tests {
                 "shelf",
                 "this_pc",
                 "tabs",
-                "network"
+                "network",
+                "tags"
             ]
         );
         // The pane bar's two segments are one stored list, each ordered by its own keys.

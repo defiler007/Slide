@@ -90,6 +90,7 @@ mod sortopts;
 pub(crate) use sortopts::{GroupPick, SORT_COLUMNS, group_picks};
 mod status_chip;
 mod status_total;
+mod tag_editor;
 mod toolbar;
 mod top_bar;
 mod tree;
@@ -216,6 +217,8 @@ actions!(
         /// Alt+Enter: the Properties window for the selection.
         ShowProperties,
         OpenLocation,
+        /// Shift+Enter: selected archives open as folders.
+        OpenAsFolder,
         GoUp,
         GoBack,
         GoForward,
@@ -317,7 +320,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", OpenSelected, list),
         KeyBinding::new("ctrl-enter", OpenInNewTab, list),
         KeyBinding::new("alt-enter", ShowProperties, list),
-        KeyBinding::new("shift-enter", OpenLocation, list),
+        KeyBinding::new("shift-enter", OpenAsFolder, list),
         KeyBinding::new("backspace", GoUp, list),
         // Grid view: move one cell left or right (no-op in details view).
         // Details view with the folder tree on: expand/collapse.
@@ -389,6 +392,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
     scope::bind_keys(cx);
     ops::bind_keys(cx);
     confirm::bind_keys(cx);
+    menu::compression::bind_keys(cx);
+    tag_editor::bind_keys(cx);
     conflict_dialog::bind_keys(cx);
     menu::bind_keys(cx);
 }
@@ -502,8 +507,6 @@ pub(crate) enum AppEvent {
     },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
-    /// Open this PDF from a folder on this PC in a tab of its own (`workspace/pdf.rs`).
-    OpenPdf(PathBuf),
     /// Archives opened in a new tab or the other pane that Arke goes into, as folders
     /// (`explorer/enter.rs`).
     EnterArchives {
@@ -717,8 +720,12 @@ pub(crate) enum ExplorerEvent {
         path: PathBuf,
         activate: bool,
     },
-    /// A `.pdf` from a folder on this PC: the window opens it in a PDF tab.
+    /// A separate tab requested explicitly, or another PDF in a multi-selection.
     OpenPdf {
+        path: PathBuf,
+    },
+    /// Show the PDF over the originating tab's current contents until Back.
+    OpenPdfHere {
         path: PathBuf,
     },
     /// Open `path` in the other side of this tab's split, splitting the tab first when it isn't.
@@ -1452,6 +1459,7 @@ impl Explorer {
         // Thumbnail and system icon cache is shared app-wide; repaint when new images load.
         let media = MediaStore::global(&services, cx);
         let settings = SettingsStore::global(cx);
+        let tags = crate::tags::TagStore::global(cx);
         let folder_views = crate::folder_views::FolderViewStore::global(cx);
         let preview =
             cx.new(|cx| preview::PreviewPane::new(services.clone(), events_tx.clone(), cx));
@@ -1459,6 +1467,7 @@ impl Explorer {
             cx.subscribe_in(&preview, window, Self::on_preview_event),
             cx.observe(&media, |_, _, cx| cx.notify()),
             cx.observe(&settings, Self::on_settings_changed),
+            cx.observe(&tags, |this: &mut Self, _, cx| this.on_tags_changed(cx)),
             cx.observe(&folder_views, Self::on_folder_views_changed),
             cx.subscribe_in(&path_input, window, Self::on_path_event),
             cx.on_blur(&input_focus, window, |this, _window, cx| {

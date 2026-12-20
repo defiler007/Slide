@@ -282,6 +282,18 @@ impl Workspace {
         window.defer(cx, move |window, cx| window.dispatch_action(action, cx));
     }
 
+    /// The sidebar opens the same view as a tag query. Leave PDFs and locked tabs intact.
+    pub(crate) fn open_tag(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tag) = crate::tags::all(cx).into_iter().find(|tag| tag.id == id) else {
+            return;
+        };
+        if self.pdf_open() || self.active_view().read(cx).locked {
+            self.open_tab(self.current_dir(cx), self.active + 1, true, window, cx);
+        }
+        self.search_computer(crate::tags::term(&tag.name), window, cx);
+        self.focus_active(window, cx);
+    }
+
     /// `slide.exe --search <text>`: the active pane searches the whole computer for `text`.
     pub(crate) fn search_computer(
         &mut self,

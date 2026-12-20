@@ -1302,21 +1302,21 @@ menupref.reset:
   pl: Resetuj
   uk: Скинути
 menuorder.title:
-  en: "Customize menu order"
-  zh-TW: "自訂選單順序"
-  zh-CN: "自定义菜单顺序"
-  de: "Menüreihenfolge anpassen"
-  es: "Personalizar el orden del menú"
-  pt-BR: "Personalizar a ordem do menu"
-  ja: "メニューの順序をカスタマイズ"
-  ru: "Настроить порядок меню"
-  fr: "Personnaliser l'ordre du menu"
-  ko: "메뉴 순서 사용자 지정"
-  th: "กำหนดลำดับเมนูเอง"
-  vi: Tùy chỉnh thứ tự menu
-  it: Personalizza ordine del menu
-  pl: Dostosuj kolejność menu
-  uk: Налаштувати порядок меню
+  en: "Edit context menu"
+  zh-TW: "編輯右鍵選單"
+  zh-CN: "编辑右键菜单"
+  de: "Kontextmenü bearbeiten"
+  es: "Editar el menú contextual"
+  pt-BR: "Editar menu de contexto"
+  ja: "コンテキスト メニューを編集"
+  ru: "Изменить контекстное меню"
+  fr: "Modifier le menu contextuel"
+  ko: "바로 가기 메뉴 편집"
+  th: "แก้ไขเมนูบริบท"
+  vi: Chỉnh sửa menu ngữ cảnh
+  it: Modifica menu di scelta rapida
+  pl: Edytuj menu kontekstowe
+  uk: Редагувати контекстне меню
 menuorder.edit:
   en: "Edit…"
   zh-TW: "編輯…"
@@ -1345,7 +1345,7 @@ menuorder.hint:
   fr: "Faites glisser les éléments pour les réorganiser, ou dans « Éléments masqués » pour les retirer du menu."
   ko: "항목을 끌어 순서를 바꾸고, '숨긴 항목'으로 끌면 메뉴에 나타나지 않습니다."
   th: "ลากรายการเพื่อจัดลำดับใหม่ หรือลากไปที่ “รายการที่ซ่อน” เพื่อไม่ให้แสดงในเมนู"
-  vi: Kéo các mục để sắp xếp lại; kéo một mục vào “Mục bị ẩn” để bỏ nó khỏi menu.
+  vi: Kéo các mục để sắp xếp lại; kéo một mục vào “Khoản mục bị ẩn” để bỏ nó khỏi menu.
   it: Trascina gli elementi per riordinarli; trascinane uno in “Elementi nascosti” per escluderlo dal menu.
   pl: Przeciągaj elementy, aby zmienić kolejność; przeciągnij element do obszaru „Ukryte elementy”, aby pominąć go w menu.
   uk: Перетягніть елементи, щоб змінити порядок; перетягніть елемент до «Приховані елементи», щоб не показувати його в меню.
@@ -2901,6 +2901,38 @@ settings.pdf_in_app:
   it: Apri i PDF in Slide
   pl: Otwieraj pliki PDF w Slide
   uk: Відкривати PDF у Slide
+settings.archives_as_folders:
+  en: "Open archives as folders"
+  zh-TW: "將壓縮檔當成資料夾開啟"
+  zh-CN: "将压缩文件作为文件夹打开"
+  de: Archive als Ordner öffnen
+  es: Abrir los archivos comprimidos como carpetas
+  pt-BR: Abrir arquivos compactados como pastas
+  ja: アーカイブをフォルダーとして開く
+  ru: "Открывать архивы как папки"
+  fr: "Ouvrir les archives comme des dossiers"
+  ko: "압축 파일을 폴더로 열기"
+  th: "เปิดไฟล์บีบอัดเป็นโฟลเดอร์"
+  vi: Mở tệp nén như thư mục
+  it: Apri gli archivi come cartelle
+  pl: Otwieraj archiwa jako foldery
+  uk: Відкривати архіви як папки
+settings.archives_as_folders_desc:
+  en: "Off: archives open in the default program"
+  zh-TW: "關閉時，壓縮檔會用預設程式開啟"
+  zh-CN: "关闭时，压缩文件会用默认程序打开"
+  de: "Aus: Archive öffnen sich im Standardprogramm"
+  es: "Desactivado: los archivos comprimidos se abren con el programa predeterminado"
+  pt-BR: "Desligado: os arquivos compactados abrem no programa padrão"
+  ja: オフにすると、アーカイブは既定のプログラムで開きます
+  ru: "Выкл.: архивы открываются в программе по умолчанию"
+  fr: "Désactivé : les archives s'ouvrent dans le programme par défaut"
+  ko: "끄면 압축 파일이 기본 프로그램에서 열립니다"
+  th: "ปิด: ไฟล์บีบอัดจะเปิดด้วยโปรแกรมเริ่มต้น"
+  vi: "Tắt: tệp nén mở bằng chương trình mặc định"
+  it: "Disattivato: gli archivi si aprono con il programma predefinito"
+  pl: "Wyłączone: archiwa otwierają się w domyślnym programie"
+  uk: "Вимкнено: архіви відкриваються типовою програмою"
 settings.pdf_in_app_desc:
   en: "Off: PDFs open in the default program"
   zh-TW: "關閉時，PDF 會用預設程式開啟"

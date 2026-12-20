@@ -32,12 +32,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(windows)]
 mod bsdtar;
+mod compression;
 mod contents;
+mod create_seven;
+mod create_zip;
 mod dates;
 mod edit;
 #[cfg(windows)]
 mod libarchive;
 mod mark;
+mod properties;
 #[cfg(windows)]
 mod rar_sums;
 mod records;
@@ -48,6 +52,7 @@ mod take;
 mod zip_parallel;
 mod zstd;
 
+pub use compression::{Compression, Container, Method};
 pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
@@ -55,6 +60,7 @@ pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
 #[cfg(all(test, windows))]
 pub(crate) use mark::stream as zone_stream;
 pub use mark::zone_of;
+pub use properties::{ArchiveProperties, archive_properties};
 pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
 
 use contents::{Each, Found, FoundKind};
@@ -622,11 +628,15 @@ fn kind_of_file(
     path: &Path,
     by_name: ArchiveKind,
 ) -> Result<ArchiveKind, ArchiveError> {
+    Ok(sniff_kind(file, path)?.unwrap_or(by_name))
+}
+
+fn sniff_kind(file: &mut File, path: &Path) -> Result<Option<ArchiveKind>, ArchiveError> {
     let name = path
         .file_name()
         .map_or_default(|n| n.to_string_lossy().into_owned());
     if byte_split(&name).is_some() {
-        return Ok(by_name);
+        return Ok(None);
     }
     let mut head = [0_u8; HEAD_LEN];
     let mut len = 0;
@@ -643,7 +653,7 @@ fn kind_of_file(
         path: path.to_path_buf(),
         source,
     })?;
-    Ok(kind_by_head(&head[..len]).unwrap_or(by_name))
+    Ok(kind_by_head(&head[..len]))
 }
 
 /// Folder name for "Extract to <name>\": the archive name without its extension.
@@ -877,7 +887,7 @@ enum Entry {
 
 /// Compresses `sources` (files and folders in one folder) into `dest` (.zip).
 ///
-/// - Writes to `dest.partial` and renames on success; deleted on cancel or failure, so no
+/// - Writes a temporary sibling and publishes it on success; deleted on cancel or failure, so no
 ///   broken archive is left behind.
 /// - Fails if `dest` exists (no overwrite); the caller picks a unique name first.
 /// - Links and junctions are skipped and counted, never followed (no whole drives or cycles).
@@ -886,7 +896,23 @@ pub fn compress(
     dest: &Path,
     opts: &CompressOptions<'_>,
 ) -> Result<CompressSummary, ArchiveError> {
+    compress_with(sources, dest, opts, &Compression::new(Container::Zip))
+}
+
+/// Creates a ZIP or 7z archive with the selected settings. Both writers use the same
+/// link-safe walk, cancellation and temporary-file handling as [`compress`].
+pub fn compress_with(
+    sources: &[PathBuf],
+    dest: &Path,
+    opts: &CompressOptions<'_>,
+    config: &Compression,
+) -> Result<CompressSummary, ArchiveError> {
     crate::fs::debug_assert_not_ui_thread("compress", dest);
+    if !config.valid() {
+        return Err(ArchiveError::UnsupportedMethod {
+            method: format!("{:?} ({})", config.method, config.level),
+        });
+    }
     let mut entries = Vec::new();
     let mut skipped = Vec::new();
     for source in sources {
@@ -907,43 +933,50 @@ pub fn compress(
             path: dest.to_path_buf(),
         });
     }
-    let partial = dest.with_extension("zip.partial");
-    let file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&partial)
+    // Another window or application can take this name during a long compression.
+    // The final move must not replace that file, even after the check above.
+    let (file, partial) = tempfile::Builder::new()
+        .prefix(".slide-")
+        .suffix(".partial")
+        .tempfile_in(dest.parent().unwrap_or_else(|| Path::new(".")))
         .map_err(|source| ArchiveError::Create {
-            path: partial.clone(),
+            path: dest.to_path_buf(),
             source,
-        })?;
+        })?
+        .into_parts();
     let mut adding = Adding::new(total_size(&entries), opts);
-    let result = write_zip(file, &entries, &mut adding);
-    let summary = CompressSummary {
+    let result = match config.container {
+        Container::Zip => create_zip::write(file, &entries, &mut adding, config),
+        Container::SevenZip => {
+            create_seven::write(file, &entries, &mut adding, config).map_err(|err| match err {
+                ArchiveError::WriteZip { source } => ArchiveError::Write {
+                    path: dest.to_path_buf(),
+                    source,
+                },
+                other => other,
+            })
+        }
+    };
+    let cancelled = adding.cancelled() || !result?;
+    if !cancelled {
+        partial.persist_noclobber(dest).map_err(|error| {
+            let path = dest.to_path_buf();
+            if error.error.kind() == io::ErrorKind::AlreadyExists {
+                ArchiveError::Exists { path }
+            } else {
+                ArchiveError::Create {
+                    path,
+                    source: error.error,
+                }
+            }
+        })?;
+    }
+    Ok(CompressSummary {
         files: adding.progress.files,
         dirs: adding.dirs,
         skipped: (skipped.len() + adding.skipped.len()) as u64,
-        cancelled: matches!(result, Ok(false)),
-    };
-    match result {
-        Ok(true) => {
-            fs::rename(&partial, dest).map_err(|source| {
-                let _ = fs::remove_file(&partial);
-                ArchiveError::Create {
-                    path: dest.to_path_buf(),
-                    source,
-                }
-            })?;
-            Ok(summary)
-        }
-        Ok(false) => {
-            let _ = fs::remove_file(&partial);
-            Ok(summary)
-        }
-        Err(e) => {
-            let _ = fs::remove_file(&partial);
-            Err(e)
-        }
-    }
+        cancelled,
+    })
 }
 
 /// How much content there is in `entries`.
@@ -1101,19 +1134,6 @@ fn samples_well(src: &mut File, buf: &mut [u8]) -> bool {
     got == 0 || compresses_well(&buf[..got])
 }
 
-/// Writes a whole zip. `false`: cancelled before the end.
-fn write_zip(to: File, entries: &[Entry], adding: &mut Adding<'_>) -> Result<bool, ArchiveError> {
-    let zip_error = |source| ArchiveError::Zip { source };
-    let mut zip = zip::ZipWriter::new(BufWriter::new(to));
-    if !adding.add(&mut zip, entries)? {
-        return Ok(false);
-    }
-    let mut out = zip.finish().map_err(zip_error)?;
-    out.flush()
-        .map_err(|source| ArchiveError::WriteZip { source })?;
-    Ok(true)
-}
-
 /// How the files put into a zip are encrypted, with which password.
 #[derive(Clone, Copy)]
 enum Lock<'a> {
@@ -1227,26 +1247,7 @@ impl<'a> Adding<'a> {
             }
         };
         started.map_err(|source| ArchiveError::Zip { source })?;
-        loop {
-            if self.cancelled() {
-                return Ok(false);
-            }
-            let n = file
-                .read(&mut self.buf)
-                .map_err(|source| ArchiveError::ReadSource {
-                    path: path.to_path_buf(),
-                    source,
-                })?;
-            if n == 0 {
-                break;
-            }
-            zip.write_all(&self.buf[..n])
-                .map_err(|source| ArchiveError::WriteZip { source })?;
-            self.progress.done += n as u64;
-            (self.opts.progress)(self.progress);
-        }
-        self.progress.files += 1;
-        Ok(true)
+        self.copy_file(zip, path, file)
     }
 }
 
@@ -2390,6 +2391,7 @@ mod tests {
     use parking_lot::Mutex;
     use zip::write::SimpleFileOptions;
 
+    mod create;
     mod dates;
     mod edit;
     mod flatten;
@@ -2397,6 +2399,7 @@ mod tests {
     #[cfg(windows)]
     mod motw;
     mod parallel;
+    mod properties;
     mod sniff;
     mod split_sets;
     mod take;

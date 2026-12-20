@@ -435,6 +435,8 @@ pub(crate) struct OpFollowUp {
     fill: Option<crate::shell::NewFill>,
     /// This undoes a rename: what it renames back ([`renames_undone`]).
     renamed_back: Vec<(PathBuf, PathBuf)>,
+    /// Paths restored by undoing a move, including conflict-resolved destination names.
+    moved_back: Vec<(PathBuf, PathBuf)>,
     /// This undoes the operation with this id in [`UndoHistory`], and its verb.
     undoing: Option<(u64, &'static str)>,
     /// This is an undo: the folders items come back to or leave by it, which the sidebar's tree
@@ -1553,6 +1555,21 @@ fn renames_undone(undo: &Undo) -> Vec<(PathBuf, PathBuf)> {
             // Its folder as the list has it: the engine may say it in another form.
             let now = item.parent.join(now.file_name()?);
             Some((now, item.parent.join(&item.name)))
+        })
+        .collect()
+}
+
+/// A move's undo records the actual destination, which can differ from the requested name.
+fn moves_undone(undo: &Undo) -> Vec<(PathBuf, PathBuf)> {
+    let Undo::PutBack(items) = undo else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let now = PathBuf::from(&item.now);
+            (!super::same_folder(now.parent()?, &item.parent))
+                .then(|| (now, item.parent.join(&item.name)))
         })
         .collect()
 }
@@ -3363,6 +3380,7 @@ impl Explorer {
             select,
             redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
             renamed_back: renames_undone(&entry.undo),
+            moved_back: moves_undone(&entry.undo),
             undoing: Some((entry.id, entry.verb)),
             undone_in: undone_in(&entry.undo),
             into_new: entry.into_new.clone(),
@@ -3909,6 +3927,10 @@ impl Explorer {
             cx,
         );
         // Tabs on a renamed folder, in any window, and the favorites go on to its new path.
+        if !follow.moved_back.is_empty() {
+            let restored = renamed_back(follow.moved_back, &result);
+            crate::tags::follow_moves(&restored, cx);
+        }
         let renamed = match follow.op.as_deref() {
             Some(op) => renamed_paths(op, follow.undo.as_ref(), &result),
             None => renamed_back(follow.renamed_back, &result),
@@ -3954,6 +3976,21 @@ impl Explorer {
         }
         if let Some(op) = follow.op.as_deref() {
             let gone = removed_paths(op, &result);
+            if let FileOp::Move { dest, .. } = op {
+                let moved = if let Some(undo) = &follow.undo {
+                    moves_undone(undo)
+                        .into_iter()
+                        .map(|(to, from)| (from, to))
+                        .collect::<Vec<_>>()
+                } else {
+                    gone.iter()
+                        .filter_map(|from| Some((from.clone(), dest.join(from.file_name()?))))
+                        .collect()
+                };
+                crate::tags::follow_moves(&moved, cx);
+            } else if !gone.is_empty() {
+                crate::tags::forget(&gone, cx);
+            }
             self.forget_search_hits(&gone, cx);
             // The sidebar's tree drops them now, not when a watcher gets round to it (#914).
             if !gone.is_empty() {

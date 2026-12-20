@@ -1,0 +1,353 @@
+_version: 2
+props.office_title:
+  en: Title
+  zh-TW: 標題
+  zh-CN: 标题
+  de: Titel
+  es: Título
+  pt-BR: Título
+  ja: タイトル
+  ru: Название
+  fr: Titre
+  ko: 제목
+  th: ชื่อเรื่อง
+  vi: Tiêu đề
+  it: Titolo
+  pl: Tytuł
+  uk: Назва
+props.office_title_tip:
+  en: The title saved in the document may differ from the file name.
+  zh-TW: 文件中儲存的標題可能與檔名不同。
+  zh-CN: 文档中保存的标题可能与文件名不同。
+  de: Der im Dokument gespeicherte Titel kann vom Dateinamen abweichen.
+  es: El título guardado en el documento puede diferir del nombre del archivo.
+  pt-BR: O título salvo no documento pode ser diferente do nome do arquivo.
+  ja: 文書に保存されたタイトルは、ファイル名と異なる場合があります。
+  ru: Название в документе может отличаться от имени файла.
+  fr: Le titre enregistré dans le document peut différer du nom du fichier.
+  ko: 문서에 저장된 제목은 파일 이름과 다를 수 있습니다.
+  th: ชื่อเรื่องที่บันทึกในเอกสารอาจต่างจากชื่อไฟล์
+  vi: Tiêu đề lưu trong tài liệu có thể khác tên tệp.
+  it: Il titolo salvato nel documento può essere diverso dal nome del file.
+  pl: Tytuł zapisany w dokumencie może się różnić od nazwy pliku.
+  uk: Назва в документі може відрізнятися від імені файлу.
+props.office_authors:
+  en: Authors
+  zh-TW: 作者
+  zh-CN: 作者
+  de: Autoren
+  es: Autores
+  pt-BR: Autores
+  ja: 作成者
+  ru: Авторы
+  fr: Auteurs
+  ko: 작성자
+  th: ผู้เขียน
+  vi: Tác giả
+  it: Autori
+  pl: Autorzy
+  uk: Автори
+props.office_authors_tip:
+  en: People listed as authors in the document, regardless of who owns the file.
+  zh-TW: 文件中列出的作者，與檔案擁有者無關。
+  zh-CN: 文档中列出的作者，与文件所有者无关。
+  de: Im Dokument angegebene Autoren, unabhängig vom Eigentümer der Datei.
+  es: Autores que figuran en el documento, independientemente del propietario del archivo.
+  pt-BR: Autores indicados no documento, independentemente de quem é o proprietário do arquivo.
+  ja: ファイルの所有者とは関係なく、文書に作成者として記録された人です。
+  ru: Авторы, указанные в документе, независимо от того, кому принадлежит файл.
+  fr: Auteurs indiqués dans le document, quel que soit le propriétaire du fichier.
+  ko: 파일 소유자와 관계없이 문서에 작성자로 기록된 사람입니다.
+  th: ผู้ที่มีชื่อเป็นผู้เขียนในเอกสาร ไม่ว่าใครจะเป็นเจ้าของไฟล์
+  vi: Những người được ghi là tác giả trong tài liệu, bất kể ai sở hữu tệp.
+  it: Autori indicati nel documento, a prescindere dal proprietario del file.
+  pl: Autorzy wymienieni w dokumencie, niezależnie od tego, kto jest właścicielem pliku.
+  uk: Автори, зазначені в документі, незалежно від того, кому належить файл.
+props.office_subject:
+  en: Subject
+  zh-TW: 主旨
+  zh-CN: 主题
+  de: Thema
+  es: Asunto
+  pt-BR: Assunto
+  ja: 件名
+  ru: Тема
+  fr: Sujet
+  ko: 주제
+  th: หัวข้อ
+  vi: Chủ đề
+  it: Oggetto
+  pl: Temat
+  uk: Тема
+props.office_subject_tip:
+  en: The topic entered in the document properties.
+  zh-TW: 在文件內容中輸入的主旨。
+  zh-CN: 在文档属性中填写的主题。
+  de: Das in den Dokumenteigenschaften eingetragene Thema.
+  es: Tema indicado en las propiedades del documento.
+  pt-BR: Tema informado nas propriedades do documento.
+  ja: 文書のプロパティに入力された件名です。
+  ru: Тема, указанная в свойствах документа.
+  fr: Sujet indiqué dans les propriétés du document.
+  ko: 문서 속성에 입력된 주제입니다.
+  th: หัวข้อที่ระบุไว้ในคุณสมบัติของเอกสาร
+  vi: Chủ đề được nhập trong phần thuộc tính tài liệu.
+  it: Argomento indicato nelle proprietà del documento.
+  pl: Temat wpisany we właściwościach dokumentu.
+  uk: Тема, зазначена у властивостях документа.
+props.office_application:
+  en: Application
+  zh-TW: 應用程式
+  zh-CN: 应用程序
+  de: Anwendung
+  es: Aplicación
+  pt-BR: Aplicativo
+  ja: アプリケーション
+  ru: Приложение
+  fr: Application
+  ko: 응용 프로그램
+  th: แอปพลิเคชัน
+  vi: Ứng dụng
+  it: Applicazione
+  pl: Aplikacja
+  uk: Програма
+props.office_application_tip:
+  en: The program recorded in the document, not the default app for opening this file.
+  zh-TW: 文件中記錄的程式，不是開啟此檔案的預設應用程式。
+  zh-CN: 文档中记录的程序，而非打开此文件的默认应用。
+  de: Das im Dokument vermerkte Programm, nicht die Standardanwendung zum Öffnen der Datei.
+  es: Programa registrado en el documento, no la aplicación predeterminada para abrir el archivo.
+  pt-BR: Programa registrado no documento, não o aplicativo padrão para abrir o arquivo.
+  ja: ファイルを開く既定のアプリではなく、文書に記録されたプログラムです。
+  ru: Программа, указанная в документе, а не приложение по умолчанию для открытия файла.
+  fr: Programme indiqué dans le document, et non l’application par défaut pour ouvrir le fichier.
+  ko: 이 파일을 여는 기본 앱이 아니라 문서에 기록된 프로그램입니다.
+  th: โปรแกรมที่ระบุในเอกสาร ไม่ใช่แอปเริ่มต้นที่ใช้เปิดไฟล์นี้
+  vi: Chương trình được ghi trong tài liệu, không phải ứng dụng mặc định để mở tệp.
+  it: Programma indicato nel documento, non l’app predefinita per aprire il file.
+  pl: Program zapisany w dokumencie, a nie domyślna aplikacja do otwierania pliku.
+  uk: Програма, зазначена в документі, а не стандартна програма для відкриття файлу.
+props.office_last_saved_by:
+  en: Last saved by
+  zh-TW: 上次儲存者
+  zh-CN: 上次保存者
+  de: Zuletzt gespeichert von
+  es: Último guardado por
+  pt-BR: Último salvamento por
+  ja: 最終保存者
+  ru: Кем сохранён
+  fr: Dernier enregistrement par
+  ko: 마지막으로 저장한 사람
+  th: ผู้บันทึกล่าสุด
+  vi: Người lưu lần cuối
+  it: Ultimo salvataggio di
+  pl: Ostatnio zapisane przez
+  uk: Ким збережено
+props.office_last_saved_by_tip:
+  en: The user name recorded at the last save may differ from the author.
+  zh-TW: 上次儲存時記錄的使用者名稱可能與作者不同。
+  zh-CN: 上次保存时记录的用户名可能与作者不同。
+  de: Der beim letzten Speichern vermerkte Benutzername kann vom Autorennamen abweichen.
+  es: El nombre de usuario registrado al guardar por última vez puede diferir del nombre del autor.
+  pt-BR: O nome de usuário registrado no último salvamento pode ser diferente do nome do autor.
+  ja: 最後に保存したときに記録されたユーザー名は、作成者と異なる場合があります。
+  ru: Имя пользователя при последнем сохранении может отличаться от имени автора.
+  fr: Le nom d’utilisateur enregistré lors de la dernière sauvegarde peut différer de celui de l’auteur.
+  ko: 마지막으로 저장할 때 기록된 사용자 이름은 작성자와 다를 수 있습니다.
+  th: ชื่อผู้ใช้ที่บันทึกไว้เมื่อบันทึกครั้งล่าสุดอาจต่างจากชื่อผู้เขียน
+  vi: Tên người dùng được ghi ở lần lưu cuối có thể khác tên tác giả.
+  it: Il nome utente registrato all’ultimo salvataggio può essere diverso da quello dell’autore.
+  pl: Nazwa użytkownika z ostatniego zapisu może się różnić od nazwiska autora.
+  uk: Ім’я користувача під час останнього збереження може відрізнятися від імені автора.
+props.office_created:
+  en: Document created
+  zh-TW: 文件建立時間
+  zh-CN: 文档创建时间
+  de: Dokument erstellt
+  es: Creación del documento
+  pt-BR: Criação do documento
+  ja: 文書の作成日時
+  ru: Создание документа
+  fr: Création du document
+  ko: 문서 만든 날짜
+  th: วันที่สร้างเอกสาร
+  vi: Ngày tạo tài liệu
+  it: Creazione documento
+  pl: Utworzenie dokumentu
+  uk: Створення документа
+props.office_created_tip:
+  en: Creation time stored in the document. Copying the file can give the copy a newer date.
+  zh-TW: 文件中儲存的建立時間。複製檔案後，副本的建立時間可能較晚。
+  zh-CN: 文档中保存的创建时间。复制文件后，副本的创建时间可能更晚。
+  de: Im Dokument gespeicherte Erstellungszeit. Eine Dateikopie kann ein neueres Datum haben.
+  es: Fecha de creación guardada en el documento. Una copia del archivo puede tener una fecha posterior.
+  pt-BR: Data de criação salva no documento. Uma cópia do arquivo pode ter uma data mais recente.
+  ja: 文書に保存された作成日時です。ファイルのコピーには、より新しい作成日時が付く場合があります。
+  ru: Время создания из свойств документа. У копии файла дата создания может быть более поздней.
+  fr: Date de création enregistrée dans le document. Une copie du fichier peut avoir une date plus récente.
+  ko: 문서에 저장된 생성 시간입니다. 파일을 복사하면 복사본의 생성 날짜가 더 늦을 수 있습니다.
+  th: เวลาสร้างที่บันทึกในเอกสาร เมื่อคัดลอกไฟล์ สำเนาอาจมีวันที่สร้างใหม่กว่า
+  vi: Thời gian tạo lưu trong tài liệu. Bản sao của tệp có thể có ngày tạo muộn hơn.
+  it: Data di creazione salvata nel documento. Una copia del file può avere una data più recente.
+  pl: Czas utworzenia zapisany w dokumencie. Kopia pliku może mieć późniejszą datę utworzenia.
+  uk: Час створення з властивостей документа. Копія файлу може мати пізнішу дату створення.
+props.office_modified:
+  en: Document modified
+  zh-TW: 文件修改時間
+  zh-CN: 文档修改时间
+  de: Dokument geändert
+  es: Modificación del documento
+  pt-BR: Alteração do documento
+  ja: 文書の更新日時
+  ru: Изменение документа
+  fr: Modification du document
+  ko: 문서 수정한 날짜
+  th: วันที่แก้ไขเอกสาร
+  vi: Ngày sửa tài liệu
+  it: Modifica documento
+  pl: Modyfikacja dokumentu
+  uk: Змінення документа
+props.office_modified_tip:
+  en: Last change recorded in the document, which may differ from the file’s modification time.
+  zh-TW: 文件中記錄的上次修改時間，可能與檔案的修改時間不同。
+  zh-CN: 文档中记录的上次修改时间，可能与文件的修改时间不同。
+  de: Letzte im Dokument vermerkte Änderung. Sie kann von der Änderungszeit der Datei abweichen.
+  es: Último cambio registrado en el documento. Puede no coincidir con la fecha de modificación del archivo.
+  pt-BR: Última alteração registrada no documento. Pode ser diferente da data de alteração do arquivo.
+  ja: 文書に記録された最終更新日時です。ファイルの更新日時とは異なる場合があります。
+  ru: Время последнего изменения в документе может отличаться от времени изменения файла.
+  fr: Dernière modification enregistrée dans le document. Sa date peut différer de celle du fichier.
+  ko: 문서에 기록된 마지막 수정 시간으로, 파일 수정 시간과 다를 수 있습니다.
+  th: เวลาแก้ไขล่าสุดที่บันทึกในเอกสาร ซึ่งอาจต่างจากเวลาแก้ไขไฟล์
+  vi: Lần sửa cuối ghi trong tài liệu có thể khác thời gian sửa tệp.
+  it: Ultima modifica registrata nel documento. Può differire dall’ora di modifica del file.
+  pl: Czas ostatniej zmiany zapisany w dokumencie może się różnić od czasu modyfikacji pliku.
+  uk: Час останньої зміни в документі може відрізнятися від часу зміни файлу.
+props.office_pages:
+  en: Pages
+  zh-TW: 頁數
+  zh-CN: 页数
+  de: Seiten
+  es: Páginas
+  pt-BR: Páginas
+  ja: ページ数
+  ru: Страницы
+  fr: Pages
+  ko: 페이지 수
+  th: จำนวนหน้า
+  vi: Số trang
+  it: Pagine
+  pl: Strony
+  uk: Сторінки
+props.office_pages_tip:
+  en: Saved page count. Different fonts or print settings can change the number of pages.
+  zh-TW: 儲存的頁數。字型或列印設定不同時，頁數可能會改變。
+  zh-CN: 保存的页数。字体或打印设置不同时，页数可能会变化。
+  de: Gespeicherte Seitenzahl. Andere Schriftarten oder Druckeinstellungen können sie verändern.
+  es: Número de páginas guardado. Puede cambiar según las fuentes o la configuración de impresión.
+  pt-BR: Número de páginas salvo. Pode variar conforme as fontes ou as configurações de impressão.
+  ja: 保存されたページ数です。フォントや印刷設定によって変わる場合があります。
+  ru: Сохранённое число страниц. Оно может меняться в зависимости от шрифтов и настроек печати.
+  fr: Nombre de pages enregistré. Il peut varier selon les polices ou les paramètres d’impression.
+  ko: 저장된 페이지 수입니다. 글꼴이나 인쇄 설정에 따라 달라질 수 있습니다.
+  th: จำนวนหน้าที่บันทึกไว้ อาจเปลี่ยนไปตามแบบอักษรหรือการตั้งค่าการพิมพ์
+  vi: Số trang đã lưu. Phông chữ hoặc thiết lập in khác có thể làm thay đổi số trang.
+  it: Numero di pagine salvato. Può variare in base ai caratteri o alle impostazioni di stampa.
+  pl: Zapisana liczba stron. Może się zmienić przy innych czcionkach lub ustawieniach wydruku.
+  uk: Збережена кількість сторінок. Вона може залежати від шрифтів і параметрів друку.
+props.office_words:
+  en: Words
+  zh-TW: 字數
+  zh-CN: 字数
+  de: Wörter
+  es: Palabras
+  pt-BR: Palavras
+  ja: 単語数
+  ru: Слова
+  fr: Mots
+  ko: 단어 수
+  th: จำนวนคำ
+  vi: Số từ
+  it: Parole
+  pl: Wyrazy
+  uk: Слова
+props.office_words_tip:
+  en: Word count saved by the application. The text is not recounted here.
+  zh-TW: 應用程式儲存的字數，此處不會重新計算。
+  zh-CN: 应用程序保存的字数，此处不会重新统计。
+  de: Von der Anwendung gespeicherte Wortzahl. Die Wörter werden hier nicht neu gezählt.
+  es: Recuento de palabras guardado por la aplicación. Aquí no se vuelven a contar.
+  pt-BR: Contagem de palavras salva pelo aplicativo. As palavras não são contadas novamente aqui.
+  ja: アプリが保存した単語数です。ここでは数え直しません。
+  ru: Число слов, сохранённое приложением. Здесь слова не пересчитываются.
+  fr: Nombre de mots enregistré par l’application. Les mots ne sont pas recomptés ici.
+  ko: 앱에서 저장한 단어 수입니다. 여기서 다시 세지 않습니다.
+  th: จำนวนคำที่แอปบันทึกไว้ ไม่มีการนับคำใหม่ที่นี่
+  vi: Số từ do ứng dụng lưu. Các từ không được đếm lại ở đây.
+  it: Conteggio delle parole salvato dall’applicazione. Qui le parole non vengono ricontate.
+  pl: Liczba wyrazów zapisana przez aplikację. Wyrazy nie są tu liczone ponownie.
+  uk: Кількість слів, збережена програмою. Тут слова не підраховуються повторно.
+props.office_sheets:
+  en: Sheets
+  zh-TW: 工作表數
+  zh-CN: 工作表数
+  de: Blätter
+  es: Hojas
+  pt-BR: Planilhas
+  ja: シート数
+  ru: Листы
+  fr: Feuilles
+  ko: 시트 수
+  th: จำนวนแผ่นงาน
+  vi: Số trang tính
+  it: Fogli
+  pl: Arkusze
+  uk: Аркуші
+props.office_sheets_tip:
+  en: Number of sheets in the workbook, including hidden sheets.
+  zh-TW: 活頁簿中的工作表總數，包含隱藏的工作表。
+  zh-CN: 工作簿中的工作表总数，包括隐藏的工作表。
+  de: Anzahl der Blätter in der Arbeitsmappe, einschließlich ausgeblendeter Blätter.
+  es: Número de hojas del libro, incluidas las ocultas.
+  pt-BR: Número de planilhas na pasta de trabalho, incluindo as ocultas.
+  ja: 非表示のシートを含む、ブック内のシート数です。
+  ru: Число листов в книге, включая скрытые.
+  fr: Nombre de feuilles du classeur, y compris les feuilles masquées.
+  ko: 숨겨진 시트를 포함한 통합 문서의 시트 수입니다.
+  th: จำนวนแผ่นงานในสมุดงาน รวมแผ่นงานที่ซ่อนอยู่
+  vi: Số trang tính trong sổ làm việc, bao gồm cả các trang tính ẩn.
+  it: Numero di fogli nella cartella di lavoro, inclusi quelli nascosti.
+  pl: Liczba arkuszy w skoroszycie, w tym ukrytych.
+  uk: Кількість аркушів у книзі, включно з прихованими.
+props.office_slides:
+  en: Slides
+  zh-TW: 投影片數
+  zh-CN: 幻灯片数
+  de: Folien
+  es: Diapositivas
+  pt-BR: Slides
+  ja: スライド数
+  ru: Слайды
+  fr: Diapositives
+  ko: 슬라이드 수
+  th: จำนวนสไลด์
+  vi: Số trang chiếu
+  it: Diapositive
+  pl: Slajdy
+  uk: Слайди
+props.office_slides_tip:
+  en: Number of slides in the presentation, including hidden slides.
+  zh-TW: 簡報中的投影片總數，包含隱藏的投影片。
+  zh-CN: 演示文稿中的幻灯片总数，包括隐藏的幻灯片。
+  de: Anzahl der Folien in der Präsentation, einschließlich ausgeblendeter Folien.
+  es: Número de diapositivas de la presentación, incluidas las ocultas.
+  pt-BR: Número de slides na apresentação, incluindo os ocultos.
+  ja: 非表示のスライドを含む、プレゼンテーションのスライド数です。
+  ru: Число слайдов в презентации, включая скрытые.
+  fr: Nombre de diapositives de la présentation, y compris les diapositives masquées.
+  ko: 숨겨진 슬라이드를 포함한 프레젠테이션의 슬라이드 수입니다.
+  th: จำนวนสไลด์ในงานนำเสนอ รวมสไลด์ที่ซ่อนอยู่
+  vi: Số trang chiếu trong bản trình bày, bao gồm cả các trang chiếu ẩn.
+  it: Numero di diapositive nella presentazione, incluse quelle nascoste.
+  pl: Liczba slajdów w prezentacji, w tym ukrytych.
+  uk: Кількість слайдів у презентації, включно з прихованими.

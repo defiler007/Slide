@@ -25,6 +25,8 @@ pub(crate) struct ExtractJob {
     archive: Option<(PathBuf, bool)>,
     /// Compressing rather than extracting; changes the banner text.
     pub(crate) compress: bool,
+    /// Quick commands propose a name; the advanced dialog already asked for one.
+    rename_when_listed: bool,
     /// Progress center job. Cancelling sets its `cancel`; the progress center and banner share one
     /// cancel button.
     job: u64,
@@ -200,6 +202,7 @@ impl Explorer {
                 name,
                 archive: Some((archive_path.clone(), here)),
                 compress: false,
+                rename_when_listed: false,
                 job,
                 ops,
                 progress: ExtractProgress::default(),
@@ -258,19 +261,27 @@ impl Explorer {
         );
     }
 
-    /// Zips into the same folder, named after the first item, or after the folder for several
+    /// Compresses into the same folder, named after the first item, or after the folder for several
     /// items (made unique). Runs in the background with cancellable progress in the banner, after
     /// this tab's extraction or compression running now, if any (#407). Items in an archive are
-    /// unpacked first, and their zip goes into the folder the archive is in.
-    pub(super) fn start_compress(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
+    /// unpacked first, and the output goes into the folder the archive is in.
+    pub(super) fn start_compress(
+        &mut self,
+        targets: &[(PathBuf, bool)],
+        stem: Option<String>,
+        config: archive::Compression,
+        cx: &mut Context<Self>,
+    ) {
         let (Some((first, _)), Some(model)) = (targets.first(), self.model.as_ref()) else {
             return;
         };
-        let stem = zip_stem_for_targets(Some(&model.path), targets);
+        let rename_when_listed = stem.is_none();
+        let stem = stem.unwrap_or_else(|| zip_stem_for_targets(Some(&model.path), targets));
+        let extension = config.container.extension();
         let parent = folder_on_disk(&model.path);
         let listed = parent == model.path;
         let taken = self.taken_names(&parent);
-        let name = arke_core::path::unique_file_name(&stem, "zip", |n| taken.contains(n));
+        let name = arke_core::path::unique_file_name(&stem, extension, |n| taken.contains(n));
         let dest = parent.join(&name);
         let sources: Vec<PathBuf> = targets.iter().map(|(p, _)| p.clone()).collect();
         let first_name = first.file_name().map_or_else(
@@ -285,6 +296,7 @@ impl Explorer {
                 name: name.clone(),
                 archive: None,
                 compress: true,
+                rename_when_listed,
                 job,
                 ops,
                 progress: ExtractProgress::default(),
@@ -298,7 +310,7 @@ impl Explorer {
                 } else {
                     // The names in a folder that isn't on screen are only known now.
                     let there = crate::remote_shell::local_names(&parent);
-                    let name = arke_core::path::unique_file_name(&stem, "zip", |n| {
+                    let name = arke_core::path::unique_file_name(&stem, extension, |n| {
                         taken.contains(n) || there.contains(n)
                     });
                     let dest = parent.join(&name);
@@ -306,7 +318,7 @@ impl Explorer {
                 };
                 let copies = shell.staged_copies(&sources, ops);
                 let result = match &copies {
-                    Ok(copies) => archive::compress(
+                    Ok(copies) => archive::compress_with(
                         &copies.paths,
                         &dest,
                         &archive::CompressOptions {
@@ -314,6 +326,7 @@ impl Explorer {
                             progress,
                             local_time: &local_time,
                         },
+                        &config,
                     ),
                     Err(error) if error.is_cancelled() => Ok(archive::CompressSummary {
                         cancelled: true,
@@ -440,7 +453,9 @@ impl Explorer {
         dest: PathBuf,
         cx: &mut Context<Self>,
     ) {
-        if let Some(job) = self.take_extract_job(id) {
+        let job = self.take_extract_job(id);
+        let rename = job.as_ref().is_none_or(|job| job.rename_when_listed);
+        if let Some(job) = job {
             // The count the job ends with, not the last progress tick the writer got to.
             if let Ok(s) = &result {
                 job.ops.done.store(s.files, Ordering::Relaxed);
@@ -484,7 +499,7 @@ impl Explorer {
                     self.scroll_to_cursor = Some(gpui::ScrollStrategy::Nearest);
                     self.resolve_cursor();
                     // Named in the render, where focus can be checked once it is listed (#409).
-                    if !self.search.mode {
+                    if rename && !self.search.mode {
                         self.awaited.rename_archive(Arc::from(name.as_str()));
                     }
                 }

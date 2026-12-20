@@ -1,0 +1,65 @@
+_version: 2
+props.compression:
+  en: Compression
+  zh-TW: 壓縮資訊
+  zh-CN: 压缩信息
+  de: Komprimierung
+  es: Compresión
+  pt-BR: Compactação
+  ja: 圧縮情報
+  ru: Сжатие
+  fr: Compression
+  ko: 압축 정보
+  th: การบีบอัด
+  vi: Nén
+  it: Compressione
+  pl: Kompresja
+  uk: Стиснення
+props.encryption:
+  en: Encryption
+  zh-TW: 加密
+  zh-CN: 加密
+  de: Verschlüsselung
+  es: Cifrado
+  pt-BR: Criptografia
+  ja: 暗号化
+  ru: Шифрование
+  fr: Chiffrement
+  ko: 암호화
+  th: การเข้ารหัส
+  vi: Mã hóa
+  it: Crittografia
+  pl: Szyfrowanie
+  uk: Шифрування
+props.saved:
+  en: "%{percent} saved"
+  zh-TW: "節省 %{percent}"
+  zh-CN: "节省 %{percent}"
+  de: "%{percent} gespart"
+  es: "%{percent} de ahorro"
+  pt-BR: "Economia de %{percent}"
+  ja: "%{percent} 削減"
+  ru: "Экономия %{percent}"
+  fr: "%{percent} économisés"
+  ko: "%{percent} 절약"
+  th: "ประหยัดพื้นที่ %{percent}"
+  vi: "Tiết kiệm %{percent}"
+  it: "%{percent} risparmiato"
+  pl: "Oszczędność %{percent}"
+  uk: "Заощаджено %{percent}"
+props.larger:
+  en: "%{percent} larger"
+  zh-TW: "增加 %{percent}"
+  zh-CN: "增加 %{percent}"
+  de: "%{percent} größer"
+  es: "%{percent} más grande"
+  pt-BR: "%{percent} maior"
+  ja: "%{percent} 増加"
+  ru: "На %{percent} больше"
+  fr: "%{percent} de plus"
+  ko: "%{percent} 증가"
+  th: "ใหญ่ขึ้น %{percent}"
+  vi: "Lớn hơn %{percent}"
+  it: "%{percent} più grande"
+  pl: "Większe o %{percent}"
+  uk: "На %{percent} більше"

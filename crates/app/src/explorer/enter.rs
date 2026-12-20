@@ -1,8 +1,7 @@
-//! Going into archives (#515). An archive that is opened, by whichever way a file opens, becomes a
-//! folder in Arke when the system has its own file manager for the type or nothing at all
-//! (`Shell::opens_as_folder`), or Arke itself; a program the user chose for the type gets the file
-//! instead. "Open as a folder" in the menus goes in either way, and so does a path that leads
-//! through the archive.
+//! Going into archives (#515). Double-click and Enter go into an archive when Settings says so
+//! (`archives_as_folders`), or when Slide itself is the program for the type; otherwise the
+//! default archiving program gets the file. The menu's "Open" asks for the external program.
+//! "Open as a folder", "Open in new tab" and a path through the archive always go in.
 //!
 //! What the default program is comes from the system, so it is asked on the thread the file would
 //! have been handed over on: the UI thread only looks at the name.
@@ -64,15 +63,21 @@ pub(crate) fn place_through(path: &Path) -> Option<PathBuf> {
     ArchivePath::find(&arke_core::RealFs, path).map(|place| place.to_path())
 }
 
+/// Whether Settings opens archives as folders. On when there is no settings store yet.
+pub(crate) fn archives_as_folders(cx: &gpui::App) -> bool {
+    crate::settings::SettingsStore::try_global(cx)
+        .is_none_or(|store| store.read(cx).settings.archives_as_folders)
+}
+
 /// Whether opening the archive `path` goes into it rather than to a program. Background thread.
-pub(crate) fn opens_here(shell: &dyn Shell, path: &Path) -> bool {
-    shell.opens_as_folder(path) || shell.opens_with_arke(path)
+pub(crate) fn opens_here(shell: &dyn Shell, path: &Path, as_folders: bool) -> bool {
+    as_folders || shell.opens_with_arke(path)
 }
 
 impl Explorer {
-    /// Ctrl+Enter, a middle click and the like on files: the archives among them that Arke goes
+    /// A middle click or "Open in split pane" on files: the archives among them that Arke goes
     /// into open where `how` says; nothing happens for the rest.
-    pub(super) fn open_archives_in(&self, paths: &[PathBuf], how: EnterIn) {
+    pub(super) fn open_archives_in(&self, paths: &[PathBuf], how: EnterIn, cx: &gpui::App) {
         let archives: Vec<(PathBuf, PathBuf)> = paths
             .iter()
             .filter_map(|path| Some((path.clone(), as_folder(path)?)))
@@ -83,10 +88,11 @@ impl Explorer {
         }
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
+        let as_folders = archives_as_folders(cx);
         spawn_thread("archive-opens", move || {
             let folders: Vec<PathBuf> = archives
                 .into_iter()
-                .filter(|(path, _)| opens_here(&*shell, path))
+                .filter(|(path, _)| opens_here(&*shell, path, as_folders))
                 .map(|(_, folder)| folder)
                 .collect();
             if !folders.is_empty() {
@@ -134,12 +140,13 @@ impl Explorer {
     /// The location being opened turned out to be the archive `path`, which is `folder` as a
     /// folder. Goes into it or opens it as any other file, once it is known what opens it; the
     /// pane waits as for a listing meanwhile.
-    pub(super) fn arrived_at_archive(&self, path: PathBuf, folder: PathBuf) {
+    pub(super) fn arrived_at_archive(&self, path: PathBuf, folder: PathBuf, cx: &gpui::App) {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         let generation = self.dir_service.current_gen();
+        let as_folders = archives_as_folders(cx);
         spawn_thread("archive-opens", move || {
-            let here = opens_here(&*shell, &path);
+            let here = opens_here(&*shell, &path, as_folders);
             let _ = tx.send(AppEvent::ArchiveOpens {
                 generation,
                 path,

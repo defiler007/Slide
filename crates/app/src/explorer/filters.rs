@@ -1,10 +1,10 @@
-//! The filter section of the search panel (Type, Size, Date modified, Contents) and the content
+//! The filter section of the search panel (Type, Size, Date modified, Tags, Contents) and the content
 //! search for "this folder".
 //!
 //! Each filter is a dropdown button showing its value ("Type: Images"); it opens a menu with a
 //! check on the current choice, and a set filter is a token with an × to remove it. The buttons
 //! are a view of the box text: picking writes the term (`type:image`, `size:>1mb`, `dm:thisweek`,
-//! `content:"…"`) through `arke_core::index_query::set_facet`, and every render reads the state
+//! `tag:Work`, `content:"…"`) through `arke_core::index_query::set_facet`, and every render reads the state
 //! back from the text, so typing a term sets its button and removing the button removes the term.
 //!
 //! Content search in "this folder" reads the folder's files on a background thread and streams
@@ -27,7 +27,7 @@ use arke_core::index_query::{
 use arke_core::site::{Site, site_of};
 use arke_core::{Entry, Gen, SortSpec};
 use gpui::{
-    AnimationExt as _, AnyElement, Bounds, ClickEvent, Context, Focusable as _, MouseButton,
+    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Focusable as _, MouseButton,
     MouseDownEvent, Pixels, Task, Window, canvas, div, prelude::*, svg,
 };
 use rust_i18n::t;
@@ -56,7 +56,7 @@ fn no_contents(dir: &Path) -> Option<Cow<'static, str>> {
 }
 
 /// The dropdown filters, in panel order.
-pub(crate) const FACETS: [Facet; 3] = [Facet::Type, Facet::Size, Facet::Date];
+pub(crate) const FACETS: [Facet; 4] = [Facet::Type, Facet::Size, Facet::Date, Facet::Tag];
 
 /// Inputs a filter result depends on: directory, content version, sort, query, and whether the
 /// names similar to it are listed too. Any change means recompute.
@@ -177,7 +177,7 @@ struct Reading {
 #[derive(Default)]
 pub(crate) struct PanelGeometry {
     panel: Option<Bounds<Pixels>>,
-    buttons: [Option<Bounds<Pixels>>; 3],
+    buttons: [Option<Bounds<Pixels>>; FACETS.len()],
 }
 
 /// Which bounds a [`measure`] element records.
@@ -255,11 +255,20 @@ fn date_label(p: DatePreset) -> Cow<'static, str> {
     }
 }
 
+fn tag_label(name: &str) -> Cow<'static, str> {
+    if name.is_empty() {
+        t!("filter.tagged")
+    } else {
+        Cow::Owned(name.to_owned())
+    }
+}
+
 pub(crate) fn facet_name(facet: Facet) -> Cow<'static, str> {
     match facet {
         Facet::Type => t!("filter.type"),
         Facet::Size => t!("filter.size"),
         Facet::Date => t!("filter.date"),
+        Facet::Tag => t!("filter.tags"),
         Facet::Content => t!("filter.contents"),
     }
 }
@@ -269,6 +278,7 @@ fn any_label(facet: Facet) -> Cow<'static, str> {
     match facet {
         Facet::Size => t!("filter.any_size"),
         Facet::Date => t!("filter.any_date"),
+        Facet::Tag => t!("filter.any_tag"),
         Facet::Type | Facet::Content => t!("filter.any_type"),
     }
 }
@@ -278,6 +288,7 @@ const fn facet_id(facet: Facet) -> &'static str {
         Facet::Type => "filter-type",
         Facet::Size => "filter-size",
         Facet::Date => "filter-date",
+        Facet::Tag => "filter-tags",
         Facet::Content => "filter-contents",
     }
 }
@@ -287,6 +298,7 @@ const fn facet_slot(facet: Facet) -> usize {
         Facet::Type | Facet::Content => 0,
         Facet::Size => 1,
         Facet::Date => 2,
+        Facet::Tag => 3,
     }
 }
 
@@ -305,6 +317,9 @@ fn state_label<T: Copy>(
 /// What a condition token in the search box says (`search_tokens.rs`): the preset's name
 /// ("Images", "This week"), or the term as typed.
 pub(super) fn condition_label(term: &str) -> String {
+    if let FacetState::Preset(name) = iq::tag_state(term) {
+        return format!("{}: {}", facet_name(Facet::Tag), tag_label(name));
+    }
     state_label(&iq::type_state(term), type_label)
         .or_else(|| state_label(&iq::size_state(term), size_label))
         .or_else(|| {
@@ -327,12 +342,12 @@ pub(crate) struct MenuChoice {
 
 /// Menu rows for one facet's state: "Any …" first, then terms typed by hand (kept as they are),
 /// then the presets.
-fn choices<T: Copy + PartialEq>(
+fn choices<T: Copy + PartialEq, S: Into<String>>(
     facet: Facet,
     state: &FacetState<T>,
     presets: &[T],
     label: impl Fn(T) -> Cow<'static, str>,
-    term: impl Fn(T) -> &'static str,
+    term: impl Fn(T) -> S,
 ) -> Vec<MenuChoice> {
     let mut out = vec![MenuChoice {
         label: any_label(facet).into_owned(),
@@ -348,10 +363,38 @@ fn choices<T: Copy + PartialEq>(
     }
     out.extend(presets.iter().map(|p| MenuChoice {
         label: label(*p).into_owned(),
-        term: Some(term(*p).to_owned()),
+        term: Some(term(*p).into()),
         selected: *state == FacetState::Preset(*p),
     }));
     out
+}
+
+/// `tag:` matches any tagged file, unlike the first row, which removes the filter.
+fn tag_choices(text: &str, cx: &App) -> Vec<MenuChoice> {
+    let tags = crate::tags::all(cx);
+    let state = match iq::tag_state(text) {
+        FacetState::Off => FacetState::Off,
+        FacetState::Custom(raw) => FacetState::Custom(raw),
+        FacetState::Preset("") => FacetState::Preset(None),
+        FacetState::Preset(name) => {
+            let folded = name.to_lowercase();
+            match tags.iter().find(|tag| tag.name.to_lowercase() == folded) {
+                Some(tag) => FacetState::Preset(Some(tag)),
+                None => FacetState::Custom(crate::tags::term(name)),
+            }
+        }
+    };
+    let presets: Vec<_> = std::iter::once(None).chain(tags.iter().map(Some)).collect();
+    choices(
+        Facet::Tag,
+        &state,
+        &presets,
+        |tag| match tag {
+            None => tag_label(""),
+            Some(tag) => Cow::Owned(format!("{} {}", tag.emoji, tag.name)),
+        },
+        |tag| crate::tags::term(tag.map_or("", |t| t.name.as_str())),
+    )
 }
 
 impl Explorer {
@@ -445,7 +488,7 @@ impl Explorer {
         self.contents_unavailable().is_none() || iq::has_content_term(&self.query)
     }
 
-    /// The value a Type, Size or Date filter shows; `None` when off.
+    /// The value a filter shows; `None` when off.
     pub(crate) fn facet_value(&self, facet: Facet) -> Option<String> {
         let text = self.query.as_str();
         match facet {
@@ -455,6 +498,7 @@ impl Explorer {
                 &iq::date_state(text, crate::platform::sys::clock()),
                 date_label,
             ),
+            Facet::Tag => state_label(&iq::tag_state(text), tag_label),
             Facet::Content => iq::has_content_term(text).then(|| facet_name(facet).into_owned()),
         }
     }
@@ -465,7 +509,7 @@ impl Explorer {
     }
 
     /// Rows of `facet`'s menu for the current text.
-    pub(crate) fn menu_choices(&self, facet: Facet) -> Vec<MenuChoice> {
+    pub(crate) fn menu_choices(&self, facet: Facet, cx: &App) -> Vec<MenuChoice> {
         let text = self.query.as_str();
         match facet {
             Facet::Type => choices(
@@ -489,6 +533,7 @@ impl Explorer {
                 date_label,
                 DatePreset::term,
             ),
+            Facet::Tag => tag_choices(text, cx),
             Facet::Content => Vec::new(),
         }
     }
@@ -509,10 +554,12 @@ impl Explorer {
             self.panel.menu = Some(facet);
             self.panel.menu_keys = keys;
             self.panel.menu_cursor = self
-                .menu_choices(facet)
+                .menu_choices(facet, cx)
                 .iter()
                 .position(|c| c.selected)
                 .unwrap_or(0);
+            self.panel.menu_scroll = gpui::ScrollHandle::new();
+            self.panel.reveal_menu_cursor();
         }
         self.panel.cursor = PanelItem::Filter(facet);
         self.panel.strip_open = true;
@@ -528,14 +575,14 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(choice) = self.menu_choices(facet).into_iter().nth(ix) {
+        if let Some(choice) = self.menu_choices(facet, cx).into_iter().nth(ix) {
             self.set_facet(facet, choice.term.as_deref(), window, cx);
         }
         self.panel.menu = None;
         cx.notify();
     }
 
-    /// The Filters section of the panel: heading (with Clear filters), the three dropdowns and the
+    /// The Filters section of the panel: heading (with Clear filters), the dropdowns and the
     /// Contents switch. `cursor` is the keyboard position while the panel has focus.
     pub(super) fn render_filter_section(
         &self,
@@ -579,7 +626,7 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// A Type / Size / Date dropdown: "Type ⌄" when off; when set, a token "Type: Images ×".
+    /// A filter dropdown: "Type ⌄" when off; when set, a token "Type: Images ×".
     fn filter_button(&self, facet: Facet, at: bool, cx: &mut Context<Self>) -> AnyElement {
         use crate::workspace::TooltipBelowExt as _;
         let value = self.facet_value(facet);
@@ -595,6 +642,7 @@ impl Explorer {
                 match facet {
                     Facet::Type => "filter-type-clear",
                     Facet::Size => "filter-size-clear",
+                    Facet::Tag => "filter-tags-clear",
                     Facet::Date | Facet::Content => "filter-date-clear",
                 },
                 Icon::Close,
@@ -622,6 +670,7 @@ impl Explorer {
             )
             .relative()
             .flex_none()
+            .max_w_full()
             .h(theme::h_ctl_md())
             .pl(theme::s_12())
             // The ×'s center sits 14 px from the edge.
@@ -700,22 +749,25 @@ impl Explorer {
     pub(super) fn render_filter_menu(
         &self,
         keyboard: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let facet = self.panel.menu?;
-        let (left, top) = {
+        let (panel, button) = {
             let g = self.panel.geometry.borrow();
-            let (panel, button) = (g.panel?, g.buttons[facet_slot(facet)]?);
-            // Under the button, but not past the panel's right edge (the window edge may be
-            // right there).
-            let room = (panel.size.width - theme::filter_menu_w()).max(gpui::px(0.));
-            (
-                (button.left() - panel.left()).min(room),
-                button.bottom() - panel.top() + theme::s_4(),
-            )
+            (g.panel?, g.buttons[facet_slot(facet)]?)
         };
-        let choices = self.menu_choices(facet);
+        let choices = self.menu_choices(facet, cx);
         let count = choices.len();
+        // The last button may wrap, and custom tags can make the menu arbitrarily long.
+        let width = theme::filter_menu_w().min(panel.size.width);
+        let left = (button.left() - panel.left()).min(panel.size.width - width);
+        let gap = theme::s_4();
+        let below = window.viewport_size().height - button.bottom() - gap - theme::s_8();
+        let above = button.top() - gap - theme::s_8();
+        let max_h = crate::components::dropdown::max_h();
+        let open_up = below < max_h && above > below;
+        let height = max_h.min(above.max(below)).max(theme::h_ctl_md());
         let mut rows: Vec<AnyElement> = Vec::with_capacity(count + 1);
         for (ix, choice) in choices.into_iter().enumerate() {
             let at = ix == self.panel.menu_cursor;
@@ -737,13 +789,17 @@ impl Explorer {
             div()
                 .absolute()
                 .left(left)
-                .top(top)
+                .when(open_up, |d| d.bottom(panel.bottom() - button.top() + gap))
+                .when(!open_up, |d| d.top(button.bottom() - panel.top() + gap))
                 .child(
                     crate::components::Dropdown::new(("filter-menu", facet_slot(facet)), count)
                         .label(facet_name(facet).into_owned())
-                        .min_w(theme::filter_menu_w())
+                        .w(width)
+                        .max_h(height)
+                        .scrolls(true)
                         .children(rows)
                         .into_div()
+                        .track_scroll(&self.panel.menu_scroll)
                         .on_mouse_down(MouseButton::Left, |_: &MouseDownEvent, _, cx| {
                             cx.stop_propagation();
                         })

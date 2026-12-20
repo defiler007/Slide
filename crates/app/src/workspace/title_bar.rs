@@ -129,13 +129,17 @@ impl Workspace {
     }
 
     /// Which of the title row's buttons stay on it, from where the row was laid out last.
-    /// Search is not reserved here: the tabs take their width first, and search hides when
-    /// even its minimum no longer fits.
-    fn title_fold(&self, _cx: &App) -> tabstrip::TitleFold {
+    /// Search is not reserved here unless Settings is open: the tabs take their width first,
+    /// and search hides when even its minimum no longer fits. Settings always keeps the box.
+    fn title_fold(&self, cx: &App) -> tabstrip::TitleFold {
         let cells = &self.strip.title;
+        let mut fixed = cells.tail.get() + tabstrip::title_chrome();
+        if self.settings_open() && self.title_search_wanted(cx) {
+            fixed += title_search_min() + title_search_gap();
+        }
         tabstrip::title_fold(
             cells.row.get(),
-            cells.tail.get() + tabstrip::title_chrome(),
+            fixed,
             theme::h_ctl_xs(),
             theme::h_ctl(),
             theme::h_ctl(),
@@ -181,6 +185,8 @@ impl Workspace {
         let mut other = self.title_other_width(fold);
         if let Some(search) = self.title_search_width(window, cx) {
             other += search + title_search_gap();
+        } else if self.settings_open() && self.title_search_wanted(cx) {
+            other += title_search_min() + title_search_gap();
         }
         Some(
             self.natural_tabs_width(window, cx)
@@ -238,7 +244,11 @@ impl Workspace {
                 .min_w(tabstrip::drag_min())
                 .h_full(),
             )
-            .children(self.render_title_search(window, cx))
+            .children(
+                (!self.title_search_centered(window, cx))
+                    .then(|| self.render_title_search(window, cx))
+                    .flatten(),
+            )
             .child(
                 div()
                     .relative()
@@ -257,6 +267,23 @@ impl Workspace {
                             .w(theme::s_8())
                             .h_full(),
                     ),
+            )
+            .children(
+                self.title_search_centered(window, cx)
+                    .then(|| self.render_title_search(window, cx))
+                    .flatten()
+                    .map(|search| {
+                        let width = self
+                            .title_search_width(window, cx)
+                            .unwrap_or_else(title_search_min);
+                        let row = self.strip.title.row.get();
+                        div()
+                            .absolute()
+                            .top((theme::h_bar() - theme::h_ctl()) / 2.)
+                            .left((row - width) / 2.)
+                            .child(search)
+                            .into_any_element()
+                    }),
             )
             .into_any_element()
     }
@@ -403,25 +430,71 @@ impl Workspace {
         // the minimum no longer fits.
         let leftover =
             (row - other - self.natural_tabs_width(window, cx) - title_search_gap()).max(px(0.));
-        (leftover >= title_search_min()).then(|| leftover.min(title_search_max()))
+        if leftover >= title_search_min() {
+            Some(leftover.min(title_search_max()))
+        } else if self.settings_open() {
+            Some(title_search_min())
+        } else {
+            None
+        }
+    }
+
+    /// Center the title search while the tabs leave at least 50 px before a centered box.
+    /// Closer tabs move it to the right, ahead of the window buttons.
+    fn title_search_centered(&self, window: &Window, cx: &App) -> bool {
+        let Some(width) = self.title_search_width(window, cx) else {
+            return false;
+        };
+        let row = self.strip.title.row.get();
+        if row <= px(0.) {
+            return false;
+        }
+        let centered_left = (row - width) / 2.;
+        let gap = centered_left - self.title_tabs_end(window, cx);
+        let tail = self.strip.title.tail.get();
+        gap >= title_search_center_gap() && centered_left + width + title_search_gap() <= row - tail
+    }
+
+    /// Where the tab cluster ends: lead, tabs, the overflow list and "+".
+    fn title_tabs_end(&self, window: &Window, cx: &App) -> Pixels {
+        let fold = self.title_fold(cx);
+        let mut end = theme::s_8();
+        if theme::sidebar_gone() {
+            end += theme::s_8() + theme::icon() + theme::s_4() + theme::h_ctl();
+        }
+        if fold.workspaces {
+            end += theme::h_ctl_xs() + theme::s_4();
+        }
+        end += self.natural_tabs_width(window, cx);
+        let edges = tabstrip::StripEdges::of(&self.strip.scroll, self.strip.width.get());
+        if (self.tabs.len() > 1 && edges.overflow) || !fold.workspaces || !fold.new_tab {
+            end += theme::h_ctl();
+        }
+        if fold.new_tab {
+            end += theme::h_ctl();
+        }
+        end
     }
 
     /// The search box on the title row, when there is room for it.
     fn render_title_search(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let width = self.title_search_width(window, cx)?;
         let search = self.active_title_search(width, window, cx)?;
+        let centered = self.title_search_centered(window, cx);
         Some(
             div()
                 .flex()
                 .flex_none()
                 .items_center()
-                .child(
-                    drag_area("title-search-gap", cx)
-                        .debug_selector(|| "title-search-gap".to_owned())
-                        .flex_none()
-                        .w(title_search_gap())
-                        .h_full(),
-                )
+                .when(!centered, |d| {
+                    d.child(
+                        drag_area("title-search-gap", cx)
+                            .debug_selector(|| "title-search-gap".to_owned())
+                            .flex_none()
+                            .w(title_search_gap())
+                            .h_full(),
+                    )
+                })
                 .child(
                     div()
                         .id("title-search-slot")
@@ -475,4 +548,9 @@ fn title_search_max() -> Pixels {
 /// Room kept between the tabs and the search box.
 fn title_search_gap() -> Pixels {
     theme::scaled_px(30.)
+}
+
+/// Tabs must leave this much room before a centered search; closer than that, it sits right.
+fn title_search_center_gap() -> Pixels {
+    theme::scaled_px(50.)
 }

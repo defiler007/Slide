@@ -51,6 +51,8 @@ impl Stores {
     pub(crate) const ADMIN_PROGRAMS: Self = Self(1 << 13);
     /// Folder sizes shown that went out of date (`SizesOutdated`, #1349).
     pub(crate) const SIZES: Self = Self(1 << 14);
+    /// File tag names, colors and assignments shared by all windows.
+    pub(crate) const TAGS: Self = Self(1 << 15);
 
     const fn has(self, part: Self) -> bool {
         self.0 & part.0 == part.0
@@ -82,6 +84,10 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
     if stores.has(Stores::SHELF) {
         let shelf = crate::shelf::ShelfStore::global(cx);
         watch.push(cx.observe(&shelf, |_, _, cx| cx.notify()));
+    }
+    if stores.has(Stores::TAGS) {
+        let tags = crate::tags::TagStore::global(cx);
+        watch.push(cx.observe(&tags, |_, _, cx| cx.notify()));
     }
     if stores.has(Stores::WORKSPACES) {
         let saved = crate::saved_workspaces::WorkspaceStore::global(cx);

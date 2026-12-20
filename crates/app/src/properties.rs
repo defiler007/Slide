@@ -8,10 +8,8 @@
 //! user did not change, and a failure shows under the thing that failed. The pages only Windows
 //! has (security, sharing, previous versions, ...) are one button away.
 //!
-//! Nothing here reads file contents unasked: sizes, times and attributes come from listings and
-//! `GetCompressedFileSize`, so a cloud file that is not on this device is never downloaded. The
-//! only reads are the picture of an image or video (never of a cloud file) and a checksum the
-//! user asks for.
+//! Sizes, times and attributes come from listings and `GetCompressedFileSize`. Pictures, file
+//! metadata and user-requested checksums never cause a cloud placeholder to be downloaded.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -39,6 +37,7 @@ mod archived;
 mod cards;
 mod commands;
 mod count;
+mod details;
 mod facts;
 mod hash;
 mod read;
@@ -47,6 +46,7 @@ mod view;
 mod window;
 
 use count::{Fast, coalesce, count_space, service_profiles, table_reader};
+use details::{FileInfo, signatures};
 use read::read_items;
 
 pub(crate) use read::on_disk_of;
@@ -129,6 +129,8 @@ struct Loaded {
     /// The picture is of the content (a photo, a frame of a video), not an icon.
     picture: bool,
     photo: Option<PhotoMeta>,
+    file_info: Option<FileInfo>,
+    signatures: signatures::Signatures,
     /// The file came from the internet (`Zone.Identifier`).
     blocked: bool,
     places: Vec<Place>,
@@ -165,6 +167,8 @@ pub(crate) enum HashState {
 /// What background work reports back.
 enum Msg {
     Loaded(Box<Loaded>),
+    FileInfo(FileInfo),
+    Signatures(signatures::Signatures),
     Space(Space, Counting),
     Attribute {
         /// The attributes the items had before, to put back when it failed.
@@ -432,7 +436,36 @@ impl Properties {
             let loaded = read_items(&services, &targets, &mut |rows, details, cluster| {
                 let _ = ready_tx.send((rows.to_vec(), details, cluster));
             });
-            let _ = tx.send(Msg::Loaded(Box::new(loaded)));
+            // Show the ordinary facts without waiting for an archive index or document parser.
+            let inspect = match &loaded.file_info {
+                Some(FileInfo::Loading(kind)) => Some(*kind),
+                _ => None,
+            };
+            #[cfg(windows)]
+            let check_windows =
+                targets.len() == 1 && loaded.rows.first().is_some_and(signatures::supports);
+            if tx.send(Msg::Loaded(Box::new(loaded))).is_err() {
+                return;
+            }
+            if let Some(kind) = inspect {
+                let (info, declarations) = kind.read(&targets[0].0);
+                if tx.send(Msg::FileInfo(info)).is_err() {
+                    return;
+                }
+                if !declarations.is_empty() {
+                    let rows = declarations.into_iter().map(signatures::document).collect();
+                    let _ = tx.send(Msg::Signatures(rows));
+                }
+            }
+            // Publish version resources first: checking a large installer can take longer.
+            #[cfg(windows)]
+            if check_windows && !tx.is_disconnected() {
+                let rows =
+                    signatures::windows(&targets[0].0, |t| services.shell.format_time_long(t));
+                if !rows.is_empty() {
+                    let _ = tx.send(Msg::Signatures(rows));
+                }
+            }
         });
     }
 
@@ -440,6 +473,16 @@ impl Properties {
         match msg {
             Msg::Loaded(loaded) => {
                 self.loaded = Some(*loaded);
+            }
+            Msg::FileInfo(info) => {
+                if let Some(loaded) = self.loaded.as_mut() {
+                    loaded.file_info = Some(info);
+                }
+            }
+            Msg::Signatures(rows) => {
+                if let Some(loaded) = self.loaded.as_mut() {
+                    loaded.signatures.extend(rows);
+                }
             }
             Msg::TableTime(volume, time) => {
                 use crate::settings::TableTime;
@@ -562,42 +605,27 @@ struct InfoRow {
     id: &'static str,
     label: String,
     value: String,
+    tip: std::borrow::Cow<'static, str>,
     /// Clicking the value shows this in Arke.
     link: Option<PathBuf>,
     /// A "Stop" link follows while it is still being counted.
     stoppable: bool,
-    /// Belongs in the Time card.
-    time: bool,
 }
 
 impl InfoRow {
-    fn plain(id: &'static str, label: impl std::fmt::Display, value: String) -> Self {
+    fn plain(
+        id: &'static str,
+        label: impl std::fmt::Display,
+        value: String,
+        tip: std::borrow::Cow<'static, str>,
+    ) -> Self {
         Self {
             id,
             label: label.to_string(),
             value,
+            tip,
             link: None,
             stoppable: false,
-            time: false,
-        }
-    }
-
-    fn time(id: &'static str, label: impl std::fmt::Display, value: String) -> Self {
-        Self {
-            time: true,
-            ..Self::plain(id, label, value)
-        }
-    }
-
-    fn link(
-        id: &'static str,
-        label: impl std::fmt::Display,
-        value: String,
-        link: Option<PathBuf>,
-    ) -> Self {
-        Self {
-            link,
-            ..Self::plain(id, label, value)
         }
     }
 }

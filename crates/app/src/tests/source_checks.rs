@@ -1311,6 +1311,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
+        "prefs.rs SHOW_TAGS",
+        "display preference: set only in prefs::apply, which bumps prefs::Revision",
+    ),
+    (
         "prefs.rs SHOW_TYPE",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
@@ -1743,6 +1747,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "shelf.rs GlobalShelf",
         "holds the ShelfStore entity, which views follow",
+    ),
+    (
+        "tags.rs GlobalTags",
+        "holds the TagStore entity, which the sidebar and explorers follow",
     ),
     (
         "spring.rs SpringState",

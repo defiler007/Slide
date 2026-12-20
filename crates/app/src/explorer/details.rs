@@ -23,7 +23,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use arke_core::{Entry, Gen, SearchColumn};
 use gpui::{
-    AnyElement, ClickEvent, Context, IntoElement, MouseButton, MouseDownEvent, Pixels,
+    AnyElement, App, ClickEvent, Context, IntoElement, MouseButton, MouseDownEvent, Pixels,
     SharedString, Window, div, prelude::*, px, svg,
 };
 
@@ -170,7 +170,11 @@ impl Explorer {
     /// the search results, none in the views that show names alone.
     pub(super) fn shown_columns(&self) -> Vec<Col> {
         if self.search.mode {
-            vec![Col::Location, Col::Modified, Col::Size]
+            if self.col_shown(Col::Tags) {
+                vec![Col::Tags, Col::Location, Col::Modified, Col::Size]
+            } else {
+                vec![Col::Location, Col::Modified, Col::Size]
+            }
         } else if self.view_mode == ViewMode::Details {
             self.detail_columns().collect()
         } else {
@@ -182,19 +186,14 @@ impl Explorer {
     /// grid and the column view, whose rows span the list). `held_name` keeps an automatic Name
     /// width as it is (see `before_render`).
     pub(super) fn compute_columns(&self, held_name: Option<Pixels>) -> Option<layout::Columns> {
-        let others: Vec<Pixels> = if self.search.mode {
-            vec![
-                crate::prefs::width(Col::Location),
-                crate::prefs::modified_width(),
-                crate::prefs::size_width(),
-            ]
-        } else if self.view_mode == ViewMode::Details {
-            self.detail_columns()
-                .map(|col| self.col_width(col))
-                .collect()
-        } else {
+        if !self.search.mode && self.view_mode != ViewMode::Details {
             return None;
-        };
+        }
+        let others: Vec<Pixels> = self
+            .shown_columns()
+            .into_iter()
+            .map(|col| self.col_width(col))
+            .collect();
         Some(layout::columns(
             self.measured.pane_width - layout::list_chrome(),
             self.col_user_width(Col::Name).or(held_name),
@@ -274,6 +273,26 @@ impl Explorer {
                     cx,
                 ),
             )
+            .when(self.col_shown(Col::Tags), |row| {
+                // Search has a fixed order; Tags shares its width with Details but isn't sortable.
+                let label = Col::Tags.label().into_owned();
+                row.child(
+                    self.resizable(
+                        div()
+                            .id("search-header-tags")
+                            .debug_selector(|| "search-header-tags".to_owned())
+                            .a11y_column_header(label.clone(), None)
+                            .w(self.col_width(Col::Tags))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .h_full()
+                            .child(div().min_w_0().truncate().child(label)),
+                        Col::Tags,
+                        cx,
+                    ),
+                )
+            })
             .child(
                 self.resizable(
                     self.search_header_cell(
@@ -572,7 +591,7 @@ impl Explorer {
     /// fit `col` to what the visible rows show in it (and its header), like Explorer; with nothing
     /// to measure, back to its default width.
     pub(crate) fn autofit_column(&mut self, col: Col, window: &Window, cx: &mut Context<Self>) {
-        let width = self.content_width(col, window);
+        let width = self.content_width(col, window, cx);
         log::info!("column fit: {col:?} {width:?}");
         self.size_column(col, width, cx);
         self.save_column_widths(cx);
@@ -601,7 +620,7 @@ impl Explorer {
         // Without rows nothing is measured: the columns stay as they are.
         let fitted: Vec<(Col, Pixels)> = std::iter::once(Col::Name)
             .chain(self.shown_columns())
-            .filter_map(|col| Some((col, self.content_width(col, window)?)))
+            .filter_map(|col| Some((col, self.content_width(col, window, cx)?)))
             .collect();
         log::info!("column fit all: {fitted:?}");
         for (col, width) in fitted {
@@ -612,15 +631,15 @@ impl Explorer {
     }
 
     /// The width `col` needs for its header and the rows on screen (`None` without rows).
-    fn content_width(&self, col: Col, window: &Window) -> Option<Pixels> {
+    fn content_width(&self, col: Col, window: &Window, cx: &App) -> Option<Pixels> {
         let measure = |text: &str, size: Pixels, weight: gpui::FontWeight| {
             text_width(window, text, size, weight)
         };
         let text_w = |text: &str, size: Pixels| measure(text, size, gpui::FontWeight::NORMAL);
         let widths = if self.search.mode {
-            self.search_cell_widths(col, &text_w)?
+            self.search_cell_widths(col, &text_w, cx)?
         } else {
-            self.detail_cell_widths(col, &text_w)?
+            self.detail_cell_widths(col, &text_w, cx)?
         };
         if widths.is_empty() {
             return None;
@@ -667,6 +686,7 @@ impl Explorer {
         &self,
         col: Col,
         text_w: &dyn Fn(&str, Pixels) -> Pixels,
+        cx: &App,
     ) -> Option<Vec<Pixels>> {
         let view = self.view()?;
         let tree = self.tree_active();
@@ -684,9 +704,9 @@ impl Explorer {
                 let badge = self
                     .compare_mark(&entry.name)
                     .map_or(px(0.), |_| theme::s_12() + crate::theme::scaled_px(64.));
-                self.name_lead(depth) + self.cell_text_width(col, entry, text_w) + badge
+                self.name_lead(depth) + self.cell_text_width(col, entry, text_w, cx) + badge
             } else {
-                self.cell_text_width(col, entry, text_w)
+                self.cell_text_width(col, entry, text_w, cx)
             });
         }
         Some(widths)
@@ -699,6 +719,7 @@ impl Explorer {
         col: Col,
         entry: &Entry,
         text_w: &dyn Fn(&str, Pixels) -> Pixels,
+        cx: &App,
     ) -> Pixels {
         match col {
             Col::Name => text_w(&self.shown_name_of(entry), theme::fs_14()),
@@ -728,6 +749,7 @@ impl Explorer {
             },
             Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
             Col::Length => text_w(&self.length_text(entry), theme::fs_12()),
+            Col::Tags => text_w(&self.tag_text(&entry.name, cx).text, theme::fs_12()),
             Col::Packed => text_w(&self.packed_text(entry), theme::fs_14()),
             Col::Ratio => text_w(&self.ratio_text(entry), theme::fs_14()),
             // Only search results have it.
@@ -740,6 +762,7 @@ impl Explorer {
         &self,
         col: Col,
         text_w: &dyn Fn(&str, Pixels) -> Pixels,
+        cx: &App,
     ) -> Option<Vec<Pixels>> {
         let results = self.search.results.as_ref()?;
         let mut widths = Vec::new();
@@ -755,8 +778,9 @@ impl Explorer {
             };
             let entry = &hit.entry;
             widths.push(match col {
-                Col::Name => self.name_lead(None) + self.cell_text_width(col, entry, text_w),
+                Col::Name => self.name_lead(None) + self.cell_text_width(col, entry, text_w, cx),
                 Col::Modified => text_w(&self.date_text(entry.modified, true), theme::fs_12()),
+                Col::Tags => text_w(&self.tag_text(&hit.rel, cx).text, theme::fs_12()),
                 Col::Location => text_w(
                     &super::view::cells::hit_location(base.as_deref(), hit),
                     theme::fs_12(),
@@ -790,8 +814,21 @@ impl Explorer {
 
     // ───────────────────────── Cells ─────────────────────────
 
+    /// Tree entries and search hits use their full relative paths, not just the leaf name.
+    pub(super) fn tag_text(&self, relative: &str, cx: &App) -> TagText {
+        if !self.col_shown(Col::Tags) {
+            return TagText::default();
+        }
+        let root = if self.search.mode {
+            self.search.results.as_ref().map(|r| r.root.as_path())
+        } else {
+            self.current_path()
+        };
+        root.map_or_default(|root| TagText::new(&crate::tags::for_path(&root.join(relative), cx)))
+    }
+
     /// A Details row's cells after Name, in the header's order.
-    pub(super) fn detail_cells(&self, entry: &Entry) -> Vec<AnyElement> {
+    pub(super) fn detail_cells(&self, entry: &Entry, tags: &TagText) -> Vec<AnyElement> {
         self.detail_columns()
             .map(|col| {
                 let width = self.col_width(col);
@@ -820,6 +857,7 @@ impl Explorer {
                     Col::LinkTarget => self.link_target_cell(entry, width),
                     Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
                     Col::Length => text_cell(col, width, self.length_text(entry)),
+                    Col::Tags => tags.cell(width),
                     Col::Packed => number_cell(col, width, self.packed_text(entry)),
                     Col::Ratio => number_cell(col, width, self.ratio_text(entry)),
                     // Never listed after Name (Location only exists in search results).
@@ -1030,6 +1068,60 @@ impl DateTexts {
         });
         self.texts.insert((time, full), text.clone());
         text
+    }
+}
+
+/// One line for drawing, fitting and screen readers. Highlight ranges are UTF-8 byte offsets.
+#[derive(Default)]
+pub(super) struct TagText {
+    pub(super) text: SharedString,
+    highlights: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)>,
+}
+
+impl TagText {
+    fn new(tags: &[crate::tags::Tag]) -> Self {
+        if tags.is_empty() {
+            return Self::default();
+        }
+        let mut text = String::new();
+        let mut highlights = Vec::with_capacity(tags.len());
+        for tag in tags {
+            if !text.is_empty() {
+                text.push_str(", ");
+            }
+            let start = text.len();
+            if !tag.emoji.is_empty() {
+                text.push_str(&tag.emoji);
+                text.push(' ');
+            }
+            text.push_str(&tag.name);
+            let style = gpui::HighlightStyle {
+                color: Some(crate::tags::color(tag.color)),
+                ..gpui::HighlightStyle::default()
+            };
+            highlights.push((start..text.len(), style));
+        }
+        Self {
+            text: text.into(),
+            highlights,
+        }
+    }
+
+    pub(super) fn cell(&self, width: Pixels) -> AnyElement {
+        div()
+            .debug_selector(|| "cell-tags".to_owned())
+            .w(width)
+            .flex_none()
+            .truncate()
+            .text_size(theme::fs_12())
+            .text_color(theme::text_muted())
+            .when(!self.text.is_empty(), |cell| {
+                cell.child(
+                    gpui::StyledText::new(self.text.clone())
+                        .with_highlights(self.highlights.iter().cloned()),
+                )
+            })
+            .into_any_element()
     }
 }
 

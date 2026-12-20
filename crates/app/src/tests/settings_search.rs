@@ -250,6 +250,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.folder_sizes",
                 "settings.single_click",
                 "settings.pdf_in_app",
+                "settings.archives_as_folders",
                 "settings.checkboxes",
                 "settings.status_chip",
                 "settings.double_click_up",

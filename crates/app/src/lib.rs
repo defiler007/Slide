@@ -144,6 +144,7 @@ mod shell;
 #[cfg(windows)]
 mod shell_host;
 mod spring;
+mod tags;
 mod texts;
 #[cfg(windows)]
 mod thumb_host;
@@ -577,6 +578,14 @@ fn app_main(mut args: Args) {
                 None
             } else {
                 saved_workspaces::default_path()
+            },
+            cx,
+        );
+        tags::TagStore::init(
+            if bench.is_some() {
+                None
+            } else {
+                crate::paths::roaming_file("tags.json")
             },
             cx,
         );

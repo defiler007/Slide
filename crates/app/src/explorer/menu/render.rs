@@ -741,6 +741,7 @@ impl Explorer {
             submenu,
             command,
             glyph,
+            tag,
             pin,
         }) = RowParts::of(entry)
         else {
@@ -757,7 +758,12 @@ impl Explorer {
         let key = level * LEVEL_STRIDE + ix;
         let geometry = Rc::clone(&menu.geometry);
         let popups = menu.group.clone();
-        let mark = marks.then(|| row_mark(icon, glyph, checked));
+        // A tag keeps its emoji on the left; its check goes on the right.
+        let tag_color = tag.as_ref().map(|(_, rgb)| crate::tags::color(*rgb));
+        let mark = marks.then(|| match tag {
+            Some((emoji, _)) => row_mark(None, None, false).overflow_hidden().child(emoji),
+            None => row_mark(icon, glyph, checked),
+        });
         // Chevrons point left when this level's submenu opens to the left, and in a level that
         // itself opened to the left.
         let chevron_left = menu
@@ -823,6 +829,7 @@ impl Explorer {
                 d.text_color(theme::text_disabled())
             })
             .when(danger, |d| d.text_color(theme::danger()))
+            .when_some(tag_color, |d, color| d.text_color(color))
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .when(highlighted, |d| d.bg(theme::wash_strong()))
@@ -867,6 +874,9 @@ impl Explorer {
                     .when(bold, |d| d.font_weight(theme::FW_STRONG))
                     .child(access_text(label, access, menu.cues)),
             )
+            .when(checked && tag_color.is_some(), |d| {
+                d.child(svg().path(Icon::Check.path()).size(theme::icon()).flex_none())
+            })
             .children(shortcut.map(|s| {
                 div()
                     .flex_none()
@@ -911,6 +921,7 @@ struct RowParts {
     /// Submenu rows have no command; clicking opens the submenu.
     command: Option<MenuCommand>,
     glyph: Option<Icon>,
+    tag: Option<(SharedString, u32)>,
     /// Windows menu items: pin key (row shows a pin on the right).
     pin: Option<String>,
 }
@@ -1013,6 +1024,7 @@ impl RowParts {
                 submenu: false,
                 command: Some(it.command),
                 glyph: it.glyph,
+                tag: it.tag.clone(),
                 pin: it.pin.clone(),
             }),
             MenuEntry::Submenu {
@@ -1035,6 +1047,7 @@ impl RowParts {
                 submenu: true,
                 command: None,
                 glyph: *glyph,
+                tag: None,
                 pin: pin.clone(),
             }),
         }

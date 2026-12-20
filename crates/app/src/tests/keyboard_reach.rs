@@ -309,6 +309,104 @@ fn view_of(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<Explore
     ws.update(cx, |ws, _| ws.active_view().clone())
 }
 
+#[gpui::test]
+fn tag_editor_creates_edits_and_confirms_deletion(cx: &mut gpui::TestAppContext) {
+    let (ws, cx) = fixture(cx);
+    let view = view_of(&ws, cx);
+    let open = |cx: &mut VisualTestContext| {
+        view.update_in(cx, Explorer::edit_tags);
+        cx.run_until_parked();
+    };
+    let catalogue = |cx: &mut VisualTestContext| cx.update(|_, cx| crate::tags::all(cx));
+    open(cx);
+    cx.simulate_input("Review");
+    // Pass each picker button to reach its quick choices. Arrows pick the next preset.
+    cx.simulate_keystrokes(
+        "tab tab right tab tab right shift-tab shift-tab shift-tab shift-tab enter",
+    );
+    cx.run_until_parked();
+    let created = catalogue(cx)
+        .into_iter()
+        .find(|t| t.name == "Review")
+        .unwrap();
+    assert_eq!(created.emoji, "⭐");
+    assert_eq!(created.color, crate::theme::ACCENT_PRESETS[1].1);
+
+    open(cx);
+    cx.simulate_input("Review");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(Screen::read(cx).find(&t!("tag_editor.invalid")).is_some());
+    // The last tag is the one we added. Its name is selected for editing.
+    cx.simulate_keystrokes("shift-tab end tab");
+    cx.run_until_parked();
+    cx.simulate_input("Reviewed");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let edited = catalogue(cx)
+        .into_iter()
+        .find(|t| t.id == created.id)
+        .unwrap();
+    assert_eq!(edited.name, "Reviewed");
+    assert_eq!((edited.emoji, edited.color), (created.emoji, created.color));
+
+    open(cx);
+    screen::click(cx, "⭐ Reviewed");
+    cx.simulate_keystrokes("tab tab tab tab tab");
+    press(cx, "space");
+    assert!(Screen::read(cx).with_role("AlertDialog").next().is_some());
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(catalogue(cx).iter().any(|t| t.id == created.id));
+    cx.simulate_keystrokes("tab tab tab tab tab");
+    press(cx, "space");
+    cx.simulate_keystrokes("tab"); // From the safe default, Cancel, to Delete.
+    press(cx, "space");
+    assert!(catalogue(cx).iter().all(|t| t.id != created.id));
+}
+
+#[gpui::test]
+fn tag_editor_custom_color_and_gallery_only_apply_on_save(cx: &mut TestAppContext) {
+    let (ws, cx) = fixture(cx);
+    let view = view_of(&ws, cx);
+    view.update_in(cx, Explorer::edit_tags);
+    cx.run_until_parked();
+    cx.simulate_input("Launch");
+    screen::click(cx, &t!("tag_editor.more"));
+    cx.simulate_keystrokes("end enter");
+    cx.run_until_parked();
+    screen::click(cx, &t!("settings.selection_picker"));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("#214365");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    let saved = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            crate::tags::all(cx)
+                .into_iter()
+                .find(|tag| tag.name == "Launch")
+        })
+    };
+    assert!(saved(cx).is_none());
+    screen::click(cx, &t!("tag_editor.more"));
+    cx.simulate_keystrokes("home escape");
+    cx.run_until_parked();
+    screen::click(cx, &t!("settings.selection_picker"));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("#000000");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    screen::click(cx, &t!("workspaces.save"));
+    let tag = saved(cx).unwrap();
+    assert_eq!(tag.emoji, "🎢");
+    assert_eq!(tag.color, 0x214365);
+    view.update_in(cx, Explorer::edit_tags);
+    cx.run_until_parked();
+    screen::click(cx, "🎢 Launch");
+    screen::click(cx, &t!("workspaces.save"));
+    assert_eq!(saved(cx).unwrap(), tag);
+}
+
 /// Puts the keyboard in the file list, on `a.txt`.
 fn on_a_file(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
     let view = view_of(ws, cx);
@@ -446,6 +544,26 @@ const SURFACES: &[Surface] = &[
         kind: Kind::Dialog,
         open: |_, cx| cx.dispatch_action(crate::workspace::OpenWorkspaces),
         sources: &["dialog:workspaces-panel"],
+    },
+    Surface {
+        name: "tag editor",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            view_of(ws, cx).update_in(cx, Explorer::edit_tags);
+        },
+        sources: &["dialog:tag-editor"],
+    },
+    Surface {
+        name: "compression options",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            let view = view_of(ws, cx);
+            right_click(&view, cx, Some(1));
+            run_command(&view, cx, MenuCommand::CompressAdvanced);
+            // Keep this keyboard traversal on the fake disk, even if it presses Compress.
+            cx.simulate_keystrokes("ctrl-a backspace");
+        },
+        sources: &["dialog:compression-options"],
     },
     Surface {
         name: "remove Arke",
@@ -1376,6 +1494,8 @@ keyboard_reach_tests! {
     settings_color_picker_by_keyboard => "settings color picker",
     empty_bin_by_keyboard => "empty the Recycle Bin",
     workspaces_by_keyboard => "workspaces",
+    tag_editor_by_keyboard => "tag editor",
+    compression_options_by_keyboard => "compression options",
     #[cfg_attr(not(windows), ignore = "the uninstaller is Windows only")]
     remove_arke_by_keyboard => "remove Arke",
     reset_settings_by_keyboard => "reset settings",

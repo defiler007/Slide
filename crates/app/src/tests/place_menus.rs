@@ -738,6 +738,43 @@ fn a_delete_asked_about_on_home_is_asked_there(cx: &mut TestAppContext) {
     assert!(on_page, "the keyboard is back on Home");
 }
 
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn recent_file_open_uses_the_same_pdf_and_archive_routes(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    *shell.recent.lock() = [r"C:\work\a.pdf", r"C:\work\b.zip"]
+        .map(|path| RecentFile {
+            path: PathBuf::from(path),
+            used: SystemTime::now(),
+        })
+        .into();
+    open_home(cx, false);
+    settle(cx, "recent files", |cx| {
+        cx.debug_bounds("home-recent a.pdf").is_some()
+    });
+    double_click_drawn(cx, "home-recent a.pdf");
+    refresh(cx);
+    assert!(cx.debug_bounds("pdf-page").is_some());
+    assert!(cx.debug_bounds("tab-1").is_none());
+    cx.simulate_keystrokes("alt-left");
+    refresh(cx);
+    assert!(cx.debug_bounds("home-recent a.pdf").is_some());
+
+    change(cx, |st| st.pdf_in_app = false);
+    pick(&view, cx, Spot::Drawn("home-recent a.pdf"), "menu.open");
+    assert!(cx.debug_bounds("pdf-page").is_some());
+    assert!(cx.debug_bounds("tab-1").is_none());
+    cx.simulate_keystrokes("alt-left");
+    refresh(cx);
+    assert!(cx.debug_bounds("pdf-page").is_none());
+    pick(&view, cx, Spot::Drawn("home-recent b.zip"), "menu.open");
+    wait_shell_in(cx, "the archive program", || {
+        !shell.opened.lock().is_empty()
+    });
+    assert_eq!(*shell.opened.lock(), [PathBuf::from(r"C:\work\b.zip")]);
+}
+
 /// A recent file's menu on Home has Copy and "Add to favorites", as the same file's in the list:
 /// the file itself goes on the clipboard, and into the favorites as a file. Once it is there, the
 /// row takes it out again.

@@ -193,7 +193,6 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
     );
     let search = bounds(cx, "filter-box");
     let plus = bounds(cx, "strip-new-tab");
-    let layout = bounds(cx, "toggle-tab-layout");
     assert!(
         drawn(cx, "title-search-slot"),
         "one tab leaves room for the title search"
@@ -206,9 +205,10 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         search.left() >= plus.right() + theme::scaled_px(30.) - px(0.5),
         "30 px between the tabs and search: {plus:?} {search:?}"
     );
+    let title = bounds(cx, "title-row");
     assert!(
-        near(search.right(), layout.left(), 8.),
-        "search sits on the right of the title row: {search:?} {layout:?}"
+        near(search.center().x, title.center().x, 8.),
+        "one tab leaves room, so search sits centered: {search:?} in {title:?}"
     );
     for i in 0..2 {
         ws.update_in(cx, |ws, window, cx| {
@@ -230,18 +230,84 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         after.left() >= bounds(cx, "strip-new-tab").right() + theme::scaled_px(30.) - px(0.5),
         "the 30 px gap stays: {after:?}"
     );
-    for i in 2..TABS {
+    for i in 2..5 {
         ws.update_in(cx, |ws, window, cx| {
             let at = ws.tab_views().count();
             ws.open_tab(PathBuf::from(tab_folder(i)), at, true, window, cx);
         });
     }
     settle(cx);
+    let closer = bounds(cx, "filter-box");
+    let plus = bounds(cx, "strip-new-tab");
+    let title = bounds(cx, "title-row");
+    let centered_left = title.center().x - closer.size.width / 2.;
+    if centered_left - plus.right() < theme::scaled_px(50.) {
+        assert!(
+            near(closer.right(), bounds(cx, "toggle-tab-layout").left(), 8.),
+            "tabs closer than 50 px move search to the right: {closer:?} {plus:?}"
+        );
+    } else {
+        assert!(
+            near(closer.center().x, title.center().x, 8.),
+            "tabs still leave 50 px, so search stays centered: {closer:?}"
+        );
+    }
+    for i in 5..TABS {
+        ws.update_in(cx, |ws, window, cx| {
+            let at = ws.tab_views().count();
+            ws.open_tab(PathBuf::from(tab_folder(i)), at, true, window, cx);
+        });
+    }
+    settle(cx);
+    cx.simulate_resize(size(px(1100.), px(650.)));
+    settle(cx);
+    if drawn(cx, "filter-box") {
+        let packed = bounds(cx, "filter-box");
+        let plus = bounds(cx, "strip-new-tab");
+        let title = bounds(cx, "title-row");
+        let centered_left = title.center().x - packed.size.width / 2.;
+        if centered_left - plus.right() < theme::scaled_px(50.) {
+            assert!(
+                near(packed.right(), bounds(cx, "toggle-tab-layout").left(), 8.),
+                "tabs closer than 50 px move search to the right: {packed:?} {plus:?}"
+            );
+        } else {
+            assert!(
+                near(packed.center().x, title.center().x, 8.),
+                "tabs still leave 50 px, so search stays centered: {packed:?}"
+            );
+        }
+    }
     cx.simulate_resize(size(px(900.), px(650.)));
     settle(cx);
     assert!(
         !drawn(cx, "title-search-slot") && !drawn(cx, "filter-box"),
         "search hides when the tabs leave less than its minimum"
+    );
+}
+
+/// Settings keeps its search box even when the tabs fill the title row.
+#[gpui::test]
+fn settings_keeps_the_title_search_when_tabs_fill_the_row(cx: &mut TestAppContext) {
+    let (ws, _view, cx) = open(cx, 900.);
+    place(
+        cx,
+        TabLayout::Horizontal,
+        TabStripPlace::OwnRow,
+        NavPlace::SidebarTop,
+    );
+    for i in 0..TABS {
+        ws.update_in(cx, |ws, window, cx| {
+            let at = ws.tab_views().count();
+            ws.open_tab(PathBuf::from(tab_folder(i)), at, true, window, cx);
+        });
+    }
+    settle(cx);
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    settle(cx);
+    assert!(
+        drawn(cx, "title-search-slot") && drawn(cx, "settings-search"),
+        "Settings keeps the title search visible"
     );
 }
 

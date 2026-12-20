@@ -31,6 +31,15 @@ const EXPLORER_PAGES: &[&str] = &[
     "RecycleBin",
     "WhatsNewPage",
 ];
+/// PDFs use navigation keys, but not folder commands such as Up or Edit path.
+const HISTORY_PAGES: &[&str] = &[
+    "Explorer",
+    "HomePage",
+    "SettingsPage",
+    "RecycleBin",
+    "WhatsNewPage",
+    "PdfPage",
+];
 const LIST: &[&str] = &["FileList"];
 /// Where Tab walks the window's stops (`workspace/sidebar_keys.rs`).
 const TAB_STOPS: &[&str] = &[
@@ -238,14 +247,14 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!("go_home", WORKSPACE, [], crate::workspace::GoHome),
     command!(
         "go_back",
-        EXPLORER_PAGES,
+        HISTORY_PAGES,
         ["alt-left"],
         also["back"],
         crate::explorer::GoBack
     ),
     command!(
         "go_forward",
-        EXPLORER_PAGES,
+        HISTORY_PAGES,
         ["alt-right"],
         also["forward"],
         crate::explorer::GoForward
@@ -453,14 +462,16 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["ctrl-enter"],
         crate::explorer::OpenInNewTab
     ),
-    // No key by default: Shift+Enter is "open location" in search results.
+    // No key by default: Shift+Enter opens archives as folders, and in search results the
+    // item's folder.
     command!("open_in_split", LIST, [], crate::explorer::OpenInSplit),
     command!(
-        "open_location",
+        "open_as_folder",
         LIST,
         ["shift-enter"],
-        crate::explorer::OpenLocation
+        crate::explorer::OpenAsFolder
     ),
+    command!("open_location", LIST, [], crate::explorer::OpenLocation),
     command!(
         "focus_other_pane",
         LIST,

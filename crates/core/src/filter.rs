@@ -38,6 +38,23 @@ fn name_matches(pattern: &Pattern, name: &str, matcher: &mut Matcher, buf: &mut 
     crate::pinyin::name_score(pattern, name, matcher, buf).is_some()
 }
 
+/// A reusable, exact search-box predicate for entries streamed from a collection rather
+/// than a directory. Keep the original path with each entry, even for identical filenames.
+pub fn entry_matcher(query: &Query) -> impl FnMut(&Entry) -> bool {
+    let pattern = Pattern::parse(
+        &exact_text(&query.text),
+        CaseMatching::Ignore,
+        Normalization::Smart,
+    );
+    let mut matcher = Matcher::default();
+    let mut buf = Vec::new();
+    move |entry| {
+        entry_accepted(query, entry)
+            && (pattern.atoms.is_empty()
+                || name_matches(&pattern, entry.shown_name(), &mut matcher, &mut buf))
+    }
+}
+
 /// Whether `name` has the letters of every term of `pattern` in order, as typed or by its pinyin:
 /// what [`name_matches`] says, sooner. nucleo's greedy walk finds them in one pass over the name
 /// and leaves out the search for the best score, which a list that keeps its own order has no use

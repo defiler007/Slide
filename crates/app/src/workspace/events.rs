@@ -189,6 +189,9 @@ impl Workspace {
             ExplorerEvent::OpenPdf { path } => {
                 self.open_pdf_tab(tab_ix, path.clone(), window, cx);
             }
+            ExplorerEvent::OpenPdfHere { path } => {
+                self.open_pdf_here(tab_ix, path.clone(), window, cx);
+            }
             ExplorerEvent::OpenInSplit { path } => {
                 self.open_in_split(tab_ix, pane_ix, path.clone(), window, cx);
             }

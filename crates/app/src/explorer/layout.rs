@@ -147,7 +147,7 @@ pub(super) struct FitInput {
     pub(super) checkboxes: bool,
     /// Column view: a fixed parent column instead of Details columns.
     pub(super) columns_view: bool,
-    /// Search results: fixed location, modified and size columns.
+    /// Search results: fixed Location, Modified and Size, plus Tags when enabled.
     pub(super) search: bool,
     /// Preview pane (or the column view's preview column) is switched on.
     pub(super) wants_preview: bool,
@@ -199,7 +199,9 @@ fn list_want(input: &FitInput) -> Pixels {
     let rest = if input.search {
         let modified = width(Col::Modified).unwrap_or_else(theme::col_modified);
         let size = width(Col::Size).unwrap_or_else(theme::col_size);
-        gap * 3. + input.location_w + modified + size
+        // As in Details, optional columns can scroll when the preview is at its minimum.
+        let tags = width(Col::Tags).map_or(px(0.), |w| gap + w);
+        gap * 3. + input.location_w + modified + tags + size
     } else {
         Col::ALL
             .iter()

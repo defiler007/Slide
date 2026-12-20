@@ -148,7 +148,7 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
     apply_prefs(cx);
     assert_eq!(
         header_read(cx),
-        header_names(&[Col::Name, Col::Modified, Col::Type, Col::Size])
+        header_names(&[Col::Name, Col::Tags, Col::Modified, Col::Type, Col::Size])
     );
     let from = header_x(&view, cx, Col::Size);
     let to = header_x(&view, cx, Col::Modified);
@@ -164,7 +164,7 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
     apply_prefs(cx);
     assert_eq!(
         header_read(cx),
-        header_names(&[Col::Name, Col::Size, Col::Modified, Col::Type])
+        header_names(&[Col::Name, Col::Tags, Col::Size, Col::Modified, Col::Type])
     );
     let order = cx.update(|_, cx| {
         SettingsStore::global(cx)
@@ -173,7 +173,13 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
             .column_order
             .clone()
     });
-    assert_eq!(order.first().map(String::as_str), Some("size"), "{order:?}");
+    assert_eq!(
+        order
+            .get(..2)
+            .map(|keys| keys.iter().map(String::as_str).collect::<Vec<_>>()),
+        Some(vec!["tags", "size"]),
+        "{order:?}"
+    );
     assert_eq!(
         view.update(cx, |v, _| v.sort.column),
         SortColumn::Name,
@@ -211,6 +217,7 @@ fn header_menu_toggles_columns(cx: &mut TestAppContext) {
             t!("col.modified").into_owned(),
             t!("col.type").into_owned(),
             t!("col.size").into_owned(),
+            t!("col.tags").into_owned(),
         ])
     );
     let labels = menu_labels(&view, cx).unwrap();
@@ -226,6 +233,7 @@ fn header_menu_toggles_columns(cx: &mut TestAppContext) {
         header_read(cx),
         header_names(&[
             Col::Name,
+            Col::Tags,
             Col::Modified,
             Col::Type,
             Col::Extension,
@@ -386,7 +394,7 @@ fn fitting_all_columns_at_once(cx: &mut TestAppContext) {
     let all = columns(&view, cx);
     assert_eq!(all[0].2, want, "Name fits its longest name");
     assert_eq!(saved_width(cx, Col::Name), Some(f32::from(want) as u16));
-    for col in [Col::Modified, Col::Type, Col::Size] {
+    for col in [Col::Modified, Col::Type, Col::Tags, Col::Size] {
         let fitted = crate::prefs::width(col);
         assert_eq!(
             saved_width(cx, col).map(|w| px(f32::from(w))),
@@ -531,7 +539,9 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\p", vec![file("a.txt", 1), file("b.txt", 2)]);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
-    cx.simulate_resize(gpui::size(px(1600.), px(900.)));
+    // Leave the original layout its 1600 px beside the additional Tags column and gap.
+    let width = px(1600.) + crate::theme::col_tags() + crate::theme::s_12();
+    cx.simulate_resize(gpui::size(width, px(900.)));
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     change_settings(cx, |st| {
@@ -752,6 +762,56 @@ fn an_item_is_read_as_its_view_shows_it(cx: &mut TestAppContext) {
         [["notes.txt", &here, date, &size].join(", ")],
         "a search result"
     );
+}
+
+/// A hit's tags belong to its full path, even when its name matches a file in the search root.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn tags_column_follows_paths_and_visibility(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\tags", vec![dir("nested"), file("plan.txt", 1)]);
+    fs.insert_dir(r"C:\tags\nested", vec![file("plan.txt", 2)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\tags");
+    wait_until(cx, &view, "load", loaded(r"C:\tags"));
+    app_wide_columns(cx);
+    cx.update(|window, cx| {
+        let review = crate::tags::save(None, "Review", "📝", 0x336699, cx).unwrap();
+        let ready = crate::tags::save(None, "Ready", "✅", 0x229944, cx).unwrap();
+        crate::tags::toggle(&[PathBuf::from(r"C:\tags\plan.txt")], review, cx);
+        crate::tags::toggle(&[PathBuf::from(r"C:\tags\nested\plan.txt")], ready, cx);
+        window.refresh();
+    });
+    let read = |cx: &mut VisualTestContext| {
+        screen::connect(cx);
+        let mut rows = screen::Screen::read(cx).labels("ListBoxOption");
+        rows.retain(|row| row.starts_with("plan.txt"));
+        rows
+    };
+    wait_screen(cx, "tagged file", |cx| {
+        read(cx).iter().any(|row| row.contains("📝 Review"))
+    });
+    let toggle_tags = |cx: &mut VisualTestContext| {
+        view.update_in(cx, |v, window, cx| {
+            v.open_header_menu(point(px(300.), px(60.)), window, cx);
+        });
+        run_command(&view, cx, MenuCommand::ToggleColumn(Col::Tags));
+        apply_prefs(cx);
+    };
+    toggle_tags(cx);
+    assert!(!header_read(cx).contains(&Col::Tags.label().into_owned()));
+    assert!(read(cx).iter().all(|row| !row.contains("Review")));
+    toggle_tags(cx);
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("plan");
+    wait_until(cx, &view, "both hits", |v| final_hits(v).len() == 2);
+    let hits = read(cx);
+    assert_eq!(hits.len(), 2);
+    assert!(hits.iter().any(|row| row.contains("📝 Review")));
+    assert!(hits.iter().any(|row| row.contains("✅ Ready")));
+    let header = drawn(cx, "search-header-tags");
+    let cell = drawn(cx, "cell-tags");
+    assert_eq!(header.left(), cell.left());
+    assert_eq!(header.size.width, cell.size.width);
 }
 
 /// A folder of pictures at `dir`: each of `shapes` is a PNG of that width and height, named in

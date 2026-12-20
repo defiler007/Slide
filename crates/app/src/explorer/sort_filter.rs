@@ -475,6 +475,11 @@ impl Explorer {
     }
 
     pub(super) fn on_query_changed(&mut self, cx: &mut Context<Self>) {
+        // A tag refers to the collection on this PC, including files outside this folder.
+        if !self.search.global && arke_core::index_query::take_tags(&self.query).is_some() {
+            self.set_scope(super::scope::Scope::Computer, cx);
+            return;
+        }
         // The first character: the scope chosen with the box empty starts searching (#795).
         if let Some(scope) = self.search.waiting
             && !self.nothing_to_search()

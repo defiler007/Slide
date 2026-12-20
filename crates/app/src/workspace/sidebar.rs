@@ -3,7 +3,7 @@
 //! Tree children are listed on a background thread (`Fs::read_dir`); the UI thread only renders results.
 //! The tree under This PC follows the active pane's folder (#241): the folders down to it expand
 //! by themselves and close again once it moves elsewhere.
-//! Favorites, the Windows folders, This PC and Network each collapse to their heading
+//! Favorites, This PC, Network and Tags each collapse to their heading
 //! (remembered); Home doesn't. Every section but the tabs can be hidden from its heading's menu
 //! (Home's, the Recycle Bin's and the Shelf's from their rows'), and shown again from the menu of
 //! the sidebar's empty space (#323). The Recycle Bin, the Shelf and the Windows folders are
@@ -53,6 +53,7 @@ mod pin_drag;
 mod sections;
 mod submenu;
 mod tabs;
+mod tags;
 mod tiles;
 mod tree;
 
@@ -290,6 +291,8 @@ pub(super) struct SidebarProps {
     pub(super) whats_new_open: bool,
     /// The welcome page is showing in the active tab: Back closes it, changing nothing.
     pub(super) welcome_open: bool,
+    /// Back dismisses a PDF opened over the current tab.
+    pub(super) pdf_in_place: bool,
     /// The window's active pane, whose places the sidebar lists and whose icons it draws.
     pub(super) view: Option<Entity<Explorer>>,
     /// Back's and Forward's tooltips, naming the folders they go to (`Workspace::nav_tip`).
@@ -309,6 +312,7 @@ impl SidebarProps {
             || self.recycle_open
             || self.whats_new_open
             || self.welcome_open
+            || self.pdf_in_place
     }
 }
 
@@ -327,6 +331,8 @@ pub(super) struct TabRow {
     pub(super) folders: Vec<Option<PathBuf>>,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
+    /// The file a tab shows in place of a folder, with the icon that file has in the list: a PDF.
+    pub(super) file: Option<Look>,
     pub(super) pinned: bool,
     /// The side of a split tab that has the keyboard.
     pub(super) active_pane: usize,
@@ -557,7 +563,11 @@ impl Sidebar {
             props: SidebarProps::default(),
             view_watch: None,
             _stores_watch: crate::redraw::follow(
-                Stores::SETTINGS | Stores::SHELF | Stores::WORKSPACES | Stores::UPDATE,
+                Stores::SETTINGS
+                    | Stores::SHELF
+                    | Stores::WORKSPACES
+                    | Stores::UPDATE
+                    | Stores::TAGS,
                 cx,
             ),
             tree: Tree::default(),
@@ -1060,7 +1070,9 @@ impl Workspace {
                 page: pages
                     .get(tab.active_pane)
                     .and_then(Option::as_ref)
-                    .map(|&(_, icon)| icon),
+                    .map(|&(_, icon)| icon)
+                    .filter(|_| tab.pdf.is_none()),
+                file: tab.pdf.as_ref().map(|_| Look::of(FileKind::Pdf, "pdf")),
                 tip: Self::tip_of(tab, &pages, cx),
                 archives: tab
                     .panes
@@ -1088,7 +1100,8 @@ impl Workspace {
                     .collect(),
                 titles,
                 pinned: tab.pinned,
-                active_pane: tab.active_pane,
+                // A PDF has one title even when it covers a split.
+                active_pane: if tab.is_pdf() { 0 } else { tab.active_pane },
                 flash: self.tab_flash(ix),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
@@ -1107,6 +1120,7 @@ impl Workspace {
             settings_open: self.settings_open(),
             whats_new_open: self.whats_new_open(),
             welcome_open: self.welcome_open(),
+            pdf_in_place: self.pdf_in_place(),
             view: Some(self.active_view().clone()),
             nav_tips: (self.nav_tip(true, cx), self.nav_tip(false, cx)),
             workspace_name: self.shown_workspace_name(cx),
@@ -1216,6 +1230,17 @@ impl Workspace {
     pub(crate) const fn sidebar(&self) -> &Entity<Sidebar> {
         &self.sidebar
     }
+
+    /// The file icon of the first PDF tab, as the tab strip draws it.
+    pub(crate) fn pdf_tab_look(&self, cx: &App) -> Option<Look> {
+        self.sidebar
+            .read(cx)
+            .props
+            .tabs
+            .rows
+            .iter()
+            .find_map(|row| row.file)
+    }
 }
 
 /// Highlight for the current location (favorite tile, tab): a paper surface, lifted a little in
@@ -1291,6 +1316,7 @@ mod tab_row_tests {
             roots: Vec::new(),
             folders: Vec::new(),
             page: None,
+            file: None,
             pinned,
             active_pane: 0,
             tip: tip.map(str::to_owned),

@@ -49,22 +49,50 @@ pub(super) enum PickerTarget {
 /// Open picker: the color being edited, and what Cancel restores.
 pub(super) struct ColorPicker {
     pub(super) target: PickerTarget,
-    hue: f32,
-    sat: f32,
-    val: f32,
+    spectrum: Spectrum,
     original: SelectionColor,
-    sv_drag: Rc<Cell<bool>>,
-    hue_drag: Rc<Cell<bool>>,
     focus: FocusHandle,
     needs_focus: Cell<bool>,
 }
 
-impl ColorPicker {
+/// The settings panel applies changes live; the tag editor keeps them in its draft.
+#[derive(Default)]
+pub(crate) struct Spectrum {
+    hue: f32,
+    sat: f32,
+    val: f32,
+    sv_drag: Rc<Cell<bool>>,
+    hue_drag: Rc<Cell<bool>>,
+}
+
+pub(crate) enum ColorChange {
+    Hue(f32),
+    SaturationValue(f32, f32),
+}
+
+impl Spectrum {
+    pub(crate) fn new(rgb: u32) -> Self {
+        let mut spectrum = Self::default();
+        spectrum.adopt(rgb);
+        spectrum
+    }
+
     fn rgb(&self) -> u32 {
         theme::hsv_rgb(self.hue, self.sat, self.val)
     }
 
-    fn adopt(&mut self, color: u32) {
+    pub(crate) fn apply(&mut self, change: ColorChange) -> u32 {
+        match change {
+            ColorChange::Hue(hue) => self.hue = hue.rem_euclid(360.),
+            ColorChange::SaturationValue(sat, val) => {
+                self.sat = sat.clamp(0., 1.);
+                self.val = val.clamp(0., 1.);
+            }
+        }
+        self.rgb()
+    }
+
+    pub(crate) fn adopt(&mut self, color: u32) {
         let (hue, sat, val) = theme::hsv_of(color);
         if sat > 0.001 {
             self.hue = hue;
@@ -90,18 +118,13 @@ impl SettingsPanel {
         if original.rgb().is_none() {
             apply_target(target, SelectionColor::Color(rgb), cx);
         }
-        let mut picker = ColorPicker {
+        let picker = ColorPicker {
             target,
-            hue: 0.,
-            sat: 0.,
-            val: 0.,
+            spectrum: Spectrum::new(rgb),
             original,
-            sv_drag: Rc::default(),
-            hue_drag: Rc::default(),
             focus: cx.focus_handle(),
             needs_focus: Cell::new(true),
         };
-        picker.adopt(rgb);
         let hex = Accent::hex(rgb);
         self.picker_input(target).update(cx, |input, cx| {
             input.set_text(hex, cx);
@@ -153,7 +176,7 @@ impl SettingsPanel {
         if let Some(picker) = self.color_picker.as_mut()
             && picker.target == target
         {
-            picker.adopt(color);
+            picker.spectrum.adopt(color);
         }
     }
 
@@ -164,26 +187,12 @@ impl SettingsPanel {
         }
     }
 
-    fn set_picker_sv(&mut self, sat: f32, val: f32, cx: &mut Context<Self>) {
+    fn set_picker_color(&mut self, change: ColorChange, cx: &mut Context<Self>) {
         let Some(picker) = self.color_picker.as_mut() else {
             return;
         };
-        picker.sat = sat.clamp(0., 1.);
-        picker.val = val.clamp(0., 1.);
-        let target = picker.target;
-        let rgb = picker.rgb();
-        apply_target(target, SelectionColor::Color(rgb), cx);
-        cx.notify();
-    }
-
-    fn set_picker_hue(&mut self, hue: f32, cx: &mut Context<Self>) {
-        let Some(picker) = self.color_picker.as_mut() else {
-            return;
-        };
-        picker.hue = hue.rem_euclid(360.);
-        let target = picker.target;
-        let rgb = picker.rgb();
-        apply_target(target, SelectionColor::Color(rgb), cx);
+        let rgb = picker.spectrum.apply(change);
+        apply_target(picker.target, SelectionColor::Color(rgb), cx);
         cx.notify();
     }
 
@@ -209,56 +218,21 @@ impl SettingsPanel {
             window.focus(&picker.focus, cx);
         }
         let target = picker.target;
-        let hue = picker.hue;
-        let sat = picker.sat;
-        let val = picker.val;
-        let rgb = picker.rgb();
-        let sv_drag = Rc::clone(&picker.sv_drag);
-        let hue_drag = Rc::clone(&picker.hue_drag);
         let focus = picker.focus.clone();
         let input = self.picker_input(target);
         let selector = match target {
             PickerTarget::Tint => "selection-tint-code",
             PickerTarget::Outline => "selection-outline-code",
         };
-        let hex = crate::components::field(&input, window, cx)
-            .debug_selector(move || selector.to_owned())
-            .w(theme::scaled_px(88.))
-            .h(theme::h_ctl_sm())
-            .text_size(theme::fs_12());
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::scaled_px(GAP))
-            .child(
-                div()
-                    .flex()
-                    .gap(theme::scaled_px(GAP))
-                    .child(sv_square(hue, sat, val, sv_drag, cx))
-                    .child(hue_bar(hue, hue_drag, cx)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::scaled_px(GAP))
-                    .child(
-                        div()
-                            .size(theme::scaled_px(24.))
-                            .flex_none()
-                            .rounded(theme::r_8())
-                            .border_1()
-                            .border_color(theme::line_strong())
-                            .bg(theme::rgb_color(rgb)),
-                    )
-                    .child(hex),
-            );
+        let body = picker
+            .spectrum
+            .controls(&input, selector, window, cx, Self::set_picker_color);
         let dialog = Dialog::new(
             "settings-color-picker",
             t!("settings.selection_picker").into_owned(),
         )
         .width(DialogWidth::Message)
-        .w(theme::scaled_px(SV + HUE + GAP) + theme::dialog_pad() + theme::dialog_pad())
+        .w(Spectrum::dialog_width())
         .key_context(CONTEXT)
         .focus_scope(&focus)
         .on_action(cx.listener(Self::on_cancel_color_picker))
@@ -340,13 +314,61 @@ pub(super) fn color_box(
         .into_any_element()
 }
 
-fn sv_square(
-    hue: f32,
-    sat: f32,
-    val: f32,
-    dragging: Rc<Cell<bool>>,
-    cx: &mut Context<SettingsPanel>,
+impl Spectrum {
+    pub(crate) fn dialog_width() -> Pixels {
+        theme::scaled_px(SV + HUE + GAP) + theme::dialog_pad() + theme::dialog_pad()
+    }
+
+    pub(crate) fn controls<T: 'static>(
+        &self,
+        input: &gpui::Entity<crate::text_input::TextInput>,
+        selector: &'static str,
+        window: &Window,
+        cx: &mut Context<T>,
+        change: fn(&mut T, ColorChange, &mut Context<T>),
+    ) -> gpui::Div {
+        let hex = crate::components::field(input, window, cx)
+            .debug_selector(move || selector.to_owned())
+            .w(theme::scaled_px(88.))
+            .h(theme::h_ctl_sm())
+            .text_size(theme::fs_12());
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::scaled_px(GAP))
+            .child(
+                div()
+                    .flex()
+                    .gap(theme::scaled_px(GAP))
+                    .child(sv_square(self, cx, change))
+                    .child(hue_bar(self, cx, change)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::scaled_px(GAP))
+                    .child(
+                        div()
+                            .size(theme::scaled_px(24.))
+                            .flex_none()
+                            .rounded(theme::r_8())
+                            .border_1()
+                            .border_color(theme::line_strong())
+                            .bg(theme::rgb_color(self.rgb())),
+                    )
+                    .child(hex),
+            )
+    }
+}
+
+fn sv_square<T: 'static>(
+    spectrum: &Spectrum,
+    cx: &mut Context<T>,
+    change: fn(&mut T, ColorChange, &mut Context<T>),
 ) -> AnyElement {
+    let (hue, sat, val) = (spectrum.hue, spectrum.sat, spectrum.val);
+    let dragging = Rc::clone(&spectrum.sv_drag);
     let panel = cx.entity().downgrade();
     canvas(
         |bounds, _, _| bounds,
@@ -389,7 +411,9 @@ fn sv_square(
                 cx.stop_propagation();
                 d.set(true);
                 let (s, v) = at(e.position);
-                let _ = panel_down.update(cx, |this, cx| this.set_picker_sv(s, v, cx));
+                let _ = panel_down.update(cx, |this, cx| {
+                    change(this, ColorChange::SaturationValue(s, v), cx)
+                });
                 window.refresh();
             });
             let (d, panel_move) = (Rc::clone(&dragging), panel.clone());
@@ -400,7 +424,9 @@ fn sv_square(
                 if e.pressed_button == Some(MouseButton::Left) {
                     cx.stop_propagation();
                     let (s, v) = at(e.position);
-                    let _ = panel_move.update(cx, |this, cx| this.set_picker_sv(s, v, cx));
+                    let _ = panel_move.update(cx, |this, cx| {
+                        change(this, ColorChange::SaturationValue(s, v), cx)
+                    });
                 } else {
                     d.set(false);
                 }
@@ -423,7 +449,13 @@ fn sv_square(
     .into_any_element()
 }
 
-fn hue_bar(hue: f32, dragging: Rc<Cell<bool>>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+fn hue_bar<T: 'static>(
+    spectrum: &Spectrum,
+    cx: &mut Context<T>,
+    change: fn(&mut T, ColorChange, &mut Context<T>),
+) -> AnyElement {
+    let hue = spectrum.hue;
+    let dragging = Rc::clone(&spectrum.hue_drag);
     let panel = cx.entity().downgrade();
     canvas(
         |bounds, _, _| bounds,
@@ -462,7 +494,7 @@ fn hue_bar(hue: f32, dragging: Rc<Cell<bool>>, cx: &mut Context<SettingsPanel>) 
                 cx.stop_propagation();
                 d.set(true);
                 let hue = at(e.position);
-                let _ = panel_down.update(cx, |this, cx| this.set_picker_hue(hue, cx));
+                let _ = panel_down.update(cx, |this, cx| change(this, ColorChange::Hue(hue), cx));
                 window.refresh();
             });
             let (d, panel_move) = (Rc::clone(&dragging), panel.clone());
@@ -473,7 +505,8 @@ fn hue_bar(hue: f32, dragging: Rc<Cell<bool>>, cx: &mut Context<SettingsPanel>) 
                 if e.pressed_button == Some(MouseButton::Left) {
                     cx.stop_propagation();
                     let hue = at(e.position);
-                    let _ = panel_move.update(cx, |this, cx| this.set_picker_hue(hue, cx));
+                    let _ =
+                        panel_move.update(cx, |this, cx| change(this, ColorChange::Hue(hue), cx));
                 } else {
                     d.set(false);
                 }

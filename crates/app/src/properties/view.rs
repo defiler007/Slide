@@ -19,6 +19,7 @@ use crate::assets::Icon;
 use crate::chrome::ChromeExt as _;
 use crate::explorer::{caption_buttons, entry_icon, kind_icon};
 use crate::theme::{self, UiFont as _};
+use crate::workspace::tooltip;
 
 /// From this width on the cards sit in two columns, below it in one.
 const TWO_COLUMNS_FROM: f32 = 680.;
@@ -72,11 +73,13 @@ fn action(
     id: &'static str,
     icon: Icon,
     label: impl std::fmt::Display,
+    tip: impl Into<gpui::SharedString>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
     crate::components::Button::new(id, label.to_string())
         .icon(icon)
         .in_row()
+        .tooltip(tooltip(tip))
         .key_stop()
         .on_click(on_click)
         .into_any_element()
@@ -121,6 +124,7 @@ impl Properties {
         let thumb = div()
             .id("props-hero")
             .debug_selector(|| "props-hero".to_owned())
+            .tooltip(tooltip(t!("props_tip.summary")))
             .size(HERO)
             .flex_none()
             .flex()
@@ -138,6 +142,7 @@ impl Properties {
             div()
                 .id("props-name")
                 .debug_selector(|| "props-name".to_owned())
+                .tooltip(tooltip(t!("props_tip.name")))
                 .w_full()
                 .min_w_0()
                 .h(theme::h_ctl())
@@ -172,6 +177,7 @@ impl Properties {
             div()
                 .id("props-title")
                 .a11y(gpui::Role::Heading, text.clone())
+                .tooltip(tooltip(text.clone()))
                 .w_full()
                 .min_w_0()
                 .text_size(theme::fs_20())
@@ -216,6 +222,7 @@ impl Properties {
                         div()
                             .id(("props-summary", ix))
                             .a11y_text(move || spoken)
+                            .tooltip(tooltip(t!("props_tip.summary")))
                             .text_size(theme::fs_13())
                             .text_color(theme::text_muted())
                             .child(line)
@@ -238,6 +245,7 @@ impl Properties {
                 "props-act-open",
                 Icon::Open,
                 t!("props.act_open"),
+                t!("props_tip.open"),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.open_item(cx)),
             ));
             if item.entry.is_dir_like() && !self.is_drive() {
@@ -245,6 +253,7 @@ impl Properties {
                     "props-act-tab",
                     Icon::TabOpen,
                     t!("menu.open_in_new_tab"),
+                    t!("props_tip.new_tab"),
                     cx.listener(|this, _: &ClickEvent, _, cx| this.open_in_new_tab(cx)),
                 ));
             } else if !item.entry.is_dir_like() {
@@ -252,6 +261,7 @@ impl Properties {
                     "props-act-with",
                     Icon::OpenWith,
                     t!("props.act_open_with"),
+                    t!("props_tip.open_with"),
                     cx.listener(|this, _: &ClickEvent, window, _| this.change_app(window)),
                 ));
             }
@@ -260,6 +270,7 @@ impl Properties {
             "props-act-copy",
             Icon::CopyPath,
             t!("menu.copy_path"),
+            t!("props_tip.copy_path"),
             cx.listener(|this, _: &ClickEvent, _, _| this.copy_path()),
         ));
         if let Some(item) = single {
@@ -273,6 +284,7 @@ impl Properties {
                     } else {
                         t!("props.act_favorite")
                     },
+                    t!("props_tip.favorite"),
                     cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_favorite(cx)),
                 ));
             } else if !item.entry.is_dir_like() {
@@ -281,6 +293,7 @@ impl Properties {
                     "props-act-show",
                     Icon::External,
                     t!("props.act_show"),
+                    t!("props_tip.show"),
                     cx.listener(move |_, _: &ClickEvent, _, cx| Self::reveal(&path, cx)),
                 ));
             }
@@ -375,6 +388,7 @@ impl Properties {
                         button(
                             "props-native",
                             t!("props.windows_properties"),
+                            t!("props_tip.native"),
                             cx.listener(|this, _: &ClickEvent, window, _| {
                                 this.windows_properties(window);
                             }),
@@ -386,6 +400,7 @@ impl Properties {
                     .child(button(
                         "props-close",
                         t!("props.close"),
+                        t!("props_tip.close"),
                         cx.listener(|this, _: &ClickEvent, window, _| this.close_window(window)),
                     )),
             )
@@ -418,6 +433,8 @@ impl Render for Properties {
             let (hero, hero_h) = self.hero(cx);
             estimate += hero_h + EST_GAP;
             let general = self.general_card(cx);
+            let file = self.file_card();
+            let signatures = self.signature_card();
             let time = self.time_card();
             // A drive has no attributes to set here, nor has anything in an archive.
             let settable = !self.is_drive() && !self.is_archived();
@@ -425,10 +442,23 @@ impl Render for Properties {
             let space = self.space_card();
             // Where the attributes and the space card go: in two columns, wherever the sides end
             // up closest in height, so the shorter one doesn't leave a blank below it.
+            // A long Details card can fill the right side by itself.
+            let mut left_height = general.1;
+            let mut right_height = file.as_ref().map_or(0., |card| card.1);
+            let signatures_left = !columns || right_height > left_height;
+            if let Some((_, h)) = &signatures {
+                if signatures_left {
+                    left_height += h;
+                } else {
+                    right_height += h;
+                }
+            }
+            let time_height = time.as_ref().map_or(0., |card| card.1);
+            let time_left = columns && right_height > left_height;
             let (security_left, space_left) = if columns {
                 balanced_sides(
-                    general.1,
-                    time.as_ref().map_or(0., |t| t.1),
+                    left_height + if time_left { time_height } else { 0. },
+                    right_height + if time_left { 0. } else { time_height },
                     security.as_ref().map(|s| s.1),
                     space.as_ref().map(|s| s.1),
                 )
@@ -437,8 +467,14 @@ impl Render for Properties {
             };
             let mut left: Vec<(AnyElement, f32)> = vec![general];
             let mut right: Vec<(AnyElement, f32)> = Vec::new();
-            right.extend(time);
-            for (card, to_left) in [(space, space_left), (security, security_left)] {
+            // Beside General on wide windows, immediately below it on narrow ones.
+            for (card, to_left) in [
+                (file, !columns),
+                (signatures, signatures_left),
+                (time, time_left),
+                (space, space_left),
+                (security, security_left),
+            ] {
                 if to_left {
                     left.extend(card);
                 } else {

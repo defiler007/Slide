@@ -54,6 +54,231 @@ fn open_pdf_tab(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestC
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn pdf_menu_open_uses_the_current_tab_and_back_restores_it(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\docs", vec![file("notes.PDF", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\docs");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\docs"));
+    let path = PathBuf::from(r"C:\docs\notes.PDF");
+    for internal in [true, false] {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(
+                    |st| {
+                        st.pdf_in_app = internal;
+                        if !internal {
+                            st.nav_scope = crate::settings::NavScope::WithinTab;
+                        }
+                    },
+                    cx,
+                );
+            });
+        });
+        right_click(&view, cx, Some(0));
+        view.update(cx, |v, _| {
+            let menu = v.context_menu.open.as_ref().unwrap();
+            assert!(menu.commands().contains(&MenuCommand::Open));
+            assert_eq!(
+                menu.shortcut_of(&t!("menu.open")),
+                internal.then_some("Enter")
+            );
+        });
+        run_command(&view, cx, MenuCommand::Open);
+        settle(cx);
+        assert!(drawn(cx, "pdf-page"));
+        ws.update(cx, |ws, cx| {
+            let tabs = ws.session_snapshot(cx).tabs;
+            assert_eq!(ws.active, 0);
+            assert_eq!(tabs.len(), 1);
+            assert_eq!(tabs[0].pdf.as_ref(), Some(&path));
+        });
+        cx.simulate_keystrokes("alt-left");
+        settle(cx);
+        assert!(!drawn(cx, "pdf-page"));
+        assert!(drawn(cx, "name:notes.PDF"));
+        view.update(cx, |v, _| assert_eq!(selected_names(v), ["notes.PDF"]));
+    }
+    assert!(shell.opened.lock().is_empty());
+    double_click_drawn(cx, "name:notes.PDF");
+    wait_shell_in(cx, "external PDF double-click", || {
+        !shell.opened.lock().is_empty()
+    });
+    assert_eq!(*shell.opened.lock(), [path]);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn pdf_activation_stays_here_and_back_restores_the_list(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\docs", vec![file("a.pdf", 1), file("b.pdf", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\docs");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\docs"));
+    double_click_drawn(cx, "name:a.pdf");
+    settle(cx);
+    assert!(drawn(cx, "pdf-page"));
+    ws.update(cx, |ws, cx| {
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].pdf, Some(PathBuf::from(r"C:\docs\a.pdf")));
+    });
+    click_drawn(cx, "back");
+    settle(cx);
+    assert!(drawn(cx, "name:a.pdf"));
+    view.update(cx, |v, _| assert_eq!(selected_names(v), ["a.pdf"]));
+
+    click_drawn(cx, "name:b.pdf");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    ws.update(cx, |ws, cx| {
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].pdf, Some(PathBuf::from(r"C:\docs\b.pdf")));
+    });
+    cx.simulate_keystrokes("alt-left");
+    settle(cx);
+    view.update(cx, |v, _| assert_eq!(selected_names(v), ["b.pdf"]));
+
+    // Ctrl+Enter remains separate. A later Open still targets the originating tab.
+    cx.simulate_keystrokes("ctrl-enter");
+    settle(cx);
+    assert_eq!(ws.update(cx, |ws, _| ws.active), 1);
+    cx.simulate_keystrokes("ctrl-1");
+    settle(cx);
+    right_click(&view, cx, Some(1));
+    run_command(&view, cx, MenuCommand::Open);
+    settle(cx);
+    ws.update(cx, |ws, cx| {
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(ws.active, 0);
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(tabs[0].pdf, Some(PathBuf::from(r"C:\docs\b.pdf")));
+        assert_eq!(tabs[0].pdf, tabs[1].pdf);
+    });
+    assert!(shell.opened.lock().is_empty());
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_favorite_pdf_opens_over_the_current_folder(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\work", vec![file("readme.txt", 1)]);
+    fs.insert_dir(r"C:\docs", vec![file("notes.pdf", 1)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), r"C:\work");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\work"));
+    let path = PathBuf::from(r"C:\docs\notes.pdf");
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.pin_file(&path);
+                },
+                cx,
+            );
+        });
+    });
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_clicked(path.clone(), gpui::Modifiers::none(), window, cx);
+    });
+    settle(cx);
+    ws.update(cx, |ws, cx| {
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(tabs.len(), 1);
+        assert_eq!(tabs[0].pdf.as_ref(), Some(&path));
+    });
+    cx.simulate_keystrokes("alt-left");
+    settle(cx);
+    assert!(drawn(cx, "name:readme.txt"));
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn enter_on_several_pdfs_keeps_the_first_here(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\docs", vec![file("a.pdf", 1), file("b.pdf", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\docs");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\docs"));
+    click_drawn(cx, "name:a.pdf");
+    cx.simulate_keystrokes("shift-down enter");
+    settle(cx);
+    ws.update(cx, |ws, cx| {
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(ws.active, 0);
+        assert_eq!(tabs.len(), 2);
+        assert_eq!(tabs[0].pdf, Some(PathBuf::from(r"C:\docs\a.pdf")));
+        assert_eq!(tabs[1].pdf, Some(PathBuf::from(r"C:\docs\b.pdf")));
+    });
+    cx.simulate_keystrokes("alt-left");
+    settle(cx);
+    assert!(drawn(cx, "name:a.pdf"));
+    view.update(cx, |v, _| assert_eq!(selected_names(v), ["a.pdf", "b.pdf"]));
+    assert!(shell.opened.lock().is_empty());
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn explicit_pdf_tabs_override_external_open(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\docs",
+        vec![file("a.PDF", 1), file("b.pdf", 1), file("c.txt", 1)],
+    );
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\docs");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\docs"));
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.pdf_in_app = false, cx);
+        });
+    });
+    click_drawn(cx, "name:a.PDF");
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "ordinary Enter uses the default app", || {
+        !shell.opened.lock().is_empty()
+    });
+    let first = PathBuf::from(r"C:\docs\a.PDF");
+    assert_eq!(shell.opened.lock().as_slice(), std::slice::from_ref(&first));
+    cx.simulate_keystrokes("ctrl-enter");
+    settle(cx);
+    assert!(drawn(cx, "pdf-page"));
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.active, 1);
+        assert_eq!(ws.session_snapshot(cx).tabs[1].pdf.as_ref(), Some(&first));
+    });
+
+    cx.simulate_keystrokes("ctrl-1");
+    settle(cx);
+    right_click(&view, cx, Some(1));
+    view.update(cx, |v, _| {
+        let menu = v.context_menu.open.as_ref().unwrap();
+        assert_eq!(
+            menu.shortcut_of(&t!("menu.open_in_new_tab")),
+            Some("Ctrl+Enter")
+        );
+        assert!(!menu.commands().contains(&MenuCommand::OpenAsFolder));
+    });
+    run_command(&view, cx, MenuCommand::OpenInNewTab);
+    settle(cx);
+    assert!(drawn(cx, "pdf-page"));
+    ws.update(cx, |ws, cx| {
+        let tabs = ws.session_snapshot(cx).tabs;
+        assert_eq!(ws.active, 1);
+        assert_eq!(tabs.len(), 3);
+        assert_eq!(tabs[1].pdf, Some(PathBuf::from(r"C:\docs\b.pdf")));
+        assert_eq!(tabs[2].pdf.as_ref(), Some(&first));
+    });
+    assert_eq!(*shell.opened.lock(), [first]);
+}
+
+#[gpui::test]
 fn a_pdf_tab_keeps_the_tab_strip_and_the_close_button(cx: &mut TestAppContext) {
     let (ws, cx) = open_pdf_tab(cx);
     assert_eq!(
@@ -203,9 +428,16 @@ fn all_tabs_lists_a_pdf_with_the_pdf_icon(cx: &mut TestAppContext) {
         .position(|label| label.contains("notes"))
         .unwrap_or_else(|| panic!("the PDF is listed: {labels:?}"));
     assert_eq!(
-        glyphs[pdf],
-        Some(Icon::Preview),
-        "the PDF row uses the PDF icon: {labels:?} {glyphs:?}"
+        glyphs[pdf], None,
+        "the PDF row uses the file's own icon, not a command glyph: {labels:?} {glyphs:?}"
+    );
+    assert_eq!(
+        ws.update(cx, |ws, cx| ws.pdf_tab_look(cx)),
+        Some(arke_core::file_look::Look::of(
+            arke_core::filetype::FileKind::Pdf,
+            "pdf"
+        )),
+        "the PDF tab uses the same icon as the file in the list"
     );
     let folder = labels
         .iter()

@@ -227,15 +227,15 @@ impl Render for Workspace {
                 view.update(cx, |e, cx| e.redo_file_op(a, window, cx));
             }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoBack, window, cx| {
-                if Self::across_tabs(cx) {
+                if this.pdf_in_place() || Self::across_tabs(cx) {
                     cx.stop_propagation();
-                    this.step_timeline(true, window, cx);
+                    this.go_in_history(true, window, cx);
                 }
             }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoForward, window, cx| {
-                if Self::across_tabs(cx) {
+                if this.pdf_in_place() || Self::across_tabs(cx) {
                     cx.stop_propagation();
-                    this.step_timeline(false, window, cx);
+                    this.go_in_history(false, window, cx);
                 }
             }))
             // Mouse back/forward act on release, like File Explorer and browsers (#497).
@@ -247,9 +247,9 @@ impl Render for Workspace {
                     return;
                 }
                 let back = direction == gpui::NavigationDirection::Back;
-                if Self::across_tabs(cx) {
+                if this.pdf_in_place() || Self::across_tabs(cx) {
                     cx.stop_propagation();
-                    this.step_timeline(back, window, cx);
+                    this.go_in_history(back, window, cx);
                 }
             }))
             // A two-finger touchpad swipe anywhere in the window goes back or forward (#70).
