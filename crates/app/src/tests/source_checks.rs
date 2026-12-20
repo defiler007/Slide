@@ -360,6 +360,8 @@ const STAYS_LOCAL: &[&str] = &[
     // Properties' cards report their height for the window's two-column layout, and their
     // rows are aligned label and value columns.
     "properties/cards.rs card",
+    "properties/cards.rs file_card",
+    "properties/cards.rs signature_card",
     "properties/cards.rs general_card",
     "properties/cards.rs time_card",
     "properties/cards.rs security_card",

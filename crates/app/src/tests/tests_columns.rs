@@ -628,7 +628,7 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
         "still on"
     );
     // Back in the window it was dragged in: exactly the width dragged.
-    cx.simulate_resize(gpui::size(px(1600.), px(900.)));
+    cx.simulate_resize(gpui::size(width, px(900.)));
     cx.run_until_parked();
     assert_eq!(view.update(cx, |v, _| v.fit_for_test()), (true, 586.));
     let list = view.update(cx, |v, _| v.list_bounds_for_test());
