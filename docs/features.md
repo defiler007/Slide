@@ -225,6 +225,9 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 - A folder you have no permission to open offers "Get access permanently…", File Explorer's
   Continue: after administrator approval your account is added to the folder's permissions and
   the folder opens. Windows' own folders, which File Explorer can't open either, say so instead.
+- For a single folder, "Open in new tab" in the menu leaves the current tab in front.
+  Ctrl+Enter brings the new tab forward. For local PDFs and supported archives, both commands
+  bring the new tab forward.
 - For local PDFs, double-click or Enter opens the file in the current tab when "Open PDFs in
   Slide" is on, or uses the default program when it is off. The menu's "Open" always uses the
   current tab. Back restores the folder or Home. "Open in new tab" and Ctrl+Enter use a
