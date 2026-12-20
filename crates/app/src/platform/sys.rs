@@ -386,9 +386,10 @@ pub(crate) use super::windows::icons::cloud_thumbnail as make_cloud_thumbnail;
 #[cfg(all(windows, not(test)))]
 pub(crate) use super::windows::pdf::render_page as render_pdf_page;
 // Print a PDF from Slide: the Windows print dialog, then the pages drawn here.
-#[cfg(not(windows))]
+// Test builds stub the dialog in `print_open_pdf`, so the real entry is unused there.
+#[cfg(all(not(windows), not(test)))]
 pub(crate) use super::port::sys::print_pdf_file;
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 pub(crate) use super::windows::print_pdf_file;
 #[cfg(windows)]
 pub(crate) use arke_platform::windows::authenticode;

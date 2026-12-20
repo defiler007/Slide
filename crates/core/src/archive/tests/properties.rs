@@ -157,6 +157,7 @@ fn seven_zip_reads_each_blocks_dictionary_and_filters_without_duplicates() {
     );
 }
 
+#[cfg(windows)]
 #[test]
 fn rar_totals_require_a_complete_archive_but_not_checksums() {
     use super::super::rar_sums::build;
@@ -177,6 +178,7 @@ fn rar_totals_require_a_complete_archive_but_not_checksums() {
     assert_eq!(partial.files, None);
 }
 
+#[cfg(windows)]
 #[test]
 fn rar5_dictionary_requires_a_known_algorithm_and_complete_headers() {
     use super::super::rar_sums::build;

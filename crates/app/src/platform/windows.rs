@@ -6,6 +6,7 @@ pub(crate) mod folder_com;
 pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
 pub(crate) mod machine_class;
+#[cfg(not(test))]
 pub(crate) mod pdf_print;
 pub(crate) mod pipe;
 pub(crate) mod placeholders;
@@ -3022,6 +3023,7 @@ pub(crate) fn restore_window(window: WindowRef) {
 }
 
 /// Prints `path` from Slide: the Windows print dialog, then the pages drawn here.
+#[cfg(not(test))]
 pub(crate) fn print_pdf_file(
     path: &Path,
     password: &str,

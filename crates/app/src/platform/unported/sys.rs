@@ -305,6 +305,7 @@ pub(crate) fn open_in_explorer(_target: &str) -> bool {
 }
 
 /// Prints a PDF from the app: not supported here.
+#[cfg(not(test))]
 pub(crate) fn print_pdf_file(
     _path: &Path,
     _password: &str,

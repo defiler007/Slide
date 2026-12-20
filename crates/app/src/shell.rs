@@ -1184,6 +1184,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// program for its type: then Arke goes into it instead of handing it over. Asked each time one
     /// is opened (a couple of registry reads), so a program chosen meanwhile counts at once.
     /// Background thread.
+    ///
+    /// Slide opens archives from Settings and `opens_with_arke`; this remains for the platform
+    /// impls and the fake shells.
+    #[allow(dead_code)]
     fn opens_as_folder(&self, path: &Path) -> bool {
         let _ = path;
         false
