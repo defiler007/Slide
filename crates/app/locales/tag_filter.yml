@@ -15,6 +15,7 @@ filter.tags:
   it: Tag
   pl: Tagi
   uk: Теги
+  el-GR: Ετικέτες
 filter.any_tag:
   en: No tag filter
   zh-TW: 不限標籤
@@ -31,6 +32,7 @@ filter.any_tag:
   it: Nessun filtro per tag
   pl: Bez filtra tagów
   uk: Без фільтра за тегами
+  el-GR: Χωρίς φίλτρο ετικέτας
 filter.tagged:
   en: All tagged files
   zh-TW: 所有已加標籤的檔案
@@ -47,3 +49,4 @@ filter.tagged:
   it: Tutti i file con tag
   pl: Wszystkie pliki z tagami
   uk: Усі файли з тегами
+  el-GR: Όλα τα αρχεία με ετικέτα

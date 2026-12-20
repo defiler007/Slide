@@ -15,6 +15,7 @@ signature.title:
   it: "Firme digitali"
   pl: "Podpisy cyfrowe"
   uk: "Цифрові підписи"
+  el-GR: Ψηφιακές υπογραφές
 signature.signer:
   en: "Signer"
   zh-TW: "簽署者"
@@ -31,6 +32,7 @@ signature.signer:
   it: "Firmatario"
   pl: "Podpisujący"
   uk: "Підписувач"
+  el-GR: Υπογράφων
 signature.issuer:
   en: "Issued by"
   zh-TW: "簽發者"
@@ -47,6 +49,7 @@ signature.issuer:
   it: "Rilasciato da"
   pl: "Wystawca"
   uk: "Ким видано"
+  el-GR: Εκδόθηκε από
 signature.digest:
   en: "Digest algorithm"
   zh-TW: "摘要演算法"
@@ -63,6 +66,7 @@ signature.digest:
   it: "Algoritmo di hash"
   pl: "Algorytm skrótu"
   uk: "Алгоритм гешування"
+  el-GR: Αλγόριθμος σύνοψης
 signature.signed_at:
   en: "Signing time"
   zh-TW: "簽署時間"
@@ -79,6 +83,7 @@ signature.signed_at:
   it: "Data e ora della firma"
   pl: "Czas podpisania"
   uk: "Час підписання"
+  el-GR: Χρόνος υπογραφής
 signature.valid_from:
   en: "Valid from"
   zh-TW: "有效期自"
@@ -95,6 +100,7 @@ signature.valid_from:
   it: "Valido dal"
   pl: "Ważny od"
   uk: "Чинний з"
+  el-GR: Έγκυρο από
 signature.valid_until:
   en: "Valid until"
   zh-TW: "有效期至"
@@ -111,6 +117,7 @@ signature.valid_until:
   it: "Valido fino al"
   pl: "Ważny do"
   uk: "Чинний до"
+  el-GR: Έγκυρο έως
 signature.status:
   en: "Verification"
   zh-TW: "驗證"
@@ -127,6 +134,7 @@ signature.status:
   it: "Verifica"
   pl: "Weryfikacja"
   uk: "Перевірка"
+  el-GR: Επαλήθευση
 signature.trusted:
   en: "Verified by Windows"
   zh-TW: "已通過 Windows 驗證"
@@ -143,6 +151,7 @@ signature.trusted:
   it: "Verificata da Windows"
   pl: "Zweryfikowano przez system Windows"
   uk: "Підтверджено Windows"
+  el-GR: Επαληθεύτηκε από τα Windows
 signature.failed:
   en: "Not verified by Windows"
   zh-TW: "未通過 Windows 驗證"
@@ -159,6 +168,7 @@ signature.failed:
   it: "Non verificata da Windows"
   pl: "System Windows nie zweryfikował podpisu"
   uk: "Не підтверджено Windows"
+  el-GR: Δεν επαληθεύτηκε από τα Windows
 signature.changed:
   en: "File digest mismatch"
   zh-TW: "檔案摘要不符"
@@ -175,6 +185,7 @@ signature.changed:
   it: "L’hash del file non corrisponde"
   pl: "Niezgodny skrót pliku"
   uk: "Геш файлу не збігається"
+  el-GR: Αναντιστοιχία σύνοψης αρχείου
 signature.tamper_warning:
   en: "Warning: This file may have been modified after signing."
   zh-TW: "警告：此檔案可能在簽署後遭到修改。"
@@ -191,6 +202,7 @@ signature.tamper_warning:
   it: "Attenzione: il file potrebbe essere stato modificato dopo la firma."
   pl: "Ostrzeżenie: Plik mógł zostać zmieniony po podpisaniu."
   uk: "Увага! Можливо, файл було змінено після підписання."
+  el-GR: "Προειδοποίηση: Αυτό το αρχείο μπορεί να έχει τροποποιηθεί μετά την υπογραφή."
 signature.unchecked:
   en: "Not checked"
   zh-TW: "尚未檢查"
@@ -207,6 +219,7 @@ signature.unchecked:
   it: "Non controllata"
   pl: "Nie sprawdzono"
   uk: "Не перевірено"
+  el-GR: Δεν ελέγχθηκε
 signature.reason:
   en: "Reason"
   zh-TW: "原因"
@@ -223,6 +236,7 @@ signature.reason:
   it: "Motivo"
   pl: "Powód"
   uk: "Причина"
+  el-GR: Λόγος
 signature.method:
   en: "Signature method"
   zh-TW: "簽章方式"
@@ -239,6 +253,7 @@ signature.method:
   it: "Metodo di firma"
   pl: "Metoda podpisywania"
   uk: "Спосіб підписання"
+  el-GR: Μέθοδος υπογραφής
 signature.timestamp:
   en: "Timestamp"
   zh-TW: "時間戳記"
@@ -255,6 +270,7 @@ signature.timestamp:
   it: "Marca temporale"
   pl: "Znacznik czasu"
   uk: "Позначка часу"
+  el-GR: Χρονοσήμανση
 signature.missing_signer:
   en: "Signer not specified"
   zh-TW: "未指定簽署者"
@@ -271,3 +287,4 @@ signature.missing_signer:
   it: "Firmatario non specificato"
   pl: "Nie określono podpisującego"
   uk: "Підписувача не вказано"
+  el-GR: Δεν έχει οριστεί υπογράφων

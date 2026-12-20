@@ -15,6 +15,7 @@ props.office_title:
   it: Titolo
   pl: Tytuł
   uk: Назва
+  el-GR: Τίτλος
 props.office_title_tip:
   en: The title saved in the document may differ from the file name.
   zh-TW: 文件中儲存的標題可能與檔名不同。
@@ -31,6 +32,7 @@ props.office_title_tip:
   it: Il titolo salvato nel documento può essere diverso dal nome del file.
   pl: Tytuł zapisany w dokumencie może się różnić od nazwy pliku.
   uk: Назва в документі може відрізнятися від імені файлу.
+  el-GR: Ο τίτλος που αποθηκεύτηκε στο έγγραφο μπορεί να διαφέρει από το όνομα αρχείου.
 props.office_authors:
   en: Authors
   zh-TW: 作者
@@ -47,6 +49,7 @@ props.office_authors:
   it: Autori
   pl: Autorzy
   uk: Автори
+  el-GR: Συντάκτες
 props.office_authors_tip:
   en: People listed as authors in the document, regardless of who owns the file.
   zh-TW: 文件中列出的作者，與檔案擁有者無關。
@@ -63,6 +66,7 @@ props.office_authors_tip:
   it: Autori indicati nel documento, a prescindere dal proprietario del file.
   pl: Autorzy wymienieni w dokumencie, niezależnie od tego, kto jest właścicielem pliku.
   uk: Автори, зазначені в документі, незалежно від того, кому належить файл.
+  el-GR: Άτομα που αναφέρονται ως συντάκτες στο έγγραφο, ανεξάρτητα από το ποιος κατέχει το αρχείο.
 props.office_subject:
   en: Subject
   zh-TW: 主旨
@@ -79,6 +83,7 @@ props.office_subject:
   it: Oggetto
   pl: Temat
   uk: Тема
+  el-GR: Θέμα
 props.office_subject_tip:
   en: The topic entered in the document properties.
   zh-TW: 在文件內容中輸入的主旨。
@@ -95,6 +100,7 @@ props.office_subject_tip:
   it: Argomento indicato nelle proprietà del documento.
   pl: Temat wpisany we właściwościach dokumentu.
   uk: Тема, зазначена у властивостях документа.
+  el-GR: Το θέμα που καταχωρίστηκε στις ιδιότητες του εγγράφου.
 props.office_application:
   en: Application
   zh-TW: 應用程式
@@ -111,6 +117,7 @@ props.office_application:
   it: Applicazione
   pl: Aplikacja
   uk: Програма
+  el-GR: Εφαρμογή
 props.office_application_tip:
   en: The program recorded in the document, not the default app for opening this file.
   zh-TW: 文件中記錄的程式，不是開啟此檔案的預設應用程式。
@@ -127,6 +134,7 @@ props.office_application_tip:
   it: Programma indicato nel documento, non l’app predefinita per aprire il file.
   pl: Program zapisany w dokumencie, a nie domyślna aplikacja do otwierania pliku.
   uk: Програма, зазначена в документі, а не стандартна програма для відкриття файлу.
+  el-GR: Το πρόγραμμα που καταγράφεται στο έγγραφο, όχι η προεπιλεγμένη εφαρμογή για άνοιγμα αυτού του αρχείου.
 props.office_last_saved_by:
   en: Last saved by
   zh-TW: 上次儲存者
@@ -143,6 +151,7 @@ props.office_last_saved_by:
   it: Ultimo salvataggio di
   pl: Ostatnio zapisane przez
   uk: Ким збережено
+  el-GR: Τελευταία αποθήκευση από
 props.office_last_saved_by_tip:
   en: The user name recorded at the last save may differ from the author.
   zh-TW: 上次儲存時記錄的使用者名稱可能與作者不同。
@@ -159,6 +168,7 @@ props.office_last_saved_by_tip:
   it: Il nome utente registrato all’ultimo salvataggio può essere diverso da quello dell’autore.
   pl: Nazwa użytkownika z ostatniego zapisu może się różnić od nazwiska autora.
   uk: Ім’я користувача під час останнього збереження може відрізнятися від імені автора.
+  el-GR: Το όνομα χρήστη που καταγράφηκε στην τελευταία αποθήκευση μπορεί να διαφέρει από τον συντάκτη.
 props.office_created:
   en: Document created
   zh-TW: 文件建立時間
@@ -175,6 +185,7 @@ props.office_created:
   it: Creazione documento
   pl: Utworzenie dokumentu
   uk: Створення документа
+  el-GR: Δημιουργία εγγράφου
 props.office_created_tip:
   en: Creation time stored in the document. Copying the file can give the copy a newer date.
   zh-TW: 文件中儲存的建立時間。複製檔案後，副本的建立時間可能較晚。
@@ -191,6 +202,7 @@ props.office_created_tip:
   it: Data di creazione salvata nel documento. Una copia del file può avere una data più recente.
   pl: Czas utworzenia zapisany w dokumencie. Kopia pliku może mieć późniejszą datę utworzenia.
   uk: Час створення з властивостей документа. Копія файлу може мати пізнішу дату створення.
+  el-GR: Χρόνος δημιουργίας που αποθηκεύεται στο έγγραφο. Η αντιγραφή του αρχείου μπορεί να δώσει στο αντίγραφο νεότερη ημερομηνία.
 props.office_modified:
   en: Document modified
   zh-TW: 文件修改時間
@@ -207,6 +219,7 @@ props.office_modified:
   it: Modifica documento
   pl: Modyfikacja dokumentu
   uk: Змінення документа
+  el-GR: Τροποποίηση εγγράφου
 props.office_modified_tip:
   en: Last change recorded in the document, which may differ from the file’s modification time.
   zh-TW: 文件中記錄的上次修改時間，可能與檔案的修改時間不同。
@@ -223,6 +236,7 @@ props.office_modified_tip:
   it: Ultima modifica registrata nel documento. Può differire dall’ora di modifica del file.
   pl: Czas ostatniej zmiany zapisany w dokumencie może się różnić od czasu modyfikacji pliku.
   uk: Час останньої зміни в документі може відрізнятися від часу зміни файлу.
+  el-GR: Τελευταία αλλαγή που καταγράφηκε στο έγγραφο, η οποία μπορεί να διαφέρει από τον χρόνο τροποποίησης του αρχείου.
 props.office_pages:
   en: Pages
   zh-TW: 頁數
@@ -239,6 +253,7 @@ props.office_pages:
   it: Pagine
   pl: Strony
   uk: Сторінки
+  el-GR: Σελίδες
 props.office_pages_tip:
   en: Saved page count. Different fonts or print settings can change the number of pages.
   zh-TW: 儲存的頁數。字型或列印設定不同時，頁數可能會改變。
@@ -255,6 +270,7 @@ props.office_pages_tip:
   it: Numero di pagine salvato. Può variare in base ai caratteri o alle impostazioni di stampa.
   pl: Zapisana liczba stron. Może się zmienić przy innych czcionkach lub ustawieniach wydruku.
   uk: Збережена кількість сторінок. Вона може залежати від шрифтів і параметрів друку.
+  el-GR: Αποθηκευμένος αριθμός σελίδων. Διαφορετικές γραμματοσειρές ή ρυθμίσεις εκτύπωσης μπορούν να αλλάξουν τον αριθμό σελίδων.
 props.office_words:
   en: Words
   zh-TW: 字數
@@ -271,6 +287,7 @@ props.office_words:
   it: Parole
   pl: Wyrazy
   uk: Слова
+  el-GR: Λέξεις
 props.office_words_tip:
   en: Word count saved by the application. The text is not recounted here.
   zh-TW: 應用程式儲存的字數，此處不會重新計算。
@@ -287,6 +304,7 @@ props.office_words_tip:
   it: Conteggio delle parole salvato dall’applicazione. Qui le parole non vengono ricontate.
   pl: Liczba wyrazów zapisana przez aplikację. Wyrazy nie są tu liczone ponownie.
   uk: Кількість слів, збережена програмою. Тут слова не підраховуються повторно.
+  el-GR: Αριθμός λέξεων που αποθήκευσε η εφαρμογή. Το κείμενο δεν μετράται ξανά εδώ.
 props.office_sheets:
   en: Sheets
   zh-TW: 工作表數
@@ -303,6 +321,7 @@ props.office_sheets:
   it: Fogli
   pl: Arkusze
   uk: Аркуші
+  el-GR: Φύλλα
 props.office_sheets_tip:
   en: Number of sheets in the workbook, including hidden sheets.
   zh-TW: 活頁簿中的工作表總數，包含隱藏的工作表。
@@ -319,6 +338,7 @@ props.office_sheets_tip:
   it: Numero di fogli nella cartella di lavoro, inclusi quelli nascosti.
   pl: Liczba arkuszy w skoroszycie, w tym ukrytych.
   uk: Кількість аркушів у книзі, включно з прихованими.
+  el-GR: Αριθμός φύλλων στο βιβλίο εργασίας, συμπεριλαμβανομένων των κρυφών φύλλων.
 props.office_slides:
   en: Slides
   zh-TW: 投影片數
@@ -335,6 +355,7 @@ props.office_slides:
   it: Diapositive
   pl: Slajdy
   uk: Слайди
+  el-GR: Διαφάνειες
 props.office_slides_tip:
   en: Number of slides in the presentation, including hidden slides.
   zh-TW: 簡報中的投影片總數，包含隱藏的投影片。
@@ -351,3 +372,4 @@ props.office_slides_tip:
   it: Numero di diapositive nella presentazione, incluse quelle nascoste.
   pl: Liczba slajdów w prezentacji, w tym ukrytych.
   uk: Кількість слайдів у презентації, включно з прихованими.
+  el-GR: Αριθμός διαφανειών στην παρουσίαση, συμπεριλαμβανομένων των κρυφών διαφανειών.

@@ -241,6 +241,16 @@ pub const LANGS: &[Lang] = &[
         text_locale: None,
         readme: false,
     },
+    Lang {
+        code: "el-GR",
+        native: "Ελληνικά",
+        system: &["el"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
     // xtask i18n add inserts a new language above this line.
 ];
 
@@ -392,6 +402,8 @@ mod tests {
             ("it-CH", "it"),
             ("pl-PL", "pl"),
             ("uk-UA", "uk"),
+            ("el-GR", "el-GR"),
+            ("el-CY", "el-GR"),
         ] {
             assert_eq!(code(system), Some(own), "{system}");
         }

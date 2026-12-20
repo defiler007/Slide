@@ -17,6 +17,7 @@ pdf.print:
   it: Stampa
   pl: Drukuj
   uk: Друк
+  el-GR: Εκτύπωση
 pdf.search:
   en: Search this PDF
   zh-TW: 搜尋此 PDF
@@ -33,6 +34,7 @@ pdf.search:
   it: Cerca in questo PDF
   pl: Szukaj w tym PDF
   uk: Шукати в цьому PDF
+  el-GR: Αναζήτηση σε αυτό το PDF
 pdf.find:
   en: Find
   zh-TW: 尋找
@@ -49,6 +51,7 @@ pdf.find:
   it: Trova
   pl: Znajdź
   uk: Знайти
+  el-GR: Εύρεση
 pdf.comments:
   en: Comments
   zh-TW: 註解
@@ -65,6 +68,7 @@ pdf.comments:
   it: Commenti
   pl: Komentarze
   uk: Коментарі
+  el-GR: Σχόλια
 pdf.no_comments:
   en: This PDF has no comments.
   zh-TW: 這份 PDF 沒有註解。
@@ -81,6 +85,7 @@ pdf.no_comments:
   it: Questo PDF non ha commenti.
   pl: Ten plik PDF nie ma komentarzy.
   uk: У цьому PDF немає коментарів.
+  el-GR: Αυτό το PDF δεν έχει σχόλια.
 pdf.comment_on_page:
   en: "Page %{page}"
   zh-TW: "第 %{page} 頁"
@@ -97,6 +102,7 @@ pdf.comment_on_page:
   it: "Pagina %{page}"
   pl: "Strona %{page}"
   uk: "Сторінка %{page}"
+  el-GR: Σελίδα %{page}
 pdf.comment_empty:
   en: (No text)
   zh-TW: （沒有文字）
@@ -113,6 +119,7 @@ pdf.comment_empty:
   it: (Nessun testo)
   pl: (Brak tekstu)
   uk: (Немає тексту)
+  el-GR: "(Χωρίς κείμενο)"
 pdf.password_title:
   en: Password required
   zh-TW: 需要密碼
@@ -129,6 +136,7 @@ pdf.password_title:
   it: Password richiesta
   pl: Wymagane hasło
   uk: Потрібен пароль
+  el-GR: Απαιτείται κωδικός πρόσβασης
 pdf.password_intro:
   en: "%{name} is password protected."
   zh-TW: "%{name} 受密碼保護。"
@@ -145,6 +153,7 @@ pdf.password_intro:
   it: "%{name} è protetto da password."
   pl: "%{name} jest chroniony hasłem."
   uk: "%{name} захищено паролем."
+  el-GR: Το %{name} προστατεύεται με κωδικό πρόσβασης.
 pdf.password:
   en: Password
   zh-TW: 密碼
@@ -161,6 +170,7 @@ pdf.password:
   it: Password
   pl: Hasło
   uk: Пароль
+  el-GR: Κωδικός πρόσβασης
 pdf.password_wrong:
   en: That password didn't open the PDF.
   zh-TW: 這個密碼無法開啟 PDF。
@@ -177,6 +187,7 @@ pdf.password_wrong:
   it: Quella password non ha aperto il PDF.
   pl: To hasło nie otworzyło pliku PDF.
   uk: Цей пароль не відкрив PDF.
+  el-GR: Αυτός ο κωδικός δεν άνοιξε το PDF.
 pdf.unlock:
   en: Unlock
   zh-TW: 解除鎖定
@@ -193,3 +204,4 @@ pdf.unlock:
   it: Sblocca
   pl: Odblokuj
   uk: Розблокувати
+  el-GR: Ξεκλείδωμα

@@ -16,6 +16,7 @@ tag_editor.more:
   it: Altre emoji…
   pl: Więcej emoji…
   uk: Більше емодзі…
+  el-GR: Περισσότερα emoji…
 tag_editor.title:
   en: Manage tags
   zh-TW: 管理標籤
@@ -32,6 +33,7 @@ tag_editor.title:
   it: Gestisci tag
   pl: Zarządzaj tagami
   uk: Керування тегами
+  el-GR: Διαχείριση ετικετών
 tag_editor.new:
   en: New tag
   zh-TW: 新增標籤
@@ -48,6 +50,7 @@ tag_editor.new:
   it: Nuovo tag
   pl: Nowy tag
   uk: Новий тег
+  el-GR: Νέα ετικέτα
 tag_editor.emoji:
   en: Emoji
   zh-TW: 表情符號
@@ -64,6 +67,7 @@ tag_editor.emoji:
   it: Emoji
   pl: Emoji
   uk: Емодзі
+  el-GR: Emoji
 tag_editor.color:
   en: Color
   zh-TW: 顏色
@@ -80,6 +84,7 @@ tag_editor.color:
   it: Colore
   pl: Kolor
   uk: Колір
+  el-GR: Χρώμα
 tag_editor.invalid:
   en: Enter a unique tag name without double quotes.
   zh-TW: 請輸入不含雙引號且不重複的標籤名稱。
@@ -96,6 +101,7 @@ tag_editor.invalid:
   it: Inserisci un nome di tag univoco senza virgolette doppie.
   pl: Wpisz unikatową nazwę tagu bez podwójnych cudzysłowów.
   uk: Введіть унікальну назву тегу без подвійних лапок.
+  el-GR: Εισαγάγετε μοναδικό όνομα ετικέτας χωρίς διπλά εισαγωγικά.
 tag_editor.delete:
   en: Delete “%{name}” and remove it from all items? The items won’t be deleted.
   zh-TW: 要刪除「%{name}」並從所有項目移除此標籤嗎？項目本身不會被刪除。
@@ -112,3 +118,4 @@ tag_editor.delete:
   it: Eliminare “%{name}” e rimuovere il tag da tutti gli elementi? Gli elementi non verranno eliminati.
   pl: Usunąć tag „%{name}” ze wszystkich elementów i skasować go? Elementy nie zostaną usunięte.
   uk: Видалити тег «%{name}» з усіх елементів? Самі елементи не буде видалено.
+  el-GR: Διαγραφή του «%{name}» και κατάργησή του από όλα τα στοιχεία; Τα στοιχεία δεν θα διαγραφούν.

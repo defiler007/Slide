@@ -15,6 +15,7 @@ compression_tip.seven:
   it: "Con 7z puoi creare archivi più piccoli e nascondere i nomi dei file. Chi li riceve potrebbe aver bisogno di un’app compatibile per aprirli."
   pl: "Format 7z pozwala tworzyć mniejsze archiwa i ukrywać nazwy plików. Do otwarcia archiwum odbiorca może potrzebować zgodnej aplikacji."
   uk: "Формат 7z дає змогу зменшити розмір архіву й приховати імена файлів. Щоб відкрити архів, одержувачу може знадобитися сумісна програма."
+  el-GR: Το 7z μπορεί να κάνει μικρότερες αρχειοθήκες και να αποκρύψει ονόματα αρχείων. Οι παραλήπτες μπορεί να χρειάζονται συμβατή εφαρμογή για να τις ανοίξουν.
 compression_tip.zip:
   en: "For easy sharing, use ZIP with Deflate. Other methods or AES encryption may require a separate app."
   zh-TW: "若要方便分享，請使用 ZIP 格式搭配 Deflate。其他壓縮方法或 AES 加密可能需要額外的應用程式才能開啟。"
@@ -31,6 +32,7 @@ compression_tip.zip:
   it: "Per condividere i file con facilità, usa ZIP con Deflate. Altri metodi o la crittografia AES potrebbero richiedere un’app separata."
   pl: "Aby ułatwić udostępnianie plików, użyj formatu ZIP z metodą Deflate. Inne metody lub szyfrowanie AES mogą wymagać osobnej aplikacji."
   uk: "Для зручного обміну файлами використовуйте ZIP із Deflate. Для інших методів або шифрування AES може знадобитися окрема програма."
+  el-GR: Για εύκολη κοινή χρήση, χρησιμοποιήστε ZIP με Deflate. Άλλες μέθοδοι ή κρυπτογράφηση AES μπορεί να απαιτούν ξεχωριστή εφαρμογή.
 compression_tip.auto:
   en: "Uses Deflate for most files and skips compression when it is unlikely to save space. Choose a specific method to force it for every file."
   zh-TW: "大多數檔案會使用 Deflate，若預期無法節省空間，則略過壓縮。若要所有檔案都使用同一種方法，請直接指定壓縮方法。"
@@ -47,6 +49,7 @@ compression_tip.auto:
   it: "Usa Deflate per la maggior parte dei file e salta la compressione se è improbabile che faccia risparmiare spazio. Scegli un metodo specifico per applicarlo a tutti i file."
   pl: "Używa metody Deflate dla większości plików i pomija kompresję, gdy raczej nie przyniesie ona oszczędności miejsca. Wybierz konkretną metodę, aby zastosować ją do każdego pliku."
   uk: "Для більшості файлів використовується Deflate. Якщо заощадити місце навряд чи вдасться, файл не стискається. Щоб застосувати один метод до всіх файлів, виберіть його вручну."
+  el-GR: Χρησιμοποιεί Deflate για τα περισσότερα αρχεία και παραλείπει τη συμπίεση όταν είναι απίθανο να εξοικονομηθεί χώρος. Επιλέξτε συγκεκριμένη μέθοδο για να την επιβάλετε σε κάθε αρχείο.
 compression_tip.store:
   en: "Bundles files without compressing them. Fast for photos and videos, but saves no space on text."
   zh-TW: "將檔案打包但不壓縮。處理相片和影片很快，但文字檔不會縮小。"
@@ -63,6 +66,7 @@ compression_tip.store:
   it: "Raggruppa i file senza comprimerli. È veloce con foto e video, ma non riduce le dimensioni dei file di testo."
   pl: "Łączy pliki w archiwum bez kompresji. Działa szybko w przypadku zdjęć i filmów, ale nie zmniejsza rozmiaru plików tekstowych."
   uk: "Об’єднує файли в архів без стиснення. Швидко обробляє фото й відео, але не зменшує розмір текстових файлів."
+  el-GR: Συσκευάζει αρχεία χωρίς συμπίεση. Γρήγορο για φωτογραφίες και βίντεο, αλλά δεν εξοικονομεί χώρο σε κείμενο.
 compression_tip.deflate:
   en: "A good choice for sharing ZIP files. Fast and widely supported, but often produces larger archives than LZMA2."
   zh-TW: "適合分享 ZIP 壓縮檔。速度快、支援度高，但壓縮檔通常比使用 LZMA2 時大。"
@@ -79,6 +83,7 @@ compression_tip.deflate:
   it: "Una buona scelta per condividere file ZIP. È veloce e ampiamente supportato, ma spesso crea archivi più grandi di LZMA2."
   pl: "Dobry wybór do udostępniania plików ZIP. Działa szybko i jest powszechnie obsługiwana, ale często tworzy większe archiwa niż LZMA2."
   uk: "Добрий вибір для обміну ZIP-файлами. Працює швидко й підтримується багатьма програмами, але архіви часто більші, ніж у LZMA2."
+  el-GR: Καλή επιλογή για κοινή χρήση αρχείων ZIP. Γρήγορο και ευρέως υποστηριζόμενο, αλλά συχνά παράγει μεγαλύτερες αρχειοθήκες από το LZMA2.
 compression_tip.lzma2:
   en: "Choose this when a smaller archive matters more than speed. Compressing large files across multiple CPU threads uses more memory."
   zh-TW: "適合想縮小壓縮檔且不急著完成時使用。處理大型檔案時可使用多個 CPU 執行緒，但會占用更多記憶體。"
@@ -95,6 +100,7 @@ compression_tip.lzma2:
   it: "Ideale se preferisci archivi piccoli alla velocità. Per i file grandi può usare più thread della CPU, ma richiede più memoria."
   pl: "Dobry wybór, gdy mały rozmiar archiwum jest ważniejszy niż szybkość. Przy dużych plikach może wykorzystywać wiele wątków procesora kosztem większego zużycia pamięci."
   uk: "Підходить, коли малий розмір архіву важливіший за швидкість. Для великих файлів може використовувати кілька потоків процесора, але тоді потребує більше пам’яті."
+  el-GR: Επιλέξτε το όταν μια μικρότερη αρχειοθήκη μετράει περισσότερο από την ταχύτητα. Η συμπίεση μεγάλων αρχείων σε πολλά νήματα CPU χρησιμοποιεί περισσότερη μνήμη.
 compression_tip.lzma:
   en: "Compresses well with older 7z tools. Slower than LZMA2 on large files because it cannot split a single stream across CPU threads."
   zh-TW: "搭配舊版 7z 工具也有良好的壓縮效果。由於無法將單一資料流分給多個 CPU 執行緒處理，壓縮大型檔案時比 LZMA2 慢。"
@@ -111,6 +117,7 @@ compression_tip.lzma:
   it: "Comprime bene anche con strumenti 7z meno recenti. È più lento di LZMA2 sui file grandi perché non può suddividere un singolo flusso di dati tra più thread della CPU."
   pl: "Dobrze kompresuje dane nawet w starszych narzędziach 7z. Przy dużych plikach działa wolniej niż LZMA2, bo nie może rozdzielić jednego strumienia danych między wiele wątków procesora."
   uk: "Добре стискає дані навіть у старих програмах для 7z. На великих файлах працює повільніше за LZMA2, бо не може розподілити один потік даних між кількома потоками процесора."
+  el-GR: Συμπιέζει καλά με παλαιότερα εργαλεία 7z. Πιο αργό από το LZMA2 σε μεγάλα αρχεία επειδή δεν μπορεί να χωρίσει μία ροή σε νήματα CPU.
 compression_tip.zstd:
   en: "Fast compression and extraction with good size savings. Higher levels need more memory. Older tools may not support Zstandard."
   zh-TW: "壓縮和解壓縮都很快，也能有效節省空間。壓縮等級越高，需要的記憶體越多。舊版工具可能不支援 Zstandard。"
@@ -127,6 +134,7 @@ compression_tip.zstd:
   it: "Compressione ed estrazione rapide con un buon risparmio di spazio. I livelli più alti richiedono più memoria. Gli strumenti meno recenti potrebbero non supportare Zstandard."
   pl: "Szybko kompresuje i rozpakowuje pliki, oszczędzając sporo miejsca. Wyższe poziomy wymagają więcej pamięci. Starsze narzędzia mogą nie obsługiwać metody Zstandard."
   uk: "Швидко стискає й розпаковує файли та добре заощаджує місце. Вищі рівні стиснення потребують більше пам’яті. Старі програми можуть не підтримувати Zstandard."
+  el-GR: Γρήγορη συμπίεση και εξαγωγή με καλή εξοικονόμηση μεγέθους. Τα υψηλότερα επίπεδα χρειάζονται περισσότερη μνήμη. Παλαιότερα εργαλεία μπορεί να μην υποστηρίζουν το Zstandard.
 compression_tip.lz4:
   en: "Compresses and extracts very quickly, but usually makes larger archives than Zstandard. The compression level is fixed. NanaZip 7.0 may not open these archives."
   zh-TW: "壓縮和解壓縮都非常快，但壓縮檔通常比使用 Zstandard 時大。壓縮等級固定，無法調整。NanaZip 7.0 可能無法開啟這類壓縮檔。"
@@ -143,6 +151,7 @@ compression_tip.lz4:
   it: "Compressione ed estrazione molto rapide, ma gli archivi sono in genere più grandi rispetto a Zstandard. Il livello di compressione è fisso. NanaZip 7.0 potrebbe non aprire questi archivi."
   pl: "Bardzo szybko kompresuje i rozpakowuje pliki, ale archiwa są zwykle większe niż przy użyciu Zstandard. Poziom kompresji jest stały. NanaZip 7.0 może nie otworzyć takich archiwów."
   uk: "Дуже швидко стискає й розпаковує файли, але архіви зазвичай більші, ніж у Zstandard. Рівень стиснення фіксований. NanaZip 7.0 може не відкрити такі архіви."
+  el-GR: Συμπιέζει και εξάγει πολύ γρήγορα, αλλά συνήθως κάνει μεγαλύτερες αρχειοθήκες από το Zstandard. Το επίπεδο συμπίεσης είναι σταθερό. Το NanaZip 7.0 μπορεί να μην ανοίγει αυτές τις αρχειοθήκες.
 compression_tip.bzip2:
   en: "Can shrink repetitive text more than Deflate, but usually takes longer to compress and extract."
   zh-TW: "對於重複內容多的文字，壓縮效果可能比 Deflate 好，但壓縮和解壓縮通常更耗時。"
@@ -159,6 +168,7 @@ compression_tip.bzip2:
   it: "Può comprimere i testi ripetitivi meglio di Deflate, ma in genere richiede più tempo per la compressione e l’estrazione."
   pl: "Może lepiej niż Deflate kompresować tekst z licznymi powtórzeniami, ale kompresja i rozpakowywanie zwykle trwają dłużej."
   uk: "Може стиснути текст із повторами краще за Deflate, але стиснення й розпакування зазвичай тривають довше."
+  el-GR: Μπορεί να συρρικνώσει επαναλαμβανόμενο κείμενο περισσότερο από το Deflate, αλλά συνήθως χρειάζεται περισσότερο χρόνο για συμπίεση και εξαγωγή.
 compression_tip.xz:
   en: "Often makes very small archives, but compression can be slow and memory intensive. Few ZIP tools support XZ."
   zh-TW: "通常能產生很小的壓縮檔，但壓縮時可能較慢且占用大量記憶體。支援 XZ 的 ZIP 工具很少。"
@@ -175,6 +185,7 @@ compression_tip.xz:
   it: "Spesso crea archivi molto piccoli, ma la compressione può essere lenta e richiedere molta memoria. Pochi strumenti ZIP supportano XZ."
   pl: "Często tworzy bardzo małe archiwa, ale kompresja może być powolna i wymagać dużo pamięci. Niewiele narzędzi do obsługi ZIP obsługuje XZ."
   uk: "Часто створює дуже малі архіви, але стиснення може потребувати багато часу й пам’яті. Лише деякі програми для роботи із ZIP підтримують XZ."
+  el-GR: Συχνά κάνει πολύ μικρές αρχειοθήκες, αλλά η συμπίεση μπορεί να είναι αργή και απαιτητική σε μνήμη. Λίγα εργαλεία ZIP υποστηρίζουν XZ.
 compression_tip.ppmd:
   en: "Best suited to plain text and source code. Can use a lot of memory and rarely helps with photos or videos."
   zh-TW: "最適合純文字和原始碼。可能占用大量記憶體，對相片或影片通常幫助不大。"
@@ -191,3 +202,4 @@ compression_tip.ppmd:
   it: "Ideale per testo semplice e codice sorgente. Può usare molta memoria e raramente riduce le dimensioni di foto o video."
   pl: "Najlepiej sprawdza się w przypadku zwykłego tekstu i kodu źródłowego. Może zużywać dużo pamięci i rzadko pomaga zmniejszyć rozmiar zdjęć lub filmów."
   uk: "Найкраще підходить для звичайного тексту й вихідного коду. Може споживати багато пам’яті й рідко допомагає зменшити розмір фото чи відео."
+  el-GR: Καταλληλότερο για απλό κείμενο και πηγαίο κώδικα. Μπορεί να χρησιμοποιήσει πολλή μνήμη και σπάνια βοηθά με φωτογραφίες ή βίντεο.

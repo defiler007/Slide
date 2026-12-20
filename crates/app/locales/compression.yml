@@ -15,6 +15,7 @@ compression.format:
   it: "Formato dell’archivio"
   pl: "Format archiwum"
   uk: "Формат архіву"
+  el-GR: Μορφή αρχειοθήκης
 compression.method:
   en: "Compression method"
   zh-TW: "壓縮方法"
@@ -31,6 +32,7 @@ compression.method:
   it: "Metodo di compressione"
   pl: "Metoda kompresji"
   uk: "Метод стиснення"
+  el-GR: Μέθοδος συμπίεσης
 compression.level:
   en: "Compression level"
   zh-TW: "壓縮等級"
@@ -47,6 +49,7 @@ compression.level:
   it: "Livello di compressione"
   pl: "Poziom kompresji"
   uk: "Рівень стиснення"
+  el-GR: Επίπεδο συμπίεσης
 compression.dictionary:
   en: "Dictionary size"
   zh-TW: "字典大小"
@@ -63,6 +66,7 @@ compression.dictionary:
   it: "Dimensione del dizionario"
   pl: "Rozmiar słownika"
   uk: "Розмір словника"
+  el-GR: Μέγεθος λεξικού
 compression.threads:
   en: "CPU threads"
   zh-TW: "CPU 執行緒數"
@@ -79,6 +83,7 @@ compression.threads:
   it: "Thread della CPU"
   pl: "Liczba wątków procesora"
   uk: "Кількість потоків процесора"
+  el-GR: Νήματα CPU
 compression.solid:
   en: "Solid compression"
   zh-TW: "固實壓縮"
@@ -95,6 +100,7 @@ compression.solid:
   it: "Compressione solida"
   pl: "Kompresja ciągła"
   uk: "Неперервне стиснення"
+  el-GR: Συμπαγής συμπίεση
 compression.password:
   en: "Password (optional, AES-256)"
   zh-TW: "密碼（選填，AES-256）"
@@ -111,6 +117,7 @@ compression.password:
   it: "Password (facoltativa, AES-256)"
   pl: "Hasło (opcjonalne, AES-256)"
   uk: "Пароль (необов’язково, AES-256)"
+  el-GR: Κωδικός πρόσβασης (προαιρετικός, AES-256)
 compression.confirm:
   en: "Confirm password"
   zh-TW: "確認密碼"
@@ -127,6 +134,7 @@ compression.confirm:
   it: "Conferma password"
   pl: "Potwierdź hasło"
   uk: "Підтвердьте пароль"
+  el-GR: Επιβεβαίωση κωδικού πρόσβασης
 compression.mismatch:
   en: "The passwords don’t match."
   zh-TW: "兩次輸入的密碼不一致。"
@@ -143,6 +151,7 @@ compression.mismatch:
   it: "Le password non corrispondono."
   pl: "Hasła nie są zgodne."
   uk: "Паролі не збігаються."
+  el-GR: Οι κωδικοί πρόσβασης δεν ταιριάζουν.
 compression.names:
   en: "Encrypt file names"
   zh-TW: "加密檔名"
@@ -159,6 +168,7 @@ compression.names:
   it: "Cifra i nomi dei file"
   pl: "Szyfruj nazwy plików"
   uk: "Шифрувати імена файлів"
+  el-GR: Κρυπτογράφηση ονομάτων αρχείων
 compression.auto:
   en: "Automatic"
   zh-TW: "自動"
@@ -175,6 +185,7 @@ compression.auto:
   it: "Automatico"
   pl: "Automatycznie"
   uk: "Автоматично"
+  el-GR: Αυτόματο
 compression.store:
   en: "Store"
   zh-TW: "僅儲存"
@@ -191,6 +202,7 @@ compression.store:
   it: "Senza compressione"
   pl: "Bez kompresji"
   uk: "Без стиснення"
+  el-GR: Αποθήκευση
 compression.compatibility:
   en: "Some archive tools can’t open 7z files with this method."
   zh-TW: "部分解壓縮工具無法開啟使用此方法壓縮的 7z 檔案。"
@@ -207,3 +219,4 @@ compression.compatibility:
   it: "Alcuni programmi di archiviazione non possono aprire i file 7z compressi con questo metodo."
   pl: "Niektóre programy do archiwizacji nie mogą otworzyć plików 7z skompresowanych tą metodą."
   uk: "Деякі архіватори не можуть відкрити файли 7z, стиснені цим методом."
+  el-GR: Ορισμένα εργαλεία αρχειοθηκών δεν μπορούν να ανοίξουν αρχεία 7z με αυτή τη μέθοδο.

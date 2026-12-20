@@ -15,6 +15,7 @@ compression_tip.name:
   it: "Inserisci un nome senza estensione. Slide aggiunge .7z o .zip e, se il nome è già in uso, lo completa con un numero."
   pl: "Wpisz nazwę bez rozszerzenia. Slide doda .7z lub .zip, a jeśli nazwa jest już zajęta, dopisze do niej numer."
   uk: "Введіть ім’я без розширення. Slide додасть .7z або .zip, а якщо ім’я вже зайняте — ще й номер."
+  el-GR: Εισαγάγετε ένα όνομα χωρίς την επέκταση. Το Slide προσθέτει .7z ή .zip και αριθμεί το όνομα αν χρησιμοποιείται ήδη.
 compression_tip.level:
   en: "Lower levels finish faster. Higher levels may reduce the archive size, but take longer and can use more memory."
   zh-TW: "等級越低，壓縮越快。較高的等級可能讓壓縮檔更小，但耗時較長，也可能使用更多記憶體。"
@@ -31,6 +32,7 @@ compression_tip.level:
   it: "I livelli più bassi sono più veloci. Quelli più alti possono ridurre le dimensioni dell’archivio, ma richiedono più tempo e possono usare più memoria."
   pl: "Niższe poziomy zapewniają szybszą kompresję. Wyższe mogą zmniejszyć rozmiar archiwum, ale wymagają więcej czasu i mogą zużywać więcej pamięci."
   uk: "На нижчих рівнях стиснення відбувається швидше. На вищих архів може стати меншим, але стиснення триватиме довше й може потребувати більше пам’яті."
+  el-GR: Τα χαμηλότερα επίπεδα τελειώνουν πιο γρήγορα. Τα υψηλότερα μπορεί να μειώσουν το μέγεθος της αρχειοθήκης, αλλά διαρκούν περισσότερο και μπορεί να χρησιμοποιήσουν περισσότερη μνήμη.
 compression_tip.threads:
   en: "Limits CPU threads. More can speed up large jobs but use more memory. The method, file sizes and available memory determine how many are used."
   zh-TW: "限制 CPU 執行緒數。增加執行緒可加快大型作業，但會使用更多記憶體。實際使用的數量取決於壓縮方法、檔案大小和可用記憶體。"
@@ -47,6 +49,7 @@ compression_tip.threads:
   it: "Limita i thread della CPU. Usarne di più può velocizzare le operazioni più grandi, ma richiede più memoria. Il numero effettivo dipende dal metodo, dalle dimensioni dei file e dalla memoria disponibile."
   pl: "Ogranicza liczbę wątków procesora. Więcej wątków może przyspieszyć duże zadania, ale wymaga więcej pamięci. Liczba użytych wątków zależy od metody, rozmiarów plików i dostępnej pamięci."
   uk: "Обмежує кількість потоків процесора. Більше потоків може прискорити великі завдання, але потребує більше пам’яті. Фактична кількість залежить від методу, розмірів файлів і доступної пам’яті."
+  el-GR: Περιορίζει τα νήματα CPU. Περισσότερα μπορούν να επιταχύνουν μεγάλες εργασίες αλλά χρησιμοποιούν περισσότερη μνήμη. Η μέθοδος, τα μεγέθη αρχείων και η διαθέσιμη μνήμη καθορίζουν πόσα χρησιμοποιούνται.
 compression_tip.dictionary:
   en: "A larger dictionary can find repeated data farther apart, but needs more memory to compress and extract. Automatic follows the compression level."
   zh-TW: "較大的字典能找出相距較遠的重複資料，但壓縮和解壓縮時需要更多記憶體。選擇「自動」會依壓縮等級決定字典大小。"
@@ -63,6 +66,7 @@ compression_tip.dictionary:
   it: "Un dizionario più grande rileva ripetizioni più distanti, ma richiede più memoria per comprimere ed estrarre. L’opzione «Automatico» regola le dimensioni in base al livello di compressione."
   pl: "Większy słownik wykrywa powtórzenia danych w większych odstępach, ale wymaga więcej pamięci przy kompresji i rozpakowywaniu. Opcja „Automatycznie” dostosowuje rozmiar do poziomu kompresji."
   uk: "Більший словник знаходить повтори даних на більшій відстані, але потребує більше пам’яті для стиснення й розпакування. У режимі «Автоматично» розмір залежить від рівня стиснення."
+  el-GR: Ένα μεγαλύτερο λεξικό μπορεί να βρει επαναλαμβανόμενα δεδομένα πιο μακριά, αλλά χρειάζεται περισσότερη μνήμη για συμπίεση και εξαγωγή. Το Αυτόματο ακολουθεί το επίπεδο συμπίεσης.
 compression_tip.solid:
   en: "Compresses files together in blocks. Similar files take less space, but extracting one may require reading others in the same block."
   zh-TW: "將多個檔案分成區塊一起壓縮。相似的檔案會占用較少空間，但解壓縮單一檔案時，可能需要讀取同一區塊中的其他檔案。"
@@ -79,6 +83,7 @@ compression_tip.solid:
   it: "Comprime insieme i file in blocchi. I file simili occupano meno spazio, ma per estrarne uno potrebbe essere necessario leggerne altri nello stesso blocco."
   pl: "Kompresuje pliki razem w blokach. Podobne pliki zajmują mniej miejsca, ale rozpakowanie jednego może wymagać odczytania innych z tego samego bloku."
   uk: "Стискає файли разом у блоках. Схожі файли займають менше місця, але для розпакування одного файлу може знадобитися прочитати інші з того самого блоку."
+  el-GR: Συμπιέζει αρχεία μαζί σε μπλοκ. Παρόμοια αρχεία πιάνουν λιγότερο χώρο, αλλά η εξαγωγή ενός μπορεί να απαιτεί ανάγνωση άλλων στο ίδιο μπλοκ.
 compression_tip.password:
   en: "Leave blank for no encryption. A password protects file contents with AES-256. Slide cannot recover a forgotten password."
   zh-TW: "留空則不加密。設定密碼後，檔案內容會以 AES-256 加密。Slide 無法復原忘記的密碼。"
@@ -95,6 +100,7 @@ compression_tip.password:
   it: "Lascia vuoto per non usare la crittografia. Se imposti una password, il contenuto dei file viene cifrato con AES-256. Slide non può recuperare una password dimenticata."
   pl: "Pozostaw puste pole, aby nie szyfrować plików. Po ustawieniu hasła zawartość plików jest szyfrowana za pomocą AES-256. Slide nie może odzyskać zapomnianego hasła."
   uk: "Залиште поле порожнім, щоб не шифрувати файли. Якщо задати пароль, вміст файлів буде зашифровано за допомогою AES-256. Slide не може відновити забутий пароль."
+  el-GR: Αφήστε κενό για χωρίς κρυπτογράφηση. Ένας κωδικός προστατεύει τα περιεχόμενα με AES-256. Το Slide δεν μπορεί να ανακτήσει ξεχασμένο κωδικό.
 compression_tip.confirm:
   en: "Type the same password again to catch typing errors. Leave both fields blank for an unencrypted archive."
   zh-TW: "再次輸入相同的密碼，確認輸入無誤。若要建立未加密的壓縮檔，請將兩個欄位都留空。"
@@ -111,6 +117,7 @@ compression_tip.confirm:
   it: "Digita di nuovo la stessa password per individuare errori di battitura. Lascia vuoti entrambi i campi per creare un archivio non cifrato."
   pl: "Wpisz ponownie to samo hasło, aby wykryć literówki. Aby utworzyć niezaszyfrowane archiwum, pozostaw oba pola puste."
   uk: "Введіть той самий пароль ще раз, щоб виявити помилки введення. Щоб створити незашифрований архів, залиште обидва поля порожніми."
+  el-GR: Πληκτρολογήστε ξανά τον ίδιο κωδικό για να εντοπιστούν λάθη πληκτρολόγησης. Αφήστε και τα δύο πεδία κενά για αρχειοθήκη χωρίς κρυπτογράφηση.
 compression_tip.names:
   en: "With a password, hide the file list as well as the contents. Turn this off to let anyone see file names without extracting them."
   zh-TW: "設定密碼後，除了檔案內容，也隱藏檔案清單。關閉此選項後，任何人都能直接查看檔名，無須解壓縮。"
@@ -127,6 +134,7 @@ compression_tip.names:
   it: "Se imposti una password, nasconde anche l’elenco dei file oltre al contenuto. Disattiva questa opzione per consentire a chiunque di vedere i nomi dei file senza estrarli."
   pl: "Po ustawieniu hasła ukrywa nie tylko zawartość plików, ale też ich listę. Wyłącz tę opcję, aby każdy mógł zobaczyć nazwy plików bez ich rozpakowywania."
   uk: "Якщо задано пароль, приховує не лише вміст файлів, а й їхній список. Вимкніть цю опцію, щоб будь-хто міг бачити імена файлів без розпакування."
+  el-GR: Με κωδικό, αποκρύψτε και τη λίστα αρχείων εκτός από τα περιεχόμενα. Απενεργοποιήστε το για να βλέπει οποιοσδήποτε τα ονόματα χωρίς εξαγωγή.
 compression_tip.cancel:
   en: "Discard these settings without creating an archive. The original files stay unchanged."
   zh-TW: "捨棄這些設定，不建立壓縮檔。原始檔案保持不變。"
@@ -143,6 +151,7 @@ compression_tip.cancel:
   it: "Scarta queste impostazioni senza creare un archivio. I file originali restano invariati."
   pl: "Odrzuca te ustawienia bez tworzenia archiwum. Oryginalne pliki pozostają bez zmian."
   uk: "Відкинути ці налаштування без створення архіву. Початкові файли залишаться без змін."
+  el-GR: Απόρριψη αυτών των ρυθμίσεων χωρίς δημιουργία αρχειοθήκης. Τα αρχικά αρχεία μένουν αμετάβλητα.
 compression_tip.start:
   en: "Create the archive in the folder shown above. The originals stay in place. You can follow progress or cancel the job in the operation center."
   zh-TW: "在上方顯示的資料夾中建立壓縮檔。原始檔案會留在原處。您可以在作業中心查看進度或取消作業。"
@@ -159,3 +168,4 @@ compression_tip.start:
   it: "Crea l’archivio nella cartella indicata sopra. Gli originali restano al loro posto. Puoi seguire l’avanzamento o annullare l’attività nel centro operazioni."
   pl: "Tworzy archiwum w folderze wskazanym powyżej. Oryginały pozostają na miejscu. W centrum operacji możesz śledzić postęp lub anulować zadanie."
   uk: "Створити архів у вказаній вище папці. Початкові файли залишаться на місці. У центрі операцій можна стежити за перебігом завдання або скасувати його."
+  el-GR: Δημιουργία της αρχειοθήκης στον φάκελο που φαίνεται παραπάνω. Τα πρωτότυπα μένουν στη θέση τους. Μπορείτε να παρακολουθήσετε την πρόοδο ή να ακυρώσετε την εργασία στο κέντρο λειτουργιών.

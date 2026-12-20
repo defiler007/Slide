@@ -15,6 +15,7 @@ props_tip.name:
   it: "Modifica il nome qui. Slide rinomina l’elemento appena premi Invio o esci dal campo."
   pl: "Edytuj nazwę tutaj. Slide zmieni nazwę elementu, gdy tylko naciśniesz Enter lub opuścisz pole."
   uk: "Змініть ім’я тут. Slide одразу перейменує елемент, щойно ви натиснете Enter або вийдете з поля."
+  el-GR: Επεξεργαστείτε το όνομα εδώ. Το Slide μετονομάζει το στοιχείο μόλις πατήσετε Enter ή φύγετε από το πεδίο.
 props_tip.summary:
   en: "The type tells you what the item is. Size measures its contents, while size on disk measures the space it uses."
   zh-TW: "類型說明這是什麼項目。大小是內容的資料量，磁碟大小則是實際占用的空間。"
@@ -31,6 +32,7 @@ props_tip.summary:
   it: "Il tipo indica di che elemento si tratta. Le dimensioni misurano la quantità di dati, quelle su disco lo spazio occupato."
   pl: "Typ określa rodzaj elementu. Rozmiar to ilość danych, a rozmiar na dysku to zajęte miejsce."
   uk: "Тип показує, що це за елемент. Розмір — це обсяг даних, а розмір на диску — зайняте місце."
+  el-GR: Ο τύπος λέει τι είναι το στοιχείο. Το μέγεθος μετρά τα περιεχόμενά του, ενώ το μέγεθος στον δίσκο μετρά τον χώρο που χρησιμοποιεί.
 props_tip.location:
   en: "The folder containing the item. Click to see its location in Slide."
   zh-TW: "項目所在的資料夾。按一下即可在 Slide 中查看位置。"
@@ -47,6 +49,7 @@ props_tip.location:
   it: "La cartella che contiene l’elemento. Fai clic per vederne la posizione in Slide."
   pl: "Folder zawierający element. Kliknij, aby zobaczyć jego lokalizację w Slide."
   uk: "Папка, у якій міститься елемент. Натисніть, щоб побачити його розташування в Slide."
+  el-GR: Ο φάκελος που περιέχει το στοιχείο. Κάντε κλικ για να δείτε την τοποθεσία του στο Slide.
 props_tip.size:
   en: "The amount of data in the contents, before the file system allocates disk space."
   zh-TW: "檔案系統配置磁碟空間前，內容本身的資料量。"
@@ -63,6 +66,7 @@ props_tip.size:
   it: "La quantità di dati prima che il file system assegni lo spazio su disco."
   pl: "Ilość danych przed przydzieleniem miejsca na dysku przez system plików."
   uk: "Обсяг даних до того, як файлова система виділить місце на диску."
+  el-GR: Η ποσότητα δεδομένων στα περιεχόμενα, πριν το σύστημα αρχείων εκχωρήσει χώρο στον δίσκο.
 props_tip.ondisk:
   en: "The space actually allocated on disk. It can differ from the data size because of allocation units, compression or cloud storage."
   zh-TW: "磁碟上實際配置的空間。配置單位、壓縮或雲端儲存都可能使它與資料大小不同。"
@@ -79,6 +83,7 @@ props_tip.ondisk:
   it: "Lo spazio effettivamente allocato su disco. Può differire dalle dimensioni dei dati per via delle unità di allocazione, della compressione o dell’archiviazione nel cloud."
   pl: "Miejsce faktycznie przydzielone na dysku. Może różnić się od rozmiaru danych ze względu na wielkość jednostek alokacji, kompresję lub przechowywanie w chmurze."
   uk: "Місце, фактично виділене на диску. Воно може відрізнятися від обсягу даних через розмір кластерів, стиснення або зберігання в хмарі."
+  el-GR: Ο χώρος που εκχωρείται πραγματικά στον δίσκο. Μπορεί να διαφέρει από το μέγεθος δεδομένων λόγω μονάδων εκχώρησης, συμπίεσης ή αποθήκευσης στο cloud.
 props_tip.contains:
   en: "Counts all files and subfolders, including those inside other subfolders."
   zh-TW: "統計所有檔案和子資料夾，包含各層子資料夾中的項目。"
@@ -95,6 +100,7 @@ props_tip.contains:
   it: "Conta tutti i file e le sottocartelle, anche quelli all’interno di altre sottocartelle."
   pl: "Łączna liczba plików i podfolderów na wszystkich poziomach zagnieżdżenia."
   uk: "Загальна кількість файлів і вкладених папок на всіх рівнях."
+  el-GR: Μετρά όλα τα αρχεία και τους υποφακέλους, συμπεριλαμβανομένων όσων βρίσκονται μέσα σε άλλους υποφακέλους.
 props_tip.dimensions:
   en: "Image width × height in pixels."
   zh-TW: "圖片的寬度 × 高度，單位為像素。"
@@ -111,6 +117,7 @@ props_tip.dimensions:
   it: "Larghezza × altezza dell’immagine in pixel."
   pl: "Szerokość × wysokość obrazu w pikselach."
   uk: "Ширина × висота зображення в пікселях."
+  el-GR: Πλάτος × ύψος εικόνας σε pixel.
 props_tip.taken:
   en: "When the camera took the photo. This can differ from when the file was created or modified."
   zh-TW: "相機拍下照片的時間，可能與檔案的建立或修改時間不同。"
@@ -127,6 +134,7 @@ props_tip.taken:
   it: "Quando la fotocamera ha scattato la foto. Può non coincidere con la data di creazione o modifica del file."
   pl: "Kiedy aparat zrobił zdjęcie. Ten czas może się różnić od czasu utworzenia lub modyfikacji pliku."
   uk: "Коли камера зробила знімок. Час зйомки може відрізнятися від часу створення або зміни файлу."
+  el-GR: Πότε η κάμερα τράβηξε τη φωτογραφία. Μπορεί να διαφέρει από το πότε δημιουργήθηκε ή τροποποιήθηκε το αρχείο.
 props_tip.created:
   en: "When this item was created. A copy can have a newer creation date than the original."
   zh-TW: "建立此項目的時間。複本的建立時間可能比原始項目晚。"
@@ -143,6 +151,7 @@ props_tip.created:
   it: "Quando è stato creato questo elemento. Una copia può avere una data di creazione più recente dell’originale."
   pl: "Kiedy utworzono ten element. Kopia może mieć późniejszą datę utworzenia niż oryginał."
   uk: "Коли створено цей елемент. Копія може мати пізнішу дату створення, ніж оригінал."
+  el-GR: Πότε δημιουργήθηκε αυτό το στοιχείο. Ένα αντίγραφο μπορεί να έχει νεότερη ημερομηνία δημιουργίας από το πρωτότυπο.
 props_tip.modified:
   en: "When the contents were last written."
   zh-TW: "上次寫入內容的時間。"
@@ -159,6 +168,7 @@ props_tip.modified:
   it: "Quando è stato salvato il contenuto per l’ultima volta."
   pl: "Kiedy ostatnio zapisano zawartość."
   uk: "Коли востаннє записано вміст."
+  el-GR: Πότε γράφτηκαν τελευταία φορά τα περιεχόμενα.
 props_tip.accessed:
   en: "The last recorded access time. The operating system may take a while to update it."
   zh-TW: "系統記錄的上次存取時間。作業系統可能會延遲更新這項記錄。"
@@ -175,6 +185,7 @@ props_tip.accessed:
   it: "L’ultimo accesso registrato. Il sistema operativo può impiegare un po’ di tempo ad aggiornare questo dato."
   pl: "Ostatni zarejestrowany czas dostępu. System operacyjny może go aktualizować z opóźnieniem."
   uk: "Останній зафіксований час доступу. Операційна система може оновлювати його із затримкою."
+  el-GR: Ο τελευταίος καταγεγραμμένος χρόνος πρόσβασης. Το λειτουργικό σύστημα μπορεί να αργήσει να τον ενημερώσει.
 props_tip.target:
   en: "Where the shortcut or symbolic link points. Click to show the destination in Slide."
   zh-TW: "捷徑或符號連結指向的目標。按一下即可在 Slide 中顯示目標。"
@@ -191,6 +202,7 @@ props_tip.target:
   it: "La destinazione del collegamento o del link simbolico. Fai clic per vederla in Slide."
   pl: "Cel skrótu lub dowiązania symbolicznego. Kliknij, aby zobaczyć go w Slide."
   uk: "Куди веде ярлик або символічне посилання. Натисніть, щоб побачити цільовий об’єкт у Slide."
+  el-GR: Πού δείχνει η συντόμευση ή ο συμβολικός σύνδεσμος. Κάντε κλικ για εμφάνιση του προορισμού στο Slide.
 props_tip.app:
   en: "The program your system uses by default to open this type of file."
   zh-TW: "系統預設用來開啟這類檔案的程式。"
@@ -207,6 +219,7 @@ props_tip.app:
   it: "Il programma predefinito del sistema per aprire questo tipo di file."
   pl: "Program, w którym system domyślnie otwiera pliki tego typu."
   uk: "Програма, у якій система за замовчуванням відкриває файли цього типу."
+  el-GR: Το πρόγραμμα που χρησιμοποιεί το σύστημά σας από προεπιλογή για άνοιγμα αυτού του τύπου αρχείου.
 props_tip.readonly:
   en: "Asks programs not to edit this item. It doesn’t change access permissions."
   zh-TW: "要求程式不要編輯此項目，不會變更存取權限。"
@@ -223,6 +236,7 @@ props_tip.readonly:
   it: "Chiede ai programmi di non modificare questo elemento. Non cambia i permessi di accesso."
   pl: "Prosi programy, by nie edytowały tego elementu. Nie zmienia uprawnień dostępu."
   uk: "Просить програми не змінювати цей елемент. Права доступу не змінюються."
+  el-GR: Ζητά από τα προγράμματα να μην επεξεργάζονται αυτό το στοιχείο. Δεν αλλάζει τα δικαιώματα πρόσβασης.
 props_tip.hidden:
   en: "Hides this item from normal views. You can still see it when you show hidden items."
   zh-TW: "平常會隱藏此項目。開啟「顯示隱藏項目」後仍能看到它。"
@@ -239,6 +253,7 @@ props_tip.hidden:
   it: "Nasconde l’elemento nelle viste normali. Puoi ancora vederlo se attivi la visualizzazione degli elementi nascosti."
   pl: "Zwykle ukrywa ten element. Zobaczysz go po włączeniu wyświetlania ukrytych elementów."
   uk: "Зазвичай приховує цей елемент. Щоб побачити його, увімкніть показ прихованих елементів."
+  el-GR: Κρύβει αυτό το στοιχείο από τις κανονικές προβολές. Μπορείτε ακόμα να το δείτε όταν εμφανίζετε κρυφά στοιχεία.
 props_tip.recursive:
   en: "Future attribute changes will also apply to files and subfolders inside the selected folders."
   zh-TW: "之後的屬性變更也會套用到所選資料夾內的檔案和子資料夾。"
@@ -255,6 +270,7 @@ props_tip.recursive:
   it: "Le prossime modifiche agli attributi si applicheranno anche ai file e alle sottocartelle delle cartelle selezionate."
   pl: "Kolejne zmiany atrybutów obejmą też pliki i podfoldery w wybranych folderach."
   uk: "Подальші зміни атрибутів також стосуватимуться файлів і вкладених папок у вибраних папках."
+  el-GR: Οι μελλοντικές αλλαγές χαρακτηριστικών θα ισχύουν και για αρχεία και υποφακέλους μέσα στους επιλεγμένους φακέλους.
 props_tip.hash:
   en: "Compare this SHA-256 fingerprint with that of a known copy to check that the contents match. Slide reads the entire file to calculate it."
   zh-TW: "將此 SHA-256 指紋與已知複本的指紋比對，即可確認內容是否相同。Slide 會讀取整個檔案來計算指紋。"
@@ -271,6 +287,7 @@ props_tip.hash:
   it: "Confronta questa impronta SHA-256 con quella di una copia di riferimento per verificare che i contenuti coincidano. Slide legge tutto il file per calcolarla."
   pl: "Porównaj ten odcisk SHA-256 z odciskiem sprawdzonej kopii, aby upewnić się, że zawartość jest taka sama. Slide odczytuje cały plik, aby go obliczyć."
   uk: "Порівняйте відбиток SHA-256 з відбитком перевіреної копії, щоб переконатися, що вміст збігається. Для обчислення Slide читає весь файл."
+  el-GR: Συγκρίνετε αυτό το αποτύπωμα SHA-256 με εκείνο ενός γνωστού αντιγράφου για να ελέγξετε ότι τα περιεχόμενα ταιριάζουν. Το Slide διαβάζει ολόκληρο το αρχείο για να το υπολογίσει.
 props_tip.unblock:
   en: "Removing the download mark may stop the system from showing warnings. Only unblock files you trust."
   zh-TW: "移除下載標記後，系統可能不再顯示警告。請只解除封鎖您信任的檔案。"
@@ -287,6 +304,7 @@ props_tip.unblock:
   it: "Se rimuovi il contrassegno di download, il sistema potrebbe non mostrare più gli avvisi. Sblocca solo i file di cui ti fidi."
   pl: "Po usunięciu oznaczenia pobranego pliku system może przestać wyświetlać ostrzeżenia. Odblokowuj tylko zaufane pliki."
   uk: "Якщо видалити позначку завантаження, система може перестати показувати попередження. Розблоковуйте лише ті файли, яким довіряєте."
+  el-GR: Η αφαίρεση της σήμανσης λήψης μπορεί να σταματήσει το σύστημα από το να εμφανίζει προειδοποιήσεις. Καταργήστε τον αποκλεισμό μόνο σε αρχεία που εμπιστεύεστε.
 props_tip.unreadable:
   en: "Slide couldn’t access some items, so the totals may be incomplete."
   zh-TW: "Slide 無法存取部分項目，因此統計結果可能不完整。"
@@ -303,3 +321,4 @@ props_tip.unreadable:
   it: "Slide non ha potuto accedere ad alcuni elementi, quindi i totali potrebbero essere incompleti."
   pl: "Slide nie uzyskał dostępu do niektórych elementów, więc sumy mogą być niepełne."
   uk: "Slide не вдалося отримати доступ до деяких елементів, тому підсумкові дані можуть бути неповними."
+  el-GR: Το Slide δεν μπόρεσε να αποκτήσει πρόσβαση σε ορισμένα στοιχεία, οπότε τα σύνολα μπορεί να είναι ελλιπή.

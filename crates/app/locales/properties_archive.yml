@@ -15,6 +15,7 @@ props_tip.format:
   it: "Il formato dell’archivio (come ZIP o 7z) definisce come vengono memorizzati i file, non l’algoritmo che li comprime."
   pl: "Format archiwum (np. ZIP lub 7z) określa sposób przechowywania plików, a nie algorytm ich kompresji."
   uk: "Формат архіву (наприклад, ZIP або 7z) визначає спосіб зберігання файлів, а не алгоритм їх стиснення."
+  el-GR: Η μορφή αρχειοθήκης (όπως ZIP ή 7z) ορίζει πώς αποθηκεύονται τα αρχεία, όχι ποιος αλγόριθμος τα συμπιέζει.
 props_tip.method:
   en: "The algorithm used to compress the data. A larger dictionary lets it reuse repeated data from farther back but needs more memory for extraction."
   zh-TW: "壓縮資料所用的演算法。字典越大，就能重複利用越早出現的相同資料，但解壓縮時也需要更多記憶體。"
@@ -31,6 +32,7 @@ props_tip.method:
   it: "Algoritmo usato per comprimere i dati. Un dizionario più grande consente di riutilizzare sequenze identiche apparse più indietro, ma richiede più memoria per l’estrazione."
   pl: "Algorytm użyty do kompresji danych. Większy słownik pozwala ponownie wykorzystać dane występujące dalej wstecz, ale wymaga więcej pamięci przy rozpakowywaniu."
   uk: "Алгоритм стиснення даних. Більший словник дає змогу повторно використовувати дані з віддаленіших попередніх ділянок, але потребує більше пам’яті для розпакування."
+  el-GR: Ο αλγόριθμος που χρησιμοποιείται για τη συμπίεση των δεδομένων. Ένα μεγαλύτερο λεξικό του επιτρέπει να επαναχρησιμοποιεί επαναλαμβανόμενα δεδομένα από πιο πίσω αλλά χρειάζεται περισσότερη μνήμη για εξαγωγή.
 props_tip.dictionary_unknown:
   en: "No dictionary size is reported for this method."
   zh-TW: "未提供此壓縮方法的字典大小。"
@@ -47,6 +49,7 @@ props_tip.dictionary_unknown:
   it: "Per questo metodo non è indicata la dimensione del dizionario."
   pl: "Nie podano rozmiaru słownika dla tej metody."
   uk: "Розмір словника для цього методу не вказано."
+  el-GR: Δεν αναφέρεται μέγεθος λεξικού για αυτή τη μέθοδο.
 props_tip.blocks:
   en: "Number of separately compressed blocks: %{count}."
   zh-TW: "各自獨立壓縮的區塊數：%{count}。"
@@ -63,6 +66,7 @@ props_tip.blocks:
   it: "Numero di blocchi compressi separatamente: %{count}."
   pl: "Liczba bloków skompresowanych oddzielnie: %{count}."
   uk: "Кількість окремо стиснених блоків: %{count}."
+  el-GR: "Αριθμός χωριστά συμπιεσμένων μπλοκ: %{count}."
 props_tip.archive_contains:
   en: "Counts files and folders with their own archive entries. Folders that appear only in file paths may not be counted."
   zh-TW: "統計壓縮檔中有獨立項目的檔案和資料夾。只出現在檔案路徑中的資料夾可能不計入。"
@@ -79,6 +83,7 @@ props_tip.archive_contains:
   it: "Conta i file e le cartelle con una voce propria nell’archivio. Le cartelle presenti solo nei percorsi dei file potrebbero non essere conteggiate."
   pl: "Zlicza pliki i foldery z własnymi wpisami w archiwum. Foldery występujące tylko w ścieżkach plików mogą zostać pominięte."
   uk: "Враховуються файли й папки з окремими записами в архіві. Папки, що трапляються лише в шляхах до файлів, можуть не враховуватися."
+  el-GR: Μετρά αρχεία και φακέλους με δικές τους καταχωρίσεις αρχειοθήκης. Φάκελοι που εμφανίζονται μόνο σε διαδρομές αρχείων μπορεί να μην μετρηθούν.
 props_tip.original:
   en: "Total size of all files after extraction."
   zh-TW: "解壓縮後所有檔案的總大小。"
@@ -95,6 +100,7 @@ props_tip.original:
   it: "Dimensione totale dei file dopo l’estrazione."
   pl: "Łączny rozmiar wszystkich plików po rozpakowaniu."
   uk: "Загальний розмір усіх файлів після розпакування."
+  el-GR: Συνολικό μέγεθος όλων των αρχείων μετά την εξαγωγή.
 props_tip.compressed:
   en: "Total archive size in bytes, including headers and all volumes of a split archive."
   zh-TW: "壓縮檔的總位元組數，包含標頭和分割壓縮檔的所有分卷。"
@@ -111,6 +117,7 @@ props_tip.compressed:
   it: "Dimensione totale dell’archivio in byte, incluse le intestazioni e tutti i volumi se l’archivio è suddiviso."
   pl: "Łączny rozmiar archiwum w bajtach, wraz z nagłówkami i wszystkimi częściami archiwum wieloczęściowego."
   uk: "Повний розмір архіву в байтах, включно із заголовками й усіма томами багатотомного архіву."
+  el-GR: Συνολικό μέγεθος αρχειοθήκης σε byte, συμπεριλαμβανομένων κεφαλίδων και όλων των τόμων μιας διαχωρισμένης αρχειοθήκης.
 props_tip.ratio:
   en: "Compares the original file size with the archive size, including headers. For small files, headers can make the archive larger than the originals."
   zh-TW: "比較原始檔案總大小與含標頭的壓縮檔大小。檔案較小時，標頭可能使壓縮檔比原始檔案還大。"
@@ -127,6 +134,7 @@ props_tip.ratio:
   it: "Confronta la dimensione originale dei file con quella dell’archivio, intestazioni incluse. Per i file piccoli, le intestazioni possono rendere l’archivio più grande degli originali."
   pl: "Porównuje pierwotny rozmiar plików z rozmiarem archiwum wraz z nagłówkami. Przy małych plikach nagłówki mogą sprawić, że archiwum będzie większe niż oryginały."
   uk: "Порівнює початковий розмір файлів із розміром архіву разом із заголовками. Через заголовки архів невеликих файлів може бути більшим за оригінали."
+  el-GR: Συγκρίνει το αρχικό μέγεθος αρχείων με το μέγεθος της αρχειοθήκης, συμπεριλαμβανομένων των κεφαλίδων. Για μικρά αρχεία, οι κεφαλίδες μπορούν να κάνουν την αρχειοθήκη μεγαλύτερη από τα πρωτότυπα.
 props_tip.encryption:
   en: "Indicates whether some or all file contents or names are encrypted."
   zh-TW: "顯示部分或全部檔案的內容或名稱是否已加密。"
@@ -143,6 +151,7 @@ props_tip.encryption:
   it: "Indica se il contenuto o il nome di alcuni o di tutti i file è cifrato."
   pl: "Wskazuje, czy zaszyfrowano zawartość lub nazwy niektórych albo wszystkich plików."
   uk: "Показує, чи зашифровано вміст або назви деяких чи всіх файлів."
+  el-GR: Δείχνει αν ορισμένα ή όλα τα περιεχόμενα ή ονόματα αρχείων είναι κρυπτογραφημένα.
 props_tip.solid:
   en: "Several files share a compressed block. This can save space, but extracting one file may require reading others in the block."
   zh-TW: "多個檔案共用一個壓縮區塊，可節省空間，但解壓縮單一檔案時可能需要讀取同一區塊中的其他檔案。"
@@ -159,6 +168,7 @@ props_tip.solid:
   it: "Più file condividono un blocco compresso. Si può risparmiare spazio, ma per estrarre un file potrebbe essere necessario leggerne altri nello stesso blocco."
   pl: "Kilka plików znajduje się w jednym skompresowanym bloku. Pozwala to oszczędzić miejsce, ale rozpakowanie jednego pliku może wymagać odczytania innych z tego bloku."
   uk: "Кілька файлів стиснуто в одному блоці. Це може заощадити місце, але для видобування одного файлу іноді доводиться читати інші файли з того самого блоку."
+  el-GR: Πολλά αρχεία μοιράζονται ένα συμπιεσμένο μπλοκ. Αυτό μπορεί να εξοικονομήσει χώρο, αλλά η εξαγωγή ενός αρχείου μπορεί να απαιτεί ανάγνωση άλλων στο μπλοκ.
 props_tip.packed:
   en: "Combined compressed size of the selected items in the archive."
   zh-TW: "壓縮檔中所選項目壓縮後的總大小。"
@@ -175,6 +185,7 @@ props_tip.packed:
   it: "Dimensione totale dopo la compressione degli elementi selezionati nell’archivio."
   pl: "Łączny rozmiar wybranych elementów archiwum po kompresji."
   uk: "Загальний розмір вибраних елементів архіву після стиснення."
+  el-GR: Συνδυασμένο συμπιεσμένο μέγεθος των επιλεγμένων στοιχείων στην αρχειοθήκη.
 props_tip.member_ratio:
   en: "Percentage of the selected archive items’ original size saved by compression."
   zh-TW: "壓縮所節省的空間占壓縮檔中所選項目原始大小的百分比。"
@@ -191,6 +202,7 @@ props_tip.member_ratio:
   it: "Percentuale della dimensione originale degli elementi selezionati nell’archivio risparmiata con la compressione."
   pl: "Procent pierwotnego rozmiaru wybranych elementów archiwum zaoszczędzony dzięki kompresji."
   uk: "Економія завдяки стисненню у відсотках від початкового розміру вибраних елементів архіву."
+  el-GR: Ποσοστό του αρχικού μεγέθους των επιλεγμένων στοιχείων αρχειοθήκης που εξοικονομήθηκε με τη συμπίεση.
 props_tip.crc:
   en: "The CRC-32 checksum helps detect accidental damage. It does not verify authenticity."
   zh-TW: "CRC-32 總和檢查碼有助於偵測資料是否意外損毀，但無法驗證真偽。"
@@ -207,6 +219,7 @@ props_tip.crc:
   it: "La somma di controllo CRC-32 aiuta a rilevare danni accidentali ai dati, ma non ne verifica l’autenticità."
   pl: "Suma kontrolna CRC-32 pomaga wykryć przypadkowe uszkodzenia danych, ale nie potwierdza ich autentyczności."
   uk: "Контрольна сума CRC-32 допомагає виявити випадкове пошкодження даних, але не підтверджує їхню справжність."
+  el-GR: Το άθροισμα ελέγχου CRC-32 βοηθά στον εντοπισμό τυχαίας ζημιάς. Δεν επαληθεύει την αυθεντικότητα.
 props_tip.locked:
   en: "A password is required to access encrypted items."
   zh-TW: "需要密碼才能存取加密的項目。"
@@ -223,6 +236,7 @@ props_tip.locked:
   it: "Per accedere agli elementi cifrati è necessaria una password."
   pl: "Aby uzyskać dostęp do zaszyfrowanych elementów, trzeba podać hasło."
   uk: "Для доступу до зашифрованих елементів потрібен пароль."
+  el-GR: Απαιτείται κωδικός πρόσβασης για πρόσβαση σε κρυπτογραφημένα στοιχεία.
 props_tip.fixed:
   en: "Explains why you can browse this archive but can’t change its contents."
   zh-TW: "說明為何可以瀏覽此壓縮檔，但無法變更其中的內容。"
@@ -239,3 +253,4 @@ props_tip.fixed:
   it: "Spiega perché è possibile esplorare questo archivio ma non modificarne il contenuto."
   pl: "Wyjaśnia, dlaczego można przeglądać zawartość tego archiwum, ale nie można jej zmieniać."
   uk: "Пояснює, чому вміст цього архіву можна переглядати, але не можна змінювати."
+  el-GR: Εξηγεί γιατί μπορείτε να περιηγηθείτε σε αυτή την αρχειοθήκη αλλά δεν μπορείτε να αλλάξετε τα περιεχόμενά της.

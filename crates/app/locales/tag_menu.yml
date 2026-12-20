@@ -15,6 +15,7 @@ access.tag_file:
   it: "N"
   pl: "I"
   uk: "М"
+  el-GR: α
 menu.tag_file:
   en: Tag file
   zh-TW: 為檔案加上標籤
@@ -31,6 +32,7 @@ menu.tag_file:
   it: Assegna tag al file
   pl: Oznacz plik tagiem
   uk: Додати мітку до файлу
+  el-GR: Ετικέτα αρχείου
 menu.edit_tags:
   en: Edit tags…
   zh-TW: 編輯標籤…
@@ -47,3 +49,4 @@ menu.edit_tags:
   it: Modifica tag…
   pl: Edytuj tagi…
   uk: Редагувати мітки…
+  el-GR: Επεξεργασία ετικετών…

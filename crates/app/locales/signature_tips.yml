@@ -15,6 +15,7 @@ signature_tip.signer:
   it: "Nome riportato nel certificato di firma o nel documento. Il nome da solo non prova l’identità del firmatario."
   pl: "Nazwa podana w certyfikacie podpisu lub w dokumencie. Sama nazwa nie potwierdza tożsamości osoby podpisującej."
   uk: "Ім’я в сертифікаті підпису або в документі. Саме по собі ім’я не підтверджує особу підписувача."
+  el-GR: Το όνομα στο πιστοποιητικό υπογραφής ή στο έγγραφο. Το όνομα μόνο του δεν αποδεικνύει την ταυτότητα του υπογράφοντος.
 signature_tip.issuer:
   en: "The authority that issued the signer’s certificate."
   zh-TW: "核發簽署者憑證的憑證機構。"
@@ -31,6 +32,7 @@ signature_tip.issuer:
   it: "Autorità che ha emesso il certificato del firmatario."
   pl: "Urząd certyfikacji, który wydał certyfikat osoby podpisującej."
   uk: "Центр сертифікації, який видав сертифікат підписувача."
+  el-GR: Η αρχή που εξέδωσε το πιστοποιητικό του υπογράφοντος.
 signature_tip.digest:
   en: "The algorithm that creates a fingerprint of the signed data to detect changes."
   zh-TW: "為已簽署的資料產生數位指紋，以偵測變更的演算法。"
@@ -47,6 +49,7 @@ signature_tip.digest:
   it: "Algoritmo che genera un’impronta digitale dei dati firmati per rilevare eventuali modifiche."
   pl: "Algorytm, który tworzy cyfrowy odcisk podpisanych danych, aby wykryć zmiany."
   uk: "Алгоритм, що створює цифровий відбиток підписаних даних для виявлення змін."
+  el-GR: Ο αλγόριθμος που δημιουργεί αποτύπωμα των υπογεγραμμένων δεδομένων για εντοπισμό αλλαγών.
 signature_tip.signed_at:
   en: "The signing time stated in the document. This time has not been verified."
   zh-TW: "文件中記載的簽署時間，尚未經過驗證。"
@@ -63,6 +66,7 @@ signature_tip.signed_at:
   it: "Data e ora della firma indicate nel documento. Non sono state verificate."
   pl: "Czas podpisania podany w dokumencie. Nie został zweryfikowany."
   uk: "Час підписання, зазначений у документі. Його не перевірено."
+  el-GR: Ο χρόνος υπογραφής που αναφέρεται στο έγγραφο. Αυτός ο χρόνος δεν έχει επαληθευτεί.
 signature_tip.timestamp:
   en: "The timestamp for this signature, not the time the file was last modified."
   zh-TW: "這個簽章的時間戳記，並非檔案的上次修改時間。"
@@ -79,6 +83,7 @@ signature_tip.timestamp:
   it: "Marca temporale di questa firma, non la data dell’ultima modifica del file."
   pl: "Znacznik czasu tego podpisu, a nie czas ostatniej modyfikacji pliku."
   uk: "Позначка часу цього підпису, а не час останньої зміни файлу."
+  el-GR: Η χρονοσήμανση για αυτή την υπογραφή, όχι ο χρόνος τελευταίας τροποποίησης του αρχείου.
 signature_tip.valid_from:
   en: "When the signing certificate became valid."
   zh-TW: "簽署憑證的生效時間。"
@@ -95,6 +100,7 @@ signature_tip.valid_from:
   it: "Inizio del periodo di validità del certificato di firma."
   pl: "Początek okresu ważności certyfikatu podpisu."
   uk: "Початок строку дії сертифіката підпису."
+  el-GR: Πότε το πιστοποιητικό υπογραφής έγινε έγκυρο.
 signature_tip.valid_until:
   en: "When the signing certificate expires. A timestamp can keep an earlier signature valid after expiry."
   zh-TW: "簽署憑證的到期時間。有時間戳記的舊簽章在憑證到期後仍可能有效。"
@@ -111,6 +117,7 @@ signature_tip.valid_until:
   it: "Scadenza del certificato di firma. Con una marca temporale, una firma precedente può restare valida anche dopo la scadenza."
   pl: "Koniec okresu ważności certyfikatu podpisu. Dzięki znacznikowi czasu wcześniejszy podpis może pozostać ważny po tym terminie."
   uk: "Кінець строку дії сертифіката підпису. Завдяки позначці часу попередній підпис може залишатися чинним і після цієї дати."
+  el-GR: Πότε λήγει το πιστοποιητικό υπογραφής. Μια χρονοσήμανση μπορεί να κρατήσει έγκυρη μια προηγούμενη υπογραφή μετά τη λήξη.
 signature_tip.status:
   en: "Windows checked the embedded signature offline without checking online for certificate revocation. This does not guarantee the file is safe."
   zh-TW: "Windows 已離線檢查內嵌簽章，未連線查詢憑證是否已撤銷。這不保證檔案安全。"
@@ -127,6 +134,7 @@ signature_tip.status:
   it: "Windows ha controllato la firma incorporata offline, senza verificare online se il certificato è stato revocato. Ciò non garantisce che il file sia sicuro."
   pl: "System Windows sprawdził osadzony podpis w trybie offline, bez sprawdzania online, czy certyfikat został unieważniony. Nie gwarantuje to bezpieczeństwa pliku."
   uk: "Windows перевірила вбудований підпис автономно, без онлайн-перевірки відкликання сертифіката. Це не гарантує безпечності файлу."
+  el-GR: Τα Windows έλεγξαν την ενσωματωμένη υπογραφή εκτός σύνδεσης χωρίς έλεγχο ανάκλησης πιστοποιητικού στο διαδίκτυο. Αυτό δεν εγγυάται ότι το αρχείο είναι ασφαλές.
 signature_tip.unchecked:
   en: "The document reports a signature. Slide has not verified the document’s integrity or the signer’s identity."
   zh-TW: "文件中記載了簽章。Slide 尚未驗證文件的完整性或簽署者的身分。"
@@ -143,6 +151,7 @@ signature_tip.unchecked:
   it: "Il documento segnala la presenza di una firma. Slide non ha verificato né l’integrità del documento né l’identità del firmatario."
   pl: "Dokument zawiera informację o podpisie. Slide nie zweryfikował integralności dokumentu ani tożsamości osoby podpisującej."
   uk: "У документі зазначено, що є підпис. Slide не перевіряв ані цілісність документа, ані особу підписувача."
+  el-GR: Το έγγραφο αναφέρει υπογραφή. Το Slide δεν έχει επαληθεύσει την ακεραιότητα του εγγράφου ή την ταυτότητα του υπογράφοντος.
 signature_tip.reason:
   en: "The reason the signer gave for signing the document."
   zh-TW: "簽署者說明的文件簽署原因。"
@@ -159,6 +168,7 @@ signature_tip.reason:
   it: "Motivo indicato dal firmatario per la firma del documento."
   pl: "Powód podpisania dokumentu podany przez osobę podpisującą."
   uk: "Причина підписання документа, яку вказав підписувач."
+  el-GR: Ο λόγος που έδωσε ο υπογράφων για την υπογραφή του εγγράφου.
 signature_tip.method:
   en: "The signature method or format stated in the document."
   zh-TW: "文件中記載的簽章方式或格式。"
@@ -175,3 +185,4 @@ signature_tip.method:
   it: "Metodo o formato di firma indicato nel documento."
   pl: "Metoda lub format podpisu podany w dokumencie."
   uk: "Спосіб або формат підпису, зазначений у документі."
+  el-GR: Η μέθοδος ή η μορφή υπογραφής που αναφέρεται στο έγγραφο.

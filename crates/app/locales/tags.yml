@@ -16,6 +16,7 @@ tags.star:
   it: Stella
   pl: Gwiazdka
   uk: Зірка
+  el-GR: Αστέρι
 tags.work:
   en: Work
   zh-TW: 工作
@@ -32,3 +33,4 @@ tags.work:
   it: Lavoro
   pl: Praca
   uk: Робота
+  el-GR: Εργασία

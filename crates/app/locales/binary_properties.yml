@@ -15,6 +15,7 @@ props.binary_description:
   it: Descrizione file
   pl: Opis pliku
   uk: Опис файлу
+  el-GR: Περιγραφή αρχείου
 props.binary_description_tip:
   en: How the developer describes this program or library.
   zh-TW: 開發者對此程式或程式庫的說明。
@@ -31,6 +32,7 @@ props.binary_description_tip:
   it: Descrizione del programma o della libreria fornita dallo sviluppatore.
   pl: Opis programu lub biblioteki podany przez twórcę.
   uk: Опис програми або бібліотеки від розробника.
+  el-GR: Πώς περιγράφει ο δημιουργός αυτό το πρόγραμμα ή τη βιβλιοθήκη.
 props.binary_file_version:
   en: File version
   zh-TW: 檔案版本
@@ -47,6 +49,7 @@ props.binary_file_version:
   it: Versione file
   pl: Wersja pliku
   uk: Версія файлу
+  el-GR: Έκδοση αρχείου
 props.binary_file_version_tip:
   en: The version of this file may differ from the version of the whole product.
   zh-TW: 此檔案的版本可能與整個產品的版本不同。
@@ -63,6 +66,7 @@ props.binary_file_version_tip:
   it: La versione di questo file può essere diversa da quella del prodotto completo.
   pl: Wersja tego pliku może różnić się od wersji całego produktu.
   uk: Версія цього файлу може відрізнятися від версії всього продукту.
+  el-GR: Η έκδοση αυτού του αρχείου μπορεί να διαφέρει από την έκδοση ολόκληρου του προϊόντος.
 props.binary_product:
   en: Product name
   zh-TW: 產品名稱
@@ -79,6 +83,7 @@ props.binary_product:
   it: Nome prodotto
   pl: Nazwa produktu
   uk: Назва продукту
+  el-GR: Όνομα προϊόντος
 props.binary_product_tip:
   en: The application or software package this file belongs to.
   zh-TW: 此檔案所屬的應用程式或軟體套件。
@@ -95,6 +100,7 @@ props.binary_product_tip:
   it: Applicazione o pacchetto software di cui fa parte questo file.
   pl: Aplikacja lub pakiet oprogramowania, którego częścią jest ten plik.
   uk: Програма або пакет програмного забезпечення, до якого належить цей файл.
+  el-GR: Η εφαρμογή ή το πακέτο λογισμικού στο οποίο ανήκει αυτό το αρχείο.
 props.binary_product_version:
   en: Product version
   zh-TW: 產品版本
@@ -111,6 +117,7 @@ props.binary_product_version:
   it: Versione prodotto
   pl: Wersja produktu
   uk: Версія продукту
+  el-GR: Έκδοση προϊόντος
 props.binary_product_version_tip:
   en: The product release recorded in this file, which may not be the one currently installed.
   zh-TW: 檔案中記錄的產品版本，可能與目前安裝的版本不同。
@@ -127,6 +134,7 @@ props.binary_product_version_tip:
   it: Versione del prodotto indicata nel file. Può essere diversa da quella installata.
   pl: Wersja produktu zapisana w pliku. Może różnić się od zainstalowanej wersji.
   uk: Версія продукту, зазначена у файлі. Вона може відрізнятися від установленої.
+  el-GR: Η έκδοση προϊόντος που καταγράφεται σε αυτό το αρχείο, η οποία μπορεί να μην είναι η τρέχουσα εγκατεστημένη.
 props.binary_company:
   en: Company
   zh-TW: 公司
@@ -143,6 +151,7 @@ props.binary_company:
   it: Società
   pl: Firma
   uk: Компанія
+  el-GR: Εταιρεία
 props.binary_company_tip:
   en: The company named in the file. This does not verify who published it.
   zh-TW: 檔案中列出的公司名稱，無法據此驗證發行者身分。
@@ -159,6 +168,7 @@ props.binary_company_tip:
   it: Società indicata nel file. Questo dato non conferma l’identità dell’autore della pubblicazione.
   pl: Firma podana w pliku. Ta informacja nie potwierdza tożsamości wydawcy.
   uk: Компанія, зазначена у файлі. Ці дані не підтверджують особу видавця.
+  el-GR: Η εταιρεία που αναφέρεται στο αρχείο. Αυτό δεν επαληθεύει ποιος το δημοσίευσε.
 props.binary_copyright:
   en: Copyright
   zh-TW: 著作權
@@ -175,6 +185,7 @@ props.binary_copyright:
   it: Copyright
   pl: Prawa autorskie
   uk: Авторські права
+  el-GR: Πνευματικά δικαιώματα
 props.binary_copyright_tip:
   en: The copyright notice included in the file, not the full license terms.
   zh-TW: 檔案中的著作權聲明，並非完整的授權條款。
@@ -191,6 +202,7 @@ props.binary_copyright_tip:
   it: Avviso di copyright incluso nel file, non il testo completo della licenza.
   pl: Informacja o prawach autorskich zawarta w pliku, a nie pełne warunki licencji.
   uk: Повідомлення про авторські права у файлі, а не повні умови ліцензії.
+  el-GR: Η σημείωση πνευματικών δικαιωμάτων που περιλαμβάνεται στο αρχείο, όχι οι πλήρεις όροι άδειας.
 props.binary_original_filename:
   en: Original filename
   zh-TW: 原始檔名
@@ -207,6 +219,7 @@ props.binary_original_filename:
   it: Nome file originale
   pl: Oryginalna nazwa pliku
   uk: Початкове ім’я файлу
+  el-GR: Αρχικό όνομα αρχείου
 props.binary_original_filename_tip:
   en: The name recorded by the developer stays the same even if you rename the file.
   zh-TW: 即使重新命名檔案，開發者記錄的檔名也不會改變。
@@ -223,6 +236,7 @@ props.binary_original_filename_tip:
   it: Il nome registrato dallo sviluppatore resta invariato anche se si rinomina il file.
   pl: Nazwa zapisana przez twórcę pozostaje taka sama nawet po zmianie nazwy pliku.
   uk: Ім’я, записане розробником, зберігається навіть після перейменування файлу.
+  el-GR: Το όνομα που κατέγραψε ο δημιουργός παραμένει το ίδιο ακόμα κι αν μετονομάσετε το αρχείο.
 props.binary_architecture:
   en: Architecture
   zh-TW: 架構
@@ -239,6 +253,7 @@ props.binary_architecture:
   it: Architettura
   pl: Architektura
   uk: Архітектура
+  el-GR: Αρχιτεκτονική
 props.binary_architecture_tip:
   en: The processor type listed in the file header, not necessarily the one in this PC.
   zh-TW: 檔案標頭中列出的處理器類型，不一定與此電腦的處理器相同。
@@ -255,3 +270,4 @@ props.binary_architecture_tip:
   it: Tipo di processore indicato nell’intestazione del file. Può essere diverso da quello di questo PC.
   pl: Typ procesora podany w nagłówku pliku. Może być inny niż w tym komputerze.
   uk: Тип процесора, зазначений у заголовку файлу. Він може відрізнятися від типу процесора цього комп’ютера.
+  el-GR: Ο τύπος επεξεργαστή που αναφέρεται στην κεφαλίδα του αρχείου, όχι απαραίτητα αυτός αυτού του υπολογιστή.

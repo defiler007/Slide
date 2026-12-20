@@ -15,6 +15,7 @@ props_tip.open:
   it: "Apre le cartelle in Slide e i file con l’app predefinita del sistema."
   pl: "Otwiera foldery w Slide, a pliki w domyślnej aplikacji systemu."
   uk: "Відкрити папки в Slide, а файли — у програмі, вибраній у системі за замовчуванням."
+  el-GR: Άνοιγμα φακέλων στο Slide και αρχείων στην προεπιλεγμένη εφαρμογή του συστήματος.
 props_tip.new_tab:
   en: "Open this folder in a new Slide tab."
   zh-TW: "在 Slide 的新分頁中開啟此資料夾。"
@@ -31,6 +32,7 @@ props_tip.new_tab:
   it: "Apre questa cartella in una nuova scheda di Slide."
   pl: "Otwiera ten folder w nowej karcie Slide."
   uk: "Відкрити цю папку в новій вкладці Slide."
+  el-GR: Άνοιγμα αυτού του φακέλου σε νέα καρτέλα του Slide.
 props_tip.open_with:
   en: "Choose another app to open this file."
   zh-TW: "選擇其他應用程式來開啟此檔案。"
@@ -47,6 +49,7 @@ props_tip.open_with:
   it: "Scegli un’altra app per aprire questo file."
   pl: "Wybierz inną aplikację do otwarcia tego pliku."
   uk: "Вибрати іншу програму для відкриття цього файлу."
+  el-GR: Επιλογή άλλης εφαρμογής για άνοιγμα αυτού του αρχείου.
 props_tip.copy_path:
   en: "Copy the full paths of the selected items to the clipboard."
   zh-TW: "將所選項目的完整路徑複製到剪貼簿。"
@@ -63,6 +66,7 @@ props_tip.copy_path:
   it: "Copia negli appunti i percorsi completi degli elementi selezionati."
   pl: "Kopiuje pełne ścieżki zaznaczonych elementów do schowka."
   uk: "Скопіювати повні шляхи до вибраних елементів у буфер обміну."
+  el-GR: Αντιγραφή των πλήρων διαδρομών των επιλεγμένων στοιχείων στο πρόχειρο.
 props_tip.favorite:
   en: "Add this folder to Favorites or remove it from Favorites."
   zh-TW: "將此資料夾加入「最愛」或從「最愛」移除。"
@@ -79,6 +83,7 @@ props_tip.favorite:
   it: "Aggiunge questa cartella ai Preferiti o la rimuove dall’elenco."
   pl: "Dodaje ten folder do Ulubionych lub usuwa go z tej listy."
   uk: "Додати цю папку до Вибраного або вилучити її звідти."
+  el-GR: Προσθήκη αυτού του φακέλου στα Αγαπημένα ή κατάργησή του από τα Αγαπημένα.
 props_tip.show:
   en: "Open the containing folder and select this item."
   zh-TW: "開啟此項目所在的資料夾，並選取此項目。"
@@ -95,6 +100,7 @@ props_tip.show:
   it: "Apre la cartella che contiene questo elemento e lo seleziona."
   pl: "Otwiera folder zawierający ten element i zaznacza go."
   uk: "Відкрити папку з цим елементом і виділити його."
+  el-GR: Άνοιγμα του φακέλου που περιέχει το στοιχείο και επιλογή του.
 props_tip.change_app:
   en: "Change the default app for this file type without opening the file."
   zh-TW: "變更此檔案類型的預設應用程式，不會開啟檔案。"
@@ -111,6 +117,7 @@ props_tip.change_app:
   it: "Cambia l’app predefinita per questo tipo di file senza aprire il file."
   pl: "Zmienia domyślną aplikację dla tego typu plików bez otwierania pliku."
   uk: "Змінити стандартну програму для цього типу файлів, не відкриваючи файл."
+  el-GR: Αλλαγή της προεπιλεγμένης εφαρμογής για αυτόν τον τύπο αρχείου χωρίς άνοιγμα του αρχείου.
 props_tip.native:
   en: "Open Windows Properties to view permissions and other settings."
   zh-TW: "開啟 Windows 的「內容」視窗，查看權限及其他設定。"
@@ -127,6 +134,7 @@ props_tip.native:
   it: "Apre la finestra Proprietà di Windows per vedere le autorizzazioni e altre impostazioni."
   pl: "Otwiera okno właściwości systemu Windows z uprawnieniami i innymi ustawieniami."
   uk: "Відкрити вікно властивостей Windows, щоб переглянути дозволи й інші параметри."
+  el-GR: Άνοιγμα των Ιδιοτήτων των Windows για προβολή δικαιωμάτων και άλλων ρυθμίσεων.
 props_tip.close:
   en: "Close this window. Your changes have already been applied."
   zh-TW: "關閉此視窗。變更已套用。"
@@ -143,6 +151,7 @@ props_tip.close:
   it: "Chiude questa finestra. Le modifiche sono già state applicate."
   pl: "Zamyka to okno. Zmiany zostały już zastosowane."
   uk: "Закрити це вікно. Зміни вже застосовано."
+  el-GR: Κλείσιμο αυτού του παραθύρου. Οι αλλαγές σας έχουν ήδη εφαρμοστεί.
 props_tip.stop:
   en: "Stop counting and keep the partial totals on screen."
   zh-TW: "停止計算，保留目前的統計結果。"
@@ -159,6 +168,7 @@ props_tip.stop:
   it: "Interrompe il conteggio e lascia visibili i totali parziali."
   pl: "Zatrzymuje liczenie i pozostawia na ekranie częściowe wyniki."
   uk: "Зупинити підрахунок і залишити на екрані проміжні підсумки."
+  el-GR: Διακοπή της μέτρησης και διατήρηση των μερικών συνόλων στην οθόνη.
 props_tip.hash_cancel:
   en: "Stop calculating the SHA-256 checksum."
   zh-TW: "停止計算 SHA-256 總和檢查碼。"
@@ -175,6 +185,7 @@ props_tip.hash_cancel:
   it: "Interrompe il calcolo della somma di controllo SHA-256."
   pl: "Zatrzymuje obliczanie sumy kontrolnej SHA-256."
   uk: "Зупинити обчислення контрольної суми SHA-256."
+  el-GR: Διακοπή υπολογισμού του αθροίσματος ελέγχου SHA-256.
 props_tip.hash_copy:
   en: "Copy the checksum to compare it elsewhere."
   zh-TW: "複製總和檢查碼，以便在其他地方比對。"
@@ -191,6 +202,7 @@ props_tip.hash_copy:
   it: "Copia la somma di controllo per confrontarla altrove."
   pl: "Kopiuje sumę kontrolną, aby można ją było porównać w innym miejscu."
   uk: "Скопіювати контрольну суму для порівняння в іншому місці."
+  el-GR: Αντιγραφή του αθροίσματος ελέγχου για σύγκριση αλλού.
 props_tip.capacity:
   en: "Total drive capacity. The bar shows how much is in use."
   zh-TW: "磁碟機的總容量。長條圖顯示已使用的比例。"
@@ -207,6 +219,7 @@ props_tip.capacity:
   it: "Capacità totale dell’unità. La barra indica la parte occupata."
   pl: "Całkowita pojemność dysku. Pasek pokazuje, jaka część jest zajęta."
   uk: "Загальна місткість диска. Смужка показує, яку частину зайнято."
+  el-GR: Συνολική χωρητικότητα μονάδας. Η γραμμή δείχνει πόσο χρησιμοποιείται.
 props_tip.used:
   en: "Space taken up by files and system data."
   zh-TW: "檔案和系統資料占用的空間。"
@@ -223,6 +236,7 @@ props_tip.used:
   it: "Spazio occupato dai file e dai dati di sistema."
   pl: "Miejsce zajęte przez pliki i dane systemowe."
   uk: "Місце, яке займають файли й системні дані."
+  el-GR: Χώρος που καταλαμβάνουν αρχεία και δεδομένα συστήματος.
 props_tip.free:
   en: "Space available for new files."
   zh-TW: "可用來儲存新檔案的空間。"
@@ -239,6 +253,7 @@ props_tip.free:
   it: "Spazio disponibile per nuovi file."
   pl: "Miejsce dostępne na nowe pliki."
   uk: "Вільне місце для нових файлів."
+  el-GR: Χώρος διαθέσιμος για νέα αρχεία.
 props_tip.filesystem:
   en: "How the drive organizes files. This affects file size limits and supported features."
   zh-TW: "磁碟機組織檔案的方式，會影響檔案大小上限及支援的功能。"
@@ -255,6 +270,7 @@ props_tip.filesystem:
   it: "Come l’unità organizza i file. Influisce sulle dimensioni massime dei file e sulle funzionalità disponibili."
   pl: "Sposób organizacji plików na dysku. Wpływa na maksymalny rozmiar pliku i dostępne funkcje."
   uk: "Спосіб організації файлів на диску. Від нього залежать максимальний розмір файлу й доступні функції."
+  el-GR: Πώς οργανώνει η μονάδα τα αρχεία. Αυτό επηρεάζει τα όρια μεγέθους αρχείων και τις υποστηριζόμενες δυνατότητες.
 props_tip.space:
   en: "See space used by file category and which subfolders take up the most space."
   zh-TW: "查看各檔案類別的空間用量，以及占用空間最多的子資料夾。"
@@ -271,6 +287,7 @@ props_tip.space:
   it: "Mostra lo spazio occupato per categoria di file e le sottocartelle più grandi."
   pl: "Pokazuje zajęte miejsce według kategorii plików oraz największe podfoldery."
   uk: "Переглянути, скільки місця займають різні категорії файлів і які підпапки найбільші."
+  el-GR: Δείτε τον χώρο ανά κατηγορία αρχείων και ποιοι υποφάκελοι πιάνουν τον περισσότερο χώρο.
 props_tip.unavailable:
   en: "No readable details found"
   zh-TW: "找不到可讀取的詳細資料"
@@ -287,3 +304,4 @@ props_tip.unavailable:
   it: "Nessun dettaglio leggibile trovato"
   pl: "Nie znaleziono szczegółów możliwych do odczytania"
   uk: "Немає доступних для читання відомостей"
+  el-GR: Δεν βρέθηκαν αναγνώσιμες λεπτομέρειες

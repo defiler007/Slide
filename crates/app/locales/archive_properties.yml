@@ -15,6 +15,7 @@ props.compression:
   it: Compressione
   pl: Kompresja
   uk: Стиснення
+  el-GR: Συμπίεση
 props.encryption:
   en: Encryption
   zh-TW: 加密
@@ -31,6 +32,7 @@ props.encryption:
   it: Crittografia
   pl: Szyfrowanie
   uk: Шифрування
+  el-GR: Κρυπτογράφηση
 props.saved:
   en: "%{percent} saved"
   zh-TW: "節省 %{percent}"
@@ -47,6 +49,7 @@ props.saved:
   it: "%{percent} risparmiato"
   pl: "Oszczędność %{percent}"
   uk: "Заощаджено %{percent}"
+  el-GR: "%{percent} εξοικονόμηση"
 props.larger:
   en: "%{percent} larger"
   zh-TW: "增加 %{percent}"
@@ -63,3 +66,4 @@ props.larger:
   it: "%{percent} più grande"
   pl: "Większe o %{percent}"
   uk: "На %{percent} більше"
+  el-GR: "%{percent} μεγαλύτερο"

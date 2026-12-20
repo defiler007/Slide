@@ -15,6 +15,7 @@ props.pdf_version:
   it: Versione PDF
   pl: Wersja PDF
   uk: Версія PDF
+  el-GR: Έκδοση PDF
 props.pdf_version_tip:
   en: The file header gives the PDF version. A higher version in the document catalog takes precedence.
   zh-TW: PDF 版本記錄在檔頭中。若文件目錄指定較高版本，則以該版本為準。
@@ -31,6 +32,7 @@ props.pdf_version_tip:
   it: La versione PDF è indicata nell’intestazione del file. Ha precedenza un’eventuale versione superiore nel catalogo del documento.
   pl: Wersja PDF pochodzi z nagłówka pliku. Wyższa wersja podana w katalogu dokumentu ma pierwszeństwo.
   uk: Версію PDF вказано в заголовку файлу. Якщо в каталозі документа вказано новішу версію, використовується вона.
+  el-GR: Η κεφαλίδα του αρχείου δίνει την έκδοση PDF. Μια υψηλότερη έκδοση στον κατάλογο του εγγράφου υπερισχύει.
 props.pdf_standard:
   en: Declared standard
   zh-TW: 宣告的標準
@@ -47,6 +49,7 @@ props.pdf_standard:
   it: Standard dichiarato
   pl: Deklarowany standard
   uk: Заявлений стандарт
+  el-GR: Δηλωμένο πρότυπο
 props.pdf_standard_tip:
   en: Metadata may declare PDF/A for archiving, PDF/UA for accessibility or PDF/X for printing. Conformance has not been checked.
   zh-TW: 中繼資料可宣告用於封存的 PDF/A、無障礙閱讀的 PDF/UA 或印刷的 PDF/X。未驗證是否符合標準。
@@ -63,6 +66,7 @@ props.pdf_standard_tip:
   it: I metadati possono indicare PDF/A per l’archiviazione, PDF/UA per l’accessibilità o PDF/X per la stampa. La conformità non è stata verificata.
   pl: Metadane mogą wskazywać PDF/A do archiwizacji, PDF/UA dla dostępności lub PDF/X do druku. Zgodność nie została sprawdzona.
   uk: Метадані можуть указувати PDF/A для архівування, PDF/UA для доступності або PDF/X для друку. Відповідність стандарту не перевірено.
+  el-GR: Τα μεταδεδομένα μπορεί να δηλώνουν PDF/A για αρχειοθέτηση, PDF/UA για προσβασιμότητα ή PDF/X για εκτύπωση. Η συμμόρφωση δεν έχει ελεγχθεί.
 props.pdf_pages:
   en: Pages
   zh-TW: 頁數
@@ -79,6 +83,7 @@ props.pdf_pages:
   it: Pagine
   pl: Liczba stron
   uk: Кількість сторінок
+  el-GR: Σελίδες
 props.pdf_pages_tip:
   en: Total pages reported by the PDF, regardless of the page numbers printed on them.
   zh-TW: PDF 記錄的總頁數，與頁面上印出的頁碼無關。
@@ -95,6 +100,7 @@ props.pdf_pages_tip:
   it: Numero totale di pagine indicato nel PDF, indipendentemente dalla numerazione stampata.
   pl: Łączna liczba stron według pliku PDF, niezależnie od wydrukowanej numeracji.
   uk: Загальна кількість сторінок за даними PDF незалежно від надрукованої нумерації.
+  el-GR: Συνολικές σελίδες που αναφέρει το PDF, ανεξάρτητα από τους αριθμούς σελίδων που είναι τυπωμένοι σε αυτές.
 props.pdf_size:
   en: First page size
   zh-TW: 首頁尺寸
@@ -111,6 +117,7 @@ props.pdf_size:
   it: Dimensioni prima pagina
   pl: Rozmiar pierwszej strony
   uk: Розмір першої сторінки
+  el-GR: Μέγεθος πρώτης σελίδας
 props.pdf_size_tip:
   en: Paper width × height after rotation, before cropping. Other pages may be different sizes.
   zh-TW: 旋轉後、裁切前的紙張寬度 × 高度。其他頁面的尺寸可能不同。
@@ -127,6 +134,7 @@ props.pdf_size_tip:
   it: Larghezza × altezza del foglio dopo la rotazione, prima del ritaglio. Le altre pagine possono avere dimensioni diverse.
   pl: Szerokość × wysokość arkusza po obrocie, przed przycięciem. Inne strony mogą mieć różne rozmiary.
   uk: Ширина × висота аркуша після повороту, до обрізання. Розмір інших сторінок може відрізнятися.
+  el-GR: Πλάτος × ύψος χαρτιού μετά την περιστροφή, πριν από την περικοπή. Άλλες σελίδες μπορεί να έχουν διαφορετικά μεγέθη.
 props.pdf_encryption:
   en: Encryption
   zh-TW: 加密
@@ -143,6 +151,7 @@ props.pdf_encryption:
   it: Crittografia
   pl: Szyfrowanie
   uk: Шифрування
+  el-GR: Κρυπτογράφηση
 props.pdf_encrypted:
   en: Encrypted
   zh-TW: 已加密
@@ -159,6 +168,7 @@ props.pdf_encrypted:
   it: Crittografato
   pl: Zaszyfrowany
   uk: Зашифровано
+  el-GR: Κρυπτογραφημένο
 props.pdf_unencrypted:
   en: Not encrypted
   zh-TW: 未加密
@@ -175,6 +185,7 @@ props.pdf_unencrypted:
   it: Non crittografato
   pl: Niezaszyfrowany
   uk: Не зашифровано
+  el-GR: Χωρίς κρυπτογράφηση
 props.pdf_encryption_tip:
   en: An encrypted PDF may open without a password but still restrict printing or copying.
   zh-TW: 加密的 PDF 可能不需密碼即可開啟，但仍限制列印或複製。
@@ -191,6 +202,7 @@ props.pdf_encryption_tip:
   it: Un PDF crittografato può aprirsi senza password ma limitare comunque la stampa o la copia.
   pl: Zaszyfrowany PDF może otwierać się bez hasła, a mimo to ograniczać drukowanie lub kopiowanie.
   uk: Зашифрований PDF може відкриватися без пароля, але обмежувати друк чи копіювання.
+  el-GR: Ένα κρυπτογραφημένο PDF μπορεί να ανοίγει χωρίς κωδικό αλλά να περιορίζει ακόμα την εκτύπωση ή την αντιγραφή.
 props.pdf_title:
   en: Title
   zh-TW: 標題
@@ -207,6 +219,7 @@ props.pdf_title:
   it: Titolo
   pl: Tytuł
   uk: Назва
+  el-GR: Τίτλος
 props.pdf_title_tip:
   en: The title stored in the document can differ from the file name.
   zh-TW: 文件中儲存的標題可能與檔名不同。
@@ -223,6 +236,7 @@ props.pdf_title_tip:
   it: Il titolo salvato nel documento può essere diverso dal nome del file.
   pl: Tytuł zapisany w dokumencie może różnić się od nazwy pliku.
   uk: Назва в документі може відрізнятися від імені файлу.
+  el-GR: Ο τίτλος που αποθηκεύεται στο έγγραφο μπορεί να διαφέρει από το όνομα αρχείου.
 props.pdf_author:
   en: Author
   zh-TW: 作者
@@ -239,6 +253,7 @@ props.pdf_author:
   it: Autore
   pl: Autor
   uk: Автор
+  el-GR: Συντάκτης
 props.pdf_author_tip:
   en: The author named in the PDF metadata, not necessarily the owner of the file.
   zh-TW: PDF 中繼資料列出的作者，不一定是檔案擁有者。
@@ -255,6 +270,7 @@ props.pdf_author_tip:
   it: L’autore indicato nei metadati del PDF non è necessariamente il proprietario del file.
   pl: Autor podany w metadanych PDF nie musi być właścicielem pliku.
   uk: Автор із метаданих PDF не обов’язково є власником файлу.
+  el-GR: Ο συντάκτης που αναφέρεται στα μεταδεδομένα του PDF, όχι απαραίτητα ο κάτοχος του αρχείου.
 props.pdf_subject:
   en: Subject
   zh-TW: 主旨
@@ -271,6 +287,7 @@ props.pdf_subject:
   it: Oggetto
   pl: Temat
   uk: Тема
+  el-GR: Θέμα
 props.pdf_subject_tip:
   en: The topic or description saved in the PDF metadata.
   zh-TW: PDF 中繼資料中儲存的主題或說明。
@@ -287,6 +304,7 @@ props.pdf_subject_tip:
   it: L’argomento o la descrizione salvati nei metadati del PDF.
   pl: Temat lub opis zapisany w metadanych PDF.
   uk: Тема або опис із метаданих PDF.
+  el-GR: Το θέμα ή η περιγραφή που αποθηκεύτηκε στα μεταδεδομένα του PDF.
 props.pdf_created:
   en: Document created
   zh-TW: 文件建立時間
@@ -303,6 +321,7 @@ props.pdf_created:
   it: Creazione documento
   pl: Utworzono dokument
   uk: Створення документа
+  el-GR: Δημιουργία εγγράφου
 props.pdf_created_tip:
   en: Creation date recorded in the PDF. Copying the file can give the copy a different creation date.
   zh-TW: PDF 記錄的建立日期。複製檔案後，副本的建立日期可能不同。
@@ -319,6 +338,7 @@ props.pdf_created_tip:
   it: Data di creazione registrata nel PDF. Una copia del file può avere una data di creazione diversa.
   pl: Data utworzenia zapisana w PDF. Kopia pliku może mieć inną datę utworzenia.
   uk: Дата створення, записана в PDF. Дата створення копії файлу може відрізнятися.
+  el-GR: Ημερομηνία δημιουργίας που καταγράφηκε στο PDF. Η αντιγραφή του αρχείου μπορεί να δώσει στο αντίγραφο διαφορετική ημερομηνία δημιουργίας.
 props.pdf_modified:
   en: Document modified
   zh-TW: 文件修改時間
@@ -335,6 +355,7 @@ props.pdf_modified:
   it: Modifica documento
   pl: Zmieniono dokument
   uk: Зміна документа
+  el-GR: Τροποποίηση εγγράφου
 props.pdf_modified_tip:
   en: Last change recorded inside the PDF. The file system tracks its own modification time.
   zh-TW: PDF 內記錄的最後修改時間。檔案系統會另外記錄修改時間。
@@ -351,6 +372,7 @@ props.pdf_modified_tip:
   it: Ultima modifica registrata nel PDF. Il file system registra separatamente la data di modifica.
   pl: Ostatnia zmiana zapisana w PDF. System plików osobno rejestruje czas modyfikacji.
   uk: Остання зміна, записана в PDF. Файлова система окремо зберігає час зміни файлу.
+  el-GR: Τελευταία αλλαγή που καταγράφηκε μέσα στο PDF. Το σύστημα αρχείων παρακολουθεί τον δικό του χρόνο τροποποίησης.
 props.pdf_creator:
   en: Source app
   zh-TW: 原始應用程式
@@ -367,6 +389,7 @@ props.pdf_creator:
   it: App di origine
   pl: Aplikacja źródłowa
   uk: Вихідна програма
+  el-GR: Εφαρμογή προέλευσης
 props.pdf_creator_tip:
   en: The app listed as creating the original document before conversion to PDF.
   zh-TW: 記錄中用來建立原始文件的應用程式，之後文件才轉換為 PDF。
@@ -383,6 +406,7 @@ props.pdf_creator_tip:
   it: L’app indicata come autrice del documento originale prima della conversione in PDF.
   pl: Aplikacja wskazana jako narzędzie do utworzenia dokumentu przed konwersją do PDF.
   uk: Програма, у якій за даними PDF створено початковий документ до перетворення у PDF.
+  el-GR: Η εφαρμογή που αναφέρεται ως δημιουργός του αρχικού εγγράφου πριν από τη μετατροπή σε PDF.
 props.pdf_producer:
   en: PDF producer
   zh-TW: PDF 產生工具
@@ -399,6 +423,7 @@ props.pdf_producer:
   it: Generatore PDF
   pl: Generator PDF
   uk: Генератор PDF
+  el-GR: Παραγωγός PDF
 props.pdf_producer_tip:
   en: The software or library that wrote the PDF file. It may differ from the source app.
   zh-TW: 寫入 PDF 檔案的軟體或程式庫，可能與建立原始文件的應用程式不同。
@@ -415,3 +440,4 @@ props.pdf_producer_tip:
   it: Il software o la libreria che ha generato il file PDF. Può essere diverso dall’app di origine.
   pl: Program lub biblioteka, która zapisała plik PDF. Może to być inne narzędzie niż aplikacja źródłowa.
   uk: Програма або бібліотека, яка записала файл PDF. Може відрізнятися від програми, де створено початковий документ.
+  el-GR: Το λογισμικό ή η βιβλιοθήκη που έγραψε το αρχείο PDF. Μπορεί να διαφέρει από την εφαρμογή προέλευσης.
