@@ -681,7 +681,7 @@ impl Explorer {
         if targets.is_empty() {
             targets.extend(cursor.clone());
         }
-        Self::open_targets_in_tabs(&targets, cursor, cx);
+        Self::open_targets_in_tabs(&targets, cursor, true, cx);
     }
 
     /// An explicit tab request never consults the default program or the ordinary Open settings.
@@ -698,10 +698,12 @@ impl Explorer {
     }
 
     /// The menu uses its captured targets; Ctrl+Enter gives priority to several selected folders
-    /// or the folder under the cursor, as before.
+    /// or the folder under the cursor, as before. The menu opens a folder in the background;
+    /// explicit PDF and archive requests still bring the viewer to the front.
     pub(super) fn open_targets_in_tabs(
         targets: &[(PathBuf, bool)],
         cursor: Option<(PathBuf, bool)>,
+        activate_folder: bool,
         cx: &mut Context<Self>,
     ) {
         let folders: Vec<(PathBuf, Vec<Arc<str>>)> = targets
@@ -715,7 +717,7 @@ impl Explorer {
         } else if let Some((path, true)) = cursor {
             cx.emit(ExplorerEvent::OpenInNewTab {
                 path,
-                activate: true,
+                activate: activate_folder,
             });
         } else {
             let tabs: Vec<_> = targets
@@ -1122,7 +1124,7 @@ impl Explorer {
             self.open_row_in_tab(ix, m.shift, cx);
         }
         if let Some(base) = marquee_base {
-            self.start_row_marquee(ix, event.position, base);
+            self.start_row_marquee(ix, event.position, base, m.control);
         }
         cx.notify();
     }
@@ -1269,6 +1271,13 @@ impl Explorer {
             {
                 return;
             }
+            // Resting on one of several selected hits keeps them, so they can be dragged (#1949).
+            if self.search_pick.picked
+                && self.search_pick.selection.len() > 1
+                && self.search_pick.selection.contains(name)
+            {
+                return;
+            }
             self.search_select_only(ix);
             self.press.on_release = None;
             cx.notify();
@@ -1279,6 +1288,11 @@ impl Explorer {
             return;
         }
         if self.selection.len() == 1 && self.selection.contains(name) && self.cursor == Some(ix) {
+            return;
+        }
+        // Resting on one of several selected items keeps them, so the user can press on it and
+        // drag them all (#1949).
+        if self.selection.len() > 1 && self.selection.contains(name) {
             return;
         }
         self.selection.select_only(&view, ix);

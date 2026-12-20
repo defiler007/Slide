@@ -164,6 +164,39 @@ fn pdf_activation_stays_here_and_back_restores_the_list(cx: &mut TestAppContext)
 
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn home_and_recycle_bin_leave_an_in_place_pdf_intact(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\docs", vec![file("notes.pdf", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\docs");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\docs"));
+    double_click_drawn(cx, "name:notes.pdf");
+    settle(cx);
+    for recycle in [false, true] {
+        assert!(drawn(cx, "pdf-page"));
+        if recycle {
+            open_recycle(cx);
+        } else {
+            open_home(cx, false);
+        }
+        settle(cx);
+        assert!(!drawn(cx, "pdf-page"));
+        ws.update(cx, |ws, cx| {
+            let tabs = ws.session_snapshot(cx).tabs;
+            assert_eq!(tabs.len(), 2);
+            assert_eq!(tabs[0].pdf, Some(PathBuf::from(r"C:\docs\notes.pdf")));
+        });
+        cx.simulate_keystrokes("ctrl-w");
+        settle(cx);
+    }
+    assert!(drawn(cx, "pdf-page"));
+    cx.simulate_keystrokes("alt-left");
+    settle(cx);
+    assert!(drawn(cx, "name:notes.pdf"));
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_favorite_pdf_opens_over_the_current_folder(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\work", vec![file("readme.txt", 1)]);

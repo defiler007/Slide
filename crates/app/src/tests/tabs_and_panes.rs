@@ -4,6 +4,34 @@ use super::*;
 
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn folder_menu_opens_behind_but_ctrl_enter_activates(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![dir("one"), dir("two")]);
+    fs.insert_many(r"C:\t\one", 1);
+    fs.insert_many(r"C:\t\two", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\t");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\t"));
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::OpenInNewTab);
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(ws.active, 0);
+        assert_eq!(tab_paths(ws, cx)[1], Some(PathBuf::from(r"C:\t\one")));
+    });
+    click_drawn(cx, "name:two");
+    cx.simulate_keystrokes("ctrl-enter");
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(
+            tab_paths(ws, cx)[ws.active],
+            Some(PathBuf::from(r"C:\t\two"))
+        );
+    });
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tabs_open_switch_and_close(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\t", vec![dir("one"), dir("two")]);

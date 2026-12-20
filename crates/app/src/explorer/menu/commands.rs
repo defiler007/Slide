@@ -118,7 +118,12 @@ impl Explorer {
                 let archives: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
                 self.open_as_folder(&archives, cx);
             }
-            C::OpenInNewTab => Self::open_targets_in_tabs(&targets, targets.first().cloned(), cx),
+            C::OpenInNewTab => Self::open_targets_in_tabs(
+                &targets,
+                targets.first().cloned(),
+                crate::explorer::MENU_NEW_TAB_IN_FRONT,
+                cx,
+            ),
             C::OpenInSplit => {
                 if let Some((path, true)) = targets.first().cloned() {
                     cx.emit(ExplorerEvent::OpenInSplit { path });

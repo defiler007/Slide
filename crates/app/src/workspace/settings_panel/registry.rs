@@ -1308,7 +1308,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.search_scope",
         search_page::drives,
     )
-    .words(&["exclude", "drives"])
+    .words(&["exclude", "drives", "default", "temp", "cache", "winsxs"])
     .holds(Holds::UserData),
     Row::new(
         (P::Search, G::Network, 10),
@@ -1380,7 +1380,14 @@ pub(super) static ROWS: &[Row] = &[
         "menuorder.title",
         context_menu::customize,
     )
-    .words(&["customize", "order", "separator", "hide", "reorder", "icons"])
+    .words(&[
+        "customize",
+        "order",
+        "separator",
+        "hide",
+        "reorder",
+        "icons",
+    ])
     .holds(Holds::UserData),
     Row::new(
         (P::ContextMenu, G::OpenWith, 10),
