@@ -1820,17 +1820,19 @@ pub(crate) fn landed_while_resident(cx: &mut App) {
     .detach();
 }
 
-/// The version `exe` says it is (`slide --version` prints `slide 0.13.2`), as far as it tells.
+/// The version `exe` says it is, without the optional build commit.
 fn program_version(exe: &Path) -> String {
     std::process::Command::new(exe)
         .arg("--version")
         .output()
         .ok()
-        .and_then(|out| {
-            let text = String::from_utf8_lossy(&out.stdout).into_owned();
-            text.split_whitespace().last().map(str::to_owned)
-        })
+        .filter(|out| out.status.success())
+        .and_then(|out| version_from_line(&String::from_utf8_lossy(&out.stdout)).map(str::to_owned))
         .unwrap_or_default()
+}
+
+fn version_from_line(text: &str) -> Option<&str> {
+    text.strip_prefix("slide ")?.split_whitespace().next()
 }
 
 /// A release that is only on disk already: nothing to download, so only its version is filled in.
@@ -1863,6 +1865,19 @@ fn unix_now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_restart_shows_the_slide_version_not_the_commit() {
+        assert_eq!(
+            version_from_line("slide 0.14.1 (399d66fe)\n"),
+            Some("0.14.1")
+        );
+        assert_eq!(
+            version_from_line("slide 0.14.1-rc.1\n"),
+            Some("0.14.1-rc.1")
+        );
+        assert_eq!(version_from_line(""), None);
+    }
 
     /// The hourly timer checks on every tick, even one a little early, and never twice in a row
     /// right after a check (a restart soon after starting doesn't ask GitHub again).
