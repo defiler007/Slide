@@ -140,11 +140,14 @@ fn print_one(
     if page_w <= 0.0 || page_h <= 0.0 {
         return Err(ShellError::Os(OsError::new(0, "a PDF page has no size")));
     }
-    // SAFETY: hdc is the live printer DC.
-    let dpi_x = unsafe { GetDeviceCaps(Some(hdc), LOGPIXELSX) }.max(72);
-    let dpi_y = unsafe { GetDeviceCaps(Some(hdc), LOGPIXELSY) }.max(72);
-    let horz = unsafe { GetDeviceCaps(Some(hdc), HORZRES) }.max(1);
-    let vert = unsafe { GetDeviceCaps(Some(hdc), VERTRES) }.max(1);
+    let caps = |index| {
+        // SAFETY: hdc is the live printer DC for the duration of this page.
+        unsafe { GetDeviceCaps(Some(hdc), index) }
+    };
+    let dpi_x = caps(LOGPIXELSX).max(72);
+    let dpi_y = caps(LOGPIXELSY).max(72);
+    let horz = caps(HORZRES).max(1);
+    let vert = caps(VERTRES).max(1);
 
     let full_w = (page_w * dpi_x as f32 / 72.0).max(1.0);
     let full_h = (page_h * dpi_y as f32 / 72.0).max(1.0);

@@ -95,81 +95,97 @@ fn verify(file: &mut WINTRUST_FILE_INFO, index: u32) -> (Option<Signature>, u32)
     let silent = HWND((-1isize) as *mut _);
     // SAFETY: file, its terminated path, settings and data stay alive for both calls.
     // WTD_CHOICE_FILE matches pFile. Always close the provider, even on trust failure.
-    unsafe {
-        let result = WinVerifyTrust(silent, &raw mut action, (&raw mut data).cast());
-        let mut signature = if result == TRUST_E_NOSIGNATURE.0 || data.hWVTStateData.is_invalid() {
-            None
-        } else {
-            signer(&data, result)
-        };
-        data.dwStateAction = WTD_STATEACTION_CLOSE;
-        WinVerifyTrust(silent, &raw mut action, (&raw mut data).cast());
-        // A digest mismatch can stop verification before Windows builds a signer
-        // chain. Keep the integrity failure even when no certificate is available.
-        if result == TRUST_E_BAD_DIGEST.0 && signature.is_none() {
-            signature = Some(Signature {
-                trust: Trust::DigestMismatch,
-                signer: None,
-                issuer: None,
-                digest: None,
-                timestamp: None,
-                valid_from: None,
-                valid_until: None,
-            });
-        }
-        (signature, settings.cSecondarySigs)
+    let result = unsafe { WinVerifyTrust(silent, &raw mut action, (&raw mut data).cast()) };
+    let mut signature = if result == TRUST_E_NOSIGNATURE.0 || data.hWVTStateData.is_invalid() {
+        None
+    } else {
+        // SAFETY: the returned state remains open until the close call below.
+        unsafe { signer(&data, result) }
+    };
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    // SAFETY: the original action, file, signature settings and state are still live.
+    unsafe { WinVerifyTrust(silent, &raw mut action, (&raw mut data).cast()) };
+    // A digest mismatch can stop verification before Windows builds a signer
+    // chain. Keep the integrity failure even when no certificate is available.
+    if result == TRUST_E_BAD_DIGEST.0 && signature.is_none() {
+        signature = Some(Signature {
+            trust: Trust::DigestMismatch,
+            signer: None,
+            issuer: None,
+            digest: None,
+            timestamp: None,
+            valid_from: None,
+            valid_until: None,
+        });
     }
+    (signature, settings.cSecondarySigs)
 }
 
 /// # Safety
 /// `data` must own a live WinVerifyTrust state for the requested signature.
 unsafe fn signer(data: &WINTRUST_DATA, result: i32) -> Option<Signature> {
-    // SAFETY: All these pointers are borrowed from the open provider. Copy only owned
-    // strings and dates out before CLOSE. Failed checks can leave partial chains.
-    unsafe {
-        let provider = WTHelperProvDataFromStateData(data.hWVTStateData);
-        provider.as_ref()?;
-        let chain = WTHelperGetProvSignerFromChain(provider, 0, false, 0);
-        let signer = chain.as_ref()?;
-        let info = signer.psSigner.as_ref()?;
-        let cert = WTHelperGetProvCertFromChain(chain, 0)
-            .as_ref()
-            .and_then(|c| c.pCert.as_ref());
-        let validity = cert.and_then(|c| c.pCertInfo.as_ref());
-        let oid = info.HashAlgorithm.pszObjId;
-        let digest = if oid.is_null() {
-            None
-        } else {
-            PCSTR(oid.0).to_string().ok().map(|id| match id.as_str() {
+    // Failed checks can leave partial chains. Copy only owned strings and dates before CLOSE.
+    // SAFETY: the caller keeps the trust provider state open.
+    let provider = unsafe { WTHelperProvDataFromStateData(data.hWVTStateData) };
+    if provider.is_null() {
+        return None;
+    }
+    // SAFETY: the provider is live; the helper returns null for an absent first signer.
+    let chain = unsafe { WTHelperGetProvSignerFromChain(provider, 0, false, 0) };
+    // SAFETY: a non-null chain is borrowed from the open provider.
+    let signer = unsafe { chain.as_ref() }?;
+    // SAFETY: the signer owns its optional message information until CLOSE.
+    let info = unsafe { signer.psSigner.as_ref() }?;
+    // SAFETY: chain was checked above; missing certificates return null.
+    let entry = unsafe { WTHelperGetProvCertFromChain(chain, 0) };
+    // SAFETY: a non-null entry is part of the live chain.
+    let entry = unsafe { entry.as_ref() };
+    // SAFETY: a non-null context is borrowed from that certificate entry.
+    let cert = entry.and_then(|c| unsafe { c.pCert.as_ref() });
+    // SAFETY: the certificate context owns its optional information.
+    let validity = cert.and_then(|c| unsafe { c.pCertInfo.as_ref() });
+    let oid = info.HashAlgorithm.pszObjId;
+    let digest = if oid.is_null() {
+        None
+    } else {
+        // SAFETY: the non-null algorithm identifier is a provider-owned C string.
+        unsafe { PCSTR(oid.0).to_string() }
+            .ok()
+            .map(|id| match id.as_str() {
                 "1.3.14.3.2.26" => "SHA-1".into(),
                 "2.16.840.1.101.3.4.2.1" => "SHA-256".into(),
                 "2.16.840.1.101.3.4.2.2" => "SHA-384".into(),
                 "2.16.840.1.101.3.4.2.3" => "SHA-512".into(),
                 _ => id,
             })
-        };
-        // Without a countersignature sftVerifyAsOf may simply be the current time.
-        let timestamp = (signer.csCounterSigners > 0)
-            .then(|| signer.pasCounterSigners.as_ref())
-            .flatten()
-            .filter(|c| c.dwError == 0)
-            .and_then(|_| date(signer.sftVerifyAsOf));
-        Some(Signature {
-            trust: if result == 0 {
-                Trust::Verified
-            } else if result == TRUST_E_BAD_DIGEST.0 {
-                Trust::DigestMismatch
-            } else {
-                Trust::Failed
-            },
-            signer: cert.and_then(|c| name(c, 0)),
-            issuer: cert.and_then(|c| name(c, CERT_NAME_ISSUER_FLAG)),
-            digest,
-            timestamp,
-            valid_from: validity.and_then(|c| date(c.NotBefore)),
-            valid_until: validity.and_then(|c| date(c.NotAfter)),
-        })
-    }
+    };
+    // Without a countersignature sftVerifyAsOf may simply be the current time.
+    let counter = if signer.csCounterSigners > 0 {
+        // SAFETY: the signer reports at least one entry in its counter-signer array.
+        unsafe { signer.pasCounterSigners.as_ref() }
+    } else {
+        None
+    };
+    let timestamp = counter
+        .filter(|c| c.dwError == 0)
+        .and_then(|_| date(signer.sftVerifyAsOf));
+    Some(Signature {
+        trust: if result == 0 {
+            Trust::Verified
+        } else if result == TRUST_E_BAD_DIGEST.0 {
+            Trust::DigestMismatch
+        } else {
+            Trust::Failed
+        },
+        // SAFETY: the provider keeps the certificate live during subject lookup.
+        signer: cert.and_then(|c| unsafe { name(c, 0) }),
+        // SAFETY: the same certificate remains live during issuer lookup.
+        issuer: cert.and_then(|c| unsafe { name(c, CERT_NAME_ISSUER_FLAG) }),
+        digest,
+        timestamp,
+        valid_from: validity.and_then(|c| date(c.NotBefore)),
+        valid_until: validity.and_then(|c| date(c.NotAfter)),
+    })
 }
 
 fn date(time: FILETIME) -> Option<SystemTime> {

@@ -89,17 +89,15 @@ mod tests {
         {
             let _com = Com::init().unwrap();
             let mode = STGM_CREATE | STGM_READWRITE | STGM_SHARE_EXCLUSIVE;
-            // SAFETY: a fresh temp file and a valid summary GUID. The single property
-            // spec and value are live for the entire write.
-            unsafe {
-                let storage = StgCreateDocfile(PCWSTR(name.as_ptr()), mode, None).unwrap();
-                let sets: IPropertySetStorage = storage.cast().unwrap();
-                let summary = sets.Create(&SUMMARY, std::ptr::null(), 0, mode.0).unwrap();
-                let title = PROPVARIANT::from("Field notes");
-                summary
-                    .WriteMultiple(1, &spec(PIDSI_TITLE as u32), &title, 2)
-                    .unwrap();
-            }
+            // SAFETY: name is the live, terminated path of a fresh temp file.
+            let storage = unsafe { StgCreateDocfile(PCWSTR(name.as_ptr()), mode, None) }.unwrap();
+            let sets: IPropertySetStorage = storage.cast().unwrap();
+            // SAFETY: the summary GUID is valid and the optional class ID may be null.
+            let summary = unsafe { sets.Create(&SUMMARY, std::ptr::null(), 0, mode.0) }.unwrap();
+            let title = PROPVARIANT::from("Field notes");
+            let key = spec(PIDSI_TITLE as u32);
+            // SAFETY: the single property spec and value are live for the entire write.
+            unsafe { summary.WriteMultiple(1, &raw const key, &raw const title, 2) }.unwrap();
         }
         let info = read(&path).unwrap();
         assert_eq!(info.title.as_deref(), Some("Field notes"));
