@@ -85,7 +85,7 @@ pub const LANGS: &[Lang] = &[
             tag: "zh-TW",
             bare_counts: true,
         }),
-        readme: true,
+        readme: false,
     },
     Lang {
         code: "zh-CN",
@@ -99,7 +99,7 @@ pub const LANGS: &[Lang] = &[
             tag: "zh-CN",
             bare_counts: false,
         }),
-        readme: true,
+        readme: false,
     },
     Lang {
         code: "en",
@@ -153,7 +153,7 @@ pub const LANGS: &[Lang] = &[
         keys: AccessKeys::InWord,
         plural: Plural::OneOther,
         text_locale: None,
-        readme: true,
+        readme: false,
     },
     Lang {
         code: "ru",
@@ -165,7 +165,7 @@ pub const LANGS: &[Lang] = &[
         // Russian has more forms; Arke gives it the two it has always had.
         plural: Plural::OneOther,
         text_locale: None,
-        readme: true,
+        readme: false,
     },
     Lang {
         code: "fr",
@@ -189,7 +189,7 @@ pub const LANGS: &[Lang] = &[
             tag: "ko-KR",
             bare_counts: true,
         }),
-        readme: true,
+        readme: false,
     },
     Lang {
         code: "th",
