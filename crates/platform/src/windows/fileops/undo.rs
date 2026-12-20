@@ -88,6 +88,7 @@ fn undo_with(
                 .iter()
                 .all(|path| matches!(limits.take(path, None, &|| false), Fit::Bin(_)));
             WINDOWS_ASKS.set(!fits);
+            let mut skipped = Vec::new();
             let result = run(
                 &FileOp::Delete {
                     paths: paths.clone(),
@@ -96,7 +97,7 @@ fn undo_with(
                 owner,
                 silent,
                 sink,
-                &mut Vec::new(),
+                &mut skipped,
                 // An undo isn't offered for undo itself: without the sink only its progress is
                 // lost.
                 &mut false,
@@ -104,7 +105,7 @@ fn undo_with(
                 false,
             );
             WINDOWS_ASKS.set(false);
-            result
+            with_failures(result, skipped)
         }
         Undo::PutBack(items) => {
             let _com = Com::init()?;

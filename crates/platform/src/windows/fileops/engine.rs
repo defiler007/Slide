@@ -626,6 +626,13 @@ pub(super) fn run(
             }
             let mut queued = 0usize;
             for path in paths {
+                // Without a short enough alias Windows can report success but permanently
+                // delete the item. If fast recycle didn't take it, leave it in place.
+                if *recycle && arke_core::path::over_max_path(&long_path::shell_form(path)) {
+                    let error = windows::Win32::UI::Shell::COPYENGINE_E_RECYCLE_PATH_TOO_LONG;
+                    skipped.extend(unqueued(path, &error.into()));
+                    continue;
+                }
                 let w = wide(path.as_os_str());
                 // SAFETY: w is a NUL-terminated wide string that outlives the call.
                 let item = unsafe {

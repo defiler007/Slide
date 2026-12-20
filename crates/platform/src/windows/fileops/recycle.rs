@@ -36,6 +36,7 @@ pub(super) fn recycle_tracked(
     paths: &[PathBuf],
     owner: Option<WindowRef>,
     progress: &Arc<OpProgress>,
+    batch: Option<Batch>,
 ) -> Ended {
     let mut engine = |paths: &[PathBuf], windows_asks: bool| {
         let op = FileOp::Delete {
@@ -49,7 +50,6 @@ pub(super) fn recycle_tracked(
         HIDE_PROGRESS.set(false);
         ran
     };
-    let batch = Batch::tracked(progress);
     recycle(paths, &mut Limits::default(), batch, progress, &mut engine)
 }
 

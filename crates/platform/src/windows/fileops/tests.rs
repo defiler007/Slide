@@ -1260,11 +1260,29 @@ fn long_paths_recycle_and_undo_by_their_real_names() {
     fs::create_dir_all(arke_core::path::verbatim(&deep)).unwrap();
     let file = deep.join("deep_file_with_a_long_name.txt");
     fs::write(arke_core::path::verbatim(&file), "x").unwrap();
-    let (result, undo) = tracked(FileOp::Delete {
+    let op = FileOp::Delete {
         paths: vec![file.clone()],
         recycle: true,
-    });
+    };
+    let (result, undo) = if arke_core::path::over_max_path(&long_path::shell_form(&file)) {
+        // A volume without short names: the shell must refuse rather than delete for
+        // good. Exercise Slide's default fast recycle without changing global settings.
+        let (result, undo) = perform_undoable(&op, None, true);
+        assert!(matches!(result, Err(PlatformError::Items { failed })
+            if failed.len() == 1 && failed[0].reason == FailReason::PathTooLong));
+        assert!(undo.is_none());
+        assert_eq!(fs::read(arke_core::path::verbatim(&file)).unwrap(), b"x");
+        super::recycle::recycle_tracked(
+            std::slice::from_ref(&file),
+            None,
+            &Arc::default(),
+            Some(crate::windows::fast_recycle::Batch::default()),
+        )
+    } else {
+        tracked(op)
+    };
     assert_eq!(result.map_err(|e| e.to_string()), Ok(OpOutcome::Done));
+    assert!(!arke_core::path::verbatim(&file).exists());
     let undo = undo.expect("recycled");
     let Undo::PutBack(items) = &undo else {
         panic!("{undo:?}");
@@ -1274,7 +1292,7 @@ fn long_paths_recycle_and_undo_by_their_real_names() {
         super::undo(&undo, None, true).map_err(|e| e.to_string()),
         Ok(OpOutcome::Done)
     );
-    assert!(fs::metadata(arke_core::path::verbatim(&file)).is_ok());
+    assert_eq!(fs::read(arke_core::path::verbatim(&file)).unwrap(), b"x");
 }
 
 #[test]

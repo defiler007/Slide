@@ -139,7 +139,12 @@ fn tracked(
         recycle: true,
     } = op
     {
-        return recycle_tracked(paths, owner, progress);
+        return recycle_tracked(
+            paths,
+            owner,
+            progress,
+            fast_recycle::Batch::tracked(progress),
+        );
     }
     let _watches = arke_core::watches::hold(op.leaving());
     // Permanent deletes are done by Arke (no Windows error UI, links removed without touching

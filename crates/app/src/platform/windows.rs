@@ -4209,6 +4209,10 @@ fn read_shortcut_record(path: &Path) -> Option<(PathBuf, Option<bool>)> {
         return shortcut_server(&link).map(|server| (server, Some(true)));
     }
     let target = PathBuf::from(String::from_utf16_lossy(&buf[..len]));
+    // A server can also be saved as a UNC path without target attributes when offline.
+    if arke_core::net::share_server(&target).is_some() {
+        return Some((target, Some(true)));
+    }
     let attributes = data.dwFileAttributes;
     let folder = (attributes != 0).then_some(attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0);
     Some((target, folder))
@@ -4218,8 +4222,8 @@ fn read_shortcut_record(path: &Path) -> Option<(PathBuf, Option<bool>)> {
 mod shortcut_tests {
     use super::*;
 
-    /// A shortcut to a server holds no path, only a shell item (#938); one to This PC is no
-    /// server and stays unread.
+    /// A shortcut to a server can hold only a shell item (#938) or a bare UNC path;
+    /// one to This PC is no server and stays unread.
     #[test]
     fn a_shortcut_to_a_server_is_read() {
         use windows::Win32::System::Com::{
@@ -4230,19 +4234,26 @@ mod shortcut_tests {
         let dir = tempfile::tempdir().unwrap();
         let make = |name: &str, target: &str| {
             let _com = crate::platform::windows::fileops::Com::init().unwrap();
-            let target = wide(target);
-            let mut item = std::ptr::null_mut();
-            // SAFETY: target is NUL-terminated; the list is freed below.
-            unsafe {
-                SHParseDisplayName(PCWSTR(target.as_ptr()), None, &raw mut item, 0, None).unwrap();
-            }
+            let target_w = wide(target);
             // SAFETY: COM is initialized on this thread; ShellLink is built in.
             let link: IShellLinkW =
                 unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }.unwrap();
-            // SAFETY: item is the list made above.
-            unsafe { link.SetIDList(item) }.unwrap();
-            // SAFETY: made for this caller; not used after this.
-            unsafe { CoTaskMemFree(Some(item.cast_const().cast())) };
+            let mut item = std::ptr::null_mut();
+            // SAFETY: target_w is NUL-terminated; the list is freed below.
+            let parsed = unsafe {
+                SHParseDisplayName(PCWSTR(target_w.as_ptr()), None, &raw mut item, 0, None)
+            };
+            if parsed.is_err() && target.starts_with(r"\\") {
+                // The shell can't resolve the local server when SMB is unavailable.
+                // SAFETY: target_w is NUL-terminated.
+                unsafe { link.SetPath(PCWSTR(target_w.as_ptr())) }.unwrap();
+            } else {
+                parsed.unwrap();
+                // SAFETY: item is the list made above.
+                unsafe { link.SetIDList(item) }.unwrap();
+                // SAFETY: made for this caller; not used after this.
+                unsafe { CoTaskMemFree(Some(item.cast_const().cast())) };
+            }
             let path = dir.path().join(name);
             let file = wide(path.as_os_str());
             let saved: IPersistFile = link.cast().unwrap();
