@@ -65,6 +65,8 @@ extend-exclude = [
   "crates/core/data/pinyin.txt",
   "crates/core/data/pinyin-more.txt",
   "third_party",
+  "vendor",
+  "crates/app/src/update_sig.rs",
   "README.ja.md",
   "README.de.md",
   "README.es.md",

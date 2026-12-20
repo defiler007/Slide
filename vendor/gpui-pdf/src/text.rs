@@ -521,7 +521,7 @@ mod tests {
     #[test]
     fn letter_spacing_keeps_words_whole_and_recorded_space_breaks_them() {
         // Tracked "Counters for": the letters have small intra-word gaps that must NOT
-        // split (the old 0.25*line_h gap heuristic mis-read them as spaces — "Co u nte
+        // split (the old 0.25*line_h gap heuristic misread them as spaces — "Co u nte
         // rs"), and the PDF's own space glyph (text " ", sitting low at the baseline so
         // its center_y differs from the letters') provides the single word break —
         // without forcing a line break (it must be excluded from the baseline compare).

@@ -24,7 +24,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 
 /// Rewrite `bytes` so every form widget has a directly-renderable appearance
 /// stream. `Some(fixed)` only when something actually changed; `None` means
-/// nothing to do (no forms, already normalized, encrypted, or unparseable) —
+/// nothing to do (no forms, already normalized, encrypted, or unparsable) —
 /// the caller keeps the original bytes either way.
 pub fn normalize_form_appearances(bytes: &[u8]) -> Option<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).ok()?;
@@ -215,7 +215,7 @@ pub struct FormField {
 
 /// Every form-field widget in the document, in page order — what a host needs
 /// to overlay inputs on the viewer. Pushbuttons (no value) are skipped; an
-/// encrypted or unparseable file yields an empty list.
+/// encrypted or unparsable file yields an empty list.
 pub fn form_fields(bytes: &[u8]) -> Vec<FormField> {
     let Ok(doc) = Document::load_mem(bytes) else {
         return Vec::new();
@@ -253,7 +253,7 @@ pub fn form_fields(bytes: &[u8]) -> Vec<FormField> {
 /// any viewer — not just ours. For `Text`/`Choice` pass the literal text; for
 /// `Checkbox`/`Radio` pass an on-state name from [`FormField::options`] (or
 /// `"Off"` to clear). Returns the rewritten bytes, or `None` when nothing
-/// matched (unknown/read-only/signature field, encrypted or unparseable
+/// matched (unknown/read-only/signature field, encrypted or unparsable
 /// file).
 pub fn set_form_value(bytes: &[u8], name: &str, value: &str) -> Option<Vec<u8>> {
     let mut doc = Document::load_mem(bytes).ok()?;

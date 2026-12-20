@@ -189,7 +189,7 @@ fn mark_rects(
     if let Ok(quads) = dict.get(b"QuadPoints")
         && let Some(nums) = as_numbers(doc, quads)
     {
-        for quad in nums.chunks_exact(8) {
+        for quad in nums.as_chunks::<8>().0 {
             let xs = [quad[0], quad[2], quad[4], quad[6]];
             let ys = [quad[1], quad[3], quad[5], quad[7]];
             let x0 = xs.iter().copied().fold(f32::INFINITY, f32::min);
@@ -241,7 +241,7 @@ fn normalize(
         ));
     }
     if matches!(subtype, b"StrikeOut") {
-        let mid = (top + bottom) / 2.;
+        let mid = f32::midpoint(top, bottom);
         let band = ((bottom - top) * 0.12).max(0.004);
         let strike_top = (mid - band / 2.).max(0.);
         let strike_bot = (mid + band / 2.).min(1.);
@@ -314,13 +314,17 @@ fn pdf_string(doc: &Document, obj: Option<&Object>) -> String {
 fn decode_pdf_text(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xFE, 0xFF]) {
         let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| u16::from_be_bytes([c[0], c[1]]))
             .collect();
         String::from_utf16_lossy(&units)
     } else if bytes.starts_with(&[0xFF, 0xFE]) {
         let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect();
         String::from_utf16_lossy(&units)

@@ -61,7 +61,14 @@ pub fn archive_properties(path: &Path) -> Result<ArchiveProperties, ArchiveError
         ArchiveKind::TarXz => props.methods.push("XZ".into()),
         ArchiveKind::TarBz2 => props.methods.push("BZip2".into()),
         ArchiveKind::TarZst => props.methods.push("zstd".into()),
-        ArchiveKind::Rar => super::rar_sums::properties(file, &mut props),
+        ArchiveKind::Rar => {
+            #[cfg(windows)]
+            super::rar_sums::properties(file, &mut props);
+            #[cfg(not(windows))]
+            {
+                let _ = file;
+            }
+        }
     }
     Ok(props)
 }

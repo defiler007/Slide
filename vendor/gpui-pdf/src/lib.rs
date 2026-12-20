@@ -98,7 +98,7 @@ pub fn parse_with_password(
 ) -> Result<Arc<Document>, LoadError> {
     // Form display correctness: give every form widget a directly-renderable
     // appearance stream before hayro sees the bytes (see `forms`). A no-op
-    // (or an encrypted/unparseable file) keeps the original bytes.
+    // (or an encrypted/unparsable file) keeps the original bytes.
     #[cfg(feature = "forms")]
     let bytes = normalize_form_appearances(&bytes)
         .map(Arc::new)
