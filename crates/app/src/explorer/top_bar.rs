@@ -220,6 +220,11 @@ fn path_min_split() -> gpui::Pixels {
     crate::theme::scaled_px(64.)
 }
 
+/// The path slot keeps this minimum even when all the other controls have folded.
+pub(super) fn path_slot_min(split: bool) -> gpui::Pixels {
+    if split { path_min_split() } else { path_min() }
+}
+
 /// Where the title row and the part of it between its buttons were at the last layout. The
 /// window keeps one, since whichever pane is active draws the row.
 #[derive(Clone, Default)]
@@ -693,11 +698,7 @@ impl Explorer {
                     .relative()
                     .flex()
                     .flex_1()
-                    .min_w(if self.pane.split {
-                        path_min_split()
-                    } else {
-                        path_min()
-                    })
+                    .min_w(path_slot_min(self.pane.split))
                     .h_full()
                     // The path box keeps its own menus: what it doesn't take stays its own.
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())

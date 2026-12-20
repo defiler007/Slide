@@ -2645,11 +2645,14 @@ fn tab_shown(cx: &mut VisualTestContext, ix: usize) -> bool {
         .is_some_and(|b| b.top() >= list.top() && b.bottom() <= list.bottom() + gpui::px(1.))
 }
 
+// Room for the eight drives and Slide's Tags section, including its seven default tags.
+const ROOMY_SIDEBAR_HEIGHT: f32 = 1300.;
+
 /// Many tabs don't squeeze the places (This PC, drives) above them: the tab list gives way
 /// first and scrolls.
 #[gpui::test]
 fn many_tabs_leave_the_places_alone(cx: &mut TestAppContext) {
-    let (ws, cx) = sidebar_with_tabs(cx, 20, 1000.);
+    let (ws, cx) = sidebar_with_tabs(cx, 20, ROOMY_SIDEBAR_HEIGHT);
     // Less than a pixel: rounding, not squeezed.
     assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
     assert!(tab_shown(cx, 0) && tab_shown(cx, 2), "the first tabs show");
@@ -2681,7 +2684,7 @@ fn a_short_window_stacks_the_tabs_before_the_places_shrink(cx: &mut TestAppConte
 /// Few tabs: nothing scrolls and nothing is cut.
 #[gpui::test]
 fn few_tabs_and_room_to_spare_scroll_nothing(cx: &mut TestAppContext) {
-    let (ws, cx) = sidebar_with_tabs(cx, 3, 1000.);
+    let (ws, cx) = sidebar_with_tabs(cx, 3, ROOMY_SIDEBAR_HEIGHT);
     // Less than a pixel: rounding, not squeezed.
     assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) < gpui::px(1.));
     for ix in 0..3 {
@@ -2693,7 +2696,7 @@ fn few_tabs_and_room_to_spare_scroll_nothing(cx: &mut TestAppContext) {
 /// last row; with room to spare it keeps its least height as before.
 #[gpui::test]
 fn the_strip_under_the_tabs_is_there_only_while_they_all_fit(cx: &mut TestAppContext) {
-    let (_ws, cx) = sidebar_with_tabs(cx, 20, 1000.);
+    let (_ws, cx) = sidebar_with_tabs(cx, 20, ROOMY_SIDEBAR_HEIGHT);
     let list = cx.debug_bounds("sidebar-tabs-frame").unwrap();
     let end = cx.debug_bounds("tab-list-end").unwrap();
     assert!(!tab_shown(cx, 19), "the tabs scroll");
@@ -2709,7 +2712,7 @@ fn the_strip_under_the_tabs_is_there_only_while_they_all_fit(cx: &mut TestAppCon
 /// #1631: few tabs, room to spare: the strip stays, at least as tall as it always was.
 #[gpui::test]
 fn the_strip_under_few_tabs_keeps_its_least_height(cx: &mut TestAppContext) {
-    let (_ws, cx) = sidebar_with_tabs(cx, 3, 1000.);
+    let (_ws, cx) = sidebar_with_tabs(cx, 3, ROOMY_SIDEBAR_HEIGHT);
     let end = cx.debug_bounds("tab-list-end").unwrap();
     assert!(
         end.size.height >= crate::theme::s_32() - gpui::px(0.5),

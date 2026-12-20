@@ -190,7 +190,14 @@ fn edit_layout_is_in_the_right_click_of_places_that_cant_be_hidden(cx: &mut Test
         st.tab_layout = TabLayout::Horizontal;
         st.tab_strip_place = TabStripPlace::OwnRow;
     });
-    side_menus::right_click(cx, "title-drag");
+    // The centered search field can cover the middle of the drag area. Click in the
+    // gap after the tabs, so this tests the window menu rather than the input menu.
+    let drag = bounds(cx, "title-drag");
+    let at = gpui::point(drag.left() + px(8.), drag.center().y);
+    assert!(!bounds(cx, "title-search-slot").contains(&at));
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::none());
+    cx.run_until_parked();
     let rows = side_menus::labels(cx).expect("the title row's empty room opens a menu");
     assert!(
         rows.contains(&t!("window.minimize").into_owned()),

@@ -281,7 +281,7 @@ pub(super) struct PathBar {
     /// Width of the title bar slot the bar fills.
     pub(super) slot: SlotWidth,
     /// The width the slot gets in the frame being drawn, worked out from the row's layout (see
-    /// [`Self::room`]); `None` while the row is squeezed or not measured yet.
+    /// [`Self::room`]); `None` until the row is measured.
     ahead: std::cell::Cell<Option<Pixels>>,
 }
 
