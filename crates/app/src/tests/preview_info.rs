@@ -509,6 +509,9 @@ fn a_folder_keeps_its_details_beside_its_contents(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), r"C:\p");
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    // With Tags visible the automatic pane can shrink until "Calculating…" wraps. Keep
+    // the size row on one line so this checks the contents arriving, not text reflow.
+    cx.update(|_, cx| crate::prefs::set_preview_width(Some(px(320.)), cx));
     view.update(cx, |v, cx| {
         v.display.preview_pane = true;
         cx.notify();
