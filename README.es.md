@@ -115,7 +115,7 @@ cronómetros muestran segundos reales):
 
 <p align="center"><img src=".github/assets/search-compare.gif" alt="Búsqueda de mintty.exe en todo C:, fuera de las carpetas que indexa la Búsqueda de Windows: Arke lo encuentra en 3,4 s, el Explorador de archivos no da resultado tras 90 s (velocidad 6×; los cronómetros muestran segundos reales)"><br><sub>Encontrar un archivo en cualquier parte de C: · velocidad 6×</sub></p>
 
-| | Arke 0.14 | Para comparar |
+| | Slide | Para comparar |
 | --- | --- | --- |
 | Copiar 20 011 archivos (154 MB) a otra carpeta | 22,2 s | Explorador de archivos: 208,1 s |
 | Enviar una carpeta de 20 011 archivos a la Papelera de reciclaje | 0,2 s | Explorador de archivos: 22,0 s |

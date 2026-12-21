@@ -117,7 +117,7 @@ Timer zeigen echte Sekunden):
 
 <p align="center"><img src=".github/assets/search-compare.gif" alt="Suche nach mintty.exe auf dem gesamten Laufwerk C:, außerhalb der Ordner, die die Windows-Suche indiziert: Arke findet die Datei in 3,4 s, der Datei-Explorer hat nach 90 s kein Ergebnis (6-fache Geschwindigkeit; die Timer zeigen echte Sekunden)"><br><sub>Eine Datei irgendwo auf C: finden · 6-fache Geschwindigkeit</sub></p>
 
-| | Arke 0.14 | Zum Vergleich |
+| | Slide | Zum Vergleich |
 | --- | --- | --- |
 | 20.011 Dateien (154 MB) in einen anderen Ordner kopieren | 22,2 s | Datei-Explorer: 208,1 s |
 | Einen Ordner mit 20.011 Dateien in den Papierkorb verschieben | 0,2 s | Datei-Explorer: 22,0 s |

@@ -24,7 +24,7 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.webp">
-  <img src=".github/assets/hero.webp" alt="Arke showing a folder with the preview pane and its context menu">
+  <img src=".github/assets/hero.webp" alt="Slide showing a folder with the preview pane and its context menu">
 </picture>
 
 <div align="center">
@@ -38,12 +38,12 @@ GPU-rendered, written in Rust, one small exe.</p>
 
 Not sure which one? Most PCs are x64.
 
-[All releases](https://github.com/defiler007/Slide/releases) · [Scoop](#install) · [Linux preview](#linux-preview)
+[All releases](https://github.com/defiler007/Slide/releases) · [Linux preview](#linux-preview)
 
 </div>
 
 > [!IMPORTANT]
-> Arke is published only here on [GitHub Releases](https://github.com/defiler007/Slide/releases) and through the [Scoop bucket](https://github.com/Koimsurai/scoop-bucket), with a mirror on [SourceForge](https://sourceforge.net/projects/arke/). Other download sites aren't run by me, and their files don't match the official releases; `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/defiler007/Slide/issues/1034). Every release lists SHA-256 checksums to check against, and Arke never asks for administrator rights when it first starts.
+> Slide is published only on [GitHub Releases](https://github.com/defiler007/Slide/releases) from this repository. It is a modified distribution of [Arke](https://github.com/Koimsurai/Arke), not the official Koimsurai release. Other download sites are not run from here. `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/defiler007/Slide/issues/1034) aimed at the upstream project. Every release lists SHA-256 checksums to check against, and Slide never asks for administrator rights when it first starts.
 
 <table align="center">
   <tr>
@@ -54,22 +54,24 @@ Not sure which one? Most PCs are x64.
   </tr>
 </table>
 
-## Why Arke
+## Why Slide
 
 - **It stays responsive.** Listing, sorting, thumbnails, search and file operations all run off the UI
   thread. An offline network share or a folder with 100,000 files doesn't stop you from scrolling,
   typing or switching tabs.
 - **It's quick with files too.** Copies run several files at once, and a whole folder goes to the
   Recycle Bin in one step, however many files it holds.
-- **It finds anything, instantly.** Arke keeps a file name index of your local drives, current the
+- **It finds anything, instantly.** Slide keeps a file name index of your local drives, current the
   moment you open it.
 - **It's built for many folders at once.** Tabs in a vertical sidebar, workspaces, and two panes that
   browse in sync or compare their contents.
+- **PDFs and archives.** PDF tabs have a ribbon for page, zoom, rotation, search and review, and zip,
+  7z and RAR archives open as folders.
 - **It's safe with your system.** Nothing in Windows changes unless you ask for it ([what can change,
   and how it is undone](docs/system-changes.md)). Shell extensions from other programs run in a
-  separate process, so a buggy one can't take Arke down.
+  separate process, so a buggy one can't take Slide down.
 
-If Arke is useful to you, a ⭐ on GitHub helps other people find it.
+If Slide is useful to you, a ⭐ on GitHub helps other people find it.
 
 ## Features
 
@@ -83,7 +85,7 @@ If Arke is useful to you, a ⭐ on GitHub helps other people find it.
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Quick Look showing a Markdown file"></picture><br><b>Quick Look</b><br>Space previews images, camera raw files, PDF, Office, Markdown, code, archives, videos and audio.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Arke's context menu"></picture><br><b>A fast context menu</b><br>Arke's own, with the full Windows menu one click away.</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Slide's context menu"></picture><br><b>A fast context menu</b><br>Slide's own, with the full Windows menu one click away.</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="Theme and accent color settings, light and dark"></picture><br><b>Your colors</b><br>Light, dark and dark gray themes, accent colors, and a background tint or image.</td>
   </tr>
 </table>
@@ -105,18 +107,21 @@ If Arke is useful to you, a ⭐ on GitHub helps other people find it.
 
 ## Performance
 
-<p align="center"><img src=".github/assets/responsive.gif" alt="Arke on a folder of 100,000 files: scrolling, reversing the sort and opening search while it lists them, then reporting an offline server while browsing goes on (real time)"></p>
+<p align="center"><img src=".github/assets/responsive.gif" alt="Slide on a folder of 100,000 files: scrolling, reversing the sort and opening search while it lists them, then reporting an offline server while browsing goes on (real time)"></p>
 
 Side by side on the same PC and the same files, each timed from the key press (the timers show real
 seconds):
 
-<p align="center"><img src=".github/assets/copy-compare.gif" alt="Copying a folder of 20,011 files (154 MB) into another folder: Arke in 22.2 s, File Explorer in 208.1 s (8× speed; the timers show real seconds)"><br><sub>Copying 20,011 files (154 MB) into another folder · 8× speed</sub></p>
+<p align="center"><img src=".github/assets/copy-compare.gif" alt="Copying a folder of 20,011 files (154 MB) into another folder: Slide in 22.2 s, File Explorer in 208.1 s (8× speed; the timers show real seconds)"><br><sub>Copying 20,011 files (154 MB) into another folder · 8× speed</sub></p>
 
-<p align="center"><img src=".github/assets/delete-compare.gif" alt="Sending a folder of 20,011 files to the Recycle Bin: Arke in 0.2 s, File Explorer in 22.0 s (2× speed; the timers show real seconds)"><br><sub>Sending that folder to the Recycle Bin · 2× speed</sub></p>
+<p align="center"><img src=".github/assets/delete-compare.gif" alt="Sending a folder of 20,011 files to the Recycle Bin: Slide in 0.2 s, File Explorer in 22.0 s (2× speed; the timers show real seconds)"><br><sub>Sending that folder to the Recycle Bin · 2× speed</sub></p>
 
-<p align="center"><img src=".github/assets/search-compare.gif" alt="Searching all of C: for mintty.exe, outside the folders Windows Search indexes: Arke finds it in 3.4 s, File Explorer has no result after 90 s (6× speed; the timers show real seconds)"><br><sub>Finding one file anywhere on C: · 6× speed</sub></p>
+<p align="center"><img src=".github/assets/search-compare.gif" alt="Searching all of C: for mintty.exe, outside the folders Windows Search indexes: Slide finds it in 3.4 s, File Explorer has no result after 90 s (6× speed; the timers show real seconds)"><br><sub>Finding one file anywhere on C: · 6× speed</sub></p>
 
-| | Arke 0.14 | For comparison |
+The Slide column was measured on Arke 0.14, the upstream release this distribution is based on.
+[How this was measured](docs/benchmarks.md).
+
+| | Slide | For comparison |
 | --- | --- | --- |
 | Copy 20,011 files (154 MB) into another folder | 22.2 s | File Explorer: 208.1 s |
 | Send a folder of 20,011 files to the Recycle Bin | 0.2 s | File Explorer: 22.0 s |
@@ -132,34 +137,27 @@ seconds):
 All on one PC with company-managed antivirus, which slows every program down. With Microsoft Defender
 alone the gaps are smaller: [numbers from another PC](docs/benchmarks.md#with-microsoft-defender-alone).<br>
 \* Outside the folders Windows Search indexes; inside them, File Explorer is much faster.<br>
-† Arke's window took 2 to 4 s to appear at each start while the antivirus checked it. From the
-window appearing to the full list: Arke 0.3 s, File Pilot 2.7 s, File Explorer 5.3 s.<br>
-‡ A Windows share on a laptop over Wi-Fi (about 20 MB/s). Arke copies several files at once and asks
+† The window took 2 to 4 s to appear at each start while the antivirus checked it. From the
+window appearing to the full list: Slide 0.3 s, File Pilot 2.7 s, File Explorer 5.3 s.<br>
+‡ A Windows share on a laptop over Wi-Fi (about 20 MB/s). Slide copies several files at once and asks
 for SMB compression, which helps text most; already compressed files gain less.<br>
-[How this was measured](docs/benchmarks.md)
 
 ## Install
 
-Both downloads are the same Arke, with the same features and updates:
+Both downloads are the same Slide, with the same features and updates:
 
-- **Installer**: adds Arke to the Start menu and to Settings › Apps, for your account without
+- **Installer**: adds Slide to the Start menu and to Settings › Apps, for your account without
   administrator approval, or for all users.
-- **Portable**: a single exe that runs from any folder. Settings › About and updates › **Remove Arke
+- **Portable**: a single exe that runs from any folder. Settings › About and updates › **Remove Slide
   from this PC** removes it.
 
-With [Scoop](https://scoop.sh), which then keeps it up to date:
-
-```bash
-scoop bucket add slide https://github.com/Koimsurai/scoop-bucket
-scoop install slide/slide
-```
-
-Arke checks GitHub for a new version about once an hour and installs only files signed with its own
-key. The exes aren't code-signed for Windows, so SmartScreen may ask for confirmation the first time.
+Slide checks this repository's GitHub Releases for a new version about once an hour and installs only
+files signed with its own key. The exes aren't code-signed for Windows, so SmartScreen may ask for
+confirmation the first time.
 
 ### Linux preview
 
-Arke runs on Linux too, as a preview that comes with the release candidates for now: X11 and Wayland,
+Slide runs on Linux too, as a preview that comes with the release candidates for now: X11 and Wayland,
 x86_64 and ARM64. This installs it in your home folder, without root:
 
 ```bash
@@ -173,7 +171,7 @@ curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.
 <details>
 <summary><b>Does AGPL affect me if I just use it, at home or at work?</b></summary>
 
-No. The license only adds obligations when you distribute a modified Arke (or offer it over a
+No. The license only adds obligations when you distribute a modified Slide (or offer it over a
 network); using it, including inside a company, carries none.
 
 </details>
@@ -182,9 +180,9 @@ network); using it, including inside a company, carries none.
 <summary><b>What does it change on my system, and how do I remove it?</b></summary>
 
 Nothing unless you ask. The installer, the optional search service and the optional "Open folders in
-Arke" setting write to the registry, and each is undone when you remove it or turn it off.
-[What Arke changes on your system](docs/system-changes.md) lists every key and file. Settings › About
-and updates › **Remove Arke from this PC** removes it all.
+Slide" setting write to the registry, and each is undone when you remove it or turn it off.
+[What Slide changes on your system](docs/system-changes.md) lists every key and file. Settings › About
+and updates › **Remove Slide from this PC** removes it all.
 
 </details>
 
@@ -197,53 +195,53 @@ defiler007/Slide` confirms that an exe was built by this repository's release wo
 build it from source yourself.
 
 Some antivirus software blocks each new version until you allow it. If it stops the new version after
-an update, Arke puts the version you had back and says so; allow `slide.exe` and update again.
+an update, Slide puts the version you had back and says so; allow `slide.exe` and update again.
 
 </details>
 
 <details>
 <summary><b>Will there be a Linux or macOS version?</b></summary>
 
-Linux is in [preview](#linux-preview). macOS comes later: a first round of research shows Arke can run
+Linux is in [preview](#linux-preview). macOS comes later: a first round of research shows Slide can run
 there, but there is no date yet ([where it stands](https://github.com/defiler007/Slide/discussions/1314)).
 
 </details>
 
-## What Arke won't do
+## What Slide won't do
 
 These come up often and are settled; [the reasons and what to use instead](docs/what-slide-wont-do.md).
 
-- **Plugins that run inside Arke.** Other programs work with it through the
+- **Plugins that run inside Slide.** Other programs work with it through the
   [integration API](docs/integration.md).
 - **Put code into other programs by default.** Replacing their Open and Save dialogs would need it;
   [where that stands](https://github.com/defiler007/Slide/discussions/1288).
 - **Run as administrator on its own.** Only the operation that needs it asks.
 - **Special support for a single program.**
-- **Windows' own context menu** in place of Arke's. Other programs' items are in Arke's menu too, all in
+- **Windows' own context menu** in place of Slide's. Other programs' items are in Slide's menu too, all in
   the first level if you like.
 - **Network access you didn't ask for**, or telemetry.
-- **A web browser** inside Arke.
-- **A setting for every preference**, or **anything that makes Arke slower**.
+- **A web browser** inside Slide.
+- **A setting for every preference**, or **anything that makes Slide slower**.
 - **Pull requests**, until around 1.0.
 
 ## Feedback
 
 **Settings › About and updates › Report a problem** fills in an issue with your versions, the main
 settings and the latest log lines, with your account, computer, server and file names taken out. On
-Windows it also says how Arke is installed (folder names hidden) and its memory use, the antivirus
+Windows it also says how Slide is installed (folder names hidden) and its memory use, the antivirus
 products Windows Security lists and whether they are on, the antivirus file system filters, and each
 drive's type, file system, Dev Drive, BitLocker lock and free space (labels hidden). You see the exact
-text before anything is sent. If Arke won't start, the log is `%LOCALAPPDATA%\Slide\slide.log` (on
+text before anything is sent. If Slide won't start, the log is `%LOCALAPPDATA%\Slide\slide.log` (on
 Linux, `~/.local/state/slide/slide.log`). Ideas and wording corrections are welcome as
 [issues](https://github.com/defiler007/Slide/issues) too.
 
-## Supporting Arke
+## Supporting the project
 
-Arke is free and open source, with no paid version, and every feature is for everyone. If you'd like to
-say thanks, you can on [Ko-fi](https://ko-fi.com/koimsurai) or, with WeChat Pay or Alipay, on
+Slide is free and open source, with no paid version, and every feature is for everyone. It is a
+modified distribution of Arke. If you'd like to support the upstream author, you can on
+[Ko-fi](https://ko-fi.com/koimsurai) or, with WeChat Pay or Alipay, on
 [爱发电 (Afdian)](https://afdian.com/a/koimsurai).
-The money goes only to the AI tools Arke is built with and to machines to test it on. It unlocks nothing,
-and not supporting is completely fine.
+That support goes to the upstream project. It unlocks nothing here, and not supporting is completely fine.
 
 ## Building from source
 
@@ -257,28 +255,27 @@ cargo nextest run --workspace  # tests
 [CONTRIBUTING.md](CONTRIBUTING.md) has the conventions and the release process,
 [docs/architecture.md](docs/architecture.md) how the code is laid out.
 
-## Code signing policy
+## Release signatures
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/). Committers, reviewers and approvers:
-[Koimsurai](https://github.com/Koimsurai). Only exes built by this repository's release workflow on
-GitHub Actions from a tagged commit are signed, and each release is approved by hand before it is
-signed.
+Windows exes from this repository are not Authenticode-signed. Each published file has a SHA-256
+checksum and a minisign signature (`.minisig`). The public key is in `crates/app/src/update_sig.rs`.
+`gh attestation verify slide-<version>.exe -R defiler007/Slide` checks that an exe was built by this
+repository's release workflow.
 
 ## Privacy
 
-Arke doesn't collect or send any data about you or your files. It goes online only to check GitHub for
+Slide doesn't collect or send any data about you or your files. It goes online only to check GitHub for
 a new version (can be turned off), to download one, and to reach the network locations you open
 yourself ([details](docs/system-changes.md#network-access)).
 
 ## Acknowledgements
 
-Arke is built on [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the UI framework
+Slide is built on [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui), the UI framework
 of the Zed editor. The search syntax follows [Everything](https://www.voidtools.com/), the look owes a
 lot to the [Files](https://files.community/) app, and the tab sidebar is a nod to the Arc browser.
 Thanks to the [LINUX DO](https://linux.do) community.
 
-Arke was the app pick of [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) and has
+The upstream project, Arke, was the app pick of [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) and has
 been covered by [Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement),
 [Neowin](https://www.neowin.net/news/all-new-windows-11-file-explorer-shows-insane-speed-feats-vs-official-microsoft-app/),
 [Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/),
@@ -292,18 +289,21 @@ It is listed in [awesome-rust](https://github.com/rust-unofficial/awesome-rust),
 
 ## The name
 
-Arke (AR-kee) is the twin sister of Iris, the Greek goddess of the rainbow and messenger of the gods.
-I first wanted to call it Iris: fast, beautiful, and always carrying things from one place to another.
-But everyone already knows Iris. Arke had shimmering wings too, until she sided with the Titans and
-Zeus took them away. Some say she is the second, fainter rainbow beside her sister's, so look for her
-next time you see a double one. The name is also a nod to the Arc browser.
+This distribution is called Slide. It is a modified version of
+[Arke](https://github.com/Koimsurai/Arke).
+
+Arke (AR-kee), the upstream name, is the twin sister of Iris, the Greek goddess of the rainbow and
+messenger of the gods. The upstream author first wanted to call it Iris: fast, beautiful, and always
+carrying things from one place to another. Arke had shimmering wings too, until she sided with the
+Titans and Zeus took them away. Some say she is the second, fainter rainbow beside her sister's. The
+upstream name is also a nod to the Arc browser.
 
 ## Star history
 
 <a href="https://www.star-history.com/#defiler007/Slide&Date">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date" alt="Arke's GitHub stars over time">
+    <img src="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date" alt="Slide's GitHub stars over time">
   </picture>
 </a>
 
