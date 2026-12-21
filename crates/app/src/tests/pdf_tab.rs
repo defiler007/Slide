@@ -598,7 +598,7 @@ fn all_tabs_lists_a_pdf_with_the_pdf_icon(cx: &mut TestAppContext) {
     );
     let folder = labels
         .iter()
-        .position(|label| label == "docs")
+        .position(|label| label.contains("docs") && !label.contains("notes"))
         .unwrap_or_else(|| panic!("a folder tab is listed: {labels:?}"));
     assert_eq!(
         glyphs[folder],

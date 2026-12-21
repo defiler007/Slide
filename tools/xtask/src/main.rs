@@ -384,6 +384,17 @@ fn value_of(args: &[String], name: &str) -> Option<String> {
 /// `about.hbs`. The exe embeds it (Settings › About › Licenses) and each release carries it.
 const LICENSES: &str = "THIRD_PARTY_LICENSES.md";
 
+/// Ship with every release beside the dependency license rollup (`THIRD_PARTY_LICENSES.md`).
+const RELEASE_LEGAL: &[&str] = &["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"];
+
+fn copy_release_legal(dist: &Path) -> Result<()> {
+    for name in RELEASE_LEGAL {
+        std::fs::copy(root().join(name), dist.join(name))
+            .with_context(|| format!("copying {name} to {}", dist.display()))?;
+    }
+    Ok(())
+}
+
 /// Regenerates `THIRD_PARTY_LICENSES.md` for the crates in slide.exe, and after them those only
 /// Linux's video host `arke-video-host` has (offline: only the license files in the local
 /// registry, so the output depends on nothing but `Cargo.lock`).
@@ -1299,6 +1310,7 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         .with_context(|| format!("writing {}", notes_path.display()))?;
     std::fs::copy(root().join(LICENSES), dist.join(LICENSES))
         .with_context(|| format!("copying {LICENSES} to {}", dist.display()))?;
+    copy_release_legal(&dist)?;
     if repo.is_empty() {
         println!("(release.toml has no repo set: this build won't check for updates)");
     }
@@ -1484,6 +1496,9 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         uploads.push((sig, format!("{name}.minisig")));
     }
     uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
+    for name in RELEASE_LEGAL {
+        uploads.push((root().join("dist").join(name), (*name).to_owned()));
+    }
     // Each Windows exe's symbols, for reading crash logs (#1356). Not signed: Arke never downloads
     // them, and a PDB that doesn't belong to the exe simply matches nothing.
     for arch in arches(args)? {

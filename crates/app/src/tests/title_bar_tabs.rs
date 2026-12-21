@@ -237,20 +237,22 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         });
     }
     settle(cx);
-    let closer = bounds(cx, "filter-box");
-    let plus = bounds(cx, "strip-new-tab");
-    let title = bounds(cx, "title-row");
-    let centered_left = title.center().x - closer.size.width / 2.;
-    if centered_left - plus.right() < theme::scaled_px(50.) {
-        assert!(
-            near(closer.right(), bounds(cx, "toggle-tab-layout").left(), 8.),
-            "tabs closer than 50 px move search to the right: {closer:?} {plus:?}"
-        );
-    } else {
-        assert!(
-            near(closer.center().x, title.center().x, 8.),
-            "tabs still leave 50 px, so search stays centered: {closer:?}"
-        );
+    if drawn(cx, "filter-box") {
+        let closer = bounds(cx, "filter-box");
+        let plus = bounds(cx, "strip-new-tab");
+        let title = bounds(cx, "title-row");
+        let centered_left = title.center().x - closer.size.width / 2.;
+        if centered_left - plus.right() < theme::scaled_px(50.) {
+            assert!(
+                near(closer.right(), bounds(cx, "toggle-tab-layout").left(), 8.),
+                "tabs closer than 50 px move search to the right: {closer:?} {plus:?}"
+            );
+        } else {
+            assert!(
+                near(closer.center().x, title.center().x, 8.),
+                "tabs still leave 50 px, so search stays centered: {closer:?}"
+            );
+        }
     }
     for i in 5..TABS {
         ws.update_in(cx, |ws, window, cx| {

@@ -5,6 +5,8 @@
 <p align="center"><b>A file explorer for Windows that never freezes.</b><br>
 GPU-rendered, written in Rust, one small exe.</p>
 
+<p align="center"><i>Slide is a modified distribution of <a href="https://github.com/Koimsurai/Arke">Arke</a>, maintained in this repository. It is not the official Koimsurai release.</i></p>
+
 <p align="center">
   <a href="https://github.com/defiler007/Slide/releases"><img src="https://img.shields.io/github/v/release/defiler007/Slide?label=version&color=c2410c" alt="Latest release"></a>
   <a href="https://github.com/defiler007/Slide/stargazers"><img src="https://img.shields.io/github/stars/defiler007/Slide?style=flat&label=stars&color=c2410c" alt="GitHub stars"></a>
@@ -310,4 +312,8 @@ next time you see a double one. The name is also a nod to the Arc browser.
 [AGPL-3.0](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the
 dependencies' license texts in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+Copyright © 2026 Koimsurai ([NOTICE](NOTICE)). This tree is a **modified version** of Arke;
+releases from [defiler007/Slide](https://github.com/defiler007/Slide/releases) are built from the
+matching Git tag here. If you redistribute binaries, keep `LICENSE`, `NOTICE`, and
+`THIRD_PARTY_*.md`, and offer corresponding source for that build (the tag is enough when this
+repository is public).
