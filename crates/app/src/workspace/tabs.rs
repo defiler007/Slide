@@ -119,14 +119,26 @@ impl Workspace {
         };
         let at = self.child_slot(opener, opener_id);
         let before = self.tabs.len();
+        // A new archive tab can go Back to the folder or page it was opened from, even
+        // with cross-tab navigation off. Never change the history of a reused tab.
+        let archive = arke_core::archive_path::in_archive(&path).then(|| {
+            (
+                self.tabs[opener].view().read(cx).display_location(),
+                arke_core::Location::Folder(path.clone()),
+            )
+        });
         self.open_folder_tab(path, at, activate, window, cx);
         if self.tabs.len() > before {
+            let child = &self.tabs[at.clamp(self.pinned_count(), self.tabs.len() - 1)];
+            if let Some((from, to)) = archive {
+                child
+                    .view()
+                    .update(cx, |e, _| e.history.commit(NavKind::New, from, &to));
+            }
             self.opener_run = if activate {
                 None
             } else {
-                self.tabs
-                    .get(at.clamp(self.pinned_count(), self.tabs.len() - 1))
-                    .map(|t| (opener_id, t.id))
+                Some((opener_id, child.id))
             };
         }
     }

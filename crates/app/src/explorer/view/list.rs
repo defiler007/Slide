@@ -1920,6 +1920,12 @@ impl Explorer {
             .on_action(cx.listener(|this, _: &super::super::LookZoomReset, window, cx| {
                 this.look_zoom_key(None, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &super::super::PreviewRotateLeft, _, cx| {
+                this.rotate_preview(false, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::super::PreviewRotateRight, _, cx| {
+                this.rotate_preview(true, cx);
+            }))
             .on_action(cx.listener(|this, _: &super::super::LookOpenWith, _, cx| {
                 this.look_open_with_key(cx);
             }))

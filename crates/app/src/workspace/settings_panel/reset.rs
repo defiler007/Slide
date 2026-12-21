@@ -16,7 +16,7 @@ use rust_i18n::t;
 
 use super::registry::{self, PAGES, PageId, Row};
 use super::rows::{self, card, set};
-use super::{Page, SettingsEvent, SettingsPanel};
+use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{
@@ -412,11 +412,10 @@ impl SettingsPanel {
         }
     }
 
-    /// "Export a backup first": the export goes to Downloads (General › Settings data says where)
-    /// and the confirmation closes, to be asked again once the backup is there.
+    /// "Export a backup first": close the confirmation and choose what goes to Downloads.
     fn export_before_reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.cancel_reset(&CancelReset, window, cx);
-        cx.emit(SettingsEvent::Export);
+        self.ask_export(cx);
     }
 
     /// "Reset": every setting in scope that differs goes back to its default, and "Undo" takes

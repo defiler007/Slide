@@ -129,12 +129,11 @@ impl Workspace {
     }
 
     /// Which of the title row's buttons stay on it, from where the row was laid out last.
-    /// Search is not reserved here unless Settings is open: the tabs take their width first,
-    /// and search hides when even its minimum no longer fits. Settings always keeps the box.
+    /// Settings and PDFs have no alternative search slot. Reserve their minimum first.
     fn title_fold(&self, cx: &App) -> tabstrip::TitleFold {
         let cells = &self.strip.title;
         let mut fixed = cells.tail.get() + tabstrip::title_chrome();
-        if self.settings_open() && self.title_search_wanted(cx) {
+        if (self.settings_open() || self.pdf_open()) && self.title_search_wanted(cx) {
             fixed += title_search_min() + title_search_gap();
         }
         tabstrip::title_fold(
@@ -185,7 +184,7 @@ impl Workspace {
         let mut other = self.title_other_width(fold);
         if let Some(search) = self.title_search_width(window, cx) {
             other += search + title_search_gap();
-        } else if self.settings_open() && self.title_search_wanted(cx) {
+        } else if (self.settings_open() || self.pdf_open()) && self.title_search_wanted(cx) {
             other += title_search_min() + title_search_gap();
         }
         Some(
@@ -226,7 +225,7 @@ impl Workspace {
             .when(theme::sidebar_gone(), |d| d.child(Self::window_lead(cx)))
             .child(drag_area("title-start", cx).flex_none().w(theme::s_8()).h_full())
             .when(fold.workspaces, |d| {
-                d.child(Self::workspaces_button(cx.entity().downgrade()))
+                d.child(Self::workspaces_button(cx.entity().downgrade(), cx))
                     .child(drag_area("title-ws-end", cx).flex_none().w(theme::s_4()).h_full())
             })
             .child(self.render_tab_strip(crate::explorer::tabs_in_title_bar(cx), window, cx))
@@ -432,7 +431,7 @@ impl Workspace {
             (row - other - self.natural_tabs_width(window, cx) - title_search_gap()).max(px(0.));
         if leftover >= title_search_min() {
             Some(leftover.min(title_search_max()))
-        } else if self.settings_open() {
+        } else if self.settings_open() || self.pdf_open() {
             Some(title_search_min())
         } else {
             None
@@ -518,7 +517,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if self.pdf_open() {
-            return self.pdf_search_box(cx);
+            return self.pdf_search_box(window, cx);
         }
         if self.settings_open() {
             let panel = self.pages.settings.as_ref()?.panel.clone();

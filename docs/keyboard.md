@@ -61,7 +61,12 @@ Opening and navigating:
 | Shift+Enter | Open the selected archive as a folder (several selected: each in its own tab). From search results, go to the folder that holds the item |
 | Alt+Enter | Properties |
 | Backspace or Alt+Up | Go up to the parent folder |
-| Alt+Left, Alt+Right · Browser Back, Browser Forward | Back, forward. For a PDF opened in the current tab, Alt+Left restores the folder or Home |
+| Alt+Left, Alt+Right · Browser Back, Browser Forward | Back and forward through folders, archives and PDFs. Each pane keeps its history when the session is restored |
+| Ctrl+Shift++ / Ctrl+Shift+− | Rotate the current PDF or image preview clockwise / counterclockwise. This only changes the view |
+| Ctrl+F | Find in the open PDF. Choose match case, whole words or just the current page in the dropdown |
+| F3 / Shift+F3 | Next / previous match in the PDF |
+| Home / End · Page Up / Page Down | In the PDF reader: first / last page or previous / next page |
+| Ctrl+P | Print the open PDF |
 | F5 or Ctrl+R | Refresh |
 | Space | Quick look (preview) of the selected item; press it again or Esc to close |
 | K | In Quick Look on a video: play or pause |
@@ -219,13 +224,14 @@ the keyboard on its first button: Retry, or Sign in.
 | Ctrl+T | Go to folder: a box with recent places, known locations and open tabs; Enter opens the choice in a new tab (or switches to the tab that already has it) |
 | Ctrl+N | New window |
 | Ctrl+W or Ctrl+F4 | Close the tab (in split view, the active side) |
+| Ctrl+Shift+W | Open Workspaces. Saved workspaces are listed above the name box. Type a name and press Enter to save the open tabs, or press Esc to cancel |
 | Ctrl+Shift+T | Reopen the closed tab |
 | Ctrl+Tab or Ctrl+Page Down | Next tab |
 | Ctrl+Shift+Tab or Ctrl+Page Up | Previous tab |
 | Ctrl+1 … Ctrl+8 | Tab 1 to 8 |
 | Ctrl+9 | Last tab |
 
-"New tab", "Workspaces" and "Welcome page" have no key by default; use the command palette.
+"New tab" and "Welcome page" have no key by default; use the command palette.
 
 ## Path bar
 

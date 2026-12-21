@@ -3172,6 +3172,7 @@ fn cold_window(
 fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
     crate::settings::SessionTab {
         panes: vec![PathBuf::from(path)],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned: false,

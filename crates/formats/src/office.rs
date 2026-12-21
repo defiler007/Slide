@@ -1,10 +1,10 @@
-//! Office Open XML previews: the text of `.docx` documents, the cells of `.xlsx` sheets and the
-//! slides of `.pptx` presentations, read straight from the package (a zip of XML parts).
+//! Office previews: the text of Word documents, the cells of Excel sheets and the slides of
+//! `.pptx` presentations. Open XML files are read straight from the package (a zip of XML parts).
 //!
 //! Only what a preview needs is read, and every part is decompressed up to a cap, so a zip bomb
 //! or a huge part ends in a truncated preview instead of unbounded memory or time. XML is read
-//! with a streaming parser that never expands DTD entities. The old binary formats (`.doc`,
-//! `.xls`, `.ppt`) aren't read at all. A password-protected OOXML file is an OLE compound file
+//! with a streaming parser that never expands DTD entities. Binary `.doc` and `.xls` previews
+//! read specific streams in `legacy`. A password-protected OOXML file is an OLE compound file
 //! wrapping the encrypted package, reported as [`OfficeError::Protected`].
 
 use std::borrow::Cow;
@@ -15,7 +15,10 @@ use std::io::{self, Read, Seek, SeekFrom};
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
-/// Largest file previewed.
+mod legacy;
+pub use legacy::{read_doc, read_xls};
+
+/// Largest Open XML file previewed.
 pub const MAX_FILE: u64 = 50 * 1024 * 1024;
 /// Decompressed bytes read from a main part (document body, sheet, shared strings).
 const MAX_PART: u64 = 4 * 1024 * 1024;
@@ -73,17 +76,50 @@ pub fn office_kind(name: &str) -> Option<OfficeKind> {
     }
 }
 
+/// Preview routing is broader than the XML packages supported by content search and metadata.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewKind {
+    /// A zipped Office Open XML package.
+    OpenXml(OfficeKind),
+    /// Binary Word document.
+    Doc,
+    /// Binary Excel workbook.
+    Xls,
+}
+
+impl PreviewKind {
+    /// Reject known oversize files before opening them, including on remote filesystems.
+    pub fn max_file(self) -> u64 {
+        match self {
+            Self::OpenXml(_) => MAX_FILE,
+            Self::Doc | Self::Xls => legacy::MAX_BINARY,
+        }
+    }
+}
+
+/// The Office preview reader for this file name.
+pub fn preview_kind(name: &str) -> Option<PreviewKind> {
+    let (_, ext) = name.rsplit_once('.')?;
+    if ext.eq_ignore_ascii_case("doc") {
+        Some(PreviewKind::Doc)
+    } else if ext.eq_ignore_ascii_case("xls") {
+        Some(PreviewKind::Xls)
+    } else {
+        office_kind(name).map(PreviewKind::OpenXml)
+    }
+}
+
 /// Why an Office file can't be previewed.
 #[derive(Debug, thiserror::Error)]
 pub enum OfficeError {
-    /// Larger than [`MAX_FILE`].
+    /// Larger than the preview reader's limit.
     #[error("the file is too large to preview")]
     TooLarge,
-    /// An encrypted package (an OLE compound file instead of a zip).
+    /// An encrypted document or workbook.
     #[error("the document is password-protected")]
     Protected,
-    /// Not a zip, a required part is missing, or its XML is broken.
-    #[error("not a readable Office Open XML package")]
+    /// A required part or stream is missing, corrupt or unsupported.
+    #[error("not a readable Office file")]
     Malformed,
     /// Reading the file failed.
     #[error("can't read the file: {0}")]
@@ -2962,6 +2998,8 @@ pub mod fixtures {
 
     use zip::write::SimpleFileOptions;
 
+    pub use super::legacy::fixtures::{doc, xls};
+
     const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     const PKG_REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -3183,10 +3221,14 @@ mod tests {
         assert_eq!(office_kind("Report.DOCX"), Some(OfficeKind::Document));
         assert_eq!(office_kind("a.xlsm"), Some(OfficeKind::Workbook));
         assert_eq!(office_kind("deck.ppsx"), Some(OfficeKind::Presentation));
-        // The binary formats are deliberately not parsed.
+        // Binary readers are for previews only.
         assert_eq!(office_kind("old.doc"), None);
         assert_eq!(office_kind("old.xls"), None);
         assert_eq!(office_kind("old.ppt"), None);
+        assert_eq!(preview_kind("old.DOC"), Some(PreviewKind::Doc));
+        assert_eq!(preview_kind("old.Xls"), Some(PreviewKind::Xls));
+        assert_eq!(preview_kind("old.ppt"), None);
+        assert_eq!(preview_kind("xls"), None);
         assert_eq!(office_kind("docx"), None);
     }
 

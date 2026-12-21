@@ -25,6 +25,7 @@ use super::super::sizes::Total;
 use super::super::{AppEvent, Services, entry_icon, kind_icon, typed_icon};
 use super::load::{PdfCache, gzip_summary, shows_pixel_size};
 use super::quick_look::media_loading;
+use super::rotation::Rotation;
 use super::select::TextSelect;
 use super::zoom::{DOC_ZOOM_NORMAL, Zoom, fit_rect};
 use super::{LOADING_GRACE, PdfPage, Preview, PreviewBody, SKELETON_PULSE};
@@ -161,6 +162,7 @@ pub(crate) struct PreviewPane {
     /// Redraws when the display preferences it draws from change: the boundary's place, dates
     /// and size units.
     _redraw: Vec<gpui::Subscription>,
+    _release: gpui::Subscription,
 }
 
 impl gpui::EventEmitter<PreviewEvent> for PreviewPane {}
@@ -180,6 +182,7 @@ impl PreviewPane {
             dates: std::cell::RefCell::default(),
             look_first: std::cell::RefCell::default(),
             _redraw: crate::redraw::follow(crate::redraw::Stores::PREFS, cx),
+            _release: cx.on_release(|this, cx| this.previewer.rotation.reset(cx)),
         }
     }
 
@@ -288,6 +291,8 @@ pub(crate) struct Previewer {
     pub(super) unpacked: Option<(PathBuf, PathBuf)>,
     /// Quick Look actual-size mode.
     pub(super) zoom: Zoom,
+    /// The current file's orientation, shared by both surfaces.
+    pub(super) rotation: Rotation,
     /// Recently rendered PDF pages, so paging back and moving between files is instant.
     pub(super) pdf_cache: PdfCache,
     /// The previewed video's or audio file's details, and the read they came from.
@@ -338,6 +343,7 @@ impl Previewer {
             unpacking: Arc::default(),
             unpacked: None,
             zoom: Zoom::default(),
+            rotation: Rotation::default(),
             pdf_cache: PdfCache,
             media: None,
             video: None,
@@ -506,12 +512,11 @@ impl PreviewPane {
         render: &PdfPage,
         area: gpui::Size<Pixels>,
         raised: bool,
+        rotation: &Rotation,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
-        let fit = fit_rect(
-            Bounds::new(Point::default(), area),
-            render.width,
-            render.height,
-        );
+        let (width, height) = rotation.size(render.width, render.height);
+        let fit = fit_rect(Bounds::new(Point::default(), area), width, height);
         div()
             .size_full()
             .flex()
@@ -526,10 +531,10 @@ impl PreviewPane {
                     .overflow_hidden()
                     .when(raised, |d| d.shadow(theme::elev_float()))
                     .when(!raised, |d| d.border_1().border_color(theme::line()))
-                    .child(
-                        img(Arc::clone(&render.image))
-                            .size_full()
-                            .object_fit(ObjectFit::Contain),
+                    .children(
+                        rotation
+                            .image(&render.image, cx)
+                            .map(|image| img(image).size_full().object_fit(ObjectFit::Contain)),
                     ),
             )
             .into_any_element()
@@ -607,6 +612,7 @@ impl PreviewPane {
             .flex_none()
             .items_center()
             .gap(theme::s_2())
+            .children(Self::rotation_buttons(preview, false, cx))
             .child(quiet_button(
                 "pane-open",
                 crate::assets::Icon::External,
@@ -1018,26 +1024,31 @@ impl PreviewPane {
     /// `frame_ratio`: width over height of the frame the body is drawn in. Text is selectable on
     /// `select`'s surface.
     pub(super) fn preview_body(
+        &self,
         preview: &Preview,
         scroll: &gpui::ScrollHandle,
         bars: super::office::SheetBars,
         frame_ratio: f32,
         select: &TextSelect,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         match &preview.body {
             // Give the element the frame's aspect ratio; otherwise GPUI sizes by the image's own
             // ratio and portrait photos overflow (and a frame hugging a wide picture would cut
             // it off).
-            PreviewBody::Image { image, .. } => img(Arc::clone(image))
-                .size_full()
-                .aspect_ratio(frame_ratio)
-                .object_fit(ObjectFit::Contain)
-                .rounded(theme::r_8())
-                .into_any_element(),
-            PreviewBody::Pdf(view) => img(Arc::clone(&view.render.image))
-                .size_full()
-                .object_fit(ObjectFit::Contain)
-                .into_any_element(),
+            PreviewBody::Image { image, .. } => {
+                self.previewer.rotation.image(image, cx).map_or_else(
+                    || div().size_full().into_any_element(),
+                    |image| {
+                        img(image)
+                            .size_full()
+                            .aspect_ratio(frame_ratio)
+                            .object_fit(ObjectFit::Contain)
+                            .rounded(theme::r_8())
+                            .into_any_element()
+                    },
+                )
+            }
             PreviewBody::Text { doc, .. } => {
                 super::text::code_view(doc, None, !Self::is_table_text(preview), scroll, select)
             }
@@ -1108,8 +1119,8 @@ impl PreviewPane {
                 .child(preview_icon(preview, crate::theme::scaled_px(32.)))
                 .child(div().text_center().child(reason.clone()))
                 .into_any_element(),
-            // Drawn with its button by [`Self::locked_body`].
-            PreviewBody::Locked => div().into_any_element(),
+            // Drawn separately: the PDF page layout or the button in [`Self::locked_body`].
+            PreviewBody::Pdf(_) | PreviewBody::Locked => div().into_any_element(),
             PreviewBody::Nothing => div()
                 .size_full()
                 .flex()
@@ -1621,7 +1632,9 @@ impl PreviewPane {
         let frame_h = if info_hidden {
             cap
         } else {
-            hugged_frame_h(cap, frame_w, Self::content_size(&preview.body))
+            let content =
+                Self::content_size(&preview.body).map(|(w, h)| self.previewer.rotation.size(w, h));
+            hugged_frame_h(cap, frame_w, content)
         };
         // The frame takes up to `frame_h` and gives height back in a short window, so the name and
         // details below it stay on screen. PDF pages fit the height it got (measured at the last
@@ -1695,7 +1708,13 @@ impl PreviewPane {
                             if view.render.pages > 1 {
                                 self.pane_pdf_pages(view, shown, cx)
                             } else {
-                                Self::pdf_page_view(&view.render, shown, false)
+                                Self::pdf_page_view(
+                                    &view.render,
+                                    shown,
+                                    false,
+                                    &self.previewer.rotation,
+                                    cx,
+                                )
                             }
                         } else if let PreviewBody::Slides(view) = &preview.body
                             && view.deck.slides.len() > 1
@@ -1716,7 +1735,7 @@ impl PreviewPane {
                         } else if matches!(preview.body, PreviewBody::Locked) {
                             Self::locked_body(cx)
                         } else {
-                            let body = Self::preview_body(
+                            let body = self.preview_body(
                                 preview,
                                 &self.previewer.scroll,
                                 (
@@ -1725,6 +1744,7 @@ impl PreviewPane {
                                 ),
                                 f32::from(shown.width) / f32::from(shown.height).max(1.),
                                 &self.previewer.pane_select,
+                                cx,
                             );
                             // A single slide with a thumbnail shows the picture.
                             let picture = matches!(

@@ -83,6 +83,32 @@ fn shown(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<PathBuf> {
     })
 }
 
+#[gpui::test]
+fn workspaces_shortcut_opens_the_saved_list_above_the_save_form(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx, folders(&[r"C:\w"]), r"C:\w");
+    screen::connect(cx);
+    let screen = screen::Screen::read(cx);
+    let button = screen
+        .with_role("Button")
+        .find(|node| node.label() == t!("workspaces.title"))
+        .expect("Workspaces button");
+    assert_eq!(button.json()["aria"]["keyboard_shortcut"], "Ctrl+Shift+W");
+
+    cx.simulate_keystrokes("ctrl-shift-w");
+    cx.run_until_parked();
+    assert!(workspaces_panel_shown(cx));
+    save_workspace_as(cx, "Work");
+    assert_eq!(saved_names(cx), ["Work"]);
+
+    cx.simulate_keystrokes("ctrl-shift-w");
+    cx.run_until_parked();
+    let row = cx.debug_bounds("ws-row-0").expect("saved workspace");
+    let save = cx.debug_bounds("workspaces-save").expect("save button");
+    assert!(row.bottom() <= save.top(), "saved rows precede the form");
+    save_workspace_as(cx, "Other");
+    assert_eq!(saved_names(cx), ["Work", "Other"]);
+}
+
 /// "Update with current tabs" on a saved workspace's row puts the open tabs in it, under its own
 /// name and in its place; the toast's Undo puts back the tabs it had (#445).
 #[gpui::test]
@@ -217,6 +243,7 @@ fn expanded_folders_that_cannot_come_back_are_dropped(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let tab = SessionTab {
         panes: vec![p(r"C:\t")],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned: false,

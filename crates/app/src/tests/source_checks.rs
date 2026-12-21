@@ -982,10 +982,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("explorer/menu.rs NEXT_MENU", "id counter; never drawn"),
     ("explorer/menu.rs NEXT_REQUEST", "id counter; never drawn"),
-    (
-        "explorer/packed.rs SAID",
-        "whether a notice was shown in this run; the notice itself is the pane's",
-    ),
     ("explorer/path_bar.rs NEXT", "id counter; never drawn"),
     (
         "explorer/preview/load.rs MEDIA_DETAILS",
@@ -1639,6 +1635,10 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "explorer/packed.rs CopyNotice",
+        "whether the archive-copy notice was already shown in this run; never drawn",
+    ),
+    (
         "explorer/ahead.rs OpeningList",
         "the folder listed for a window being opened, until its pane takes it; never drawn",
     ),
@@ -2152,6 +2152,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/workspace/nav.rs run_menu_row_for_test", INSIDE),
     // Asks as a locked PDF does: the test fixture has no password-protected file.
     ("app/workspace/pdf.rs ask_pdf_password_for_test", REACHES),
+    ("app/workspace/pdf/ribbon.rs pdf_controls_for_test", INSIDE),
     ("app/workspace/recycle_page.rs recycle_for_test", REACHES),
     (
         "app/workspace/report_page.rs set_report_text_for_test",

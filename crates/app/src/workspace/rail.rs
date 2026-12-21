@@ -493,7 +493,7 @@ impl Sidebar {
                     .child(ghost_button(
                         "forward",
                         Icon::ArrowRight,
-                        can_forward && !props.pdf_in_place,
+                        can_forward,
                         forward_tip.clone(),
                         nav(|e, w, cx| e.go_forward(&GoForward, w, cx)),
                     ))
@@ -593,8 +593,7 @@ impl Sidebar {
         let Some(view) = props.view.clone() else {
             return div().into_any_element();
         };
-        if props.pdf_in_place
-            || props.settings_open
+        if props.settings_open
             || props.whats_new_open
             || props.welcome_open
             || ((props.recycle_open || props.home_open) && !can_back)
@@ -609,10 +608,6 @@ impl Sidebar {
                 true,
                 crate::commands::with_key(t!("nav.back"), "go_back", cx),
                 self.on_window(|this, _: &ClickEvent, window, cx| {
-                    if this.pdf_in_place() {
-                        this.dismiss_pdf(window, cx);
-                        return;
-                    }
                     // The welcome page alone: the tab it was opened from
                     // (What's new, Settings) comes back and stays.
                     if this.welcome_open() {
@@ -1288,8 +1283,6 @@ impl Sidebar {
         }
         let view = self.props.view.clone()?;
         let (can_back, can_forward, _) = view.read(cx).nav_state();
-        let can_back = can_back || self.props.pdf_in_place;
-        let can_forward = can_forward && !self.props.pdf_in_place;
         let button = |id: &'static str, glyph: Icon, label: String, enabled: bool| {
             div()
                 .id(id)
@@ -1325,13 +1318,9 @@ impl Sidebar {
                 .when(back_here, |d| {
                     d.child(
                         button("rail-back", Icon::ArrowLeft, back_tip, can_back)
-                            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                                if this.pdf_in_place() {
-                                    this.dismiss_pdf(window, cx);
-                                } else {
-                                    view.update(cx, |e, cx| e.go_back(&GoBack, window, cx));
-                                }
-                            }))
+                            .on_click(move |_, window, cx| {
+                                view.update(cx, |e, cx| e.go_back(&GoBack, window, cx));
+                            })
                             .on_mouse_down(MouseButton::Right, self.history_menu(true)),
                     )
                 })

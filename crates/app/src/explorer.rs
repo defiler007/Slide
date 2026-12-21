@@ -274,6 +274,9 @@ actions!(
         LookZoomIn,
         LookZoomOut,
         LookZoomReset,
+        /// View-only quarter turns of a previewed image or PDF.
+        PreviewRotateLeft,
+        PreviewRotateRight,
         /// Ctrl+Shift+Enter in Quick Look: choose the app to open the item with.
         LookOpenWith,
     ]
@@ -342,6 +345,14 @@ pub(crate) fn bind_keys(cx: &mut App) {
         // Explorer's Ctrl+numpad plus: the numpad key reports "+", and so does Ctrl+Shift+= (the
         // shift is taken up by producing the character).
         KeyBinding::new("ctrl-+", FitColumns, list),
+        // Some layouts report the shifted symbol and consume Shift; others retain it. The
+        // preview gets first refusal on "+" and passes it on to FitColumns otherwise.
+        KeyBinding::new("ctrl-+", PreviewRotateRight, list),
+        KeyBinding::new("ctrl-_", PreviewRotateLeft, list),
+        KeyBinding::new("ctrl-shift-=", PreviewRotateRight, list),
+        KeyBinding::new("ctrl-shift-+", PreviewRotateRight, list),
+        KeyBinding::new("ctrl-shift--", PreviewRotateLeft, list),
+        KeyBinding::new("ctrl-shift-_", PreviewRotateLeft, list),
         KeyBinding::new("ctrl-shift-enter", LookOpenWith, list),
         // Down in the filter box moves focus to the list.
         KeyBinding::new("down", SelectNext, filter),
@@ -508,6 +519,12 @@ pub(crate) enum AppEvent {
     },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
+    /// Cached copies, ready for the viewer. Never put cache paths in search history.
+    PackedPdfs {
+        generation: Gen,
+        paths: Vec<PathBuf>,
+        first_here: bool,
+    },
     /// Archives opened in a new tab or the other pane that Arke goes into, as folders
     /// (`explorer/enter.rs`).
     EnterArchives {
@@ -789,6 +806,11 @@ pub(crate) enum ExplorerEvent {
         page: NavPage,
         kind: NavKind,
     },
+    /// History returned to a reader document in this pane, not a new tab.
+    PdfShown {
+        path: PathBuf,
+        kind: NavKind,
+    },
     /// Back, forward or a history jump went to the folder the page covers: the workspace closes
     /// the page.
     PageHidden {
@@ -942,6 +964,10 @@ struct PendingNav {
     folder_view: folder_view::PendingView,
     /// Arriving starts the history over (the drive the folder was on is gone).
     fresh: bool,
+    /// Loading the folder underneath a restored tab or reader, not leaving it.
+    initial: bool,
+    /// Back/Forward before the first listing arrived still has an origin to return to.
+    unlisted_origin: Option<PathBuf>,
 }
 
 #[derive(Default, Clone, Copy, Debug)]
@@ -1068,10 +1094,8 @@ pub(crate) struct Explorer {
     pub(crate) model: Option<DirModel>,
     pending: Option<PendingNav>,
     pub(crate) history: History,
-    /// The page the workspace shows over this pane (Home, the Recycle Bin), which is where the
-    /// pane is as far as the history goes: the folder under it stays loaded. Set when a page
-    /// opens or history steps to one, cleared once a folder is opened.
-    page: Option<NavPage>,
+    /// The page or PDF over this pane. Its folder stays loaded underneath.
+    cover: Option<arke_core::Location>,
     /// Back and forward button states set by the workspace when they follow the timeline
     /// across tabs (`workspace/nav.rs`); `None`: this pane's own history.
     pub(crate) global_nav: Option<(bool, bool)>,
@@ -1535,7 +1559,7 @@ impl Explorer {
             model: None,
             pending: None,
             history: History::default(),
-            page: None,
+            cover: None,
             global_nav: None,
             locked: false,
             sort: defaults.0,

@@ -46,6 +46,27 @@ impl Explorer {
         self.model.as_ref().map(|m| m.path.as_path())
     }
 
+    /// Save the path that goes with the committed stacks, not an unconfirmed navigation.
+    pub(crate) fn session_path(&self) -> Option<&Path> {
+        if let Some(pending) = &self.pending {
+            if pending.initial {
+                return Some(&pending.path);
+            }
+            if let Some(origin) = &pending.unlisted_origin {
+                return Some(origin);
+            }
+        }
+        self.current_path().or_else(|| self.display_path())
+    }
+
+    /// Replace the provisional startup folder without putting it in restored history.
+    pub(crate) fn restore_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.navigate(path, NavKind::New, cx);
+        if let Some(pending) = &mut self.pending {
+            pending.initial = true;
+        }
+    }
+
     /// Relists if this folder is shown (after another pane changed it on a server).
     pub(crate) fn reload_if_showing(&mut self, path: &Path, cx: &mut Context<Self>) {
         if self.current_path() == Some(path) {
@@ -266,6 +287,15 @@ impl Explorer {
                 follow_shortcut: !self.shortcut_targets.iter().any(|t| same_folder(t, &path)),
             },
         );
+        let unlisted_origin = if matches!(
+            kind,
+            NavKind::Back | NavKind::Forward | NavKind::Jump { .. }
+        ) && self.model.is_none()
+        {
+            self.session_path().map(Path::to_path_buf)
+        } else {
+            None
+        };
         self.retry_token += 1;
         if kind != NavKind::Refresh {
             // Navigated away via the sidebar or a path bar dropdown: drop the path input.
@@ -295,6 +325,8 @@ impl Explorer {
             select,
             folder_view,
             fresh: false,
+            initial: self.model.is_none() && kind == NavKind::New,
+            unlisted_origin,
         });
         self.typeahead.reset();
         self.loading_task = Some(cx.spawn(async move |this, cx| {
@@ -687,16 +719,15 @@ impl Explorer {
             Location::Folder(path) => {
                 // The folder under the page is already shown, or still opening for the first
                 // time (a tab restored on Home): nothing to list, the page just goes.
-                let settled = self.model.is_none()
-                    || self
-                        .pending
-                        .as_ref()
-                        .is_none_or(|p| p.kind == NavKind::Refresh);
+                let settled = self
+                    .pending
+                    .as_ref()
+                    .is_none_or(|p| p.initial || p.kind == NavKind::Refresh);
                 let under = settled
-                    && self.page.is_some()
+                    && self.cover.is_some()
                     && self.display_path().is_some_and(|p| same_folder(p, &path));
                 if under {
-                    let from = self.page.take().map(Location::Page);
+                    let from = self.cover.take();
                     self.history.commit(kind, from, &Location::Folder(path));
                     cx.emit(ExplorerEvent::PageHidden { kind });
                     cx.notify();
@@ -705,10 +736,18 @@ impl Explorer {
                 }
             }
             Location::Page(page) => {
-                let from = self.here();
+                let from = self.display_location();
                 self.history.commit(kind, from, &Location::Page(page));
-                self.page = Some(page);
+                self.set_page(Some(page));
                 cx.emit(ExplorerEvent::PageShown { page, kind });
+                cx.notify();
+            }
+            Location::Pdf(path) => {
+                let from = self.display_location();
+                let to = Location::Pdf(path.clone());
+                self.history.commit(kind, from, &to);
+                self.cover = Some(to);
+                cx.emit(ExplorerEvent::PdfShown { path, kind });
                 cx.notify();
             }
         }
@@ -718,25 +757,52 @@ impl Explorer {
     /// Where the pane is for the history: the page over it, else its folder (`None` before the
     /// first folder is listed).
     pub(super) fn here(&self) -> Option<Location> {
-        self.current_path().map(|path| {
-            self.page
-                .map_or_else(|| Location::Folder(path.to_path_buf()), Location::Page)
+        self.cover.clone().or_else(|| {
+            self.current_path()
+                .map(|p| Location::Folder(p.to_path_buf()))
         })
+    }
+
+    /// The initial folder counts even while loading under a page or a reader.
+    pub(crate) fn display_location(&self) -> Option<Location> {
+        self.cover.clone().or_else(|| {
+            self.display_path()
+                .map(|p| Location::Folder(p.to_path_buf()))
+        })
+    }
+
+    /// Opening a PDF leaves the list in place. Reattaching it after a step does not branch.
+    pub(crate) fn enter_pdf(&mut self, path: &Path) -> bool {
+        let to = Location::Pdf(path.to_path_buf());
+        if self.cover.as_ref() == Some(&to) {
+            return false;
+        }
+        let from = self.display_location();
+        let stepped = from.is_some();
+        self.history.commit(NavKind::New, from, &to);
+        self.cover = Some(to);
+        // A PDF typed into the path bar also starts a listing to select it in its folder.
+        if let Some(pending) = &mut self.pending
+            && pending.kind == NavKind::New
+        {
+            pending.initial = true;
+        }
+        stepped
+    }
+
+    pub(crate) const fn on_pdf(&self) -> bool {
+        matches!(self.cover, Some(Location::Pdf(_)))
     }
 
     /// The workspace opened `page` over this pane. The folder (or page) it covers goes into the
     /// history like any location left behind; `start` says the page is where the tab starts, so
     /// there is nothing before it. Returns whether the history recorded a step.
     pub(crate) fn enter_page(&mut self, page: NavPage, start: bool) -> bool {
-        if self.page == Some(page) {
+        if self.page() == Some(page) {
             return false;
         }
-        // The folder still opening counts: a tab restored on Home has not listed it yet.
-        let from = self.display_path().map(|path| {
-            self.page
-                .map_or_else(|| Location::Folder(path.to_path_buf()), Location::Page)
-        });
-        self.page = Some(page);
+        let from = self.display_location();
+        self.set_page(Some(page));
         if start {
             self.history = History::default();
             return false;
@@ -763,9 +829,10 @@ impl Explorer {
         let Some(path) = self.current_path().map(Path::to_path_buf) else {
             return PageClosed::Nothing;
         };
-        let Some(page) = self.page.take() else {
+        let Some(page) = self.page() else {
             return PageClosed::Nothing;
         };
+        self.cover = None;
         let folder = Location::Folder(path);
         let kind = if self.history.back_target() == Some(&folder) {
             NavKind::Back
@@ -783,23 +850,27 @@ impl Explorer {
 
     /// Puts the pane on `page` without touching the history (a tab moved here with its history
     /// and its Home page).
-    pub(crate) const fn set_page(&mut self, page: Option<NavPage>) {
-        self.page = page;
+    pub(crate) fn set_page(&mut self, page: Option<NavPage>) {
+        self.cover = page.map(Location::Page);
     }
 
     /// `page` can't be shown any more: a pane on it is on the folder under it, and no step of the
     /// history leads to it.
     pub(crate) fn forget_page(&mut self, page: NavPage) {
-        if self.page == Some(page) {
-            self.page = None;
+        if self.page() == Some(page) {
+            self.cover = None;
         }
-        let here = self.current_path().map(Path::to_path_buf);
-        self.history.forget(page, here.as_deref());
+        let here = self.here();
+        self.history
+            .forget(page, here.as_ref().and_then(Location::as_folder));
     }
 
     /// The page the pane is on, as far as the history goes.
     pub(crate) const fn page(&self) -> Option<NavPage> {
-        self.page
+        match self.cover {
+            Some(Location::Page(page)) => Some(page),
+            _ => None,
+        }
     }
 
     /// Locations the back (or forward) button's menu lists, the nearest first. None in a pinned

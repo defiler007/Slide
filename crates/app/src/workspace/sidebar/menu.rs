@@ -423,8 +423,11 @@ pub(in crate::workspace) fn file_menu(
     favorite: bool,
     settings: &Settings,
 ) -> Vec<SidebarRow> {
+    use crate::explorer::enter::{internal_default, menu_open_label};
+
     let path = path.to_path_buf();
-    let mut items = vec![row(t!("menu.open"), SidebarAction::OpenFile(path.clone()))];
+    let label = menu_open_label(internal_default(&path, settings));
+    let mut items = vec![row(label, SidebarAction::OpenFile(path.clone()))];
     if let Some(folder) = crate::explorer::enter::as_folder(&path) {
         items.push(row(
             t!("menu.open_as_folder"),
@@ -1244,6 +1247,7 @@ impl Workspace {
             A::ReopenClosedTab => key("reopen_closed_tab"),
             A::OpenSettings => key("open_settings"),
             A::OpenCommandPalette => key("command_palette"),
+            A::OpenWorkspaces => key("open_workspaces"),
             A::NewTab => key("go_to_folder"),
             A::WindowClose => Some("Alt+F4".into()),
             A::Layout(action) => action.shortcut(),

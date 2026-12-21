@@ -122,6 +122,16 @@ impl Explorer {
                 cx.notify();
             }
             AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
+            AppEvent::PackedPdfs {
+                generation,
+                paths,
+                first_here,
+            } => {
+                // A slow extraction or password prompt must not cover a new location.
+                if !first_here || self.dir_service.current_gen() == generation {
+                    Self::open_pdfs(paths, first_here, cx);
+                }
+            }
             AppEvent::EnterArchives { folders, how } => Self::enter_archives(folders, how, cx),
             AppEvent::ArchiveFacts {
                 dir,
@@ -585,7 +595,7 @@ impl Explorer {
         // Opened from a page (Home): that is where the pane was, not the folder under it.
         if restore
             && self.model.is_some()
-            && let Some(page) = self.page
+            && let Some(page) = self.page()
         {
             cx.emit(ExplorerEvent::PageBack(page));
         }
@@ -768,7 +778,7 @@ impl Explorer {
         let to = Location::Folder(path.to_path_buf());
         let stepped = from.as_ref().is_some_and(|from| *from != to);
         self.history.commit(NavKind::New, from, &to);
-        self.page = None;
+        self.cover = None;
         self.model = None;
         self.selection = Selection::default();
         self.cursor = None;
@@ -881,9 +891,14 @@ impl Explorer {
         self.failed = None;
         let previous = self.model.as_ref().map(|m| m.path.clone());
         // A page over the pane (Home) is what is left, not the folder under it.
-        let from_page = self.page.is_some();
-        // Where the pane was: the page over it, else the folder.
-        let from = self.here();
+        let from_page = self.cover.is_some();
+        // The first listing under an already open page or reader is not a navigation away.
+        let from = if pending.initial {
+            None
+        } else {
+            self.here()
+                .or_else(|| pending.unlisted_origin.map(Location::Folder))
+        };
         let to = Location::Folder(path.to_path_buf());
         let stepped = pending.kind == NavKind::New
             && !pending.fresh
@@ -894,8 +909,8 @@ impl Explorer {
             self.history.commit(pending.kind, from, &to);
             // A folder opened takes the place of the page over the pane. (The first folder
             // listed under a page that opened first, and a refresh, leave it.)
-            if pending.kind != NavKind::Refresh && previous.is_some() {
-                self.page = None;
+            if pending.kind != NavKind::Refresh && !pending.initial {
+                self.cover = None;
             }
         }
         if pending.kind != NavKind::Refresh {

@@ -291,8 +291,8 @@ pub(super) struct SidebarProps {
     pub(super) whats_new_open: bool,
     /// The welcome page is showing in the active tab: Back closes it, changing nothing.
     pub(super) welcome_open: bool,
-    /// Back dismisses a PDF opened over the current tab.
-    pub(super) pdf_in_place: bool,
+    /// A reader covers this tab's folder.
+    pub(super) pdf_open: bool,
     /// The window's active pane, whose places the sidebar lists and whose icons it draws.
     pub(super) view: Option<Entity<Explorer>>,
     /// Back's and Forward's tooltips, naming the folders they go to (`Workspace::nav_tip`).
@@ -312,7 +312,7 @@ impl SidebarProps {
             || self.recycle_open
             || self.whats_new_open
             || self.welcome_open
-            || self.pdf_in_place
+            || self.pdf_open
     }
 }
 
@@ -857,7 +857,7 @@ pub(super) fn display_name(path: &Path) -> String {
 /// Name of a history entry: its folder's name, or the page's title.
 pub(super) fn location_name(loc: &arke_core::Location) -> String {
     match loc {
-        arke_core::Location::Folder(path) => display_name(path),
+        arke_core::Location::Folder(path) | arke_core::Location::Pdf(path) => display_name(path),
         arke_core::Location::Page(arke_core::NavPage::Home) => {
             rust_i18n::t!("home.title").into_owned()
         }
@@ -1120,7 +1120,7 @@ impl Workspace {
             settings_open: self.settings_open(),
             whats_new_open: self.whats_new_open(),
             welcome_open: self.welcome_open(),
-            pdf_in_place: self.pdf_in_place(),
+            pdf_open: self.pdf_open(),
             view: Some(self.active_view().clone()),
             nav_tips: (self.nav_tip(true, cx), self.nav_tip(false, cx)),
             workspace_name: self.shown_workspace_name(cx),

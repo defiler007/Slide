@@ -22,6 +22,7 @@ fn restores_last_session_tabs(cx: &mut TestAppContext) {
         tabs: vec![
             SessionTab {
                 panes: vec![PathBuf::from(r"C:\t")],
+                histories: Vec::new(),
                 active_pane: 0,
                 ratio: 0.5,
                 pinned: true,
@@ -35,6 +36,7 @@ fn restores_last_session_tabs(cx: &mut TestAppContext) {
             },
             SessionTab {
                 panes: vec![PathBuf::from(r"C:\t\one"), PathBuf::from(r"C:\t\two")],
+                histories: Vec::new(),
                 active_pane: 0,
                 ratio: 0.3,
                 pinned: false,
@@ -114,6 +116,7 @@ fn restores_home_from_the_last_session(cx: &mut TestAppContext) {
         workspace: None,
         tabs: vec![SessionTab {
             panes: vec![PathBuf::from(r"C:\t")],
+            histories: Vec::new(),
             active_pane: 0,
             ratio: 0.5,
             pinned: false,
@@ -152,7 +155,14 @@ fn restores_home_from_the_last_session(cx: &mut TestAppContext) {
         Some(rust_i18n::t!("home.title").into_owned()),
         "it opens on Home"
     );
-    assert_eq!(ws.update(cx, |ws, cx| ws.session_snapshot(cx)), session);
+    // A legacy Home tab had an implicit Back step to its folder. It is now saved explicitly.
+    let mut saved = ws.update(cx, |ws, cx| ws.session_snapshot(cx));
+    let histories = std::mem::take(&mut saved.tabs[0].histories);
+    assert_eq!(
+        histories[0].back_target(),
+        Some(&arke_core::Location::Folder(PathBuf::from(r"C:\t")))
+    );
+    assert_eq!(saved, session);
     // Back (the mouse button, over the sidebar) shows the folder under it, which the session no
     // longer marks as Home.
     cx.simulate_event(gpui::MouseUpEvent {

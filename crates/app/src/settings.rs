@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::explorer::groups::Grouping;
 use crate::explorer::{IconSize, ViewMode};
 
+pub(crate) mod backup;
 mod read;
 
 /// Debounce for coalescing consecutive changes into one write.
@@ -181,7 +182,7 @@ mod lenient {
         )*};
     }
 
-    fields!(page, expanded);
+    fields!(page, expanded, histories);
 }
 
 /// 0.10 fails to parse a settings file whose `material` it doesn't know and then uses every
@@ -195,7 +196,7 @@ const BACKDROP_ACRYLIC: &str = "acrylic";
 /// for Acrylic, and a kept one would bring Acrylic back after it was turned off (or be written
 /// twice); the old switches the migrations read are dropped on the next save, as before; the
 /// export marker belongs in backups only.
-const HANDLED_KEYS: [&str; 6] = [
+const HANDLED_KEYS: [&str; 7] = [
     BACKDROP_KEY,
     OLD_TAB_SWITCH,
     OLD_THIS_PC_COLLAPSED,
@@ -203,6 +204,7 @@ const HANDLED_KEYS: [&str; 6] = [
     "use_teracopy",
     "space_quicklook",
     EXPORT_MARK,
+    backup::TAGS_KEY,
 ];
 
 /// Rewrites a serialized settings object so 0.10 can read it (see [`BACKDROP_KEY`]).
@@ -483,6 +485,13 @@ pub(crate) enum StartLocation {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SessionTab {
     pub(crate) panes: Vec<PathBuf>,
+    /// Back and Forward in pane order. Missing in older sessions and saved workspaces.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "lenient::histories"
+    )]
+    pub(crate) histories: Vec<arke_core::History>,
     #[serde(default)]
     pub(crate) active_pane: usize,
     #[serde(default = "half")]
@@ -2895,61 +2904,32 @@ pub(crate) enum BackupError {
     /// The file looks like Arke settings but a field does not fit.
     #[error("{}", rust_i18n::t!("backup.broken", error = .0))]
     Broken(#[source] serde_json::Error),
+    #[error("{}", rust_i18n::t!("backup.invalid_tags"))]
+    InvalidTags,
+    #[error("{}", rust_i18n::t!("backup.not_ready"))]
+    NotReady,
 }
 
 /// Marker in exported files so import only accepts Arke settings, not arbitrary JSON.
 const EXPORT_MARK: &str = "arke_settings_export";
 
-impl Settings {
-    /// Strips per-machine, per-session state for export (tabs, window placement, recent folders).
-    fn for_export(&self) -> Self {
-        let mut out = self.clone();
-        out.session = Session::default();
-        out.session_windows.clear();
-        out.window = None;
-        out.recent.clear();
-        out.redirection_guard_by_policy = false;
-        out.taskbar_pins_id = None;
-        out
-    }
-
-    /// Applies imported settings while keeping this machine's tabs, window placement and recent folders.
-    pub(crate) fn imported(&self, mut from: Self) -> Self {
-        from.session.clone_from(&self.session);
-        from.session_windows.clone_from(&self.session_windows);
-        from.window.clone_from(&self.window);
-        from.recent.clone_from(&self.recent);
-        from.redirection_guard_by_policy = self.redirection_guard_by_policy;
-        from.taskbar_pins_id.clone_from(&self.taskbar_pins_id);
-        from
-    }
-}
-
-/// Serializes settings for export (pure).
-pub(crate) fn export_json(settings: &Settings) -> Result<Vec<u8>, BackupError> {
-    let mut value = serde_json::to_value(settings.for_export()).map_err(BackupError::Serialize)?;
-    if let Some(object) = value.as_object_mut() {
-        object.insert(EXPORT_MARK.into(), serde_json::Value::from(1));
-    }
-    downgrade_material(&mut value);
-    serde_json::to_vec_pretty(&value).map_err(BackupError::Serialize)
-}
-
-/// Parses an exported file (pure). Also accepts Arke's own `settings.json` (marker present, or settings-only fields).
-pub(crate) fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
-    let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    let value: serde_json::Value = serde_json::from_slice(bytes).map_err(BackupError::NotJson)?;
-    let slide = value.get(EXPORT_MARK).is_some()
-        || (value.get("tab_layout").is_some() && value.get("density").is_some());
-    if !value.is_object() || !slide {
-        return Err(BackupError::NotArke);
-    }
-    decode(bytes).map_err(BackupError::Broken)
-}
-
 #[cfg(test)]
 mod tests {
+    use super::backup::{Backup, Section};
     use super::*;
+
+    fn export_json(settings: &Settings) -> Result<Vec<u8>, BackupError> {
+        let mut selected = Section::for_export(settings);
+        selected.remove(&Section::Tags);
+        backup::export_json(settings, &selected, None)
+    }
+
+    fn parse_export(bytes: &[u8]) -> Result<Settings, BackupError> {
+        let mut backup = Backup::parse(bytes)?;
+        let mut result = Settings::default();
+        backup.exchange_settings(&mut result, &backup.available());
+        Ok(result)
+    }
 
     /// 0.10's enum: three variants, same rename rule. It must read what this version saves.
     #[derive(Deserialize)]
@@ -3213,6 +3193,7 @@ mod tests {
 
         let tab = |path: &str| SessionTab {
             panes: vec![PathBuf::from(path)],
+            histories: Vec::new(),
             active_pane: 0,
             ratio: 0.5,
             pinned: false,
@@ -3537,6 +3518,7 @@ mod tests {
         };
         mine.session.tabs.push(SessionTab {
             panes: vec![PathBuf::from(r"C:\tab")],
+            histories: Vec::new(),
             active_pane: 0,
             ratio: 0.5,
             pinned: false,
@@ -3557,27 +3539,20 @@ mod tests {
         let text = String::from_utf8(bytes.clone()).unwrap();
         assert!(text.contains(EXPORT_MARK));
         let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(
-            value["recent"],
-            serde_json::json!([]),
-            "recent folders are not exported"
-        );
-        assert_eq!(
-            value["session"]["tabs"],
-            serde_json::json!([]),
-            "tabs are not exported"
-        );
-        assert_eq!(value["session_windows"], serde_json::json!([]));
+        assert!(value.get("recent").is_none());
+        assert!(value.get("session").is_none());
+        assert!(value.get("session_windows").is_none());
         let back = parse_export(&bytes).unwrap();
         assert_eq!(back.density, Density::Compact);
         assert!(back.show_hidden);
         assert!(back.session.tabs.is_empty() && back.recent.is_empty());
 
-        let other = Settings {
+        let mut applied = Settings {
             recent: vec![PathBuf::from(r"D:\other")],
             ..Settings::default()
         };
-        let applied = other.imported(back);
+        let mut backup = Backup::parse(&bytes).unwrap();
+        backup.exchange_settings(&mut applied, &backup.available());
         assert_eq!(applied.density, Density::Compact);
         assert_eq!(applied.recent, vec![PathBuf::from(r"D:\other")]);
 
@@ -4179,8 +4154,14 @@ mod tests {
         // A policy of this PC: not exported, and an import keeps this PC's.
         let exported = export_json(&on).unwrap();
         assert!(!parse_export(&exported).unwrap().redirection_guard_by_policy);
-        assert!(on.imported(Settings::default()).redirection_guard_by_policy);
-        assert!(!Settings::default().imported(on).redirection_guard_by_policy);
+        let mut local = on;
+        let mut backup = Backup::parse(&exported).unwrap();
+        backup.exchange_settings(&mut local, &backup.available());
+        assert!(local.redirection_guard_by_policy);
+        let mut local = Settings::default();
+        let mut backup = Backup::parse(&json).unwrap();
+        backup.exchange_settings(&mut local, &backup.available());
+        assert!(!local.redirection_guard_by_policy);
     }
 
     #[test]
@@ -4261,6 +4242,7 @@ mod tests {
                 session: Session {
                     tabs: vec![SessionTab {
                         panes: vec![PathBuf::from(r"C:\a")],
+                        histories: Vec::new(),
                         active_pane: 0,
                         ratio: 0.5,
                         pinned: false,
@@ -4422,6 +4404,7 @@ mod tests {
         let session = Session {
             tabs: vec![SessionTab {
                 panes: vec![PathBuf::from(r"D:\projects"), PathBuf::from(r"D:\notes")],
+                histories: Vec::new(),
                 active_pane: 1,
                 ratio: 0.4,
                 pinned: true,
@@ -4809,6 +4792,7 @@ mod tests {
         let session = Session {
             tabs: vec![SessionTab {
                 panes: vec![p(r"D:\projects"), p(r"D:\notes")],
+                histories: Vec::new(),
                 active_pane: 1,
                 ratio: 0.5,
                 pinned: true,
@@ -5078,10 +5062,6 @@ mod tests {
         assert_eq!(back.other, future_keys(), "without the export marker");
         assert_eq!(back.version, 99);
         assert!(back.show_hidden && back.density == Density::Compact);
-        let applied = Settings::default().imported(back);
-        assert_eq!(applied.other, future_keys());
-        assert_eq!(applied.version, 99);
-
         let acrylic = Settings {
             material: Material::Acrylic,
             ..Settings::default()

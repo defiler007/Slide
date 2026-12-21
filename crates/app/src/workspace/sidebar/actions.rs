@@ -128,8 +128,15 @@ impl Workspace {
             SidebarAction::HomeSettings => self.open_settings_for_home(window, cx),
             SidebarAction::ToggleFollow(on) => self.set_follow(!on, cx),
             SidebarAction::OpenFile(path) => {
-                self.active_view()
-                    .update(cx, |e, cx| e.open_menu_files(vec![path], None, cx));
+                // Home must yield to an archive just as it does for "Open as a folder".
+                if !crate::explorer::enter::archives_as_folders(cx)
+                    && let Some(folder) = crate::explorer::enter::as_folder(&path)
+                {
+                    self.run_home_event(&crate::home::HomeEvent::OpenFolder(folder), window, cx);
+                } else {
+                    self.active_view()
+                        .update(cx, |e, cx| e.open_menu_files(vec![path], None, cx));
+                }
             }
             SidebarAction::OpenAsFolder(folder) => {
                 self.run_home_event(&crate::home::HomeEvent::OpenFolder(folder), window, cx);

@@ -90,6 +90,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.tabs[tab_ix].active_pane == pane_ix && !source.read(cx).on_pdf() {
+            self.dismiss_pdf(tab_ix, window, cx);
+        }
         if stepped {
             self.note_navigation(source.entity_id(), cx);
         }
@@ -248,7 +251,19 @@ impl Workspace {
             }
             // Record once per real navigation. Doing this in observe would make two panes trigger each other via settings.
             ExplorerEvent::PageShown { .. } | ExplorerEvent::PageHidden { .. } => {
+                if self.tabs[tab_ix].active_pane == pane_ix {
+                    self.dismiss_pdf(tab_ix, window, cx);
+                }
                 self.on_history_page(source, event, window, cx);
+            }
+            ExplorerEvent::PdfShown { path, kind } => {
+                if self.active_view() != source {
+                    self.activate_pane(tab_ix, pane_ix, window, cx);
+                }
+                self.attach_pdf(tab_ix, path.clone(), window, cx);
+                self.focus_active(window, cx);
+                self.history_landed(source.entity_id(), *kind, cx);
+                cx.notify();
             }
             // In a pane not looked at, the folder under the page shows, as when a page closes.
             ExplorerEvent::PageBack(page) => {

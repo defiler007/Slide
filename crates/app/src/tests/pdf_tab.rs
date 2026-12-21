@@ -55,7 +55,7 @@ fn open_pdf_tab(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestC
 
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn pdf_menu_open_uses_the_current_tab_and_back_restores_it(cx: &mut TestAppContext) {
+fn pdf_menu_open_reverses_activation_and_back_restores_the_list(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\docs", vec![file("notes.PDF", 1)]);
     let shell = Arc::new(FakeShell::default());
@@ -81,13 +81,24 @@ fn pdf_menu_open_uses_the_current_tab_and_back_restores_it(cx: &mut TestAppConte
         view.update(cx, |v, _| {
             let menu = v.context_menu.open.as_ref().unwrap();
             assert!(menu.commands().contains(&MenuCommand::Open));
-            assert_eq!(
-                menu.shortcut_of(&t!("menu.open")),
-                internal.then_some("Enter")
-            );
+            let label = if internal {
+                t!("menu.open_externally")
+            } else {
+                t!("menu.open_internally")
+            };
+            assert!(menu.labels().contains(&label.to_string()));
+            assert_eq!(menu.shortcut_of(&label), None);
         });
         run_command(&view, cx, MenuCommand::Open);
         settle(cx);
+        if internal {
+            wait_shell_in(cx, "external PDF menu command", || {
+                !shell.opened.lock().is_empty()
+            });
+            assert_eq!(shell.opened.lock().pop(), Some(path.clone()));
+            assert!(!drawn(cx, "pdf-page"));
+            continue;
+        }
         assert!(drawn(cx, "pdf-page"));
         ws.update(cx, |ws, cx| {
             let tabs = ws.session_snapshot(cx).tabs;
@@ -107,6 +118,25 @@ fn pdf_menu_open_uses_the_current_tab_and_back_restores_it(cx: &mut TestAppConte
         !shell.opened.lock().is_empty()
     });
     assert_eq!(*shell.opened.lock(), [path]);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn open_externally_asks_for_another_app_when_slide_is_the_handler(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\docs", vec![file("notes.pdf", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    shell.arke_types.lock().push("pdf".into());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\docs");
+    wait_until(cx, &view, "load", loaded(r"C:\docs"));
+    right_click(&view, cx, Some(0));
+    run_command(&view, cx, MenuCommand::Open);
+    wait_shell_in(cx, "app chooser", || !shell.chose_app.lock().is_empty());
+    assert_eq!(
+        *shell.chose_app.lock(),
+        [PathBuf::from(r"C:\docs\notes.pdf")]
+    );
+    assert!(shell.opened.lock().is_empty());
 }
 
 #[gpui::test]
@@ -143,7 +173,7 @@ fn pdf_activation_stays_here_and_back_restores_the_list(cx: &mut TestAppContext)
     settle(cx);
     view.update(cx, |v, _| assert_eq!(selected_names(v), ["b.pdf"]));
 
-    // Ctrl+Enter remains separate. A later Open still targets the originating tab.
+    // Ctrl+Enter remains separate. Open reverses the in-app default and leaves this tab.
     cx.simulate_keystrokes("ctrl-enter");
     settle(cx);
     assert_eq!(ws.update(cx, |ws, _| ws.active), 1);
@@ -151,15 +181,21 @@ fn pdf_activation_stays_here_and_back_restores_the_list(cx: &mut TestAppContext)
     settle(cx);
     right_click(&view, cx, Some(1));
     run_command(&view, cx, MenuCommand::Open);
-    settle(cx);
+    wait_shell_in(cx, "external PDF menu command", || {
+        !shell.opened.lock().is_empty()
+    });
+    assert_eq!(
+        shell.opened.lock().pop(),
+        Some(PathBuf::from(r"C:\docs\b.pdf"))
+    );
     ws.update(cx, |ws, cx| {
         let tabs = ws.session_snapshot(cx).tabs;
         assert_eq!(ws.active, 0);
         assert_eq!(tabs.len(), 2);
-        assert_eq!(tabs[0].pdf, Some(PathBuf::from(r"C:\docs\b.pdf")));
-        assert_eq!(tabs[0].pdf, tabs[1].pdf);
+        assert_eq!(tabs[0].pdf, None);
+        assert_eq!(tabs[1].pdf, Some(PathBuf::from(r"C:\docs\b.pdf")));
     });
-    assert!(shell.opened.lock().is_empty());
+    assert!(!drawn(cx, "pdf-page"));
 }
 
 #[gpui::test]
@@ -348,6 +384,94 @@ fn a_pdf_tab_keeps_the_tab_strip_and_the_close_button(cx: &mut TestAppContext) {
         drawn(cx, "tab-strip"),
         "the tab strip stays after leaving the PDF"
     );
+}
+
+#[gpui::test]
+fn pdf_find_stays_reachable_and_filters_in_a_crowded_title_bar(cx: &mut TestAppContext) {
+    let (ws, cx) = open_pdf_tab(cx);
+    ws.update_in(cx, |ws, window, cx| {
+        for _ in 0..6 {
+            ws.open_tab(PathBuf::from(r"C:\docs"), 0, false, window, cx);
+        }
+    });
+    cx.simulate_resize(size(px(720.), px(640.)));
+    settle(cx);
+    assert!(drawn(cx, "title-search-slot"));
+    assert!(drawn(cx, "pdf-ribbon"));
+    click_drawn(cx, "pdf-find");
+    settle(cx);
+    assert!(drawn(cx, "pdf-find-options"));
+    click_drawn(cx, "pdf-match-case");
+    click_drawn(cx, "pdf-whole-words");
+    click_drawn(cx, "pdf-current-page");
+    let options = ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx).options);
+    assert!(options.match_case && options.whole_words);
+    assert_eq!(options.page, Some(0));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(!drawn(cx, "pdf-find-options"));
+    cx.simulate_keystrokes("ctrl-f");
+    settle(cx);
+    assert!(drawn(cx, "pdf-find-options"));
+    cx.simulate_keystrokes("escape");
+    click_drawn(cx, "page-search");
+    settle(cx);
+    assert!(drawn(cx, "pdf-find-options"));
+}
+
+#[gpui::test]
+fn reader_rotation_and_page_navigation_work_on_a_real_document(cx: &mut TestAppContext) {
+    use std::fmt::Write as _;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("three.pdf");
+    let mut doc = String::from("%PDF-1.4\n");
+    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 600] >>";
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] >>",
+        page,
+        page,
+        page,
+    ];
+    let mut xref = String::from("xref\n0 6\n0000000000 65535 f \n");
+    for (index, object) in objects.iter().enumerate() {
+        writeln!(xref, "{:010} 00000 n ", doc.len()).unwrap();
+        writeln!(doc, "{} 0 obj\n{object}\nendobj", index + 1).unwrap();
+    }
+    let offset = doc.len();
+    writeln!(
+        doc,
+        "{xref}trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n{offset}\n%%EOF"
+    )
+    .unwrap();
+    std::fs::write(&path, &doc).unwrap();
+    let (ws, cx) = open_pdf_tab(cx);
+    cx.simulate_resize(size(px(1200.), px(650.)));
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_pdf_tab(0, path.clone(), window, cx)
+    });
+    let state = |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx));
+    wait_screen(cx, "three PDF pages", |cx| state(cx).pages == 3);
+    settle(cx);
+    click_drawn(cx, "pdf-last");
+    settle(cx);
+    assert_eq!(state(cx).page, 2);
+    click_drawn(cx, "pdf-rotate-right");
+    settle(cx);
+    assert_eq!(state(cx).rotation, 1);
+    assert_eq!(state(cx).page, 2);
+    cx.simulate_keystrokes("ctrl-shift--");
+    settle(cx);
+    assert_eq!(state(cx).rotation, 0);
+    cx.simulate_keystrokes("ctrl-shift-=");
+    settle(cx);
+    assert_eq!(state(cx).rotation, 1);
+    click_drawn(cx, "pdf-rotate-left");
+    click_drawn(cx, "pdf-first");
+    settle(cx);
+    assert_eq!(state(cx).page, 0);
+    assert_eq!(state(cx).rotation, 0);
+    assert_eq!(std::fs::read_to_string(path).unwrap(), doc);
 }
 
 #[gpui::test]

@@ -1,6 +1,6 @@
 //! Going into archives (#515). Double-click and Enter go into an archive when Settings says so
 //! (`archives_as_folders`), or when Slide itself is the program for the type; otherwise the
-//! default archiving program gets the file. The menu's "Open" asks for the external program.
+//! default archiving program gets the file. The menu's "Open" reverses the configured preference.
 //! "Open as a folder", "Open in new tab" and a path through the archive always go in.
 //!
 //! What the default program is comes from the system, so it is asked on the thread the file would
@@ -16,7 +16,8 @@ use gpui::Context;
 
 use super::search_select::MAX_LOCATION_TABS;
 use super::{AppEvent, Explorer, ExplorerEvent, spawn_thread};
-use crate::shell::Shell;
+use crate::settings::Settings;
+use crate::shell::{Shell, ShellError};
 
 /// Where an archive opens as a folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +33,56 @@ pub(crate) enum EnterIn {
 pub(crate) fn as_folder(path: &Path) -> Option<PathBuf> {
     arke_core::archive::archive_kind(path.file_name()?.to_str()?)?;
     ArchivePath::new(path, "").map(|place| place.to_path())
+}
+
+/// Members can be viewed after unpacking, but a virtual path must never reach the renderer.
+pub(super) fn viewable_pdf(path: &Path) -> bool {
+    crate::workspace::pdf::disk_pdf(path)
+        || (in_archive(path)
+            && path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pdf")))
+}
+
+/// The preference the menu reverses. None for files without an internal viewer.
+pub(crate) fn internal_default(path: &Path, settings: &Settings) -> Option<bool> {
+    if viewable_pdf(path) {
+        Some(settings.pdf_in_app)
+    } else {
+        as_folder(path).map(|_| settings.archives_as_folders)
+    }
+}
+
+pub(crate) fn menu_open_label(internal: Option<bool>) -> std::borrow::Cow<'static, str> {
+    match internal {
+        Some(true) => rust_i18n::t!("menu.open_externally"),
+        Some(false) => rust_i18n::t!("menu.open_internally"),
+        None => rust_i18n::t!("menu.open"),
+    }
+}
+
+/// Keep the intent of the original click through extraction and shell dispatch.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileOpen {
+    Default,
+    Menu,
+    NewTab,
+}
+
+impl FileOpen {
+    /// If Slide is the system handler, "Open externally" needs a different app. Never
+    /// pass the file straight back to the system in that case (#913).
+    pub(super) fn handle_self_association(
+        self,
+        shell: &dyn Shell,
+        path: &Path,
+    ) -> Result<(), ShellError> {
+        if self == Self::Menu && (viewable_pdf(path) || as_folder(path).is_some()) {
+            shell.choose_app(path, None)
+        } else {
+            Err(ShellError::OpensWithArke)
+        }
+    }
 }
 
 /// Whether `typed`, which means `target`, is the path of an archive on the disk with a separator

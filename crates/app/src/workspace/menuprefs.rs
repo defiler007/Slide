@@ -167,7 +167,11 @@ const fn entry(key: &'static str, icon: Icon, label: &'static [&'static str]) ->
 
 /// The entries, in `menu_layout::ENTRIES`' order.
 pub(crate) const MENU_PREFS: &[MenuPref] = &[
-    entry("open", Icon::Open, &["menu.open"]),
+    entry(
+        "open",
+        Icon::Open,
+        &["menu.open", "menu.open_externally", "menu.open_internally"],
+    ),
     entry("new_tab", Icon::TabOpen, &["menu.open_in_new_tab"]),
     entry("new", Icon::Plus, &["menu.new"]),
     entry(
@@ -402,6 +406,7 @@ mod tests {
             include_str!("../explorer/menu/build.rs"),
             include_str!("../explorer/menu/open_with.rs"),
             include_str!("../explorer/menu.rs"),
+            include_str!("../explorer/enter.rs"),
         ]
         .concat();
         for pref in super::MENU_PREFS {

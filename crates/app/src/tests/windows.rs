@@ -103,6 +103,7 @@ fn request(path: Option<&str>, new_window: bool) -> OpenRequest {
 fn tab(path: &str) -> SessionTab {
     SessionTab {
         panes: vec![p(path)],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned: false,

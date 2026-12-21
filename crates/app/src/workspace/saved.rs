@@ -582,7 +582,10 @@ impl Workspace {
     }
 
     /// Tabs header and tab strip button that opens the Workspaces panel of window `ws`.
-    pub(super) fn workspaces_button(ws: gpui::WeakEntity<Self>) -> gpui::Stateful<gpui::Div> {
+    pub(super) fn workspaces_button(
+        ws: gpui::WeakEntity<Self>,
+        cx: &App,
+    ) -> gpui::Stateful<gpui::Div> {
         crate::components::IconButton::new(
             "open-workspaces",
             Icon::Workspaces,
@@ -591,10 +594,17 @@ impl Workspace {
         .size(crate::components::IconButtonSize::Compact)
         .icon_color(theme::text_subtle())
         .into_div()
+        .when_some(crate::commands::key_now("open_workspaces", cx), |d, key| {
+            d.aria_keyshortcuts(key)
+        })
         .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
             let _ = ws.update(cx, |this, cx| this.open_workspaces(window, cx));
         })
-        .tooltip_below(t!("workspaces.title").into_owned())
+        .tooltip_below(crate::commands::with_key(
+            t!("workspaces.title"),
+            "open_workspaces",
+            cx,
+        ))
     }
 }
 
@@ -645,10 +655,9 @@ pub(crate) enum PanelEvent {
     Closed,
 }
 
-/// The Workspaces panel: a name field to save the open tabs, then the saved workspaces, each
-/// opened with a click and updated with the open tabs, renamed or deleted from its row. It saves
-/// and edits the list itself; only opening one, and Undo after updating or deleting one, go back
-/// to the window.
+/// The Workspaces panel: saved workspaces above a name field to save the open tabs. Each row
+/// opens, updates, renames or deletes a workspace. The panel edits the list itself; the window
+/// handles opening a workspace and offering Undo after an update or deletion.
 pub(crate) struct WorkspacesPanel {
     /// The open tabs when the panel opened (it is modal, so they can't change meanwhile).
     tabs: Vec<SessionTab>,
@@ -825,6 +834,7 @@ impl WorkspacesPanel {
         if let Some(input) = renaming {
             return div()
                 .flex()
+                .flex_none()
                 .flex_col()
                 .gap(theme::s_4())
                 .child(field(&input, window, cx))
@@ -850,6 +860,7 @@ impl WorkspacesPanel {
                 crate::a11y::item_label(&spoken.0, &[&spoken.1])
             })
             .group(group.clone())
+            .flex_none()
             .h(theme::h_row())
             .px(theme::s_8())
             .flex()
@@ -955,13 +966,45 @@ impl Render for WorkspacesPanel {
         let empty = rows.is_empty();
         crate::components::Dialog::new("workspaces-panel", t!("workspaces.title").into_owned())
             .width(crate::components::DialogWidth::Form)
+            .max_h_full()
             .message(t!("workspaces.intro").into_owned())
             .leaving(self.leaving.then(|| "workspaces-leave".into()))
             .focus_scope(&self.focus)
             .on_dismiss(cx.listener(|this, _: &gpui::MouseDownEvent, _, cx| this.close(cx)))
             .child(
+                theme::type_panel_label(div().flex_none()).child(t!("workspaces.saved").into_owned()),
+            )
+            // Only the saved list scrolls; the focused name field stays in view.
+            .child(
+                div()
+                    .id("workspaces-list")
+                    .min_h_0()
+                    .max_h(crate::theme::scaled_px(320.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap(theme::s_2())
+                    .when(empty, |d| {
+                        d.child(
+                            div()
+                                .h(theme::h_row())
+                                .px(theme::s_8())
+                                .flex()
+                                .items_center()
+                                .text_color(theme::text_subtle())
+                                .child(t!("workspaces.none").into_owned()),
+                        )
+                    })
+                    .children(rows),
+            )
+            .child(
+                theme::type_panel_label(div().flex_none().pt(theme::s_4()))
+                    .child(t!("workspaces.save_tabs").trim_end_matches('…').to_owned()),
+            )
+            .child(
                 div()
                     .flex()
+                    .flex_none()
                     .items_center()
                     .gap(theme::s_8())
                     .child(field(&self.name, window, cx))
@@ -988,31 +1031,6 @@ impl Render for WorkspacesPanel {
                     .a11y_live(gpui::Role::Alert, error.clone())
                     .child(crate::components::error_line(error))
             }))
-            .child(
-                theme::type_panel_label(div().pt(theme::s_4()))
-                    .child(t!("workspaces.saved").into_owned()),
-            )
-            .child(
-                div()
-                    .id("workspaces-list")
-                    .max_h(crate::theme::scaled_px(320.))
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(theme::s_2())
-                    .when(empty, |d| {
-                        d.child(
-                            div()
-                                .h(theme::h_row())
-                                .px(theme::s_8())
-                                .flex()
-                                .items_center()
-                                .text_color(theme::text_subtle())
-                                .child(t!("workspaces.none").into_owned()),
-                        )
-                    })
-                    .children(rows),
-            )
     }
 }
 

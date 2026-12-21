@@ -136,7 +136,7 @@ pub(super) enum SettingsEvent {
     /// What's New, from About or an update's notes.
     WhatsNew(super::whats_new_page::Mode),
     /// Export the settings to the active tab's Downloads folder.
-    Export,
+    Export(crate::settings::backup::Selection),
     /// A "Report a problem" button: copying and saving use the active tab's shell and folders.
     Report(super::report_page::ReportAction),
     /// Appearance › Layout › "Edit layout": leave the page, so a folder's panes and bars are
@@ -215,6 +215,8 @@ pub(crate) struct SettingsPanel {
     /// Keyboard shortcuts: search and the key being recorded.
     shortcuts: shortcuts::Page,
     backup: Option<backup::BackupNote>,
+    backup_ask: Option<backup::BackupAsk>,
+    backup_busy: bool,
     /// Open dropdown.
     dropdown: Option<rows::Dropdown>,
     /// Scroll position of a long dropdown list (fonts), so the open list can show the selection.
@@ -617,7 +619,7 @@ impl Workspace {
             SettingsEvent::Reveal(path) => self.reveal_in_tab(path, window, cx),
             SettingsEvent::Browse(what) => self.browse(*what, window, cx),
             SettingsEvent::WhatsNew(mode) => self.open_whats_new(mode.clone(), window, cx),
-            SettingsEvent::Export => self.export_settings(cx),
+            SettingsEvent::Export(selected) => self.export_settings(selected.clone(), cx),
             SettingsEvent::Report(action) => self.report(*action, cx),
             SettingsEvent::EditLayout => {
                 // Left as Esc leaves it; the editor needs the pane bar drawn to find its places.
@@ -670,15 +672,14 @@ impl Workspace {
                     s.open_with_extra.push(path);
                 }
             }),
-            // Imported even if the page closed meanwhile; only its note then goes nowhere.
-            Browse::ImportSettings => backup::import_settings(path, self.settings_view(), cx),
+            Browse::ImportSettings => {
+                if let Some(page) = &self.pages.settings {
+                    page.panel
+                        .update(cx, |panel, cx| panel.read_backup(path, cx));
+                }
+            }
         }
         cx.notify();
-    }
-
-    /// The Settings view, while a tab has it open.
-    fn settings_view(&self) -> Option<WeakEntity<SettingsPanel>> {
-        self.pages.settings.as_ref().map(|p| p.panel.downgrade())
     }
 
     pub(super) fn close_settings(
@@ -1013,6 +1014,8 @@ impl SettingsPanel {
             switch_input,
             shortcuts,
             backup: None,
+            backup_ask: None,
+            backup_busy: false,
             dropdown: None,
             list_scroll: UniformListScrollHandle::new(),
             list_scrollbar: ScrollbarDrag::default(),
@@ -1060,6 +1063,10 @@ impl SettingsPanel {
     /// Esc: an open dropdown closes first, then the menu editor goes back to Context menu,
     /// then the page is left.
     fn close(&mut self, _: &CloseSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if self.backup_ask.is_some() {
+            self.cancel_backup(window, cx);
+            return;
+        }
         if self.close_dropdown(cx) {
             return;
         }
@@ -1215,6 +1222,9 @@ impl SettingsPanel {
 
     /// F6 and Shift+F6: between the categories and the page's controls.
     fn other_area(&mut self, _: &OtherArea, window: &mut Window, cx: &mut Context<Self>) {
+        if self.backup_ask.is_some() {
+            return;
+        }
         self.close_dropdown(cx);
         if self.nav_focus.is_focused(window) {
             // The categories come first in Tab order: the next stop is the page's first control.
@@ -1637,6 +1647,7 @@ impl Render for SettingsPanel {
         #[cfg(not(windows))]
         let uninstall_dialog: Option<AnyElement> = None;
         let reset_dialog = self.reset_dialog(cx);
+        let backup_dialog = self.backup_dialog(window, cx);
         let color_picker_dialog = self.color_picker_dialog(window, cx);
         let compact = window.viewport_size().width < nav_compact_below();
         // The window grew past the icons: the names are in the list again.
@@ -1734,6 +1745,7 @@ impl Render for SettingsPanel {
                     ))
                     .children(uninstall_dialog)
                     .children(reset_dialog)
+                    .children(backup_dialog)
                     .children(color_picker_dialog),
             )
     }

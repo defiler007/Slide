@@ -381,6 +381,7 @@ mod tests {
     fn tab(paths: &[&str]) -> SessionTab {
         SessionTab {
             panes: paths.iter().map(PathBuf::from).collect(),
+            histories: Vec::new(),
             active_pane: 0,
             ratio: 0.5,
             pinned: false,

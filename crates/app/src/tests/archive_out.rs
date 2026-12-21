@@ -305,6 +305,11 @@ fn files_open_as_copies(cx: &mut TestAppContext) {
     assert_eq!(opened[0].file_name().unwrap(), "note.txt");
     assert_eq!(std::fs::read(&opened[0]).unwrap(), b"hello");
 
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.pdf_in_app = false, cx);
+        });
+    });
     open(cx, &["note.txt", "page.pdf"]);
     wait_shell_in(cx, "both open", || world.opened().len() == 3);
     let again = world.opened();
@@ -316,6 +321,67 @@ fn files_open_as_copies(cx: &mut TestAppContext) {
     view.update(cx, |v, _| {
         assert_eq!((&v.notice.text, &v.error), (&None, &None), "said once");
     });
+}
+
+#[gpui::test]
+fn archived_pdfs_follow_the_viewer_setting(cx: &mut TestAppContext) {
+    let world = World::new();
+    let root = world.root(PLAIN[0]);
+    let (ws, view, cx) = world.window(cx, &root);
+    let menu = |cx: &mut VisualTestContext, label: &str, command| {
+        let row = view.update(cx, |v, _| {
+            view_names(v).iter().position(|n| n == "page.pdf")
+        });
+        right_click(&view, cx, row);
+        assert!(menu_labels(&view, cx).unwrap().iter().any(|l| l == label));
+        run_command(&view, cx, command);
+    };
+    let viewer = |cx: &mut VisualTestContext, tab: usize| {
+        wait_screen(cx, "the PDF viewer", |cx| {
+            cx.debug_bounds("pdf-page").is_some() && ws.update(cx, |ws, _| ws.active) == tab
+        });
+        let location = ws.update(cx, |ws, cx| ws.active_view().read(cx).display_location());
+        let Some(arke_core::Location::Pdf(path)) = location else {
+            panic!("not in the PDF viewer: {location:?}");
+        };
+        assert!(path.starts_with(world.remotes.cache_dir()));
+        assert_eq!(std::fs::read(&path).unwrap(), FILES[3].1);
+        path
+    };
+    let back = |cx: &mut VisualTestContext| {
+        cx.simulate_keystrokes("alt-left");
+        wait_screen(cx, "back in the archive", |cx| {
+            cx.debug_bounds("name:page.pdf").is_some()
+        });
+        assert!(view.update(cx, |v, _| loaded(&text(&root))(v)));
+    };
+
+    double_click_drawn(cx, "name:page.pdf");
+    let copy = viewer(cx, 0);
+    assert!(world.opened().is_empty());
+    back(cx);
+    menu(cx, &t!("menu.open_externally"), MenuCommand::Open);
+    wait_shell_in(cx, "external copy", || world.opened().len() == 1);
+    assert_eq!(world.opened(), [copy.clone()]);
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.pdf_in_app = false, cx);
+        });
+    });
+    click_drawn(cx, "name:page.pdf");
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "default external", || world.opened().len() == 2);
+    menu(cx, &t!("menu.open_internally"), MenuCommand::Open);
+    assert_eq!(viewer(cx, 0), copy);
+    back(cx);
+    menu(cx, &t!("menu.open_in_new_tab"), MenuCommand::OpenInNewTab);
+    assert_eq!(viewer(cx, 1), copy);
+    assert_eq!(world.opened(), [copy.clone(), copy.clone()]);
+    assert_eq!(
+        std::fs::read(&copy).unwrap(),
+        FILES[3].1,
+        "outlives extraction"
+    );
 }
 
 /// An archive in an archive opens as any archive does, and its items come out of it too.
@@ -344,6 +410,27 @@ fn an_archive_in_an_archive_opens_as_a_folder(cx: &mut TestAppContext) {
     });
     wait_until_app(cx, &view, "copied", |_, cx| done(cx) == 1);
     assert_unpacked(&out);
+    assert!(world.opened().is_empty());
+
+    go(&view, cx, &world.root("box.zip"));
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.archives_as_folders = false, cx);
+        });
+    });
+    right_click(&view, cx, Some(0));
+    assert!(
+        menu_labels(&view, cx)
+            .unwrap()
+            .contains(&t!("menu.open_internally").into_owned())
+    );
+    run_command(&view, cx, MenuCommand::Open);
+    wait_until(
+        cx,
+        &view,
+        "menu enters the nested archive",
+        loaded(&text(&inner)),
+    );
     assert!(world.opened().is_empty());
 }
 

@@ -65,23 +65,41 @@ pub fn is_fixed_disk(path: &Path) -> bool {
     drive_type_of(path) == Some(DRIVE_FIXED)
 }
 
-/// System icon for a file as straight-alpha RGBA. `None` means use the theme icon.
+/// System icon for a file as straight-alpha RGBA. Large icons may be returned at a higher
+/// resolution for the caller to shrink. `None` means use the theme icon.
 pub fn file_icon(path: &Path, size: u32) -> Option<Thumbnail> {
     let _com = Com::init().ok()?;
     let w = wide(path.as_os_str());
     // SAFETY: COM is initialized on this thread; w is NUL-terminated and outlives the call.
     let factory: IShellItemImageFactory =
         unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }.ok()?;
-    let edge = i32::try_from(size).ok()?;
-    // SAFETY: factory is a valid interface; ICONONLY doesn't load thumbnail providers.
-    let bitmap = unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_ICONONLY) }.ok()?;
-    // SAFETY: GetImage hands us ownership of the HBITMAP; deleted on drop, after it is read.
-    let bitmap = unsafe { Owned::new(bitmap) };
-    let mut icon = bitmap_pixels(*bitmap)?;
+    let mut icon = file_icon_frame(size, |side| {
+        let edge = i32::try_from(side).ok()?;
+        // SAFETY: factory is a valid interface; ICONONLY doesn't load thumbnail providers.
+        let bitmap =
+            unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, SIIGBF_ICONONLY) }.ok()?;
+        // SAFETY: GetImage hands us ownership of the HBITMAP; deleted on drop, after it is read.
+        let bitmap = unsafe { Owned::new(bitmap) };
+        bitmap_pixels(*bitmap)
+    })?;
     if path.extension().is_some_and(is_link_extension) {
         add_link_arrow(&mut icon, size);
     }
     Some(icon)
+}
+
+/// Keep hand-drawn small frames. Above the 48 px shell list, ask for the jumbo frame explicitly:
+/// `GetImage` can resample to the requested size even with `SIIGBF_BIGGERSIZEOK`. The media
+/// loader shrinks it once before caching. Only try the original size if jumbo is missing or padded.
+fn file_icon_frame(
+    size: u32,
+    mut request: impl FnMut(u32) -> Option<Thumbnail>,
+) -> Option<Thumbnail> {
+    if size <= 48 {
+        return request(size);
+    }
+    let fallback = (size < LARGEST_ICON).then_some(size);
+    crate::windows::dragimage::pick_icon(std::iter::once(LARGEST_ICON).chain(fallback).map(request))
 }
 
 /// Whether files with this extension are shortcuts (`.lnk`, `.url`), which File Explorer draws
@@ -538,6 +556,26 @@ mod tests {
             icon.rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0),
             "icon is not fully transparent"
         );
+    }
+
+    #[test]
+    fn large_file_icons_use_one_jumbo_request_unless_it_fails() {
+        for (size, source) in [(20, 20), (48, 48), (80, 256), (160, 256), (256, 256)] {
+            let mut asked = Vec::new();
+            let icon = file_icon_frame(size, |side| {
+                asked.push(side);
+                Some(picture())
+            });
+            assert!(icon.is_some());
+            assert_eq!(asked, [source]);
+        }
+        let mut asked = Vec::new();
+        let icon = file_icon_frame(80, |side| {
+            asked.push(side);
+            (side == 80).then(picture)
+        });
+        assert!(icon.is_some());
+        assert_eq!(asked, [256, 80]);
     }
 
     /// The shell's shortcut overlay is the arrow in the bottom-left corner, and drawing it over

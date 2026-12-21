@@ -20,6 +20,7 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
+use crate::explorer::enter::{internal_default, menu_open_label};
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
 use crate::settings::SettingsStore;
 
@@ -743,20 +744,25 @@ impl Explorer {
         let new_in = single && *is_dir && arke_core::net::bare_server(path).is_none();
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
-        // For PDFs, Enter matches Open only when the internal viewer is enabled.
-        let tab_file_count = targets
-            .iter()
-            .filter(|(path, dir)| !dir && Self::file_tab(path).is_some())
-            .count();
-        let tab_files = tab_file_count == targets.len();
-        let enter_opens = tab_file_count == 0
-            || (tab_files
-                && targets
-                    .iter()
-                    .all(|(path, _)| crate::workspace::pdf::opens_in_place(path, cx)));
+        // A mixed selection has no single direction to advertise. Each file still reverses
+        // its own preference, so Enter is only a shortcut when none of them has one.
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let (mut internal, mut external) = (0, 0);
+        for (path, dir) in targets {
+            if !dir {
+                match internal_default(path, settings) {
+                    Some(true) => internal += 1,
+                    Some(false) => external += 1,
+                    None => {}
+                }
+            }
+        }
+        let tab_files = internal + external == targets.len();
+        let uniform = internal == targets.len() || external == targets.len();
+        let label = menu_open_label(uniform.then_some(internal > 0));
         let mut entries = vec![item(
-            lab("open", t!("menu.open")),
-            enter_opens.then_some("Enter"),
+            lab("open", label),
+            (internal + external == 0).then_some("Enter"),
             C::Open,
         )];
         if tab_files && targets.iter().all(|(path, _)| is_archive(path)) {

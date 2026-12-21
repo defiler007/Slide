@@ -771,7 +771,7 @@ fn slide(v: &Explorer, cx: &App) -> Option<(usize, usize)> {
 }
 
 /// Office files are parsed off the UI thread: slides turn with the page keys, workbooks switch
-/// sheets, documents show their blocks, and protected or old binary files don't pretend.
+/// sheets, documents show their blocks, and protected or malformed files report errors.
 #[gpui::test]
 fn quick_look_previews_office_files(cx: &mut TestAppContext) {
     use arke_core::office::fixtures;
@@ -795,7 +795,9 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
         ("b.xlsx", book),
         ("c.docx", doc),
         ("d.docx", locked),
-        ("e.doc", b"old".to_vec()),
+        ("e.doc", fixtures::doc("Hello\r")),
+        ("f.xls", fixtures::xls()),
+        ("g.doc", b"broken".to_vec()),
     ];
     fs.insert_dir(
         r"C:\o",
@@ -856,13 +858,31 @@ fn quick_look_previews_office_files(cx: &mut TestAppContext) {
         )
     });
     cx.simulate_keystrokes("down");
-    wait_until_app(cx, &view, "old binary format", |v, cx| {
+    wait_until_app(cx, &view, "binary Word", |v, cx| {
+        matches!(
+            v.preview.read(cx).shown().map(|p| &p.body),
+            Some(PreviewBody::Document(doc)) if matches!(
+                doc.blocks.first(),
+                Some(arke_core::office::Block::Paragraph(spans)) if spans[0].text == "€ Hello"
+            )
+        )
+    });
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "binary Excel", |v, cx| {
+        sheet(v, cx) == Some((0, 1))
+    });
+    preview.update(cx, |p, cx| p.select_sheet(1, cx));
+    wait_until_app(cx, &view, "second binary sheet", |v, cx| {
+        sheet(v, cx) == Some((1, 2))
+    });
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "broken binary document", |v, cx| {
         matches!(
             v.preview
                 .read(cx)
                 .shown()
                 .map(|p| (p.entry.name.as_ref(), &p.body)),
-            Some(("e.doc", PreviewBody::Nothing))
+            Some(("g.doc", PreviewBody::Unreadable(_)))
         )
     });
 }

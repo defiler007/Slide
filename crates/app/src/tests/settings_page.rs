@@ -361,18 +361,35 @@ fn settings_export_import_and_undo(cx: &mut TestAppContext) {
 
     let exported_prefix = before_mark(&t!("backup.exported", path = MARK));
     let imported_prefix = before_mark(&t!("backup.imported", name = MARK));
+    let tagged = sandbox.join("notes.txt");
+    let id = cx.update(|_, cx| {
+        let id = crate::tags::save(None, "From backup", "!", 0x225599, cx).unwrap();
+        crate::tags::toggle(std::slice::from_ref(&tagged), id, cx);
+        id
+    });
     set_density(cx, Density::Compact);
     cx.dispatch_action(crate::workspace::OpenSettings);
     cx.run_until_parked();
     settings_category(cx, &t!("settings.page_general"));
     expand_card(cx, &t!("backup.title"));
     press_as(cx, "Button", &t!("backup.export"));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(std::fs::read_dir(&sandbox).unwrap().count(), 0);
+    press_as(cx, "Button", &t!("backup.export"));
+    press_as(cx, "CheckBox", &t!("backup.tags"));
+    press_as(cx, "CheckBox", &t!("settings.shortcuts"));
+    press_as(cx, "Button", &t!("backup.export_title"));
     wait_note(cx, "export", &|n| n.starts_with(exported_prefix.as_str()));
     let exported: Vec<PathBuf> = std::fs::read_dir(&sandbox)
         .unwrap()
         .map(|e| e.unwrap().path())
         .collect();
     assert_eq!(exported.len(), 1, "{exported:?}");
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&exported[0]).unwrap()).unwrap();
+    assert!(json.get("shortcuts").is_none());
+    assert!(json.get("slide_file_tags").is_some());
     let file_name = exported[0]
         .file_name()
         .unwrap()
@@ -386,15 +403,46 @@ fn settings_export_import_and_undo(cx: &mut TestAppContext) {
         "{file_name}"
     );
 
-    // Change, then import: back to the exported state.
+    // Validating the file is not consent to apply it. Only exported sections are offered.
     set_density(cx, Density::Comfortable);
+    cx.update(|_, cx| crate::tags::delete(id, cx));
     browse_to_import(cx, &shell, exported[0].clone());
+    wait_screen(cx, "import choices", |cx| {
+        screen::Screen::read(cx)
+            .with_role("Dialog")
+            .any(|n| n.label() == t!("backup.import_title"))
+    });
+    assert_eq!(density(cx), Density::Comfortable);
+    assert!(
+        !screen::Screen::read(cx)
+            .with_role("CheckBox")
+            .any(|n| n.label() == t!("settings.shortcuts"))
+    );
+    press_as(cx, "CheckBox", &t!("backup.tags"));
+    press_as(cx, "Button", &t!("backup.import_title"));
     wait_note(cx, "import", &|n| n.starts_with(imported_prefix.as_str()));
     assert_eq!(density(cx), Density::Compact);
+    assert!(cx.update(|_, cx| crate::tags::has(&tagged, id, cx)));
 
     // Undo restores the pre-import state.
     press_as(cx, "Button", &t!("backup.undo"));
     assert_eq!(density(cx), Density::Comfortable);
+    assert!(cx.update(|_, cx| !crate::tags::all(cx).iter().any(|tag| tag.id == id)));
+
+    // A second import leaves both the unchecked appearance and the opt-in tags alone.
+    browse_to_import(cx, &shell, exported[0].clone());
+    wait_screen(cx, "second import choices", |cx| {
+        screen::Screen::read(cx)
+            .with_role("Dialog")
+            .any(|n| n.label() == t!("backup.import_title"))
+    });
+    press_as(cx, "CheckBox", &t!("settings.appearance"));
+    press_as(cx, "Button", &t!("backup.import_title"));
+    wait_note(cx, "second import", &|n| {
+        n.starts_with(imported_prefix.as_str())
+    });
+    assert_eq!(density(cx), Density::Comfortable);
+    assert!(!cx.update(|_, cx| crate::tags::has(&tagged, id, cx)));
 
     // Other JSON isn't applied.
     let other = sandbox.join("package.json");

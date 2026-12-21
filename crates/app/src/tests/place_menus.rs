@@ -762,13 +762,23 @@ fn recent_file_open_uses_the_same_pdf_and_archive_routes(cx: &mut TestAppContext
     assert!(cx.debug_bounds("home-recent a.pdf").is_some());
 
     change(cx, |st| st.pdf_in_app = false);
-    pick(&view, cx, Spot::Drawn("home-recent a.pdf"), "menu.open");
+    pick(
+        &view,
+        cx,
+        Spot::Drawn("home-recent a.pdf"),
+        "menu.open_internally",
+    );
     assert!(cx.debug_bounds("pdf-page").is_some());
     assert!(cx.debug_bounds("tab-1").is_none());
     cx.simulate_keystrokes("alt-left");
     refresh(cx);
     assert!(cx.debug_bounds("pdf-page").is_none());
-    pick(&view, cx, Spot::Drawn("home-recent b.zip"), "menu.open");
+    pick(
+        &view,
+        cx,
+        Spot::Drawn("home-recent b.zip"),
+        "menu.open_externally",
+    );
     wait_shell_in(cx, "the archive program", || {
         !shell.opened.lock().is_empty()
     });

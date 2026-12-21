@@ -22,7 +22,10 @@ impl Workspace {
         self.restore_shown_workspace(session.workspace.as_ref(), &ids, None);
         self.active = session.active.min(self.tabs.len() - 1);
         self.keep_pins_first();
+        // Showing restored pages may have focused several tabs. Those weren't user switches.
+        self.nav = super::nav::NavState::default();
         self.focus_active(window, cx);
+        self.sync_nav_buttons(cx);
         cx.notify();
     }
 
@@ -52,6 +55,11 @@ impl Workspace {
         {
             let saved = session.tabs.remove(ix);
             if let Some(tab) = self.tabs.get_mut(self.active) {
+                if let Some(history) = saved.histories.first()
+                    && tab.view().read(cx).history.is_empty()
+                {
+                    tab.view().update(cx, |e, _| e.history = history.clone());
+                }
                 tab.pinned |= saved.pinned;
                 if tab.pinned && tab.name.is_none() {
                     tab.name = saved.name;
@@ -69,7 +77,9 @@ impl Workspace {
                 }
             }
         }
+        let nav = std::mem::take(&mut self.nav);
         let ids = self.restore_tabs(&session, false, window, cx);
+        self.nav = nav;
         self.restore_shown_workspace(session.workspace.as_ref(), &ids, kept_in_workspace);
         self.keep_pins_first();
         self.active = self
@@ -78,6 +88,7 @@ impl Workspace {
             .position(|t| t.panes.iter().any(|p| p.view.entity_id() == kept))
             .unwrap_or(0);
         self.focus_active(window, cx);
+        self.sync_nav_buttons(cx);
         cx.notify();
     }
 
@@ -169,6 +180,17 @@ impl Workspace {
                 }
                 None => {}
             }
+            // Attach the visible page first: opening it may synthesize a Back step for an
+            // older session. When present, the saved stacks replace that step exactly.
+            for (pane, history) in self.tabs[tab_ix].panes.iter().zip(&saved.histories) {
+                pane.view.update(cx, |e, cx| {
+                    e.history = history.clone();
+                    if !super::home_on(cx) {
+                        e.forget_page(arke_core::NavPage::Home);
+                    }
+                    cx.notify();
+                });
+            }
         }
         ids
     }
@@ -255,7 +277,7 @@ impl Workspace {
                     return;
                 };
                 self.active_view()
-                    .update(cx, |v, cx| v.navigate(first, NavKind::New, cx));
+                    .update(cx, |v, cx| v.restore_folder(first, cx));
                 self.restore_session(&others[took].session, window, cx);
                 if others.len() > 1 {
                     let services = self.services.clone();

@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
+
 /// Kind of navigation. Only written to history once the background listing confirms
 /// it (first batch received).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +27,8 @@ pub enum NavKind {
 }
 
 /// A page the workspace shows over a tab instead of a folder.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum NavPage {
     /// The Home page.
     Home,
@@ -33,13 +36,16 @@ pub enum NavPage {
     RecycleBin,
 }
 
-/// Where a pane can be, and so what back and forward step through: a folder, or a page over it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Where a pane can be, and so what back and forward step through.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Location {
     /// A folder.
     Folder(PathBuf),
     /// A page shown over the tab.
     Page(NavPage),
+    /// A document in the PDF reader.
+    Pdf(PathBuf),
 }
 
 impl Location {
@@ -47,7 +53,7 @@ impl Location {
     pub fn as_folder(&self) -> Option<&Path> {
         match self {
             Self::Folder(path) => Some(path),
-            Self::Page(_) => None,
+            Self::Page(_) | Self::Pdf(_) => None,
         }
     }
 }
@@ -59,15 +65,30 @@ impl From<NavPage> for Location {
 }
 
 /// Back and forward stacks of visited locations (back keeps at most 256).
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct History {
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "read_stack")]
     back: Vec<Location>,
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "read_stack")]
     forward: Vec<Location>,
 }
 
 const MAX_HISTORY: usize = 256;
 
+/// Keep the nearest entries even if a session was written with a larger limit.
+fn read_stack<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<Location>, D::Error> {
+    let mut stack = Vec::<Location>::deserialize(input)?;
+    stack.drain(..stack.len().saturating_sub(MAX_HISTORY));
+    Ok(stack)
+}
+
 impl History {
+    /// Neither direction has a step to save.
+    pub const fn is_empty(&self) -> bool {
+        self.back.is_empty() && self.forward.is_empty()
+    }
+
     /// Whether there is anything to go back to.
     pub const fn can_go_back(&self) -> bool {
         !self.back.is_empty()
@@ -119,8 +140,13 @@ impl History {
     /// folder the pane is on now, perhaps from the page: a step that would lead from a folder to
     /// the same one goes too.
     pub fn forget(&mut self, page: NavPage, here: Option<&Path>) {
+        self.retain(|location| *location != Location::Page(page), here);
+    }
+
+    /// Drop unavailable locations without leaving repeated steps back to the current folder.
+    pub fn retain(&mut self, mut keep: impl FnMut(&Location) -> bool, here: Option<&Path>) {
         for stack in [&mut self.back, &mut self.forward] {
-            stack.retain(|location| *location != Location::Page(page));
+            stack.retain(&mut keep);
             stack.dedup();
             while here.is_some() && stack.last().and_then(Location::as_folder) == here {
                 stack.pop();
@@ -132,7 +158,7 @@ impl History {
     /// it. For a folder that was renamed, so Back and Forward still lead to it.
     pub fn rebase(&mut self, mut moved: impl FnMut(&Path) -> Option<PathBuf>) {
         for location in self.back.iter_mut().chain(self.forward.iter_mut()) {
-            if let Location::Folder(path) = location
+            if let Location::Folder(path) | Location::Pdf(path) = location
                 && let Some(new) = moved(path)
             {
                 *path = new;

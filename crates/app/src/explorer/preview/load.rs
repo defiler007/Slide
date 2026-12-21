@@ -655,7 +655,7 @@ enum Refused {
 /// Whether the preview of a file in an archive is made from a copy on the disk: by Windows, or
 /// by reading here and there in the file. Everything else is read out of the archive as it is.
 fn wants_file(kind: FileKind, entry: &Entry) -> bool {
-    if arke_core::office::office_kind(&entry.name).is_some() {
+    if arke_core::office::preview_kind(&entry.name).is_some() {
         return false;
     }
     if let Some(archive) = archive_kind(&entry.name) {
@@ -713,7 +713,7 @@ pub(super) fn load(
     if entry.is_dir_like() {
         return load_folder(fs, path, show_hidden, sort);
     }
-    if let Some(office) = arke_core::office::office_kind(&entry.name) {
+    if let Some(office) = arke_core::office::preview_kind(&entry.name) {
         return load_office(fs, path, size, office, 0);
     }
     if let Some(archive) = archive_kind(&entry.name) {
@@ -855,7 +855,6 @@ impl PreviewPane {
         entry: Entry,
         cx: &mut Context<Self>,
     ) {
-        let pdf_target = self.pdf_target();
         let mut same_item = false;
         if let Some(preview) = self.preview.as_mut().filter(|p| p.path == path) {
             // The same name, saved again (in place, or replaced by a temp file or a rename, which
@@ -869,16 +868,25 @@ impl PreviewPane {
                 preview.entry.created = preview.entry.created.or(created);
             }
             if change != Saved::Content {
-                self.sync_same_item(pdf_target, change == Saved::Details, cx);
+                self.sync_same_item(self.pdf_target(), change == Saved::Details, cx);
                 return;
             }
             same_item = true;
         }
-        if !same_item {
-            // New item: reset "actual size" to fit.
+        if same_item {
+            // Replaced under the same name: preserve the orientation, not the old pixels.
+            self.previewer.rotation.clear_frames(cx);
+        } else {
+            // Reset before computing the next file's PDF target: a quarter turn swaps its axes.
             self.reset_zoom(cx);
+            if self.props.look_open
+                && let Some(previous) = &mut self.preview
+            {
+                self.previewer.rotation.freeze(previous, cx);
+            }
+            self.previewer.rotation.reset(cx);
         }
-        self.start_preview(path, entry, pdf_target, cx);
+        self.start_preview(path, entry, self.pdf_target(), cx);
     }
 
     /// The preview already shows this item and its content stands: a PDF may need its page
@@ -1111,6 +1119,7 @@ impl PreviewPane {
         // And so does what is unpacked for it, when none comes after it.
         if preview.is_none() {
             self.previewer.stop_unpacking();
+            self.previewer.rotation.reset(cx);
         }
         // A picture going while the next item loads stays for Quick Look to draw meanwhile
         // (#1184), also through several items stepped past quickly; anything else shown lets it go.
@@ -1383,7 +1392,9 @@ impl PreviewPane {
             let w = self.pane_frame_w();
             gpui::size(w, self.pdf_frame_cap_h(w))
         };
-        (device_px(area.width, scale), device_px(area.height, scale))
+        self.previewer
+            .rotation
+            .size(device_px(area.width, scale), device_px(area.height, scale))
     }
 
     /// Shows page `page` of the PDF on screen: from the cache, or rendered in the background
@@ -1406,7 +1417,7 @@ impl PreviewPane {
             view.page = page;
             view.target = target;
             view.pending = None;
-            crate::media::drop_image_later(old.image, cx);
+            self.previewer.rotation.release(old.image, cx);
             cx.notify();
             return;
         }
@@ -1445,7 +1456,7 @@ impl PreviewPane {
                     view.page = *page;
                     view.target = *target;
                     view.pending = None;
-                    crate::media::drop_image_later(old.image, cx);
+                    self.previewer.rotation.release(old.image, cx);
                     cx.notify();
                 }
             }

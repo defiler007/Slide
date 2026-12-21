@@ -2,7 +2,6 @@
 //! images zoom and pan, PDF pages and slides turn, and text reads like an editor.
 
 use std::rc::Rc;
-use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::filetype::{FileKind, file_kind, known_kind};
@@ -272,6 +271,7 @@ impl PreviewPane {
     /// sits in a scroll view: the wheel scrolls it, then turns the page.
     pub(super) fn pdf_look(&self, view: &PdfView, cx: &mut Context<Self>) -> AnyElement {
         let controls = (view.render.pages > 1).then(|| Self::page_controls(view, cx));
+        let rotation = &self.previewer.rotation;
         if self.doc_zoom() <= 1. {
             return div()
                 .size_full()
@@ -282,14 +282,17 @@ impl PreviewPane {
                     &view.render,
                     self.look_pdf_area(),
                     true,
+                    rotation,
+                    cx,
                 ))
                 .children(controls)
                 .into_any_element();
         }
+        let (width, height) = rotation.size(view.render.width, view.render.height);
         let page = fit_rect(
             Bounds::new(Point::default(), self.look_pdf_area()),
-            view.render.width,
-            view.render.height,
+            width,
+            height,
         )
         .size;
         let sheet = div()
@@ -299,7 +302,11 @@ impl PreviewPane {
             .rounded(theme::r_4())
             .overflow_hidden()
             .shadow(theme::elev_float())
-            .child(img(Arc::clone(&view.render.image)).size_full());
+            .children(
+                rotation
+                    .image(&view.render.image, cx)
+                    .map(|image| img(image).size_full()),
+            );
         // Sized explicitly: centered while narrower than the stage, scrolling sideways when wider.
         let width = (page.width + pdf_pad() * 2.).max(self.look_area().width);
         let scroller = div()
@@ -492,6 +499,7 @@ impl PreviewPane {
                     .flex_none()
                     .items_center()
                     .gap(theme::s_4())
+                    .children(Self::rotation_buttons(preview, true, cx))
                     .child(open_button(
                         "ql-open",
                         false,
@@ -1078,7 +1086,7 @@ impl PreviewPane {
                         // closes with it).
                         Some(cx),
                     ),
-                    _ => Self::preview_body(
+                    _ => self.preview_body(
                         preview,
                         &self.previewer.look_scroll,
                         (
@@ -1087,6 +1095,7 @@ impl PreviewPane {
                         ),
                         PANE_IMAGE_RATIO,
                         select,
+                        cx,
                     ),
                 };
                 let body = if Self::scrolls(&preview.body) {
@@ -1105,38 +1114,40 @@ impl PreviewPane {
                     .into_any_element();
             }
         };
+        let rotation = &self.previewer.rotation;
+        let (width, height) = rotation.size(width, height);
         let view = Rc::clone(&self.previewer.zoom.view);
         let capture = canvas(move |bounds, _, _| view.set(bounds), |_, (), _, _| {})
             .absolute()
             .size_full();
-        let picture = if self.previewer.zoom.on {
-            let content = self.zoomed_size(width, height, window.scale_factor());
-            let source = self
-                .previewer
-                .zoom
-                .full
-                .clone()
-                .unwrap_or_else(|| Arc::clone(image));
-            img(source)
-                .absolute()
-                .left(self.previewer.zoom.pan.x)
-                .top(self.previewer.zoom.pan.y)
-                .w(content.width)
-                .h(content.height)
-                .into_any_element()
+        let zoom = &self.previewer.zoom;
+        let bounds = if zoom.on {
+            Bounds::new(
+                zoom.pan,
+                self.zoomed_size(width, height, window.scale_factor()),
+            )
         } else {
             // Compute the fit rect ourselves; GPUI's img sizes by the image ratio and crops
             // portrait photos.
             let area = Bounds::new(Point::default(), self.look_area());
-            let fit = shown_rect(area, width, height, window.scale_factor());
-            img(Arc::clone(image))
-                .absolute()
-                .left(fit.origin.x)
-                .top(fit.origin.y)
-                .w(fit.size.width)
-                .h(fit.size.height)
-                .into_any_element()
+            shown_rect(area, width, height, window.scale_factor())
         };
+        // Keep the smaller image up while its full-resolution counterpart rotates.
+        let source = zoom
+            .full
+            .as_ref()
+            .filter(|_| zoom.on)
+            .and_then(|full| rotation.image(full, cx))
+            .or_else(|| rotation.image(image, cx));
+        let picture = source.map(|source| {
+            img(source)
+                .debug_selector(|| "ql-image-pixels".into())
+                .absolute()
+                .left(bounds.origin.x)
+                .top(bounds.origin.y)
+                .w(bounds.size.width)
+                .h(bounds.size.height)
+        });
         let stage = div()
             .id("ql-image")
             .debug_selector(|| "ql-image".into())
@@ -1146,7 +1157,7 @@ impl PreviewPane {
             .when(self.previewer.zoom.on, |d| d.cursor(gpui::CursorStyle::OpenHand))
             .when(!self.previewer.zoom.on, |d| d.cursor(gpui::CursorStyle::PointingHand))
             .child(capture)
-            .child(picture)
+            .children(picture)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, _, cx| {

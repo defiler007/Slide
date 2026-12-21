@@ -441,19 +441,23 @@ pub(crate) fn list_sizes_for(px: u32) -> Vec<u32> {
     sizes
 }
 
-/// The first of `icons` (largest list first) whose picture fills at least [`FILLS`] of its
-/// side. A type whose icon exists only at small sizes gets that icon placed in a corner (or the
-/// middle) of the larger lists' bitmaps, and drawn from there at list size it shrinks to a dot,
-/// so those are skipped. When none fills its bitmap, the one with the largest picture, cropped
-/// to it.
-fn pick_icon(icons: impl IntoIterator<Item = Option<Thumbnail>>) -> Option<Thumbnail> {
+/// Prefer a frame that fills its bitmap. Windows can also put an unscaled frame in the corner
+/// or middle of a larger bitmap. Keep that picture, cropped, if it has more detail than the
+/// next usable bitmap (e.g. a 128 px frame inside the jumbo list, followed by the 48 px list).
+pub(super) fn pick_icon(icons: impl IntoIterator<Item = Option<Thumbnail>>) -> Option<Thumbnail> {
     let mut best: Option<(u32, Thumbnail)> = None;
     for icon in icons.into_iter().flatten() {
         let Some((x, y, w, h)) = content_box(&icon) else {
             continue;
         };
         let side = w.max(h);
-        if side * 100 >= icon.width.max(icon.height) * FILLS {
+        let frame = icon.width.max(icon.height);
+        if side * 100 >= frame * FILLS {
+            if let Some((most, picture)) = best
+                && most > frame
+            {
+                return Some(picture);
+            }
             return Some(icon);
         }
         if best.as_ref().is_none_or(|(most, _)| side > *most) {
@@ -958,6 +962,18 @@ mod tests {
         }
         // A list with nothing for the type is skipped.
         assert_eq!(pick_icon([None, Some(xl.clone())]), Some(xl));
+    }
+
+    #[test]
+    fn a_padded_high_resolution_frame_beats_a_smaller_full_frame() {
+        for offset in [0, 64] {
+            let jumbo = square(256, (offset, offset, 128, 128));
+            let xl = square(48, (0, 0, 48, 48));
+            assert_eq!(
+                pick_icon([Some(jumbo), Some(xl)]),
+                Some(square(128, (0, 0, 128, 128)))
+            );
+        }
     }
 
     #[test]

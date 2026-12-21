@@ -54,6 +54,27 @@ impl Default for Zoom {
     }
 }
 
+impl Zoom {
+    /// While zoomed, keep the point under the center of the stage there through a quarter turn.
+    /// `width` and `height` are the new dimensions.
+    pub(super) fn rotate(&mut self, width: u32, height: u32, right: bool, scale: f32) {
+        self.press = None;
+        if !self.on {
+            return;
+        }
+        let view = self.view.get().size;
+        let center = point(view.width / 2., view.height / 2.);
+        let at = center - self.pan;
+        let content = actual_size(width, height, scale).map(|v| v * self.scale);
+        let turned = if right {
+            point(content.width - at.y, at.x)
+        } else {
+            point(at.y, content.height - at.x)
+        };
+        self.pan = clamp_pan(center - turned, content, view);
+    }
+}
+
 /// Quick Look's document zoom steps (text size, or PDF page size relative to fitting the stage).
 pub(super) const DOC_ZOOMS: [f32; 10] = [0.75, 0.9, 1., 1.1, 1.25, 1.5, 1.75, 2., 2.5, 3.];
 pub(super) const DOC_ZOOM_NORMAL: usize = 2;
@@ -156,7 +177,7 @@ impl PreviewPane {
     /// Back to fit-to-window, dropping the high-res image.
     pub(in crate::explorer) fn reset_zoom(&mut self, cx: &mut Context<Self>) {
         if let Some(image) = self.previewer.zoom.full.take() {
-            crate::media::drop_image_later(image, cx);
+            self.previewer.rotation.release(image, cx);
         }
         self.previewer.zoom.on = false;
         self.previewer.zoom.press = None;
@@ -174,7 +195,7 @@ impl PreviewPane {
                 if generation == self.previewer.zoom.generation && self.previewer.zoom.on =>
             {
                 if let Some(old) = self.previewer.zoom.full.replace(image) {
-                    crate::media::drop_image_later(old, cx);
+                    self.previewer.rotation.release(old, cx);
                 }
                 cx.notify();
             }
@@ -193,7 +214,8 @@ impl PreviewPane {
         else {
             return;
         };
-        let (width, height, path) = (*width, *height, path.clone());
+        let (width, height) = self.previewer.rotation.size(*width, *height);
+        let path = path.clone();
         if self.previewer.zoom.on {
             self.previewer.zoom.on = false;
             cx.notify();
@@ -232,7 +254,8 @@ impl PreviewPane {
         else {
             return;
         };
-        let (width, height, path) = (*width, *height, path.clone());
+        let (width, height) = self.previewer.rotation.size(*width, *height);
+        let path = path.clone();
         let view = self.previewer.zoom.view.get();
         if view.size.width <= px(0.) || notches == 0. {
             return;
@@ -324,7 +347,8 @@ impl PreviewPane {
         else {
             return;
         };
-        let content = self.zoomed_size(*width, *height, scale);
+        let (width, height) = self.previewer.rotation.size(*width, *height);
+        let content = self.zoomed_size(width, height, scale);
         self.previewer.zoom.pan = clamp_pan(
             self.previewer.zoom.pan + delta,
             content,
@@ -521,6 +545,26 @@ mod zoom_tests {
     use super::super::quick_look::look_card;
     use super::*;
     use crate::theme;
+
+    #[test]
+    fn rotating_a_zoomed_image_keeps_the_center_in_view() {
+        let mut zoom = Zoom {
+            on: true,
+            scale: 2.,
+            pan: point(px(-200.), px(-150.)),
+            ..Zoom::default()
+        };
+        zoom.view.set(Bounds::new(
+            Point::default(),
+            gpui::size(px(200.), px(100.)),
+        ));
+        // The center sits over (300, 200) in the displayed 800 x 600 image. Clockwise that
+        // point is (400, 300) in the 600 x 800 image.
+        zoom.rotate(300, 400, true, 1.);
+        assert_eq!(zoom.pan, point(px(-300.), px(-250.)));
+        zoom.rotate(400, 300, false, 1.);
+        assert_eq!(zoom.pan, point(px(-200.), px(-150.)));
+    }
 
     #[test]
     fn fit_and_clamp() {

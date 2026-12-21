@@ -597,6 +597,22 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:settings-reset-dialog"],
     },
     Surface {
+        name: "backup settings",
+        kind: Kind::Dialog,
+        open: |_, cx| {
+            cx.dispatch_action(crate::workspace::OpenSettings);
+            cx.run_until_parked();
+            screen::click(cx, &t!("backup.title"));
+            cx.run_until_parked();
+            let at = cx
+                .debug_bounds("backup-export")
+                .expect("Back up settings shows Export")
+                .center();
+            cx.simulate_click(at, gpui::Modifiers::none());
+        },
+        sources: &["dialog:backup-dialog"],
+    },
+    Surface {
         name: "command palette",
         kind: Kind::Dialog,
         open: |ws, cx| {
@@ -1499,6 +1515,7 @@ keyboard_reach_tests! {
     #[cfg_attr(not(windows), ignore = "the uninstaller is Windows only")]
     remove_arke_by_keyboard => "remove Arke",
     reset_settings_by_keyboard => "reset settings",
+    backup_settings_by_keyboard => "backup settings",
     command_palette_by_keyboard => "command palette",
     quick_look_by_keyboard => "Quick look",
     sort_flyout_by_keyboard => "sort flyout",

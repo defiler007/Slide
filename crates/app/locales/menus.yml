@@ -961,6 +961,40 @@ menu.open:
   pl: Otwórz
   uk: Відкрити
   el-GR: Άνοιγμα
+menu.open_externally:
+  en: Open externally
+  zh-TW: 使用外部程式開啟
+  zh-CN: 使用外部程序打开
+  de: Extern öffnen
+  es: Abrir externamente
+  pt-BR: Abrir externamente
+  ja: 外部アプリで開く
+  ru: Открыть во внешней программе
+  fr: Ouvrir dans une autre application
+  ko: 외부 앱으로 열기
+  th: เปิดด้วยแอปภายนอก
+  vi: Mở bằng ứng dụng bên ngoài
+  it: Apri esternamente
+  pl: Otwórz w zewnętrznym programie
+  uk: Відкрити в зовнішній програмі
+  el-GR: Άνοιγμα με εξωτερική εφαρμογή
+menu.open_internally:
+  en: Open internally
+  zh-TW: 在 Slide 中開啟
+  zh-CN: 在 Slide 中打开
+  de: Intern öffnen
+  es: Abrir internamente
+  pt-BR: Abrir internamente
+  ja: Slide で開く
+  ru: Открыть в Slide
+  fr: Ouvrir dans Slide
+  ko: Slide에서 열기
+  th: เปิดใน Slide
+  vi: Mở trong Slide
+  it: Apri internamente
+  pl: Otwórz w Slide
+  uk: Відкрити в Slide
+  el-GR: Άνοιγμα στο Slide
 menu.open_as_folder:
   en: Open as a folder
   zh-TW: 當成資料夾開啟

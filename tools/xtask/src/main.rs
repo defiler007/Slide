@@ -1243,7 +1243,7 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     }
     let status = command
         .env("CARGO_TARGET_DIR", &target_dir)
-        .env("ARKE_VERSION", &version)
+        .env("SLIDE_VERSION", &version)
         .env("ARKE_CHANNEL", channel)
         .env("ARKE_COMMIT", &commit)
         .env("ARKE_RELEASES_REPO", &repo)

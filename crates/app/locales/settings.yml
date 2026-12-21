@@ -2250,22 +2250,124 @@ backup.export_title:
   uk: Експорт
   el-GR: Εξαγωγή
 backup.export_desc:
-  en: "All settings and favorites, not open tabs"
-  zh-TW: "所有設定與最愛，不含開著的分頁"
-  zh-CN: "所有设置和收藏夹，不含打开的标签页"
-  de: Alle Einstellungen und Favoriten, keine geöffneten Registerkarten
-  es: Toda la configuración y los favoritos, no las pestañas abiertas
-  pt-BR: Todas as configurações e favoritos, não as guias abertas
-  ja: すべての設定とお気に入り（開いているタブは含みません）
-  ru: "Все параметры и избранное, но не открытые вкладки"
-  fr: "Tous les paramètres et favoris, pas les onglets ouverts"
-  ko: "모든 설정과 즐겨찾기(열려 있는 탭 제외)"
-  th: "การตั้งค่าและรายการโปรดทั้งหมด ไม่รวมแท็บที่เปิดอยู่"
-  vi: Tất cả cài đặt và Mục yêu thích, không gồm các thẻ đang mở
-  it: Tutte le impostazioni e i preferiti, non le schede aperte
-  pl: Wszystkie ustawienia i ulubione, bez otwartych kart
-  uk: Усі налаштування й вибране, без відкритих вкладок
-  el-GR: Όλες οι ρυθμίσεις και τα αγαπημένα, όχι οι ανοιχτές καρτέλες
+  en: Choose settings, favorites or file tags to back up
+  zh-TW: 選擇要備份的設定、最愛或檔案標籤
+  zh-CN: 选择要备份的设置、收藏夹或文件标签
+  de: Einstellungen, Favoriten oder Datei-Tags zum Sichern auswählen
+  es: Elige la configuración, los favoritos o las etiquetas de archivo que quieres guardar
+  pt-BR: Escolha configurações, favoritos ou etiquetas de arquivos para o backup
+  ja: バックアップする設定、お気に入り、ファイルタグを選択します
+  ru: Выберите параметры, избранное или метки файлов для резервного копирования
+  fr: Choisissez les paramètres, favoris ou étiquettes de fichiers à sauvegarder
+  ko: 백업할 설정, 즐겨찾기 또는 파일 태그 선택
+  th: เลือกการตั้งค่า รายการโปรด หรือแท็กไฟล์ที่จะสำรอง
+  vi: Chọn cài đặt, mục yêu thích hoặc thẻ tệp để sao lưu
+  it: Scegli impostazioni, preferiti o tag dei file da salvare
+  pl: Wybierz ustawienia, ulubione lub tagi plików do zapisania
+  uk: Виберіть налаштування, вибране або мітки файлів для резервного копіювання
+  el-GR: Επιλέξτε ρυθμίσεις, αγαπημένα ή ετικέτες αρχείων για αντίγραφο ασφαλείας
+backup.choose_export:
+  en: Choose what to save. The JSON file may include personal paths. Open tabs and history stay on this device.
+  zh-TW: 選擇要儲存的項目。JSON 檔可能包含私人路徑。開啟的分頁和歷程記錄會保留在此裝置。
+  zh-CN: 选择要保存的内容。JSON 文件可能包含个人路径。打开的标签页和历史记录仅保留在此设备上。
+  de: Wählen Sie aus, was gespeichert wird. Die JSON-Datei kann persönliche Pfade enthalten. Offene Tabs und Verlauf bleiben auf diesem Gerät.
+  es: Elige qué guardar. El archivo JSON puede incluir rutas personales. Las pestañas abiertas y el historial se quedan en este dispositivo.
+  pt-BR: Escolha o que salvar. O arquivo JSON pode incluir caminhos pessoais. As guias abertas e o histórico ficam neste dispositivo.
+  ja: 保存する項目を選択してください。JSON ファイルには個人用のパスが含まれる場合があります。開いているタブと履歴はこのデバイスに残ります。
+  ru: Выберите, что сохранить. Файл JSON может содержать личные пути. Открытые вкладки и журнал останутся на этом устройстве.
+  fr: Choisissez quoi enregistrer. Le fichier JSON peut contenir des chemins personnels. Les onglets ouverts et l’historique restent sur cet appareil.
+  ko: 저장할 항목을 선택하세요. JSON 파일에 개인 경로가 포함될 수 있습니다. 열린 탭과 기록은 이 기기에 남습니다.
+  th: เลือกสิ่งที่จะบันทึก ไฟล์ JSON อาจมีเส้นทางส่วนตัว แท็บที่เปิดและประวัติจะอยู่ในอุปกรณ์นี้เท่านั้น
+  vi: Chọn nội dung cần lưu. Tệp JSON có thể chứa đường dẫn cá nhân. Các thẻ đang mở và lịch sử vẫn ở trên thiết bị này.
+  it: Scegli cosa salvare. Il file JSON può includere percorsi personali. Le schede aperte e la cronologia restano su questo dispositivo.
+  pl: Wybierz, co zapisać. Plik JSON może zawierać prywatne ścieżki. Otwarte karty i historia pozostaną na tym urządzeniu.
+  uk: Виберіть, що зберегти. Файл JSON може містити особисті шляхи. Відкриті вкладки та історія залишаться на цьому пристрої.
+  el-GR: Επιλέξτε τι θα αποθηκευτεί. Το αρχείο JSON μπορεί να περιέχει προσωπικές διαδρομές. Οι ανοιχτές καρτέλες και το ιστορικό παραμένουν στη συσκευή.
+backup.choose_import:
+  en: "Replace the selected items with data from “%{name}”. Only import files you trust."
+  zh-TW: "以「%{name}」中的資料取代選取的項目。請只匯入信任的檔案。"
+  zh-CN: "用“%{name}”中的数据替换所选项目。请仅导入可信的文件。"
+  de: "Ausgewählte Elemente durch Daten aus „%{name}“ ersetzen. Importieren Sie nur vertrauenswürdige Dateien."
+  es: "Reemplaza los elementos seleccionados con datos de «%{name}». Importa solo archivos de confianza."
+  pt-BR: "Substitua os itens selecionados pelos dados de “%{name}”. Importe apenas arquivos confiáveis."
+  ja: "選択した項目を「%{name}」のデータで置き換えます。信頼できるファイルのみインポートしてください。"
+  ru: "Заменить выбранные элементы данными из «%{name}». Импортируйте только файлы, которым доверяете."
+  fr: "Remplacez les éléments sélectionnés par les données de « %{name} ». N’importez que des fichiers de confiance."
+  ko: "선택한 항목을 ‘%{name}’의 데이터로 바꿉니다. 신뢰할 수 있는 파일만 가져오세요."
+  th: "แทนที่รายการที่เลือกด้วยข้อมูลจาก “%{name}” นำเข้าเฉพาะไฟล์ที่เชื่อถือได้เท่านั้น"
+  vi: "Thay thế các mục đã chọn bằng dữ liệu từ “%{name}”. Chỉ nhập các tệp bạn tin cậy."
+  it: "Sostituisci gli elementi selezionati con i dati di «%{name}». Importa solo file attendibili."
+  pl: "Zastąp wybrane elementy danymi z „%{name}”. Importuj tylko zaufane pliki."
+  uk: "Замінити вибрані елементи даними з «%{name}». Імпортуйте лише файли, яким довіряєте."
+  el-GR: "Αντικατάσταση των επιλεγμένων στοιχείων με δεδομένα από το «%{name}». Εισαγάγετε μόνο αρχεία που εμπιστεύεστε."
+backup.tags:
+  en: File tags and assigned file paths
+  zh-TW: 檔案標籤及已標記的檔案路徑
+  zh-CN: 文件标签及已标记的文件路径
+  de: Datei-Tags und zugehörige Dateipfade
+  es: Etiquetas de archivo y rutas de los archivos etiquetados
+  pt-BR: Etiquetas de arquivos e caminhos dos arquivos marcados
+  ja: ファイルタグとタグ付けしたファイルのパス
+  ru: Метки файлов и пути к отмеченным файлам
+  fr: Étiquettes et chemins des fichiers étiquetés
+  ko: 파일 태그 및 태그가 지정된 파일 경로
+  th: แท็กไฟล์และเส้นทางของไฟล์ที่ติดแท็ก
+  vi: Thẻ tệp và đường dẫn của tệp được gắn thẻ
+  it: Tag dei file e percorsi dei file associati
+  pl: Tagi plików i ścieżki oznaczonych plików
+  uk: Мітки файлів і шляхи до позначених файлів
+  el-GR: Ετικέτες αρχείων και διαδρομές αρχείων με ετικέτες
+backup.other:
+  en: Unrecognized settings from other versions
+  zh-TW: 其他版本中無法辨識的設定
+  zh-CN: 其他版本中无法识别的设置
+  de: Unbekannte Einstellungen anderer Versionen
+  es: Configuración no reconocida de otras versiones
+  pt-BR: Configurações não reconhecidas de outras versões
+  ja: 他のバージョンの認識できない設定
+  ru: Неизвестные параметры из других версий
+  fr: Paramètres non reconnus d’autres versions
+  ko: 다른 버전의 인식할 수 없는 설정
+  th: การตั้งค่าที่ไม่รู้จักจากเวอร์ชันอื่น
+  vi: Cài đặt không nhận dạng được từ phiên bản khác
+  it: Impostazioni non riconosciute di altre versioni
+  pl: Nierozpoznane ustawienia z innych wersji
+  uk: Нерозпізнані налаштування з інших версій
+  el-GR: Μη αναγνωρισμένες ρυθμίσεις άλλων εκδόσεων
+backup.invalid_tags:
+  en: The file tags or their assignments are invalid
+  zh-TW: 檔案標籤或其指派無效
+  zh-CN: 文件标签或其分配无效
+  de: Die Datei-Tags oder ihre Zuordnungen sind ungültig
+  es: Las etiquetas de archivo o sus asignaciones no son válidas
+  pt-BR: As etiquetas de arquivos ou suas atribuições são inválidas
+  ja: ファイルタグまたはその割り当てが無効です
+  ru: Недопустимые метки файлов или их связи
+  fr: Les étiquettes de fichiers ou leurs associations sont invalides
+  ko: 파일 태그 또는 태그 할당이 잘못되었습니다
+  th: แท็กไฟล์หรือการกำหนดแท็กไม่ถูกต้อง
+  vi: Thẻ tệp hoặc liên kết thẻ không hợp lệ
+  it: I tag dei file o le loro associazioni non sono validi
+  pl: Tagi plików lub ich przypisania są nieprawidłowe
+  uk: Мітки файлів або їхні прив’язки некоректні
+  el-GR: Οι ετικέτες αρχείων ή οι αντιστοιχίσεις τους δεν είναι έγκυρες
+backup.not_ready:
+  en: Backup data is not ready. Try again.
+  zh-TW: 備份資料尚未就緒。請再試一次。
+  zh-CN: 备份数据尚未就绪。请重试。
+  de: Die Sicherungsdaten sind noch nicht bereit. Versuchen Sie es erneut.
+  es: Los datos de la copia de seguridad aún no están listos. Inténtalo de nuevo.
+  pt-BR: Os dados do backup ainda não estão prontos. Tente novamente.
+  ja: バックアップデータの準備ができていません。もう一度お試しください。
+  ru: Данные резервной копии ещё не готовы. Повторите попытку.
+  fr: Les données de sauvegarde ne sont pas prêtes. Réessayez.
+  ko: 백업 데이터가 준비되지 않았습니다. 다시 시도하세요.
+  th: ข้อมูลสำรองยังไม่พร้อม โปรดลองอีกครั้ง
+  vi: Dữ liệu sao lưu chưa sẵn sàng. Hãy thử lại.
+  it: I dati del backup non sono pronti. Riprova.
+  pl: Dane kopii zapasowej nie są gotowe. Spróbuj ponownie.
+  uk: Дані резервної копії ще не готові. Повторіть спробу.
+  el-GR: Τα δεδομένα του αντιγράφου ασφαλείας δεν είναι έτοιμα. Δοκιμάστε ξανά.
 backup.export:
   en: Export to Downloads
   zh-TW: 匯出到「下載」

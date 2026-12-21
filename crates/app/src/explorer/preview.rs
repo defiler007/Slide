@@ -71,6 +71,7 @@ mod office;
 mod pane;
 mod pdf_pane;
 mod quick_look;
+mod rotation;
 mod select;
 mod text;
 mod video;
@@ -716,6 +717,17 @@ impl Explorer {
     /// [`PreviewPane::turn_pdf_page`]).
     pub(super) fn turn_pdf_page(&mut self, turn: PageTurn, cx: &mut Context<Self>) -> bool {
         self.preview.update(cx, |p, cx| p.turn_pdf_page(turn, cx))
+    }
+
+    /// The list owns the keyboard for both previews. Leave other commands (including column
+    /// fitting) alone when the pane is hidden or showing a selection summary.
+    pub(super) fn rotate_preview(&self, right: bool, cx: &mut Context<Self>) {
+        let visible = self.quick_look.open
+            || ((self.preview_shown() || self.hosts_shared_preview())
+                && (self.search.mode || self.selection.len() <= 1));
+        if !visible || !self.preview.update(cx, |p, cx| p.rotate(right, cx)) {
+            cx.propagate();
+        }
     }
 
     /// Ctrl+= / Ctrl+- / Ctrl+0 in Quick Look (see [`PreviewPane::look_zoom_key`]).

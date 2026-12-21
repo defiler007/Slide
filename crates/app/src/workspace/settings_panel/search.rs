@@ -605,8 +605,8 @@ impl SettingsPanel {
         if self.uninstall.is_some() {
             return;
         }
-        // Nor from under the reset's confirmation.
-        if self.reset_ask.is_some() {
+        // Nor from under a reset or backup confirmation.
+        if self.reset_ask.is_some() || self.backup_ask.is_some() {
             return;
         }
         let input = self.search.input.clone();

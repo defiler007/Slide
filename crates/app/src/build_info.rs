@@ -1,7 +1,7 @@
 //! Version, channel and update source of this build (baked in by `build.rs` from env vars).
 
 /// Full version: `0.2.0`, `0.2.0-rc.1`, `0.2.0-nightly.20261110`
-pub(crate) const VERSION: &str = env!("ARKE_VERSION");
+pub(crate) const VERSION: &str = env!("SLIDE_VERSION");
 /// Short commit hash (empty when built outside git)
 pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
 /// GitHub repo with releases (`owner/name`); empty disables update checks

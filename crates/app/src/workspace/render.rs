@@ -227,13 +227,13 @@ impl Render for Workspace {
                 view.update(cx, |e, cx| e.redo_file_op(a, window, cx));
             }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoBack, window, cx| {
-                if this.pdf_in_place() || Self::across_tabs(cx) {
+                if this.pdf_open() || Self::across_tabs(cx) {
                     cx.stop_propagation();
                     this.go_in_history(true, window, cx);
                 }
             }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoForward, window, cx| {
-                if this.pdf_in_place() || Self::across_tabs(cx) {
+                if this.pdf_open() || Self::across_tabs(cx) {
                     cx.stop_propagation();
                     this.go_in_history(false, window, cx);
                 }
@@ -247,7 +247,7 @@ impl Render for Workspace {
                     return;
                 }
                 let back = direction == gpui::NavigationDirection::Back;
-                if this.pdf_in_place() || Self::across_tabs(cx) {
+                if this.pdf_open() || Self::across_tabs(cx) {
                     cx.stop_propagation();
                     this.go_in_history(back, window, cx);
                 }
@@ -743,7 +743,7 @@ impl Workspace {
                 .max_w(crate::theme::scaled_px(160.))
                 .into_any_element()
         }));
-        end.push(Self::workspaces_button(cx.entity().downgrade()).into_any_element());
+        end.push(Self::workspaces_button(cx.entity().downgrade(), cx).into_any_element());
         end.push(sidebar::tab_layout_button(true).into_any_element());
         // After the tabs, so it reads their layout of this frame.
         end.push(self.strip_watch(edges));

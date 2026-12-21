@@ -492,7 +492,7 @@ impl Sidebar {
                             ),
                     )
                     .child(self.new_tab_button(cx))
-                    .child(Workspace::workspaces_button(self.workspace.clone()))
+                    .child(Workspace::workspaces_button(self.workspace.clone(), cx))
                     .child(tab_layout_button(false)),
             });
         self.nav_row(

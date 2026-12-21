@@ -58,6 +58,8 @@ pub use text::{NormPoint, NormRect, PageText, Selection, extract_page_text};
 /// PDF outline / table-of-contents + link extraction (always available — no deps).
 mod outline;
 pub use outline::{LinkTarget, OutlineItem, PdfLink, outline, page_links};
+mod reader;
+pub use reader::{ReaderState, SearchOptions};
 
 #[cfg(feature = "forms")]
 mod forms;
@@ -154,6 +156,15 @@ pub fn page_dims(doc: &Document) -> Vec<(f32, f32)> {
 /// scale = sharper but more memory; [`PdfView`] picks `scale` from the display's
 /// pixel ratio, zoom, and quality so pages are crisp without wasting memory.
 pub fn render_page(doc: &Document, idx: usize, scale: f32) -> Result<Arc<RenderImage>, String> {
+    render_rotated(doc, idx, scale, 0)
+}
+
+fn render_rotated(
+    doc: &Document,
+    idx: usize,
+    scale: f32,
+    rotation: u8,
+) -> Result<Arc<RenderImage>, String> {
     let pixmaps = hayro::render_pdf(
         doc,
         scale,
@@ -185,6 +196,12 @@ pub fn render_page(doc: &Document, idx: usize, scale: f32) -> Result<Arc<RenderI
         out[3] = 255;
     }
     let buf = RgbaImage::from_raw(w, h, bgra).ok_or_else(|| "bad pixel buffer".to_string())?;
+    let buf = match rotation {
+        1 => image::imageops::rotate90(&buf),
+        2 => image::imageops::rotate180(&buf),
+        3 => image::imageops::rotate270(&buf),
+        _ => buf,
+    };
     Ok(Arc::new(RenderImage::new(vec![Frame::new(buf)])))
 }
 
@@ -531,6 +548,12 @@ pub enum PdfEvent {
 /// free the atlas textures gpui won't free on plain drop.
 pub struct PdfView {
     path: PathBuf,
+    host_controls: bool,
+    rotation: u8,
+    #[cfg(feature = "search")]
+    search_options: SearchOptions,
+    #[cfg(feature = "markup")]
+    local_marks: Vec<Highlight>,
     style: PdfStyleFn,
     quality: PdfQualityFn,
     /// The parsed PDF (shared with the background render tasks); `None` until the
@@ -708,6 +731,12 @@ impl PdfView {
         let last_quality = quality().clamp(MIN_QUALITY, MAX_QUALITY);
         Self {
             path,
+            host_controls: false,
+            rotation: 0,
+            #[cfg(feature = "search")]
+            search_options: SearchOptions::default(),
+            #[cfg(feature = "markup")]
+            local_marks: Vec::new(),
             style,
             quality,
             pdf: None,
@@ -781,6 +810,11 @@ impl PdfView {
         let n = prepared.dims.len();
         self.pdf = Some(prepared.doc);
         self.dims = prepared.dims;
+        if self.rotation % 2 == 1 {
+            for (w, h) in &mut self.dims {
+                std::mem::swap(w, h);
+            }
+        }
         self.outline = prepared.toc;
         self.links = prepared.links;
         #[cfg(feature = "forms")]
@@ -808,6 +842,10 @@ impl PdfView {
         // Stale text layers would locate highlights against the old bytes.
         #[cfg(feature = "markup")]
         self.page_text.clear();
+        #[cfg(feature = "search")]
+        if self.search_open {
+            self.on_search_query_changed(cx);
+        }
         self.locked = false;
         self.unlock_failed = false;
         cx.emit(PdfEvent::LockChanged);
@@ -863,12 +901,12 @@ impl PdfView {
         field: &FormField,
         cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let (pw, ph) = *self.dims.get(field.page)?;
+        let (pw, ph) = self.source_dims(field.page)?;
         if pw <= 0.0 || ph <= 0.0 {
             return None;
         }
         let (x0, y0, x1, y1) = field.rect;
-        let nrect = (x0 / pw, 1.0 - y1 / ph, (x1 - x0) / pw, (y1 - y0) / ph);
+        let nrect = self.display_rect((x0 / pw, 1.0 - y1 / ph, (x1 - x0) / pw, (y1 - y0) / ph));
         let cb = self.scroll.bounds_for_item(field.page)?;
         let vp = self.scroll.bounds();
         // Window-space y of the field at the current offset (bounds_for_item is
@@ -1011,7 +1049,7 @@ impl PdfView {
     /// create handler instead of doing nothing. (`markup` feature.)
     #[cfg(feature = "markup")]
     pub fn toggle_select_mode(&mut self, cx: &mut Context<Self>) {
-        self.selecting = !self.selecting;
+        self.selecting = !self.selecting || self.area_mode;
         self.area_mode = false;
         self.sel_drag = None;
         // Turning highlight mode on pops the color picker down; off hides it.
@@ -1102,7 +1140,8 @@ impl PdfView {
             && let Some(r) = pt.locate(&h.quote, h.occurrence).first()
         {
             let disp_h = display_height(self.dims[page], pw);
-            y = (page_top_y(&self.dims, pw, page) + r.y * disp_h - 48.0).max(0.0);
+            y = (page_top_y(&self.dims, pw, page) + self.display_mark(*r).y * disp_h - 48.0)
+                .max(0.0);
         }
         self.scroll.set_offset(point(px(0.0), px(-y)));
         // Flash, then clear after a beat (unless a newer reveal supersedes this one).
@@ -1198,6 +1237,12 @@ impl PdfView {
     /// pages that were never scrolled into view. (`search` feature.)
     #[cfg(feature = "search")]
     fn ensure_all_text(&mut self, cx: &mut Context<Self>) {
+        if let Some(page) = self.search_options.page {
+            if page < self.dims.len() {
+                self.ensure_page_text(page, cx);
+            }
+            return;
+        }
         for p in 0..self.dims.len() {
             self.ensure_page_text(p, cx);
         }
@@ -1219,8 +1264,11 @@ impl PdfView {
         let q = self.search_query.trim().to_string();
         if !q.is_empty() {
             for page in 0..self.dims.len() {
-                if let Some(TextSlot::Ready(pt)) = self.page_text.get(&page) {
-                    for rects in pt.find_matches(&q) {
+                let options = self.search_options;
+                if options.page.is_none_or(|p| p == page)
+                    && let Some(TextSlot::Ready(pt)) = self.page_text.get(&page)
+                {
+                    for rects in pt.filtered_matches(&q, options.match_case, options.whole_words) {
                         if !rects.is_empty() {
                             self.matches.push(SearchMatch { page, rects });
                         }
@@ -1261,7 +1309,11 @@ impl PdfView {
         let pw = self.page_width();
         let scroll_y = f32::from(-self.scroll.offset().y).max(0.0);
         let idx = self.matches.iter().position(|m| {
-            let ry = m.rects.first().map(|r| r.y).unwrap_or(0.0);
+            let ry = m
+                .rects
+                .first()
+                .map(|r| self.display_mark(*r).y)
+                .unwrap_or(0.0);
             page_top_y(&self.dims, pw, m.page) + ry * display_height(self.dims[m.page], pw)
                 >= scroll_y
         });
@@ -1304,8 +1356,8 @@ impl PdfView {
             return;
         };
         let page = m.page.min(self.dims.len() - 1);
-        let ry = m.rects.first().map(|r| r.y).unwrap_or(0.0);
-        let rh = m.rects.first().map(|r| r.h).unwrap_or(0.0);
+        let Some(rect) = m.rects.first() else { return };
+        let NormRect { y: ry, h: rh, .. } = self.display_mark(*rect);
         let pw = self.page_width();
         let disp_h = display_height(self.dims[page], pw);
         let top = page_top_y(&self.dims, pw, page) + ry * disp_h;
@@ -1341,10 +1393,10 @@ impl PdfView {
                 let w = f32::from(cb.size.width).max(1.0);
                 return Some((
                     i,
-                    NormPoint {
+                    self.source_point(NormPoint {
                         x: ((f32::from(pos.x) - left) / w).clamp(0.0, 1.0),
                         y: ((probe - top) / h).clamp(0.0, 1.0),
-                    },
+                    }),
                 ));
             }
         }
@@ -1387,7 +1439,11 @@ impl PdfView {
                         .values()
                         .any(|s| matches!(s, TextSlot::Loading))
                 {
+                    let initial = this.current_match.is_none();
                     this.recompute_matches(false, cx);
+                    if initial && let Some(i) = this.current_match {
+                        this.goto_match(i, cx);
+                    }
                 }
             });
         })
@@ -1656,6 +1712,7 @@ impl PdfView {
             let mut pages: Vec<usize> = self
                 .highlights
                 .iter()
+                .chain(&self.local_marks)
                 .filter(|h| h.region.is_none())
                 .map(|h| h.page)
                 .filter(|p| (start..=end).contains(p))
@@ -1700,13 +1757,14 @@ impl PdfView {
         to_render.sort_by_key(|&i| (i as i64 - center as i64).unsigned_abs());
 
         let pdf = self.pdf.clone().unwrap();
+        let rotation = self.rotation;
         for i in to_render {
             let pdf = pdf.clone();
             let scale = render_scale(page_width, scale_factor, quality, self.dims[i].0);
             cx.spawn(async move |this, cx| {
                 let page = cx
                     .background_executor()
-                    .spawn(async move { render_page(&pdf, i, scale).ok() })
+                    .spawn(async move { render_rotated(&pdf, i, scale, rotation).ok() })
                     .await;
                 let _ = this.update(cx, |this, cx| {
                     // Store only if still wanted: same generation (scale unchanged)
@@ -1899,7 +1957,12 @@ impl Render for PdfView {
                 // Brighten + outline the page's highlights briefly after a jump from
                 // a note, so the clicked one is easy to spot.
                 let flashing = self.flash == Some(i);
-                for h in self.highlights.iter().filter(|h| h.page == i) {
+                for h in self
+                    .highlights
+                    .iter()
+                    .chain(&self.local_marks)
+                    .filter(|h| h.page == i)
+                {
                     let fill = Hsla {
                         a: if flashing { 0.6 } else { 0.35 },
                         ..h.color
@@ -1914,6 +1977,7 @@ impl Render for PdfView {
                         },
                     };
                     for (ri, r) in rects.into_iter().enumerate() {
+                        let r = self.display_mark(r);
                         let id = h.id;
                         let mut hl = div()
                             .id(gpui::SharedString::from(format!(
@@ -1954,6 +2018,7 @@ impl Render for PdfView {
                         Vec::new()
                     };
                     for r in rects {
+                        let r = self.display_mark(r);
                         slot = slot.child(
                             div()
                                 .absolute()
@@ -1975,6 +2040,7 @@ impl Render for PdfView {
                     let current = self.current_match == Some(mi);
                     let fill = hsla(0.09, 0.95, 0.5, if current { 0.55 } else { 0.3 });
                     for r in &m.rects {
+                        let r = self.display_mark(*r);
                         let mut b = div()
                             .absolute()
                             .left(px(r.x * page_width))
@@ -1998,14 +2064,15 @@ impl Render for PdfView {
             if let Some(links) = self.links.get(i) {
                 for (li, link) in links.iter().enumerate() {
                     let target = link.target.clone();
+                    let (x, y, w, h) = self.display_rect((link.x, link.y, link.w, link.h));
                     slot = slot.child(
                         div()
                             .id(SharedString::from(format!("pdf-link-{i}-{li}")))
                             .absolute()
-                            .left(px(link.x * page_width))
-                            .top(px(link.y * disp_h))
-                            .w(px(link.w * page_width))
-                            .h(px(link.h * disp_h))
+                            .left(px(x * page_width))
+                            .top(px(y * disp_h))
+                            .w(px(w * page_width))
+                            .h(px(h * disp_h))
                             .rounded(px(2.0))
                             .cursor_pointer()
                             .hover(|h| h.bg(hsla(0.58, 0.9, 0.55, 0.12)))
@@ -2022,7 +2089,7 @@ impl Render for PdfView {
             // the host toggles/seats an input and writes via set_form_value.
             #[cfg(feature = "forms")]
             {
-                let (pw_pt, ph_pt) = self.dims[i];
+                let (pw_pt, ph_pt) = self.source_dims(i).unwrap();
                 for (fi, field) in self.form_fields.iter().enumerate() {
                     if field.page != i || pw_pt <= 0.0 || ph_pt <= 0.0 {
                         continue;
@@ -2030,6 +2097,7 @@ impl Render for PdfView {
                     let (x0, y0, x1, y1) = field.rect;
                     let (nx, ny) = (x0 / pw_pt, 1.0 - y1 / ph_pt);
                     let (nw, nh) = ((x1 - x0) / pw_pt, (y1 - y0) / ph_pt);
+                    let (nx, ny, nw, nh) = self.display_rect((nx, ny, nw, nh));
                     let f = field.clone();
                     slot = slot.child(
                         div()
@@ -2379,7 +2447,7 @@ impl Render for PdfView {
                 #[cfg(feature = "search")]
                 {
                     // ⌘F toggles the find bar; ⌘G / ⌘⇧G step matches (bar open or not).
-                    if secondary && key == "f" {
+                    if !this.host_controls && secondary && key == "f" {
                         this.toggle_search(cx);
                         return;
                     }
@@ -2394,7 +2462,7 @@ impl Render for PdfView {
                     // While the bar is open, type to edit the query and Enter/⇧Enter to
                     // step matches. Keys we don't consume (arrows, PageUp/Down…) fall
                     // through, so the page still scrolls with the bar open.
-                    if this.search_open {
+                    if !this.host_controls && this.search_open {
                         match key {
                             "escape" => {
                                 this.close_search(cx);
@@ -2497,6 +2565,8 @@ impl Render for PdfView {
                         if let Some(cb) = this.on_create_area.clone() {
                             let color = this.active_color_name();
                             cb(pg, norm_rect_between(a, b), color, window, cx);
+                        } else if this.host_controls {
+                            this.mark(pg, String::new(), 0, Some(norm_rect_between(a, b)));
                         }
                         cx.notify();
                         return;
@@ -2505,11 +2575,13 @@ impl Render for PdfView {
                         Some(TextSlot::Ready(pt)) => pt.select(a, b),
                         _ => None,
                     };
-                    if let Some(sel) = sel
-                        && let Some(cb) = this.on_create.clone()
-                    {
-                        let color = this.active_color_name();
-                        cb(pg, sel.quote, sel.occurrence, color, window, cx);
+                    if let Some(sel) = sel {
+                        if let Some(cb) = this.on_create.clone() {
+                            let color = this.active_color_name();
+                            cb(pg, sel.quote, sel.occurrence, color, window, cx);
+                        } else if this.host_controls {
+                            this.mark(pg, sel.quote, sel.occurrence, None);
+                        }
                     }
                     cx.notify();
                 }),
@@ -2518,7 +2590,7 @@ impl Render for PdfView {
         // Find bar (search): a floating bar with the query, match count, and
         // prev/next/close, last in the popover stack.
         #[cfg(feature = "search")]
-        if self.search_open {
+        if self.search_open && !self.host_controls {
             let count = if self.search_query.trim().is_empty() {
                 // Empty query: the field already shows the "Find…" placeholder, so the
                 // count reads "0 / 0" rather than repeating it.
@@ -2768,7 +2840,7 @@ impl Render for PdfView {
             col
         });
 
-        root.child(header)
+        root.children((!self.host_controls).then_some(header))
             .child(
                 // Content row: the optional TOC panel beside the scrollable page column.
                 div()

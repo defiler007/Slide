@@ -607,6 +607,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let tab = |path: &str| SessionTab {
         panes: vec![p(path)],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
@@ -3848,6 +3849,7 @@ fn saved_workspaces_match_pinned_tabs_in_any_spelling(cx: &mut TestAppContext) {
     ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
     let tab = |path: &str, pinned: bool| SessionTab {
         panes: vec![p(path)],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned,
@@ -4160,6 +4162,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
     });
     let tab = |path: &str, pinned: bool| SessionTab {
         panes: vec![p(path)],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned,
@@ -4450,6 +4453,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let tab = |path: &str, home: bool| SessionTab {
         panes: vec![p(path)],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned: false,
@@ -4510,6 +4514,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
     cx.executor().allow_parking();
     let tab = |path: &str, page: Option<SessionPage>| SessionTab {
         panes: vec![p(path)],
+        histories: Vec::new(),
         active_pane: 0,
         ratio: 0.5,
         pinned: false,

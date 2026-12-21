@@ -151,6 +151,11 @@ impl Workspace {
                     break;
                 }
                 Step::Switch { from, to } => {
+                    // A closed tab cannot be returned to. Skip the switch so Back continues
+                    // with the step before it, instead of stopping on the tab already shown.
+                    if self.pane_of(from).is_none() || self.pane_of(to).is_none() {
+                        continue;
+                    }
                     let Some((t, p)) = self.pane_of(if back { from } else { to }) else {
                         continue;
                     };
@@ -285,13 +290,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pdf_in_place() {
-            if back {
-                self.dismiss_pdf(window, cx);
-            }
-            return;
-        }
-        if Self::across_tabs(cx) {
+        // The window timeline starts fresh each session. When it runs out, the active
+        // pane can still have steps from before the restart (or from a moved tab).
+        if Self::across_tabs(cx) && self.next_step(back, cx).is_some() {
             self.step_timeline(back, window, cx);
             return;
         }
@@ -370,7 +371,7 @@ impl Workspace {
             cx,
         );
         let view = self.active_view();
-        if self.pdf_in_place() || !view.read(cx).can_go(back) {
+        if !view.read(cx).can_go(back) {
             return plain;
         }
         let pane = view.entity_id();
@@ -415,11 +416,7 @@ impl Workspace {
                 let id = if back { from } else { to };
                 let (t, p) = self.pane_of(id)?;
                 let view = self.tabs[t].panes[p].view.read(cx);
-                let here = match view.page() {
-                    Some(shown) => arke_core::Location::Page(shown),
-                    None => arke_core::Location::Folder(view.display_path()?.to_path_buf()),
-                };
-                (id, here)
+                (id, view.display_location()?)
             }
         };
         Some((
@@ -434,7 +431,7 @@ impl Workspace {
             Step::Nav(id) => self
                 .pane_of(id)
                 .is_some_and(|(t, p)| Self::pane_can(&self.tabs[t].panes[p].view, back, cx)),
-            Step::Switch { from, to } => self.pane_of(if back { from } else { to }).is_some(),
+            Step::Switch { from, to } => self.pane_of(from).is_some() && self.pane_of(to).is_some(),
         };
         if back {
             self.nav.timeline.behind().find(usable).copied()
@@ -529,7 +526,7 @@ impl Workspace {
 
     /// Whether back or forward has a step it can take.
     fn can_step(&self, back: bool, cx: &App) -> bool {
-        self.next_step(back, cx).is_some()
+        self.next_step(back, cx).is_some() || self.active_view().read(cx).can_go(back)
     }
 
     /// The panes' back and forward buttons show what the timeline can do when it is on, and the

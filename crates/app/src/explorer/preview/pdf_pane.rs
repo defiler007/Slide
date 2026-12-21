@@ -56,6 +56,15 @@ pub(crate) struct PanePages {
 }
 
 impl PanePages {
+    /// A quarter turn changes the slot height. Keep the first visible page instead of applying
+    /// its old pixel offset to the new row heights.
+    pub(super) fn keep_place(&self) {
+        if !self.visible.is_empty() {
+            self.scroll
+                .scroll_to_item_strict(self.visible.start as usize, gpui::ScrollStrategy::Top);
+        }
+    }
+
     /// Pages worth keeping: the ones in view and [`NEAR`] on each side.
     fn keep(&self, pages: u32) -> Range<u32> {
         self.visible.start.saturating_sub(NEAR)..(self.visible.end + NEAR).min(pages)
@@ -179,12 +188,29 @@ impl PreviewPane {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let aspect = view.pane.aspect.unwrap_or_else(|| aspect_of(&view.render));
+        let aspect = if self.previewer.rotation.sideways() {
+            aspect.recip()
+        } else {
+            aspect
+        };
         let slot = slot_h(frame.width, frame.height, aspect);
         let pages = view.render.pages;
         let base = view.pane.scroll.0.borrow().base_handle.clone();
         // From the scroll offset, not the range the list asks to build: it also builds the first
         // row on every frame to measure it, which would keep the first pages wanted.
-        let top = -base.offset().y;
+        let top = view
+            .pane
+            .scroll
+            .0
+            .borrow()
+            .deferred_scroll_to_item
+            .map_or_else(
+                || -base.offset().y,
+                |at| {
+                    ((slot + gap()) * at.item_index as f32)
+                        .min(((slot + gap()) * pages as f32 - frame.height).max(px(0.)))
+                },
+            );
         let visible = in_view(top, frame.height, slot + gap(), pages);
         // The page in the middle; at the end the last one, which may never get there.
         let at_end = top > px(0.) && top + frame.height + px(1.) >= (slot + gap()) * pages as f32;
@@ -255,7 +281,8 @@ impl PreviewPane {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let scale = self.props.screen.1;
-        let target = (device(width, scale), device(slot, scale));
+        let rotation = &self.previewer.rotation;
+        let target = rotation.size(device(width, scale), device(slot, scale));
         let generation = self.previewer.generation;
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
@@ -327,7 +354,7 @@ impl PreviewPane {
                     .pb(gap())
                     .debug_selector(move || format!("pane-pdf-page-{}", page + 1))
                     .child(if let Some(render) = image {
-                        Self::pdf_page_view(render, area, false)
+                        Self::pdf_page_view(render, area, false, rotation, cx)
                     } else {
                         // Until it renders: a blank sheet of the slot's shape, pulsing like the
                         // other placeholders (still once it failed, so nothing keeps drawing).
@@ -376,7 +403,7 @@ impl PreviewPane {
             None => list.failed.push(page),
             Some(render) if list.keep(pages).contains(&page) => {
                 for (_, _, old) in list.kept.extract_if(.., |(p, _, _)| *p == page) {
-                    crate::media::drop_image_later(old.image, cx);
+                    self.previewer.rotation.release(old.image, cx);
                 }
                 list.kept.push((page, target, render));
             }
@@ -406,7 +433,7 @@ impl PreviewPane {
             gone.extend(list.kept.drain(MAX_KEPT..).map(|(_, _, page)| page));
         }
         for page in gone {
-            crate::media::drop_image_later(page.image, cx);
+            self.previewer.rotation.release(page.image, cx);
         }
     }
 

@@ -15,18 +15,18 @@ use rust_i18n::t;
 
 use super::{Tab, Workspace, home};
 use crate::assets::Icon;
-use crate::components::{Button, ButtonVariant, Dialog, DialogButtons, error_line};
+use crate::components::{Button, Dialog, DialogButtons, error_line};
 use crate::net_dialog::{field, label};
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
+mod ribbon;
+
 /// The viewer a PDF tab owns, and the file it shows.
 pub(super) struct PdfPane {
     pub(super) path: PathBuf,
     pub(super) view: Entity<PdfView>,
-    /// An in-place viewer keeps the existing panes and their navigation state underneath.
-    in_place: bool,
     /// Keyboard focus while this tab is shown, so workspace keys such as Ctrl+P still run.
     focus: FocusHandle,
     comments: Vec<PdfComment>,
@@ -41,11 +41,12 @@ pub(super) struct PdfPane {
     _events: Subscription,
     _password_events: Option<Subscription>,
     _search_events: Subscription,
+    _controls: Subscription,
+    _search_focus: [Subscription; 2],
 }
 
 /// Title-row search for a PDF tab: typing finds text in the open document.
 struct PdfSearch {
-    title: String,
     search: Entity<SearchBox>,
 }
 
@@ -55,7 +56,8 @@ impl FilterPage for PdfSearch {
     }
 
     fn search_scope(&self) -> (Icon, SharedString) {
-        (Icon::Preview, self.title.clone().into())
+        // The tab already names the document. Keep the entire box usable at its minimum width.
+        (Icon::Preview, SharedString::default())
     }
 
     fn search_placeholder(&self, _: &App) -> SharedString {
@@ -125,16 +127,25 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
-        let Some(opener_id) = self.tabs.get(opener).map(|t| t.id) else {
+        let Some(parent) = self.tabs.get(opener) else {
             return;
         };
-        let at = self.child_slot(opener, opener_id);
-        let folder = path
-            .parent()
+        let at = self.child_slot(opener, parent.id);
+        // The child has an independent Back step to its origin. In particular, the parent
+        // of an extracted PDF is a cache directory, not the archive the user was browsing.
+        let origin = parent.view().read(cx);
+        let page = origin.page();
+        let folder = origin
+            .display_path()
+            .or_else(|| {
+                path.parent()
+                    .filter(|p| !p.starts_with(self.services.remotes.cache_dir()))
+            })
             .filter(|parent| !parent.as_os_str().is_empty())
             .map(Path::to_path_buf)
             .unwrap_or_else(home);
         let pane = self.make_pane(folder, None, std::time::Instant::now(), window, cx);
+        pane.view.update(cx, |e, _| e.set_page(page));
         self.release_tab_widths();
         let at = at.clamp(self.pinned_count(), self.tabs.len());
         self.tabs.insert(at, Tab::new(pane));
@@ -151,45 +162,54 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.release_pdf_at(ix, window, cx);
-        self.attach_pdf(ix, path, window, cx);
-        if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
-            pdf.in_place = true;
+        if self
+            .tabs
+            .get(ix)
+            .is_some_and(|tab| tab.view().read(cx).locked)
+        {
+            self.open_pdf_tab(ix, path, window, cx);
+            return;
         }
+        let stepped = self.attach_pdf(ix, path, window, cx);
         self.activate(ix, window, cx);
+        if stepped {
+            self.note_navigation(self.active_view().entity_id(), cx);
+        }
     }
 
-    pub(super) fn pdf_in_place(&self) -> bool {
-        self.tabs
-            .get(self.active)
-            .and_then(|tab| tab.pdf.as_ref())
-            .is_some_and(|pdf| pdf.in_place)
+    /// The pane already stepped off the document. Drop only its viewer, not the history.
+    pub(super) fn dismiss_pdf(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs[ix].is_pdf() {
+            self.release_pdf_at(ix, window, cx);
+            self.tabs[ix].pdf = None;
+            if ix == self.active {
+                self.focus_active(window, cx);
+            }
+            cx.notify();
+        }
     }
 
-    /// Back returns to the original contents without stepping the pane's folder history.
-    pub(super) fn dismiss_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.release_pdf_at(self.active, window, cx);
-        self.tabs[self.active].pdf = None;
-        self.focus_active(window, cx);
-        cx.notify();
-    }
-
-    /// Puts a PDF viewer on tab `ix`. A path that isn't a PDF on this PC is left alone.
+    /// Puts a PDF viewer on tab `ix`. Returns whether this was a new history step.
     pub(super) fn attach_pdf(
         &mut self,
         ix: usize,
         path: PathBuf,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        if !disk_pdf(&path) {
-            return;
+    ) -> bool {
+        if !disk_pdf(&path) || ix >= self.tabs.len() {
+            return false;
         }
+        self.release_pdf_at(ix, window, cx);
+        let pane = self.tabs[ix].view();
+        self.pages.close_owned_by(pane.entity_id());
+        let stepped = pane.update(cx, |e, _| e.enter_pdf(&path));
         let open_path = path.clone();
         let shell = Arc::clone(&self.services.shell);
         let owner = crate::explorer::Explorer::owner_from(window);
         let view = cx.new(|cx| PdfView::new(path.clone(), Rc::new(pdf_style), Rc::new(|| 1.0), cx));
         view.update(cx, |view, _| {
+            view.use_host_controls();
             let path = open_path.clone();
             let shell = Arc::clone(&shell);
             view.set_on_open_external(Rc::new(move |_, _| {
@@ -208,25 +228,31 @@ impl Workspace {
             }));
         });
         let events = cx.subscribe_in(&view, window, Self::on_pdf_event);
-        let title = path.file_name().map_or_else(
-            || path.to_string_lossy().into_owned(),
-            |name| name.to_string_lossy().into_owned(),
-        );
+        // Only redraw the workspace when a control changes, not for every rasterized page.
+        let mut previous = view.read(cx).reader_state();
+        let controls = cx.observe(&view, move |_, view, cx| {
+            let state = view.read(cx).reader_state();
+            if previous != state {
+                previous = state;
+                cx.notify();
+            }
+        });
         let search = cx.new(|cx| {
             let page = cx.weak_entity();
             let box_ = cx.new(|cx| SearchBox::new(page, window, cx));
-            PdfSearch {
-                title,
-                search: box_,
-            }
+            PdfSearch { search: box_ }
         });
         let search_box = search.read(cx).search.clone();
         let search_events = cx.subscribe_in(&search_box, window, Self::on_pdf_search);
+        let input = search_box.read(cx).focus_handle(cx);
+        let search_focus = [
+            cx.on_focus(&input, window, |_, _, cx| cx.notify()),
+            cx.on_blur(&input, window, |_, _, cx| cx.notify()),
+        ];
         if let Some(tab) = self.tabs.get_mut(ix) {
             tab.pdf = Some(PdfPane {
                 path,
                 view,
-                in_place: false,
                 focus: cx.focus_handle(),
                 comments: Vec::new(),
                 comments_open: false,
@@ -238,9 +264,12 @@ impl Workspace {
                 _events: events,
                 _password_events: None,
                 _search_events: search_events,
+                _controls: controls,
+                _search_focus: search_focus,
             });
         }
         self.load_pdf_annots(ix, cx);
+        stepped
     }
 
     fn on_pdf_event(
@@ -459,11 +488,10 @@ impl Workspace {
         // buttons (`title_bar.rs`).
         let in_title = Self::tabs_in_title(cx);
         let top_bar = (!in_title).then(|| {
-            let search = pdf.search.read(cx).search.clone();
             let middle = Self::page_title_middle(
                 title,
                 Icon::Preview,
-                Some(search.into_any_element()),
+                self.pdf_search_box(window, cx),
                 ["pdf-drag", "pdf-drag-end"],
                 &cx.entity().downgrade(),
                 window,
@@ -486,37 +514,7 @@ impl Workspace {
                         .child(caption)
                 }))
         });
-        let toolbar = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(theme::s_8())
-            .px(theme::s_8())
-            .h(theme::h_ctl())
-            .border_b_1()
-            .border_color(theme::line())
-            .bg(theme::paper())
-            .child(
-                Button::new("pdf-print", t!("pdf.print").into_owned())
-                    .variant(ButtonVariant::Quiet)
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.print_open_pdf(window, cx);
-                    })),
-            )
-            .child(
-                Button::new("pdf-comments", t!("pdf.comments").into_owned())
-                    .variant(ButtonVariant::Quiet)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.toggle_pdf_comments(cx);
-                    })),
-            )
-            .child(
-                Button::new("pdf-find", t!("pdf.find").into_owned())
-                    .variant(ButtonVariant::Quiet)
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.find_in_pdf(window, cx);
-                    })),
-            );
+        let toolbar = self.pdf_ribbon(pdf, window, cx);
         let mut body = div()
             .flex()
             .flex_1()
@@ -530,6 +528,7 @@ impl Workspace {
             .id("pdf-page")
             .debug_selector(|| "pdf-page".to_owned())
             .key_context("PdfPage")
+            .capture_key_down(cx.listener(Self::pdf_reader_key))
             .track_focus(&focus)
             .relative()
             .flex()
@@ -644,16 +643,6 @@ impl Workspace {
         }
     }
 
-    fn find_in_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let _ = self.focus_pdf_search(window, cx);
-    }
-
-    /// The title search box of the PDF the active tab shows.
-    pub(super) fn pdf_search_box(&self, cx: &App) -> Option<AnyElement> {
-        let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
-        Some(pdf.search.read(cx).search.clone().into_any_element())
-    }
-
     /// Ctrl+F on a PDF: the title search box takes the keyboard.
     pub(super) fn focus_pdf_search(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(search) = self
@@ -692,8 +681,10 @@ impl Workspace {
             SearchBoxEvent::Confirm => {
                 view.update(cx, |view, cx| view.next_match(cx));
             }
-            SearchBoxEvent::ToList { .. } => {
-                view.update(cx, |view, cx| view.close_search(cx));
+            SearchBoxEvent::ToList { select_first } => {
+                if !select_first {
+                    view.update(cx, |view, cx| view.close_search(cx));
+                }
                 window.focus(&focus, cx);
             }
         }

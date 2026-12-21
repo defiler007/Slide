@@ -219,7 +219,7 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!(
         "open_workspaces",
         WORKSPACE,
-        [],
+        ["ctrl-shift-w"],
         crate::workspace::OpenWorkspaces
     ),
     command!(

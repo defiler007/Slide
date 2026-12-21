@@ -81,8 +81,8 @@ const ENTRIES: &[EntryPoint] = &[
     ),
     works(
         "\"Open\" in the archive's menu",
-        "opens it with its default program whatever the setting",
-        "archive_menu_open_always_uses_the_default_app",
+        "opens it the opposite way to the configured default",
+        "archive_menu_open_reverses_the_configured_default",
     ),
     works(
         "a middle click on the archive or opening it in the other pane",
@@ -109,6 +109,11 @@ const ENTRIES: &[EntryPoint] = &[
         "unpacks it and opens the copy, told once that it is one",
         "changes to the copy aren't saved back",
         "files_open_as_copies",
+    ),
+    works(
+        "opening a PDF in an archive",
+        "uses the same viewer setting and menu commands as a PDF on disk",
+        "archived_pdfs_follow_the_viewer_setting",
     ),
     partly(
         "opening a file with a program",
@@ -612,7 +617,7 @@ fn an_archive_opens_as_its_type_does(cx: &mut TestAppContext) {
 
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn archive_menu_open_always_uses_the_default_app(cx: &mut TestAppContext) {
+fn archive_menu_open_reverses_the_configured_default(cx: &mut TestAppContext) {
     let world = World::new();
     let (ws, view, cx) = world.window(cx, r"C:\t");
     let zip = PathBuf::from(r"C:\t\pack.zip");
@@ -626,18 +631,30 @@ fn archive_menu_open_always_uses_the_default_app(cx: &mut TestAppContext) {
         view.update(cx, |v, _| {
             let menu = v.context_menu.open.as_ref().unwrap();
             assert!(menu.commands().contains(&MenuCommand::Open));
-            assert_eq!(menu.shortcut_of(&t!("menu.open")), None);
+            let label = if internal {
+                t!("menu.open_externally")
+            } else {
+                t!("menu.open_internally")
+            };
+            assert!(menu.labels().contains(&label.to_string()));
+            assert_eq!(menu.shortcut_of(&label), None);
             assert_eq!(
                 menu.shortcut_of(&t!("menu.open_as_folder")),
                 Some("Shift+Enter")
             );
         });
         run_command(&view, cx, MenuCommand::Open);
-        wait_shell_in(cx, "Open runs the archive program", || {
-            !world.shell.opened.lock().is_empty()
-        });
-        assert_eq!(world.shell.opened.lock().pop(), Some(zip.clone()));
-        assert!(view.update(cx, |v, _| loaded(r"C:\t")(v)));
+        if internal {
+            wait_shell_in(cx, "Open runs the archive program", || {
+                !world.shell.opened.lock().is_empty()
+            });
+            assert_eq!(world.shell.opened.lock().pop(), Some(zip.clone()));
+            assert!(view.update(cx, |v, _| loaded(r"C:\t")(v)));
+        } else {
+            wait_until(cx, &view, "Open enters the archive", loaded(ROOTS[0]));
+            assert!(world.shell.opened.lock().is_empty());
+            go(&view, cx, r"C:\t");
+        }
     }
     double_click_drawn(cx, "name:pack.zip");
     wait_shell_in(cx, "double-click with archive handling off", || {
@@ -734,11 +751,21 @@ fn mixed_menu_open_keeps_the_pdf_here_and_sends_archives_out(cx: &mut TestAppCon
     let world = World::new();
     world.disk.add_file(Path::new(r"C:\t"), "notes.pdf", 1);
     let (ws, view, cx) = world.window(cx, r"C:\t");
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.pdf_in_app = false, cx);
+        });
+    });
     view.update(cx, |v, _| {
         v.selection
             .select_names(["notes.pdf".into(), "pack.7z".into(), "pack.zip".into()]);
     });
     right_click(&view, cx, Some(1));
+    assert!(
+        menu_labels(&view, cx)
+            .unwrap()
+            .contains(&t!("menu.open").into_owned())
+    );
     run_command(&view, cx, MenuCommand::Open);
     wait_shell_in(cx, "both archives handed over", || {
         !world.shell.opened_batches.lock().is_empty()

@@ -1,0 +1,292 @@
+//! Backups keep the flat settings format. Presence, not a second manifest or a value's
+//! difference from its default, tells us what a file can restore.
+
+use std::collections::BTreeSet;
+use std::mem::swap;
+
+use serde_json::{Map, Value};
+
+use super::{
+    BackupError, EXPORT_MARK, OLD_TAB_SWITCH, OLD_THIS_PC_COLLAPSED, Settings, decode,
+    downgrade_material,
+};
+use crate::tags;
+
+pub(super) const TAGS_KEY: &str = "slide_file_tags";
+pub(crate) type Selection = BTreeSet<Section>;
+
+pub(crate) struct Backup {
+    settings: Settings,
+    present: BTreeSet<String>,
+    pub(crate) tags: Option<tags::Snapshot>,
+}
+
+/// One list for writing, offering checkboxes and moving values in both directions. Like
+/// `settings/read.rs`, destructure exhaustively: a new setting needs an explicit privacy choice.
+macro_rules! sections {
+    ($($section:ident: [$($key:ident)*],)* ; local: ($($local:ident)*)) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub(crate) enum Section {
+            $($section,)*
+            Other,
+            Tags,
+        }
+
+        impl Section {
+            pub(crate) fn for_export(settings: &Settings) -> Selection {
+                let mut all = Selection::from([$(Self::$section,)* Self::Tags]);
+                if !settings.other.is_empty() {
+                    all.insert(Self::Other);
+                }
+                all
+            }
+        }
+
+        impl Backup {
+            pub(crate) fn available(&self) -> Selection {
+                let mut available = Selection::new();
+                $(
+                    if [$(stringify!($key)),*].iter().any(|k| self.present.contains(*k)) {
+                        available.insert(Section::$section);
+                    }
+                )*
+                if !self.settings.other.is_empty() {
+                    available.insert(Section::Other);
+                }
+                if self.tags.is_some() {
+                    available.insert(Section::Tags);
+                }
+                available
+            }
+
+            /// The same operation undoes the import. An unrelated edit, even to an absent
+            /// field of a selected section in a sparse or older backup, stays untouched.
+            pub(crate) fn exchange_settings(&mut self, current: &mut Settings, selected: &Selection) {
+                let Settings {
+                    version: _, other: _, $($($key: _,)*)* $($local: _,)*
+                } = current;
+                $(
+                    if selected.contains(&Section::$section) {
+                        $(
+                            if self.present.contains(stringify!($key)) {
+                                swap(&mut current.$key, &mut self.settings.$key);
+                            }
+                        )*
+                    }
+                )*
+                if selected.contains(&Section::Other) {
+                    swap(&mut current.other, &mut self.settings.other);
+                    swap(&mut current.version, &mut self.settings.version);
+                }
+            }
+        }
+
+        // Never serialize excluded paths, even to a temporary value. A non-UTF-8 path
+        // in a session or another section must not prevent exporting e.g. shortcuts.
+        fn selected_fields(settings: &Settings, selected: &Selection) -> serde_json::Result<Map<String, Value>> {
+            let mut object = if selected.contains(&Section::Other) {
+                settings.other.clone()
+            } else {
+                Map::new()
+            };
+            object.insert("version".into(), settings.version.into());
+            $(
+                if selected.contains(&Section::$section) {
+                    $(
+                        object.insert(stringify!($key).into(), serde_json::to_value(&settings.$key)?);
+                    )*
+                }
+            )*
+            Ok(object)
+        }
+    };
+}
+
+sections! {
+    General: [language start_location keep_running tray_icon update_channel_choice update_auto
+        whats_new_auto remember_folders remember_commands],
+    Appearance: [theme dark_shade density accent tint selection_tint selection_tint_color
+        selection_outline selection_outline_width selection_outline_color material font
+        background_image background_opacity ui_scale pane_bar_order pane_bar_hidden
+        nav_hidden nav_sidebar_top nav_pane_bar],
+    Browsing: [preview_pane nav_scope swipe_nav show_hidden show_extensions show_thumbnails
+        network_thumbnails sort_by sort_descending folders default_view default_icon_size
+        remember_folder_views double_click_up folder_sizes hide_dotfiles show_protected
+        single_click pdf_in_app archives_as_folders point_to_select show_checkboxes status_chip
+        group_rows group_by group_folders_own details_tree full_dates show_modified show_created
+        column_widths preview_width preview_room preview_split preview_info_hidden look_width
+        look_height video_volume video_muted column_view_widths show_type show_size show_tags
+        show_extension show_attributes show_link_target show_dimensions show_length column_order
+        decimal_sizes kb_sizes],
+    Tabs: [tab_layout tab_strip_place one_tab_per_folder double_click_closes_tab new_tab last_tab
+        single_window],
+    Sidebar: [home_recent_files home_hidden sidebar_collapsed sidebar_peek sidebar_follow
+        collapsed_sections hidden_sections hidden_places sidebar_order sidebar_width sidebar_split],
+    Operations: [fast_recycle fast_copy drag_default confirm_recycle warn_extension_change
+        queue_same_drive verify_copies],
+    Search: [search_default global_search search_skip_build_dirs search_history search_network
+        search_network_auto search_network_excluded search_skipped_drives search_excluded
+        search_defaults_added_back],
+    Menus: [menu_hidden menu_order menu_layout menu_pinned menu_pin_owners menu_pin_types
+        menu_pin_seen expand_more_options copy_path_style],
+    Shortcuts: [shortcuts],
+    Favorites: [pinned favorite_files favorites recycle_pinned favorite_names],
+    Network: [remote_places place_names],
+    Programs: [external_preview external_preview_switch external_copy open_with_extra],
+    Integration: [open_folders_in_arke win_e_opens_arke autostart start_menu],
+    ; local: (session session_windows window properties_window recent recent_commands
+        quick_access_seen net_places net_places_removed insecure_http dav_redirects update_route
+        redirection_guard_by_policy taskbar_pins_id mft_list more_options_rows layout_tip_seen
+        pin_hint_seen update_checked update_dismissed whats_new_seen whats_new_previewed
+        start_menu_offered onboarding_done onboarding_offered)
+}
+
+pub(crate) fn export_json(
+    settings: &Settings,
+    selected: &Selection,
+    tags: Option<&tags::Snapshot>,
+) -> Result<Vec<u8>, BackupError> {
+    let mut object = selected_fields(settings, selected).map_err(BackupError::Serialize)?;
+    if selected.contains(&Section::Tags) {
+        let tags = tags.ok_or(BackupError::NotReady)?;
+        object.insert(
+            TAGS_KEY.into(),
+            tags.json().map_err(BackupError::Serialize)?,
+        );
+    }
+    if object.len() <= 1 {
+        return Err(BackupError::NotArke);
+    }
+    object.insert(EXPORT_MARK.into(), 1.into());
+    let mut value = Value::Object(object);
+    downgrade_material(&mut value);
+    serde_json::to_vec_pretty(&value).map_err(BackupError::Serialize)
+}
+
+impl Backup {
+    pub(crate) fn parse(bytes: &[u8]) -> Result<Self, BackupError> {
+        let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+        let Value::Object(mut object) =
+            serde_json::from_slice(bytes).map_err(BackupError::NotJson)?
+        else {
+            return Err(BackupError::NotArke);
+        };
+        // Accept both marked exports and an ordinary settings.json from before exports.
+        match object.get(EXPORT_MARK) {
+            Some(mark) if mark.as_u64() == Some(1) => {}
+            None if object.contains_key("tab_layout") && object.contains_key("density") => {}
+            _ => return Err(BackupError::NotArke),
+        }
+        let tags = object
+            .remove(TAGS_KEY)
+            .map(|v| tags::Snapshot::parse(v).ok_or(BackupError::InvalidTags))
+            .transpose()?;
+        let version = object.get("version").and_then(Value::as_u64).unwrap_or(0);
+        let mut present: BTreeSet<_> = object.into_iter().map(|(key, _)| key).collect();
+        // Migrations can introduce a field under a different name. Do not treat the defaults
+        // filled by the settings decoder as evidence that a field was in the file.
+        if version == 0 {
+            for (old, new) in [
+                (OLD_TAB_SWITCH, "single_window"),
+                (OLD_THIS_PC_COLLAPSED, "collapsed_sections"),
+                ("menu_pinned", "menu_pin_owners"),
+                #[cfg(windows)]
+                ("use_teracopy", "external_copy"),
+                #[cfg(windows)]
+                ("space_quicklook", "external_preview"),
+            ] {
+                if present.contains(old) {
+                    present.insert(new.into());
+                }
+            }
+        }
+        if version < 3 && present.contains("menu_order") {
+            present.insert("menu_layout".into());
+        }
+        let settings = decode(bytes).map_err(BackupError::Broken)?;
+        let backup = Self {
+            settings,
+            present,
+            tags,
+        };
+        if backup.available().is_empty() {
+            return Err(BackupError::NotArke);
+        }
+        Ok(backup)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{Density, ThemeMode};
+
+    #[test]
+    fn selected_export_omits_private_data_and_unselected_sections() {
+        let settings = Settings {
+            pinned: vec!["private".into()],
+            recent_commands: vec!["private".into()],
+            insecure_http: vec!["private".into()],
+            net_places: vec!["private".into()],
+            external_copy: "private".into(),
+            ..Settings::default()
+        };
+        let selected = Selection::from([Section::Appearance]);
+        let bytes = export_json(&settings, &selected, None).unwrap();
+        let value: Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(value.get("theme").is_some());
+        assert!(!value.to_string().contains("private"));
+        assert_eq!(Backup::parse(&bytes).unwrap().available(), selected);
+        let mut all = Section::for_export(&settings);
+        all.remove(&Section::Tags);
+        let bytes = export_json(&settings, &all, None).unwrap();
+        let value: Value = serde_json::from_slice(&bytes).unwrap();
+        for k in [
+            "recent_commands",
+            "net_places",
+            "insecure_http",
+            "dav_redirects",
+            "properties_window",
+            "update_route",
+            "quick_access_seen",
+            TAGS_KEY,
+        ] {
+            assert!(value.get(k).is_none(), "{k}");
+        }
+        assert_eq!(Backup::parse(&bytes).unwrap().available(), all);
+    }
+
+    #[test]
+    fn legacy_files_restore_only_selected_present_keys_and_undo_the_same_keys() {
+        let mut backup = Backup::parse(b"\xef\xbb\xbf{\"tab_layout\":\"top\",\"density\":\"compact\",\"show_hidden\":true,\"recent_commands\":[\"secret\"]}").unwrap();
+        assert!(!backup.available().contains(&Section::Tags));
+        let mut current = Settings {
+            density: Density::Comfortable,
+            theme: ThemeMode::Dark,
+            show_hidden: false,
+            ..Settings::default()
+        };
+        let selected = Selection::from([Section::Appearance]);
+        backup.exchange_settings(&mut current, &selected);
+        assert_eq!(current.density, Density::Compact);
+        assert_eq!(current.theme, ThemeMode::Dark);
+        assert!(!current.show_hidden);
+        assert!(current.recent_commands.is_empty());
+        current.show_hidden = true;
+        backup.exchange_settings(&mut current, &selected);
+        assert_eq!(current.density, Density::Comfortable);
+        assert!(current.show_hidden);
+    }
+
+    #[test]
+    fn invalid_or_empty_backups_are_not_offered() {
+        for json in [
+            r#"{"arke_settings_export":1}"#,
+            r#"{"arke_settings_export":null,"density":"compact"}"#,
+            r#"{"arke_settings_export":1,"show_hidden":"yes"}"#,
+            r#"{"arke_settings_export":1,"show_hidden":true,"slide_file_tags":{}}"#,
+        ] {
+            assert!(Backup::parse(json.as_bytes()).is_err(), "{json}");
+        }
+    }
+}

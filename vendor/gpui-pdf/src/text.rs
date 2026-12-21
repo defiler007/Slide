@@ -261,13 +261,8 @@ impl PageText {
         let mut out = String::new();
         let mut prev: Option<&Run> = None;
         for run in runs {
-            if let Some(p) = prev
-                && run.text != " "
-                && p.text != " "
-            {
-                let line_h = run.rect.h.max(p.rect.h).max(0.001);
-                let new_line = (run.rect.center_y() - p.rect.center_y()).abs() > line_h * 0.6;
-                let gap = run.rect.x - p.rect.right() > line_h * 0.6;
+            if let Some(p) = prev {
+                let (new_line, gap) = Self::break_before(p, run);
                 if newlines {
                     if new_line {
                         out.push('\n');
@@ -282,6 +277,17 @@ impl PageText {
             prev = Some(run);
         }
         out
+    }
+
+    fn break_before(p: &Run, run: &Run) -> (bool, bool) {
+        if run.text == " " || p.text == " " {
+            return (false, false);
+        }
+        let line_h = run.rect.h.max(p.rect.h).max(0.001);
+        (
+            (run.rect.center_y() - p.rect.center_y()).abs() > line_h * 0.6,
+            run.rect.x - p.rect.right() > line_h * 0.6,
+        )
     }
 
     /// Locate the `occurrence`-th (0-based) case- and whitespace-insensitive match of
@@ -300,7 +306,7 @@ impl PageText {
                 Some(rel) => {
                     let start = from + rel;
                     hit = Some(start);
-                    from = start + 1;
+                    from = start + key.chars().next().unwrap().len_utf8();
                 }
                 None => {
                     hit = None;
@@ -323,21 +329,73 @@ impl PageText {
     /// Matches are returned in reading order. (`search` feature.)
     #[cfg(feature = "search")]
     pub fn find_matches(&self, needle: &str) -> Vec<Vec<NormRect>> {
-        let key = Self::search_key(needle);
+        self.filtered_matches(needle, false, false)
+    }
+
+    #[cfg(feature = "search")]
+    pub(crate) fn filtered_matches(
+        &self,
+        needle: &str,
+        case_sensitive: bool,
+        whole_words: bool,
+    ) -> Vec<Vec<NormRect>> {
+        let key = if case_sensitive {
+            needle.chars().filter(|c| !c.is_whitespace()).collect()
+        } else {
+            Self::search_key(needle)
+        };
         if key.is_empty() {
             return Vec::new();
         }
-        let mut out = Vec::new();
-        let mut from = 0;
-        while let Some(rel) = self.letters[from..].find(&key) {
-            let start = from + rel;
-            let end = start + key.len();
-            let mut run_ids: Vec<usize> = self.owner[start..end].to_vec();
-            run_ids.dedup();
-            out.push(self.group_lines(&run_ids));
-            from = end; // non-overlapping
+        // Keep the fast cached index for ordinary find. For whole words, retain the
+        // byte offsets of spaces and inferred glyph gaps the index normally omits.
+        let mut indexed = String::new();
+        let mut owners = Vec::new();
+        let mut breaks = Vec::new();
+        if case_sensitive || whole_words {
+            for (i, run) in self.runs.iter().enumerate() {
+                if whole_words
+                    && i > 0
+                    && Self::break_before(&self.runs[i - 1], run) != (false, false)
+                {
+                    breaks.push(indexed.len());
+                }
+                for ch in run.text.chars() {
+                    if ch.is_whitespace() {
+                        breaks.push(indexed.len());
+                        continue;
+                    }
+                    if case_sensitive {
+                        indexed.push(ch);
+                    } else {
+                        indexed.extend(ch.to_lowercase());
+                    }
+                    owners.resize(indexed.len(), i);
+                }
+            }
         }
-        out
+        let (text, owner) = if case_sensitive || whole_words {
+            (&indexed, &owners)
+        } else {
+            (&self.letters, &self.owner)
+        };
+        let is_word = |c: char| c.is_alphanumeric() || c == '_';
+        let boundary = |i| {
+            breaks.binary_search(&i).is_ok()
+                || !text[..i].ends_with(is_word)
+                || !text[i..].starts_with(is_word)
+        };
+        text.match_indices(&key)
+            .filter_map(|(start, hit)| {
+                let end = start + hit.len();
+                if whole_words && !(boundary(start) && boundary(end)) {
+                    return None;
+                }
+                let mut ids = owner[start..end].to_vec();
+                ids.dedup();
+                Some(self.group_lines(&ids))
+            })
+            .collect()
     }
 
     /// Merge a set of run indices into one rect per text line (runs sharing a
@@ -463,6 +521,20 @@ mod tests {
             run("World", 0.22, 0.10, 0.10, 0.02),
             run("second", 0.10, 0.14, 0.12, 0.02),
         ])
+    }
+
+    #[test]
+    #[cfg(feature = "search")]
+    fn advanced_find_preserves_word_breaks_and_utf8_offsets() {
+        let pt = sample();
+        assert_eq!(pt.filtered_matches("world", false, true).len(), 1);
+        assert!(pt.filtered_matches("world", true, false).is_empty());
+        assert!(pt.filtered_matches("Wor", true, true).is_empty());
+        assert_eq!(pt.filtered_matches("World second", true, true).len(), 1);
+        let pt = PageText::new(vec![run("Ένα ένα", 0., 0., 0.6, 0.2)]);
+        assert_eq!(pt.filtered_matches("ένα", false, true).len(), 2);
+        assert_eq!(pt.filtered_matches("ένα", true, true).len(), 1);
+        assert_eq!(pt.locate("ένα", 1).len(), 1);
     }
 
     #[test]

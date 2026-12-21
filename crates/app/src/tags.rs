@@ -73,14 +73,18 @@ impl Default for Catalog {
 }
 
 impl Catalog {
+    fn valid_label(name: &str, emoji: &str) -> bool {
+        !name.is_empty()
+            && !name.contains('"')
+            && !name.contains(char::is_control)
+            && !emoji.is_empty()
+            && !emoji.contains(char::is_control)
+    }
+
     fn save(&mut self, id: Option<u64>, name: &str, emoji: &str, color: u32) -> Option<u64> {
         let name = name.trim();
         let emoji = emoji.trim();
-        if name.is_empty()
-            || name.contains('"')
-            || name.contains(char::is_control)
-            || emoji.is_empty()
-            || emoji.contains(char::is_control)
+        if !Self::valid_label(name, emoji)
             || self
                 .tags
                 .iter()
@@ -217,6 +221,49 @@ impl Catalog {
     }
 }
 
+/// Immutable while the backup is being written or held for undo. Unlike startup recovery,
+/// never silently discard broken assignments when replacing a working catalog.
+#[derive(Clone)]
+pub(crate) struct Snapshot(Arc<Catalog>);
+
+impl Snapshot {
+    pub(crate) fn json(&self) -> serde_json::Result<serde_json::Value> {
+        serde_json::to_value(self.0.as_ref())
+    }
+
+    pub(crate) fn parse(value: serde_json::Value) -> Option<Self> {
+        let data: Catalog = serde_json::from_value(value).ok()?;
+        let mut ids = HashSet::new();
+        let mut names = HashSet::new();
+        if data.next_id == 0
+            || data.next_id == u64::MAX
+            || data.tags.iter().any(|tag| {
+                tag.id == 0
+                    || tag.id >= data.next_id
+                    || !ids.insert(tag.id)
+                    || !names.insert(tag.name.to_lowercase())
+                    || !Catalog::valid_label(&tag.name, &tag.emoji)
+                    || tag.name.trim() != tag.name
+                    || tag.emoji.trim() != tag.emoji
+                    || tag.color > 0xff_ffff
+            })
+            || data.files.iter().any(|(k, file)| {
+                let mut seen = HashSet::new();
+                !eligible(&file.path)
+                    || *k != key(&file.path)
+                    || file.tags.is_empty()
+                    || file
+                        .tags
+                        .iter()
+                        .any(|id| !ids.contains(id) || !seen.insert(*id))
+            })
+        {
+            return None;
+        }
+        Some(Self(Arc::new(data)))
+    }
+}
+
 pub(crate) struct TagStore {
     data: Arc<Catalog>,
     path: Option<PathBuf>,
@@ -231,6 +278,20 @@ struct GlobalTags(Entity<TagStore>);
 impl Global for GlobalTags {}
 
 impl TagStore {
+    pub(crate) fn snapshot(&self) -> Option<Snapshot> {
+        self.ready.then(|| Snapshot(self.data.clone()))
+    }
+
+    /// Import and undo use the same swap, including the usual notification and queued save.
+    pub(crate) fn exchange(&mut self, snapshot: &mut Snapshot, cx: &mut Context<Self>) -> bool {
+        if !self.ready {
+            return false;
+        }
+        std::mem::swap(&mut self.data, &mut snapshot.0);
+        self.changed(cx);
+        true
+    }
+
     pub(crate) fn init(path: Option<PathBuf>, cx: &mut App) -> Entity<Self> {
         let store = cx.new(|cx| Self {
             data: Arc::default(),
@@ -462,6 +523,28 @@ pub(crate) fn forget(paths: &[PathBuf], cx: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backup_checks_tag_definitions_and_local_assignments() {
+        let mut data = Catalog::default();
+        let file = std::env::current_dir().unwrap().join("tagged.txt");
+        data.toggle(std::slice::from_ref(&file), 1);
+        let value = serde_json::to_value(&data).unwrap();
+        let parsed = Snapshot::parse(value.clone()).unwrap();
+        assert_eq!(parsed.json().unwrap(), value);
+        let mut bad = value.clone();
+        bad["tags"][1]["id"] = 1.into();
+        assert!(Snapshot::parse(bad).is_none());
+        let mut bad = value.clone();
+        bad["tags"][1]["name"] = "  ".into();
+        assert!(Snapshot::parse(bad).is_none());
+        let mut bad = value.clone();
+        bad["files"][key(&file)]["tags"] = serde_json::json!([999]);
+        assert!(Snapshot::parse(bad).is_none());
+        let mut bad = value;
+        bad["files"][key(&file)]["path"] = "relative.txt".into();
+        assert!(Snapshot::parse(bad).is_none());
+    }
 
     #[test]
     fn tags_repair_saved_default_labels_without_losing_custom_tags() {

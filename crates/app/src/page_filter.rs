@@ -112,6 +112,12 @@ pub(crate) struct SearchBox {
 
 impl EventEmitter<SearchBoxEvent> for SearchBox {}
 
+impl gpui::Focusable for SearchBox {
+    fn focus_handle(&self, cx: &App) -> gpui::FocusHandle {
+        self.input.read(cx).focus_handle(cx)
+    }
+}
+
 impl SearchBox {
     /// The box of `page`, which answers what it says.
     pub(crate) fn new<P: FilterPage + 'static>(
@@ -311,7 +317,7 @@ impl Render for SearchBox {
             .is_some_and(|l| matches!(l.target, FilterTarget::Search(_)));
         let chip = labels
             .as_ref()
-            .filter(|_| elsewhere || (focused && text))
+            .filter(|l| !l.scope.is_empty() && (elsewhere || (focused && text)))
             .map(Self::scope_chip);
         crate::components::search_frame(focused, text)
             .id("page-search")

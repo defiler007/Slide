@@ -312,6 +312,110 @@ fn pdf_page(v: &Explorer, cx: &App) -> Option<u32> {
     }
 }
 
+#[gpui::test]
+fn rotated_pdf_turns_and_zooms_in_source_coordinates(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\rotate", vec![file("book.pdf", 100)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\rotate");
+    wait_until(cx, &view, "load", loaded(r"C:\rotate"));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    cx.simulate_keystrokes("down space");
+    wait_until_app(cx, &view, "page 0", |v, cx| pdf_page(v, cx) == Some(0));
+    let (w, h) = shell.pdf_renders.lock().last().unwrap().2;
+    assert!(w > h);
+
+    let button = cx.debug_bounds("ql-rotate-right").unwrap();
+    cx.simulate_click(button.center(), Modifiers::none());
+    cx.simulate_keystrokes("right");
+    wait_until_app(cx, &view, "turned while rotated", |v, cx| {
+        pdf_page(v, cx) == Some(1)
+    });
+    assert!(
+        shell
+            .pdf_renders
+            .lock()
+            .iter()
+            .any(|r| r.1 == 1 && r.2 == (h, w))
+    );
+    cx.simulate_keystrokes("ctrl-= ctrl-= right");
+    wait_until_app(cx, &view, "zoomed while rotated", |v, cx| {
+        pdf_page(v, cx) == Some(2)
+    });
+    assert!(shell.pdf_renders.lock().iter().any(|r| {
+        let (width, height) = r.2;
+        r.1 == 2 && width > h && height > w && width < height
+    }));
+    cx.simulate_keystrokes("ctrl-shift-- right");
+    wait_until_app(cx, &view, "back upright", |v, cx| {
+        pdf_page(v, cx) == Some(3)
+    });
+    assert!(
+        shell
+            .pdf_renders
+            .lock()
+            .iter()
+            .any(|r| r.1 == 3 && r.2.0 > r.2.1)
+    );
+}
+
+#[gpui::test]
+fn image_rotation_is_shared_by_pane_and_quick_look_but_not_files(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let png = png_bytes(240, 60);
+    let names = ["a.png", "b.png"];
+    fs.insert_dir(
+        r"C:\pictures",
+        names.map(|name| file(name, png.len() as u64)).to_vec(),
+    );
+    for name in names {
+        fs.set_content(Path::new(r"C:\pictures").join(name), png.clone());
+    }
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\pictures");
+    wait_until(cx, &view, "load", loaded(r"C:\pictures"));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    view.update(cx, |v, cx| {
+        v.display.preview_pane = true;
+        cx.notify();
+    });
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "a.png previewed", previewed);
+    let frame = cx.debug_bounds("preview-frame").unwrap().size;
+    let button = cx.debug_bounds("pane-rotate-left").unwrap();
+    cx.simulate_click(button.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("preview-frame").unwrap().size.height > frame.height);
+
+    let portrait = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let size = cx.debug_bounds("ql-image-pixels").unwrap().size;
+        size.height > size.width
+    };
+    cx.simulate_keystrokes("space");
+    assert!(portrait(cx));
+    cx.simulate_keystrokes("ctrl-shift-=");
+    assert!(!portrait(cx));
+    cx.simulate_keystrokes("ctrl-_ ctrl-=");
+    assert!(portrait(cx), "zooming keeps the rotated shape");
+    cx.simulate_keystrokes("ctrl-shift-+");
+    assert!(!portrait(cx));
+    cx.simulate_keystrokes("ctrl-+");
+    assert!(portrait(cx), "Shift may be consumed when producing +");
+    assert!(view.update(cx, |v, cx| matches!(
+        v.preview.read(cx).shown().map(|p| &p.body),
+        Some(PreviewBody::Image {
+            width: 240,
+            height: 60,
+            ..
+        })
+    )));
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "b.png previewed", |v, cx| {
+        previewed(v, cx) && v.preview.read(cx).shown().unwrap().entry.name.as_ref() == "b.png"
+    });
+    assert!(!portrait(cx), "a different file starts upright");
+}
+
 /// On a PDF the wheel turns pages; zoomed in, it first scrolls the page, then turns to the next
 /// one at its top.
 #[gpui::test]

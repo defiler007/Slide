@@ -10,7 +10,7 @@ use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::{App, Context};
 use rust_i18n::t;
 
-use super::enter::{EnterIn, archives_as_folders, as_folder, opens_here};
+use super::enter::{EnterIn, FileOpen, archives_as_folders, as_folder, opens_here};
 use super::preview::PreviewPane;
 use super::{AppEvent, ErrorAction, Explorer, spawn_thread};
 use crate::op_center::OpCenter;
@@ -20,18 +20,52 @@ use crate::shell::{OpOutcome, OpProgress, Shell, ShellError};
 /// cancelled.
 const SHOW_AFTER: Duration = Duration::from_millis(700);
 
+/// One notice per app, shared by all the windows and extraction workers.
+#[derive(Default)]
+struct CopyNotice(Arc<AtomicBool>);
+
+impl gpui::Global for CopyNotice {}
+
 impl Explorer {
-    /// Opens files inside archives. Only default activation may enter a nested archive.
-    pub(super) fn open_packed(&self, paths: Vec<PathBuf>, enter: bool, cx: &mut App) {
+    /// Explicit archive requests have already been handled as folders. For PDFs, decide
+    /// before unpacking so a settings change during a password prompt can't change the action.
+    pub(super) fn open_packed(&self, paths: Vec<PathBuf>, mode: FileOpen, cx: &mut App) {
+        if paths.is_empty() {
+            return;
+        }
+        let pdf_in_app = crate::settings::SettingsStore::try_global(cx)
+            .is_none_or(|store| store.read(cx).settings.pdf_in_app);
+        let view_pdfs = match mode {
+            FileOpen::Default => pdf_in_app,
+            FileOpen::Menu => !pdf_in_app,
+            FileOpen::NewTab => true,
+        };
+        let generation = self.dir_service.current_gen();
+        let tx = self.events_tx.clone();
         self.with_copies(
             paths,
-            enter,
-            |shell, copies| {
-                // As for any file: what opens with Arke itself isn't handed over (#913).
-                if copies.iter().any(|copy| shell.opens_with_arke(copy)) {
-                    return Err(ShellError::OpensWithArke);
+            mode == FileOpen::Default,
+            move |shell, copies| {
+                // local_copies uses the shared download cache. Copies outlive this worker
+                // and are pruned on a later startup, not when the viewer starts reading.
+                let (pdfs, copies): (Vec<_>, Vec<_>) = copies
+                    .into_iter()
+                    .partition(|p| view_pdfs && crate::workspace::pdf::disk_pdf(p));
+                if !pdfs.is_empty() {
+                    let _ = tx.send(AppEvent::PackedPdfs {
+                        generation,
+                        paths: pdfs,
+                        first_here: mode != FileOpen::NewTab,
+                    });
                 }
-                match copies {
+                // As for any file: what opens with Arke itself isn't handed over (#913).
+                let (ours, copies): (Vec<_>, Vec<_>) =
+                    copies.into_iter().partition(|p| shell.opens_with_arke(p));
+                for path in ours {
+                    mode.handle_self_association(shell, &path)?;
+                }
+                match copies.as_slice() {
+                    [] => Ok(()),
                     [copy] => shell.open(copy, None),
                     copies => {
                         let failed = shell.open_many(copies, None).into_iter().next();
@@ -82,7 +116,7 @@ impl Explorer {
         &self,
         paths: Vec<PathBuf>,
         enter: bool,
-        then: impl FnOnce(&dyn Shell, &[PathBuf]) -> Result<(), ShellError> + Send + 'static,
+        then: impl FnOnce(&dyn Shell, Vec<PathBuf>) -> Result<(), ShellError> + Send + 'static,
         cx: &mut App,
     ) {
         const VERB: &str = "op.extract";
@@ -98,6 +132,7 @@ impl Explorer {
         let tx = self.events_tx.clone();
         let running = Arc::clone(&progress);
         let as_folders = archives_as_folders(cx);
+        let said = Arc::clone(&cx.default_global::<CopyNotice>().0);
         spawn_thread("open-packed", move || {
             let goes_in =
                 |p: &PathBuf| enter && as_folder(p).is_some() && opens_here(&*shell, p, as_folders);
@@ -126,10 +161,11 @@ impl Explorer {
                 // The password was given for it, if it takes one: the preview may go on too.
                 let _ = tx.send(AppEvent::ArchiveUnlocked);
             }
-            let result = copies.and_then(|copies| then(&*shell, &copies));
+            let result = copies.and_then(|copies| then(&*shell, copies));
             match result {
                 Ok(()) => {
-                    if let Some(text) = say_once_that_copies_stay_copies() {
+                    if !said.swap(true, Ordering::Relaxed) {
+                        let text = t!("archive.opened_copy").into_owned();
                         let _ = tx.send(AppEvent::Notice(Ok(text)));
                     }
                 }
@@ -191,11 +227,4 @@ pub(super) fn folder_on_disk(folder: &Path) -> PathBuf {
     }
     let file = arke_core::archive_path::holding_file(folder);
     file.parent().map_or_default(Path::to_path_buf)
-}
-
-/// What is said the first time in a run that a file in an archive is opened: changes to it don't
-/// end up in the archive.
-fn say_once_that_copies_stay_copies() -> Option<String> {
-    static SAID: AtomicBool = AtomicBool::new(false);
-    (!SAID.swap(true, Ordering::Relaxed)).then(|| t!("archive.opened_copy").into_owned())
 }

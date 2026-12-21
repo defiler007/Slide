@@ -205,3 +205,377 @@ pdf.unlock:
   pl: Odblokuj
   uk: Розблокувати
   el-GR: Ξεκλείδωμα
+pdf.rotate_left:
+  en: Rotate left
+  zh-TW: 向左旋轉
+  zh-CN: 向左旋转
+  de: Nach links drehen
+  es: Girar a la izquierda
+  pt-BR: Girar para a esquerda
+  ja: 左に回転
+  ru: Повернуть влево
+  fr: Pivoter à gauche
+  ko: 왼쪽으로 회전
+  th: หมุนไปทางซ้าย
+  vi: Xoay trái
+  it: Ruota a sinistra
+  pl: Obróć w lewo
+  uk: Повернути ліворуч
+  el-GR: Περιστροφή αριστερά
+pdf.rotate_right:
+  en: Rotate right
+  zh-TW: 向右旋轉
+  zh-CN: 向右旋转
+  de: Nach rechts drehen
+  es: Girar a la derecha
+  pt-BR: Girar para a direita
+  ja: 右に回転
+  ru: Повернуть вправо
+  fr: Pivoter à droite
+  ko: 오른쪽으로 회전
+  th: หมุนไปทางขวา
+  vi: Xoay phải
+  it: Ruota a destra
+  pl: Obróć w prawo
+  uk: Повернути праворуч
+  el-GR: Περιστροφή δεξιά
+pdf.first_page:
+  en: First page
+  zh-TW: 第一頁
+  zh-CN: 第一页
+  de: Erste Seite
+  es: Primera página
+  pt-BR: Primeira página
+  ja: 最初のページ
+  ru: Первая страница
+  fr: Première page
+  ko: 첫 페이지
+  th: หน้าแรก
+  vi: Trang đầu
+  it: Prima pagina
+  pl: Pierwsza strona
+  uk: Перша сторінка
+  el-GR: Πρώτη σελίδα
+pdf.last_page:
+  en: Last page
+  zh-TW: 最後一頁
+  zh-CN: 最后一页
+  de: Letzte Seite
+  es: Última página
+  pt-BR: Última página
+  ja: 最後のページ
+  ru: Последняя страница
+  fr: Dernière page
+  ko: 마지막 페이지
+  th: หน้าสุดท้าย
+  vi: Trang cuối
+  it: Ultima pagina
+  pl: Ostatnia strona
+  uk: Остання сторінка
+  el-GR: Τελευταία σελίδα
+pdf.go_to_page:
+  en: Go to page
+  zh-TW: 跳至頁面
+  zh-CN: 跳转到页面
+  de: Gehe zu Seite
+  es: Ir a la página
+  pt-BR: Ir para a página
+  ja: ページに移動
+  ru: Перейти к странице
+  fr: Aller à la page
+  ko: 페이지로 이동
+  th: ไปที่หน้า
+  vi: Đi đến trang
+  it: Vai alla pagina
+  pl: Przejdź do strony
+  uk: Перейти до сторінки
+  el-GR: Μετάβαση στη σελίδα
+pdf.zoom_in:
+  en: Zoom in
+  zh-TW: 放大
+  zh-CN: 放大
+  de: Vergrößern
+  es: Acercar
+  pt-BR: Ampliar
+  ja: 拡大
+  ru: Увеличить
+  fr: Zoom avant
+  ko: 확대
+  th: ซูมเข้า
+  vi: Phóng to
+  it: Ingrandisci
+  pl: Powiększ
+  uk: Збільшити
+  el-GR: Μεγέθυνση
+pdf.zoom_out:
+  en: Zoom out
+  zh-TW: 縮小
+  zh-CN: 缩小
+  de: Verkleinern
+  es: Alejar
+  pt-BR: Reduzir
+  ja: 縮小
+  ru: Уменьшить
+  fr: Zoom arrière
+  ko: 축소
+  th: ซูมออก
+  vi: Thu nhỏ
+  it: Riduci
+  pl: Pomniejsz
+  uk: Зменшити
+  el-GR: Σμίκρυνση
+pdf.reset_zoom:
+  en: Reset zoom
+  zh-TW: 重設縮放比例
+  zh-CN: 重置缩放比例
+  de: Zoom zurücksetzen
+  es: Restablecer zoom
+  pt-BR: Redefinir zoom
+  ja: ズームをリセット
+  ru: Сбросить масштаб
+  fr: Réinitialiser le zoom
+  ko: 확대/축소 초기화
+  th: รีเซ็ตการซูม
+  vi: Đặt lại mức thu phóng
+  it: Reimposta zoom
+  pl: Resetuj powiększenie
+  uk: Скинути масштаб
+  el-GR: Επαναφορά ζουμ
+pdf.fit_width:
+  en: Fit width
+  zh-TW: 符合寬度
+  zh-CN: 适合宽度
+  de: An Breite anpassen
+  es: Ajustar al ancho
+  pt-BR: Ajustar à largura
+  ja: 幅に合わせる
+  ru: По ширине
+  fr: Ajuster à la largeur
+  ko: 너비에 맞추기
+  th: พอดีกับความกว้าง
+  vi: Vừa chiều rộng
+  it: Adatta alla larghezza
+  pl: Dopasuj do szerokości
+  uk: За шириною
+  el-GR: Προσαρμογή στο πλάτος
+pdf.fit_page:
+  en: Fit page
+  zh-TW: 符合頁面大小
+  zh-CN: 适合页面
+  de: Ganze Seite anzeigen
+  es: Ajustar a la página
+  pt-BR: Ajustar à página
+  ja: ページ全体を表示
+  ru: Страница целиком
+  fr: Ajuster à la page
+  ko: 페이지에 맞추기
+  th: พอดีกับหน้า
+  vi: Vừa trang
+  it: Adatta alla pagina
+  pl: Dopasuj do strony
+  uk: Сторінка повністю
+  el-GR: Προσαρμογή στη σελίδα
+pdf.outline:
+  en: Bookmarks
+  zh-TW: 書籤
+  zh-CN: 书签
+  de: Lesezeichen
+  es: Marcadores
+  pt-BR: Marcadores
+  ja: しおり
+  ru: Закладки
+  fr: Signets
+  ko: 책갈피
+  th: บุ๊กมาร์ก
+  vi: Dấu trang
+  it: Segnalibri
+  pl: Zakładki
+  uk: Закладки
+  el-GR: Σελιδοδείκτες
+pdf.match_case:
+  en: Match case
+  zh-TW: 區分大小寫
+  zh-CN: 区分大小写
+  de: Groß-/Kleinschreibung beachten
+  es: Distinguir mayúsculas y minúsculas
+  pt-BR: Diferenciar maiúsculas de minúsculas
+  ja: 大文字と小文字を区別
+  ru: Учитывать регистр
+  fr: Respecter la casse
+  ko: 대소문자 구분
+  th: แยกตัวพิมพ์เล็กและใหญ่
+  vi: Phân biệt chữ hoa và chữ thường
+  it: Distingui maiuscole e minuscole
+  pl: Uwzględnij wielkość liter
+  uk: Враховувати регістр
+  el-GR: Διάκριση πεζών-κεφαλαίων
+pdf.whole_words:
+  en: Whole words
+  zh-TW: 全字比對
+  zh-CN: 全字匹配
+  de: Ganze Wörter
+  es: Palabras completas
+  pt-BR: Palavras inteiras
+  ja: 単語単位で検索
+  ru: Слова целиком
+  fr: Mots entiers
+  ko: 단어 단위로 찾기
+  th: ทั้งคำ
+  vi: Khớp toàn bộ từ
+  it: Parole intere
+  pl: Całe wyrazy
+  uk: Слова повністю
+  el-GR: Ολόκληρες λέξεις
+pdf.current_page:
+  en: Current page only
+  zh-TW: 僅限目前頁面
+  zh-CN: 仅当前页
+  de: Nur aktuelle Seite
+  es: Solo la página actual
+  pt-BR: Somente a página atual
+  ja: 現在のページのみ
+  ru: Только текущая страница
+  fr: Page actuelle uniquement
+  ko: 현재 페이지만
+  th: เฉพาะหน้าปัจจุบัน
+  vi: Chỉ trang hiện tại
+  it: Solo pagina corrente
+  pl: Tylko bieżąca strona
+  uk: Лише поточна сторінка
+  el-GR: Μόνο η τρέχουσα σελίδα
+pdf.next_match:
+  en: Next match
+  zh-TW: 下一個相符項目
+  zh-CN: 下一个匹配项
+  de: Nächster Treffer
+  es: Siguiente coincidencia
+  pt-BR: Próxima ocorrência
+  ja: 次の検索結果
+  ru: Следующее совпадение
+  fr: Occurrence suivante
+  ko: 다음 검색 결과
+  th: ผลลัพธ์ถัดไป
+  vi: Kết quả tiếp theo
+  it: Corrispondenza successiva
+  pl: Następne dopasowanie
+  uk: Наступний збіг
+  el-GR: Επόμενη αντιστοιχία
+pdf.prev_match:
+  en: Previous match
+  zh-TW: 上一個相符項目
+  zh-CN: 上一个匹配项
+  de: Vorheriger Treffer
+  es: Coincidencia anterior
+  pt-BR: Ocorrência anterior
+  ja: 前の検索結果
+  ru: Предыдущее совпадение
+  fr: Occurrence précédente
+  ko: 이전 검색 결과
+  th: ผลลัพธ์ก่อนหน้า
+  vi: Kết quả trước đó
+  it: Corrispondenza precedente
+  pl: Poprzednie dopasowanie
+  uk: Попередній збіг
+  el-GR: Προηγούμενη αντιστοιχία
+pdf.no_matches:
+  en: No matches
+  zh-TW: 找不到相符項目
+  zh-CN: 未找到匹配项
+  de: Keine Treffer
+  es: Sin coincidencias
+  pt-BR: Nenhuma ocorrência
+  ja: 一致する結果がありません
+  ru: Совпадений нет
+  fr: Aucune occurrence
+  ko: 검색 결과 없음
+  th: ไม่พบผลลัพธ์ที่ตรงกัน
+  vi: Không có kết quả phù hợp
+  it: Nessuna corrispondenza
+  pl: Brak dopasowań
+  uk: Збігів немає
+  el-GR: Δεν βρέθηκαν αντιστοιχίες
+pdf.open_external:
+  en: Open externally
+  zh-TW: 使用外部程式開啟
+  zh-CN: 使用外部程序打开
+  de: Extern öffnen
+  es: Abrir externamente
+  pt-BR: Abrir externamente
+  ja: 外部アプリで開く
+  ru: Открыть во внешней программе
+  fr: Ouvrir dans une autre application
+  ko: 외부 앱으로 열기
+  th: เปิดด้วยแอปภายนอก
+  vi: Mở bằng ứng dụng bên ngoài
+  it: Apri esternamente
+  pl: Otwórz w zewnętrznym programie
+  uk: Відкрити в зовнішній програмі
+  el-GR: Άνοιγμα με εξωτερική εφαρμογή
+pdf.highlight:
+  en: Highlight text (this tab only)
+  zh-TW: 醒目提示文字（僅限此分頁）
+  zh-CN: 高亮文本（仅限此标签页）
+  de: Text hervorheben (nur in diesem Tab)
+  es: Resaltar texto (solo en esta pestaña)
+  pt-BR: Realçar texto (somente nesta aba)
+  ja: テキストをハイライト（このタブのみ）
+  ru: Выделить текст цветом (только в этой вкладке)
+  fr: Surligner du texte (dans cet onglet uniquement)
+  ko: 텍스트 강조 표시 (이 탭에서만)
+  th: ไฮไลต์ข้อความ (เฉพาะแท็บนี้)
+  vi: Tô sáng văn bản (chỉ trong thẻ này)
+  it: Evidenzia testo (solo in questa scheda)
+  pl: Wyróżnij tekst (tylko w tej karcie)
+  uk: Підсвітити текст (лише в цій вкладці)
+  el-GR: Επισήμανση κειμένου (μόνο σε αυτήν την καρτέλα)
+pdf.area:
+  en: Highlight area (this tab only)
+  zh-TW: 醒目提示區域（僅限此分頁）
+  zh-CN: 高亮区域（仅限此标签页）
+  de: Bereich hervorheben (nur in diesem Tab)
+  es: Resaltar área (solo en esta pestaña)
+  pt-BR: Realçar área (somente nesta aba)
+  ja: 範囲をハイライト（このタブのみ）
+  ru: Выделить область цветом (только в этой вкладке)
+  fr: Surligner une zone (dans cet onglet uniquement)
+  ko: 영역 강조 표시 (이 탭에서만)
+  th: ไฮไลต์พื้นที่ (เฉพาะแท็บนี้)
+  vi: Tô sáng vùng (chỉ trong thẻ này)
+  it: Evidenzia area (solo in questa scheda)
+  pl: Wyróżnij obszar (tylko w tej karcie)
+  uk: Підсвітити область (лише в цій вкладці)
+  el-GR: Επισήμανση περιοχής (μόνο σε αυτήν την καρτέλα)
+pdf.undo_mark:
+  en: Undo last highlight
+  zh-TW: 復原上次的醒目提示
+  zh-CN: 撤销上次高亮
+  de: Letzte Hervorhebung rückgängig machen
+  es: Deshacer el último resaltado
+  pt-BR: Desfazer o último realce
+  ja: 直前のハイライトを元に戻す
+  ru: Отменить последнее выделение цветом
+  fr: Annuler le dernier surlignage
+  ko: 마지막 강조 표시 취소
+  th: เลิกทำการไฮไลต์ล่าสุด
+  vi: Hoàn tác lần tô sáng gần nhất
+  it: Annulla ultima evidenziazione
+  pl: Cofnij ostatnie wyróżnienie
+  uk: Скасувати останнє підсвічування
+  el-GR: Αναίρεση τελευταίας επισήμανσης
+pdf.copy_text:
+  en: Copy selected text
+  zh-TW: 複製選取的文字
+  zh-CN: 复制选中的文本
+  de: Ausgewählten Text kopieren
+  es: Copiar el texto seleccionado
+  pt-BR: Copiar texto selecionado
+  ja: 選択したテキストをコピー
+  ru: Копировать выделенный текст
+  fr: Copier le texte sélectionné
+  ko: 선택한 텍스트 복사
+  th: คัดลอกข้อความที่เลือก
+  vi: Sao chép văn bản đã chọn
+  it: Copia il testo selezionato
+  pl: Kopiuj zaznaczony tekst
+  uk: Копіювати виділений текст
+  el-GR: Αντιγραφή επιλεγμένου κειμένου

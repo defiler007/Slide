@@ -123,7 +123,7 @@ impl Pages {
     }
 
     /// Closes every page the list view `view` owns.
-    fn close_owned_by(&mut self, view: EntityId) {
+    pub(super) fn close_owned_by(&mut self, view: EntityId) {
         if self.settings.as_ref().is_some_and(|p| p.owner.view == view) {
             self.settings = None;
         }

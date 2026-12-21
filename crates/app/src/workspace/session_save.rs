@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 use gpui::{App, Context, Subscription, Window};
 
-use super::{Startup, Workspace};
+use super::{Startup, Tab, Workspace};
+use crate::explorer::Explorer;
 use crate::settings::{KeepsUnknownKeys, SettingsStore};
 
 /// What a window saves of itself: its tabs in the session, again only when they change, and its
@@ -35,6 +36,28 @@ impl SessionSave {
 }
 
 impl Workspace {
+    /// Extracted archive members are cached copies. They can be revisited in this process,
+    /// but the cache may be pruned on startup. Restore the underlying archive instead.
+    fn saved_pdf<'a>(&self, tab: &'a Tab) -> Option<&'a Path> {
+        let path = tab.pdf.as_ref()?.path.as_path();
+        (!path.starts_with(self.services.remotes.cache_dir())).then_some(path)
+    }
+
+    fn saved_history(&self, pane: &Explorer) -> arke_core::History {
+        let cache = self.services.remotes.cache_dir();
+        let mut history = pane.history.clone();
+        let folder = match pane.display_location() {
+            Some(arke_core::Location::Page(_)) => None,
+            Some(arke_core::Location::Pdf(path)) if !path.starts_with(cache) => None,
+            _ => pane.session_path(),
+        };
+        history.retain(
+            |loc| !matches!(loc, arke_core::Location::Pdf(path) if path.starts_with(cache)),
+            folder,
+        );
+        history
+    }
+
     /// The Settings or Recycle Bin page tab `ix` shows, which it comes back as (#598).
     pub(super) fn tab_page(&self, ix: usize) -> Option<crate::settings::SessionPage> {
         use crate::settings::SessionPage;
@@ -68,7 +91,15 @@ impl Workspace {
             let panes: Vec<PathBuf> = tab
                 .panes
                 .iter()
-                .filter_map(|p| p.view.read(cx).display_path().map(Path::to_path_buf))
+                .filter_map(|p| {
+                    let e = p.view.read(cx);
+                    let path = if expanded {
+                        e.display_path()
+                    } else {
+                        e.session_path()
+                    };
+                    path.map(Path::to_path_buf)
+                })
                 .collect();
             if panes.is_empty() {
                 continue;
@@ -92,16 +123,33 @@ impl Workspace {
             } else {
                 folds
             };
+            // Keep browser history local to the session, not in named workspaces. An empty
+            // stack on Home is meaningful: a legacy Home tab implicitly went Back to its folder.
+            let home = self.tab_has_home(ix) && tab.pdf.is_none();
+            let mut histories = Vec::new();
+            if !expanded {
+                histories.extend(
+                    tab.panes
+                        .iter()
+                        .map(|p| p.view.read(cx))
+                        .filter(|e| e.session_path().is_some())
+                        .map(|e| self.saved_history(e)),
+                );
+                if !home && histories.iter().all(arke_core::History::is_empty) {
+                    histories.clear();
+                }
+            }
             tabs.push(crate::settings::SessionTab {
+                histories,
                 expanded: folds,
                 active_pane: tab.active_pane.min(panes.len() - 1),
                 ratio: tab.ratio,
                 pinned: tab.pinned,
                 name: tab.name.clone().filter(|_| tab.pinned),
                 synced: tab.synced && panes.len() > 1,
-                home: self.tab_has_home(ix) && tab.pdf.is_none(),
+                home,
                 page: self.tab_page(ix),
-                pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
+                pdf: self.saved_pdf(tab).map(Path::to_path_buf),
                 panes,
                 other: serde_json::Map::new(),
             });
@@ -134,13 +182,19 @@ impl Workspace {
         for (ix, tab) in self.tabs.iter().enumerate() {
             let saved_tab = saved.tabs.get(kept);
             let mut panes = 0;
-            for (n, path) in tab
+            for (n, (path, pane)) in tab
                 .panes
                 .iter()
-                .filter_map(|p| p.view.read(cx).display_path())
+                .map(|p| p.view.read(cx))
+                .filter_map(|e| Some((e.session_path()?, e)))
                 .enumerate()
             {
-                if saved_tab.and_then(|t| t.panes.get(n)).map(PathBuf::as_path) != Some(path) {
+                let history = saved_tab.and_then(|t| t.histories.get(n));
+                let matches =
+                    |h: &arke_core::History| history.map_or_else(|| h.is_empty(), |old| old == h);
+                if saved_tab.and_then(|t| t.panes.get(n)).map(PathBuf::as_path) != Some(path)
+                    || (!matches(&pane.history) && !matches(&self.saved_history(pane)))
+                {
                     return false;
                 }
                 panes = n + 1;
@@ -169,7 +223,7 @@ impl Workspace {
                 saved_tab.page,
             );
             let own_name = tab.name.as_deref().filter(|_| tab.pinned);
-            let pdf = tab.pdf.as_ref().map(|pdf| pdf.path.as_path());
+            let pdf = self.saved_pdf(tab);
             if saved_tab.panes.len() != panes
                 || have != want
                 || saved_tab.name.as_deref() != own_name
