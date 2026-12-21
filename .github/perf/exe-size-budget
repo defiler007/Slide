@@ -6,7 +6,9 @@
 # 0.9 MB), the menu editor, writing to phones, FTP, and four languages (75 KB). 0.14.1 adds about
 # 1.2 MB in the thin-LTO build: the index kept up to date in place (a delta beside it, a file per
 # drive, merges written as they go, folder renames by id), the phone helper process, and
-# finishing copies the copy engine stops on for long paths.
+# finishing copies the copy engine stops on for long paths. Slide 0.14.0 shipped at 67,889,152.
+# Slide 0.15.0 fat LTO is 72,478,720: the PDF reader (gpui-pdf, ribbon, search, rotation), legacy
+# .doc/.xls preview, and the rest of the 0.15.0 reader, preview, and navigation work.
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-60900000
+73000000
