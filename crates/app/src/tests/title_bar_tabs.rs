@@ -183,7 +183,10 @@ fn tabs_in_the_title_bar_share_its_row(cx: &mut TestAppContext) {
 
 /// Title search shrinks as tabs take the row, and hides when even its minimum no longer fits.
 #[gpui::test]
-#[expect(clippy::too_many_lines, reason = "title search layout across tab counts")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "title search layout across tab counts"
+)]
 fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open(cx, 1500.);
     place(
