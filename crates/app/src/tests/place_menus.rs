@@ -760,8 +760,10 @@ fn recent_file_open_uses_the_same_pdf_and_archive_routes(cx: &mut TestAppContext
     assert!(cx.debug_bounds("pdf-page").is_some());
     assert!(cx.debug_bounds("tab-1").is_none());
     cx.simulate_keystrokes("alt-left");
-    refresh(cx);
-    assert!(cx.debug_bounds("home-recent a.pdf").is_some());
+    // Home reloads recent files in the background when it opens again.
+    settle(cx, "recent files after the PDF", |cx| {
+        cx.debug_bounds("home-recent a.pdf").is_some()
+    });
 
     change(cx, |st| st.pdf_in_app = false);
     pick(
@@ -773,8 +775,9 @@ fn recent_file_open_uses_the_same_pdf_and_archive_routes(cx: &mut TestAppContext
     assert!(cx.debug_bounds("pdf-page").is_some());
     assert!(cx.debug_bounds("tab-1").is_none());
     cx.simulate_keystrokes("alt-left");
-    refresh(cx);
-    assert!(cx.debug_bounds("pdf-page").is_none());
+    settle(cx, "recent files after the PDF", |cx| {
+        cx.debug_bounds("pdf-page").is_none() && cx.debug_bounds("home-recent b.zip").is_some()
+    });
     pick(
         &view,
         cx,

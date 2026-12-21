@@ -3002,7 +3002,8 @@ access.reveal:
   el-GR: ξ
 # access.reveal on Linux, where the row names the desktop's file manager: a letter of those words
 # that no other row of the file menus has. English, German, French and Italian have none left and
-# keep File Explorer's X after the text, as "Add to favorites" keeps its Q.
+# keep File Explorer's X after the text, as "Add to favorites" keeps its Q. Greek uses ω: Δ
+# lowercases to δ, which Copy path already has.
 access.reveal_linux:
   en: "X"
   zh-TW: "X"
@@ -3019,7 +3020,7 @@ access.reveal_linux:
   it: "X"
   pl: E
   uk: П
-  el-GR: Δ
+  el-GR: ω
 access.props:
   en: "R"
   zh-TW: "R"
