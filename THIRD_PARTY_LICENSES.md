@@ -7,7 +7,7 @@ design references and other third-party material are in `THIRD_PARTY_NOTICES.md`
 
 ## Overview
 
-- Apache License 2.0: 498
+- Apache License 2.0: 499
 - MIT License: 151
 - ISC License: 26
 - Unicode License v3: 25
@@ -6378,6 +6378,7 @@ Used by:
 - fastrand 2.5.0 (https://github.com/smol-rs/fastrand)
 - filetime 0.2.29 (https://github.com/alexcrichton/filetime)
 - flate2 1.1.11 (https://github.com/rust-lang/flate2-rs)
+- fnv 1.0.7 (https://github.com/servo/rust-fnv)
 - form_urlencoded 1.2.3 (https://github.com/servo/rust-url)
 - futures-lite 2.6.1 (https://github.com/smol-rs/futures-lite)
 - gethostname 1.1.0 (https://codeberg.org/swsnr/gethostname.rs.git)
@@ -13087,36 +13088,6 @@ third-party/chromium/LICENSE.
 
 Used by:
 
-- cfb 0.17.0 (https://github.com/mdsteele/rust-cfb)
-
-````text
-MIT License
-
-Copyright (c) 2017 Matthew D. Steele
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-````
-
-## MIT License
-
-Used by:
-
 - rustybuzz 0.20.1 (https://github.com/harfbuzz/rustybuzz)
 
 ````text
@@ -14547,6 +14518,37 @@ Used by:
 MIT License
 
 Copyright (c) 2016 Junfeng Liu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+````
+
+## MIT License
+
+Used by:
+
+- cfb 0.17.0 (https://github.com/mdsteele/rust-cfb)
+
+````text
+MIT License
+
+Copyright (c) 2017 Matthew D. Steele
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
