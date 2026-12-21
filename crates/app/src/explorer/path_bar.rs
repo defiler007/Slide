@@ -1051,7 +1051,7 @@ impl Explorer {
     /// The path bar's room outside its breadcrumbs: the bar's line and padding, the leading and
     /// trailing › and the blank area for clicking to edit, and with the search in the path box
     /// (tabs in the title bar) its magnifier.
-    fn path_chrome(&self) -> Pixels {
+    fn path_chrome() -> Pixels {
         let magnifier = theme::h_ctl_xs();
         // The two ›, and the button of the recent locations.
         px(2.) + theme::s_4() * 2. + theme::s_20() * 3. + path_blank_min() + magnifier
@@ -1140,7 +1140,7 @@ impl Explorer {
         // The slot is the bar's share of the pane row and what the rest left over, the same in
         // every folder (`Explorer::row_layout`, #528): the levels fold to fit it. Search results
         // shown here take the room of their tag too (#562).
-        let avail = slot - self.path_chrome() - self.search_tag_width(window);
+        let avail = slot - Self::path_chrome() - self.search_tag_width(window);
         let (widths, more) = Self::crumb_widths(crumbs, window);
         super::layout::fit_crumbs(&widths, avail, more, path_blank_min() - path_blank_tight())
     }
@@ -1483,8 +1483,8 @@ impl Explorer {
                     .debug_selector(move || format!("crumb-{i}"))
                     .flex()
                     .items_center()
-                    .when(!drive, |d| d.min_w_0())
-                    .when(drive, |d| d.flex_none())
+                    .when(!drive, gpui::Styled::min_w_0)
+                    .when(drive, gpui::Styled::flex_none)
                     .when(!drive, |d| d.flex_shrink(shrink))
                     .children(chevron)
                     .child(piece)
@@ -1940,7 +1940,7 @@ fn crumb_piece(
         // When space runs out earlier segments truncate first; the current folder truncates last.
         // The drive stays whole: a squeezed "C:" is no drive at all (#538).
         .when(!drive, |d| d.min_w_0().truncate())
-        .when(drive, |d| d.flex_none())
+        .when(drive, gpui::Styled::flex_none)
         .when(is_last, |d| {
             d.text_size(theme::fs_15())
                 .font_weight(theme::FW_STRONG)

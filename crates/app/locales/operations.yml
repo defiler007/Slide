@@ -396,7 +396,7 @@ toast.op_progress:
   it: "%{op}: completati %{done}"
   pl: "%{op}: gotowe: %{done}"
   uk: "%{op}: виконано %{done}"
-  el-GR: "%{op}: %{done} ολοκληρώθηκαν"
+  el-GR: "%{op}: %{done} έτοιμα"
 toast.op_cancelling:
   en: "%{op}: stopping…"
   zh-TW: "%{op}：正在停止…"
@@ -3993,7 +3993,7 @@ ops.state_running_one:
   it: 1 elemento completato
   pl: Gotowy 1 element
   uk: Опрацьовано 1 елемент
-  el-GR: 1 στοιχείο ολοκληρώθηκε
+  el-GR: 1 έτοιμο
 ops.state_running_other:
   en: "%{count} items done"
   zh-TW: "已處理 %{count} 項"
@@ -4010,7 +4010,7 @@ ops.state_running_other:
   it: "%{count} elementi completati"
   pl: "Gotowe elementy: %{count}"
   uk: "Опрацьовано: %{count}"
-  el-GR: "%{count} στοιχεία ολοκληρώθηκαν"
+  el-GR: "%{count} έτοιμα"
 ops.rate_bytes:
   en: "%{size}/s"
   zh-TW: 每秒 %{size}

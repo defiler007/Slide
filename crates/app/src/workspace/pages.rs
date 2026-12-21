@@ -236,11 +236,11 @@ impl Workspace {
         if self.pdf_open() {
             return self.focus_pdf_search(window, cx);
         }
-        if self.settings_open() {
-            if let Some(panel) = self.pages.settings.as_ref().map(|p| p.panel.clone()) {
-                panel.update(cx, |panel, cx| panel.focus_title_search(window, cx));
-                return true;
-            }
+        if self.settings_open()
+            && let Some(panel) = self.pages.settings.as_ref().map(|p| p.panel.clone())
+        {
+            panel.update(cx, |panel, cx| panel.focus_title_search(window, cx));
+            return true;
         }
         let Some(search) = self.shown_page_search(cx) else {
             return false;

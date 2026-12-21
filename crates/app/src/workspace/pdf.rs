@@ -39,7 +39,7 @@ pub(super) struct PdfPane {
     password_dialog: Option<Entity<PdfPasswordDialog>>,
     search: Entity<PdfSearch>,
     _events: Subscription,
-    _password_events: Option<Subscription>,
+    password_events: Option<Subscription>,
     _search_events: Subscription,
     _controls: Subscription,
     _search_focus: [Subscription; 2],
@@ -142,13 +142,12 @@ impl Workspace {
                     .filter(|p| !p.starts_with(self.services.remotes.cache_dir()))
             })
             .filter(|parent| !parent.as_os_str().is_empty())
-            .map(Path::to_path_buf)
-            .unwrap_or_else(home);
-        let pane = self.make_pane(folder, None, std::time::Instant::now(), window, cx);
-        pane.view.update(cx, |e, _| e.set_page(page));
+            .map_or_else(home, Path::to_path_buf);
+        let child = self.make_pane(folder, None, std::time::Instant::now(), window, cx);
+        child.view.update(cx, |e, _| e.set_page(page));
         self.release_tab_widths();
         let at = at.clamp(self.pinned_count(), self.tabs.len());
-        self.tabs.insert(at, Tab::new(pane));
+        self.tabs.insert(at, Tab::new(child));
         self.attach_pdf(at, path, window, cx);
         self.activate(at, window, cx);
         cx.notify();
@@ -238,8 +237,8 @@ impl Workspace {
             }
         });
         let search = cx.new(|cx| {
-            let page = cx.weak_entity();
-            let box_ = cx.new(|cx| SearchBox::new(page, window, cx));
+            let pdf = cx.weak_entity();
+            let box_ = cx.new(|cx| SearchBox::new(pdf, window, cx));
             PdfSearch { search: box_ }
         });
         let search_box = search.read(cx).search.clone();
@@ -262,7 +261,7 @@ impl Workspace {
                 password_dialog: None,
                 search,
                 _events: events,
-                _password_events: None,
+                password_events: None,
                 _search_events: search_events,
                 _controls: controls,
                 _search_focus: search_focus,
@@ -294,7 +293,7 @@ impl Workspace {
                     self.show_pdf_password(ix, wrong, window, cx);
                 } else if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
                     pdf.password_dialog = None;
-                    pdf._password_events = None;
+                    pdf.password_events = None;
                     pdf.annots_loaded = false;
                     self.load_pdf_annots(ix, cx);
                 }
@@ -302,7 +301,7 @@ impl Workspace {
             PdfEvent::LoadFailed => {
                 if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
                     pdf.password_dialog = None;
-                    pdf._password_events = None;
+                    pdf.password_events = None;
                 }
             }
             PdfEvent::FieldClicked { .. } => {}
@@ -329,7 +328,7 @@ impl Workspace {
         let events = cx.subscribe_in(&dialog, window, Self::on_pdf_password);
         if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
             pdf.password_dialog = Some(dialog);
-            pdf._password_events = Some(events);
+            pdf.password_events = Some(events);
         }
     }
 
@@ -359,7 +358,7 @@ impl Workspace {
             PdfPasswordEvent::Closed => {
                 if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
                     pdf.password_dialog = None;
-                    pdf._password_events = None;
+                    pdf.password_events = None;
                 }
                 self.close_tab(ix, window, cx);
             }
@@ -377,15 +376,14 @@ impl Workspace {
         let path = pdf.path.clone();
         let password = pdf.password.clone().unwrap_or_default();
         let view = pdf.view.clone();
-        let serial = {
-            let pdf = self
-                .tabs
-                .get_mut(ix)
-                .and_then(|tab| tab.pdf.as_mut())
-                .unwrap();
-            pdf.annots_serial = pdf.annots_serial.wrapping_add(1);
-            pdf.annots_serial
+        let Some(tab) = self.tabs.get_mut(ix) else {
+            return;
         };
+        let Some(pdf_tab) = tab.pdf.as_mut() else {
+            return;
+        };
+        pdf_tab.annots_serial = pdf_tab.annots_serial.wrapping_add(1);
+        let serial = pdf_tab.annots_serial;
         cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_executor()
@@ -520,9 +518,9 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .child(div().flex_1().min_w_0().min_h_0().child(view.clone()));
+            .child(div().flex_1().min_w_0().min_h_0().child(view));
         if comments_open {
-            body = body.child(self.pdf_comments_panel(&comments, cx));
+            body = body.child(Self::pdf_comments_panel(&comments, cx));
         }
         let mut page = div()
             .id("pdf-page")
@@ -564,7 +562,7 @@ impl Workspace {
         Some(page.into_any_element())
     }
 
-    fn pdf_comments_panel(&self, comments: &[PdfComment], cx: &mut Context<Self>) -> AnyElement {
+    fn pdf_comments_panel(comments: &[PdfComment], cx: &mut Context<Self>) -> AnyElement {
         let mut list = div()
             .id("pdf-comments")
             .flex()
@@ -679,11 +677,11 @@ impl Workspace {
                 view.update(cx, |view, cx| view.set_search_query(query, cx));
             }
             SearchBoxEvent::Confirm => {
-                view.update(cx, |view, cx| view.next_match(cx));
+                view.update(cx, gpui_pdf::PdfView::next_match);
             }
             SearchBoxEvent::ToList { select_first } => {
                 if !select_first {
-                    view.update(cx, |view, cx| view.close_search(cx));
+                    view.update(cx, gpui_pdf::PdfView::close_search);
                 }
                 window.focus(&focus, cx);
             }
@@ -717,7 +715,6 @@ impl Workspace {
         {
             *PDF_PRINT_FOR_TEST.lock() = Some(path);
             let _ = (window, password, cx);
-            return;
         }
         #[cfg(not(test))]
         {

@@ -4779,6 +4779,7 @@ mod tests {
     /// still reads.
     #[test]
     #[cfg_attr(not(windows), ignore = "UNC paths")]
+    #[expect(clippy::too_many_lines, reason = "settings migration snapshots")]
     fn files_of_0_10_and_0_11_load_and_save_as_before() {
         let p = PathBuf::from;
         let place = WindowPlace {

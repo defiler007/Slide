@@ -59,7 +59,7 @@ fn print_pages(
     let pages = u16::try_from(dims.len()).unwrap_or(u16::MAX);
     let mut dialog = PRINTDLGW {
         lStructSize: size_of::<PRINTDLGW>() as u32,
-        hwndOwner: owner.map_or(HWND::default(), |w| HWND(w.raw() as *mut _)),
+        hwndOwner: owner.map_or_else(HWND::default, |w| HWND(w.raw() as *mut _)),
         Flags: PD_RETURNDC
             | PD_NOSELECTION
             | PD_HIDEPRINTTOFILE
@@ -100,11 +100,10 @@ fn send_pages(
 ) -> Result<(), ShellError> {
     let name = path
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "PDF".into());
+        .map_or_else(|| "PDF".into(), |n| n.to_string_lossy().into_owned());
     let wide_name = arke_core::wide(&name);
     let info = DOCINFOW {
-        cbSize: size_of::<DOCINFOW>() as i32,
+        cbSize: i32::try_from(size_of::<DOCINFOW>()).unwrap_or(i32::MAX),
         lpszDocName: PCWSTR(wide_name.as_ptr()),
         ..Default::default()
     };

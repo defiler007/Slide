@@ -63,6 +63,8 @@ impl Workspace {
             .reader_state()
     }
 
+    #[expect(clippy::unused_self, reason = "workspace PDF ribbon section")]
+    #[expect(clippy::too_many_lines, reason = "PDF ribbon groups and commands")]
     pub(super) fn pdf_ribbon(
         &self,
         pdf: &PdfPane,
@@ -335,6 +337,7 @@ impl Workspace {
             .into_any_element()
     }
 
+    #[expect(clippy::too_many_lines, reason = "PDF find bar and search options")]
     pub(in crate::workspace) fn pdf_search_box(
         &self,
         window: &Window,

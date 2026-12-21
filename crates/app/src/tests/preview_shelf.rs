@@ -773,6 +773,7 @@ fn slide(v: &Explorer, cx: &App) -> Option<(usize, usize)> {
 /// Office files are parsed off the UI thread: slides turn with the page keys, workbooks switch
 /// sheets, documents show their blocks, and protected or malformed files report errors.
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "office preview formats in one flow")]
 fn quick_look_previews_office_files(cx: &mut TestAppContext) {
     use arke_core::office::fixtures;
     let fs = FakeFs::new();

@@ -362,7 +362,7 @@ fn archived_pdfs_follow_the_viewer_setting(cx: &mut TestAppContext) {
     back(cx);
     menu(cx, &t!("menu.open_externally"), MenuCommand::Open);
     wait_shell_in(cx, "external copy", || world.opened().len() == 1);
-    assert_eq!(world.opened(), [copy.clone()]);
+    assert_eq!(world.opened(), std::slice::from_ref(&copy));
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(|st| st.pdf_in_app = false, cx);

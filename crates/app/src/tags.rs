@@ -279,7 +279,7 @@ impl Global for GlobalTags {}
 
 impl TagStore {
     pub(crate) fn snapshot(&self) -> Option<Snapshot> {
-        self.ready.then(|| Snapshot(self.data.clone()))
+        self.ready.then(|| Snapshot(Arc::clone(&self.data)))
     }
 
     /// Import and undo use the same swap, including the usual notification and queued save.
@@ -349,8 +349,8 @@ impl TagStore {
         if let Some(path) = self.path.clone() {
             self.revision += 1;
             let revision = self.revision;
-            let data = self.data.clone();
-            let writing = self.writing.clone();
+            let data = Arc::clone(&self.data);
+            let writing = Arc::clone(&self.writing);
             self.pending = Some(cx.background_executor().spawn(async move {
                 let mut written = writing.lock();
                 if revision > *written {
@@ -390,7 +390,7 @@ pub(crate) struct Candidates {
 
 impl Candidates {
     pub(crate) fn new(names: &[&str], cx: &App) -> Self {
-        let data = cx.global::<GlobalTags>().0.read(cx).data.clone();
+        let data = Arc::clone(&cx.global::<GlobalTags>().0.read(cx).data);
         let ids = names
             .iter()
             .filter(|n| !n.is_empty())

@@ -300,6 +300,7 @@ impl Editor {
         cx.notify();
     }
 
+    #[expect(clippy::too_many_lines, reason = "tag editor option groups")]
     fn choices(
         &self,
         group: Group,
@@ -570,10 +571,10 @@ impl Editor {
             .key_context(CONTEXT)
             .focus_scope(&self.scope)
             .on_action(cx.listener(|this, _: &CancelTagEditor, window, cx| {
-                this.cancel_tag_editor(window, cx)
+                this.cancel_tag_editor(window, cx);
             }))
             .on_dismiss(cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.cancel_tag_editor(window, cx)
+                this.cancel_tag_editor(window, cx);
             }));
         let dialog = if matches!(self.page, Page::Gallery(_) | Page::Color { .. }) {
             let mut done = Button::new(

@@ -829,7 +829,7 @@ impl Explorer {
                 d.text_color(theme::text_disabled())
             })
             .when(danger, |d| d.text_color(theme::danger()))
-            .when_some(tag_color, |d, color| d.text_color(color))
+            .when_some(tag_color, gpui::Styled::text_color)
             .when(enabled, |d| {
                 d.cursor_pointer()
                     .when(highlighted, |d| d.bg(theme::wash_strong()))

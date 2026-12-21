@@ -526,7 +526,7 @@ const SURFACES: &[Surface] = &[
         open: |ws, cx| {
             cx.dispatch_action(crate::workspace::OpenSettings);
             cx.run_until_parked();
-            ws.update(cx, |ws, cx| ws.open_settings_color_picker_for_test(cx));
+            ws.update(cx, Workspace::open_settings_color_picker_for_test);
         },
         sources: &["dialog:settings-color-picker"],
     },

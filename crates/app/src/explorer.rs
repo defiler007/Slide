@@ -282,6 +282,7 @@ actions!(
     ]
 );
 
+#[expect(clippy::too_many_lines, reason = "one binding per explorer action")]
 pub(crate) fn bind_keys(cx: &mut App) {
     // The confirmation and conflict dialogs' Tab and Enter (the window binds them too).
     crate::components::dialog::bind_keys(cx);

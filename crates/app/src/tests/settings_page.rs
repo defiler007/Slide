@@ -309,6 +309,7 @@ fn takeover_setting_mentions_show_in_folder() {
 /// Settings backup: export to Downloads (a temp folder here); importing after changes restores
 /// the exported state and can be undone. JSON that isn't Arke settings isn't applied.
 #[gpui::test]
+#[expect(clippy::too_many_lines, reason = "export, import, and undo round trip")]
 fn settings_export_import_and_undo(cx: &mut TestAppContext) {
     use crate::settings::{Density, SettingsStore};
     let tmp_dir = tempfile::tempdir().unwrap();

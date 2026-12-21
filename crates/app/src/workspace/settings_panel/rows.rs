@@ -771,6 +771,10 @@ pub(in crate::workspace) fn expander_spoken(
     expander_core(id, icon, title, desc, summary, open, body, true, cx)
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "settings expander header and body"
+)]
 fn expander_core(
     id: &'static str,
     icon: Icon,

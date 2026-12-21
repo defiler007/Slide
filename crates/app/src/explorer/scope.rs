@@ -735,7 +735,7 @@ impl Explorer {
         rest: &str,
         cx: &mut Context<Self>,
     ) {
-        let fs = self.services.fs.clone();
+        let fs = Arc::clone(&self.services.fs);
         let show_hidden = self.display.show_hidden;
         let query = iq::Query::parse(rest, crate::platform::sys::clock());
         let serial = self.pc_query.serial;

@@ -412,7 +412,7 @@ fn sv_square<T: 'static>(
                 d.set(true);
                 let (s, v) = at(e.position);
                 let _ = panel_down.update(cx, |this, cx| {
-                    change(this, ColorChange::SaturationValue(s, v), cx)
+                    change(this, ColorChange::SaturationValue(s, v), cx);
                 });
                 window.refresh();
             });
@@ -425,7 +425,7 @@ fn sv_square<T: 'static>(
                     cx.stop_propagation();
                     let (s, v) = at(e.position);
                     let _ = panel_move.update(cx, |this, cx| {
-                        change(this, ColorChange::SaturationValue(s, v), cx)
+                        change(this, ColorChange::SaturationValue(s, v), cx);
                     });
                 } else {
                     d.set(false);

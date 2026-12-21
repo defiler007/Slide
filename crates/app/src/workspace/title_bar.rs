@@ -236,7 +236,7 @@ impl Workspace {
                 drag_area_opening(
                     "title-drag",
                     cx.entity().downgrade(),
-                    Workspace::open_strip_menu,
+                    Self::open_strip_menu,
                 )
                 .debug_selector(|| "title-drag".to_owned())
                 .flex_1()

@@ -133,7 +133,7 @@ impl Globals {
                 EOF => return Ok(globals),
                 0x0022 => globals.date1904 = word(body, 0)? != 0,
                 0x00e0 if globals.formats.len() < MAX_STYLE_ITEMS => {
-                    globals.formats.push(word(body, 2)?)
+                    globals.formats.push(word(body, 2)?);
                 }
                 // BoundSheet8: visible worksheets only (not charts, macros or VB modules).
                 0x0085 if word(body, 4)? == 0 => {

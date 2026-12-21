@@ -134,7 +134,7 @@ impl Explorer {
                 self.confirm_dialog.compression = Some(form);
                 return;
             }
-            form.settings.password = form.password.read(cx).text().to_owned();
+            form.settings.password = form.password.read(cx).text().into();
             self.start_compress(&form.targets, Some(stem), form.settings, cx);
         }
         for field in [form.password, form.confirm] {
@@ -191,6 +191,10 @@ impl OptionsDialog {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one row per compression setting group"
+    )]
     fn choices(&self, group: Group, window: &Window, cx: &mut Context<Explorer>) -> gpui::Div {
         let s = &self.settings;
         let (id, title, options, at) = match group {
@@ -343,7 +347,7 @@ impl OptionsDialog {
         let steps = (last - 1) as f32;
         let track = crate::slider::slider(
             (at - 1) as f32 / steps,
-            self.dragging[scale as usize].clone(),
+            Rc::clone(&self.dragging[scale as usize]),
             Rc::new(move |fraction, _, cx| {
                 let _ = ws.update(cx, |this, cx| {
                     if let Some(form) = &mut this.confirm_dialog.compression {
@@ -426,6 +430,10 @@ impl OptionsDialog {
             })
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "compression dialog fields and actions"
+    )]
     pub(in crate::explorer) fn render(
         &self,
         window: &Window,
@@ -438,7 +446,7 @@ impl OptionsDialog {
             div()
                 .flex()
                 .gap(theme::s_16())
-                .when(narrow, |d| d.flex_col())
+                .when(narrow, gpui::Styled::flex_col)
         };
         let solid = cx.weak_entity();
         let names = cx.weak_entity();
@@ -591,10 +599,10 @@ impl OptionsDialog {
             .key_context(CONTEXT)
             .focus_scope(&self.scope)
             .on_action(cx.listener(|this, _: &CancelCompression, window, cx| {
-                this.finish_compression(false, window, cx)
+                this.finish_compression(false, window, cx);
             }))
             .on_dismiss(cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                this.finish_compression(false, window, cx)
+                this.finish_compression(false, window, cx);
             }))
             .child(
                 div()
@@ -610,12 +618,12 @@ impl OptionsDialog {
                 Button::new("compression-cancel", t!("confirm.cancel").into_owned())
                     .tooltip(tooltip(t!("compression_tip.cancel")))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.finish_compression(false, window, cx)
+                        this.finish_compression(false, window, cx);
                     })),
                 Button::new("compression-start", t!("op.compress").into_owned())
                     .tooltip(tooltip(t!("compression_tip.start")))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.finish_compression(true, window, cx)
+                        this.finish_compression(true, window, cx);
                     })),
             ));
         deferred(anchored().position(point(px(0.), px(0.))).child(dialog))

@@ -368,6 +368,10 @@ fn width_slider(value: u8, p: &Page<'_>) -> AnyElement {
     )
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "appearance percent slider row parts"
+)]
 fn percent_slider(
     id: &'static str,
     label: String,
@@ -411,16 +415,12 @@ fn percent_slider(
         .key_stop()
         .rounded(theme::r_8())
         .on_key_down({
-            let apply = apply.clone();
+            let apply = apply;
             move |event: &gpui::KeyDownEvent, _, cx| {
                 if event.keystroke.modifiers.modified() {
                     return;
                 }
-                let min = if id == "selection-outline-width" {
-                    1
-                } else {
-                    0
-                };
+                let min = u8::from(id == "selection-outline-width");
                 let to = match event.keystroke.key.as_str() {
                     "left" | "down" => value.saturating_sub(step).max(min),
                     "right" | "up" => value.saturating_add(step).min(max),

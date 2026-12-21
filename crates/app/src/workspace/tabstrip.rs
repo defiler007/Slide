@@ -342,7 +342,7 @@ impl Workspace {
 
     /// The widest a tab on top grows: the held width while tabs are closing (#488), else
     /// [`TAB_MAX_W`].
-    pub(super) fn tab_max_width(&self) -> Pixels {
+    pub(super) fn tab_max_width() -> Pixels {
         theme::scaled_px(TAB_MAX_W)
     }
 
@@ -364,7 +364,7 @@ impl Workspace {
 
     /// The width an unpinned tab needs for its title, chrome and a little extra margin.
     fn content_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
-        let widest = self.tab_max_width();
+        let widest = Self::tab_max_width();
         let sidebar = self.sidebar.read(cx);
         let Some(row) = sidebar.props.tabs.rows.get(ix) else {
             return widest;
@@ -389,7 +389,7 @@ impl Workspace {
     /// pin sits by it. It was a fixed width, which cut a name of ten characters in an empty strip.
     /// A split tab and a tab being renamed get the normal width.
     pub(super) fn pinned_tab_width(&self, ix: usize, window: &Window, cx: &App) -> Pixels {
-        let widest = self.tab_max_width();
+        let widest = Self::tab_max_width();
         let sidebar = self.sidebar.read(cx);
         let Some(row) = sidebar.props.tabs.rows.get(ix) else {
             return theme::scaled_px(PINNED_TAB_W);

@@ -1187,7 +1187,7 @@ pub(crate) trait Shell: Send + Sync + 'static {
     ///
     /// Slide opens archives from Settings and `opens_with_arke`; this remains for the platform
     /// impls and the fake shells.
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "kept for platform impls and fake shells")]
     fn opens_as_folder(&self, path: &Path) -> bool {
         let _ = path;
         false

@@ -448,7 +448,7 @@ fn reader_rotation_and_page_navigation_work_on_a_real_document(cx: &mut TestAppC
     let (ws, cx) = open_pdf_tab(cx);
     cx.simulate_resize(size(px(1200.), px(650.)));
     ws.update_in(cx, |ws, window, cx| {
-        ws.open_pdf_tab(0, path.clone(), window, cx)
+        ws.open_pdf_tab(0, path.clone(), window, cx);
     });
     let state = |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx));
     wait_screen(cx, "three PDF pages", |cx| state(cx).pages == 3);
