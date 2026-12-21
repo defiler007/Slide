@@ -107,10 +107,12 @@ fn window(
             kind: PlaceKind::Folder(crate::shell::KnownFolder::Documents),
         },
     ]);
-    *shell.recent.lock() = vec![RecentFile {
-        path: PathBuf::from(r"C:\work\a.txt"),
-        used: SystemTime::now(),
-    }];
+    if shell.recent.lock().is_empty() {
+        *shell.recent.lock() = vec![RecentFile {
+            path: PathBuf::from(r"C:\work\a.txt"),
+            used: SystemTime::now(),
+        }];
+    }
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\work");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", |v| {
@@ -742,13 +744,13 @@ fn a_delete_asked_about_on_home_is_asked_there(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn recent_file_open_uses_the_same_pdf_and_archive_routes(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
-    let (view, cx) = window(cx, Arc::clone(&shell));
     *shell.recent.lock() = [r"C:\work\a.pdf", r"C:\work\b.zip"]
         .map(|path| RecentFile {
             path: PathBuf::from(path),
             used: SystemTime::now(),
         })
         .into();
+    let (view, cx) = window(cx, Arc::clone(&shell));
     open_home(cx, false);
     settle(cx, "recent files", |cx| {
         cx.debug_bounds("home-recent a.pdf").is_some()
