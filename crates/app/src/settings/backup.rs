@@ -134,11 +134,10 @@ sections! {
     Network: [remote_places place_names],
     Programs: [external_preview external_preview_switch external_copy open_with_extra],
     Integration: [open_folders_in_arke win_e_opens_arke autostart start_menu],
-    ; local: (session session_windows window properties_window recent recent_commands
-        quick_access_seen net_places net_places_removed insecure_http dav_redirects update_route
-        redirection_guard_by_policy taskbar_pins_id mft_list more_options_rows layout_tip_seen
-        pin_hint_seen update_checked update_dismissed whats_new_seen whats_new_previewed
-        start_menu_offered onboarding_done onboarding_offered)
+    ; local: (recent_commands quick_access_seen net_places_removed insecure_http dav_redirects
+        update_route redirection_guard_by_policy taskbar_pins_id mft_list more_options_rows
+        layout_tip_seen pin_hint_seen update_checked update_dismissed whats_new_seen
+        whats_new_previewed start_menu_offered onboarding_done onboarding_offered)
 }
 
 pub(crate) fn export_json(
@@ -227,7 +226,7 @@ mod tests {
             pinned: vec!["private".into()],
             recent_commands: vec!["private".into()],
             insecure_http: vec!["private".into()],
-            net_places: vec!["private".into()],
+            net_places_removed: vec!["private".into()],
             external_copy: "private".into(),
             ..Settings::default()
         };

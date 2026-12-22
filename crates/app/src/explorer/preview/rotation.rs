@@ -43,6 +43,10 @@ impl Rotation {
         self.turns % 2 == 1
     }
 
+    pub(super) fn turned(&self) -> bool {
+        self.turns != 0
+    }
+
     /// Source dimensions to display dimensions, or a display box back to a PDF render target.
     pub(super) fn size(&self, width: u32, height: u32) -> (u32, u32) {
         if self.sideways() {

@@ -612,7 +612,12 @@ fn all_tabs_lists_a_pdf_with_the_pdf_icon(cx: &mut TestAppContext) {
 fn opening_a_pdf_puts_it_on_the_recent_list(cx: &mut TestAppContext) {
     let (_ws, cx) = open_pdf_tab(cx);
     cx.update(|_, cx| {
-        let recent = SettingsStore::global(cx).read(cx).settings.recent.clone();
+        let recent = SettingsStore::global(cx)
+            .read(cx)
+            .state
+            .get()
+            .recent
+            .clone();
         assert!(
             recent
                 .iter()

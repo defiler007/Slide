@@ -130,11 +130,11 @@ impl Workspace {
 
     /// Which of the title row's buttons stay on it, from where the row was laid out last.
     /// Settings and PDFs have no alternative search slot. Reserve their minimum first.
-    fn title_fold(&self, cx: &App) -> tabstrip::TitleFold {
+    fn title_fold(&self, window: &Window, cx: &App) -> tabstrip::TitleFold {
         let cells = &self.strip.title;
         let mut fixed = cells.tail.get() + tabstrip::title_chrome();
         if (self.settings_open() || self.pdf_open()) && self.title_search_wanted(cx) {
-            fixed += title_search_min() + title_search_gap();
+            fixed += self.title_search_floor(window) + title_search_gap();
         }
         tabstrip::title_fold(
             cells.row.get(),
@@ -142,7 +142,7 @@ impl Workspace {
             theme::h_ctl_xs(),
             theme::h_ctl(),
             theme::h_ctl(),
-            tabstrip::drag_min(),
+            self.title_drag_min(cx),
         )
     }
 
@@ -156,10 +156,10 @@ impl Workspace {
 
     /// The title row's parts besides the tabs and the search: tail, chrome, the list button,
     /// Workspaces, "+", and the drag area's minimum.
-    fn title_other_width(&self, fold: tabstrip::TitleFold) -> Pixels {
+    fn title_other_width(&self, fold: tabstrip::TitleFold, cx: &App) -> Pixels {
         let cells = &self.strip.title;
         let mut other =
-            cells.tail.get() + tabstrip::title_chrome() + theme::h_ctl() + tabstrip::drag_min();
+            cells.tail.get() + tabstrip::title_chrome() + theme::h_ctl() + self.title_drag_min(cx);
         if fold.workspaces {
             other += theme::h_ctl_xs();
         }
@@ -180,12 +180,12 @@ impl Workspace {
         if row <= gpui::Pixels::ZERO {
             return None;
         }
-        let fold = self.title_fold(cx);
-        let mut other = self.title_other_width(fold);
+        let fold = self.title_fold(window, cx);
+        let mut other = self.title_other_width(fold, cx);
         if let Some(search) = self.title_search_width(window, cx) {
             other += search + title_search_gap();
         } else if (self.settings_open() || self.pdf_open()) && self.title_search_wanted(cx) {
-            other += title_search_min() + title_search_gap();
+            other += self.title_search_floor(window) + title_search_gap();
         }
         Some(
             self.natural_tabs_width(window, cx)
@@ -197,7 +197,7 @@ impl Workspace {
     /// the page the active tab shows.
     pub(super) fn render_title_tabs(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let cells = self.strip.title.clone();
-        let fold = self.title_fold(cx);
+        let fold = self.title_fold(window, cx);
         let edges = tabstrip::StripEdges::of(&self.strip.scroll, self.strip.width.get());
         // The list shows the tabs that don't fit, and what the row had no room for. One tab
         // needs no list of its own.
@@ -240,7 +240,7 @@ impl Workspace {
                 )
                 .debug_selector(|| "title-drag".to_owned())
                 .flex_1()
-                .min_w(tabstrip::drag_min())
+                .min_w(self.title_drag_min(cx))
                 .h_full(),
             )
             .children(
@@ -427,22 +427,54 @@ impl Workspace {
         if row <= px(0.) {
             return Some(theme::scaled_px(280.));
         }
-        let fold = self.title_fold(cx);
-        let other = self.title_other_width(fold);
+        let fold = self.title_fold(window, cx);
+        let other = self.title_other_width(fold, cx);
+        let floor = self.title_search_floor(window);
         // Tabs keep their own widths first. Search takes what they leave, and hides when even
-        // the minimum no longer fits.
+        // the minimum no longer fits. Settings and PDFs keep a box wide enough for the placeholder.
         let leftover =
             (row - other - self.natural_tabs_width(window, cx) - title_search_gap()).max(px(0.));
-        if leftover >= title_search_min() {
+        if leftover >= floor {
             Some(leftover.min(title_search_max()))
         } else if self.settings_open() || self.pdf_open() {
-            Some(title_search_min())
+            Some(floor)
+        } else if leftover >= title_search_min() {
+            Some(leftover.min(title_search_max()))
         } else {
             None
         }
     }
 
-    /// Center the title search while the tabs leave at least 50 px before a centered box.
+    /// Narrowest the title search may be: 160 px, or the room its placeholder needs.
+    fn title_search_floor(&self, window: &Window) -> Pixels {
+        let placeholder = if self.pdf_open() {
+            t!("pdf.search").into_owned()
+        } else if self.settings_open() {
+            t!("settings.find_setting").into_owned()
+        } else {
+            String::new()
+        };
+        if placeholder.is_empty() {
+            return title_search_min();
+        }
+        // Padding, border, magnifier, the gap before the text, and a little room after it.
+        let chrome =
+            theme::s_12() + theme::s_4() + px(2.) + theme::icon() + theme::s_6() + theme::s_12();
+        (chrome + placeholder_width(&placeholder, window))
+            .max(title_search_min())
+            .min(title_search_max())
+    }
+
+    /// With the search on the row, the drag area can be shorter: the tabs come up close to the box.
+    fn title_drag_min(&self, cx: &App) -> Pixels {
+        if self.title_search_wanted(cx) {
+            theme::scaled_px(16.)
+        } else {
+            tabstrip::drag_min()
+        }
+    }
+
+    /// Center the title search while the tabs leave at least 20 px before a centered box.
     /// Closer tabs move it to the right, ahead of the window buttons.
     fn title_search_centered(&self, window: &Window, cx: &App) -> bool {
         let Some(width) = self.title_search_width(window, cx) else {
@@ -460,7 +492,7 @@ impl Workspace {
 
     /// Where the tab cluster ends: lead, tabs, the overflow list and "+".
     fn title_tabs_end(&self, window: &Window, cx: &App) -> Pixels {
-        let fold = self.title_fold(cx);
+        let fold = self.title_fold(window, cx);
         let mut end = theme::s_8();
         if theme::sidebar_gone() {
             end += theme::s_8() + theme::icon() + theme::s_4() + theme::h_ctl();
@@ -550,10 +582,31 @@ fn title_search_max() -> Pixels {
 
 /// Room kept between the tabs and the search box.
 fn title_search_gap() -> Pixels {
-    theme::scaled_px(30.)
+    theme::scaled_px(8.)
+}
+
+/// Width of `text` in the UI font at the search box's size.
+fn placeholder_width(text: &str, window: &Window) -> Pixels {
+    let run = gpui::TextRun {
+        len: text.len(),
+        font: theme::ui_font_at(gpui::FontWeight::NORMAL),
+        color: gpui::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    window
+        .text_system()
+        .shape_line(
+            gpui::SharedString::from(text.to_owned()),
+            theme::fs_14(),
+            &[run],
+            None,
+        )
+        .width
 }
 
 /// Tabs must leave this much room before a centered search; closer than that, it sits right.
 fn title_search_center_gap() -> Pixels {
-    theme::scaled_px(50.)
+    theme::scaled_px(20.)
 }

@@ -566,6 +566,16 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:compression-options"],
     },
     Surface {
+        name: "program details",
+        kind: Kind::Dialog,
+        open: |_, cx| {
+            cx.dispatch_action(crate::workspace::OpenSettings);
+            screen::click(cx, &t!("settings.about"));
+            screen::click(cx, &t!("settings.program_details"));
+        },
+        sources: &["dialog:about-details-dialog"],
+    },
+    Surface {
         name: "remove Arke",
         kind: Kind::Dialog,
         open: |_, cx| {
@@ -1512,6 +1522,7 @@ keyboard_reach_tests! {
     workspaces_by_keyboard => "workspaces",
     tag_editor_by_keyboard => "tag editor",
     compression_options_by_keyboard => "compression options",
+    program_details_by_keyboard => "program details",
     #[cfg_attr(not(windows), ignore = "the uninstaller is Windows only")]
     remove_arke_by_keyboard => "remove Arke",
     reset_settings_by_keyboard => "reset settings",

@@ -1433,23 +1433,40 @@ menuorder.kind:
   pl: "Menu"
   uk: "Меню"
   el-GR: Μενού
+menuorder.shared:
+  en: "All right-click menus share one order and the same hidden items"
+  zh-TW: "所有右鍵選單共用同一份順序和不顯示的項目"
+  zh-CN: "所有右键菜单共用同一份顺序和不显示的项目"
+  de: "Alle Kontextmenüs teilen sich eine Reihenfolge und dieselben ausgeblendeten Einträge"
+  es: "Todos los menús contextuales comparten un mismo orden y los mismos elementos ocultos"
+  pt-BR: "Todos os menus de contexto compartilham a mesma ordem e os mesmos itens ocultos"
+  ja: "すべての右クリックメニューで、順序と非表示の項目は共通です"
+  ru: "У всех контекстных меню общий порядок и одни и те же скрытые пункты"
+  fr: "Tous les menus contextuels partagent le même ordre et les mêmes éléments masqués"
+  ko: "모든 오른쪽 클릭 메뉴는 순서와 숨긴 항목을 함께 씁니다"
+  th: "เมนูคลิกขวาทั้งหมดใช้ลำดับและรายการที่ซ่อนชุดเดียวกัน"
+  vi: "Mọi menu chuột phải dùng chung một thứ tự và các mục ẩn"
+  it: "Tutti i menu contestuali condividono lo stesso ordine e gli stessi elementi nascosti"
+  pl: "Wszystkie menu kontekstowe mają wspólną kolejność i te same ukryte elementy"
+  uk: "Усі контекстні меню мають спільний порядок і ті самі приховані елементи"
+  el-GR: "Όλα τα μενού δεξιού κλικ μοιράζονται μία σειρά και τα ίδια κρυφά στοιχεία"
 menuorder.keys:
-  en: "Alt+Up or Alt+Down moves the item; Space hides it or shows it again"
-  zh-TW: "Alt+上/下鍵移動項目；空白鍵隱藏或重新顯示"
-  zh-CN: "Alt+上/下键移动项目；空格键隐藏或重新显示"
-  de: "Alt+Nach-oben oder Alt+Nach-unten verschiebt den Eintrag, die Leertaste blendet ihn aus oder wieder ein"
-  es: "Alt+Arriba o Alt+Abajo mueve el elemento; Espacio lo oculta o lo vuelve a mostrar"
-  pt-BR: "Alt+Seta para cima ou Alt+Seta para baixo move o item; Espaço o oculta ou o mostra de novo"
-  ja: "Alt+↑/↓ キーで項目を移動、Space キーで非表示または再表示"
-  ru: "Alt+Вверх или Alt+Вниз перемещает пункт, Пробел скрывает его или показывает снова"
-  fr: "Alt+Haut ou Alt+Bas déplace l'élément ; Espace le masque ou l'affiche à nouveau"
-  ko: "Alt+위쪽/아래쪽 화살표로 항목을 옮기고, Space 키로 숨기거나 다시 표시합니다"
-  th: "Alt+ลูกศรขึ้น/ลง เพื่อย้ายรายการ, Space เพื่อซ่อนหรือแสดงอีกครั้ง"
-  vi: "Alt+Lên hoặc Alt+Xuống để di chuyển mục; Space để ẩn hoặc hiện lại"
-  it: "Alt+Su o Alt+Giù sposta l'elemento; Spazio lo nasconde o lo mostra di nuovo"
-  pl: "Alt+Strzałka w górę lub w dół przenosi element; Spacja ukrywa go lub pokazuje ponownie"
-  uk: "Alt+Вгору або Alt+Вниз переміщує елемент, Пробіл приховує його або показує знову"
-  el-GR: Alt+Επάνω ή Alt+Κάτω μετακινεί το στοιχείο· το Διάστημα το κρύβει ή το εμφανίζει ξανά
+  en: "Shift+Alt+Up or Shift+Alt+Down moves the item; Space hides it or shows it again"
+  zh-TW: "Shift+Alt+上/下鍵移動項目；空白鍵隱藏或重新顯示"
+  zh-CN: "Shift+Alt+上/下键移动项目；空格键隐藏或重新显示"
+  de: "Umschalt+Alt+Nach-oben oder Umschalt+Alt+Nach-unten verschiebt den Eintrag, die Leertaste blendet ihn aus oder wieder ein"
+  es: "Mayús+Alt+Arriba o Mayús+Alt+Abajo mueve el elemento; Espacio lo oculta o lo vuelve a mostrar"
+  pt-BR: "Shift+Alt+Seta para cima ou Shift+Alt+Seta para baixo move o item; Espaço o oculta ou o mostra de novo"
+  ja: "Shift+Alt+↑/↓ キーで項目を移動、Space キーで非表示または再表示"
+  ru: "Shift+Alt+Вверх или Shift+Alt+Вниз перемещает пункт, Пробел скрывает его или показывает снова"
+  fr: "Maj+Alt+Haut ou Maj+Alt+Bas déplace l'élément ; Espace le masque ou l'affiche à nouveau"
+  ko: "Shift+Alt+위쪽/아래쪽 화살표로 항목을 옮기고, Space 키로 숨기거나 다시 표시합니다"
+  th: "Shift+Alt+ลูกศรขึ้น/ลง เพื่อย้ายรายการ, Space เพื่อซ่อนหรือแสดงอีกครั้ง"
+  vi: "Shift+Alt+Lên hoặc Shift+Alt+Xuống để di chuyển mục; Space để ẩn hoặc hiện lại"
+  it: "Maiusc+Alt+Su o Maiusc+Alt+Giù sposta l'elemento; Spazio lo nasconde o lo mostra di nuovo"
+  pl: "Shift+Alt+Strzałka w górę lub w dół przenosi element; Spacja ukrywa go lub pokazuje ponownie"
+  uk: "Shift+Alt+Вгору або Shift+Alt+Вниз переміщує елемент, Пробіл приховує його або показує знову"
+  el-GR: Shift+Alt+Επάνω ή Shift+Alt+Κάτω μετακινεί το στοιχείο· το Διάστημα το κρύβει ή το εμφανίζει ξανά
 menuorder.hidden:
   en: "Hidden items"
   zh-TW: "不顯示的項目"
@@ -4103,22 +4120,22 @@ settings.folders:
   uk: Папки
   el-GR: Φάκελοι
 settings.folders_first:
-  en: "Before files"
-  zh-TW: "排在檔案前面"
-  zh-CN: "排在文件前面"
-  de: Vor Dateien
-  es: Antes que los archivos
-  pt-BR: Antes dos arquivos
-  ja: ファイルより前
-  ru: "Перед файлами"
-  fr: "Avant les fichiers"
-  ko: "파일보다 앞"
-  th: "ก่อนไฟล์"
-  vi: Trước các tệp
-  it: Prima dei file
-  pl: Przed plikami
-  uk: Перед файлами
-  el-GR: Πριν από τα αρχεία
+  en: "Follow the sort direction"
+  zh-TW: "跟著排序方向"
+  zh-CN: "跟随排序方向"
+  de: Der Sortierrichtung folgen
+  es: Seguir el sentido del orden
+  pt-BR: Seguir a direção da ordem
+  ja: 並べ替えの向きに従う
+  ru: "По направлению сортировки"
+  fr: "Suivre le sens du tri"
+  ko: "정렬 방향을 따름"
+  th: "ตามทิศทางการเรียง"
+  vi: Theo chiều sắp xếp
+  it: Seguire il verso dell'ordinamento
+  pl: Zgodnie z kierunkiem sortowania
+  uk: За напрямком сортування
+  el-GR: Ακολουθεί την κατεύθυνση ταξινόμησης
 settings.folders_always_first:
   en: "Always first"
   zh-TW: "永遠在最前面"
@@ -4563,6 +4580,23 @@ settings.keep_running_desc:
   pl: Następnym razem otworzy się szybciej
   uk: Наступного разу відкриється швидше
   el-GR: Ανοίγει πιο γρήγορα την επόμενη φορά
+settings.needs_keep_running:
+  en: "Needs “Keep running after closing windows”"
+  zh-TW: "需要開啟「關閉視窗後繼續在背景執行」"
+  zh-CN: "需要开启“关闭窗口后继续在后台运行”"
+  de: "Benötigt „Nach dem Schließen der Fenster weiterlaufen“"
+  es: "Requiere «Seguir en ejecución al cerrar las ventanas»"
+  pt-BR: "Requer “Continuar em execução após fechar as janelas”"
+  ja: "「ウィンドウを閉じても実行を続ける」が必要です"
+  ru: "Требуется «Продолжать работу после закрытия окон»"
+  fr: "Nécessite « Continuer à s'exécuter après la fermeture des fenêtres »"
+  ko: "“창을 닫아도 계속 실행”을 켜야 합니다"
+  th: "ต้องเปิด “ทำงานต่อหลังจากปิดหน้าต่าง”"
+  vi: "Cần bật “Tiếp tục chạy sau khi đóng cửa sổ”"
+  it: "Richiede “Continua l’esecuzione dopo la chiusura delle finestre”"
+  pl: "Wymaga „Pozostaw uruchomiony po zamknięciu okien”"
+  uk: "Потрібно ввімкнути «Продовжувати працювати після закриття вікон»"
+  el-GR: "Χρειάζεται το «Να συνεχίσει να εκτελείται μετά το κλείσιμο των παραθύρων»"
 settings.takeover:
   en: "Open folders in Slide"
   zh-TW: "用 Slide 開啟資料夾"
@@ -5193,6 +5227,499 @@ settings.star_on_github:
   pl: Oznacz Slide gwiazdką na GitHubie
   uk: Поставити зірку Slide на GitHub
   el-GR: Βάλτε αστέρι στο Slide στο GitHub
+settings.based_on_arke:
+  en: Based on Arke version 0.14.2
+  zh-TW: 基於 Arke 0.14.2 版
+  zh-CN: 基于 Arke 0.14.2 版
+  de: Basiert auf Arke Version 0.14.2
+  es: Basado en Arke versión 0.14.2
+  pt-BR: Baseado no Arke versão 0.14.2
+  ja: Arke バージョン 0.14.2 を基にしています
+  ru: Основано на Arke версии 0.14.2
+  fr: Basé sur Arke version 0.14.2
+  ko: Arke 버전 0.14.2를 기반으로 합니다
+  th: อิงจาก Arke เวอร์ชัน 0.14.2
+  vi: Dựa trên Arke phiên bản 0.14.2
+  it: Basato su Arke versione 0.14.2
+  pl: Oparte na Arke w wersji 0.14.2
+  uk: Засновано на Arke версії 0.14.2
+  el-GR: Βασίζεται στην έκδοση 0.14.2 του Arke
+settings.details_64bit:
+  en: Is 64-bit process
+  zh-TW: 是否為 64 位元處理程序
+  zh-CN: 是否为 64 位进程
+  de: Ist 64-Bit-Prozess
+  es: Es un proceso de 64 bits
+  pt-BR: É um processo de 64 bits
+  ja: 64 ビット プロセス
+  ru: 64-разрядный процесс
+  fr: Processus 64 bits
+  ko: 64비트 프로세스
+  th: เป็นกระบวนการ 64 บิต
+  vi: Tiến trình 64-bit
+  it: Processo a 64 bit
+  pl: Proces 64-bitowy
+  uk: 64-розрядний процес
+  el-GR: Διεργασία 64 bit
+settings.details_app_base:
+  en: Application base
+  zh-TW: 應用程式基底
+  zh-CN: 应用程序基目录
+  de: Anwendungsbasis
+  es: Base de la aplicación
+  pt-BR: Base do aplicativo
+  ja: アプリケーションの場所
+  ru: Каталог приложения
+  fr: Dossier de l'application
+  ko: 응용 프로그램 위치
+  th: ตำแหน่งแอปพลิเคชัน
+  vi: Thư mục ứng dụng
+  it: Cartella dell'applicazione
+  pl: Katalog aplikacji
+  uk: Каталог програми
+  el-GR: Φάκελος εφαρμογής
+settings.details_app_name:
+  en: Application name
+  zh-TW: 應用程式名稱
+  zh-CN: 应用程序名称
+  de: Anwendungsname
+  es: Nombre de la aplicación
+  pt-BR: Nome do aplicativo
+  ja: アプリケーション名
+  ru: Имя приложения
+  fr: Nom de l'application
+  ko: 응용 프로그램 이름
+  th: ชื่อแอปพลิเคชัน
+  vi: Tên ứng dụng
+  it: Nome applicazione
+  pl: Nazwa aplikacji
+  uk: Ім'я програми
+  el-GR: Όνομα εφαρμογής
+settings.details_application:
+  en: Application
+  zh-TW: 應用程式
+  zh-CN: 应用程序
+  de: Anwendung
+  es: Aplicación
+  pt-BR: Aplicativo
+  ja: アプリケーション
+  ru: Приложение
+  fr: Application
+  ko: 응용 프로그램
+  th: แอปพลิเคชัน
+  vi: Ứng dụng
+  it: Applicazione
+  pl: Aplikacja
+  uk: Програма
+  el-GR: Εφαρμογή
+settings.details_architecture:
+  en: Architecture
+  zh-TW: 架構
+  zh-CN: 体系结构
+  de: Architektur
+  es: Arquitectura
+  pt-BR: Arquitetura
+  ja: アーキテクチャ
+  ru: Архитектура
+  fr: Architecture
+  ko: 아키텍처
+  th: สถาปัตยกรรม
+  vi: Kiến trúc
+  it: Architettura
+  pl: Architektura
+  uk: Архітектура
+  el-GR: Αρχιτεκτονική
+settings.details_assemblies:
+  en: Assemblies
+  zh-TW: 組件
+  zh-CN: 程序集
+  de: Assemblys
+  es: Ensamblados
+  pt-BR: Assemblies
+  ja: アセンブリ
+  ru: Сборки
+  fr: Assemblys
+  ko: 어셈블리
+  th: แอสเซมบลี
+  vi: Assembly
+  it: Assembly
+  pl: Zestawy
+  uk: Збірки
+  el-GR: Συγκροτήματα
+settings.details_assembly:
+  en: Assembly details
+  zh-TW: 組件詳細資料
+  zh-CN: 程序集详细信息
+  de: Assemblydetails
+  es: Detalles del ensamblado
+  pt-BR: Detalhes do assembly
+  ja: アセンブリの詳細
+  ru: Сведения о сборке
+  fr: Détails de l'assembly
+  ko: 어셈블리 세부 정보
+  th: รายละเอียดแอสเซมบลี
+  vi: Chi tiết assembly
+  it: Dettagli assembly
+  pl: Szczegóły zestawu
+  uk: Відомості про збірку
+  el-GR: Λεπτομέρειες συγκροτήματος
+settings.details_assembly_name:
+  en: Assembly name
+  zh-TW: 組件名稱
+  zh-CN: 程序集名称
+  de: Assemblyname
+  es: Nombre del ensamblado
+  pt-BR: Nome do assembly
+  ja: アセンブリ名
+  ru: Имя сборки
+  fr: Nom de l'assembly
+  ko: 어셈블리 이름
+  th: ชื่อแอสเซมบลี
+  vi: Tên assembly
+  it: Nome assembly
+  pl: Nazwa zestawu
+  uk: Ім'я збірки
+  el-GR: Όνομα συγκροτήματος
+settings.details_based_on:
+  en: Based on
+  zh-TW: 基於
+  zh-CN: 基于
+  de: Basiert auf
+  es: Basado en
+  pt-BR: Baseado em
+  ja: 基にした版
+  ru: Основано на
+  fr: Basé sur
+  ko: 기반
+  th: อิงจาก
+  vi: Dựa trên
+  it: Basato su
+  pl: Oparte na
+  uk: Засновано на
+  el-GR: Βασίζεται σε
+settings.details_bundled:
+  en: Bundled in the program
+  zh-TW: 隨程式一併提供
+  zh-CN: 随程序提供
+  de: Im Programm enthalten
+  es: Incluido en el programa
+  pt-BR: Incluído no programa
+  ja: プログラムに含まれています
+  ru: Входит в программу
+  fr: Inclus dans le programme
+  ko: 프로그램에 포함됨
+  th: รวมอยู่ในโปรแกรม
+  vi: Đi kèm trong chương trình
+  it: Incluso nel programma
+  pl: Dołączone do programu
+  uk: Входить до програми
+  el-GR: Περιλαμβάνεται στο πρόγραμμα
+settings.details_close:
+  en: Close
+  zh-TW: 關閉
+  zh-CN: 关闭
+  de: Schließen
+  es: Cerrar
+  pt-BR: Fechar
+  ja: 閉じる
+  ru: Закрыть
+  fr: Fermer
+  ko: 닫기
+  th: ปิด
+  vi: Đóng
+  it: Chiudi
+  pl: Zamknij
+  uk: Закрити
+  el-GR: Κλείσιμο
+settings.details_code_base:
+  en: Code base
+  zh-TW: 程式碼基底
+  zh-CN: 代码库
+  de: Codebasis
+  es: Base de código
+  pt-BR: Base de código
+  ja: コード ベース
+  ru: База кода
+  fr: Base de code
+  ko: 코드 베이스
+  th: ฐานโค้ด
+  vi: Cơ sở mã
+  it: Base del codice
+  pl: Baza kodu
+  uk: База коду
+  el-GR: Βάση κώδικα
+settings.details_commit:
+  en: Commit
+  zh-TW: 提交
+  zh-CN: 提交
+  de: Commit
+  es: Commit
+  pt-BR: Commit
+  ja: コミット
+  ru: Коммит
+  fr: Commit
+  ko: 커밋
+  th: คอมมิต
+  vi: Commit
+  it: Commit
+  pl: Commit
+  uk: Коміт
+  el-GR: Υποβολή
+settings.details_config:
+  en: Configuration file
+  zh-TW: 設定檔
+  zh-CN: 配置文件
+  de: Konfigurationsdatei
+  es: Archivo de configuración
+  pt-BR: Arquivo de configuração
+  ja: 構成ファイル
+  ru: Файл параметров
+  fr: Fichier de configuration
+  ko: 구성 파일
+  th: ไฟล์การกำหนดค่า
+  vi: Tệp cấu hình
+  it: File di configurazione
+  pl: Plik konfiguracji
+  uk: Файл параметрів
+  el-GR: Αρχείο ρυθμίσεων
+settings.details_copyright:
+  en: Copyright
+  zh-TW: 著作權
+  zh-CN: 版权
+  de: Urheberrecht
+  es: Derechos de autor
+  pt-BR: Direitos autorais
+  ja: 著作権
+  ru: Авторские права
+  fr: Droit d'auteur
+  ko: 저작권
+  th: ลิขสิทธิ์
+  vi: Bản quyền
+  it: Copyright
+  pl: Prawo autorskie
+  uk: Авторське право
+  el-GR: Πνευματικό δικαίωμα
+settings.details_copyrights:
+  en: Copyrights
+  zh-TW: 著作權
+  zh-CN: 版权
+  de: Urheberrechte
+  es: Derechos de autor
+  pt-BR: Direitos autorais
+  ja: 著作権
+  ru: Авторские права
+  fr: Droits d'auteur
+  ko: 저작권
+  th: ลิขสิทธิ์
+  vi: Bản quyền
+  it: Copyright
+  pl: Prawa autorskie
+  uk: Авторські права
+  el-GR: Πνευματικά δικαιώματα
+settings.details_culture:
+  en: Application culture
+  zh-TW: 應用程式文化特性
+  zh-CN: 应用程序区域性
+  de: Anwendungskultur
+  es: Cultura de la aplicación
+  pt-BR: Cultura do aplicativo
+  ja: アプリケーションのカルチャ
+  ru: Язык и региональные параметры
+  fr: Culture de l'application
+  ko: 응용 프로그램 문화권
+  th: วัฒนธรรมของแอปพลิเคชัน
+  vi: Văn hóa ứng dụng
+  it: Impostazioni cultura
+  pl: Kultura aplikacji
+  uk: Мова програми
+  el-GR: Κουλτούρα εφαρμογής
+settings.details_debuggable:
+  en: Debuggable
+  zh-TW: 可偵錯
+  zh-CN: 可调试
+  de: Debugfähig
+  es: Depurable
+  pt-BR: Depurável
+  ja: デバッグ可能
+  ru: Отлаживаемый
+  fr: Débogable
+  ko: 디버그 가능
+  th: ดีบักได้
+  vi: Có thể gỡ lỗi
+  it: Debuggabile
+  pl: Możliwy do debugowania
+  uk: Можна налагоджувати
+  el-GR: Με δυνατότητα εντοπισμού σφαλμάτων
+settings.details_framework:
+  en: Framework
+  zh-TW: 架構
+  zh-CN: 框架
+  de: Framework
+  es: Marco
+  pt-BR: Framework
+  ja: フレームワーク
+  ru: Платформа
+  fr: Framework
+  ko: 프레임워크
+  th: เฟรมเวิร์ก
+  vi: Framework
+  it: Framework
+  pl: Framework
+  uk: Платформа
+  el-GR: Πλαίσιο
+settings.details_friendly:
+  en: Friendly name
+  zh-TW: 易記名稱
+  zh-CN: 友好名称
+  de: Anzeigename
+  es: Nombre descriptivo
+  pt-BR: Nome amigável
+  ja: フレンドリ名
+  ru: Понятное имя
+  fr: Nom convivial
+  ko: 표시 이름
+  th: ชื่อที่เรียกง่าย
+  vi: Tên thân thiện
+  it: Nome descrittivo
+  pl: Nazwa przyjazna
+  uk: Зручне ім'я
+  el-GR: Φιλικό όνομα
+settings.details_key:
+  en: Key
+  zh-TW: 項目
+  zh-CN: 项目
+  de: Schlüssel
+  es: Clave
+  pt-BR: Chave
+  ja: キー
+  ru: Ключ
+  fr: Clé
+  ko: 키
+  th: คีย์
+  vi: Khóa
+  it: Chiave
+  pl: Klucz
+  uk: Ключ
+  el-GR: Κλειδί
+settings.details_license:
+  en: License
+  zh-TW: 授權
+  zh-CN: 许可证
+  de: Lizenz
+  es: Licencia
+  pt-BR: Licença
+  ja: ライセンス
+  ru: Лицензия
+  fr: Licence
+  ko: 라이선스
+  th: สัญญาอนุญาต
+  vi: Giấy phép
+  it: Licenza
+  pl: Licencja
+  uk: Ліцензія
+  el-GR: Άδεια
+settings.details_loaded:
+  en: Loaded from location
+  zh-TW: 載入位置
+  zh-CN: 加载位置
+  de: Geladen von
+  es: Cargado desde
+  pt-BR: Carregado de
+  ja: 読み込み元
+  ru: Загружено из
+  fr: Chargé depuis
+  ko: 로드 위치
+  th: โหลดจากตำแหน่ง
+  vi: Tải từ vị trí
+  it: Caricato da
+  pl: Załadowano z
+  uk: Завантажено з
+  el-GR: Φορτώθηκε από
+settings.details_memory:
+  en: Memory used
+  zh-TW: 使用的記憶體
+  zh-CN: 已用内存
+  de: Verwendeter Speicher
+  es: Memoria usada
+  pt-BR: Memória usada
+  ja: 使用メモリ
+  ru: Используемая память
+  fr: Mémoire utilisée
+  ko: 사용 중인 메모리
+  th: หน่วยความจำที่ใช้
+  vi: Bộ nhớ đã dùng
+  it: Memoria usata
+  pl: Użyta pamięć
+  uk: Використана пам'ять
+  el-GR: Μνήμη που χρησιμοποιείται
+settings.details_ok:
+  en: OK
+  zh-TW: 確定
+  zh-CN: 确定
+  de: OK
+  es: Aceptar
+  pt-BR: OK
+  ja: OK
+  ru: ОК
+  fr: OK
+  ko: 확인
+  th: ตกลง
+  vi: OK
+  it: OK
+  pl: OK
+  uk: OK
+  el-GR: OK
+settings.details_value:
+  en: Value
+  zh-TW: 值
+  zh-CN: 值
+  de: Wert
+  es: Valor
+  pt-BR: Valor
+  ja: 値
+  ru: Значение
+  fr: Valeur
+  ko: 값
+  th: ค่า
+  vi: Giá trị
+  it: Valore
+  pl: Wartość
+  uk: Значення
+  el-GR: Τιμή
+settings.details_version:
+  en: Version
+  zh-TW: 版本
+  zh-CN: 版本
+  de: Version
+  es: Versión
+  pt-BR: Versão
+  ja: バージョン
+  ru: Версия
+  fr: Version
+  ko: 버전
+  th: เวอร์ชัน
+  vi: Phiên bản
+  it: Versione
+  pl: Wersja
+  uk: Версія
+  el-GR: Έκδοση
+settings.program_details:
+  en: Program details
+  zh-TW: 程式詳細資料
+  zh-CN: 程序详细信息
+  de: Programmdetails
+  es: Detalles del programa
+  pt-BR: Detalhes do programa
+  ja: プログラムの詳細
+  ru: Сведения о программе
+  fr: Détails du programme
+  ko: 프로그램 세부 정보
+  th: รายละเอียดโปรแกรม
+  vi: Chi tiết chương trình
+  it: Dettagli del programma
+  pl: Szczegóły programu
+  uk: Відомості про програму
+  el-GR: Λεπτομέρειες προγράμματος
 settings.settings_file:
   en: Settings file
   zh-TW: 設定檔

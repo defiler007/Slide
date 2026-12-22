@@ -505,10 +505,10 @@ impl Shell for SystemShell {
             return;
         }
         let db = MimeDb::system();
-        let exec = std::env::current_exe()
-            .ok()
-            .map(|exe| format!("{} %f", exe.display()))
-            .unwrap_or_else(|| "slide %f".to_owned());
+        let exec = std::env::current_exe().map_or_else(
+            |_| "slide %f".to_owned(),
+            |exe| format!("{} %f", exe.display()),
+        );
         if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), &exec) {
             log::debug!("recent files: {} not added: {err}", path.display());
         }
@@ -620,6 +620,14 @@ impl Shell for SystemShell {
         };
         open_with(&entry, &[path.to_path_buf()])?;
         Ok(true)
+    }
+
+    /// The desktop's own app chooser (the portal's, as every program on it gets), which opens the
+    /// file with the pick; closing it opens nothing and is no error.
+    fn choose_app(&self, path: &Path, _owner: Option<WindowRef>) -> Result<(), ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        arke_platform::linux::open_with_chooser::choose_app(path)?;
+        Ok(())
     }
 
     fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {

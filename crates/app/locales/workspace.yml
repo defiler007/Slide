@@ -2142,6 +2142,312 @@ cmd.print_pdf:
   pl: Drukuj PDF
   uk: Друкувати PDF
   el-GR: Εκτύπωση PDF
+cmd.pdf_copy_text:
+  en: "PDF: Copy selected text"
+  zh-TW: PDF：複製選取的文字
+  zh-CN: PDF：复制选中的文本
+  de: "PDF: Ausgewählten Text kopieren"
+  es: "PDF: Copiar el texto seleccionado"
+  pt-BR: "PDF: Copiar texto selecionado"
+  ja: "PDF: 選択したテキストをコピー"
+  ru: "PDF: Копировать выделенный текст"
+  fr: "PDF : Copier le texte sélectionné"
+  ko: "PDF: 선택한 텍스트 복사"
+  th: "PDF: คัดลอกข้อความที่เลือก"
+  vi: "PDF: Sao chép văn bản đã chọn"
+  it: "PDF: Copia il testo selezionato"
+  pl: "PDF: Kopiuj zaznaczony tekst"
+  uk: "PDF: Копіювати виділений текст"
+  el-GR: "PDF: Αντιγραφή επιλεγμένου κειμένου"
+cmd.pdf_first_page:
+  en: "PDF: First page"
+  zh-TW: PDF：第一頁
+  zh-CN: PDF：第一页
+  de: "PDF: Erste Seite"
+  es: "PDF: Primera página"
+  pt-BR: "PDF: Primeira página"
+  ja: "PDF: 最初のページ"
+  ru: "PDF: Первая страница"
+  fr: "PDF : Première page"
+  ko: "PDF: 첫 페이지"
+  th: "PDF: หน้าแรก"
+  vi: "PDF: Trang đầu"
+  it: "PDF: Prima pagina"
+  pl: "PDF: Pierwsza strona"
+  uk: "PDF: Перша сторінка"
+  el-GR: "PDF: Πρώτη σελίδα"
+cmd.pdf_fit_page:
+  en: "PDF: Fit page"
+  zh-TW: PDF：符合頁面大小
+  zh-CN: PDF：适合页面
+  de: "PDF: Ganze Seite anzeigen"
+  es: "PDF: Ajustar a la página"
+  pt-BR: "PDF: Ajustar à página"
+  ja: "PDF: ページ全体を表示"
+  ru: "PDF: Страница целиком"
+  fr: "PDF : Ajuster à la page"
+  ko: "PDF: 페이지에 맞추기"
+  th: "PDF: พอดีกับหน้า"
+  vi: "PDF: Vừa trang"
+  it: "PDF: Adatta alla pagina"
+  pl: "PDF: Dopasuj do strony"
+  uk: "PDF: Сторінка повністю"
+  el-GR: "PDF: Προσαρμογή στη σελίδα"
+cmd.pdf_fit_width:
+  en: "PDF: Fit width"
+  zh-TW: PDF：符合寬度
+  zh-CN: PDF：适合宽度
+  de: "PDF: An Breite anpassen"
+  es: "PDF: Ajustar al ancho"
+  pt-BR: "PDF: Ajustar à largura"
+  ja: "PDF: 幅に合わせる"
+  ru: "PDF: По ширине"
+  fr: "PDF : Ajuster à la largeur"
+  ko: "PDF: 너비에 맞추기"
+  th: "PDF: พอดีกับความกว้าง"
+  vi: "PDF: Vừa chiều rộng"
+  it: "PDF: Adatta alla larghezza"
+  pl: "PDF: Dopasuj do szerokości"
+  uk: "PDF: За шириною"
+  el-GR: "PDF: Προσαρμογή στο πλάτος"
+cmd.pdf_go_to_page:
+  en: "PDF: Go to page"
+  zh-TW: PDF：跳至頁面
+  zh-CN: PDF：跳转到页面
+  de: "PDF: Gehe zu Seite"
+  es: "PDF: Ir a la página"
+  pt-BR: "PDF: Ir para a página"
+  ja: "PDF: ページに移動"
+  ru: "PDF: Перейти к странице"
+  fr: "PDF : Aller à la page"
+  ko: "PDF: 페이지로 이동"
+  th: "PDF: ไปที่หน้า"
+  vi: "PDF: Đi đến trang"
+  it: "PDF: Vai alla pagina"
+  pl: "PDF: Przejdź do strony"
+  uk: "PDF: Перейти до сторінки"
+  el-GR: "PDF: Μετάβαση στη σελίδα"
+cmd.pdf_highlight:
+  en: "PDF: Highlight text"
+  zh-TW: PDF：醒目提示文字
+  zh-CN: PDF：高亮文本
+  de: "PDF: Text hervorheben"
+  es: "PDF: Resaltar texto"
+  pt-BR: "PDF: Realçar texto"
+  ja: "PDF: テキストをハイライト"
+  ru: "PDF: Выделить текст цветом"
+  fr: "PDF : Surligner du texte"
+  ko: "PDF: 텍스트 강조 표시"
+  th: "PDF: ไฮไลต์ข้อความ"
+  vi: "PDF: Tô sáng văn bản"
+  it: "PDF: Evidenzia testo"
+  pl: "PDF: Wyróżnij tekst"
+  uk: "PDF: Підсвітити текст"
+  el-GR: "PDF: Επισήμανση κειμένου"
+cmd.pdf_last_page:
+  en: "PDF: Last page"
+  zh-TW: PDF：最後一頁
+  zh-CN: PDF：最后一页
+  de: "PDF: Letzte Seite"
+  es: "PDF: Última página"
+  pt-BR: "PDF: Última página"
+  ja: "PDF: 最後のページ"
+  ru: "PDF: Последняя страница"
+  fr: "PDF : Dernière page"
+  ko: "PDF: 마지막 페이지"
+  th: "PDF: หน้าสุดท้าย"
+  vi: "PDF: Trang cuối"
+  it: "PDF: Ultima pagina"
+  pl: "PDF: Ostatnia strona"
+  uk: "PDF: Остання сторінка"
+  el-GR: "PDF: Τελευταία σελίδα"
+cmd.pdf_next_match:
+  en: "PDF: Next match"
+  zh-TW: PDF：下一個相符項目
+  zh-CN: PDF：下一个匹配项
+  de: "PDF: Nächster Treffer"
+  es: "PDF: Siguiente coincidencia"
+  pt-BR: "PDF: Próxima ocorrência"
+  ja: "PDF: 次の検索結果"
+  ru: "PDF: Следующее совпадение"
+  fr: "PDF : Occurrence suivante"
+  ko: "PDF: 다음 검색 결과"
+  th: "PDF: ผลลัพธ์ถัดไป"
+  vi: "PDF: Kết quả tiếp theo"
+  it: "PDF: Corrispondenza successiva"
+  pl: "PDF: Następne dopasowanie"
+  uk: "PDF: Наступний збіг"
+  el-GR: "PDF: Επόμενη αντιστοιχία"
+cmd.pdf_next_page:
+  en: "PDF: Next page"
+  zh-TW: PDF：下一頁
+  zh-CN: PDF：下一页
+  de: "PDF: Nächste Seite"
+  es: "PDF: Página siguiente"
+  pt-BR: "PDF: Próxima página"
+  ja: "PDF: 次のページ"
+  ru: "PDF: Следующая страница"
+  fr: "PDF : Page suivante"
+  ko: "PDF: 다음 페이지"
+  th: "PDF: หน้าถัดไป"
+  vi: "PDF: Trang sau"
+  it: "PDF: Pagina successiva"
+  pl: "PDF: Następna strona"
+  uk: "PDF: Наступна сторінка"
+  el-GR: "PDF: Επόμενη σελίδα"
+cmd.pdf_outline:
+  en: "PDF: Bookmarks"
+  zh-TW: PDF：書籤
+  zh-CN: PDF：书签
+  de: "PDF: Lesezeichen"
+  es: "PDF: Marcadores"
+  pt-BR: "PDF: Marcadores"
+  ja: "PDF: しおり"
+  ru: "PDF: Закладки"
+  fr: "PDF : Signets"
+  ko: "PDF: 책갈피"
+  th: "PDF: ที่คั่นหน้า"
+  vi: "PDF: Dấu trang"
+  it: "PDF: Segnalibri"
+  pl: "PDF: Zakładki"
+  uk: "PDF: Закладки"
+  el-GR: "PDF: Σελιδοδείκτες"
+cmd.pdf_prev_match:
+  en: "PDF: Previous match"
+  zh-TW: PDF：上一個相符項目
+  zh-CN: PDF：上一个匹配项
+  de: "PDF: Vorheriger Treffer"
+  es: "PDF: Coincidencia anterior"
+  pt-BR: "PDF: Ocorrência anterior"
+  ja: "PDF: 前の検索結果"
+  ru: "PDF: Предыдущее совпадение"
+  fr: "PDF : Occurrence précédente"
+  ko: "PDF: 이전 검색 결과"
+  th: "PDF: ผลลัพธ์ก่อนหน้า"
+  vi: "PDF: Kết quả trước đó"
+  it: "PDF: Corrispondenza precedente"
+  pl: "PDF: Poprzednie dopasowanie"
+  uk: "PDF: Попередній збіг"
+  el-GR: "PDF: Προηγούμενη αντιστοιχία"
+cmd.pdf_prev_page:
+  en: "PDF: Previous page"
+  zh-TW: PDF：上一頁
+  zh-CN: PDF：上一页
+  de: "PDF: Vorherige Seite"
+  es: "PDF: Página anterior"
+  pt-BR: "PDF: Página anterior"
+  ja: "PDF: 前のページ"
+  ru: "PDF: Предыдущая страница"
+  fr: "PDF : Page précédente"
+  ko: "PDF: 이전 페이지"
+  th: "PDF: หน้าก่อนหน้า"
+  vi: "PDF: Trang trước"
+  it: "PDF: Pagina precedente"
+  pl: "PDF: Poprzednia strona"
+  uk: "PDF: Попередня сторінка"
+  el-GR: "PDF: Προηγούμενη σελίδα"
+cmd.pdf_reset_zoom:
+  en: "PDF: Reset zoom"
+  zh-TW: PDF：重設縮放比例
+  zh-CN: PDF：重置缩放比例
+  de: "PDF: Zoom zurücksetzen"
+  es: "PDF: Restablecer zoom"
+  pt-BR: "PDF: Redefinir zoom"
+  ja: "PDF: ズームをリセット"
+  ru: "PDF: Сбросить масштаб"
+  fr: "PDF : Réinitialiser le zoom"
+  ko: "PDF: 확대/축소 초기화"
+  th: "PDF: รีเซ็ตการซูม"
+  vi: "PDF: Đặt lại mức thu phóng"
+  it: "PDF: Reimposta zoom"
+  pl: "PDF: Resetuj powiększenie"
+  uk: "PDF: Скинути масштаб"
+  el-GR: "PDF: Επαναφορά ζουμ"
+cmd.pdf_rotate_left:
+  en: "PDF: Rotate left"
+  zh-TW: PDF：向左旋轉
+  zh-CN: PDF：向左旋转
+  de: "PDF: Nach links drehen"
+  es: "PDF: Girar a la izquierda"
+  pt-BR: "PDF: Girar para a esquerda"
+  ja: "PDF: 左に回転"
+  ru: "PDF: Повернуть влево"
+  fr: "PDF : Pivoter à gauche"
+  ko: "PDF: 왼쪽으로 회전"
+  th: "PDF: หมุนไปทางซ้าย"
+  vi: "PDF: Xoay trái"
+  it: "PDF: Ruota a sinistra"
+  pl: "PDF: Obróć w lewo"
+  uk: "PDF: Повернути ліворуч"
+  el-GR: "PDF: Περιστροφή αριστερά"
+cmd.pdf_rotate_right:
+  en: "PDF: Rotate right"
+  zh-TW: PDF：向右旋轉
+  zh-CN: PDF：向右旋转
+  de: "PDF: Nach rechts drehen"
+  es: "PDF: Girar a la derecha"
+  pt-BR: "PDF: Girar para a direita"
+  ja: "PDF: 右に回転"
+  ru: "PDF: Повернуть вправо"
+  fr: "PDF : Pivoter à droite"
+  ko: "PDF: 오른쪽으로 회전"
+  th: "PDF: หมุนไปทางขวา"
+  vi: "PDF: Xoay phải"
+  it: "PDF: Ruota a destra"
+  pl: "PDF: Obróć w prawo"
+  uk: "PDF: Повернути праворуч"
+  el-GR: "PDF: Περιστροφή δεξιά"
+cmd.pdf_undo_mark:
+  en: "PDF: Undo last highlight"
+  zh-TW: PDF：復原上次的醒目提示
+  zh-CN: PDF：撤销上次高亮
+  de: "PDF: Letzte Hervorhebung rückgängig machen"
+  es: "PDF: Deshacer el último resaltado"
+  pt-BR: "PDF: Desfazer o último realce"
+  ja: "PDF: 直前のハイライトを元に戻す"
+  ru: "PDF: Отменить последнее выделение цветом"
+  fr: "PDF : Annuler le dernier surlignage"
+  ko: "PDF: 마지막 강조 표시 취소"
+  th: "PDF: เลิกทำการไฮไลต์ล่าสุด"
+  vi: "PDF: Hoàn tác lần tô sáng gần nhất"
+  it: "PDF: Annulla ultima evidenziazione"
+  pl: "PDF: Cofnij ostatnie wyróżnienie"
+  uk: "PDF: Скасувати останнє підсвічування"
+  el-GR: "PDF: Αναίρεση τελευταίας επισήμανσης"
+cmd.pdf_zoom_in:
+  en: "PDF: Zoom in"
+  zh-TW: PDF：放大
+  zh-CN: PDF：放大
+  de: "PDF: Vergrößern"
+  es: "PDF: Acercar"
+  pt-BR: "PDF: Ampliar"
+  ja: "PDF: 拡大"
+  ru: "PDF: Увеличить"
+  fr: "PDF : Zoom avant"
+  ko: "PDF: 확대"
+  th: "PDF: ซูมเข้า"
+  vi: "PDF: Phóng to"
+  it: "PDF: Ingrandisci"
+  pl: "PDF: Powiększ"
+  uk: "PDF: Збільшити"
+  el-GR: "PDF: Μεγέθυνση"
+cmd.pdf_zoom_out:
+  en: "PDF: Zoom out"
+  zh-TW: PDF：縮小
+  zh-CN: PDF：缩小
+  de: "PDF: Verkleinern"
+  es: "PDF: Alejar"
+  pt-BR: "PDF: Reduzir"
+  ja: "PDF: 縮小"
+  ru: "PDF: Уменьшить"
+  fr: "PDF : Zoom arrière"
+  ko: "PDF: 축소"
+  th: "PDF: ซูมออก"
+  vi: "PDF: Thu nhỏ"
+  it: "PDF: Riduci"
+  pl: "PDF: Pomniejsz"
+  uk: "PDF: Зменшити"
+  el-GR: "PDF: Σμίκρυνση"
 cmd.close_tab:
   en: Close tab
   zh-TW: 關閉分頁
@@ -2363,6 +2669,40 @@ cmd.edit_layout:
   pl: Edytuj układ
   uk: Редагувати макет
   el-GR: Επεξεργασία διάταξης
+cmd.read_status_line:
+  en: Read status line
+  zh-TW: 朗讀狀態列
+  zh-CN: 朗读状态栏
+  de: Statuszeile vorlesen
+  es: Leer la barra de estado
+  pt-BR: Ler a barra de status
+  ja: ステータスバーを読み上げ
+  ru: "Прочитать строку состояния"
+  fr: "Lire la barre d'état"
+  ko: "상태 표시줄 읽기"
+  th: "อ่านแถบสถานะ"
+  vi: Đọc thanh trạng thái
+  it: Leggi la barra di stato
+  pl: Odczytaj pasek stanu
+  uk: Прочитати рядок стану
+  el-GR: Ανάγνωση γραμμής κατάστασης
+status.nothing_to_read:
+  en: Nothing to read here
+  zh-TW: 這裡沒有可朗讀的狀態
+  zh-CN: 这里没有可朗读的状态
+  de: Hier gibt es nichts vorzulesen
+  es: No hay nada que leer aquí
+  pt-BR: Não há nada para ler aqui
+  ja: ここには読み上げる内容がありません
+  ru: "Здесь нечего читать"
+  fr: "Rien à lire ici"
+  ko: "여기에는 읽을 내용이 없습니다"
+  th: "ไม่มีสิ่งที่ต้องอ่านที่นี่"
+  vi: Không có gì để đọc ở đây
+  it: Niente da leggere qui
+  pl: Nie ma tu nic do odczytania
+  uk: Тут нічого читати
+  el-GR: Δεν υπάρχει κάτι να διαβαστεί εδώ
 cmd.go_up:
   en: Up one level
   zh-TW: 上一層

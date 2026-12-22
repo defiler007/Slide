@@ -16,6 +16,24 @@ Arke depends on GPUI as a library. `crates/ui/src/text_input.rs` is adapted from
 the changes. Full license text: in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (under
 gpui-pre) and at <https://www.apache.org/licenses/LICENSE-2.0>
 
+## gpui-pdf (0.8.3)
+
+- License: MIT License
+- Copyright © 2026 Will Lehnertz
+- Source: <https://github.com/packetThrower/gpui-pdf>
+
+The PDF tab viewer is `vendor/gpui-pdf`, used under the MIT License. Full license text: in
+[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (under gpui-pdf) and in `vendor/gpui-pdf/LICENSE`.
+
+## hayro (0.9) and its crates
+
+- License: Apache License 2.0 or MIT License
+- Source: <https://github.com/LaurenzV/hayro>
+
+PDF pages are rasterized with hayro (`hayro`, `hayro-syntax`, `hayro-interpret`, `hayro-font`,
+`hayro-ccitt`, `hayro-cmap`, `hayro-jbig2`, `hayro-jpeg2000`, `hayro-postscript`). Full license
+texts are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
 ## nucleo (0.5) / nucleo-matcher
 
 - License: Mozilla Public License 2.0
@@ -81,7 +99,8 @@ authorization of the copyright holder.
 
 `image`, `zip`, `tar`, `flate2`, `sevenz-rust2`, `notify`, `flume`, `windows`, `russh` and
 `russh-sftp` (SFTP, Apache-2.0), `tokio`, `roxmltree`, `quick-xml` (Office previews, MIT),
-`lopdf` (PDF text for content search, MIT) and its dependencies (`nom`, `encoding_rs`, the
+`lopdf` (PDF text for content search and PDF form appearances, MIT), `kurbo` (PDF text geometry,
+Apache-2.0 OR MIT) and its dependencies (`nom`, `encoding_rs`, the
 RustCrypto `aes`/`cbc`/`md-5`/`sha2` crates for PDFs encrypted without a password, and others) and the
 remaining dependencies are permissively licensed (MIT, Apache-2.0, BSD, Zlib and similar) and used
 unmodified. `cargo deny check licenses` enforces the allowlist in `deny.toml`, and

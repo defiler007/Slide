@@ -701,6 +701,40 @@ fn the_about_star_button_only_opens_github(cx: &mut TestAppContext) {
     assert_eq!(settings(cx), before, "no setting changes");
 }
 
+/// About names Arke 0.14.2 under the version, and Program details opens the assembly tabs.
+#[gpui::test]
+fn the_about_page_names_arke_and_opens_program_details(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.about"));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("about-based-on").is_some(),
+        "the Arke line is under the version"
+    );
+    click(cx, "about-details");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("about-details-dialog").is_some()
+            || cx
+                .debug_bounds("details-tab-settings.details_application")
+                .is_some(),
+        "program details opens"
+    );
+    click(cx, "details-tab-settings.details_license");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("details-license").is_some(),
+        "the license tab opens"
+    );
+    click(cx, "about-details-ok");
+    cx.run_until_parked();
+}
+
 /// The line at the bottom of What's new only opens the repository in the browser, once:
 /// nothing is written to the settings.
 #[gpui::test]

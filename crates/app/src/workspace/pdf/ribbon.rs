@@ -127,8 +127,23 @@ impl Workspace {
                     .into_any_element()
             }
         };
-        let print_key = crate::commands::key_now("print_pdf", cx).unwrap_or_default();
-        let find_key = crate::commands::key_now("focus_filter", cx).unwrap_or_default();
+        let shown = |id| crate::commands::key_now(id, cx).unwrap_or_default();
+        let print_key = shown("print_pdf");
+        let find_key = shown("focus_filter");
+        let first_key = shown("pdf_first_page");
+        let prev_key = shown("pdf_prev_page");
+        let page_key = shown("pdf_go_to_page");
+        let next_key = shown("pdf_next_page");
+        let last_key = shown("pdf_last_page");
+        let zoom_out_key = shown("pdf_zoom_out");
+        let reset_key = shown("pdf_reset_zoom");
+        let zoom_in_key = shown("pdf_zoom_in");
+        let fit_width_key = shown("pdf_fit_width");
+        let fit_page_key = shown("pdf_fit_page");
+        let highlight_key = shown("pdf_highlight");
+        let outline_key = shown("pdf_outline");
+        let rotate_left_key = shown("pdf_rotate_left");
+        let rotate_right_key = shown("pdf_rotate_right");
         let file = group()
             .child(command(
                 "pdf-print",
@@ -160,7 +175,7 @@ impl Workspace {
                     "pdf-first",
                     Icon::DoubleChevron,
                     t!("pdf.first_page"),
-                    "Home",
+                    &first_key,
                     view,
                     |v, cx| v.go_to_page(0, cx),
                 )
@@ -172,7 +187,7 @@ impl Workspace {
                     "pdf-prev",
                     Icon::ChevronRight,
                     t!("preview.prev_page"),
-                    "Left",
+                    &prev_key,
                     view,
                     PdfView::prev_page,
                 )
@@ -187,7 +202,7 @@ impl Workspace {
                 )
                 .size(ButtonSize::Small)
                 .disabled(!loaded)
-                .tooltip(tooltip(with_shortcut(t!("pdf.go_to_page"), "Ctrl+G")))
+                .tooltip(tooltip(with_shortcut(t!("pdf.go_to_page"), &page_key)))
                 .on_click(move |_, window, cx| v.update(cx, |v, cx| v.edit_page(window, cx)))
             })
             .child(
@@ -195,7 +210,7 @@ impl Workspace {
                     "pdf-next",
                     Icon::ChevronRight,
                     t!("preview.next_page"),
-                    "Right",
+                    &next_key,
                     view,
                     PdfView::next_page,
                 )
@@ -206,7 +221,7 @@ impl Workspace {
                     "pdf-last",
                     Icon::DoubleChevron,
                     t!("pdf.last_page"),
-                    "End",
+                    &last_key,
                     view,
                     |v, cx| v.go_to_page(usize::MAX, cx),
                 )
@@ -217,7 +232,7 @@ impl Workspace {
                 "pdf-zoom-out",
                 Icon::ZoomOut,
                 t!("pdf.zoom_out"),
-                "Ctrl+-",
+                &zoom_out_key,
                 view,
                 PdfView::zoom_out,
             ))
@@ -226,14 +241,14 @@ impl Workspace {
                 Button::new("pdf-zoom-reset", format!("{}%", state.zoom_percent))
                     .size(ButtonSize::Small)
                     .variant(ButtonVariant::Quiet)
-                    .tooltip(tooltip(with_shortcut(t!("pdf.reset_zoom"), "Ctrl+0")))
+                    .tooltip(tooltip(with_shortcut(t!("pdf.reset_zoom"), &reset_key)))
                     .on_click(move |_, _, cx| v.update(cx, PdfView::reset_zoom))
             })
             .child(tool_keyed(
                 "pdf-zoom-in",
                 Icon::ZoomIn,
                 t!("pdf.zoom_in"),
-                "Ctrl+=",
+                &zoom_in_key,
                 view,
                 PdfView::zoom_in,
             ))
@@ -242,7 +257,7 @@ impl Workspace {
                     "pdf-fit-width",
                     Icon::FitWidth,
                     t!("pdf.fit_width"),
-                    "W",
+                    &fit_width_key,
                     view,
                     PdfView::fit_width,
                 )
@@ -253,24 +268,26 @@ impl Workspace {
                     "pdf-fit-page",
                     Icon::FitPage,
                     t!("pdf.fit_page"),
-                    "P",
+                    &fit_page_key,
                     view,
                     PdfView::fit_page,
                 )
                 .selected(state.fit == Some(FitMode::Page)),
             );
         let rotation = group()
-            .child(tool(
+            .child(tool_keyed(
                 "pdf-rotate-left",
                 Icon::RotateLeft,
-                format!("{}  ·  Ctrl+Shift+−", t!("pdf.rotate_left")),
+                t!("pdf.rotate_left"),
+                &rotate_left_key,
                 view,
                 |v, cx| v.rotate(false, cx),
             ))
-            .child(tool(
+            .child(tool_keyed(
                 "pdf-rotate-right",
                 Icon::RotateRight,
-                format!("{}  ·  Ctrl+Shift++", t!("pdf.rotate_right")),
+                t!("pdf.rotate_right"),
+                &rotate_right_key,
                 view,
                 |v, cx| v.rotate(true, cx),
             ));
@@ -297,7 +314,7 @@ impl Workspace {
                     "pdf-mark",
                     Icon::Rename,
                     t!("pdf.highlight"),
-                    "Ctrl+Shift+H",
+                    &highlight_key,
                     view,
                     PdfView::toggle_select_mode,
                 )
@@ -334,7 +351,7 @@ impl Workspace {
                     "pdf-toc",
                     Icon::ViewList,
                     t!("pdf.outline"),
-                    "Ctrl+Shift+O",
+                    &outline_key,
                     view,
                     PdfView::toggle_toc,
                 )
@@ -512,50 +529,11 @@ impl Workspace {
         }
         let key = stroke.key.as_str();
         let search = pdf.search.read(cx).search.read(cx).is_focused(window, cx);
-        let view = pdf.view.clone();
-        if mods.control
-            && (mods.shift || matches!(key, "+" | "_"))
-            && matches!(key, "+" | "=" | "-" | "_")
-        {
-            view.update(cx, |v, cx| v.rotate(matches!(key, "+" | "="), cx));
-        } else if key == "f3" || (key == "enter" && search && mods.shift) {
-            view.update(
-                cx,
-                if mods.shift {
-                    PdfView::prev_match
-                } else {
-                    PdfView::next_match
-                },
-            );
-        } else if !search {
-            // After a click the viewer has the keyboard; the tab's own focus is only until then.
-            match (key, mods.control, mods.shift) {
-                ("home", false, false) => view.update(cx, |v, cx| v.go_to_page(0, cx)),
-                ("end", false, false) => view.update(cx, |v, cx| v.go_to_page(usize::MAX, cx)),
-                ("pageup" | "left", false, false) => view.update(cx, PdfView::prev_page),
-                ("pagedown" | "right", false, false) => view.update(cx, PdfView::next_page),
-                ("=" | "+", true, false) => view.update(cx, PdfView::zoom_in),
-                ("-" | "_", true, false) => view.update(cx, PdfView::zoom_out),
-                ("0", true, false) => view.update(cx, PdfView::reset_zoom),
-                ("g", true, false) => view.update(cx, |v, cx| v.edit_page(window, cx)),
-                ("w", false, false) => view.update(cx, PdfView::fit_width),
-                ("p", false, false) => view.update(cx, PdfView::fit_page),
-                ("c", true, false) => {
-                    if let Some(text) = view.read(cx).selected_text() {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                    } else {
-                        return;
-                    }
-                }
-                ("z", true, false) => view.update(cx, PdfView::undo_mark),
-                ("h", true, true) => view.update(cx, PdfView::toggle_select_mode),
-                ("o", true, true) => view.update(cx, PdfView::toggle_toc),
-                _ => return,
-            }
-        } else {
-            return;
+        // Shift+Enter in the find box is the previous match; the other reader keys are commands.
+        if key == "enter" && search && mods.shift && !mods.control {
+            pdf.view.update(cx, PdfView::prev_match);
+            window.prevent_default();
+            cx.stop_propagation();
         }
-        window.prevent_default();
-        cx.stop_propagation();
     }
 }

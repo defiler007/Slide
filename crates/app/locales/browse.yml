@@ -6503,22 +6503,22 @@ preview.zoom_tip:
   uk: Перемикання між вписуванням у вікно та фактичним розміром (масштабувати можна й коліщатком)
   el-GR: Εναλλαγή μεταξύ προσαρμογής και πραγματικού μεγέθους (και ο τροχός κάνει ζουμ)
 preview.doc_zoom_tip:
-  en: Back to 100% (Ctrl+wheel or Ctrl+= and Ctrl+- zoom)
-  zh-TW: 回到 100%（以 Ctrl+滾輪或 Ctrl+= 與 Ctrl+- 縮放）
-  zh-CN: 回到 100%（以 Ctrl+滚轮或 Ctrl+= 与 Ctrl+- 缩放）
-  de: Zurück zu 100 % (Strg+Mausrad oder Strg+= und Strg+- zoomen)
-  es: Volver al 100% (Ctrl+rueda o Ctrl+= y Ctrl+- para el zoom)
-  pt-BR: Voltar a 100% (Ctrl+roda ou Ctrl+= e Ctrl+- dão zoom)
-  ja: 100% に戻す (Ctrl+ホイール、または Ctrl+= と Ctrl+- でズーム)
-  ru: "Вернуться к 100% (Ctrl+колесо или Ctrl+= и Ctrl+- масштабируют)"
-  fr: "Retour à 100 % (Ctrl+molette ou Ctrl+= et Ctrl+- pour zoomer)"
-  ko: "100%로 되돌리기(Ctrl+휠 또는 Ctrl+=, Ctrl+-로 확대/축소)"
-  th: "กลับไปที่ 100% (Ctrl+ล้อเมาส์ หรือ Ctrl+= และ Ctrl+- เพื่อซูม)"
-  vi: Quay về 100% (Ctrl+con lăn hoặc Ctrl+= và Ctrl+- để phóng to thu nhỏ)
-  it: Torna al 100% (Ctrl+rotellina o Ctrl+= e Ctrl+- per lo zoom)
-  pl: Wróć do 100% (Ctrl+kółko lub Ctrl+= i Ctrl+- powiększają)
-  uk: "Повернути 100% (масштабування: Ctrl+коліщатко або Ctrl+= і Ctrl+-)"
-  el-GR: Επιστροφή στο 100% (Ctrl+τροχός ή Ctrl+= και Ctrl+- για ζουμ)
+  en: Back to 100% (the mouse wheel zooms too)
+  zh-TW: 回到 100%（滑鼠滾輪也可縮放）
+  zh-CN: 回到 100%（鼠标滚轮也可缩放）
+  de: Zurück zu 100 % (auch mit dem Mausrad zoomen)
+  es: Volver al 100% (la rueda del ratón también hace zoom)
+  pt-BR: Voltar a 100% (a roda do mouse também dá zoom)
+  ja: 100% に戻す（ホイールでもズーム）
+  ru: "Вернуться к 100% (колесо мыши тоже масштабирует)"
+  fr: "Retour à 100 % (la molette zoome aussi)"
+  ko: "100%로 되돌리기(마우스 휠로도 확대/축소)"
+  th: "กลับไปที่ 100% (ล้อเมาส์ซูมได้ด้วย)"
+  vi: Quay về 100% (con lăn chuột cũng phóng to thu nhỏ)
+  it: Torna al 100% (anche la rotellina esegue lo zoom)
+  pl: Wróć do 100% (kółko myszy też powiększa)
+  uk: "Повернути 100% (коліщатко миші теж масштабує)"
+  el-GR: Επιστροφή στο 100% (και ο τροχός κάνει ζουμ)
 preview.pages_n_one:
   en: "1 page"
   zh-TW: "%{count} 頁"

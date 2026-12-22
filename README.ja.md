@@ -34,7 +34,7 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 | **インストーラー** | [slide-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-setup.exe) | [slide-arm64-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64-setup.exe) |
 | **ポータブル版** | [slide.exe](https://github.com/defiler007/Slide/releases/latest/download/slide.exe) | [slide-arm64.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64.exe) |
 
-どちらか迷ったら、ほとんどの PC は x64 です。
+どちらか迷ったら、ほとんどの PC は x64 です。Windows 10 バージョン 1809、Windows Server 2019 以降が必要です。
 
 [すべてのリリース](https://github.com/defiler007/Slide/releases) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
 

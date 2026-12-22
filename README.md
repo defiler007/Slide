@@ -36,7 +36,7 @@ GPU-rendered, written in Rust, one small exe.</p>
 | **Installer** | [slide-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-setup.exe) | [slide-arm64-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64-setup.exe) |
 | **Portable** | [slide.exe](https://github.com/defiler007/Slide/releases/latest/download/slide.exe) | [slide-arm64.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64.exe) |
 
-Not sure which one? Most PCs are x64.
+Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Server 2019 or later.
 
 [All releases](https://github.com/defiler007/Slide/releases) · [Linux preview](#linux-preview)
 
@@ -118,7 +118,7 @@ seconds):
 
 <p align="center"><img src=".github/assets/search-compare.gif" alt="Searching all of C: for mintty.exe, outside the folders Windows Search indexes: Slide finds it in 3.4 s, File Explorer has no result after 90 s (6× speed; the timers show real seconds)"><br><sub>Finding one file anywhere on C: · 6× speed</sub></p>
 
-The Slide column was measured on Arke 0.14, the upstream release this distribution is based on.
+The Slide column was measured on Arke 0.14. This distribution is based on Arke 0.14.2.
 [How this was measured](docs/benchmarks.md).
 
 | | Slide | For comparison |

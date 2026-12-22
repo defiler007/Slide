@@ -206,8 +206,8 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         "search stays within 350 px: {search:?}"
     );
     assert!(
-        search.left() >= plus.right() + theme::scaled_px(30.) - px(0.5),
-        "30 px between the tabs and search: {plus:?} {search:?}"
+        search.left() >= plus.right() + theme::scaled_px(8.) - px(0.5),
+        "8 px between the tabs and search: {plus:?} {search:?}"
     );
     let title = bounds(cx, "title-row");
     assert!(
@@ -231,8 +231,8 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         "search does not grow as tabs take the row: {search:?} then {after:?}"
     );
     assert!(
-        after.left() >= bounds(cx, "strip-new-tab").right() + theme::scaled_px(30.) - px(0.5),
-        "the 30 px gap stays: {after:?}"
+        after.left() >= bounds(cx, "strip-new-tab").right() + theme::scaled_px(8.) - px(0.5),
+        "the 8 px gap stays: {after:?}"
     );
     for i in 2..5 {
         ws.update_in(cx, |ws, window, cx| {
@@ -246,15 +246,15 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         let plus = bounds(cx, "strip-new-tab");
         let title = bounds(cx, "title-row");
         let centered_left = title.center().x - closer.size.width / 2.;
-        if centered_left - plus.right() < theme::scaled_px(50.) {
+        if centered_left - plus.right() < theme::scaled_px(20.) {
             assert!(
                 near(closer.right(), bounds(cx, "toggle-tab-layout").left(), 8.),
-                "tabs closer than 50 px move search to the right: {closer:?} {plus:?}"
+                "tabs closer than 20 px move search to the right: {closer:?} {plus:?}"
             );
         } else {
             assert!(
                 near(closer.center().x, title.center().x, 8.),
-                "tabs still leave 50 px, so search stays centered: {closer:?}"
+                "tabs still leave 20 px, so search stays centered: {closer:?}"
             );
         }
     }
@@ -272,15 +272,15 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         let plus = bounds(cx, "strip-new-tab");
         let title = bounds(cx, "title-row");
         let centered_left = title.center().x - packed.size.width / 2.;
-        if centered_left - plus.right() < theme::scaled_px(50.) {
+        if centered_left - plus.right() < theme::scaled_px(20.) {
             assert!(
                 near(packed.right(), bounds(cx, "toggle-tab-layout").left(), 8.),
-                "tabs closer than 50 px move search to the right: {packed:?} {plus:?}"
+                "tabs closer than 20 px move search to the right: {packed:?} {plus:?}"
             );
         } else {
             assert!(
                 near(packed.center().x, title.center().x, 8.),
-                "tabs still leave 50 px, so search stays centered: {packed:?}"
+                "tabs still leave 20 px, so search stays centered: {packed:?}"
             );
         }
     }
@@ -315,6 +315,41 @@ fn settings_keeps_the_title_search_when_tabs_fill_the_row(cx: &mut TestAppContex
         drawn(cx, "title-search-slot") && drawn(cx, "settings-search"),
         "Settings keeps the title search visible"
     );
+    let plus = bounds(cx, "strip-new-tab");
+    let search = bounds(cx, "settings-search");
+    let packed = theme::scaled_px(16.) + theme::scaled_px(8.);
+    assert!(
+        search.left() - plus.right() <= packed + px(6.),
+        "packed tabs sit close to Settings search: plus {plus:?}, search {search:?}"
+    );
+}
+
+/// The Greek Settings placeholder fits in the title search when the tabs fill the row.
+#[gpui::test]
+fn greek_settings_placeholder_fits_the_title_search(cx: &mut TestAppContext) {
+    let (ws, _view, cx) = open(cx, 1100.);
+    rust_i18n::set_locale("el-GR");
+    place(
+        cx,
+        TabLayout::Horizontal,
+        TabStripPlace::OwnRow,
+        NavPlace::SidebarTop,
+    );
+    for i in 0..TABS {
+        ws.update_in(cx, |ws, window, cx| {
+            let at = ws.tab_views().count();
+            ws.open_tab(PathBuf::from(tab_folder(i)), at, true, window, cx);
+        });
+    }
+    settle(cx);
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    settle(cx);
+    let search = bounds(cx, "settings-search");
+    assert!(
+        search.size.width > theme::scaled_px(160.) + px(1.),
+        "the Greek Settings placeholder needs more than 160 px: {search:?}"
+    );
+    rust_i18n::set_locale("en");
 }
 
 /// One tab whose name fits: no scroll arrows and no "All tabs" list, even after the window

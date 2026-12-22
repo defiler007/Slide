@@ -109,6 +109,7 @@ pub(super) fn bind_keys(cx: &mut App) {
     ]);
     reset::bind_keys(cx);
     color_picker::bind_keys(cx);
+    sorting::bind_keys(cx);
 }
 
 /// The Settings page open in a tab: which tab owns it (it closes if that tab's folder changes)
@@ -240,6 +241,8 @@ pub(crate) struct SettingsPanel {
     selection_tint_drag: Rc<Cell<bool>>,
     /// Whether the selection outline-width slider is being dragged.
     selection_outline_drag: Rc<Cell<bool>>,
+    /// The details columns' labels while one is dragged or moved by key (#2229).
+    column_moves: sorting::ColumnMoves,
     /// "Remove Arke from this PC" confirmation, when open.
     #[cfg(windows)]
     pub(super) uninstall: Option<super::uninstall_page::UninstallAsk>,
@@ -275,6 +278,8 @@ pub(crate) struct SettingsPanel {
     layout_edit_focus: FocusHandle,
     layout_reset_focus: FocusHandle,
     layout_undo_focus: FocusHandle,
+    /// About › Program details, while the dialog is open.
+    details: Option<about::DetailsAsk>,
     /// The text boxes' events, and the settings, which the page redraws for.
     _subscriptions: Vec<Subscription>,
 }
@@ -795,6 +800,8 @@ impl SettingsPanel {
     pub(super) fn title_search_box(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         div()
             .id("settings-title-search")
+            .w_full()
+            .h_full()
             .key_context("SettingsPage")
             .on_action(cx.listener(Self::close))
             .on_action(cx.listener(Self::dropdown_up))
@@ -1027,6 +1034,7 @@ impl SettingsPanel {
             slider_drag: Rc::default(),
             selection_tint_drag: Rc::default(),
             selection_outline_drag: Rc::default(),
+            column_moves: sorting::ColumnMoves::default(),
             #[cfg(windows)]
             uninstall: None,
             #[cfg(windows)]
@@ -1046,6 +1054,7 @@ impl SettingsPanel {
             layout_edit_focus: stop_handle(cx),
             layout_reset_focus: stop_handle(cx),
             layout_undo_focus: stop_handle(cx),
+            details: None,
             _subscriptions: subscriptions,
         };
         this.sync_backdrop_thumb(cx);
@@ -1203,7 +1212,9 @@ impl SettingsPanel {
             return;
         };
         if let Some(apply) = dropdown.options.get(dropdown.cursor).cloned() {
-            apply(cx);
+            // Once this panel isn't being updated any more: an option may update it itself (which
+            // menu the order page shows), as it can when it is clicked.
+            cx.defer(move |cx| apply(cx));
         }
         cx.notify();
     }
@@ -1649,6 +1660,7 @@ impl Render for SettingsPanel {
         let reset_dialog = self.reset_dialog(cx);
         let backup_dialog = self.backup_dialog(window, cx);
         let color_picker_dialog = self.color_picker_dialog(window, cx);
+        let details_dialog = self.details_dialog(window, cx);
         let compact = window.viewport_size().width < nav_compact_below();
         // The window grew past the icons: the names are in the list again.
         if !compact {
@@ -1746,7 +1758,8 @@ impl Render for SettingsPanel {
                     .children(uninstall_dialog)
                     .children(reset_dialog)
                     .children(backup_dialog)
-                    .children(color_picker_dialog),
+                    .children(color_picker_dialog)
+                    .children(details_dialog),
             )
     }
 }

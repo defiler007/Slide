@@ -34,7 +34,7 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 | **Instalador** | [slide-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-setup.exe) | [slide-arm64-setup.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64-setup.exe) |
 | **Portable** | [slide.exe](https://github.com/defiler007/Slide/releases/latest/download/slide.exe) | [slide-arm64.exe](https://github.com/defiler007/Slide/releases/latest/download/slide-arm64.exe) |
 
-¿No sabe cuál elegir? La mayoría de los PC son x64.
+¿No sabe cuál elegir? La mayoría de los PC son x64. Se necesita Windows 10 versión 1809, Windows Server 2019 o posterior.
 
 [Todas las versiones](https://github.com/defiler007/Slide/releases) · [Scoop](#instalación) · [Versión preliminar para Linux](#versión-preliminar-para-linux)
 

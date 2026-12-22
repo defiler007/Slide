@@ -9,8 +9,32 @@ use arke_core::pdf_annots::{PdfComment, PdfMark};
 use gpui::{
     AnyElement, App, ClickEvent, Context, DispatchPhase, Entity, EventEmitter, FocusHandle,
     Focusable, HitboxBehavior, ScrollDelta, ScrollEvent, SharedString, Subscription, Window,
-    canvas, div, prelude::*,
+    actions, canvas, div, prelude::*,
 };
+
+actions!(
+    pdf,
+    [
+        PdfRotateLeft,
+        PdfRotateRight,
+        PdfNextMatch,
+        PdfPrevMatch,
+        PdfFirstPage,
+        PdfLastPage,
+        PdfPrevPage,
+        PdfNextPage,
+        PdfZoomIn,
+        PdfZoomOut,
+        PdfResetZoom,
+        PdfGoToPage,
+        PdfFitWidth,
+        PdfFitPage,
+        PdfCopyText,
+        PdfUndoMark,
+        PdfHighlight,
+        PdfOutline
+    ]
+);
 use gpui_pdf::{Highlight, NormRect, PdfEvent, PdfStyle, PdfView};
 use rust_i18n::t;
 
@@ -68,6 +92,12 @@ impl FilterPage for PdfSearch {
     fn search_box(&self) -> Option<Entity<SearchBox>> {
         Some(self.search.clone())
     }
+}
+
+enum PdfZoom {
+    In,
+    Out,
+    Reset,
 }
 
 /// Last PDF path a test asked to print. Tests skip the Windows print dialog.
@@ -276,8 +306,8 @@ impl Workspace {
     /// Puts an opened PDF on the recent folders list (Ctrl+T, the path bar) and on Windows'
     /// recent files, as opening an archive as a folder already does.
     fn remember_opened_pdf(&self, path: &Path, cx: &mut Context<Self>) {
-        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.remember(path), cx);
+        crate::settings::SettingsStore::global(cx).update(cx, |s, _| {
+            s.state.remember(path, s.settings.remember_folders);
         });
         let path = path.to_path_buf();
         let shell = Arc::clone(&self.services.shell);
@@ -533,6 +563,10 @@ impl Workspace {
 
     /// Draws the active tab's PDF viewer, with the same title row and tab strip as the other
     /// pages that replace the panes.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "PDF page, ribbon, password and reader keys"
+    )]
     pub(super) fn render_pdf_page(
         &self,
         window: &Window,
@@ -591,6 +625,56 @@ impl Workspace {
             .debug_selector(|| "pdf-page".to_owned())
             .key_context("PdfPage")
             .capture_key_down(cx.listener(Self::pdf_reader_key))
+            .on_action(cx.listener(|this, _: &PdfRotateLeft, _, cx| this.pdf_rotate(false, cx)))
+            .on_action(cx.listener(|this, _: &PdfRotateRight, _, cx| this.pdf_rotate(true, cx)))
+            .on_action(cx.listener(|this, _: &PdfNextMatch, window, cx| {
+                this.pdf_match(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfPrevMatch, window, cx| {
+                this.pdf_match(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfFirstPage, window, cx| {
+                this.pdf_go(0, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfLastPage, window, cx| {
+                this.pdf_go(usize::MAX, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfPrevPage, window, cx| {
+                this.pdf_turn(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfNextPage, window, cx| {
+                this.pdf_turn(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfZoomIn, window, cx| {
+                this.pdf_zoom(PdfZoom::In, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfZoomOut, window, cx| {
+                this.pdf_zoom(PdfZoom::Out, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfResetZoom, window, cx| {
+                this.pdf_zoom(PdfZoom::Reset, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfGoToPage, window, cx| {
+                this.pdf_edit_page(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfFitWidth, window, cx| {
+                this.pdf_fit(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfFitPage, window, cx| {
+                this.pdf_fit(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfCopyText, window, cx| {
+                this.pdf_copy(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfUndoMark, window, cx| {
+                this.pdf_undo_mark(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfHighlight, window, cx| {
+                this.pdf_highlight(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PdfOutline, window, cx| {
+                this.pdf_outline(window, cx);
+            }))
             .child(Self::pdf_zoom_capture(cx))
             .track_focus(&focus)
             .relative()
@@ -790,6 +874,126 @@ impl Workspace {
                 }
             });
             let _ = cx;
+        }
+    }
+
+    fn pdf_view_any(&self, cx: &App) -> Option<Entity<PdfView>> {
+        let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
+        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+            return None;
+        }
+        Some(pdf.view.clone())
+    }
+
+    fn pdf_view_typing(&self, window: &Window, cx: &App) -> Option<Entity<PdfView>> {
+        let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
+        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+            return None;
+        }
+        if pdf.search.read(cx).search.read(cx).is_focused(window, cx) {
+            return None;
+        }
+        Some(pdf.view.clone())
+    }
+
+    fn pdf_rotate(&mut self, right: bool, cx: &mut Context<Self>) {
+        if let Some(view) = self.pdf_view_any(cx) {
+            view.update(cx, |v, cx| v.rotate(right, cx));
+        }
+    }
+
+    fn pdf_match(&mut self, previous: bool, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.pdf_view_any(cx) else {
+            return;
+        };
+        view.update(
+            cx,
+            if previous {
+                PdfView::prev_match
+            } else {
+                PdfView::next_match
+            },
+        );
+    }
+
+    fn pdf_go(&mut self, page: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.pdf_view_typing(window, cx) {
+            view.update(cx, |v, cx| v.go_to_page(page, cx));
+        }
+    }
+
+    fn pdf_turn(&mut self, next: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.pdf_view_typing(window, cx) else {
+            return;
+        };
+        view.update(
+            cx,
+            if next {
+                PdfView::next_page
+            } else {
+                PdfView::prev_page
+            },
+        );
+    }
+
+    fn pdf_zoom(&mut self, zoom: PdfZoom, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.pdf_view_typing(window, cx) else {
+            return;
+        };
+        view.update(
+            cx,
+            match zoom {
+                PdfZoom::In => PdfView::zoom_in,
+                PdfZoom::Out => PdfView::zoom_out,
+                PdfZoom::Reset => PdfView::reset_zoom,
+            },
+        );
+    }
+
+    fn pdf_edit_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.pdf_view_typing(window, cx) {
+            view.update(cx, |v, cx| v.edit_page(window, cx));
+        }
+    }
+
+    fn pdf_fit(&mut self, width: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.pdf_view_typing(window, cx) else {
+            return;
+        };
+        view.update(
+            cx,
+            if width {
+                PdfView::fit_width
+            } else {
+                PdfView::fit_page
+            },
+        );
+    }
+
+    fn pdf_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.pdf_view_typing(window, cx) else {
+            return;
+        };
+        if let Some(text) = view.read(cx).selected_text() {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+        }
+    }
+
+    fn pdf_undo_mark(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.pdf_view_typing(window, cx) {
+            view.update(cx, PdfView::undo_mark);
+        }
+    }
+
+    fn pdf_highlight(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.pdf_view_typing(window, cx) {
+            view.update(cx, PdfView::toggle_select_mode);
+        }
+    }
+
+    fn pdf_outline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = self.pdf_view_typing(window, cx) {
+            view.update(cx, PdfView::toggle_toc);
         }
     }
 

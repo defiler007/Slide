@@ -3,13 +3,22 @@
 //! the report's scrolling and the removal's confirmation.
 
 use std::borrow::Cow;
+use std::rc::Rc;
 
-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, div, prelude::*};
+use gpui::{
+    AnyElement, ClickEvent, Context, Entity, FocusHandle, Focusable as _, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString,
+    Window, div, prelude::*,
+};
 use rust_i18n::t;
 
-use super::rows::{card, icon_col, set, sub_row_with, switch, text_button};
+use super::rows::{
+    Ui, card, choice_with, icon_col, readable, set, sub_row_with, switch, text_button,
+};
 use super::{Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
+use crate::components::{Button, Dialog, DialogButtons, DialogWidth};
+use crate::scrollbar::ScrollbarDrag;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -20,8 +29,8 @@ const TAGLINE: &str = if cfg!(windows) {
     "settings.about_tagline_linux"
 };
 
-pub(super) fn header(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    about_header()
+pub(super) fn header(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    about_header(cx)
 }
 
 pub(super) fn settings_file(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
@@ -150,7 +159,7 @@ pub(super) fn uninstall(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEle
 }
 
 /// About header: the app mark, the name and the version. The only place the version is shown.
-fn about_header() -> AnyElement {
+fn about_header(cx: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .pt(theme::s_8())
         .pb(theme::s_16())
@@ -172,42 +181,56 @@ fn about_header() -> AnyElement {
                     div()
                         .text_size(theme::fs_20())
                         .font_weight(theme::FW_STRONG)
-                        .child("Slide"),
+                        .child(readable("Slide")),
                 )
                 .child(
                     div()
                         .text_size(theme::fs_13())
-                        .child(t!(TAGLINE).into_owned()),
+                        .child(readable(t!(TAGLINE).into_owned())),
                 )
                 .child(
                     div()
                         .text_size(theme::fs_13())
                         .text_color(theme::text_muted())
-                        .child(
+                        .child(readable(
                             t!(
                                 "settings.version_line",
                                 version = crate::build_info::describe()
                             )
                             .into_owned(),
-                        ),
+                        )),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| "about-based-on".to_owned())
+                        .text_size(theme::fs_13())
+                        .text_color(theme::text_muted())
+                        .child(readable(t!("settings.based_on_arke").into_owned())),
                 )
                 .child(about_legal())
-                .child(about_star()),
+                .child(about_actions(cx)),
         )
         .into_any_element()
 }
 
-/// "Star Arke on GitHub": only opens the repository in the browser. Nothing is recorded and
-/// nothing depends on it.
-fn about_star() -> AnyElement {
-    // A row of its own so the button keeps its width instead of filling the column.
+/// "Star Slide on GitHub" and "Program details", side by side.
+fn about_actions(cx: &mut Context<SettingsPanel>) -> AnyElement {
+    // A row of its own so the buttons keep their width instead of filling the column.
     div()
         .pt(theme::s_8())
         .flex()
+        .gap(theme::s_8())
         .child(text_button(
             "about-star",
             t!("settings.star_on_github"),
             |_, _, cx| super::super::update_page::open_url(crate::build_info::SOURCE_URL, cx),
+        ))
+        .child(text_button(
+            "about-details",
+            t!("settings.program_details"),
+            cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.open_details(window, cx);
+            }),
         ))
         .into_any_element()
 }
@@ -226,7 +249,7 @@ fn about_legal() -> AnyElement {
             div()
                 .debug_selector(|| "about-legal".to_owned())
                 .max_w_full()
-                .child(t!("settings.about_legal").into_owned()),
+                .child(readable(t!("settings.about_legal").into_owned())),
         )
         .child(
             crate::components::Link::new("about-source", t!("settings.source_code").into_owned())
@@ -285,4 +308,489 @@ impl SettingsPanel {
             window.focus(&self.focus, cx);
         }
     }
+}
+
+/// Which tab of Program details is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DetailsTab {
+    Application,
+    Assemblies,
+    Assembly,
+    Copyrights,
+    License,
+}
+
+/// Program details, while the dialog is open.
+pub(super) struct DetailsAsk {
+    pub(super) focus: FocusHandle,
+    pub(super) tab: DetailsTab,
+    pub(super) selected: usize,
+    pub(super) scroll: ScrollHandle,
+    pub(super) scrollbar: ScrollbarDrag,
+    pub(super) width: Pixels,
+    pub(super) height: Pixels,
+    resize: Option<DetailsResize>,
+}
+
+struct DetailsResize {
+    start: Point<Pixels>,
+    width: Pixels,
+    height: Pixels,
+}
+
+impl SettingsPanel {
+    pub(super) fn open_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = cx.focus_handle().tab_index(0).tab_stop(true);
+        window.focus(&focus, cx);
+        let viewport = window.viewport_size();
+        self.details = Some(DetailsAsk {
+            focus,
+            tab: DetailsTab::Application,
+            selected: 0,
+            scroll: ScrollHandle::new(),
+            scrollbar: ScrollbarDrag::default(),
+            width: theme::dialog_w_wide().max(theme::scaled_px(640.)),
+            height: (viewport.height - theme::scaled_px(80.)).min(theme::scaled_px(560.)),
+            resize: None,
+        });
+        cx.notify();
+    }
+
+    fn close_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.details = None;
+        self.dropdown = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// Program details over the About page, or `None` when closed.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "tabs, picker, scroll body and resize grip of one dialog"
+    )]
+    pub(super) fn details_dialog(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let ask = self.details.as_ref()?;
+        let tab = ask.tab;
+        let selected = ask.selected;
+        let ui = Ui {
+            open: self
+                .dropdown
+                .as_ref()
+                .map(|d| (d.id, d.keyboard.then_some(d.cursor))),
+            view: cx.entity().downgrade(),
+            viewport: window.viewport_size(),
+            list_scroll: self.list_scroll.clone(),
+            list_scrollbar: Rc::clone(&self.list_scrollbar),
+            panel: Rc::clone(&self.dropdown_panel),
+            buttons: Rc::clone(&self.dropdown_buttons),
+        };
+        let tabs = [
+            (DetailsTab::Application, "settings.details_application"),
+            (DetailsTab::Assemblies, "settings.details_assemblies"),
+            (DetailsTab::Assembly, "settings.details_assembly"),
+            (DetailsTab::Copyrights, "settings.details_copyrights"),
+            (DetailsTab::License, "settings.details_license"),
+        ];
+        let mut tab_row = div().flex().flex_wrap().gap(theme::s_4());
+        for (id, key) in tabs {
+            let on = tab == id;
+            tab_row = tab_row.child(
+                div()
+                    .id(SharedString::from(format!("details-tab-{key}")))
+                    .debug_selector(move || format!("details-tab-{key}"))
+                    .px(theme::s_8())
+                    .py(theme::s_4())
+                    .rounded(theme::r_4())
+                    .when(on, |d| d.bg(theme::signal_wash()))
+                    .cursor_pointer()
+                    .child(readable(t!(key).into_owned()))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if let Some(ask) = &mut this.details {
+                            ask.tab = id;
+                            ask.scroll = ScrollHandle::new();
+                            this.dropdown = None;
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
+        let picker = (tab == DetailsTab::Assembly).then(|| assembly_picker(selected, &ui));
+        let body = match tab {
+            DetailsTab::Application => kv_table(&application_rows()),
+            DetailsTab::Assemblies => assemblies_table(selected, cx),
+            DetailsTab::Assembly => kv_table(&assembly_rows(selected)),
+            DetailsTab::Copyrights => lines_table(
+                t!("settings.details_copyright").into_owned(),
+                &crate::build_info::copyright_lines(),
+            ),
+            DetailsTab::License => {
+                // The license file pads its title with spaces; trim those so each line centers.
+                let license = crate::build_info::APP_LICENSE
+                    .lines()
+                    .map(str::trim)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                div()
+                    .id("details-license")
+                    .debug_selector(|| "details-license".to_owned())
+                    .w_full()
+                    .text_center()
+                    .text_size(theme::fs_12())
+                    .child(div().w_full().text_center().child(license))
+                    .into_any_element()
+            }
+        };
+        let viewport = window.viewport_size();
+        let width = ask.width;
+        let height = ask.height;
+        Some(
+            Dialog::new("about-details-dialog", t!("settings.program_details"))
+                .width(DialogWidth::Form)
+                .relative()
+                .w(width)
+                .h(height)
+                .max_w(viewport.width - theme::s_32())
+                .max_h(viewport.height - theme::s_32())
+                .focus_scope(&ask.focus)
+                .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                    this.resize_details(event, window, cx);
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                        if let Some(ask) = &mut this.details
+                            && ask.resize.take().is_some()
+                        {
+                            cx.notify();
+                        }
+                    }),
+                )
+                .on_dismiss(cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                    this.close_details(window, cx);
+                }))
+                .child(tab_row)
+                .children(picker)
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h_0()
+                        .mt(theme::s_8())
+                        .child(
+                            div()
+                                .id("details-body")
+                                .size_full()
+                                .overflow_y_scroll()
+                                .track_scroll(&ask.scroll)
+                                .pr(theme::s_12())
+                                .child(body),
+                        )
+                        .child(crate::scrollbar::scrollbar(
+                            ask.scroll.clone(),
+                            Rc::clone(&ask.scrollbar),
+                        )),
+                )
+                .child(
+                    div()
+                        .id("details-resize")
+                        .debug_selector(|| "details-resize".to_owned())
+                        .absolute()
+                        .bottom_0()
+                        .right_0()
+                        .w(theme::s_16())
+                        .h(theme::s_16())
+                        .cursor(gpui::CursorStyle::ResizeUpLeftDownRight)
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                                if let Some(ask) = &mut this.details {
+                                    ask.resize = Some(DetailsResize {
+                                        start: event.position,
+                                        width: ask.width,
+                                        height: ask.height,
+                                    });
+                                    cx.stop_propagation();
+                                }
+                            }),
+                        ),
+                )
+                .buttons(DialogButtons::new(
+                    Button::new(
+                        "about-details-close",
+                        t!("settings.details_close").into_owned(),
+                    )
+                    .on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| {
+                            this.close_details(window, cx);
+                        },
+                    )),
+                    Button::new("about-details-ok", t!("settings.details_ok").into_owned())
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.close_details(window, cx);
+                        })),
+                ))
+                .into_any_element(),
+        )
+    }
+
+    fn resize_details(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
+        let Some(ask) = &mut self.details else {
+            return;
+        };
+        let Some(drag) = &ask.resize else {
+            return;
+        };
+        if !event.dragging() {
+            ask.resize = None;
+            return;
+        }
+        let viewport = window.viewport_size();
+        let min_w = theme::scaled_px(420.);
+        let min_h = theme::scaled_px(320.);
+        let max_w = (viewport.width - theme::s_32()).max(min_w);
+        let max_h = (viewport.height - theme::s_32()).max(min_h);
+        ask.width = (drag.width + (event.position.x - drag.start.x)).clamp(min_w, max_w);
+        ask.height = (drag.height + (event.position.y - drag.start.y)).clamp(min_h, max_h);
+        cx.notify();
+    }
+}
+
+fn assembly_picker(selected: usize, ui: &Ui) -> AnyElement {
+    let options: Vec<(usize, Cow<'static, str>)> = assembly_list()
+        .into_iter()
+        .enumerate()
+        .map(|(ix, (name, version, _))| (ix, Cow::Owned(format!("{name} {version}"))))
+        .collect();
+    let current = selected.min(options.len().saturating_sub(1));
+    let view = ui.view.clone();
+    div()
+        .mt(theme::s_8())
+        .w_full()
+        .child(choice_with(
+            "details-assembly",
+            &options,
+            current,
+            move |ix, cx| {
+                let _ = view.update(cx, |this, cx| {
+                    if let Some(ask) = &mut this.details {
+                        ask.selected = ix;
+                        ask.tab = DetailsTab::Assembly;
+                        cx.notify();
+                    }
+                });
+            },
+            None,
+            ui,
+        ))
+        .into_any_element()
+}
+
+fn application_rows() -> Vec<(String, String)> {
+    let exe = std::env::current_exe().ok();
+    let exe_name = exe
+        .as_ref()
+        .and_then(|p| p.file_name())
+        .map_or_else(|| "slide.exe".into(), |n| n.to_string_lossy().into_owned());
+    let exe_dir = exe
+        .as_ref()
+        .and_then(|p| p.parent())
+        .map_or_default(|p| p.display().to_string());
+    let exe_path = exe.as_ref().map_or_default(|p| p.display().to_string());
+    let memory = crate::platform::sys::memory_use().map_or_else(
+        || "—".into(),
+        |(_, working, _, _)| format!("{} MB", working / (1024 * 1024)),
+    );
+    let settings = crate::settings::default_path().map_or_default(|p| p.display().to_string());
+    let mut rows = vec![
+        (
+            t!("settings.details_app_name").into_owned(),
+            exe_name.clone(),
+        ),
+        (t!("settings.details_app_base").into_owned(), exe_dir),
+        (t!("settings.details_memory").into_owned(), memory),
+        (
+            t!("settings.details_architecture").into_owned(),
+            std::env::consts::ARCH.to_owned(),
+        ),
+        (
+            t!("settings.details_64bit").into_owned(),
+            cfg!(target_pointer_width = "64").to_string(),
+        ),
+        (
+            t!("settings.details_framework").into_owned(),
+            "GPUI / Rust".into(),
+        ),
+        (t!("settings.details_config").into_owned(), settings),
+        (t!("settings.details_friendly").into_owned(), exe_name),
+        (
+            t!("settings.details_version").into_owned(),
+            crate::build_info::describe(),
+        ),
+        (
+            t!("settings.details_commit").into_owned(),
+            if crate::build_info::COMMIT.is_empty() {
+                "—".into()
+            } else {
+                crate::build_info::COMMIT.to_owned()
+            },
+        ),
+        (t!("settings.details_loaded").into_owned(), exe_path),
+        (
+            t!("settings.details_debuggable").into_owned(),
+            cfg!(debug_assertions).to_string(),
+        ),
+        (
+            t!("settings.details_culture").into_owned(),
+            rust_i18n::locale().to_string(),
+        ),
+        (
+            t!("settings.details_based_on").into_owned(),
+            "Arke 0.14.2".into(),
+        ),
+    ];
+    rows.retain(|(_, value)| !value.is_empty());
+    rows
+}
+
+fn assembly_list() -> Vec<(String, String, String)> {
+    let mut rows = vec![(
+        "Slide".into(),
+        crate::build_info::VERSION.to_owned(),
+        std::env::current_exe()
+            .ok()
+            .map_or_default(|p| p.display().to_string()),
+    )];
+    for component in crate::build_info::components() {
+        rows.push((component.name, component.version, component.url));
+    }
+    rows
+}
+
+fn assembly_rows(selected: usize) -> Vec<(String, String)> {
+    let list = assembly_list();
+    let Some((name, version, code_base)) = list.get(selected) else {
+        return Vec::new();
+    };
+    vec![
+        (
+            t!("settings.details_assembly_name").into_owned(),
+            name.clone(),
+        ),
+        (t!("settings.details_version").into_owned(), version.clone()),
+        (
+            t!("settings.details_code_base").into_owned(),
+            code_base.clone(),
+        ),
+        (
+            t!("settings.details_loaded").into_owned(),
+            if selected == 0 {
+                code_base.clone()
+            } else {
+                t!("settings.details_bundled").into_owned()
+            },
+        ),
+    ]
+}
+
+fn kv_table(rows: &[(String, String)]) -> AnyElement {
+    let mut table = div().flex().flex_col().w_full();
+    table = table.child(header_row(&[
+        t!("settings.details_key").into_owned(),
+        t!("settings.details_value").into_owned(),
+    ]));
+    for (i, (key, value)) in rows.iter().enumerate() {
+        table = table.child(data_row(i, &[key.clone(), value.clone()]));
+    }
+    table.into_any_element()
+}
+
+fn assemblies_table(selected: usize, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let list = assembly_list();
+    let mut table = div().flex().flex_col().w_full();
+    table = table.child(header_row(&[
+        t!("settings.details_assembly_name").into_owned(),
+        t!("settings.details_version").into_owned(),
+        t!("settings.details_code_base").into_owned(),
+    ]));
+    for (i, (name, version, code_base)) in list.into_iter().enumerate() {
+        let on = i == selected;
+        table = table.child(
+            div()
+                .id(("details-asm", i))
+                .flex()
+                .w_full()
+                .gap(theme::s_8())
+                .px(theme::s_8())
+                .py(theme::s_4())
+                .when(on, |d| d.bg(theme::signal_wash()))
+                .when(i % 2 == 1 && !on, |d| d.bg(theme::paper()))
+                .cursor_pointer()
+                .child(cell(name, 0.34))
+                .child(cell(version, 0.16))
+                .child(cell(code_base, 0.50))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(ask) = &mut this.details {
+                        ask.selected = i;
+                        ask.tab = DetailsTab::Assembly;
+                        cx.notify();
+                    }
+                })),
+        );
+    }
+    table.into_any_element()
+}
+
+fn lines_table(heading: String, lines: &[String]) -> AnyElement {
+    let mut table = div().flex().flex_col().w_full();
+    table = table.child(header_row(&[heading]));
+    for (i, line) in lines.iter().enumerate() {
+        table = table.child(data_row(i, std::slice::from_ref(line)));
+    }
+    table.into_any_element()
+}
+
+fn header_row(cells: &[String]) -> AnyElement {
+    let mut row = div()
+        .flex()
+        .w_full()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .py(theme::s_4())
+        .bg(theme::paper())
+        .text_size(theme::fs_12())
+        .font_weight(theme::FW_STRONG);
+    let n = cells.len().max(1) as f32;
+    for text in cells {
+        row = row.child(cell(text.clone(), 1. / n));
+    }
+    row.into_any_element()
+}
+
+fn data_row(i: usize, cells: &[String]) -> AnyElement {
+    let mut row = div()
+        .flex()
+        .w_full()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .py(theme::s_4())
+        .text_size(theme::fs_12())
+        .when(i % 2 == 1, |d| d.bg(theme::paper()));
+    let n = cells.len().max(1) as f32;
+    for text in cells {
+        row = row.child(cell(text.clone(), 1. / n));
+    }
+    row.into_any_element()
+}
+
+fn cell(text: String, share: f32) -> AnyElement {
+    div()
+        .flex_1()
+        .min_w_0()
+        .when(share < 0.2, |d| d.flex_none().w(theme::scaled_px(80.)))
+        .child(readable(text))
+        .into_any_element()
 }

@@ -17,10 +17,73 @@ const THIRD_PARTY_LICENSES: &[u8] =
 /// crates').
 pub(crate) const THIRD_PARTY_NOTICES: &str = include_str!("../../../THIRD_PARTY_NOTICES.md");
 
+/// Slide's own license text (Settings › About › Program details › License).
+pub(crate) const APP_LICENSE: &str = include_str!("../../../LICENSE");
+
 /// What Settings › About › Licenses shows: the notices, then every crate's license text.
 pub(crate) fn licenses_text() -> String {
     let licenses = crate::texts::unpack(THIRD_PARTY_LICENSES);
     format!("{THIRD_PARTY_NOTICES}\n\n{licenses}")
+}
+
+/// One crate named in the license rollup.
+pub(crate) struct Component {
+    pub(crate) name: String,
+    pub(crate) version: String,
+    pub(crate) url: String,
+}
+
+/// Crates listed in `THIRD_PARTY_LICENSES.md`, in the order they first appear.
+pub(crate) fn components() -> Vec<Component> {
+    let text = crate::texts::unpack(THIRD_PARTY_LICENSES);
+    let mut out = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for line in text.lines() {
+        let Some(rest) = line.strip_prefix("- ") else {
+            continue;
+        };
+        let (head, url) = rest
+            .rsplit_once(" (")
+            .and_then(|(head, url)| url.strip_suffix(')').map(|url| (head, url)))
+            .unwrap_or((rest, ""));
+        if head.contains(':') {
+            continue;
+        }
+        let Some((name, version)) = head.rsplit_once(' ') else {
+            continue;
+        };
+        if name.is_empty() || !version.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        if seen.insert((name.to_owned(), version.to_owned())) {
+            out.push(Component {
+                name: name.to_owned(),
+                version: version.to_owned(),
+                url: url.to_owned(),
+            });
+        }
+    }
+    out
+}
+
+/// Distinct copyright lines from the notices and the crate licenses.
+pub(crate) fn copyright_lines() -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for line in licenses_text().lines() {
+        let trimmed = line.trim();
+        if trimmed.len() < 12 {
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if !(lower.contains("copyright") || trimmed.contains('©')) {
+            continue;
+        }
+        if seen.insert(trimmed.to_owned()) {
+            out.push(trimmed.to_owned());
+        }
+    }
+    out
 }
 
 /// Release channel, ordered from most stable to newest.
@@ -90,9 +153,19 @@ mod license_tests {
         let text = crate::texts::unpack(super::THIRD_PARTY_LICENSES);
         assert!(text.starts_with("# Third-party licenses"));
         assert!(text.contains("- gpui-pre "), "GPUI is listed");
+        assert!(text.contains("- gpui-pdf "), "the PDF viewer is listed");
+        assert!(text.contains("- hayro "), "the PDF rasterizer is listed");
+        assert!(text.contains("- lopdf "), "PDF text search is listed");
         assert!(
             text.contains("Apache License"),
             "with the license text itself"
+        );
+        let names: Vec<_> = super::components().into_iter().map(|c| c.name).collect();
+        assert!(names.iter().any(|n| n == "gpui-pdf"));
+        assert!(names.iter().any(|n| n == "hayro"));
+        assert!(
+            super::licenses_text().contains("Will Lehnertz"),
+            "gpui-pdf copyright is in the licenses text"
         );
     }
 }

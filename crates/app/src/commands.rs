@@ -41,6 +41,8 @@ const HISTORY_PAGES: &[&str] = &[
     "PdfPage",
 ];
 const LIST: &[&str] = &["FileList"];
+/// PDF tab keys (`workspace/pdf.rs`).
+const PDF: &[&str] = &["PdfPage"];
 /// Where Tab walks the window's stops (`workspace/sidebar_keys.rs`).
 const TAB_STOPS: &[&str] = &[
     "FileList",
@@ -85,6 +87,11 @@ impl Command {
     /// The name in the current language.
     pub(crate) fn label(&self) -> String {
         t!(self.name).into_owned()
+    }
+
+    /// Key contexts the keys are bound in.
+    pub(crate) const fn contexts(&self) -> &'static [&'static str] {
+        self.contexts
     }
 
     #[cfg(test)]
@@ -235,6 +242,15 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::OpenSetupGuide
     ),
     command!("edit_layout", WORKSPACE, [], crate::layout::EditLayout),
+    // No key by default (#2206): there is no convention for screen reader commands, and Arke's
+    // defaults stay off the keys screen readers use; it is in the palette and can be given one in
+    // Settings.
+    command!(
+        "read_status_line",
+        WORKSPACE,
+        [],
+        crate::workspace::ReadStatusLine
+    ),
     command!(
         "go_up",
         EXPLORER_PAGES,
@@ -502,6 +518,114 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["alt-m"],
         crate::explorer::MoveToPeer
     ),
+    command!(
+        "pdf_rotate_left",
+        PDF,
+        ["ctrl-shift--", "ctrl-_"],
+        crate::workspace::pdf::PdfRotateLeft
+    ),
+    command!(
+        "pdf_rotate_right",
+        PDF,
+        ["ctrl-shift-=", "ctrl-+"],
+        crate::workspace::pdf::PdfRotateRight
+    ),
+    command!(
+        "pdf_next_match",
+        PDF,
+        ["f3"],
+        crate::workspace::pdf::PdfNextMatch
+    ),
+    command!(
+        "pdf_prev_match",
+        PDF,
+        ["shift-f3"],
+        crate::workspace::pdf::PdfPrevMatch
+    ),
+    command!(
+        "pdf_first_page",
+        PDF,
+        ["home"],
+        crate::workspace::pdf::PdfFirstPage
+    ),
+    command!(
+        "pdf_last_page",
+        PDF,
+        ["end"],
+        crate::workspace::pdf::PdfLastPage
+    ),
+    command!(
+        "pdf_prev_page",
+        PDF,
+        ["pageup", "left"],
+        crate::workspace::pdf::PdfPrevPage
+    ),
+    command!(
+        "pdf_next_page",
+        PDF,
+        ["pagedown", "right"],
+        crate::workspace::pdf::PdfNextPage
+    ),
+    command!(
+        "pdf_zoom_in",
+        PDF,
+        ["ctrl-="],
+        crate::workspace::pdf::PdfZoomIn
+    ),
+    command!(
+        "pdf_zoom_out",
+        PDF,
+        ["ctrl--"],
+        crate::workspace::pdf::PdfZoomOut
+    ),
+    command!(
+        "pdf_reset_zoom",
+        PDF,
+        ["ctrl-0"],
+        crate::workspace::pdf::PdfResetZoom
+    ),
+    command!(
+        "pdf_go_to_page",
+        PDF,
+        ["ctrl-g"],
+        crate::workspace::pdf::PdfGoToPage
+    ),
+    command!(
+        "pdf_fit_width",
+        PDF,
+        ["w"],
+        crate::workspace::pdf::PdfFitWidth
+    ),
+    command!(
+        "pdf_fit_page",
+        PDF,
+        ["p"],
+        crate::workspace::pdf::PdfFitPage
+    ),
+    command!(
+        "pdf_copy_text",
+        PDF,
+        ["ctrl-c"],
+        crate::workspace::pdf::PdfCopyText
+    ),
+    command!(
+        "pdf_undo_mark",
+        PDF,
+        ["ctrl-z"],
+        crate::workspace::pdf::PdfUndoMark
+    ),
+    command!(
+        "pdf_highlight",
+        PDF,
+        ["ctrl-shift-h"],
+        crate::workspace::pdf::PdfHighlight
+    ),
+    command!(
+        "pdf_outline",
+        PDF,
+        ["ctrl-shift-o"],
+        crate::workspace::pdf::PdfOutline
+    ),
 ];
 
 pub(crate) fn find(id: &str) -> Option<&'static Command> {
@@ -705,10 +829,41 @@ pub(crate) fn assignable_to(command: &Command, key: &Keystroke) -> bool {
                 .is_some_and(|c| c.has_command_modifier()))
 }
 
+/// Whether two commands can both see the same key press.
+pub(crate) fn contexts_overlap(a: &[&str], b: &[&str]) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return true;
+    }
+    if a.contains(&"Workspace") || b.contains(&"Workspace") {
+        return true;
+    }
+    if a.iter().any(|c| b.contains(c)) {
+        return true;
+    }
+    let folder = |c: &&str| {
+        matches!(
+            *c,
+            "Explorer"
+                | "FileList"
+                | "Sidebar"
+                | "HomePage"
+                | "SettingsPage"
+                | "RecycleBin"
+                | "WhatsNewPage"
+                | "Toolbar"
+                | "PathBar"
+                | "FilterBar"
+        )
+    };
+    a.iter().any(folder) && b.iter().any(folder)
+}
+
 /// The command whose keys include `chord`, other than `except`.
 pub(crate) fn holder(chord: &str, except: &str, overrides: &Overrides) -> Option<&'static Command> {
+    let mine = find(except)?;
     COMMANDS.iter().find(|c| {
         c.id != except
+            && contexts_overlap(mine.contexts(), c.contexts())
             && keys_of(c, overrides)
                 .iter()
                 .any(|k| canonical(k).as_deref() == Some(chord))

@@ -2,6 +2,7 @@
 //! images zoom and pan, PDF pages and slides turn, and text reads like an editor.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::filetype::{FileKind, file_kind, known_kind};
@@ -20,7 +21,7 @@ use super::pane::{
     PANE_IMAGE_RATIO, PreviewEvent, PreviewPane, archive_summary, media_placeholder, preview_icon,
 };
 use super::zoom::{
-    DOC_ZOOM_NORMAL, actual_size, fit_rect, pinch_notches, shown_rect, wheel_notches,
+    DOC_ZOOM_NORMAL, actual_size, fit_rect, pinch_notches, shown_rect, visible_part, wheel_notches,
 };
 use super::{PageTurn, PdfView, Preview, PreviewBody};
 use crate::a11y::A11yExt as _;
@@ -243,7 +244,11 @@ impl PreviewPane {
         {
             return None;
         }
-        let tip = SharedString::from(t!("preview.doc_zoom_tip").into_owned());
+        let tip = SharedString::from(crate::commands::with_key(
+            t!("preview.doc_zoom_tip"),
+            "pdf_reset_zoom",
+            cx,
+        ));
         Some(floating(
             div().id("ql-doc-zoom-pill").child(
                 div()
@@ -1132,6 +1137,26 @@ impl PreviewPane {
             let area = Bounds::new(Point::default(), self.look_area());
             shown_rect(area, width, height, window.scale_factor())
         };
+        // A zoomed-in SVG drawn again at the size shown: the part of it that is there goes over
+        // the picture that stands in, which is left out where the part covers what is visible (its
+        // transparent parts would show the coarse one through). A turned picture uses the rotated
+        // raster instead: the sharp part is drawn in the file's own orientation.
+        let mut sharp = None;
+        if zoom.on
+            && !rotation.turned()
+            && let Some(drawn) = &zoom.svg.sharp
+        {
+            let at = |part: f32, whole: Pixels| whole * part;
+            sharp = Some(
+                img(Arc::clone(&drawn.image))
+                    .debug_selector(|| "ql-image-svg".into())
+                    .absolute()
+                    .left(zoom.pan.x + at(drawn.part[0], bounds.size.width))
+                    .top(zoom.pan.y + at(drawn.part[1], bounds.size.height))
+                    .w(at(drawn.part[2] - drawn.part[0], bounds.size.width))
+                    .h(at(drawn.part[3] - drawn.part[1], bounds.size.height)),
+            );
+        }
         // Keep the smaller image up while its full-resolution counterpart rotates.
         let source = zoom
             .full
@@ -1139,7 +1164,15 @@ impl PreviewPane {
             .filter(|_| zoom.on)
             .and_then(|full| rotation.image(full, cx))
             .or_else(|| rotation.image(image, cx));
-        let picture = source.map(|source| {
+        let visible = visible_part(zoom.pan, bounds.size, zoom.view.get().size);
+        let covered = zoom.on
+            && !rotation.turned()
+            && zoom
+                .svg
+                .sharp
+                .as_ref()
+                .is_some_and(|drawn| drawn.covers(visible));
+        let picture = source.filter(|_| !covered).map(|source| {
             img(source)
                 .debug_selector(|| "ql-image-pixels".into())
                 .absolute()
@@ -1158,6 +1191,7 @@ impl PreviewPane {
             .when(!self.previewer.zoom.on, |d| d.cursor(gpui::CursorStyle::PointingHand))
             .child(capture)
             .children(picture)
+            .children(sharp)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, _, cx| {
