@@ -17,9 +17,10 @@
 //! - A shortcut (`.lnk`) to a picture or video on a fixed disk shows its target's thumbnail, under
 //!   the target's own key, once its target is read in the background ([`MediaStore::shortcut_key`],
 //!   #1660); every other shortcut keeps its icon.
-//! - System icons: 1 background thread (COM STA), only for `.exe`, `.lnk`, `.ico`, and folders'
-//!   custom icons from their `desktop.ini` (#274); the same read tells Windows' own folders
-//!   (Desktop, Downloads...) apart, which get Arke's icons for them (#915).
+//! - System icons: up to 5 background threads, each with its own COM STA, only for `.exe`,
+//!   `.lnk`, `.ico`, and folders' custom icons from their `desktop.ini` (#274); the same read
+//!   tells Windows' own folders (Desktop, Downloads...) apart, which get Arke's icons for them
+//!   (#915).
 //! - Type icons, one per extension (no file read): Windows' for types Arke has no icon for, and
 //!   the default app's icon that Arke's own type icons wear in a corner (#280,
 //!   [`MediaKey::app_badge`]). On the same thread as the system icons.
@@ -45,6 +46,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -58,6 +60,18 @@ use arke_core::filetype::{
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
+
+/// Whether lists draw the system's file and folder icons instead of Arke's.
+static SYSTEM_ICONS: AtomicBool = AtomicBool::new(false);
+
+/// Follows [`crate::settings::Settings::system_icons`].
+pub(crate) fn set_system_icons(on: bool) {
+    SYSTEM_ICONS.store(on, Ordering::Relaxed);
+}
+
+fn system_icons() -> bool {
+    SYSTEM_ICONS.load(Ordering::Relaxed)
+}
 use arke_core::thumbs::{
     PICTURE_HEAD, SOURCE_SIZES, Thumbnail, decode_thumbnail, exif_preview_unscaled,
     picture_thumbnail,
@@ -82,6 +96,8 @@ pub(crate) const SYSTEM_ICON_SIZE: u32 = 64;
 const MAX_ICON_PX: u32 = 256;
 /// Path of a type icon's key: `*` can't be in a file name, so it never names a file.
 const TYPE_ICON_PREFIX: &str = "*.";
+/// Path of the shared system folder icon: asked where a folder itself can't be read.
+const FOLDER_ICON_KEY: &str = "*folder";
 /// Decoded pixel bytes kept, counting what is on screen and a page around it (which stay even past
 /// it). A 192px thumbnail is about 150 KB, so roughly 100 fit; the compressed copies cover the rest.
 const CACHE_BUDGET: usize = 16 * 1024 * 1024;
@@ -454,7 +470,7 @@ pub(crate) fn skips_network_thumbnail(entry: &Entry) -> bool {
 fn reads_a_file(key: &MediaKey) -> bool {
     match key.kind {
         MediaKind::Thumbnail | MediaKind::Video | MediaKind::Pdf => true,
-        MediaKind::SystemIcon => key.type_icon_extension().is_none(),
+        MediaKind::SystemIcon => key.type_icon_extension().is_none() && !key.is_folder_type(),
         _ => false,
     }
 }
@@ -570,9 +586,22 @@ impl MediaKey {
     }
 
     /// Key for the file at `path` (whose listing entry is `entry`).
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one branch per kind of picture or icon a listing item can show"
+    )]
     pub(crate) fn at(path: PathBuf, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
         if entry.is_dir_like() {
-            return Self::folder_icon(path, entry);
+            if let Some(key) = Self::folder_icon(path.clone(), entry) {
+                return Some(key);
+            }
+            return system_icons().then_some(Self {
+                path,
+                modified: entry.modified,
+                size: 0,
+                kind: MediaKind::SystemIcon,
+                px: 0,
+            });
         }
         // An online-only cloud file that would have a picture of its content once downloaded:
         // asked of Windows without downloading it (#1317); with none, its type's icon below.
@@ -652,6 +681,15 @@ impl MediaKey {
         // icon loader, which leaves the type's icon when it names none.
         // An icon file shows the picture in it where thumbnails are (#1377), else its icon.
         let icon_file_thumbnail = thumbnail_px.is_some() && entry.extension() == "ico";
+        if system_icons() && !icon_file_thumbnail {
+            return Some(Self {
+                path,
+                modified: entry.modified,
+                size: entry.size,
+                kind: MediaKind::SystemIcon,
+                px: 0,
+            });
+        }
         let (kind, px) = if (wants_system_icon(entry) && !icon_file_thumbnail)
             || wants_url_icon(entry)
         {
@@ -705,7 +743,26 @@ impl MediaKey {
                 });
             }
         }
-        Self::type_icon(entry)
+        if entry.is_dir_like() {
+            return system_icons().then(Self::system_folder);
+        }
+        let path = dir.join(&*entry.name);
+        // A program, shortcut or icon file keeps its own icon, as on the disk: the file is taken
+        // out of the archive for that, and nothing else in the archive is read.
+        if wants_system_icon(entry) && arke_core::archive_path::in_archive(&path) {
+            return Some(Self {
+                path,
+                modified: entry.modified,
+                size: entry.size,
+                kind: MediaKind::SystemIcon,
+                px: 0,
+            });
+        }
+        Self::type_icon(entry).or_else(|| {
+            let ext = entry.extension();
+            (system_icons() && !ext.is_empty())
+                .then(|| Self::of_type(ext, MediaKind::SystemIcon, 0))
+        })
     }
 
     /// Key for a folder's custom icon: only folders Windows would read a `desktop.ini` for (the
@@ -768,9 +825,38 @@ impl MediaKey {
     /// extension, shared by every file of that type. Reads no file, so also for folders where
     /// thumbnails and file icons aren't loaded (network shares).
     pub(crate) fn type_icon(entry: &Entry) -> Option<Self> {
-        (wants_type_icon(entry)
-            && (entry.is_cloud_placeholder() || !icon_is_per_file(entry.extension())))
-        .then(|| Self::of_type(entry.extension(), MediaKind::SystemIcon, 0))
+        let wanted = wants_type_icon(entry)
+            || (system_icons() && !entry.is_dir_like() && !entry.extension().is_empty());
+        (wanted && (entry.is_cloud_placeholder() || !icon_is_per_file(entry.extension())))
+            .then(|| Self::of_type(entry.extension(), MediaKind::SystemIcon, 0))
+    }
+
+    /// Windows' icon for files of type `ext`, shared by every file of that type. Tabs use it for
+    /// a PDF or an archive when [`crate::settings::Settings::system_icons_tabs`] is on.
+    pub(crate) fn system_type(ext: &str, px: u32) -> Self {
+        Self::of_type(ext, MediaKind::SystemIcon, px)
+    }
+
+    /// The system's folder icon, shared by every folder whose own icon isn't read.
+    pub(crate) fn system_folder() -> Self {
+        Self {
+            path: PathBuf::from(FOLDER_ICON_KEY),
+            modified: None,
+            size: 0,
+            kind: MediaKind::SystemIcon,
+            px: 0,
+        }
+    }
+
+    /// Windows' icon for the file or folder at `path`.
+    pub(crate) fn system_path(path: PathBuf, px: u32) -> Self {
+        Self {
+            path,
+            modified: None,
+            size: 0,
+            kind: MediaKind::SystemIcon,
+            px,
+        }
     }
 
     /// A key shared by every file with extension `ext` (no file is read for it).
@@ -792,8 +878,9 @@ impl MediaKey {
     /// themselves) and files that show their own icon, and without an extension.
     pub(crate) fn app_badge(entry: &Entry, px: u32) -> Option<Self> {
         let kind = arke_core::filetype::file_kind(entry);
-        let arke_icon =
-            !matches!(kind, FileKind::Folder | FileKind::Executable) && !wants_type_icon(entry);
+        let arke_icon = !system_icons()
+            && !matches!(kind, FileKind::Folder | FileKind::Executable)
+            && !wants_type_icon(entry);
         (arke_icon && !wants_system_icon(entry) && !entry.extension().is_empty())
             .then(|| Self::of_type(entry.extension(), MediaKind::AppBadge, px))
     }
@@ -844,6 +931,11 @@ impl MediaKey {
     /// The extension of a [`Self::type_icon`] key.
     fn type_icon_extension(&self) -> Option<&str> {
         self.path.to_str()?.strip_prefix(TYPE_ICON_PREFIX)
+    }
+
+    /// Whether this is the shared system folder icon ([`Self::system_folder`]).
+    fn is_folder_type(&self) -> bool {
+        self.path.as_os_str() == FOLDER_ICON_KEY
     }
 
     fn thumb_key(&self) -> ThumbKey {
@@ -1586,7 +1678,7 @@ impl MediaStore {
             let fs = Arc::clone(&services.fs);
             let tx = tx.clone();
             let app_icons = AppIcons::default();
-            Loader::new("system-icon", 1, move |key: &MediaKey| {
+            Loader::new("system-icon", 5, move |key: &MediaKey| {
                 // Asked at the size it is drawn at (Windows then returns its hand-made small
                 // frame), and brought down to exactly that: drawn from a bigger bitmap the GPU
                 // samples every few source pixels and drops one-pixel lines.
@@ -1610,7 +1702,9 @@ impl MediaStore {
                         let px = icon_request_px(key.px);
                         app_icons.get(ext, key.px, || shell.app_icon(ext, px))
                     }),
+                    _ if key.is_folder_type() => shell.folder_type_icon(icon_request_px(key.px)),
                     _ => match key.type_icon_extension() {
+                        Some(ext) if system_icons() => shell.any_type_icon(ext, key.px),
                         Some(ext) => shell.type_icon(ext, key.px),
                         None if is_url_path(&key.path) => url_look(
                             fs.as_ref(),
@@ -2589,9 +2683,10 @@ mod dark_mono_tests {
 
 #[cfg(test)]
 mod icon_fit_tests {
-    use super::{MediaKey, MediaKind, fit_icon, icon_request_px, icon_source_px};
+    use super::{MediaKey, MediaKind, fit_icon, icon_request_px, icon_source_px, reads_a_file};
+    use arke_core::Entry;
     use arke_core::thumbs::Thumbnail;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     /// `side` x `side`, opaque `ink` in the first `stripe` columns, transparent elsewhere.
     fn left_stripe(side: u32, stripe: u32, ink: [u8; 4]) -> Thumbnail {
@@ -2695,6 +2790,32 @@ mod icon_fit_tests {
             key(MediaKind::SystemIcon).with_icon_px(16),
             key(MediaKind::SystemIcon).with_icon_px(20),
             "each size is its own picture"
+        );
+    }
+
+    #[test]
+    fn unread_archive_items_keep_folder_and_program_icons() {
+        let dir = Path::new(r"archive://C:/pack.zip!");
+        let folder = Entry::new("docs", arke_core::EntryKind::Dir, 0, None, 0);
+        assert_eq!(
+            MediaKey::unread(dir, &folder, false),
+            None,
+            "without system icons a folder keeps Arke's"
+        );
+        let exe = Entry::new("setup.exe", arke_core::EntryKind::File, 100, None, 0);
+        let key =
+            MediaKey::unread(dir, &exe, false).expect("an exe in an archive has its own icon");
+        assert_eq!(key.kind, MediaKind::SystemIcon);
+        assert_eq!(key.path, dir.join("setup.exe"));
+        assert!(reads_a_file(&key));
+        let folder_key = MediaKey::system_folder();
+        assert!(folder_key.is_folder_type());
+        assert!(!reads_a_file(&folder_key));
+        let disk = Path::new(r"C:\pack");
+        assert_eq!(
+            MediaKey::unread(disk, &exe, false),
+            None,
+            "on a disk the list reads the exe itself, not through unread"
         );
     }
 }

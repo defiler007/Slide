@@ -110,7 +110,7 @@ sections! {
         background_image background_opacity ui_scale pane_bar_order pane_bar_hidden
         nav_hidden nav_sidebar_top nav_pane_bar],
     Browsing: [preview_pane nav_scope swipe_nav show_hidden show_extensions show_thumbnails
-        network_thumbnails sort_by sort_descending folders default_view default_icon_size
+        system_icons system_icons_tabs network_thumbnails sort_by sort_descending folders default_view default_icon_size
         remember_folder_views double_click_up folder_sizes hide_dotfiles show_protected
         single_click pdf_in_app archives_as_folders point_to_select show_checkboxes status_chip
         group_rows group_by group_folders_own details_tree full_dates show_modified show_created

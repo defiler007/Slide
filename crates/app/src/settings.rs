@@ -1199,6 +1199,12 @@ pub(crate) struct Settings {
     pub(crate) show_extensions: bool,
     /// Thumbnails for images in grid view; type icons when off.
     pub(crate) show_thumbnails: bool,
+    /// Draw Windows' file and folder icons instead of Arke's type icons.
+    pub(crate) system_icons: bool,
+    /// Draw Windows' icons on tabs too, when [`Self::system_icons`] is on: a PDF tab uses the
+    /// system's PDF icon, an archive tab the icon of that compressed format, a folder tab the
+    /// folder's own icon.
+    pub(crate) system_icons_tabs: bool,
     /// Thumbnails on network locations too (shares and mapped drives; never SFTP, WebDAV, FTP or
     /// phones). Reads the files from the server, through the network lane (`media.rs`). On by
     /// default since settings version 4 ([`Settings::migrate_to_4`] switched it on once for older
@@ -1522,6 +1528,8 @@ impl Default for Settings {
             start_location: StartLocation::default(),
             show_extensions: true,
             show_thumbnails: true,
+            system_icons: false,
+            system_icons_tabs: false,
             network_thumbnails: true,
             sort_by: SortBy::default(),
             sort_descending: false,
@@ -2234,6 +2242,7 @@ impl SettingsStore {
             loaded.remember(path);
         }
         let merged = loaded != file;
+        crate::media::set_system_icons(loaded.system_icons);
         self.settings = loaded;
         cx.notify();
         if merged {
@@ -2257,6 +2266,7 @@ impl SettingsStore {
         if self.settings == before {
             return;
         }
+        crate::media::set_system_icons(self.settings.system_icons);
         cx.notify();
         if self.loaded {
             self.schedule_save(cx);

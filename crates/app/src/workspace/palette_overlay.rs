@@ -83,7 +83,9 @@ impl Workspace {
             if ix == self.active {
                 continue;
             }
-            if let Some(path) = tab.view().read(cx).display_path() {
+            if let Some(pdf) = tab.pdf.as_ref() {
+                push(shown_text(&pdf.path), None, Target::Tab(ix), Source::Tab);
+            } else if let Some(path) = tab.view().read(cx).display_path() {
                 push(shown_text(path), None, Target::Tab(ix), Source::Tab);
             }
         }
@@ -197,11 +199,15 @@ impl Workspace {
                 return;
             }
             Target::Tab(ix) => match self.tabs.get(*ix) {
-                Some(tab) => tab
-                    .view()
-                    .read(cx)
-                    .display_path()
-                    .map_or_else(home, Path::to_path_buf),
+                Some(tab) => tab.pdf.as_ref().map_or_else(
+                    || {
+                        tab.view()
+                            .read(cx)
+                            .display_path()
+                            .map_or_else(home, Path::to_path_buf)
+                    },
+                    |pdf| pdf.path.clone(),
+                ),
                 None => return,
             },
             Target::Path(path) => path.clone(),
@@ -219,7 +225,9 @@ impl Workspace {
             }
         };
 
-        if *split {
+        if crate::workspace::pdf::disk_pdf(&path) {
+            self.open_tab(path, self.tabs.len(), true, window, cx);
+        } else if *split {
             let tab_ix = self.active;
             let from_pane = self.tabs[tab_ix].active_pane;
             self.open_in_split(tab_ix, from_pane, path, window, cx);

@@ -355,7 +355,11 @@ impl Workspace {
             .when_some(crate::commands::key_now("go_to_folder", cx), |d, key| {
                 d.aria_keyshortcuts(key)
             })
-            .tooltip_below(t!("sidebar.new_tab").into_owned())
+            .tooltip_below(crate::commands::with_key(
+                t!("sidebar.new_tab"),
+                "go_to_folder",
+                cx,
+            ))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.open_palette(&OpenPalette, window, cx);
             }))

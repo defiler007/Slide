@@ -160,6 +160,12 @@ impl Explorer {
             self.open_file_elsewhere(path, cx);
             return;
         }
+        // A PDF remembered with the folders (Ctrl+T, the path bar) opens as a PDF, not as a
+        // folder listing of the file.
+        if kind != NavKind::Refresh && crate::workspace::pdf::disk_pdf(&path) {
+            self.open_file_elsewhere(path, cx);
+            return;
+        }
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
         if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
             cx.emit(ExplorerEvent::LockedNav { path, select });

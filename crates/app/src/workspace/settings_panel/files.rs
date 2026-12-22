@@ -68,6 +68,21 @@ on_off_line!(
     show_protected
 );
 on_off_row!(
+    system_icons,
+    Icon::FileExt,
+    t!("settings.system_icons"),
+    Some(t!("settings.system_icons_desc")),
+    "system-icons",
+    system_icons
+);
+on_off_line!(
+    system_icons_tabs,
+    t!("settings.system_icons_tabs"),
+    Some(t!("settings.system_icons_tabs_desc")),
+    "system-icons-tabs",
+    system_icons_tabs
+);
+on_off_row!(
     show_extensions,
     Icon::FileExt,
     t!("settings.show_extensions"),

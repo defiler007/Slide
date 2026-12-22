@@ -606,3 +606,18 @@ fn all_tabs_lists_a_pdf_with_the_pdf_icon(cx: &mut TestAppContext) {
         "a folder row keeps the tab icon: {labels:?} {glyphs:?}"
     );
 }
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn opening_a_pdf_puts_it_on_the_recent_list(cx: &mut TestAppContext) {
+    let (_ws, cx) = open_pdf_tab(cx);
+    cx.update(|_, cx| {
+        let recent = SettingsStore::global(cx).read(cx).settings.recent.clone();
+        assert!(
+            recent
+                .iter()
+                .any(|path| path == &PathBuf::from(r"C:\docs\notes.pdf")),
+            "opened PDFs join recent folders: {recent:?}"
+        );
+    });
+}

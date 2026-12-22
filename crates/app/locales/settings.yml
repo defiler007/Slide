@@ -8174,3 +8174,71 @@ settings.search_default_arke:
   pl: Pliki samego Slide
   uk: Власні файли Slide
   el-GR: Αρχεία του ίδιου του Slide
+settings.system_icons:
+  en: Use file system icons
+  zh-TW: 使用檔案系統圖示
+  zh-CN: 使用文件系统图标
+  de: Dateisystemsymbole verwenden
+  es: Usar iconos del sistema de archivos
+  pt-BR: Usar ícones do sistema de arquivos
+  ja: ファイルシステムのアイコンを使う
+  ru: "Использовать значки файловой системы"
+  fr: "Utiliser les icônes du système de fichiers"
+  ko: "파일 시스템 아이콘 사용"
+  th: "ใช้ไอคอนของระบบไฟล์"
+  vi: Dùng biểu tượng hệ thống tệp
+  it: Usa le icone del file system
+  pl: Używaj ikon systemu plików
+  uk: Використовувати піктограми файлової системи
+  el-GR: Χρήση εικονιδίων συστήματος αρχείων
+settings.system_icons_desc:
+  en: "Show Windows icons for files and folders instead of Slide’s own icons"
+  zh-TW: "以 Windows 的檔案與資料夾圖示取代 Slide 自己的圖示"
+  zh-CN: "用 Windows 的文件和文件夹图标代替 Slide 自己的图标"
+  de: "Windows-Symbole für Dateien und Ordner statt der eigenen Symbole von Slide anzeigen"
+  es: "Mostrar los iconos de Windows para archivos y carpetas en lugar de los de Slide"
+  pt-BR: "Mostrar os ícones do Windows para arquivos e pastas em vez dos ícones do Slide"
+  ja: "Slide 独自のアイコンではなく、Windows のファイルとフォルダーのアイコンを表示します"
+  ru: "Показывать значки Windows для файлов и папок вместо собственных значков Slide"
+  fr: "Afficher les icônes Windows des fichiers et dossiers à la place de celles de Slide"
+  ko: "Slide 고유 아이콘 대신 파일과 폴더의 Windows 아이콘을 표시합니다"
+  th: "แสดงไอคอนของ Windows สำหรับไฟล์และโฟลเดอร์แทนไอคอนของ Slide"
+  vi: Hiện biểu tượng Windows cho tệp và thư mục thay cho biểu tượng của Slide
+  it: Mostra le icone di Windows per file e cartelle al posto di quelle di Slide
+  pl: Pokazuj ikony systemu Windows dla plików i folderów zamiast ikon Slide
+  uk: Показувати піктограми Windows для файлів і папок замість власних піктограм Slide
+  el-GR: Εμφάνιση εικονιδίων των Windows για αρχεία και φακέλους αντί για τα εικονίδια του Slide
+settings.system_icons_tabs:
+  en: Use file system icons on tabs
+  zh-TW: 在分頁上使用檔案系統圖示
+  zh-CN: 在标签页上使用文件系统图标
+  de: Dateisystemsymbole auf Tabs verwenden
+  es: Usar iconos del sistema de archivos en las pestañas
+  pt-BR: Usar ícones do sistema de arquivos nas guias
+  ja: タブにもファイルシステムのアイコンを使う
+  ru: "Использовать значки файловой системы на вкладках"
+  fr: "Utiliser les icônes du système de fichiers sur les onglets"
+  ko: "탭에도 파일 시스템 아이콘 사용"
+  th: "ใช้ไอคอนของระบบไฟล์บนแท็บ"
+  vi: Dùng biểu tượng hệ thống tệp trên tab
+  it: Usa le icone del file system sulle schede
+  pl: Używaj ikon systemu plików na kartach
+  uk: Використовувати піктограми файлової системи на вкладках
+  el-GR: Χρήση εικονιδίων συστήματος αρχείων στις καρτέλες
+settings.system_icons_tabs_desc:
+  en: "Show Windows icons on tabs: a PDF uses the system PDF icon, and each compressed format uses its own"
+  zh-TW: "在分頁上顯示 Windows 圖示：PDF 使用系統的 PDF 圖示，每種壓縮格式使用各自的圖示"
+  zh-CN: "在标签页上显示 Windows 图标：PDF 使用系统的 PDF 图标，每种压缩格式使用各自的图标"
+  de: "Windows-Symbole auf Tabs anzeigen: ein PDF verwendet das PDF-Symbol des Systems, jedes Archivformat sein eigenes"
+  es: "Mostrar los iconos de Windows en las pestañas: un PDF usa el icono PDF del sistema y cada formato comprimido el suyo"
+  pt-BR: "Mostrar os ícones do Windows nas guias: um PDF usa o ícone de PDF do sistema e cada formato compactado o seu"
+  ja: "タブに Windows のアイコンを表示します。PDF はシステムの PDF アイコン、圧縮形式はそれぞれのアイコンを使います"
+  ru: "Показывать значки Windows на вкладках: PDF использует системный значок PDF, каждый сжатый формат — свой"
+  fr: "Afficher les icônes Windows sur les onglets : un PDF utilise l’icône PDF du système, chaque format compressé la sienne"
+  ko: "탭에 Windows 아이콘을 표시합니다. PDF는 시스템의 PDF 아이콘을, 각 압축 형식은 해당 아이콘을 사용합니다"
+  th: "แสดงไอคอนของ Windows บนแท็บ: PDF ใช้ไอคอน PDF ของระบบ และแต่ละรูปแบบไฟล์บีบอัดใช้ไอคอนของตัวเอง"
+  vi: "Hiện biểu tượng Windows trên tab: PDF dùng biểu tượng PDF của hệ thống, mỗi định dạng nén dùng biểu tượng riêng"
+  it: "Mostra le icone di Windows sulle schede: un PDF usa l’icona PDF di sistema e ogni formato compresso la propria"
+  pl: "Pokazuj ikony systemu Windows na kartach: PDF używa systemowej ikony PDF, a każdy format archiwum własnej"
+  uk: "Показувати піктограми Windows на вкладках: PDF використовує системну піктограму PDF, кожен стиснений формат — свою"
+  el-GR: "Εμφάνιση εικονιδίων των Windows στις καρτέλες: ένα PDF χρησιμοποιεί το εικονίδιο PDF του συστήματος και κάθε συμπιεσμένη μορφή το δικό της"

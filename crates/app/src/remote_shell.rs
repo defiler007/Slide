@@ -1672,6 +1672,12 @@ impl Shell for RemoteShell {
     fn disk_spaces(&self, roots: &[PathBuf]) -> Vec<(PathBuf, (u64, u64))> {
         self.inner.disk_spaces(roots)
     }
+    fn record_recent(&self, path: &Path) {
+        if off_disk(path) {
+            return;
+        }
+        self.inner.record_recent(path);
+    }
     fn open(&self, path: &Path, sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
         if let Some(url) = remote(path) {
             let local = self.remotes.fetch(&url, OPEN_MAX).map_err(|e| match e {
@@ -2057,6 +2063,13 @@ impl Shell for RemoteShell {
         !off_disk(path) && self.inner.has_recycle_bin(path)
     }
     fn file_icon(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        if in_archive(path) {
+            // The icon is in the file: take a copy out, then ask Windows for that copy's icon.
+            let copies = self
+                .local_copies(&[path.to_path_buf()], false, &OpProgress::default())
+                .ok()?;
+            return self.inner.file_icon(copies.first()?, size);
+        }
         if off_disk(path) {
             return None;
         }
@@ -2064,6 +2077,12 @@ impl Shell for RemoteShell {
     }
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         self.inner.type_icon(ext, px)
+    }
+    fn any_type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        self.inner.any_type_icon(ext, px)
+    }
+    fn folder_type_icon(&self, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        self.inner.folder_type_icon(px)
     }
     fn app_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         self.inner.app_icon(ext, px)

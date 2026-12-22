@@ -65,7 +65,12 @@ Opening and navigating:
 | Ctrl+Shift++ / Ctrl+Shift+− | Rotate the current PDF or image preview clockwise / counterclockwise. This only changes the view |
 | Ctrl+F | Find in the open PDF. Choose match case, whole words or just the current page in the dropdown |
 | F3 / Shift+F3 | Next / previous match in the PDF |
-| Home / End · Page Up / Page Down | In the PDF reader: first / last page or previous / next page |
+| Home / End · Page Up / Page Down · Left / Right | In the PDF reader: first / last page or previous / next page |
+| Ctrl+= , Ctrl+- , Ctrl+0 · Ctrl+mouse wheel | Zoom the PDF in, out, or reset |
+| Ctrl+G | Go to a page in the PDF |
+| W / P | Fit the PDF to the width / the page |
+| Ctrl+C | Copy the selected PDF text |
+| Ctrl+Z | Undo the last PDF highlight |
 | Ctrl+P | Print the open PDF |
 | F5 or Ctrl+R | Refresh |
 | Space | Quick look (preview) of the selected item; press it again or Esc to close |

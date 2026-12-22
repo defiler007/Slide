@@ -367,14 +367,26 @@ impl Sidebar {
             .tooltip_below(tip)
     }
 
+    /// Whether tabs draw Windows' icons: the file-system icons setting and its tab subsetting.
+    pub(in crate::workspace) fn system_icons_tabs(cx: &App) -> bool {
+        SettingsStore::try_global(cx).is_some_and(|store| {
+            let s = &store.read(cx).settings;
+            s.system_icons && s.system_icons_tabs
+        })
+    }
+
     /// The folder's own icon of each side of `tab` (#1176), as its favorite has it (#274): asked
     /// of the same cache each frame the tab is drawn, which reads it in the background. `None`
-    /// under a page, in an archive, off the local disks, or until it is in.
+    /// under a page, in an archive, off the local disks, or until it is in. With file-system
+    /// icons on tabs, a PDF, an archive and a folder without its own icon use Windows' instead.
     pub(in crate::workspace) fn tab_icons(
         &self,
         tab: &TabRow,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        if Self::system_icons_tabs(cx) {
+            return self.system_tab_icons(tab, cx);
+        }
         let asked: Vec<Option<&Path>> = tab
             .folders
             .iter()
@@ -395,8 +407,74 @@ impl Sidebar {
             .collect()
     }
 
-    /// What side `pane` of `tab` is drawn with: its folder's own icon (`custom`), else the icon
-    /// of a folder or of an archive.
+    /// Windows' icons for each side of `tab`: the PDF type, an archive's compressed format, a
+    /// folder's own `desktop.ini` icon, else the folder or drive itself.
+    fn system_tab_icons(
+        &self,
+        tab: &TabRow,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        let panes = tab.titles.len().max(1);
+        if tab.page.is_some() && tab.file.is_none() {
+            return vec![None; panes];
+        }
+        let Some(view) = self.props.view.clone() else {
+            return vec![None; panes];
+        };
+        let media = view.read(cx).media.clone();
+        let px = self.favorite_icon_px(theme::icon());
+        let owner = cx.entity_id();
+        let keys: Vec<(
+            Option<crate::media::MediaKey>,
+            Option<crate::media::MediaKey>,
+        )> = if tab.file.is_some() {
+            vec![(None, Some(crate::media::MediaKey::system_type("pdf", px))); panes]
+        } else {
+            media.update(cx, |m, _| {
+                (0..panes)
+                    .map(|pane| {
+                        let folder = tab.folders.get(pane).and_then(Option::as_deref);
+                        let archive = tab.archives.get(pane).copied().flatten();
+                        if archive.is_some() {
+                            let ext = folder.and_then(archive_type_ext);
+                            (
+                                None,
+                                ext.map(|ext| crate::media::MediaKey::system_type(&ext, px)),
+                            )
+                        } else if let Some(path) = folder {
+                            let allowed = m.media_allowed(path);
+                            let custom = (path.parent().is_some() && allowed).then(|| {
+                                crate::media::MediaKey::favorite_icon(path.to_path_buf(), px)
+                            });
+                            let system = allowed.then(|| {
+                                crate::media::MediaKey::system_path(path.to_path_buf(), px)
+                            });
+                            (custom, system)
+                        } else {
+                            (None, None)
+                        }
+                    })
+                    .collect()
+            })
+        };
+        let wanted: Vec<crate::media::MediaKey> = keys
+            .iter()
+            .flat_map(|(custom, system)| custom.iter().chain(system.iter()).cloned())
+            .collect();
+        media.update(cx, |m, cx| m.want(owner, wanted, cx));
+        let store = media.read(cx);
+        keys.iter()
+            .map(|(custom, system)| {
+                custom
+                    .as_ref()
+                    .and_then(|key| store.get(key))
+                    .or_else(|| system.as_ref().and_then(|key| store.get(key)))
+            })
+            .collect()
+    }
+
+    /// What side `pane` of `tab` is drawn with: its folder's own icon or Windows' (`custom`),
+    /// else the icon of a PDF, a folder or an archive.
     pub(in crate::workspace) fn tab_icon(
         tab: &TabRow,
         pane: usize,
@@ -408,7 +486,10 @@ impl Sidebar {
                 .flex_none()
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element(),
-            None => tab.folder_icon(pane),
+            None => match tab.file {
+                Some(look) => crate::file_icons::icon(look, theme::icon()),
+                None => tab.folder_icon(pane),
+            },
         }
     }
 
@@ -641,10 +722,8 @@ impl Sidebar {
         } else {
             let title = tab.titles.first().cloned().unwrap_or_default();
             // Home, Settings and Recycle Bin use their own page icon. A PDF uses the same
-            // picture as its file in the list.
-            let icon = if let Some(look) = tab.file {
-                crate::file_icons::icon(look, theme::icon())
-            } else if let Some(icon) = tab.page {
+            // picture as its file in the list, or Windows' PDF icon when that setting is on.
+            let icon = if let Some(icon) = tab.page.filter(|_| tab.file.is_none()) {
                 svg()
                     .path(icon.path())
                     .size(theme::icon())
@@ -719,4 +798,11 @@ impl Sidebar {
             shell
         }
     }
+}
+
+/// The extension of the archive opened as the folder `path`, for Windows' type icon.
+fn archive_type_ext(path: &Path) -> Option<String> {
+    crate::assets::archive_look(path)?;
+    let archive = arke_core::archive_path::ArchivePath::from_path(path)?.archive();
+    Some(archive.extension()?.to_string_lossy().to_lowercase())
 }

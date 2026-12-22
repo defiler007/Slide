@@ -202,6 +202,34 @@ pub fn registered_type_icon(ext: &str, px: u32) -> Option<Thumbnail> {
     Some(icon)
 }
 
+/// Windows' folder icon, from attributes alone: no folder is opened. Used for folders the list
+/// can't read, such as those inside an archive.
+pub fn windows_folder_icon(px: u32) -> Option<Thumbnail> {
+    let _com = Com::init().ok()?;
+    let index = icon_index(std::ffi::OsStr::new("folder"), FILE_ATTRIBUTE_DIRECTORY.0)?;
+    pick_icon(
+        list_sizes_for(px)
+            .into_iter()
+            .map(|side| list_icon(list_of_size(side), index)),
+    )
+}
+
+/// Windows' icon for files of type `ext`, including the blank document when nothing registered
+/// the type. Used when the user asked for the system's icons instead of Arke's.
+pub fn windows_type_icon(ext: &str, px: u32) -> Option<Thumbnail> {
+    let _com = Com::init().ok()?;
+    let index = icon_index(std::ffi::OsStr::new(&format!("file.{ext}")), 0x80)?;
+    let mut icon = pick_icon(
+        list_sizes_for(px)
+            .into_iter()
+            .map(|side| list_icon(list_of_size(side), index)),
+    )?;
+    if crate::windows::icons::is_link_extension(std::ffi::OsStr::new(ext)) {
+        crate::windows::icons::add_link_arrow(&mut icon, px);
+    }
+    Some(icon)
+}
+
 /// Windows' type name for files with extension `ext` (no dot), as File Explorer's Type column
 /// has it ("AutoCAD Drawing"), but only for an extension some program registered: for any other
 /// Windows makes up "EXT File" in its own display language, which would replace Arke's translated

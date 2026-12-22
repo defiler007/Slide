@@ -1199,6 +1199,19 @@ impl Shell for WinShell {
         places
     }
 
+    fn record_recent(&self, path: &Path) {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "record_recent must not run on the UI thread"
+        );
+        if !records_as_recent(path) {
+            return;
+        }
+        let file = wide(path.as_os_str());
+        // SAFETY: file is a NUL-terminated wide path that lives past the call.
+        unsafe { SHAddToRecentDocs(SHARD_PATHW.0 as u32, Some(file.as_ptr().cast())) };
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one ShellExecuteEx call and what it is handed, step by step, timed"
@@ -1793,6 +1806,16 @@ impl Shell for WinShell {
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::dragimage::registered_type_icon(ext, px)
+    }
+
+    fn any_type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::dragimage::windows_type_icon(ext, px)
+    }
+
+    fn folder_type_icon(&self, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        crate::platform::windows::dragimage::windows_folder_icon(px)
     }
 
     fn app_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {

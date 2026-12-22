@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use arke_core::pdf_annots::{PdfComment, PdfMark};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    SharedString, Subscription, Window, div, prelude::*,
+    AnyElement, App, ClickEvent, Context, DispatchPhase, Entity, EventEmitter, FocusHandle,
+    Focusable, HitboxBehavior, ScrollDelta, ScrollEvent, SharedString, Subscription, Window,
+    canvas, div, prelude::*,
 };
 use gpui_pdf::{Highlight, NormRect, PdfEvent, PdfStyle, PdfView};
 use rust_i18n::t;
@@ -268,7 +269,21 @@ impl Workspace {
             });
         }
         self.load_pdf_annots(ix, cx);
+        self.remember_opened_pdf(&open_path, cx);
         stepped
+    }
+
+    /// Puts an opened PDF on the recent folders list (Ctrl+T, the path bar) and on Windows'
+    /// recent files, as opening an archive as a folder already does.
+    fn remember_opened_pdf(&self, path: &Path, cx: &mut Context<Self>) {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.remember(path), cx);
+        });
+        let path = path.to_path_buf();
+        let shell = Arc::clone(&self.services.shell);
+        crate::explorer::spawn_thread("pdf-recent", move || {
+            shell.record_recent(&path);
+        });
     }
 
     fn on_pdf_event(
@@ -451,6 +466,55 @@ impl Workspace {
         self.tabs.get(self.active).is_some_and(Tab::is_pdf)
     }
 
+    /// Ctrl+wheel over the PDF zooms instead of scrolling, as in the file list.
+    fn pdf_zoom_capture(cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity();
+        canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                let target = this;
+                window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture
+                        || !e.modifiers.control
+                        || e.modifiers.alt
+                        || !hitbox.contains(&e.position)
+                        || !hitbox.should_handle_scroll(window)
+                    {
+                        return;
+                    }
+                    let notches = match e.delta {
+                        ScrollDelta::Lines(p) => p.y,
+                        ScrollDelta::Pixels(p) => f32::from(p.y) / 48.,
+                    };
+                    if notches == 0. {
+                        return;
+                    }
+                    target.update(cx, |ws, cx| {
+                        let Some(pdf) = ws.tabs.get(ws.active).and_then(|tab| tab.pdf.as_ref())
+                        else {
+                            return;
+                        };
+                        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+                            return;
+                        }
+                        let view = pdf.view.clone();
+                        view.update(cx, |v, cx| {
+                            if notches > 0. {
+                                v.zoom_in(cx);
+                            } else {
+                                v.zoom_out(cx);
+                            }
+                        });
+                    });
+                    cx.stop_propagation();
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+        .into_any_element()
+    }
+
     /// Title and icon of tab `ix` when it is a PDF tab.
     pub(super) fn pdf_title(&self, ix: usize) -> Option<(String, Icon)> {
         self.tabs
@@ -527,6 +591,7 @@ impl Workspace {
             .debug_selector(|| "pdf-page".to_owned())
             .key_context("PdfPage")
             .capture_key_down(cx.listener(Self::pdf_reader_key))
+            .child(Self::pdf_zoom_capture(cx))
             .track_focus(&focus)
             .relative()
             .flex()

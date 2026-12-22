@@ -610,18 +610,19 @@ impl Explorer {
         range: Range<usize>,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<gpui::RenderImage>>> {
-        if !self.media_ok(dir, cx) {
-            return Vec::new();
-        }
+        let allowed = self.media_ok(dir, cx);
         let icon_px =
             crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
         let keys: Vec<Option<MediaKey>> = range
             .map(|ix| {
                 let entry = entries.get(ix)?;
                 let path = dir.join(&*entry.name);
-                let key = self
-                    .media
-                    .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?;
+                let key = if allowed {
+                    self.media
+                        .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?
+                } else {
+                    MediaKey::unread(dir, entry, false)?
+                };
                 Some(key.with_icon_px(icon_px))
             })
             .collect();

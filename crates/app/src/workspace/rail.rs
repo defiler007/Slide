@@ -1345,12 +1345,10 @@ impl Sidebar {
         };
         let active = ix == tabs.active;
         let title = tab.titles.get(tab.active_pane).cloned().unwrap_or_default();
-        let icon_el = if let Some(look) = tab.file {
-            crate::file_icons::icon(look, theme::icon())
-        } else if let Some(page_icon) = tab.page {
+        let icon_el = if let Some(page_icon) = tab.page.filter(|_| tab.file.is_none()) {
             icon(page_icon, active)
         } else {
-            // The folder's own icon, as on the tab (#1176).
+            // The folder's own icon, as on the tab (#1176), or Windows' when that setting is on.
             let custom = self.tab_icons(tab, cx).get(tab.active_pane).cloned();
             Self::tab_icon(tab, tab.active_pane, custom.flatten())
         };

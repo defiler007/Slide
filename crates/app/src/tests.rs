@@ -2242,6 +2242,18 @@ impl Shell for FakeShell {
         })
     }
 
+    fn folder_type_icon(&self, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "folder_type_icon called on the UI thread"
+        );
+        Some(arke_core::thumbs::Thumbnail {
+            width: px.max(16),
+            height: px.max(16),
+            rgba: vec![255; (px.max(16) * px.max(16) * 4) as usize],
+        })
+    }
+
     fn app_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         assert!(
             !arke_core::fs::is_ui_thread(),

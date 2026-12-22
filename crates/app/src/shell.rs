@@ -1155,6 +1155,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = roots;
         Vec::new()
     }
+    /// Lists `path` among the system's recent files, as opening it with its program does.
+    /// Background thread.
+    fn record_recent(&self, path: &Path) {
+        let _ = path;
+    }
     /// Opens a file with its default program. Background thread (runs shell extensions and other third-party code).
     /// `sort` is the order of the folder view it is opened from: viewers that step through the folder (Photos'
     /// previous and next) follow it, as when opened from File Explorer. `None` outside a folder view.
@@ -1544,6 +1549,17 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// `px` is the physical size it will be drawn at (the system's own frame for it is used when
     /// it has one; 0 for the largest available). Background thread.
     fn type_icon(&self, _ext: &str, _px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        None
+    }
+
+    /// The system's icon for type `ext`, including the generic document when nothing registered
+    /// the type. Background thread.
+    fn any_type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        self.type_icon(ext, px)
+    }
+
+    /// The system's folder icon, without opening a folder. Background thread.
+    fn folder_type_icon(&self, _px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         None
     }
 

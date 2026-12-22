@@ -778,6 +778,24 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(show_extensions)),
     Row::new(
+        (P::Browsing, G::Shown, 45),
+        "system-icons",
+        "settings.system_icons",
+        files::system_icons,
+    )
+    .words(&["windows icons", "file explorer"])
+    .holds(on_off!(system_icons)),
+    Row::new(
+        (P::Browsing, G::Shown, 46),
+        "system-icons-tabs",
+        "settings.system_icons_tabs",
+        files::system_icons_tabs,
+    )
+    .sub()
+    .when(|p| p.s.system_icons)
+    .words(&["tabs", "pdf", "archive"])
+    .holds(on_off!(system_icons_tabs)),
+    Row::new(
         (P::Browsing, G::Shown, 50),
         "show-thumbnails",
         "settings.show_thumbnails",

@@ -15,7 +15,7 @@
 //! instead; Enter runs the highlighted one. Deleting the ">" goes back to folders.
 
 use rust_i18n::t;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::filter::rank_paths;
@@ -37,6 +37,10 @@ const CONTEXT: &str = "LocationPalette";
 const MAX_ROWS: usize = 8;
 /// Max rows when searching commands
 const COMMAND_ROWS: usize = 10;
+/// Height of the result list before it scrolls.
+const LIST_MAX: f32 = 320.;
+/// Height of the result list when every recent location is shown.
+const LIST_ALL: f32 = 480.;
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let ctx = Some(CONTEXT);
@@ -69,6 +73,79 @@ pub(crate) enum Source {
     Place,
     Workspace,
     Command,
+}
+
+/// Which locations the palette lists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Filter {
+    #[default]
+    All,
+    Recent,
+    Tabs,
+    Places,
+    Pdfs,
+    Archives,
+    Folders,
+}
+
+impl Filter {
+    const ALL: [Self; 7] = [
+        Self::All,
+        Self::Recent,
+        Self::Tabs,
+        Self::Places,
+        Self::Pdfs,
+        Self::Archives,
+        Self::Folders,
+    ];
+
+    fn next(self) -> Self {
+        let ix = Self::ALL.iter().position(|f| *f == self).unwrap_or(0);
+        Self::ALL[(ix + 1) % Self::ALL.len()]
+    }
+
+    fn label(self) -> String {
+        match self {
+            Self::All => t!("palette.filter_all").into_owned(),
+            Self::Recent => t!("palette.recent").into_owned(),
+            Self::Tabs => t!("palette.filter_tabs").into_owned(),
+            Self::Places => t!("palette.filter_places").into_owned(),
+            Self::Pdfs => t!("palette.filter_pdfs").into_owned(),
+            Self::Archives => t!("palette.filter_archives").into_owned(),
+            Self::Folders => t!("palette.filter_folders").into_owned(),
+        }
+    }
+
+    fn keeps(self, candidate: &Candidate) -> bool {
+        match self {
+            Self::All => true,
+            Self::Recent => candidate.source == Source::Recent,
+            Self::Tabs => candidate.source == Source::Tab,
+            Self::Places => candidate.source == Source::Place,
+            Self::Pdfs => looks_pdf(&candidate.label),
+            Self::Archives => looks_archive(&candidate.label),
+            Self::Folders => {
+                matches!(
+                    candidate.source,
+                    Source::Current | Source::Recent | Source::Tab | Source::Place
+                ) && !looks_pdf(&candidate.label)
+                    && !looks_archive(&candidate.label)
+            }
+        }
+    }
+}
+
+fn looks_pdf(label: &str) -> bool {
+    Path::new(label)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+}
+
+fn looks_archive(label: &str) -> bool {
+    Path::new(label)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| arke_core::archive::archive_kind(name).is_some())
 }
 
 /// A command the palette can run, in the order to list them (recent first).
@@ -115,6 +192,9 @@ pub(crate) struct LocationPalette {
     shell: Arc<dyn Shell>,
     rows: Vec<Row>,
     pub(crate) highlighted: usize,
+    /// Show every recent location, not only the first [`MAX_ROWS`].
+    show_all: bool,
+    filter: Filter,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -145,6 +225,8 @@ impl LocationPalette {
             shell,
             rows: Vec::new(),
             highlighted: 0,
+            show_all: false,
+            filter: Filter::All,
             _subscriptions: vec![subscription],
         };
         this.refresh(cx);
@@ -250,16 +332,22 @@ impl LocationPalette {
                 });
             }
         }
-        let labels: Vec<String> = self.candidates.iter().map(|c| c.label.clone()).collect();
+        let kept: Vec<&Candidate> = self
+            .candidates
+            .iter()
+            .filter(|c| self.filter.keeps(c))
+            .collect();
+        let labels: Vec<String> = kept.iter().map(|c| c.label.clone()).collect();
+        let limit = if self.show_all { usize::MAX } else { MAX_ROWS };
         rows.extend(
             rank_paths(&labels, query)
                 .into_iter()
                 .map(|m| Row {
-                    candidate: self.candidates[m.index].clone(),
+                    candidate: kept[m.index].clone(),
                     highlights: m.highlights,
                     shortcut: None,
                 })
-                .take(MAX_ROWS.saturating_sub(rows.len())),
+                .take(limit.saturating_sub(rows.len())),
         );
         self.rows = rows;
         self.highlighted = 0;
@@ -382,6 +470,44 @@ impl LocationPalette {
 }
 
 impl LocationPalette {
+    /// Filter and "show all recent" above the result list.
+    fn render_tools(filter: Filter, show_all: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(theme::s_12())
+            .py(theme::s_4())
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .border_b_1()
+            .border_color(theme::line())
+            .child(
+                crate::components::Button::new(
+                    "palette-filter",
+                    t!("palette.filter_by", filter = filter.label()).into_owned(),
+                )
+                .variant(crate::components::ButtonVariant::Quiet)
+                .size(crate::components::ButtonSize::Small)
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.filter = this.filter.next();
+                    this.refresh(cx);
+                })),
+            )
+            .when(show_all, |d| {
+                d.child(
+                    crate::components::Button::new(
+                        "palette-show-all",
+                        t!("palette.show_all").into_owned(),
+                    )
+                    .variant(crate::components::ButtonVariant::Quiet)
+                    .size(crate::components::ButtonSize::Small)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.show_all = true;
+                        this.refresh(cx);
+                    })),
+                )
+            })
+    }
+
     /// Footer: key hints, plus a pointer to where file search lives.
     fn render_footer(commands: bool, cx: &App) -> impl IntoElement {
         let hint = |key: &'static str, text: String| {
@@ -521,6 +647,15 @@ impl Render for LocationPalette {
             .map(|(ix, row)| self.render_row(ix, row, cx).into_any_element())
             .collect();
         let count = self.rows.len();
+        let recents = self
+            .candidates
+            .iter()
+            .filter(|c| c.source == Source::Recent)
+            .count();
+        let show_all = !self.command_mode && !self.show_all && recents > MAX_ROWS;
+        let filter = self.filter;
+        let commands = self.command_mode;
+        let list_h = if self.show_all { LIST_ALL } else { LIST_MAX };
         div()
             .id("location-palette")
             .a11y(gpui::Role::Dialog, t!("palette.placeholder"))
@@ -563,6 +698,7 @@ impl Render for LocationPalette {
                     )
                     .child(div().flex_1().min_w_0().child(self.input.clone())),
             )
+            .when(!commands, |d| d.child(Self::render_tools(filter, show_all, cx)))
             .child(
                 div()
                     .id("palette-results")
@@ -572,6 +708,8 @@ impl Render for LocationPalette {
                     .py(theme::s_4())
                     .flex()
                     .flex_col()
+                    .max_h(theme::scaled_px(list_h))
+                    .overflow_y_scroll()
                     .when(rows.is_empty(), |d| {
                         d.child(
                             div()

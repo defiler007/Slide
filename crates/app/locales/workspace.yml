@@ -4184,3 +4184,139 @@ layout.shown_done:
   pl: "Pokazano: %{name}"
   uk: "Показано: %{name}"
   el-GR: Το %{name} εμφανίστηκε
+palette.filter_by:
+  en: "Filter by: %{filter}"
+  zh-TW: "篩選：%{filter}"
+  zh-CN: "筛选：%{filter}"
+  de: "Filtern nach: %{filter}"
+  es: "Filtrar por: %{filter}"
+  pt-BR: "Filtrar por: %{filter}"
+  ja: "絞り込み: %{filter}"
+  ru: "Фильтр: %{filter}"
+  fr: "Filtrer par : %{filter}"
+  ko: "필터: %{filter}"
+  th: "กรองตาม: %{filter}"
+  vi: "Lọc theo: %{filter}"
+  it: "Filtra per: %{filter}"
+  pl: "Filtruj według: %{filter}"
+  uk: "Фільтр: %{filter}"
+  el-GR: "Φίλτρο: %{filter}"
+palette.filter_all:
+  en: All
+  zh-TW: 全部
+  zh-CN: 全部
+  de: Alle
+  es: Todo
+  pt-BR: Tudo
+  ja: すべて
+  ru: "Все"
+  fr: Tout
+  ko: "모두"
+  th: "ทั้งหมด"
+  vi: Tất cả
+  it: Tutto
+  pl: Wszystko
+  uk: Усе
+  el-GR: Όλα
+palette.filter_tabs:
+  en: Tabs
+  zh-TW: 分頁
+  zh-CN: 标签页
+  de: Registerkarten
+  es: Pestañas
+  pt-BR: Guias
+  ja: タブ
+  ru: "Вкладки"
+  fr: Onglets
+  ko: "탭"
+  th: "แท็บ"
+  vi: Thẻ
+  it: Schede
+  pl: Karty
+  uk: Вкладки
+  el-GR: Καρτέλες
+palette.filter_places:
+  en: Places
+  zh-TW: 位置
+  zh-CN: 位置
+  de: Orte
+  es: Ubicaciones
+  pt-BR: Locais
+  ja: 場所
+  ru: "Места"
+  fr: Emplacements
+  ko: "위치"
+  th: "ตำแหน่ง"
+  vi: Vị trí
+  it: Posizioni
+  pl: Miejsca
+  uk: Місця
+  el-GR: Τοποθεσίες
+palette.filter_pdfs:
+  en: PDFs
+  zh-TW: PDF
+  zh-CN: PDF
+  de: PDFs
+  es: PDF
+  pt-BR: PDFs
+  ja: PDF
+  ru: "PDF"
+  fr: PDF
+  ko: "PDF"
+  th: "PDF"
+  vi: PDF
+  it: PDF
+  pl: PDF
+  uk: PDF
+  el-GR: PDF
+palette.filter_archives:
+  en: Archives
+  zh-TW: 壓縮檔
+  zh-CN: 压缩文件
+  de: Archive
+  es: Archivos comprimidos
+  pt-BR: Arquivos compactados
+  ja: アーカイブ
+  ru: "Архивы"
+  fr: Archives
+  ko: "압축 파일"
+  th: "ไฟล์บีบอัด"
+  vi: Tệp nén
+  it: Archivi
+  pl: Archiwa
+  uk: Архіви
+  el-GR: Αρχεία συμπίεσης
+palette.filter_folders:
+  en: Folders
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpetas
+  pt-BR: Pastas
+  ja: フォルダー
+  ru: "Папки"
+  fr: Dossiers
+  ko: "폴더"
+  th: "โฟลเดอร์"
+  vi: Thư mục
+  it: Cartelle
+  pl: Foldery
+  uk: Папки
+  el-GR: Φάκελοι
+palette.show_all:
+  en: Show all recent
+  zh-TW: 顯示全部最近項目
+  zh-CN: 显示全部最近项目
+  de: Alle zuletzt verwendeten anzeigen
+  es: Mostrar todos los recientes
+  pt-BR: Mostrar todos os recentes
+  ja: 最近使った項目をすべて表示
+  ru: "Показать все недавние"
+  fr: "Afficher tous les récents"
+  ko: "최근 항목 모두 보기"
+  th: "แสดงรายการล่าสุดทั้งหมด"
+  vi: Hiện tất cả mục gần đây
+  it: Mostra tutti i recenti
+  pl: Pokaż wszystkie ostatnie
+  uk: Показати всі недавні
+  el-GR: Εμφάνιση όλων των πρόσφατων

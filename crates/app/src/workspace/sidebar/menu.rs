@@ -1207,6 +1207,25 @@ impl Workspace {
         )
     }
 
+    /// Windows' PDF icon for an "All tabs" row, when tabs draw file-system icons.
+    fn pdf_tab_system_icon(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<std::sync::Arc<gpui::RenderImage>> {
+        if !super::Sidebar::system_icons_tabs(cx) {
+            return None;
+        }
+        let media = self.active_view().read(cx).media.clone();
+        let px = crate::media::icon_source_px(f32::from(theme::icon()), window.scale_factor());
+        let key = crate::media::MediaKey::system_type("pdf", px);
+        let owner = cx.entity_id();
+        media.update(cx, |m, cx| {
+            m.want(owner, vec![key.clone()], cx);
+        });
+        media.read(cx).get(&key)
+    }
+
     /// The icon of a menu row. A PDF in the "All tabs" list is drawn as the file in the list,
     /// so it has no command glyph.
     pub(super) fn menu_row_glyph(&self, action: &SidebarAction) -> Option<Icon> {
@@ -1270,7 +1289,7 @@ impl Workspace {
     fn sidebar_menu_panel(
         &mut self,
         max_h: Pixels,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let menu = self.menu.as_ref()?;
@@ -1318,6 +1337,8 @@ impl Workspace {
                 }
                 _ => None,
             };
+            let pdf_system = pdf.and_then(|_| self.pdf_tab_system_icon(window, cx));
+            let pdf_look = pdf.filter(|_| pdf_system.is_none());
             let glyph = if history.is_some() || pdf.is_some() {
                 None
             } else {
@@ -1330,7 +1351,14 @@ impl Workspace {
                 .items_center()
                 .justify_center()
                 .children(history.map(folder_or_root))
-                .children(pdf.map(|look| crate::file_icons::icon(look, theme::icon())))
+                .children(pdf_system.map(|image| {
+                    gpui::img(image)
+                        .size(theme::icon())
+                        .flex_none()
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .into_any_element()
+                }))
+                .children(pdf_look.map(|look| crate::file_icons::icon(look, theme::icon())))
                 .children(glyph.map(|glyph| {
                     svg()
                         .path(glyph.path())

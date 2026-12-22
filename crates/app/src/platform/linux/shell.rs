@@ -496,6 +496,24 @@ impl Shell for SystemShell {
         mounts::mount_of(&all, &real).is_some_and(|m| !m.is_network())
     }
 
+    fn record_recent(&self, path: &Path) {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "record_recent must not run on the UI thread"
+        );
+        if !records_as_recent(path, &std::env::temp_dir()) {
+            return;
+        }
+        let db = MimeDb::system();
+        let exec = std::env::current_exe()
+            .ok()
+            .map(|exe| format!("{} %f", exe.display()))
+            .unwrap_or_else(|| "slide %f".to_owned());
+        if let Err(err) = arke_platform::linux::recent::add(path, &db.type_of(path), &exec) {
+            log::debug!("recent files: {} not added: {err}", path.display());
+        }
+    }
+
     fn open(&self, path: &Path, _sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),
@@ -794,6 +812,15 @@ impl Shell for SystemShell {
 
     fn type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
         super::icons::type_icon(ext, px)
+    }
+
+    fn any_type_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        super::icons::type_icon(ext, px)
+            .or_else(|| super::icons::file_icon(std::path::Path::new(&format!("file.{ext}")), px))
+    }
+
+    fn folder_type_icon(&self, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        super::icons::folder_icon(px)
     }
 
     fn icon_resource(

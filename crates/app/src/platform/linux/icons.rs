@@ -51,6 +51,14 @@ pub(crate) fn type_icon(ext: &str, px: u32) -> Option<Thumbnail> {
     fitted(icons::render(&path, px)?, px)
 }
 
+/// The theme's folder icon, without opening a folder. Used where the list can't read one, such
+/// as a folder inside an archive.
+pub(crate) fn folder_icon(px: u32) -> Option<Thumbnail> {
+    debug_assert!(!arke_core::fs::is_ui_thread());
+    let (_, icon) = Icons::system().icon(&["folder"], px)?;
+    fitted(icon, px)
+}
+
 /// The icon of the file at `path`, `px` wide: a desktop entry's own (`Icon=`), an icon file's
 /// picture, a folder's (the user's own folders have theirs), else its type's, down to the
 /// theme's generic page. Reads the file. Background thread.

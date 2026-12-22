@@ -74,6 +74,15 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if crate::workspace::pdf::disk_pdf(&path) {
+            if crate::workspace::pdf::opens_in_place(&path, cx) {
+                self.open_pdf_tab(self.active, path, window, cx);
+            } else {
+                self.active_view()
+                    .update(cx, |e, cx| e.open_file_elsewhere(path, cx));
+            }
+            return;
+        }
         self.insert_tab(path, at, activate, window, cx);
     }
 
