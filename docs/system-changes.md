@@ -1,4 +1,4 @@
-# What Arke changes on your system
+# What Slide changes on your system
 
 Nothing unless you ask. This page lists what each choice changes and how it is undone.
 
@@ -8,7 +8,7 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
   `%LOCALAPPDATA%\Slide`, and so do the names and icons of the items other programs had in the last
   context menus, without names of files. Nothing is kept of those while "Remember folders you visit" is
   off.
-- "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Arke in the Start
+- "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Slide in the Start
   menu" one in your Start menu folder.
 - Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick
   "Remember".
@@ -27,100 +27,100 @@ reports names inside other users' profile folders. Windows keeps it under
 `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\ArkeIndex`. You can remove it from the same
 place.
 
-## Open folders in Arke
+## Open folders in Slide
 
-The optional "Open folders in Arke" setting makes Arke the folder handler for your Windows account.
+The optional "Open folders in Slide" setting makes Slide the folder handler for your Windows account.
 
 **For your account**, under `HKEY_CURRENT_USER\Software\Classes`: the `open` and `explore` verbs of
 `Folder`, so every folder the shell opens ("Show in folder" of browsers and editors included) starts
-Arke instead of File Explorer, and its `opennewwindow` verb, so File Explorer's "Open in new window"
-opens a new Arke window. For the places Win+E opens (Quick access, Home and This PC) that verb is
-set to Windows' own value under their `CLSID`, so Win+E stays as it was. Whatever Arke can't show, such as Control Panel, is handed straight to
-File Explorer. Only with "Win+E and the File Explorer icon open Arke too", the Win+E handler as well.
+Slide instead of File Explorer, and its `opennewwindow` verb, so File Explorer's "Open in new window"
+opens a new Slide window. For the places Win+E opens (Quick access, Home and This PC) that verb is
+set to Windows' own value under their `CLSID`, so Win+E stays as it was. Whatever Slide can't show, such as Control Panel, is handed straight to
+File Explorer. Only with "Win+E and the File Explorer icon open Slide too", the Win+E handler as well.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
 read per-user registrations, so turning the setting on also asks once for administrator approval to
-register Arke's folder-open COM class under `HKEY_LOCAL_MACHINE\Software\Classes` (`CLSID` and `AppID`
-`{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}`, with "run as the signed-in user", so Arke never runs as
+register Slide's folder-open COM class under `HKEY_LOCAL_MACHINE\Software\Classes` (`CLSID` and `AppID`
+`{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}`, with "run as the signed-in user", so Slide never runs as
 administrator). Declined, only those programs keep using File Explorer.
 
 **Undoing it.** Whatever was there before is saved to `%APPDATA%\Slide\folder-handler-backup.json` and
 put back exactly when you turn the setting off or run `slide --restore-explorer`. Turning it off or
-removing Arke asks to remove the COM class again.
+removing Slide asks to remove the COM class again.
 
 **A copy you didn't install** (an exe run from where you downloaded or copied it, not the
 installer's, winget's or Scoop's) puts the same values back each time it quits, without turning the
 setting off: while it isn't running, folders open in File Explorer, so moving or deleting the exe
 never leaves folders that don't open. The next time it starts, it registers again. An update that
-restarts it keeps the registration. While Arke runs, renaming its exe or moving it to another folder
+restarts it keeps the registration. While Slide runs, renaming its exe or moving it to another folder
 of the same drive is followed: the registration names the new place at once. Programs running as
 administrator need the approval again for that place ("Fix" under the setting).
 
 **A portable copy** (with a `data` folder or a `portable` file next to it) never registers anything,
-and shows the setting off. When it starts and finds folders registered to an Arke exe that is gone,
+and shows the setting off. When it starts and finds folders registered to an Slide exe that is gone,
 or to itself (registered before it was made portable), it puts back what was there before, as
-`arke --restore-explorer` does, and turns that copy's setting off; another program's values and
-another copy of Arke that is still there are left alone.
+`slide --restore-explorer` does, and turns that copy's setting off; another program's values and
+another copy of Slide that is still there are left alone.
 
-Arke also keeps watching for new File Explorer windows for the cases the registration can't reach,
-such as `explorer.exe /select,...`. It hides such a window, opens its folder in Arke and closes the
-window, or shows it again if Arke can't open the folder; when a program running as administrator
+Slide also keeps watching for new File Explorer windows for the cases the registration can't reach,
+such as `explorer.exe /select,...`. It hides such a window, opens its folder in Slide and closes the
+window, or shows it again if Slide can't open the folder; when a program running as administrator
 asked for it, the window is hidden the moment it appears. Clicking the taskbar's File Explorer icon
 can make Windows show one of its own windows that is otherwise always hidden, named
-`MS_WebcheckMonitor`; Arke hides that one again. The log names each window Arke acts on and its
+`MS_WebcheckMonitor`; Slide hides that one again. The log names each window Slide acts on and its
 process. On PCs where Windows sends Win+E straight to File Explorer without
-asking the registration (a change Windows has been rolling out since late 2026), Arke takes Win+E with
+asking the registration (a change Windows has been rolling out since late 2026), Slide takes Win+E with
 a keyboard hook while it runs in the background: it only reacts to E while a Windows key is held and
 never records what you type. When File Explorer opens at Home or This PC anyway, the log gets one line
 saying how long ago a key and a Windows key reached the hook, and whether Shift, Ctrl or Alt was held
 with a Win+E; when the program in front ran as administrator (Windows passes none of its keys to
 the hook then), also that program's file name. When a program running as administrator asks File
-Explorer for a window, which Arke can't take from it, the log names that program. Where no hook runs, the line says instead what Arke
-read to decide that Windows doesn't send Win+E straight to File Explorer. Each Win+E Arke takes gets
+Explorer for a window, which Slide can't take from it, the log names that program. Where no hook runs, the line says instead what Slide
+read to decide that Windows doesn't send Win+E straight to File Explorer. Each Win+E Slide takes gets
 a line too: how long the hook took, and whether another program's keyboard hook kept the key or sent
 it again. The same Windows change sends the taskbar's File Explorer icon straight to File Explorer,
-which Arke does not work around: Settings › Integration says so under the setting, and the way to
-have the icon open Arke is to unpin File Explorer from the taskbar and pin Arke instead.
+which Slide does not work around: Settings › Integration says so under the setting, and the way to
+have the icon open Slide is to unpin File Explorer from the taskbar and pin Slide instead.
 
 ## Folders you have no permission to open
 
 A folder whose permissions refuse your account says so, with **Get access permanently…**, as File
 Explorer's "Click Continue to permanently get access to this folder" does. After administrator
 approval it adds your account to the folder's permissions with Full control, passed on to its
-subfolders and files: the same change File Explorer makes. It stays after Arke is removed; take it
+subfolders and files: the same change File Explorer makes. It stays after Slide is removed; take it
 back in the folder's Properties › Security. Folders Windows keeps to itself (System Volume
 Information, WindowsApps, what TrustedInstaller owns, and folders that are both hidden and system) get
 no button.
 
-**On Linux**, the setting makes Arke the app that opens folders (`inode/directory`) in your
+**On Linux**, the setting makes Slide the app that opens folders (`inode/directory`) in your
 `mimeapps.list` under `~/.config` (the desktop's own, such as `kde-mimeapps.list`, where it has
-one), and lets Arke answer for the desktop's file manager on the session bus
+one), and lets Slide answer for the desktop's file manager on the session bus
 (`org.freedesktop.FileManager1`), which browsers' "Show in folder" and the desktops' own tools call.
-With no Arke running, the bus starts one for the call, through an activation file under
+With no Slide running, the bus starts one for the call, through an activation file under
 `~/.local/share/dbus-1/services`. Turning the setting off puts back what was there before. Nothing
 outside your home folder changes.
 
-GNOME's Home folder key (Super+E) opens whatever app opens folders, so it opens Arke with the
+GNOME's Home folder key (Super+E) opens whatever app opens folders, so it opens Slide with the
 setting on. KDE Plasma's Meta+E is a shortcut of Dolphin itself and keeps opening it. To have it
-open Arke: System Settings › Keyboard › Shortcuts, find Dolphin and remove Meta+E from it, then
-Add New › Application, choose Arke, and give it Meta+E.
+open Slide: System Settings › Keyboard › Shortcuts, find Dolphin and remove Meta+E from it, then
+Add New › Application, choose Slide, and give it Meta+E.
 
 ## Network access
 
-Arke goes online only to check GitHub for a new version (about once an hour, can be turned off in
+Slide goes online only to check GitHub for a new version (about once an hour, can be turned off in
 Settings › About and updates), to download one, and to reach the network shares, SFTP, WebDAV and
 FTP locations you open yourself.
 
 If GitHub is slow or blocked where you are, Settings › About and updates › Download route sends update
 checks and downloads through a mirror (an `https://` address put in front of GitHub's) or an HTTP
-proxy (`host:port`) you choose. Arke ships none of its own and uses one only if you type it in.
-Whoever runs it sees your IP address and which Arke version you check for or download; nothing else
-goes through it. When it fails, Arke asks GitHub directly and says so under the setting. Arke installs
+proxy (`host:port`) you choose. Slide ships none of its own and uses one only if you type it in.
+Whoever runs it sees your IP address and which Slide version you check for or download; nothing else
+goes through it. When it fails, Slide asks GitHub directly and says so under the setting. Slide installs
 only downloads signed with its own key, so a mirror or proxy can't slip in a changed or older version.
 
-## Removing Arke
+## Removing Slide
 
-Settings › About and updates › **Remove Arke from this PC**. It turns off "Open folders in Arke" and
+Settings › About and updates › **Remove Slide from this PC**. It turns off "Open folders in Slide" and
 puts the previous folder handler back, removes the search service if you installed it (Windows asks
 for administrator approval for that part), the shortcuts, saved SFTP, WebDAV and FTP passwords, the jump
 list, `%LOCALAPPDATA%\Slide`, `%APPDATA%\Slide` (unless you tick "Keep my settings") and finally the exe

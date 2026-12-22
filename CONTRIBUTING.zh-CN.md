@@ -8,7 +8,7 @@
 
 ## Pull request
 
-目前不接受 pull request，提交后会被自动关闭。Arke 是一个人的项目，我希望能对每一行代码负责：看得懂、在自己的电脑上测过，
+目前不接受 pull request，提交后会被自动关闭。Slide 是一个人的项目，我希望能对每一行代码负责：看得懂、在自己的电脑上测过，
 而且各处保持同样的标准。认真审阅外部代码花的时间比我自己写还长，也很难判断提交的人是否理解自己送来的代码。预计 1.0 前后开放。
 
 最有帮助的是 issue：问题请附上重现步骤（设置 › 关于与更新 › 反馈问题 会帮你填好版本和最近的日志），想法请写你想做什么。
@@ -16,8 +16,8 @@
 
 ## 翻译
 
-Arke 的各语言由 AI 翻译再人工检查，所以懂这个语言的人帮忙指正是最有用的帮助。请用
-[翻译表单](https://github.com/defiler007/Slide/issues/new?template=translation.yml)：哪个语言、在 Arke 的哪里、现在的文字、
+Slide 的各语言由 AI 翻译再人工检查，所以懂这个语言的人帮忙指正是最有用的帮助。请用
+[翻译表单](https://github.com/defiler007/Slide/issues/new?template=translation.yml)：哪个语言、在 Slide 的哪里、现在的文字、
 建议改成什么。同一个语言的几处小问题可以写在同一个 issue。
 
 不接受来自 fork 或补丁的翻译，理由和 pull request 一样：每段文字都要留在同样的文件里，经过和其他文字一样的检查。
@@ -25,4 +25,4 @@ Arke 的各语言由 AI 翻译再人工检查，所以懂这个语言的人帮�
 
 ## 开发与发布
 
-自己编译 Arke、开发规则和发布流程只有英文版：[CONTRIBUTING.md](CONTRIBUTING.md#development)。
+自己编译 Slide、开发规则和发布流程只有英文版：[CONTRIBUTING.md](CONTRIBUTING.md#development)。

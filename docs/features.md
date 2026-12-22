@@ -1,6 +1,6 @@
 # Features
 
-What Arke does, in more detail than the [README](../README.md). What changed when is in the
+What Slide does, in more detail than the [README](../README.md). What changed when is in the
 [changelog](../CHANGELOG.md), every shortcut in the [keyboard guide](keyboard.md).
 
 *Experimental* features are covered by automated tests and local test servers but not yet widely
@@ -24,10 +24,13 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   current choice and opening the rest beside it.
 - Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
   File Explorer.
-- File icons of Arke's own that tell about 40 kinds of file apart by shape; source code, PDF and
+- File icons of Slide's own that tell about 40 kinds of file apart by shape; source code, PDF and
   scripts say what they are even in a list, and zip, rar and 7z differ in color. In the icons view
-  they carry the icon of the app that opens the file in a corner. Types Arke has no icon for get
-  Windows' icon, or their extension on a page when Windows has none.
+  they carry the icon of the app that opens the file in a corner. Types Slide has no icon for get
+  Windows' icon, or their extension on a page when Windows has none. Settings › Browsing › Use
+  file system icons shows the Windows icons for files and folders instead, and optionally on tabs.
+- Files can carry Slide tags. Right-click a local file or a selection and choose **Tag file**.
+  The Tags column is on by default in Details, and the sidebar lists each tag.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
 - The List view (Ctrl+Shift+5), as in File Explorer: small icons and names running down a column
@@ -45,7 +48,7 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   own or the default in Settings. Folders that are mostly pictures and videos open in Icons unless you
   picked another view there.
 - The Recycle Bin shows Details or icons at any size, with thumbnails of what was deleted, and
-  remembers which. An open Recycle Bin follows deletes and restores made anywhere (Arke, File
+  remembers which. An open Recycle Bin follows deletes and restores made anywhere (Slide, File
   Explorer, other programs) on every drive, and Refresh lists it again.
 - Dates follow Windows' regional format, and the Size column can show every size in KB, like
   File Explorer.
@@ -83,10 +86,10 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   isn't built or read). The same card turns the page off: so does hiding the last part, or Home in the sidebar. While it is off nothing opens
   it, and what would (a new window or tab, Win+E) opens the user folder.
 - Spring-loaded folders, and a shelf for collecting files from different folders.
-- One window by default: folders from other apps, Win+E and starting Arke again add a tab to the
+- One window by default: folders from other apps, Win+E and starting Slide again add a tab to the
   window you used last. Turn off "Single window" in Settings for a window each. Only a window on the
   virtual desktop you are on is used: with none there, a new window opens on it.
-- With "New windows open to: Last tabs", the windows open when you quit Arke (or Windows shuts
+- With "New windows open to: Last tabs", the windows open when you quit Slide (or Windows shuts
   down) come back with their tabs, in their order on the taskbar and stacked as they were. A window
   you close while others stay open isn't kept.
 - Opening folders and moving windows write nothing to the disk: the tabs, window places, recent
@@ -124,6 +127,8 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert
   selection" is one of them, without a key until you give it one.
+- Settings › About and updates says this build is based on Arke 0.14.2. **Program details** beside
+  Star on GitHub shows the application, assemblies, copyrights and license.
 
 ## Preview
 
@@ -146,12 +151,14 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   local drives).
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
   program, such as QuickLook, instead.
+- A local PDF can open in a Slide tab, with a ribbon for page, zoom, rotation, search and review.
+  Opened PDFs join the recent list, and a new tab can open a recent PDF.
 
 ## Search
 
 - As you type, in this folder, its subfolders or the whole computer: the names with the words as
-  typed, which are marked in them, then similar ones on request, with filters for type, size and
-  date ([search syntax](search.md)).
+  typed, which are marked in them, then similar ones on request, with filters for type, size,
+  date and tags ([search syntax](search.md)).
 - Whole-computer results keep up by themselves: a file made, deleted, renamed or moved anywhere it
   covers comes or goes within a moment, and the list, the selection and the cursor stay where they
   are.
@@ -168,7 +175,7 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
 - A search of a folder's subfolders goes through every item below it however many there are, and
   lets go of the memory it used as soon as you leave the search.
-- Files and folders you open often come first in whole-computer results. What Arke remembers (what
+- Files and folders you open often come first in whole-computer results. What Slide remembers (what
   you open, the folders you visit, the commands you run) has a switch each in Settings, and Home's
   recent files can be hidden.
 
@@ -185,10 +192,10 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   moved by Slide itself to any drive. Hidden Windows attributes a NAS doesn't keep are left behind, as in File Explorer,
   instead of stopping the copy.
 - Big folders go to the Recycle Bin at once on local drives, since Windows doesn't check every file
-  first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
+  first. Restore works as usual, and anything Slide can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
-- When some of what you delete doesn't fit the Recycle Bin, Arke asks before anything moves: delete
+- When some of what you delete doesn't fit the Recycle Bin, Slide asks before anything moves: delete
   all of it, only what fits, or nothing. Where a sync folder (a phone's, for one) lets nothing go to
   the Recycle Bin, it asks whether to delete permanently.
 - Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
@@ -234,19 +241,19 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   answer oddly about an item that is not there are read by the standard replies). An address typed with its password
   (`ftp://user:password@host`) signs in with it for the session, as File Explorer does, without
   the password showing anywhere. Mapped drives and network places can get names of their own,
-  kept in Arke only.
+  kept in Slide only.
 - A shared folder can be added as a network location without a drive letter (choose None in "Add
   network location"): it is kept as one of Windows' own network locations, listed under Network as
   "share on server", signed in with Windows' stored credentials, and still there after a restart.
 - Network shares and mapped drives get thumbnails too (Settings › Browsing, "Thumbnails on network
   locations"; never SFTP, WebDAV, FTP or phones). They are read through a lane of their own: one
   file at a time from a server, the rest queued, never every thread that reads pictures, only what
-  is on screen (a big picture's read stops once it scrolls away), not while Arke copies from or to
-  that server, and nothing at all for a thumbnail Arke already keeps. Files of any size get one:
+  is on screen (a big picture's read stops once it scrolls away), not while Slide copies from or to
+  that server, and nothing at all for a thumbnail Slide already keeps. Files of any size get one:
   camera raw and design files are read only where their preview is, and videos, Office documents
   and PDFs are asked of Windows. Program and shortcut icons are not read from a share.
 - Files on a server or a phone can be dragged to other programs. Those that read the contents (File
-  Explorer, browsers, VS Code) get them straight from there; for the others Arke downloads the files
+  Explorer, browsers, VS Code) get them straight from there; for the others Slide downloads the files
   (up to 4 GB) as you let go, with progress and Cancel.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
 - Phones, e-book readers, cameras and other devices connected by USB show under This PC: browse
@@ -276,16 +283,16 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   Double-click or Enter goes into the archive in the current tab when "Open archives as folders"
   is on, or uses the default program when it is off. The menu's "Open" uses the default program;
   "Open as a folder" goes inside. `slide.exe pack.zip`, a path through an archive, and an archive another program
-  opens as a folder (with "Open folders in Arke" on) lead into it too. A zip shows compressed size
+  opens as a folder (with "Open folders in Slide" on) lead into it too. A zip shows compressed size
   and ratio as columns, and what needs a password has a lock. Properties shows what the archive
   says of an item, and "Extract" in the toolbar and the background menu extracts all of it.
 - Out of an archive, files open, copy, drag to folders and other programs, compress and preview
   like any others. Programs get a copy, so changes aren't saved back. A password is asked for once,
-  when something is taken out or the archive hides its names, and kept until Arke quits.
+  when something is taken out or the archive hides its names, and kept until Slide quits.
 - A zip can be changed like a folder: paste into it, drop files in it or on its icon (in a list or
   among the sidebar's favorites), cut or move items out (dragged into another program they are
   always copied, as from a server; cut and paste moves them there), rename, delete (for good, after asking), make folders and files, and undo all but a
-  deletion or a replaced file, as long as nothing else changed the zip. Arke writes the new zip
+  deletion or a replaced file, as long as nothing else changed the zip. Slide writes the new zip
   beside the old one, reads it back and only then puts it in its place, so a full disk, a cancel or
   a crash leaves the old one whole; what isn't touched is copied as it is, without compressing it
   again. What goes into a zip with a password gets the same password. Other formats, split or
@@ -305,10 +312,10 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 
 ## Windows
 
-- Arke's windows are made without the system menu style, so tools that extend the window frame
-  into the client area can't draw Windows' own caption buttons over Arke's. The system menu itself
+- Slide's windows are made without the system menu style, so tools that extend the window frame
+  into the client area can't draw Windows' own caption buttons over Slide's. The system menu itself
   (Restore, Move, Size, Minimize, Maximize, Close) still opens with Alt+Space, a right click on the
-  title bar and Shift+right-click on the taskbar button; Arke shows it.
+  title bar and Shift+right-click on the taskbar button; Slide shows it.
 - A double-click on the empty title bar maximizes or restores the window, also when a program such
   as a mouse or macro tool sends it.
 - A context menu of its own, with the full Windows menu under "More options" or, if you like, in the
@@ -329,29 +336,29 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   screen reader reads each row's key as in the menus themselves. The menus of
   tabs, the title bar, the sidebar's headings, the Recycle Bin page and the path bar keep their own
   order.
-- Optionally (experimental) open folders in Arke instead of File Explorer (folders opened from other
+- Optionally (experimental) open folders in Slide instead of File Explorer (folders opened from other
   apps included), also "Show in folder" from browsers and "Open file location" from other apps. File
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on
-  "Win+E and the File Explorer icon open Arke too". On a PC where Windows opens File Explorer
-  directly from its taskbar icon, Settings says so under the option: pin Arke to the taskbar
+  "Win+E and the File Explorer icon open Slide too". On a PC where Windows opens File Explorer
+  directly from its taskbar icon, Settings says so under the option: pin Slide to the taskbar
   instead (#1281). A copy you didn't install hands folders back to File Explorer whenever it quits,
-  so moving or deleting it never leaves folders that don't open, and renaming or moving Arke's exe
-  on its drive while it runs is followed. See [what it changes](system-changes.md#open-folders-in-arke).
-- Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Arke's windows, tabs and
+  so moving or deleting it never leaves folders that don't open, and renaming or moving Slide's exe
+  on its drive while it runs is followed. See [what it changes](system-changes.md#open-folders-in-slide).
+- Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Slide's windows, tabs and
   selection, search the whole computer and open folders through one JSON interface
   ([integration](integration.md)).
-- Updates download quietly in the background and install the next time Arke restarts, never while
+- Updates download quietly in the background and install the next time Slide restarts, never while
   files are being copied and never over a metered connection. One that can't be installed leaves the
   version you have in place, also when a security program takes the new version away.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
-  tray icon left Arke frees its caches and, once no copy runs and you are away (locked, screen off
+  tray icon left Slide frees its caches and, once no copy runs and you are away (locked, screen off
   or asleep), lets go of the graphics card, taking it back as you return. When Windows runs short
-  of memory, Arke drops the caches of what is not on screen (what a visible window shows stays)
+  of memory, Slide drops the caches of what is not on screen (what a visible window shows stays)
   and minimized windows give back their graphics memory until you restore them. A folder's size
   is worked out again only after something
   inside it changed, and on a hard disk folder sizes and thumbnails read one at a time.
-- File operations show their progress on Arke's taskbar button, yellow while one waits for your
+- File operations show their progress on Slide's taskbar button, yellow while one waits for your
   answer. One that took more than 10 seconds ends with a Windows notification while you are in
   another program.
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
@@ -360,12 +367,12 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 ## Languages
 
 English, 繁體中文, 简体中文, Deutsch, Español, Português (Brasil), 日本語, Русский, Français, 한국어,
-ไทย, Tiếng Việt, Italiano, Polski and Українська. Arke follows the Windows display language until you
+ไทย, Tiếng Việt, Italiano, Polski and Українська. Slide follows the Windows display language until you
 pick one in Settings › General. Dates and numbers follow Windows' regional format.
 
 ## Linux (preview)
 
-Arke also runs on Linux, as a preview that comes with the release candidates for now: X11 and
+Slide also runs on Linux, as a preview that comes with the release candidates for now: X11 and
 Wayland, x86_64 and ARM64. `install.sh` installs it in your home folder without root and keeps it up
 to date; `.deb`, `.rpm` and Arch packages install it for the whole system and leave updates to the
 package manager ([packages and distributions](../packaging/linux/README.md)). Not everything on this
@@ -374,7 +381,7 @@ page is there yet: what works so far is tracked in
 
 ## Accessibility
 
-Arke works with Windows screen readers through UI Automation, the interface Narrator and NVDA use;
+Slide works with Windows screen readers through UI Automation, the interface Narrator and NVDA use;
 JAWS should work too. It has been checked with NVDA and with UI Automation tools. Feedback from people
 who use a screen reader every day is very welcome, other screen readers included.
 

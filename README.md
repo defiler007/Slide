@@ -67,6 +67,9 @@ Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Ser
   browse in sync or compare their contents.
 - **PDFs and archives.** PDF tabs have a ribbon for page, zoom, rotation, search and review, and zip,
   7z and RAR archives open as folders.
+- **Tags and Windows icons.** Files can carry Slide tags, and files, folders and tabs can use the
+  Windows file system icons. Settings › About and updates › Program details shows the application,
+  assemblies, copyrights and license.
 - **It's safe with your system.** Nothing in Windows changes unless you ask for it ([what can change,
   and how it is undone](docs/system-changes.md)). Shell extensions from other programs run in a
   separate process, so a buggy one can't take Slide down.
@@ -90,8 +93,8 @@ If Slide is useful to you, a ⭐ on GitHub helps other people find it.
   </tr>
 </table>
 
-- **Search**: as you type, in a folder or the whole computer, with filters for type, size and date, and
-  inside files ([search syntax](docs/search.md)).
+- **Search**: as you type, in a folder or the whole computer, with filters for type, size, date and
+  tags, and inside files ([search syntax](docs/search.md)).
 - **Views**: Details, List, icons, columns and Photos. Each folder remembers its view, sorting, grouping
   and columns.
 - **Files**: jobs you can pause one by one, undo and redo, batch rename, and a shelf for collecting

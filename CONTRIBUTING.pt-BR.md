@@ -8,7 +8,7 @@ abrir outra: as [funções mais pedidas](https://github.com/defiler007/Slide/iss
 
 ## Pull requests
 
-No momento não aceito pull requests; eles são fechados automaticamente. O Arke é um projeto de uma pessoa só, e quero poder responder
+No momento não aceito pull requests; eles são fechados automaticamente. O Slide é um projeto de uma pessoa só, e quero poder responder
 por cada linha: entendê-la, testá-la no meu próprio computador e manter o mesmo padrão em todo lugar. Revisar bem código de fora leva
 mais tempo do que escrevê-lo, e é difícil saber se quem envia entende o código que está enviando. Pretendo abri-los perto da 1.0.
 
@@ -18,8 +18,8 @@ diga onde na issue; muitas vezes isso já é a maior parte da correção.
 
 ## Traduções
 
-Os idiomas do Arke são traduzidos com IA e revisados à mão, então correções de quem fala o idioma são a ajuda mais útil. Use o
-[formulário de tradução](https://github.com/defiler007/Slide/issues/new?template=translation.yml): qual idioma, onde no Arke, o que
+Os idiomas do Slide são traduzidos com IA e revisados à mão, então correções de quem fala o idioma são a ajuda mais útil. Use o
+[formulário de tradução](https://github.com/defiler007/Slide/issues/new?template=translation.yml): qual idioma, onde no Slide, o que
 está escrito agora e o que deveria estar. Várias correções pequenas de um mesmo idioma podem ir em uma só issue.
 
 Traduções de forks ou patches não são aceitas, pelo mesmo motivo dos pull requests: cada texto precisa ficar nos mesmos arquivos e
@@ -28,5 +28,5 @@ e as correções entram antes da versão estável.
 
 ## Desenvolvimento e lançamento
 
-Como compilar o Arke, as regras do código e o processo de lançamento estão só em inglês:
+Como compilar o Slide, as regras do código e o processo de lançamento estão só em inglês:
 [CONTRIBUTING.md](CONTRIBUTING.md#development).

@@ -9,11 +9,11 @@ Bug reports, ideas and feedback are very welcome as
 [Discussions](https://github.com/defiler007/Slide/discussions). If someone asked for the same thing
 already, add a 👍 to that issue instead of opening a new one: the pinned
 [most requested features](https://github.com/defiler007/Slide/issues/1716) are counted from those.
-The notes below are for building Arke yourself or working on a fork.
+The notes below are for building Slide yourself or working on a fork.
 
 ## Pull requests
 
-I'm not accepting pull requests right now; they are closed automatically. Arke is a one-person
+I'm not accepting pull requests right now; they are closed automatically. Slide is a one-person
 project, and I want to be able to stand behind every line in it: understand it, test it on my own
 machine, and keep the same standard everywhere. Reviewing outside code properly takes me longer
 than writing it, and it's hard to tell whether a contributor understands the code they're sending.
@@ -26,10 +26,10 @@ of the fix.
 
 ## Translations
 
-Arke's languages are translated with AI and checked by hand, so corrections from people who speak
+Slide's languages are translated with AI and checked by hand, so corrections from people who speak
 them are the most useful help there is. Use the
 [translation form](https://github.com/defiler007/Slide/issues/new?template=translation.yml): which
-language, where in Arke, what it says now and what it should say. Several small fixes in one
+language, where in Slide, what it says now and what it should say. Several small fixes in one
 language can go in one issue.
 
 Translations aren't taken from forks or patches, for the same reason as pull requests: every text
@@ -67,22 +67,22 @@ Ground rules for the code:
 
 - Nothing slow on the UI thread: file system, shell and network calls run on background
   threads and report back.
-- The registry is only written by the opt-in "Open folders in Arke" setting, only under
+- The registry is only written by the opt-in "Open folders in Slide" setting, only under
   `HKEY_CURRENT_USER\Software\Classes`, through `arke_core::folder_handler` (previous values
-  backed up and restored exactly when the setting is turned off). The one exception is Arke's
+  backed up and restored exactly when the setting is turned off). The one exception is Slide's
   COM class for programs running as administrator, under `HKEY_LOCAL_MACHINE\Software\Classes`
   (`arke_core::folder_handler::machine`), written and removed only by a short elevated run of the
   exe the user approved (`--register-elevated`, `--unregister-elevated`). Tests use the in-memory
   registry, never the real one. The optional index service is installed only when the user asks,
   with administrator approval (the Service Control Manager then records it under
   `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services`).
-- Third-party shell extensions are never loaded into the Arke process; the Windows context
+- Third-party shell extensions are never loaded into the Slide process; the Windows context
   menu is read in a separate `--shell-host` process.
 - UI text lives in `crates/app/locales/*.yml` (split by topic: settings, menus, operations,
   browse, workspace, first_run, network), `crates/core/locales/core.yml` and
-  `crates/remote/locales/remote.yml`, every key in every language Arke ships.
-- Anything Arke leaves on the system outside its own folders (a shortcut, a Credential Manager
-  entry, the jump list, the search service) must also be undone by "Remove Arke from this PC"
+  `crates/remote/locales/remote.yml`, every key in every language Slide ships.
+- Anything Slide leaves on the system outside its own folders (a shortcut, a Credential Manager
+  entry, the jump list, the search service) must also be undone by "Remove Slide from this PC"
   (`crates/app/src/uninstall.rs`). Try `slide --uninstall` only on a copy of the exe with
   `APPDATA` and `LOCALAPPDATA` pointing into `%TEMP%` and `ARKE_UNINSTALL_SANDBOX=1`, which leaves
   out the service, saved passwords and the jump list; `--dry-run` only lists the steps.
@@ -111,7 +111,7 @@ Ground rules for the code:
 
 ## Adding a language
 
-Arke's languages are one list, `crates/lang/src/lib.rs`: each entry has the language's name in its
+Slide's languages are one list, `crates/lang/src/lib.rs`: each entry has the language's name in its
 own words, the system locales that stand for it, whether its menus underline a letter of the words
 or write the access key after them as `(C)`, and its plural forms. Everything else that used to
 name the languages one by one (the setting, its list in Settings, the tests, the platform layer)
@@ -125,7 +125,7 @@ cargo xtask i18n add vi --native "Tiếng Việt" --system vi --keys in-word --p
 
 With `--files` it first takes, from a checkout of Files' `.resw` files that is already on this
 disk (nothing is downloaded), their translation of every text whose English is word for word
-Arke's; their license is in `THIRD_PARTY_NOTICES.md`. It then writes `target/i18n-<code>.tsv`: the
+Slide's; their license is in `THIRD_PARTY_NOTICES.md`. It then writes `target/i18n-<code>.tsv`: the
 other texts to translate, with the rules (variables, line breaks, access keys, full stops) and a
 glossary of Files' words for our terms at its top. `cargo xtask i18n merge <code> <file>` takes the
 translated file in, and writes nothing if a text has other `%{variables}` than the English one,
@@ -138,7 +138,7 @@ row's letter is in its word and that no two rows of a menu share one.
 
 ## Releases
 
-Arke ships as a single executable. There are three channels:
+Slide ships as a single executable. There are three channels:
 
 | Channel | Version | When |
 | --- | --- | --- |
@@ -158,7 +158,7 @@ cargo xtask status
 
 `patch` is a fix, `minor` a feature, `major` a breaking change. The files in `.changeset/` use
 the same format as changesets and knope, with the two translations added (see
-`.changeset/README.md`): Arke shows each version's notes in the user's language, from the three
+`.changeset/README.md`): Slide shows each version's notes in the user's language, from the three
 changelogs built into the exe.
 
 Stable release:

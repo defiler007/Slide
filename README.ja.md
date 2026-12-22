@@ -1,9 +1,11 @@
-<p align="center"><img src="crates/app/assets/brand/slide.svg" width="96" alt="Arke ロゴ"></p>
+<p align="center"><img src="crates/app/assets/brand/slide.svg" width="96" alt="Slide ロゴ"></p>
 
 <h1 align="center">Slide</h1>
 
 <p align="center"><b>フリーズしない Windows 用ファイル マネージャー。</b><br>
 GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
+
+<p align="center"><i>Slide は <a href="https://github.com/Koimsurai/Arke">Arke</a> を改変した配布物で、このリポジトリで保守しています。Koimsurai の公式リリースではありません。</i></p>
 
 <p align="center">
   <a href="https://github.com/defiler007/Slide/releases"><img src="https://img.shields.io/github/v/release/defiler007/Slide?label=version&color=c2410c" alt="最新リリース"></a>
@@ -22,7 +24,7 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-dark.webp">
-  <img src=".github/assets/hero.webp" alt="プレビュー ペインとコンテキスト メニューを表示してフォルダーを開いた Arke">
+  <img src=".github/assets/hero.webp" alt="プレビュー ペインとコンテキスト メニューを表示してフォルダーを開いた Slide">
 </picture>
 
 <div align="center">
@@ -36,12 +38,12 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 
 どちらか迷ったら、ほとんどの PC は x64 です。Windows 10 バージョン 1809、Windows Server 2019 以降が必要です。
 
-[すべてのリリース](https://github.com/defiler007/Slide/releases) · [Scoop](#インストール) · [Linux プレビュー版](#linux-プレビュー版)
+[すべてのリリース](https://github.com/defiler007/Slide/releases) · [Linux プレビュー版](#linux-プレビュー版)
 
 </div>
 
 > [!IMPORTANT]
-> Arke を公開しているのは [GitHub Releases](https://github.com/defiler007/Slide/releases) と [Scoop bucket](https://github.com/Koimsurai/scoop-bucket)、ミラーの [SourceForge](https://sourceforge.net/projects/arke/) だけです。ほかのダウンロードサイトは私が運営しているものではなく、そこにあるファイルは公式リリースと一致しません。`arke-explorer.com` と `github.com/arke-file-explorer` は[マルウェアを配布しています](https://github.com/defiler007/Slide/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、公式の Arke が初回起動時に管理者権限を求めることはありません。
+> Slide は、このリポジトリの [GitHub Releases](https://github.com/defiler007/Slide/releases) だけで公開しています。[Arke](https://github.com/Koimsurai/Arke) を改変した配布物で、Koimsurai の公式リリースではありません。ほかのダウンロードサイトはここでは運営していません。`arke-explorer.com` と `github.com/arke-file-explorer` は、上流プロジェクトを狙った[マルウェアを配布しています](https://github.com/defiler007/Slide/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、Slide が初回起動時に管理者権限を求めることはありません。
 
 <table align="center">
   <tr>
@@ -52,15 +54,16 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
   </tr>
 </table>
 
-## Arke を選ぶ理由
+## Slide を選ぶ理由
 
 - **常に軽快に動きます。** 一覧表示、並べ替え、サムネイル、検索、ファイル操作はすべて UI スレッドの外で実行されます。応答のないネットワーク共有や 100,000 個のファイルがあるフォルダーがあっても、スクロールも入力もタブの切り替えも止まりません。
 - **ファイル操作も速いです。** コピーは複数のファイルを同時に処理し、フォルダーはファイルがいくつあっても丸ごと 1 回でごみ箱へ移動します。
-- **何でも一瞬で見つかります。** Arke はローカル ドライブのファイル名インデックスを保持していて、開いた時点で最新です。
+- **何でも一瞬で見つかります。** Slide はローカル ドライブのファイル名インデックスを保持していて、開いた時点で最新です。
 - **たくさんのフォルダーを同時に扱う作業向けです。** タブは縦型のサイドバーに並び、ワークスペースとして保存できます。2 つのペインは同期して閲覧したり、内容を比較したりできます。
-- **システムに対して安全です。** こちらから求めない限り、Windows の設定は何も変わりません（[変更される内容と元に戻す方法](docs/system-changes.md)、英語）。他のプログラムのシェル拡張は別プロセスで実行されるため、不具合のある拡張で Arke が落ちることはありません。
+- **タグと Windows のアイコン。** ファイルに Slide のタグを付けられ、ファイル、フォルダー、タブに Windows のファイル システム アイコンを使えます。設定 › バージョン情報 › プログラムの詳細 では、アプリケーション、アセンブリ、著作権、ライセンスを表示します。
+- **システムに対して安全です。** こちらから求めない限り、Windows の設定は何も変わりません（[変更される内容と元に戻す方法](docs/system-changes.md)、英語）。他のプログラムのシェル拡張は別プロセスで実行されるため、不具合のある拡張で Slide が落ちることはありません。
 
-Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほかの人が見つけやすくなります。
+Slide が役に立ったら、GitHub で ⭐ を付けていただけると、ほかの人が見つけやすくなります。
 
 ## 機能
 
@@ -74,7 +77,7 @@ Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほ
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/quick-look-dark.webp"><img src=".github/assets/quick-look.webp" alt="Markdown ファイルを表示しているクイックルック"></picture><br><b>クイックルック</b><br>スペース キーで、画像、カメラの RAW ファイル、PDF、Office、Markdown、コード、アーカイブ、動画、音声をプレビューできます。</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Arke のコンテキスト メニュー"></picture><br><b>高速なコンテキスト メニュー</b><br>Arke 独自のメニューで、Windows の完全なメニューもワンクリックで開けます。</td>
+    <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/context-menu-dark.webp"><img src=".github/assets/context-menu.webp" alt="Slide のコンテキスト メニュー"></picture><br><b>高速なコンテキスト メニュー</b><br>Slide 独自のメニューで、Windows の完全なメニューもワンクリックで開けます。</td>
     <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/themes-dark.webp"><img src=".github/assets/themes.webp" alt="ライトとダークのテーマとアクセント カラーの設定"></picture><br><b>好みの配色</b><br>ライト、ダーク、ダーク グレーのテーマ、アクセント カラー、背景の色合いや画像。</td>
   </tr>
 </table>
@@ -90,15 +93,15 @@ Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほ
 
 ## パフォーマンス
 
-<p align="center"><img src=".github/assets/responsive.gif" alt="100,000 個のファイルがあるフォルダーでの Arke：一覧を表示している最中にスクロール、並べ替えの反転、検索を開き、その後、閲覧を続けたままオフラインのサーバーを報告する様子（実時間）"></p>
+<p align="center"><img src=".github/assets/responsive.gif" alt="100,000 個のファイルがあるフォルダーでの Slide：一覧を表示している最中にスクロール、並べ替えの反転、検索を開き、その後、閲覧を続けたままオフラインのサーバーを報告する様子（実時間）"></p>
 
 同じ PC、同じファイルで並べて比較し、キーを押した時点から計測しています（タイマーは実時間の秒数）。
 
-<p align="center"><img src=".github/assets/copy-compare.gif" alt="20,011 個のファイル (154 MB) があるフォルダーを別のフォルダーにコピー：Arke は 22.2 秒、エクスプローラーは 208.1 秒（8 倍速。タイマーは実時間の秒数）"><br><sub>20,011 個のファイル (154 MB) を別のフォルダーにコピー · 8 倍速</sub></p>
+<p align="center"><img src=".github/assets/copy-compare.gif" alt="20,011 個のファイル (154 MB) があるフォルダーを別のフォルダーにコピー：Slide は 22.2 秒、エクスプローラーは 208.1 秒（8 倍速。タイマーは実時間の秒数）"><br><sub>20,011 個のファイル (154 MB) を別のフォルダーにコピー · 8 倍速</sub></p>
 
-<p align="center"><img src=".github/assets/delete-compare.gif" alt="20,011 個のファイルがあるフォルダーをごみ箱に移動：Arke は 0.2 秒、エクスプローラーは 22.0 秒（2 倍速。タイマーは実時間の秒数）"><br><sub>そのフォルダーをごみ箱に移動 · 2 倍速</sub></p>
+<p align="center"><img src=".github/assets/delete-compare.gif" alt="20,011 個のファイルがあるフォルダーをごみ箱に移動：Slide は 0.2 秒、エクスプローラーは 22.0 秒（2 倍速。タイマーは実時間の秒数）"><br><sub>そのフォルダーをごみ箱に移動 · 2 倍速</sub></p>
 
-<p align="center"><img src=".github/assets/search-compare.gif" alt="Windows Search がインデックス化するフォルダーの外で、C: 全体から mintty.exe を検索：Arke は 3.4 秒で見つけ、エクスプローラーは 90 秒たっても結果なし（6 倍速。タイマーは実時間の秒数）"><br><sub>C: のどこかにある 1 つのファイルを探す · 6 倍速</sub></p>
+<p align="center"><img src=".github/assets/search-compare.gif" alt="Windows Search がインデックス化するフォルダーの外で、C: 全体から mintty.exe を検索：Slide は 3.4 秒で見つけ、エクスプローラーは 90 秒たっても結果なし（6 倍速。タイマーは実時間の秒数）"><br><sub>C: のどこかにある 1 つのファイルを探す · 6 倍速</sub></p>
 
 | | Slide | 比較対象 |
 | --- | --- | --- |
@@ -115,29 +118,23 @@ Arke が役に立ったら、GitHub で ⭐ を付けていただけると、ほ
 
 すべて、会社管理のウイルス対策ソフトが入った 1 台の PC で測定しています。このソフトはどのプログラムも遅くします。Microsoft Defender だけの場合は差が小さくなります：[別の PC での結果](docs/benchmarks.md#with-microsoft-defender-alone)（英語）。<br>
 \* Windows Search がインデックス化するフォルダーの外での結果です。対象のフォルダー内であれば、エクスプローラーははるかに速く見つけます。<br>
-† 起動のたびに、ウイルス対策ソフトが確認している間、Arke のウィンドウが表示されるまで 2〜4 秒かかりました。ウィンドウが表示されてから一覧がすべて表示されるまで：Arke 0.3 秒、File Pilot 2.7 秒、エクスプローラー 5.3 秒。<br>
-‡ ノート PC から Wi-Fi（約 20 MB/s）で Windows の共有フォルダーに接続した結果です。Arke は複数のファイルを同時にコピーし、SMB 圧縮を要求するため、テキストで最も効果が出ます。すでに圧縮されているファイルでは効果が小さくなります。<br>
+† 起動のたびに、ウイルス対策ソフトが確認している間、Slide のウィンドウが表示されるまで 2〜4 秒かかりました。ウィンドウが表示されてから一覧がすべて表示されるまで：Slide 0.3 秒、File Pilot 2.7 秒、エクスプローラー 5.3 秒。<br>
+‡ ノート PC から Wi-Fi（約 20 MB/s）で Windows の共有フォルダーに接続した結果です。Slide は複数のファイルを同時にコピーし、SMB 圧縮を要求するため、テキストで最も効果が出ます。すでに圧縮されているファイルでは効果が小さくなります。<br>
+Slide の列は Arke 0.14 で測定しています。この配布物は Arke 0.14.2 に基づきます。
 [測定方法](docs/benchmarks.md)（英語）
 
 ## インストール
 
-どちらのダウンロードも同じ Arke で、機能も更新も同じです。
+どちらのダウンロードも同じ Slide で、機能も更新も同じです。
 
-- **インストーラー**：スタート メニューと 設定 › アプリ に Arke を追加します。管理者の承認なしで自分のアカウント用に、またはすべてのユーザー用にインストールできます。
-- **ポータブル版**：任意のフォルダーから実行できる単一の exe です。設定 › バージョン情報と更新 › **この PC から Arke を削除** で削除できます。
+- **インストーラー**：スタート メニューと 設定 › アプリ に Slide を追加します。管理者の承認なしで自分のアカウント用に、またはすべてのユーザー用にインストールできます。
+- **ポータブル版**：任意のフォルダーから実行できる単一の exe です。設定 › バージョン情報と更新 › **この PC から Slide を削除** で削除できます。
 
-[Scoop](https://scoop.sh) を使う場合は次のとおりです。以降は Scoop が最新の状態に保ちます。
-
-```bash
-scoop bucket add slide https://github.com/Koimsurai/scoop-bucket
-scoop install slide/slide
-```
-
-Arke は新しいバージョンを GitHub で約 1 時間ごとに確認し、自身の鍵で署名されたファイルだけをインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
+Slide は、このリポジトリの GitHub Releases で新しいバージョンを約 1 時間ごとに確認し、自身の鍵で署名されたファイルだけをインストールします。exe は Windows 向けにコード署名されていないため、初回は SmartScreen が確認を求めることがあります。
 
 ### Linux プレビュー版
 
-Arke は Linux でも動きます。今のところリリース候補版（RC）と一緒に公開するプレビュー版で、X11 と Wayland、x86_64 と ARM64 に対応しています。次のコマンドは root なしでホーム フォルダーにインストールします。
+Slide は Linux でも動きます。今のところリリース候補版（RC）と一緒に公開するプレビュー版で、X11 と Wayland、x86_64 と ARM64 に対応しています。次のコマンドは root なしでホーム フォルダーにインストールします。
 
 ```bash
 curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh
@@ -150,14 +147,14 @@ curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.
 <details>
 <summary><b>自宅や職場でただ使うだけなら、AGPL は影響しますか?</b></summary>
 
-いいえ。ライセンスによって義務が生じるのは、変更を加えた Arke を配布する場合（またはネットワーク経由で提供する場合）だけです。会社の中を含め、使うだけであれば義務はありません。
+いいえ。ライセンスによって義務が生じるのは、変更を加えた Slide を配布する場合（またはネットワーク経由で提供する場合）だけです。会社の中を含め、使うだけであれば義務はありません。
 
 </details>
 
 <details>
 <summary><b>システムの何が変更されますか? どうすれば削除できますか?</b></summary>
 
-こちらから求めない限り、何も変更されません。インストーラー、オプションの検索サービス、オプションの「フォルダーを Arke で開く」設定はレジストリに書き込みますが、削除したりオフにしたりすると元に戻ります。すべてのキーとファイルは [What Arke changes on your system](docs/system-changes.md)（英語）に載っています。設定 › バージョン情報と更新 › **この PC から Arke を削除** で、すべて削除できます。
+こちらから求めない限り、何も変更されません。インストーラー、オプションの検索サービス、オプションの「フォルダーを Slide で開く」設定はレジストリに書き込みますが、削除したりオフにしたりすると元に戻ります。すべてのキーとファイルは [What Slide changes on your system](docs/system-changes.md)（英語）に載っています。設定 › バージョン情報と更新 › **この PC から Slide を削除** で、すべて削除できます。
 
 </details>
 
@@ -166,7 +163,7 @@ curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.
 
 exe はコード署名されておらず、署名のない新しい exe は SmartScreen での評価がないためです。各リリースには SHA-256 チェックサムと VirusTotal のスキャン結果が付いています。`gh attestation verify slide-<version>.exe -R defiler007/Slide` で、exe がこのリポジトリのリリース ワークフローでビルドされたことを確認でき、ソースから自分でビルドすることもできます。
 
-ウイルス対策ソフトによっては、許可するまで新しいバージョンのたびにブロックされます。更新後に新しいバージョンが止められた場合、Arke は元のバージョンに戻してそのことを知らせます。`slide.exe` を許可してから、もう一度更新してください。
+ウイルス対策ソフトによっては、許可するまで新しいバージョンのたびにブロックされます。更新後に新しいバージョンが止められた場合、Slide は元のバージョンに戻してそのことを知らせます。`slide.exe` を許可してから、もう一度更新してください。
 
 </details>
 
@@ -177,27 +174,27 @@ Linux は[プレビュー版](#linux-プレビュー版)があります。macOS 
 
 </details>
 
-## Arke がやらないこと
+## Slide がやらないこと
 
 これらは何度も寄せられる要望で、答えはすでに決まっています。[理由と代わりに使えるもの](docs/what-slide-wont-do.md)（英語）。
 
-- **Arke の中で動くプラグイン。** ほかのプログラムは[連携 API](docs/integration.md)（英語）を通じて Arke と連携します。
+- **Slide の中で動くプラグイン。** ほかのプログラムは[連携 API](docs/integration.md)（英語）を通じて Slide と連携します。
 - **既定でほかのプログラムにコードを入れること。**「開く」「保存」ダイアログの置き換えにはそれが必要です（[現在の状況](https://github.com/defiler007/Slide/discussions/1288)）。
 - **自分から管理者として実行すること。** 必要な操作のときだけ、その操作について確認します。
 - **特定のプログラムだけの特別対応。**
-- **Windows 標準のコンテキスト メニューへの切り替え。** ほかのプログラムの項目は Arke のメニューにもあり、すべてを最初の階層に表示することもできます。
+- **Windows 標準のコンテキスト メニューへの切り替え。** ほかのプログラムの項目は Slide のメニューにもあり、すべてを最初の階層に表示することもできます。
 - **頼んでいないネットワーク接続**、またはテレメトリ。
-- Arke の中の **Web ブラウザー**。
-- **好みごとの設定**、または **Arke を遅くするもの**。
+- Slide の中の **Web ブラウザー**。
+- **好みごとの設定**、または **Slide を遅くするもの**。
 - **プル リクエスト**。1.0 のころまでは受け付けません。
 
 ## フィードバック
 
-**設定 › バージョン情報と更新 › 問題を報告** を使うと、バージョン、主な設定、最新のログ行が入力された issue が作成されます。アカウント名、コンピューター名、サーバー名、ファイル名は取り除かれます。Arke のインストール方法 (フォルダー名は伏せます) とメモリ使用量、Windows セキュリティに表示されるウイルス対策製品とそのオン/オフ、ウイルス対策のファイル システム フィルター、各ドライブの種類、ファイル システム、Dev Drive かどうか、BitLocker のロック状態、空き容量 (ラベルは伏せます) も含まれます。送信前に内容をそのまま確認できます。Arke が起動しない場合、ログは `%LOCALAPPDATA%\Slide\slide.log` (Linux では `~/.local/state/slide/slide.log`) にあります。アイデアや表現の修正も [issue](https://github.com/defiler007/Slide/issues) で歓迎します。
+**設定 › バージョン情報と更新 › 問題を報告** を使うと、バージョン、主な設定、最新のログ行が入力された issue が作成されます。アカウント名、コンピューター名、サーバー名、ファイル名は取り除かれます。Slide のインストール方法 (フォルダー名は伏せます) とメモリ使用量、Windows セキュリティに表示されるウイルス対策製品とそのオン/オフ、ウイルス対策のファイル システム フィルター、各ドライブの種類、ファイル システム、Dev Drive かどうか、BitLocker のロック状態、空き容量 (ラベルは伏せます) も含まれます。送信前に内容をそのまま確認できます。Slide が起動しない場合、ログは `%LOCALAPPDATA%\Slide\slide.log` (Linux では `~/.local/state/slide/slide.log`) にあります。アイデアや表現の修正も [issue](https://github.com/defiler007/Slide/issues) で歓迎します。
 
-## Arke を支援する
+## プロジェクトを支援する
 
-Arke は無料のオープンソースで、有料版はなく、すべての機能を誰でも使えます。感謝の気持ちを伝えたい方は、[Ko-fi](https://ko-fi.com/koimsurai) または[爱发电（Afdian）](https://afdian.com/a/koimsurai)（WeChat Pay、Alipay）から支援できます。いただいたお金は、開発に使う AI ツールとテスト用のマシンにだけ使います。支援しても特別な機能は増えませんし、支援しなくてもまったく問題ありません。
+Slide は無料のオープンソースで、有料版はなく、すべての機能を誰でも使えます。Arke を改変した配布物です。上流の作者を支援したい場合は、[Ko-fi](https://ko-fi.com/koimsurai) または[爱发电（Afdian）](https://afdian.com/a/koimsurai)（WeChat Pay、Alipay）から支援できます。その支援は上流プロジェクトに届きます。ここでは何も増えませんし、支援しなくてもまったく問題ありません。
 
 ## ソースからビルド
 
@@ -210,31 +207,32 @@ cargo nextest run --workspace  # tests
 
 規約とリリース手順は [CONTRIBUTING.md](CONTRIBUTING.md)、コードの構成は [docs/architecture.md](docs/architecture.md) にあります（どちらも英語）。
 
-## コード署名ポリシー
+## リリースの署名
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/)（SignPath.io による無償のコード署名、証明書は SignPath Foundation が発行）。コミット、レビュー、承認：[Koimsurai](https://github.com/Koimsurai)。署名されるのは、このリポジトリの GitHub Actions のリリースワークフローがタグ付きコミットからビルドした exe だけで、各リリースは署名前に手作業で承認されます。
+このリポジトリの Windows exe には Authenticode 署名がありません。公開する各ファイルには SHA-256 チェックサムと minisign 署名（`.minisig`）があります。公開鍵は `crates/app/src/update_sig.rs` にあります。`gh attestation verify slide-<version>.exe -R defiler007/Slide` で、exe がこのリポジトリのリリース ワークフローでビルドされたことを確認できます。
 
 ## プライバシー
 
-Arke は、あなたやあなたのファイルに関するデータを一切収集も送信もしません。オンラインに接続するのは、新しいバージョンを GitHub で確認するとき（オフにできます）、ダウンロードするとき、そしてご自身で開くネットワークの場所に接続するときだけです（[詳細](docs/system-changes.md#network-access)、英語）。
+Slide は、あなたやあなたのファイルに関するデータを一切収集も送信もしません。オンラインに接続するのは、新しいバージョンを GitHub で確認するとき（オフにできます）、ダウンロードするとき、そしてご自身で開くネットワークの場所に接続するときだけです（[詳細](docs/system-changes.md#network-access)、英語）。
 
 ## 謝辞
 
-Arke は、Zed エディターの UI フレームワークである [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) の上に作られています。検索構文は [Everything](https://www.voidtools.com/) に倣い、見た目は [Files](https://files.community/) アプリから多くを学び、タブのサイドバーは Arc ブラウザーへのオマージュです。[LINUX DO](https://linux.do) コミュニティに感謝します。
+Slide は、Zed エディターの UI フレームワークである [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) の上に作られています。検索構文は [Everything](https://www.voidtools.com/) に倣い、見た目は [Files](https://files.community/) アプリから多くを学び、タブのサイドバーは Arc ブラウザーへのオマージュです。[LINUX DO](https://linux.do) コミュニティに感謝します。
 
-Arke はポッドキャスト [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) のおすすめアプリに選ばれ、[窓の杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)、[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)（英語）、[Neowin](https://www.neowin.net/news/all-new-windows-11-file-explorer-shows-insane-speed-feats-vs-official-microsoft-app/)（英語）、[Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)（英語）、[WinFuture](https://winfuture.de/news,163197.html)（ドイツ語）、[IT-Connect](https://www.it-connect.fr/slide-alternative-explorateur-fichiers-windows/)（フランス語）、[阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)（中国語）で紹介されました。[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/slide/about/) に掲載されています。
+上流プロジェクトの Arke はポッドキャスト [Windows Weekly 1013](https://twit.tv/shows/windows-weekly/episodes/1013) のおすすめアプリに選ばれ、[窓の杜](https://forest.watch.impress.co.jp/docs/review/2163895.html)、[Thurrott](https://www.thurrott.com/windows/windows-11/344630/tip-get-this-free-rust-based-file-explorer-replacement)（英語）、[Neowin](https://www.neowin.net/news/all-new-windows-11-file-explorer-shows-insane-speed-feats-vs-official-microsoft-app/)（英語）、[Wccftech](https://wccftech.com/this-free-rust-based-windows-11-file-explorer-alternative-sends-20000-files-to-the-recycle-bin-in-just-0-2-seconds-over-200x-faster-than-microsofts-own/)（英語）、[WinFuture](https://winfuture.de/news,163197.html)（ドイツ語）、[IT-Connect](https://www.it-connect.fr/slide-alternative-explorateur-fichiers-windows/)（フランス語）、[阮一峰のテック週刊 #420](https://www.ruanyifeng.com/blog/2026/11/weekly-issue-420.html)（中国語）で紹介されました。[awesome-rust](https://github.com/rust-unofficial/awesome-rust)、[awesome-gpui](https://github.com/zed-industries/awesome-gpui)、[AlternativeTo](https://alternativeto.net/software/slide/about/) に掲載されています。
 
 ## 名前の由来
 
-Arke（アルケー）は、ギリシャ神話の虹の女神で神々の使者でもあるイリスの双子の姉妹です。最初は Iris と名付けるつもりでした。速く、美しく、いつもものをある場所から別の場所へ運んでいるからです。でも、イリスはもう誰もが知っています。アルケーにも虹色に輝く翼がありましたが、ティターン側についたため、ゼウスに取り上げられました。イリスの虹の隣に見える、淡い二本目の虹がアルケーだという話もあります。次に二重の虹を見たら、探してみてください。この名前は Arc ブラウザーへのオマージュでもあります。
+この配布物の名前は Slide です。[Arke](https://github.com/Koimsurai/Arke) を改変したものです。
+
+上流の名前 Arke（アルケー）は、ギリシャ神話の虹の女神で神々の使者でもあるイリスの双子の姉妹です。上流の作者は最初は Iris と名付けるつもりでした。速く、美しく、いつもものをある場所から別の場所へ運んでいるからです。アルケーにも虹色に輝く翼がありましたが、ティターン側についたため、ゼウスに取り上げられました。イリスの虹の隣に見える、淡い二本目の虹がアルケーだという話もあります。上流の名前は Arc ブラウザーへのオマージュでもあります。
 
 ## スター数の推移
 
 <a href="https://www.star-history.com/#defiler007/Slide&Date">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date" alt="Arke の GitHub スター数の推移">
+    <img src="https://api.star-history.com/svg?repos=defiler007/Slide&type=Date" alt="Slide の GitHub スター数の推移">
   </picture>
 </a>
 
@@ -242,4 +240,4 @@ Arke（アルケー）は、ギリシャ神話の虹の女神で神々の使者�
 
 [AGPL-3.0](LICENSE)。サードパーティの通知は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) に、依存関係のライセンス全文は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。
 
-Copyright © 2026 Koimsurai ([NOTICE](NOTICE))
+Copyright © 2026 Koimsurai ([NOTICE](NOTICE))。このツリーは Arke の**改変版**です。[defiler007/Slide](https://github.com/defiler007/Slide/releases) のリリースは、対応する Git タグからビルドしています。バイナリを再配布する場合は `LICENSE`、`NOTICE`、`THIRD_PARTY_*.md` を残し、そのビルドの対応するソースを提供してください（このリポジトリが公開されているときはタグで足ります）。

@@ -10,7 +10,7 @@ issue plutôt que d'en ouvrir une nouvelle : les [fonctions les plus demandées]
 
 ## Pull requests
 
-Je n'accepte pas les pull requests pour l'instant ; elles sont fermées automatiquement. Arke est un projet mené par une seule
+Je n'accepte pas les pull requests pour l'instant ; elles sont fermées automatiquement. Slide est un projet mené par une seule
 personne, et je veux pouvoir répondre de chaque ligne : la comprendre, la tester sur ma propre machine et garder partout le même
 niveau. Relire correctement du code extérieur me prend plus de temps que de l'écrire, et il est difficile de savoir si son auteur
 comprend le code qu'il envoie. Je prévois de les ouvrir vers la 1.0.
@@ -21,10 +21,10 @@ avez trouvé la cause dans le code, indiquez l'endroit dans l'issue ; c'est souv
 
 ## Traductions
 
-Les langues d'Arke sont traduites avec l'IA et relues à la main, donc les corrections de personnes qui parlent la langue sont l'aide
+Les langues de Slide sont traduites avec l'IA et relues à la main, donc les corrections de personnes qui parlent la langue sont l'aide
 la plus utile. Utilisez le
 [formulaire de traduction](https://github.com/defiler007/Slide/issues/new?template=translation.yml) : quelle langue, à quel endroit
-d'Arke, ce qui est écrit maintenant et ce qui devrait l'être. Plusieurs petites corrections dans une même langue peuvent aller dans
+de Slide, ce qui est écrit maintenant et ce qui devrait l'être. Plusieurs petites corrections dans une même langue peuvent aller dans
 une seule issue.
 
 Les traductions venant de forks ou de patchs ne sont pas reprises, pour la même raison que les pull requests : chaque texte doit
@@ -33,5 +33,5 @@ l'ont demandée sont invitées à la relire dans la version candidate (RC), et l
 
 ## Développement et publication
 
-La compilation d'Arke, les règles du code et le processus de publication ne sont décrits qu'en anglais :
+La compilation de Slide, les règles du code et le processus de publication ne sont décrits qu'en anglais :
 [CONTRIBUTING.md](CONTRIBUTING.md#development).
