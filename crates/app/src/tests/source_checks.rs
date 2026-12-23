@@ -1649,6 +1649,18 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "workspace/tabghost.rs SHOWN",
         "a tab drag; GPUI refreshes the window on every move of a drag",
     ),
+    (
+        "pdf_ocr.rs ENGINE",
+        "the OCR models, loaded once on the first OCR click; never drawn",
+    ),
+    (
+        "pdf_ocr.rs OCR_PAGES",
+        "pages recognized since start, for tests that opening a scan does not OCR; never drawn",
+    ),
+    (
+        "pdf_ocr.rs OCR_WORKERS",
+        "OCR workers still running, so a closed tab can be seen to stop them; never drawn",
+    ),
 ];
 
 /// Every static in the app's code outside tests that can change at run time (interior

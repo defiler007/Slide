@@ -4,12 +4,14 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use arke_core::pdf_annots::{PdfComment, PdfMark};
 use gpui::{
     AnyElement, App, ClickEvent, Context, DispatchPhase, Entity, EventEmitter, FocusHandle,
-    Focusable, HitboxBehavior, ScrollDelta, ScrollEvent, SharedString, Subscription, Window,
-    actions, canvas, div, prelude::*,
+    Focusable, HitboxBehavior, MouseButton, MouseDownEvent, Pixels, Point, ScrollDelta,
+    ScrollEvent, SharedString, Subscription, Window, actions, anchored, canvas, deferred, div,
+    prelude::*,
 };
 
 actions!(
@@ -40,7 +42,7 @@ use rust_i18n::t;
 
 use super::{Tab, Workspace, home};
 use crate::assets::Icon;
-use crate::components::{Button, Dialog, DialogButtons, error_line};
+use crate::components::{Button, Dialog, DialogButtons, MenuRow, error_line};
 use crate::net_dialog::{field, label};
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::text_input::{InputEvent, TextInput};
@@ -68,6 +70,32 @@ pub(super) struct PdfPane {
     _search_events: Subscription,
     _controls: Subscription,
     _search_focus: [Subscription; 2],
+    /// Native-text probe and user-started OCR for this tab.
+    ocr: PdfOcrState,
+    ocr_cancel: Option<Arc<AtomicBool>>,
+    ocr_job: Option<u64>,
+    ocr_progress: Option<Arc<crate::shell::OpProgress>>,
+    ocr_serial: u64,
+    /// Right-click menu, in window coordinates.
+    menu: Option<Point<Pixels>>,
+}
+
+/// OCR availability for the open PDF. The ribbon button is shown only for [`Self::NoText`]
+/// and [`Self::Failed`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PdfOcrState {
+    /// Probe still running, or the document is not ready.
+    Unknown,
+    /// At least one page has a native text layer.
+    HasText,
+    /// No native text; the user can start OCR.
+    NoText,
+    /// OCR is running.
+    Running { done: usize, total: usize },
+    /// OCR finished; search and copy use the new layer.
+    Done,
+    /// Models failed to load or a page failed; the button stays so the user can retry.
+    Failed,
 }
 
 /// Title-row search for a PDF tab: typing finds text in the open document.
@@ -296,8 +324,15 @@ impl Workspace {
                 _search_events: search_events,
                 _controls: controls,
                 _search_focus: search_focus,
+                ocr: PdfOcrState::Unknown,
+                ocr_cancel: None,
+                ocr_job: None,
+                ocr_progress: None,
+                ocr_serial: 0,
+                menu: None,
             });
         }
+        self.probe_pdf_text(ix, cx);
         self.load_pdf_annots(ix, cx);
         self.remember_opened_pdf(&open_path, cx);
         stepped
@@ -340,6 +375,10 @@ impl Workspace {
                     pdf.password_dialog = None;
                     pdf.password_events = None;
                     pdf.annots_loaded = false;
+                    pdf.ocr = PdfOcrState::Unknown;
+                }
+                if !view.read(cx).is_locked() {
+                    self.probe_pdf_text(ix, cx);
                     self.load_pdf_annots(ix, cx);
                 }
             }
@@ -624,6 +663,12 @@ impl Workspace {
             .id("pdf-page")
             .debug_selector(|| "pdf-page".to_owned())
             .key_context("PdfPage")
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                    this.open_pdf_menu(ev.position, cx);
+                }),
+            )
             .capture_key_down(cx.listener(Self::pdf_reader_key))
             .on_action(cx.listener(|this, _: &PdfRotateLeft, _, cx| this.pdf_rotate(false, cx)))
             .on_action(cx.listener(|this, _: &PdfRotateRight, _, cx| this.pdf_rotate(true, cx)))
@@ -788,6 +833,14 @@ impl Workspace {
         if let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) {
             pdf.view.update(cx, |view, cx| view.go_to_page(page, cx));
         }
+    }
+
+    /// Whether the PDF title search has the keyboard.
+    pub(super) fn pdf_search_focused(&self, window: &Window, cx: &App) -> bool {
+        self.tabs
+            .get(self.active)
+            .and_then(|tab| tab.pdf.as_ref())
+            .is_some_and(|pdf| pdf.search.read(cx).search.read(cx).is_focused(window, cx))
     }
 
     /// Ctrl+F on a PDF: the title search box takes the keyboard.
@@ -970,6 +1023,426 @@ impl Workspace {
         );
     }
 
+    /// Native-text probe: cheap glyph walk, no raster, no model load.
+    fn probe_pdf_text(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) else {
+            return;
+        };
+        pdf.ocr_serial = pdf.ocr_serial.wrapping_add(1);
+        let serial = pdf.ocr_serial;
+        let view = pdf.view.clone();
+        cx.spawn(async move |this, cx| {
+            let ready = loop {
+                let snapshot = this
+                    .update(cx, |_, cx| {
+                        let view = view.read(cx);
+                        (
+                            view.document(),
+                            view.reader_state().pages,
+                            view.is_locked(),
+                            view.load_error().is_some(),
+                        )
+                    })
+                    .ok();
+                let Some((doc, pages, locked, failed)) = snapshot else {
+                    return;
+                };
+                if failed || locked {
+                    return;
+                }
+                if let Some(doc) = doc
+                    && pages > 0
+                {
+                    break doc;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(20))
+                    .await;
+            };
+            let has_text = cx
+                .background_executor()
+                .spawn(async move { crate::pdf_ocr::document_has_text(&ready) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(pdf) = this
+                    .tabs
+                    .iter_mut()
+                    .find_map(|tab| tab.pdf.as_mut().filter(|pdf| pdf.view == view))
+                else {
+                    return;
+                };
+                if pdf.ocr_serial != serial {
+                    return;
+                }
+                if matches!(pdf.ocr, PdfOcrState::Unknown) {
+                    pdf.ocr = if has_text {
+                        PdfOcrState::HasText
+                    } else {
+                        PdfOcrState::NoText
+                    };
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pdf_ocr_state(&self) -> Option<PdfOcrState> {
+        self.tabs
+            .get(self.active)
+            .and_then(|tab| tab.pdf.as_ref())
+            .map(|pdf| pdf.ocr)
+    }
+
+    fn pdf_ocr_click(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.start_pdf_ocr(cx);
+    }
+
+    fn start_pdf_ocr(&mut self, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        if !matches!(pdf.ocr, PdfOcrState::NoText | PdfOcrState::Failed) {
+            return;
+        }
+        let view = pdf.view.clone();
+        let Some(doc) = view.read(cx).document() else {
+            return;
+        };
+        let pages = view
+            .read(cx)
+            .reader_state()
+            .pages
+            .min(crate::pdf_ocr::MAX_PAGES);
+        if pages == 0 {
+            return;
+        }
+        let current = view.read(cx).current_page();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let name = pdf
+            .path
+            .file_name()
+            .map_or_default(|name| name.to_string_lossy().into_owned());
+        let (job, progress) = crate::op_center::OpCenter::begin(cx, "op.ocr", Some((name, 1)));
+        progress.set_work_total(pages as u64, false);
+        if let Some(pdf) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.pdf.as_mut())
+        {
+            if let Some(prev) = pdf.ocr_cancel.replace(Arc::clone(&cancel)) {
+                prev.store(true, Ordering::Relaxed);
+            }
+            if let Some(prev) = pdf.ocr_progress.replace(Arc::clone(&progress)) {
+                prev.request_cancel();
+            }
+            if let Some(prev) = pdf.ocr_job.replace(job) {
+                crate::op_center::OpCenter::finish::<&str>(
+                    cx,
+                    prev,
+                    "op.ocr",
+                    &Ok(crate::shell::OpOutcome::Cancelled),
+                );
+            }
+            pdf.ocr_serial = pdf.ocr_serial.wrapping_add(1);
+            pdf.ocr = PdfOcrState::Running {
+                done: 0,
+                total: pages,
+            };
+        }
+        let serial = self
+            .tabs
+            .get(self.active)
+            .and_then(|tab| tab.pdf.as_ref())
+            .map_or(0, |pdf| pdf.ocr_serial);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            run_pdf_ocr(
+                this,
+                cx,
+                view,
+                doc,
+                pages,
+                current,
+                OcrRun {
+                    cancel,
+                    progress,
+                    serial,
+                },
+            )
+            .await;
+        })
+        .detach();
+    }
+
+    fn finish_pdf_ocr(
+        &mut self,
+        view: &Entity<PdfView>,
+        serial: u64,
+        state: PdfOcrState,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(pdf) = self
+            .tabs
+            .iter_mut()
+            .find_map(|tab| tab.pdf.as_mut().filter(|pdf| pdf.view == *view))
+            && pdf.ocr_serial == serial
+        {
+            pdf.ocr = state;
+            pdf.ocr_cancel = None;
+            pdf.ocr_progress = None;
+            if let Some(job) = pdf.ocr_job.take() {
+                let result = match state {
+                    PdfOcrState::Failed => Err("OCR failed"),
+                    PdfOcrState::Done => Ok(crate::shell::OpOutcome::Done),
+                    _ => Ok(crate::shell::OpOutcome::Cancelled),
+                };
+                crate::op_center::OpCenter::finish(cx, job, "op.ocr", &result);
+            }
+            cx.notify();
+        }
+    }
+
+    fn open_pdf_menu(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(pdf) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.pdf.as_mut())
+        else {
+            return;
+        };
+        if pdf.password_dialog.is_some() {
+            return;
+        }
+        pdf.menu = Some(at);
+        cx.notify();
+    }
+
+    fn close_pdf_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(pdf) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.pdf.as_mut())
+            && pdf.menu.take().is_some()
+        {
+            cx.notify();
+        }
+    }
+
+    pub(super) fn pdf_menu_open(&self) -> bool {
+        self.tabs
+            .get(self.active)
+            .and_then(|tab| tab.pdf.as_ref())
+            .is_some_and(|pdf| pdf.menu.is_some())
+    }
+
+    /// The PDF right-click menu, drawn over the window at the click.
+    pub(super) fn render_pdf_menu(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
+        let at = pdf.menu?;
+        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+            return None;
+        }
+        Some(Self::pdf_context_menu(
+            at,
+            pdf.ocr,
+            pdf.view.read(cx).reader_state(),
+            pdf.view.clone(),
+            window,
+            cx,
+        ))
+    }
+
+    #[expect(clippy::too_many_lines, reason = "PDF reader context menu rows")]
+    fn pdf_context_menu(
+        at: Point<Pixels>,
+        ocr: PdfOcrState,
+        state: gpui_pdf::ReaderState,
+        view: Entity<PdfView>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let shown = |id| crate::commands::key_now(id, cx);
+        let row = |id: &'static str,
+                   icon: Icon,
+                   label: String,
+                   disabled: bool,
+                   shortcut: Option<String>,
+                   run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            MenuRow::new(id, label)
+                .icon(icon)
+                .disabled(disabled)
+                .when_some(shortcut.filter(|key| !key.is_empty()), MenuRow::shortcut)
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.close_pdf_menu(cx);
+                    run(this, window, cx);
+                }))
+        };
+        let first = state.page == 0;
+        let last = state.pages == 0 || state.page + 1 >= state.pages;
+        let ocr_ready = matches!(ocr, PdfOcrState::NoText | PdfOcrState::Failed);
+        let panel = div()
+            .id("pdf-menu")
+            .debug_selector(|| "pdf-menu".to_owned())
+            .role(gpui::Role::Menu)
+            .occlude()
+            .w(theme::menu_min_w())
+            .py(theme::menu_inset())
+            .flex()
+            .flex_col()
+            .rounded(theme::r_12())
+            .bg(theme::overlay())
+            .shadow(theme::elev_menu())
+            .child(row(
+                "pdf-menu-copy",
+                Icon::Copy,
+                t!("pdf.copy_text").into_owned(),
+                !state.has_selection,
+                shown("pdf_copy_text").or_else(|| shown("copy")),
+                Self::pdf_copy,
+            ))
+            .child(row(
+                "pdf-menu-find",
+                Icon::Search,
+                t!("pdf.find").into_owned(),
+                false,
+                shown("focus_filter"),
+                |this, window, cx| {
+                    this.focus_pdf_search(window, cx);
+                },
+            ))
+            .when(ocr_ready, |d| {
+                d.child(row(
+                    "pdf-menu-ocr",
+                    Icon::Ocr,
+                    t!("pdf.ocr").into_owned(),
+                    false,
+                    None,
+                    |this, _, cx| this.start_pdf_ocr(cx),
+                ))
+            })
+            .child(row(
+                "pdf-menu-print",
+                Icon::Print,
+                t!("pdf.print").into_owned(),
+                false,
+                shown("print_pdf"),
+                Self::print_open_pdf,
+            ))
+            .child({
+                MenuRow::new("pdf-menu-external", t!("pdf.open_external").into_owned())
+                    .icon(Icon::External)
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.close_pdf_menu(cx);
+                        view.update(cx, |v, cx| v.open_external(window, cx));
+                    }))
+            })
+            .child(row(
+                "pdf-menu-zoom-in",
+                Icon::ZoomIn,
+                t!("pdf.zoom_in").into_owned(),
+                false,
+                shown("pdf_zoom_in"),
+                |this, window, cx| this.pdf_zoom(PdfZoom::In, window, cx),
+            ))
+            .child(row(
+                "pdf-menu-zoom-out",
+                Icon::ZoomOut,
+                t!("pdf.zoom_out").into_owned(),
+                false,
+                shown("pdf_zoom_out"),
+                |this, window, cx| this.pdf_zoom(PdfZoom::Out, window, cx),
+            ))
+            .child(row(
+                "pdf-menu-fit-page",
+                Icon::FitPage,
+                t!("pdf.fit_page").into_owned(),
+                false,
+                shown("pdf_fit_page"),
+                |this, window, cx| this.pdf_fit(false, window, cx),
+            ))
+            .child(row(
+                "pdf-menu-rotate-left",
+                Icon::RotateLeft,
+                t!("pdf.rotate_left").into_owned(),
+                false,
+                shown("pdf_rotate_left"),
+                |this, _, cx| this.pdf_rotate(false, cx),
+            ))
+            .child(row(
+                "pdf-menu-rotate-right",
+                Icon::RotateRight,
+                t!("pdf.rotate_right").into_owned(),
+                false,
+                shown("pdf_rotate_right"),
+                |this, _, cx| this.pdf_rotate(true, cx),
+            ))
+            .child(row(
+                "pdf-menu-prev",
+                Icon::DoubleChevron,
+                t!("preview.prev_page").into_owned(),
+                first,
+                shown("pdf_prev_page"),
+                |this, window, cx| this.pdf_turn(false, window, cx),
+            ))
+            .child(row(
+                "pdf-menu-next",
+                Icon::ChevronRight,
+                t!("preview.next_page").into_owned(),
+                last,
+                shown("pdf_next_page"),
+                |this, window, cx| this.pdf_turn(true, window, cx),
+            ));
+        div()
+            .id("pdf-menu-layer")
+            .absolute()
+            .inset_0()
+            .child(
+                deferred(
+                    anchored()
+                        .position(gpui::point(gpui::px(0.), gpui::px(0.)))
+                        .child(
+                            div()
+                                .id("pdf-menu-scrim")
+                                .debug_selector(|| "pdf-menu-scrim".to_owned())
+                                .w(window.viewport_size().width)
+                                .h(window.viewport_size().height)
+                                .occlude()
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.close_pdf_menu(cx);
+                                    }),
+                                )
+                                .on_mouse_down(
+                                    MouseButton::Right,
+                                    cx.listener(|this, ev: &MouseDownEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        this.open_pdf_menu(ev.position, cx);
+                                    }),
+                                ),
+                        ),
+                )
+                .with_priority(1),
+            )
+            .child(
+                deferred(
+                    anchored()
+                        .position(at)
+                        .snap_to_window_with_margin(theme::s_8())
+                        .child(panel),
+                )
+                .with_priority(2),
+            )
+            .into_any_element()
+    }
+
     fn pdf_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.pdf_view_typing(window, cx) else {
             return;
@@ -1011,12 +1484,27 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(pdf) = self.tabs.get(ix).and_then(|tab| tab.pdf.as_ref()) else {
+        let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) else {
             return;
         };
-        pdf.view
-            .clone()
-            .update(cx, |view, cx| view.release(window, cx));
+        if let Some(cancel) = pdf.ocr_cancel.clone() {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        if let Some(progress) = pdf.ocr_progress.take() {
+            progress.request_cancel();
+        }
+        if let Some(job) = pdf.ocr_job.take() {
+            crate::op_center::OpCenter::finish::<&str>(
+                cx,
+                job,
+                "op.ocr",
+                &Ok(crate::shell::OpOutcome::Cancelled),
+            );
+        }
+        pdf.ocr_cancel = None;
+        pdf.menu = None;
+        let view = pdf.view.clone();
+        view.update(cx, |view, cx| view.release(window, cx));
     }
 
     /// Frees every PDF tab's GPU textures (the window is closing).
@@ -1025,6 +1513,137 @@ impl Workspace {
             self.release_pdf_at(ix, window, cx);
         }
     }
+}
+
+/// Cancel flag, operations progress, and the serial of one OCR pass.
+struct OcrRun {
+    cancel: Arc<AtomicBool>,
+    progress: Arc<crate::shell::OpProgress>,
+    serial: u64,
+}
+
+impl OcrRun {
+    fn stopped(&self) -> bool {
+        crate::pdf_ocr::cancelled(&self.cancel) || self.progress.cancel.load(Ordering::Relaxed)
+    }
+}
+
+#[expect(clippy::too_many_lines, reason = "OCR workers, page results, and the operations job")]
+async fn run_pdf_ocr(
+    this: gpui::WeakEntity<Workspace>,
+    cx: &mut gpui::AsyncApp,
+    view: Entity<PdfView>,
+    doc: Arc<gpui_pdf::Document>,
+    pages: usize,
+    current: usize,
+    run: OcrRun,
+) {
+    let serial = run.serial;
+    if cx
+        .background_executor()
+        .spawn(async { crate::pdf_ocr::engine().map(|_| ()) })
+        .await
+        .is_err()
+    {
+        let _ = this.update(cx, |this, cx| {
+            this.finish_pdf_ocr(&view, serial, PdfOcrState::Failed, cx);
+        });
+        return;
+    }
+    if run.stopped() {
+        let _ = this.update(cx, |this, cx| {
+            this.finish_pdf_ocr(&view, serial, PdfOcrState::NoText, cx);
+        });
+        return;
+    }
+    let order = crate::pdf_ocr::page_order(pages, current);
+    let workers = crate::pdf_ocr::worker_count();
+    let (tx, rx) = flume::unbounded();
+    let queue = Arc::new(parking_lot::Mutex::new(order.into_iter()));
+    for _ in 0..workers {
+        let doc = Arc::clone(&doc);
+        let cancel = Arc::clone(&run.cancel);
+        let progress = Arc::clone(&run.progress);
+        let queue = Arc::clone(&queue);
+        let tx = tx.clone();
+        cx.background_executor()
+            .spawn(async move {
+                crate::pdf_ocr::worker_started();
+                loop {
+                    if crate::pdf_ocr::cancelled(&cancel)
+                        || progress.cancel.load(Ordering::Relaxed)
+                    {
+                        break;
+                    }
+                    let Some(page) = queue.lock().next() else {
+                        break;
+                    };
+                    if crate::pdf_ocr::cancelled(&cancel)
+                        || progress.cancel.load(Ordering::Relaxed)
+                    {
+                        break;
+                    }
+                    let result = crate::pdf_ocr::ocr_page(&doc, page);
+                    if crate::pdf_ocr::cancelled(&cancel)
+                        || progress.cancel.load(Ordering::Relaxed)
+                    {
+                        break;
+                    }
+                    if tx.send((page, result)).is_err() {
+                        break;
+                    }
+                }
+                crate::pdf_ocr::worker_finished();
+            })
+            .detach();
+    }
+    drop(tx);
+    let mut done = 0usize;
+    let mut failed = false;
+    while let Ok((page, result)) = rx.recv_async().await {
+        if run.stopped() {
+            break;
+        }
+        match result {
+            Ok(text) => {
+                let _ = this.update(cx, |_, cx| {
+                    view.update(cx, |view, cx| view.install_page_text(page, text, cx));
+                });
+            }
+            Err(error) => {
+                log::warn!("PDF OCR page {page}: {error}");
+                failed = true;
+            }
+        }
+        done += 1;
+        run.progress.done.fetch_add(1, Ordering::Relaxed);
+        run.progress.add_work_done(1);
+        let _ = this.update(cx, |this, cx| {
+            if let Some(pdf) = this
+                .tabs
+                .iter_mut()
+                .find_map(|tab| tab.pdf.as_mut().filter(|pdf| pdf.view == view))
+                && pdf.ocr_serial == serial
+            {
+                pdf.ocr = PdfOcrState::Running { done, total: pages };
+                cx.notify();
+            }
+        });
+    }
+    if run.stopped() {
+        let _ = this.update(cx, |this, cx| {
+            this.finish_pdf_ocr(&view, serial, PdfOcrState::NoText, cx);
+        });
+        return;
+    }
+    let state = if failed && done == 0 {
+        PdfOcrState::Failed
+    } else {
+        PdfOcrState::Done
+    };
+    let _ = this.update(cx, |this, cx| {
+        this.finish_pdf_ocr(&view, serial, state, cx);
+    });
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

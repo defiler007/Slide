@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{px, size};
 
@@ -624,5 +625,362 @@ fn opening_a_pdf_puts_it_on_the_recent_list(cx: &mut TestAppContext) {
                 .any(|path| path == &PathBuf::from(r"C:\docs\notes.pdf")),
             "opened PDFs join recent folders: {recent:?}"
         );
+    });
+}
+
+fn ocr_test_lock() -> parking_lot::MutexGuard<'static, ()> {
+    static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+    LOCK.lock()
+}
+
+fn find_in_pdf(cx: &mut VisualTestContext, query: &str) {
+    click_drawn(cx, "pdf-find");
+    settle(cx);
+    cx.simulate_input(query);
+    settle(cx);
+}
+
+fn select_pdf_page(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    let page = cx
+        .debug_bounds("pdf-page")
+        .unwrap_or_else(|| panic!("pdf-page should be drawn"));
+    let ribbon = cx
+        .debug_bounds("pdf-ribbon")
+        .unwrap_or_else(|| panic!("pdf-ribbon should be drawn"));
+    let from = gpui::point(
+        page.origin.x + page.size.width * 0.3,
+        ribbon.origin.y + ribbon.size.height + px(80.),
+    );
+    let to = gpui::point(
+        page.origin.x + page.size.width * 0.7,
+        ribbon.origin.y + ribbon.size.height + px(160.),
+    );
+    cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
+fn wait_pdf(cx: &mut VisualTestContext, what: &str, done: impl Fn(&mut VisualTestContext) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        cx.run_until_parked();
+        if done(cx) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn write_pdf(path: &std::path::Path, objects: &[Vec<u8>]) {
+    use std::fmt::Write as _;
+    let mut doc = b"%PDF-1.4\n".to_vec();
+    let mut xref = String::from("xref\n0 ");
+    xref.push_str(&(objects.len() + 1).to_string());
+    xref.push_str("\n0000000000 65535 f \n");
+    for (index, object) in objects.iter().enumerate() {
+        let _ = writeln!(xref, "{:010} 00000 n ", doc.len());
+        doc.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+        doc.extend_from_slice(object);
+        doc.extend_from_slice(b"\nendobj\n");
+    }
+    let offset = doc.len();
+    doc.extend_from_slice(xref.as_bytes());
+    doc.extend_from_slice(
+        format!(
+            "trailer\n<< /Root 1 0 R /Size {} >>\nstartxref\n{offset}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    std::fs::write(path, doc).unwrap();
+}
+
+fn text_pdf(invisible: bool) -> Vec<u8> {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("text.pdf");
+    let render = if invisible { "3 Tr" } else { "0 Tr" };
+    let content = format!("BT /F1 24 Tf {render} 72 700 Td (Invoice needle 42) Tj ET");
+    let objects = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()).into_bytes(),
+    ];
+    write_pdf(&path, &objects);
+    std::fs::read(&path).unwrap()
+}
+
+fn scan_pdf(pages: usize) -> Vec<u8> {
+    use image::ImageEncoder as _;
+    let png = include_bytes!("fixtures/scan-needle.png");
+    let image = image::ImageReader::new(std::io::Cursor::new(png.as_slice()))
+        .with_guessed_format()
+        .unwrap()
+        .decode()
+        .unwrap()
+        .into_rgb8();
+    let (w, h) = image.dimensions();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 90)
+        .write_image(image.as_raw(), w, h, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    let mut objects = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        format!(
+            "<< /Type /Pages /Count {pages} /Kids [{}] >>",
+            (0..pages)
+                .map(|i| format!("{} 0 R", 3 + i * 3))
+                .collect::<Vec<_>>()
+                .join(" ")
+        )
+        .into_bytes(),
+    ];
+    for i in 0..pages {
+        let page = 3 + i * 3;
+        let image_obj = page + 1;
+        let content_obj = page + 2;
+        objects.push(
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Resources << /XObject << /Im0 {image_obj} 0 R >> >> /Contents {content_obj} 0 R >>"
+            )
+            .into_bytes(),
+        );
+        let mut image_body = format!(
+            "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length {} >>\nstream\n",
+            jpeg.len()
+        )
+        .into_bytes();
+        image_body.extend_from_slice(&jpeg);
+        image_body.extend_from_slice(b"\nendstream");
+        objects.push(image_body);
+        let content = format!("q {w} 0 0 {h} 0 0 cm /Im0 Do Q");
+        objects.push(
+            format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            )
+            .into_bytes(),
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scan.pdf");
+    write_pdf(&path, &objects);
+    std::fs::read(&path).unwrap()
+}
+
+fn open_written_pdf<'a>(
+    cx: &'a mut TestAppContext,
+    bytes: Vec<u8>,
+    name: &str,
+) -> (
+    tempfile::TempDir,
+    Entity<Workspace>,
+    &'a mut VisualTestContext,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(name);
+    std::fs::write(&path, bytes).unwrap();
+    let (ws, cx) = open_pdf_tab(cx);
+    cx.simulate_resize(size(px(1200.), px(700.)));
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_pdf_tab(0, path, window, cx);
+    });
+    wait_pdf(cx, "PDF pages", |cx| {
+        ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx).pages > 0)
+    });
+    settle(cx);
+    (dir, ws, cx)
+}
+
+#[gpui::test]
+fn a_text_pdf_hides_the_ocr_button_and_search_uses_the_native_layer(cx: &mut TestAppContext) {
+    let _guard = ocr_test_lock();
+    let recognized = crate::pdf_ocr::pages_recognized();
+    let (_dir, ws, cx) = open_written_pdf(cx, text_pdf(false), "text.pdf");
+    wait_pdf(cx, "native text probe", |cx| {
+        matches!(
+            ws.update(cx, |ws, _| ws.pdf_ocr_state()),
+            Some(crate::workspace::pdf::PdfOcrState::HasText)
+        )
+    });
+    assert!(!drawn(cx, "pdf-ocr"), "a PDF with a text layer hides OCR");
+    find_in_pdf(cx, "needle");
+    wait_pdf(cx, "native search", |cx| {
+        ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx).matches > 0)
+    });
+    assert_eq!(
+        crate::pdf_ocr::pages_recognized(),
+        recognized,
+        "opening a text PDF does not run OCR"
+    );
+}
+
+#[gpui::test]
+fn an_invisible_text_layer_hides_the_ocr_button(cx: &mut TestAppContext) {
+    let _guard = ocr_test_lock();
+    let (_dir, ws, cx) = open_written_pdf(cx, text_pdf(true), "invisible.pdf");
+    wait_pdf(cx, "invisible text probe", |cx| {
+        matches!(
+            ws.update(cx, |ws, _| ws.pdf_ocr_state()),
+            Some(crate::workspace::pdf::PdfOcrState::HasText)
+        )
+    });
+    assert!(
+        !drawn(cx, "pdf-ocr"),
+        "invisible OCR text already in the PDF counts as a text layer"
+    );
+}
+
+#[gpui::test]
+fn a_scanned_pdf_shows_ocr_and_search_works_after_the_click(cx: &mut TestAppContext) {
+    let _guard = ocr_test_lock();
+    let loaded_before = crate::pdf_ocr::engine_loaded();
+    let recognized = crate::pdf_ocr::pages_recognized();
+    let (_dir, ws, cx) = open_written_pdf(cx, scan_pdf(1), "scan.pdf");
+    wait_pdf(cx, "scan probe", |cx| {
+        matches!(
+            ws.update(cx, |ws, _| ws.pdf_ocr_state()),
+            Some(crate::workspace::pdf::PdfOcrState::NoText)
+        )
+    });
+    settle(cx);
+    assert!(drawn(cx, "pdf-ocr"), "a scan with no text layer shows OCR");
+    assert_eq!(
+        crate::pdf_ocr::pages_recognized(),
+        recognized,
+        "opening a scan does not OCR until the click"
+    );
+    if !loaded_before {
+        assert!(
+            !crate::pdf_ocr::engine_loaded(),
+            "opening a scan does not load the OCR models"
+        );
+    }
+    find_in_pdf(cx, "needle");
+    settle(cx);
+    assert_eq!(
+        ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx).matches),
+        0,
+        "search finds nothing on a scan before OCR"
+    );
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    click_drawn(cx, "pdf-ocr");
+    wait_pdf(cx, "OCR listed", |cx| {
+        cx.update(|_, cx| {
+            crate::op_center::OpCenter::jobs(cx)
+                .iter()
+                .any(|job| job.title().contains("scan.pdf"))
+        })
+    });
+    wait_pdf(cx, "OCR finished", |cx| {
+        matches!(
+            ws.update(cx, |ws, _| ws.pdf_ocr_state()),
+            Some(crate::workspace::pdf::PdfOcrState::Done)
+        )
+    });
+    assert!(
+        cx.update(|_, cx| {
+            crate::op_center::OpCenter::jobs(cx)
+                .iter()
+                .any(|job| job.title().contains("scan.pdf") && !job.running())
+        }),
+        "finished OCR stays in the operations list"
+    );
+    settle(cx);
+    assert!(!drawn(cx, "pdf-ocr"), "OCR hides after a successful pass");
+    find_in_pdf(cx, "needle");
+    wait_pdf(cx, "OCR search", |cx| {
+        ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx).matches > 0)
+    });
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    select_pdf_page(cx);
+    settle(cx);
+    assert!(
+        ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx).has_selection),
+        "dragging across the page selects the OCR text"
+    );
+    click_drawn(cx, "pdf-copy");
+    settle(cx);
+    let copied = cx.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert!(
+        copied
+            .as_deref()
+            .is_some_and(|text| { text.to_lowercase().contains("needle") && text.contains(' ') }),
+        "selection copies the OCR text with its spaces: {copied:?}"
+    );
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_pdf_right_click_opens_a_menu_of_reader_commands(cx: &mut TestAppContext) {
+    let (_dir, _ws, cx) = open_written_pdf(cx, text_pdf(false), "text.pdf");
+    wait_pdf(cx, "native text", |cx| {
+        cx.debug_bounds("pdf-ribbon").is_some()
+    });
+    settle(cx);
+    let page = cx
+        .debug_bounds("pdf-page")
+        .unwrap_or_else(|| panic!("pdf-page should be drawn"));
+    let ribbon = cx
+        .debug_bounds("pdf-ribbon")
+        .unwrap_or_else(|| panic!("pdf-ribbon should be drawn"));
+    let at = gpui::point(
+        page.origin.x + page.size.width * 0.5,
+        ribbon.origin.y + ribbon.size.height + px(90.),
+    );
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    settle(cx);
+    assert!(drawn(cx, "pdf-menu"), "right-click opens the PDF menu");
+    assert!(drawn(cx, "pdf-menu-copy"), "the menu offers copy");
+    assert!(drawn(cx, "pdf-menu-find"), "the menu offers find");
+    assert!(drawn(cx, "pdf-menu-print"), "the menu offers print");
+    let away = gpui::point(page.origin.x + px(12.), page.origin.y + px(12.));
+    cx.simulate_mouse_down(away, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.simulate_mouse_up(away, gpui::MouseButton::Left, gpui::Modifiers::none());
+    settle(cx);
+    assert!(
+        !drawn(cx, "pdf-menu"),
+        "a left click outside the menu closes it"
+    );
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    settle(cx);
+    click_drawn(cx, "pdf-menu-find");
+    settle(cx);
+    assert!(
+        !drawn(cx, "pdf-menu"),
+        "choosing a command closes the PDF menu"
+    );
+    assert!(
+        drawn(cx, "pdf-find") || drawn(cx, "page-search"),
+        "Find from the menu opens the PDF search box"
+    );
+}
+
+#[gpui::test]
+fn closing_a_pdf_tab_cancels_ocr(cx: &mut TestAppContext) {
+    let _guard = ocr_test_lock();
+    let (_dir, ws, cx) = open_written_pdf(cx, scan_pdf(3), "scan3.pdf");
+    wait_pdf(cx, "scan probe", |cx| {
+        matches!(
+            ws.update(cx, |ws, _| ws.pdf_ocr_state()),
+            Some(crate::workspace::pdf::PdfOcrState::NoText)
+        )
+    });
+    settle(cx);
+    click_drawn(cx, "pdf-ocr");
+    ws.update_in(cx, |ws, window, cx| {
+        ws.close_tab(0, window, cx);
+    });
+    wait_pdf(cx, "OCR workers stopped", |_| {
+        crate::pdf_ocr::workers_running() == 0
     });
 }

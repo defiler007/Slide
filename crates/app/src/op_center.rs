@@ -219,6 +219,7 @@ impl Job {
     /// stopping or waiting on the user's answer about names taken.
     pub(crate) fn can_pause(&self) -> bool {
         self.running()
+            && self.verb != "op.ocr"
             && !self.queued()
             && !self.asks_admin()
             && !self.progress.cancel.load(Ordering::Relaxed)

@@ -129,6 +129,7 @@ mod op_queue;
 mod open_request;
 mod page_filter;
 mod palette;
+mod pdf_ocr;
 #[cfg(windows)]
 mod phone_host;
 // Where Arke keeps its files; part of the platform layer (`platform/src/paths.rs`)

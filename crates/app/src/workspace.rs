@@ -550,6 +550,19 @@ pub(crate) struct Workspace {
     start_clock: StartClock,
     /// What "Read status line" said last (`status_read.rs`).
     status_said: status_read::StatusSaid,
+    /// Ctrl+F asked for the title search while the tabs left it no room.
+    title_search_reveal: TitleSearchReveal,
+}
+
+/// Whether Ctrl+F is holding the title search open after the tabs hid it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum TitleSearchReveal {
+    #[default]
+    Off,
+    /// Show the box, then put the keyboard in it.
+    Focus,
+    /// The box has the keyboard, or had it and is waiting to be left.
+    Shown { seen: bool },
 }
 
 impl Workspace {
@@ -788,6 +801,7 @@ impl Workspace {
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
             status_said: status_read::StatusSaid::default(),
+            title_search_reveal: TitleSearchReveal::Off,
         };
         let pane = this.make_pane(start_path, bench, started_at, window, cx);
         this.tabs.push(Tab::new(pane));

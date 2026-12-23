@@ -29,6 +29,9 @@ arke-ui.workspace = true
 arke-video.workspace = true
 gpui.workspace = true
 gpui-pdf = { version = "=0.8.3", features = ["search", "forms"] }
+# Pure-Rust OCR for scanned PDF pages; models live in assets/ocr
+ocrs = "0.14"
+rten = "0.28"
 gpui_platform.workspace = true
 flume.workspace = true
 log.workspace = true

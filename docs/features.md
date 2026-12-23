@@ -152,7 +152,9 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
   program, such as QuickLook, instead.
 - A local PDF can open in a Slide tab, with a ribbon for page, zoom, rotation, search and review.
-  Opened PDFs join the recent list, and a new tab can open a recent PDF.
+  Opened PDFs join the recent list, and a new tab can open a recent PDF. A scan with no text
+  layer can be recognized with OCR, and the recognized text can then be searched, selected and
+  copied. Right-clicking the page opens the reader commands and their shortcuts.
 
 ## Search
 

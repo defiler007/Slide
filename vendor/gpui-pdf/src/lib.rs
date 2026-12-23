@@ -205,6 +205,37 @@ fn render_rotated(
     Ok(Arc::new(RenderImage::new(vec![Frame::new(buf)])))
 }
 
+/// Rasterize a page to packed RGB8, composited onto white. Used by OCR: the
+/// viewer itself paints BGRA [`RenderImage`]s from [`render_page`].
+pub fn render_page_rgb(
+    doc: &Document,
+    idx: usize,
+    scale: f32,
+) -> Result<(Vec<u8>, u32, u32), String> {
+    let pixmaps = hayro::render_pdf(
+        doc,
+        scale,
+        InterpreterSettings::default(),
+        &hayro::RenderSettings::default(),
+        Some(idx..=idx),
+    )
+    .ok_or_else(|| format!("render page {idx}"))?;
+    let pixmap = pixmaps
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("no page {idx}"))?;
+    let (w, h) = (u32::from(pixmap.width()), u32::from(pixmap.height()));
+    let src = pixmap.data_as_u8_slice();
+    let mut rgb = Vec::with_capacity((w as usize).saturating_mul(h as usize).saturating_mul(3));
+    for p in src.as_chunks::<4>().0 {
+        let add = 255 - p[3];
+        rgb.push(p[0].saturating_add(add));
+        rgb.push(p[1].saturating_add(add));
+        rgb.push(p[2].saturating_add(add));
+    }
+    Ok((rgb, w, h))
+}
+
 /// True if a link/image `src` points at a PDF (by extension, case-insensitive).
 pub fn is_pdf(src: &str) -> bool {
     let src = src.trim_end();
@@ -641,6 +672,14 @@ pub struct PdfView {
     /// the next mouse-down.
     #[cfg(feature = "markup")]
     text_sel: Option<(usize, NormPoint, NormPoint)>,
+    /// Page under the pointer when it sits on selectable text, so the slot can
+    /// show an I-beam. `None` when the pointer is off text.
+    #[cfg(feature = "markup")]
+    hover_page: Option<usize>,
+    /// Last pointer hit on a page, so the I-beam can appear once that page's
+    /// text finishes loading without waiting for another mouse move.
+    #[cfg(feature = "markup")]
+    hover_at: Option<(usize, NormPoint)>,
     /// Called when a drag-selection finishes, so the host stores the note (markup).
     #[cfg(feature = "markup")]
     on_create: Option<CreateHighlightFn>,
@@ -772,6 +811,10 @@ impl PdfView {
             selecting: false,
             #[cfg(feature = "markup")]
             text_sel: None,
+            #[cfg(feature = "markup")]
+            hover_page: None,
+            #[cfg(feature = "markup")]
+            hover_at: None,
             #[cfg(feature = "markup")]
             area_mode: false,
             #[cfg(feature = "markup")]
@@ -959,6 +1002,31 @@ impl PdfView {
     /// prompt and call [`PdfView::unlock`] rather than rendering the viewer.
     pub fn is_locked(&self) -> bool {
         self.locked
+    }
+
+    /// The parsed document, once load has finished. `None` while loading, locked, or failed.
+    pub fn document(&self) -> Option<Arc<Document>> {
+        self.pdf.clone()
+    }
+
+    /// The page across the middle of the viewport.
+    pub fn current_page(&self) -> usize {
+        self.current_page_index()
+    }
+
+    /// Install a host-built text layer (OCR) for `page`, replacing whatever native
+    /// extraction stored. Search matches refresh if find is open. (`markup` feature.)
+    #[cfg(feature = "markup")]
+    pub fn install_page_text(&mut self, page: usize, text: PageText, cx: &mut Context<Self>) {
+        if page >= self.dims.len() {
+            return;
+        }
+        self.page_text.insert(page, TextSlot::Ready(text));
+        #[cfg(feature = "search")]
+        if self.search_open && !self.search_query.trim().is_empty() {
+            self.recompute_matches(false, cx);
+        }
+        cx.notify();
     }
 
     /// Whether the most recent [`PdfView::unlock`] used a wrong password.
@@ -1420,13 +1488,22 @@ impl PdfView {
                 .spawn(async move { extract_page_text(&pdf, page) })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                this.page_text.insert(
-                    page,
-                    match extracted {
-                        Some(pt) => TextSlot::Ready(pt),
-                        None => TextSlot::Failed,
-                    },
+                // OCR may already have filled this page while native extraction
+                // was in flight. Keep a non-empty layer rather than replacing it
+                // with an empty scan.
+                let keep_ocr = matches!(
+                    this.page_text.get(&page),
+                    Some(TextSlot::Ready(pt)) if !pt.is_empty()
                 );
+                if !keep_ocr {
+                    this.page_text.insert(
+                        page,
+                        match extracted {
+                            Some(pt) => TextSlot::Ready(pt),
+                            None => TextSlot::Failed,
+                        },
+                    );
+                }
                 cx.notify();
                 // If a search is running and this was the last page to extract, fold in
                 // its matches (keeping the focused one). Doing it once at the end keeps
@@ -1906,6 +1983,16 @@ impl Render for PdfView {
             return loading(style).into_any_element();
         }
 
+        #[cfg(feature = "markup")]
+        {
+            self.hover_page = self
+                .hover_at
+                .and_then(|(pg, n)| match self.page_text.get(&pg) {
+                    Some(TextSlot::Ready(pt)) if pt.over_text(n) => Some(pg),
+                    _ => None,
+                });
+        }
+
         let name = self
             .path
             .file_name()
@@ -1923,7 +2010,7 @@ impl Render for PdfView {
         let mut slots: Vec<gpui::AnyElement> = Vec::with_capacity(self.dims.len());
         for (i, dim) in self.dims.iter().enumerate() {
             let disp_h = display_height(*dim, page_width);
-            let slot = div()
+            let mut slot = div()
                 .relative()
                 // The scroll container is now a flex column, so pages must NOT shrink to
                 // fit the viewport — keep their full height and let the column overflow.
@@ -1934,6 +2021,10 @@ impl Render for PdfView {
                 .border_1()
                 .border_color(style.border)
                 .overflow_hidden();
+            #[cfg(feature = "markup")]
+            if self.hover_page == Some(i) {
+                slot = slot.cursor_text();
+            }
             let slot = match self.pages.get(i).and_then(|s| s.image.as_ref()) {
                 Some(image) => slot.child(img(image.clone()).w(px(page_width)).h(px(disp_h))),
                 // No bitmap yet: a sized placeholder so layout is stable; it fills in
@@ -2532,6 +2623,20 @@ impl Render for PdfView {
         #[cfg(feature = "markup")]
         let root = root
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _window, cx| {
+                this.hover_at = this.point_to_page(ev.position);
+                if let Some((pg, _)) = this.hover_at {
+                    this.ensure_page_text(pg, cx);
+                }
+                let hover = this
+                    .hover_at
+                    .and_then(|(pg, n)| match this.page_text.get(&pg) {
+                        Some(TextSlot::Ready(pt)) if pt.over_text(n) => Some(pg),
+                        _ => None,
+                    });
+                if hover != this.hover_page {
+                    this.hover_page = hover;
+                    cx.notify();
+                }
                 let Some((pg, start, _)) = this.sel_drag else {
                     return;
                 };

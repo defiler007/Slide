@@ -61,6 +61,7 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        self.filter_drawn.set(true);
         let focused = state == layout::SearchBox::Typing;
         let active = !self.query.is_empty() || self.search.mode || self.search.waiting.is_some();
         let collapsed = !in_path && width <= theme::h_ctl();

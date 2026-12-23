@@ -10,8 +10,8 @@ use rust_i18n::t;
 use super::tooltips::note_menu_open;
 use super::{
     CompareFolders, DuplicateTab, GoHome, OpenPalette, OpenSetupGuide, OpenTerminal,
-    OpenWorkspaces, PrintPdf, SelectDifferences, ToggleSyncBrowsing, Workspace, drag_area, sidebar,
-    strip_drag_area, tabmove, tabstrip, update_page,
+    OpenWorkspaces, PrintPdf, SelectDifferences, TitleSearchReveal, ToggleSyncBrowsing, Workspace,
+    drag_area, sidebar, strip_drag_area, tabmove, tabstrip, update_page,
 };
 use crate::a11y::A11yExt as _;
 use crate::theme::{self, UiFont as _};
@@ -28,15 +28,30 @@ impl Render for Workspace {
         // Only the first frame times the start.
         let start_clock = std::mem::take(&mut self.start_clock);
         self.last_viewport_width = window.viewport_size().width;
+        for tab in &self.tabs {
+            for pane in &tab.panes {
+                pane.view.update(cx, |e, _| e.filter_drawn.set(false));
+            }
+        }
+        self.settle_title_search_reveal(window, cx);
+        if self.title_search_reveal == TitleSearchReveal::Focus
+            && !self.title_search_hidden(window, cx)
+        {
+            self.title_search_reveal = TitleSearchReveal::Shown { seen: false };
+            cx.defer_in(window, |this, window, cx| {
+                this.focus_active_search(window, cx);
+            });
+        }
         self.sync_window_title(window, cx);
         self.publish_api_state(window, cx);
         self.drop_stale_menu();
         let place_menu = self.render_place_menu(cx);
         // Tooltips stay hidden under a menu and while the layout editor is open (its layer
         // takes the pointer, so a tooltip shown as it opened would never go).
-        let menu_open = self.menu.is_some() || place_menu.is_some();
+        let menu_open = self.menu.is_some() || place_menu.is_some() || self.pdf_menu_open();
         note_menu_open(window, menu_open || self.edit.is_some());
         let sidebar_menu = self.render_sidebar_menu(window, cx);
+        let pdf_menu = self.render_pdf_menu(window, cx);
         // After the menu: one that just closed gives the keyboard back to the sidebar this frame,
         // which has to hold it now, or nothing does (#795).
         {
@@ -177,6 +192,13 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, a: &crate::explorer::FocusFilter, window, cx| {
                 // A page with a search box of its own (the Recycle Bin, Home) keeps the key
                 // (#559); otherwise the page steps aside for the folder under it (#77).
+                // The box is not in the tree while the tabs have taken the row: draw it first,
+                // then put the keyboard in it on the next turn.
+                if this.title_search_hidden(window, cx) {
+                    this.reveal_title_search(cx);
+                    this.title_search_reveal = TitleSearchReveal::Focus;
+                    return;
+                }
                 if this.pdf_find_key(window, cx) {
                     return;
                 }
@@ -305,6 +327,7 @@ impl Render for Workspace {
             .children(self.render_tab_drop_watch(cx))
             .children(editor)
             .children(sidebar_menu)
+            .children(pdf_menu)
             .children(place_menu)
             .children(questions)
             .children(self.render_welcome_tip(cx))

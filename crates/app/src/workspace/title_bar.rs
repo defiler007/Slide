@@ -21,7 +21,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, Pixels, Window, div, prelude::*
 use rust_i18n::t;
 
 use super::sidebar::SidebarAction;
-use super::{OpenPalette, Workspace, drag_area, drag_area_opening, tabstrip};
+use super::{OpenPalette, TitleSearchReveal, Workspace, drag_area, drag_area_opening, tabstrip};
 use crate::assets::Icon;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
@@ -133,7 +133,11 @@ impl Workspace {
     fn title_fold(&self, window: &Window, cx: &App) -> tabstrip::TitleFold {
         let cells = &self.strip.title;
         let mut fixed = cells.tail.get() + tabstrip::title_chrome();
-        if (self.settings_open() || self.pdf_open()) && self.title_search_wanted(cx) {
+        if self.title_search_wanted(cx)
+            && (self.settings_open()
+                || self.pdf_open()
+                || self.title_search_reveal != TitleSearchReveal::Off)
+        {
             fixed += self.title_search_floor(window) + title_search_gap();
         }
         tabstrip::title_fold(
@@ -184,7 +188,11 @@ impl Workspace {
         let mut other = self.title_other_width(fold, cx);
         if let Some(search) = self.title_search_width(window, cx) {
             other += search + title_search_gap();
-        } else if (self.settings_open() || self.pdf_open()) && self.title_search_wanted(cx) {
+        } else if self.title_search_wanted(cx)
+            && (self.settings_open()
+                || self.pdf_open()
+                || self.title_search_reveal != TitleSearchReveal::Off)
+        {
             other += self.title_search_floor(window) + title_search_gap();
         }
         Some(
@@ -436,13 +444,73 @@ impl Workspace {
             (row - other - self.natural_tabs_width(window, cx) - title_search_gap()).max(px(0.));
         if leftover >= floor {
             Some(leftover.min(title_search_max()))
-        } else if self.settings_open() || self.pdf_open() {
+        } else if self.settings_open()
+            || self.pdf_open()
+            || self.title_search_reveal != TitleSearchReveal::Off
+        {
             Some(floor)
         } else if leftover >= title_search_min() {
             Some(leftover.min(title_search_max()))
         } else {
             None
         }
+    }
+
+    /// Whether the title search is wanted and the tabs have left it no room.
+    pub(super) fn title_search_hidden(&self, window: &Window, cx: &App) -> bool {
+        self.title_search_wanted(cx) && self.title_search_width(window, cx).is_none()
+    }
+
+    /// Puts the keyboard in the active tab's search, after a hidden box has been drawn again.
+    pub(super) fn focus_active_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pdf_find_key(window, cx) || self.focus_page_search(window, cx) {
+            return;
+        }
+        let view = self.active_view().clone();
+        view.update(cx, |e, cx| {
+            // The box is drawn this frame; the last frame's flag was cleared before that.
+            e.filter_drawn.set(true);
+            e.enter_search_box(false, window, cx);
+        });
+    }
+
+    /// Ctrl+F: show the title search even when the tabs have taken the row.
+    pub(super) fn reveal_title_search(&mut self, cx: &mut Context<Self>) {
+        if !self.title_search_wanted(cx) || self.title_search_reveal != TitleSearchReveal::Off {
+            return;
+        }
+        self.title_search_reveal = TitleSearchReveal::Shown { seen: false };
+        cx.notify();
+    }
+
+    /// Drop the forced title search once it has been used and the keyboard has left it.
+    pub(super) fn settle_title_search_reveal(&mut self, window: &Window, cx: &App) {
+        let TitleSearchReveal::Shown { seen } = self.title_search_reveal else {
+            return;
+        };
+        if self.title_search_focused(window, cx) {
+            self.title_search_reveal = TitleSearchReveal::Shown { seen: true };
+        } else if seen {
+            self.title_search_reveal = TitleSearchReveal::Off;
+        }
+    }
+
+    /// Whether the active tab's title search has the keyboard.
+    fn title_search_focused(&self, window: &Window, cx: &App) -> bool {
+        if self.pdf_open() {
+            return self.pdf_search_focused(window, cx);
+        }
+        if self.settings_open() {
+            return self
+                .pages
+                .settings
+                .as_ref()
+                .is_some_and(|page| page.panel.read(cx).title_search_focused(window, cx));
+        }
+        if let Some(search) = self.shown_page_search(cx) {
+            return search.read(cx).is_focused(window, cx);
+        }
+        self.active_view().read(cx).filter_focused(window, cx)
     }
 
     /// Narrowest the title search may be: 160 px, or the room its placeholder needs.

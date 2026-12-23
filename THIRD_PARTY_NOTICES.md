@@ -25,6 +25,25 @@ gpui-pre) and at <https://www.apache.org/licenses/LICENSE-2.0>
 The PDF tab viewer is `vendor/gpui-pdf`, used under the MIT License. Full license text: in
 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (under gpui-pdf) and in `vendor/gpui-pdf/LICENSE`.
 
+## ocrs (0.14) and RTen
+
+- License: MIT License or Apache License 2.0
+- Source: <https://github.com/robertknight/ocrs>, <https://github.com/robertknight/rten>
+
+Scanned PDF pages are read with the ocrs engine and its RTen runtime. Full license texts
+are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+
+## ocrs models (`text-detection.onnx`, `text-recognition.onnx`)
+
+- License: Creative Commons Attribution-ShareAlike 4.0
+- Copyright © Robert Knight
+- Source: <https://github.com/robertknight/ocrs-models>
+- Files: `crates/app/assets/ocr/` (see `PROVENANCE.md` there)
+
+The OCR weights are redistributed unmodified under CC-BY-SA-4.0, including the HierText
+attribution that license asks for. They are loaded only when the user starts OCR on a
+PDF with no text layer.
+
 ## hayro (0.9) and its crates
 
 - License: Apache License 2.0 or MIT License

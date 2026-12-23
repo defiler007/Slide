@@ -863,6 +863,8 @@ pub(crate) enum ExplorerEvent {
     /// The watcher of the folder shown lost changes and the list reads it again: the sidebar's
     /// tree reads it again too (#914).
     FolderRescanned(PathBuf),
+    /// Ctrl+F while the folder search box is not drawn: the window shows it, then focuses it.
+    RevealSearch,
     /// Right-click on the empty part of the top bar (window drag area): window menu, owned by
     /// Workspace.
     WindowMenu(gpui::Point<gpui::Pixels>),
@@ -1175,6 +1177,8 @@ pub(crate) struct Explorer {
     /// The keyboard in the row's flyouts, Sort and View options.
     flyout: toolbar::FlyoutKeys,
     filter_input: Entity<TextInput>,
+    /// The folder search box was drawn last frame, on the title row or in the path box.
+    pub(crate) filter_drawn: std::cell::Cell<bool>,
     /// What the search box holds: its tokens, then its text (without an uncommitted IME
     /// composition).
     pub(crate) query: String,
@@ -1621,6 +1625,7 @@ impl Explorer {
             toolbar: toolbar::ToolbarKeys::new(cx.focus_handle()),
             flyout: toolbar::FlyoutKeys::new(cx.focus_handle()),
             filter_input,
+            filter_drawn: std::cell::Cell::new(false),
             query: String::new(),
             filter_terms: Vec::new(),
             filter: filters::ListFilter::default(),

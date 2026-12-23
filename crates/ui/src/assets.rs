@@ -70,6 +70,7 @@ icons![
     RotateLeft => "rotate-left",
     RotateRight => "rotate-right",
     Print => "print",
+    Ocr => "ocr",
     ZoomIn => "zoom-in",
     ZoomOut => "zoom-out",
     FitWidth => "fit-width",

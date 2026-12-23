@@ -291,24 +291,58 @@ impl Workspace {
                 view,
                 |v, cx| v.rotate(true, cx),
             ));
-        let review = group()
-            .child(
-                tool_keyed(
-                    "pdf-copy",
-                    Icon::Copy,
-                    t!("pdf.copy_text"),
-                    crate::commands::key_now("copy", cx)
-                        .as_deref()
-                        .unwrap_or(""),
-                    view,
-                    |v, cx| {
-                        if let Some(text) = v.selected_text() {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
-                        }
-                    },
-                )
-                .disabled(!state.has_selection),
+        let mut review = group().child(
+            tool_keyed(
+                "pdf-copy",
+                Icon::Copy,
+                t!("pdf.copy_text"),
+                crate::commands::key_now("copy", cx)
+                    .as_deref()
+                    .unwrap_or(""),
+                view,
+                |v, cx| {
+                    if let Some(text) = v.selected_text() {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                    }
+                },
             )
+            .disabled(!state.has_selection),
+        );
+        if matches!(
+            pdf.ocr,
+            PdfOcrState::NoText | PdfOcrState::Failed | PdfOcrState::Running { .. }
+        ) {
+            let running = matches!(pdf.ocr, PdfOcrState::Running { .. });
+            let label = match pdf.ocr {
+                PdfOcrState::Running { done, total } => {
+                    t!("pdf.ocr_progress", done = done, total = total).into_owned()
+                }
+                _ => t!("pdf.ocr").into_owned(),
+            };
+            let click = cx.listener(|ws, _: &ClickEvent, window, cx| {
+                ws.pdf_ocr_click(window, cx);
+            });
+            let button = if compact {
+                IconButton::new("pdf-ocr", Icon::Ocr, label)
+                    .size(IconButtonSize::Medium)
+                    .disabled(running)
+                    .tooltip(tooltip(t!("pdf.ocr")))
+                    .on_click(click)
+                    .into_any_element()
+            } else {
+                Button::new("pdf-ocr", label)
+                    .variant(ButtonVariant::Quiet)
+                    .size(ButtonSize::Small)
+                    .icon(Icon::Ocr)
+                    .disabled(running)
+                    .tooltip(tooltip(t!("pdf.ocr")))
+                    .on_click(click)
+                    .into_div()
+                    .into_any_element()
+            };
+            review = review.child(button);
+        }
+        let review = review
             .child(
                 tool_keyed(
                     "pdf-mark",
@@ -528,6 +562,12 @@ impl Workspace {
             return;
         }
         let key = stroke.key.as_str();
+        if key == "escape" && pdf.menu.is_some() {
+            self.close_pdf_menu(cx);
+            window.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         let search = pdf.search.read(cx).search.read(cx).is_focused(window, cx);
         // Shift+Enter in the find box is the previous match; the other reader keys are commands.
         if key == "enter" && search && mods.shift && !mods.control {

@@ -820,6 +820,15 @@ impl SettingsPanel {
         self.focus_settings_search(&crate::explorer::FocusFilter, window, cx);
     }
 
+    /// Whether the Settings search box has the keyboard.
+    pub(super) fn title_search_focused(&self, window: &Window, cx: &App) -> bool {
+        self.search
+            .input
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window)
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "the page's whole state is made here, field by field"

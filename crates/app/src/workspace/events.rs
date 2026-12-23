@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use arke_core::NavKind;
 use gpui::{Context, Entity, Window};
 
-use super::{Workspace, home, sidebar};
+use super::{TitleSearchReveal, Workspace, home, sidebar};
 use crate::explorer::{Explorer, ExplorerEvent};
 use crate::net_dialog::NetDialogKind;
 use crate::settings::SettingsStore;
@@ -221,6 +221,11 @@ impl Workspace {
                         .map_or_else(home, Path::to_path_buf);
                     self.split(tab_ix, path, window, cx);
                 }
+            }
+            ExplorerEvent::RevealSearch => {
+                self.reveal_title_search(cx);
+                self.title_search_reveal = TitleSearchReveal::Focus;
+                cx.notify();
             }
             ExplorerEvent::Activated => self.activate_pane(tab_ix, pane_ix, window, cx),
             // The question is drawn over the pane that asks: its tab comes forward (#642).

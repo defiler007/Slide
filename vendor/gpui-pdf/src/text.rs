@@ -236,6 +236,24 @@ impl PageText {
         self.runs.is_empty()
     }
 
+    /// Build a text layer from OCR words (or characters) in normalized page
+    /// coordinates. Empty strings and empty rects are dropped. Search, selection
+    /// and copy then use this the same way they use a native PDF text layer.
+    pub fn from_words(words: impl IntoIterator<Item = (String, NormRect)>) -> Self {
+        let runs = words
+            .into_iter()
+            .filter(|(text, rect)| {
+                !text.is_empty()
+                    && rect.w > 0.0
+                    && rect.h > 0.0
+                    && rect.x.is_finite()
+                    && rect.y.is_finite()
+            })
+            .map(|(text, rect)| Run { text, rect })
+            .collect();
+        Self::new(runs)
+    }
+
     /// The whitespace-stripped, lowercased search key for `s` — the same normalization
     /// `letters` is built with, so a key produced here matches against it.
     fn search_key(s: &str) -> String {
@@ -432,6 +450,21 @@ impl PageText {
         lines
     }
 
+    /// Whether `p` sits on selectable text: a non-space glyph, padded a little so
+    /// the gaps between letters on a line still count.
+    pub fn over_text(&self, p: NormPoint) -> bool {
+        self.runs.iter().any(|run| {
+            if run.text.chars().all(char::is_whitespace) {
+                return false;
+            }
+            let pad = (run.rect.h * 0.35).max(0.004);
+            p.x >= run.rect.x - pad
+                && p.x <= run.rect.right() + pad
+                && p.y >= run.rect.y - pad
+                && p.y <= run.rect.bottom() + pad
+        })
+    }
+
     /// The index of the run nearest a normalized point (0 distance if inside it).
     fn nearest_run(&self, p: NormPoint) -> Option<usize> {
         self.runs
@@ -535,6 +568,13 @@ mod tests {
         assert_eq!(pt.filtered_matches("ένα", false, true).len(), 2);
         assert_eq!(pt.filtered_matches("ένα", true, true).len(), 1);
         assert_eq!(pt.locate("ένα", 1).len(), 1);
+    }
+
+    #[test]
+    fn over_text_hits_glyphs_and_misses_empty_space() {
+        let pt = sample();
+        assert!(pt.over_text(NormPoint { x: 0.12, y: 0.11 }));
+        assert!(!pt.over_text(NormPoint { x: 0.80, y: 0.80 }));
     }
 
     #[test]
@@ -659,6 +699,33 @@ mod tests {
     }
 
     #[cfg(feature = "search")]
+    #[test]
+    fn from_words_is_searchable() {
+        let pt = PageText::from_words([
+            (
+                "Invoice".into(),
+                NormRect {
+                    x: 0.1,
+                    y: 0.2,
+                    w: 0.2,
+                    h: 0.04,
+                },
+            ),
+            (
+                "needle".into(),
+                NormRect {
+                    x: 0.32,
+                    y: 0.2,
+                    w: 0.18,
+                    h: 0.04,
+                },
+            ),
+        ]);
+        assert!(!pt.is_empty());
+        assert!(pt.text().contains("needle"));
+        assert_eq!(pt.find_matches("needle").len(), 1);
+    }
+
     #[test]
     fn find_matches_returns_all_occurrences_in_reading_order() {
         let pt = PageText::new(vec![

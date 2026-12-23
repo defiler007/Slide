@@ -579,3 +579,37 @@ pdf.copy_text:
   pl: Kopiuj zaznaczony tekst
   uk: Копіювати виділений текст
   el-GR: Αντιγραφή επιλεγμένου κειμένου
+pdf.ocr:
+  en: OCR
+  zh-TW: 文字辨識
+  zh-CN: 文字识别
+  de: OCR
+  es: OCR
+  pt-BR: OCR
+  ja: OCR
+  ru: OCR
+  fr: OCR
+  ko: OCR
+  th: OCR
+  vi: OCR
+  it: OCR
+  pl: OCR
+  uk: OCR
+  el-GR: OCR
+pdf.ocr_progress:
+  en: "OCR %{done} / %{total}"
+  zh-TW: "文字辨識 %{done} / %{total}"
+  zh-CN: "文字识别 %{done} / %{total}"
+  de: "OCR %{done} / %{total}"
+  es: "OCR %{done} / %{total}"
+  pt-BR: "OCR %{done} / %{total}"
+  ja: "OCR %{done} / %{total}"
+  ru: "OCR %{done} / %{total}"
+  fr: "OCR %{done} / %{total}"
+  ko: "OCR %{done} / %{total}"
+  th: "OCR %{done} / %{total}"
+  vi: "OCR %{done} / %{total}"
+  it: "OCR %{done} / %{total}"
+  pl: "OCR %{done} / %{total}"
+  uk: "OCR %{done} / %{total}"
+  el-GR: "OCR %{done} / %{total}"

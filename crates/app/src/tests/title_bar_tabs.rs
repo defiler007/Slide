@@ -290,6 +290,17 @@ fn title_search_hides_when_tabs_take_the_row(cx: &mut TestAppContext) {
         !drawn(cx, "title-search-slot") && !drawn(cx, "filter-box"),
         "search hides when the tabs leave less than its minimum"
     );
+    cx.simulate_keystrokes("ctrl-f");
+    settle(cx);
+    assert!(
+        drawn(cx, "title-search-slot") && drawn(cx, "filter-box"),
+        "Ctrl+F shows the title search the tabs had hidden"
+    );
+    let active = ws.read_with(cx, |ws, _| ws.active_view().clone());
+    assert!(
+        active.update_in(cx, |e, window, cx| e.filter_focused(window, cx)),
+        "Ctrl+F puts the keyboard in the revealed search"
+    );
 }
 
 /// Settings keeps its search box even when the tabs fill the title row.

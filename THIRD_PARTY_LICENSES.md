@@ -7,7 +7,7 @@ design references and other third-party material are in `THIRD_PARTY_NOTICES.md`
 
 ## Overview
 
-- Apache License 2.0: 499
+- Apache License 2.0: 512
 - MIT License: 151
 - ISC License: 26
 - Unicode License v3: 25
@@ -10428,6 +10428,7 @@ Used by:
 - naga-types 30.0.1 (https://github.com/gfx-rs/wgpu)
 - naga 30.0.1 (https://github.com/gfx-rs/wgpu)
 - normpath 1.5.2 (https://github.com/dylni/normpath)
+- ocrs 0.14.0 (https://github.com/robertknight/ocrs)
 - pageant 0.2.5 (https://github.com/warp-tech/russh)
 - paste 1.0.15 (https://github.com/dtolnay/paste)
 - pastey 0.1.1 (https://github.com/as1100k/pastey)
@@ -10449,6 +10450,17 @@ Used by:
 - ref-cast-impl 1.0.27 (https://github.com/dtolnay/ref-cast)
 - ref-cast 1.0.27 (https://github.com/dtolnay/ref-cast)
 - resvg 0.46.0 (https://github.com/linebender/resvg)
+- rten-base 0.28.0 (https://github.com/robertknight/rten)
+- rten-gemm 0.28.0 (https://github.com/robertknight/rten)
+- rten-imageproc 0.28.0 (https://github.com/robertknight/rten)
+- rten-onnx 0.28.0 (https://github.com/robertknight/rten)
+- rten-parallel 0.28.0 (https://github.com/robertknight/rten)
+- rten-sequence 0.28.0 (https://github.com/robertknight/rten)
+- rten-shape-inference 0.28.0 (https://github.com/robertknight/rten)
+- rten-simd 0.28.0 (https://github.com/robertknight/rten)
+- rten-tensor 0.28.0 (https://github.com/robertknight/rten)
+- rten-vecmath 0.28.0 (https://github.com/robertknight/rten)
+- rten 0.28.0 (https://github.com/robertknight/rten)
 - russh-cryptovec 0.62.0 (https://github.com/warp-tech/russh)
 - russh-util 0.52.0 (https://github.com/warp-tech/russh)
 - russh 0.65.2 (https://github.com/warp-tech/russh)
@@ -10476,6 +10488,7 @@ Used by:
 - thiserror 1.0.69 (https://github.com/dtolnay/thiserror)
 - thiserror 2.0.21 (https://github.com/dtolnay/thiserror)
 - typed-path 0.13.0 (https://github.com/chipsenkbeil/typed-path)
+- typeid 1.0.3 (https://github.com/dtolnay/typeid)
 - unicode-ident 1.0.27 (https://github.com/dtolnay/unicode-ident)
 - usvg 0.46.0 (https://github.com/linebender/resvg)
 - utf8-zero 0.8.1 (https://github.com/algesten/utf8-zero)

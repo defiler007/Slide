@@ -2800,6 +2800,23 @@ op.extract:
   pl: Wypakuj
   uk: Видобути
   el-GR: Εξαγωγή
+op.ocr:
+  en: OCR
+  zh-TW: 文字辨識
+  zh-CN: 文字识别
+  de: OCR
+  es: OCR
+  pt-BR: OCR
+  ja: OCR
+  ru: OCR
+  fr: OCR
+  ko: OCR
+  th: OCR
+  vi: OCR
+  it: OCR
+  pl: OCR
+  uk: OCR
+  el-GR: OCR
 op.compress:
   en: "Compress"
   zh-TW: "壓縮"
