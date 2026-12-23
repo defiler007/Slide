@@ -41,8 +41,12 @@ use gpui_pdf::{Highlight, NormRect, PdfEvent, PdfStyle, PdfView};
 use rust_i18n::t;
 
 use super::{Tab, Workspace, home};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, Dialog, DialogButtons, MenuRow, error_line};
+use crate::explorer::{
+    MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
+};
 use crate::net_dialog::{field, label};
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::text_input::{InputEvent, TextInput};
@@ -78,6 +82,12 @@ pub(super) struct PdfPane {
     ocr_serial: u64,
     /// Right-click menu, in window coordinates.
     menu: Option<Point<Pixels>>,
+    /// Keyboard focus while the right-click menu is open.
+    menu_focus: FocusHandle,
+    /// Whether the open menu has taken the keyboard this time.
+    menu_keys: bool,
+    /// The row the arrow keys are on, if any.
+    menu_row: Option<usize>,
 }
 
 /// OCR availability for the open PDF. The ribbon button is shown only for [`Self::NoText`]
@@ -330,6 +340,9 @@ impl Workspace {
                 ocr_progress: None,
                 ocr_serial: 0,
                 menu: None,
+                menu_focus: cx.focus_handle(),
+                menu_keys: false,
+                menu_row: None,
             });
         }
         self.probe_pdf_text(ix, cx);
@@ -663,6 +676,7 @@ impl Workspace {
             .id("pdf-page")
             .debug_selector(|| "pdf-page".to_owned())
             .key_context("PdfPage")
+            .a11y(gpui::Role::Group, pdf.title())
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, ev: &MouseDownEvent, _, cx| {
@@ -1216,6 +1230,7 @@ impl Workspace {
             return;
         }
         pdf.menu = Some(at);
+        pdf.menu_row = None;
         cx.notify();
     }
 
@@ -1226,7 +1241,32 @@ impl Workspace {
             .and_then(|tab| tab.pdf.as_mut())
             && pdf.menu.take().is_some()
         {
+            pdf.menu_row = None;
             cx.notify();
+        }
+    }
+
+    /// The open menu takes the keyboard the first time it is drawn, and gives it back to the
+    /// PDF once it closes (unless what it ran put the keyboard elsewhere).
+    pub(super) fn sync_pdf_menu_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pdf) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.pdf.as_mut())
+        else {
+            return;
+        };
+        if pdf.menu.is_some() {
+            if !pdf.menu_keys {
+                pdf.menu_keys = true;
+                window.focus(&pdf.menu_focus, cx);
+            }
+        } else if std::mem::take(&mut pdf.menu_keys) {
+            pdf.menu_row = None;
+            let search = pdf.search.read(cx).search.read(cx).is_focused(window, cx);
+            if !search {
+                window.focus(&pdf.focus, cx);
+            }
         }
     }
 
@@ -1252,41 +1292,247 @@ impl Workspace {
             at,
             pdf.ocr,
             pdf.view.read(cx).reader_state(),
-            pdf.view.clone(),
+            pdf.menu_row,
+            pdf.menu_focus.clone(),
             window,
             cx,
         ))
     }
 
     #[expect(clippy::too_many_lines, reason = "PDF reader context menu rows")]
+    fn pdf_menu_items(
+        ocr: PdfOcrState,
+        state: gpui_pdf::ReaderState,
+        cx: &App,
+    ) -> Vec<PdfMenuItem> {
+        let shown = |id| crate::commands::key_now(id, cx);
+        let first = state.page == 0;
+        let last = state.pages == 0 || state.page + 1 >= state.pages;
+        let mut items = vec![
+            PdfMenuItem {
+                id: "pdf-menu-copy",
+                icon: Icon::Copy,
+                label: t!("pdf.copy_text").into_owned(),
+                disabled: !state.has_selection,
+                shortcut: shown("pdf_copy_text").or_else(|| shown("copy")),
+                pick: PdfMenuPick::Copy,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-find",
+                icon: Icon::Search,
+                label: t!("pdf.find").into_owned(),
+                disabled: false,
+                shortcut: shown("focus_filter"),
+                pick: PdfMenuPick::Find,
+            },
+        ];
+        if matches!(ocr, PdfOcrState::NoText | PdfOcrState::Failed) {
+            items.push(PdfMenuItem {
+                id: "pdf-menu-ocr",
+                icon: Icon::Ocr,
+                label: t!("pdf.ocr").into_owned(),
+                disabled: false,
+                shortcut: None,
+                pick: PdfMenuPick::Ocr,
+            });
+        }
+        items.extend([
+            PdfMenuItem {
+                id: "pdf-menu-print",
+                icon: Icon::Print,
+                label: t!("pdf.print").into_owned(),
+                disabled: false,
+                shortcut: shown("print_pdf"),
+                pick: PdfMenuPick::Print,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-external",
+                icon: Icon::External,
+                label: t!("pdf.open_external").into_owned(),
+                disabled: false,
+                shortcut: None,
+                pick: PdfMenuPick::External,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-zoom-in",
+                icon: Icon::ZoomIn,
+                label: t!("pdf.zoom_in").into_owned(),
+                disabled: false,
+                shortcut: shown("pdf_zoom_in"),
+                pick: PdfMenuPick::ZoomIn,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-zoom-out",
+                icon: Icon::ZoomOut,
+                label: t!("pdf.zoom_out").into_owned(),
+                disabled: false,
+                shortcut: shown("pdf_zoom_out"),
+                pick: PdfMenuPick::ZoomOut,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-fit-page",
+                icon: Icon::FitPage,
+                label: t!("pdf.fit_page").into_owned(),
+                disabled: false,
+                shortcut: shown("pdf_fit_page"),
+                pick: PdfMenuPick::FitPage,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-rotate-left",
+                icon: Icon::RotateLeft,
+                label: t!("pdf.rotate_left").into_owned(),
+                disabled: false,
+                shortcut: shown("pdf_rotate_left"),
+                pick: PdfMenuPick::RotateLeft,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-rotate-right",
+                icon: Icon::RotateRight,
+                label: t!("pdf.rotate_right").into_owned(),
+                disabled: false,
+                shortcut: shown("pdf_rotate_right"),
+                pick: PdfMenuPick::RotateRight,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-prev",
+                icon: Icon::DoubleChevron,
+                label: t!("preview.prev_page").into_owned(),
+                disabled: first,
+                shortcut: shown("pdf_prev_page"),
+                pick: PdfMenuPick::Prev,
+            },
+            PdfMenuItem {
+                id: "pdf-menu-next",
+                icon: Icon::ChevronRight,
+                label: t!("preview.next_page").into_owned(),
+                disabled: last,
+                shortcut: shown("pdf_next_page"),
+                pick: PdfMenuPick::Next,
+            },
+        ]);
+        items
+    }
+
+    fn pdf_menu_enabled(items: &[PdfMenuItem]) -> Vec<usize> {
+        items
+            .iter()
+            .enumerate()
+            .filter_map(|(ix, item)| (!item.disabled).then_some(ix))
+            .collect()
+    }
+
+    fn pdf_menu_step(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        let items = Self::pdf_menu_items(pdf.ocr, pdf.view.read(cx).reader_state(), cx);
+        let enabled = Self::pdf_menu_enabled(&items);
+        if enabled.is_empty() {
+            return;
+        }
+        let current = pdf
+            .menu_row
+            .and_then(|row| enabled.iter().position(|&ix| ix == row));
+        let next = match (current, forward) {
+            (None, true) => 0,
+            (None, false) => enabled.len() - 1,
+            (Some(at), true) => (at + 1) % enabled.len(),
+            (Some(at), false) => (at + enabled.len() - 1) % enabled.len(),
+        };
+        if let Some(pdf) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.pdf.as_mut())
+        {
+            pdf.menu_row = Some(enabled[next]);
+        }
+        cx.notify();
+    }
+
+    fn pdf_menu_edge(&mut self, end: bool, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        let items = Self::pdf_menu_items(pdf.ocr, pdf.view.read(cx).reader_state(), cx);
+        let enabled = Self::pdf_menu_enabled(&items);
+        let row = if end {
+            enabled.last().copied()
+        } else {
+            enabled.first().copied()
+        };
+        if let Some(pdf) = self
+            .tabs
+            .get_mut(self.active)
+            .and_then(|tab| tab.pdf.as_mut())
+        {
+            pdf.menu_row = row;
+        }
+        cx.notify();
+    }
+
+    fn pdf_menu_confirm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        let Some(row) = pdf.menu_row else {
+            return;
+        };
+        let items = Self::pdf_menu_items(pdf.ocr, pdf.view.read(cx).reader_state(), cx);
+        let Some(pick) = items
+            .get(row)
+            .filter(|item| !item.disabled)
+            .map(|item| item.pick)
+        else {
+            return;
+        };
+        self.close_pdf_menu(cx);
+        self.run_pdf_menu_pick(pick, window, cx);
+    }
+
+    fn run_pdf_menu_pick(
+        &mut self,
+        pick: PdfMenuPick,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match pick {
+            PdfMenuPick::Copy => self.pdf_copy(window, cx),
+            PdfMenuPick::Find => {
+                self.focus_pdf_search(window, cx);
+            }
+            PdfMenuPick::Ocr => self.start_pdf_ocr(cx),
+            PdfMenuPick::Print => self.print_open_pdf(window, cx),
+            PdfMenuPick::External => {
+                if let Some(view) = self
+                    .tabs
+                    .get(self.active)
+                    .and_then(|tab| tab.pdf.as_ref())
+                    .map(|pdf| pdf.view.clone())
+                {
+                    view.update(cx, |v, cx| v.open_external(window, cx));
+                }
+            }
+            PdfMenuPick::ZoomIn => self.pdf_zoom(PdfZoom::In, window, cx),
+            PdfMenuPick::ZoomOut => self.pdf_zoom(PdfZoom::Out, window, cx),
+            PdfMenuPick::FitPage => self.pdf_fit(false, window, cx),
+            PdfMenuPick::RotateLeft => self.pdf_rotate(false, cx),
+            PdfMenuPick::RotateRight => self.pdf_rotate(true, cx),
+            PdfMenuPick::Prev => self.pdf_turn(false, window, cx),
+            PdfMenuPick::Next => self.pdf_turn(true, window, cx),
+        }
+    }
+
     fn pdf_context_menu(
         at: Point<Pixels>,
         ocr: PdfOcrState,
         state: gpui_pdf::ReaderState,
-        view: Entity<PdfView>,
+        menu_row: Option<usize>,
+        menu_focus: FocusHandle,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let shown = |id| crate::commands::key_now(id, cx);
-        let row = |id: &'static str,
-                   icon: Icon,
-                   label: String,
-                   disabled: bool,
-                   shortcut: Option<String>,
-                   run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
-            MenuRow::new(id, label)
-                .icon(icon)
-                .disabled(disabled)
-                .when_some(shortcut.filter(|key| !key.is_empty()), MenuRow::shortcut)
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    this.close_pdf_menu(cx);
-                    run(this, window, cx);
-                }))
-        };
-        let first = state.page == 0;
-        let last = state.pages == 0 || state.page + 1 >= state.pages;
-        let ocr_ready = matches!(ocr, PdfOcrState::NoText | PdfOcrState::Failed);
-        let panel = div()
+        let items = Self::pdf_menu_items(ocr, state, cx);
+        let mut panel = div()
             .id("pdf-menu")
             .debug_selector(|| "pdf-menu".to_owned())
             .role(gpui::Role::Menu)
@@ -1298,106 +1544,37 @@ impl Workspace {
             .rounded(theme::r_12())
             .bg(theme::overlay())
             .shadow(theme::elev_menu())
-            .child(row(
-                "pdf-menu-copy",
-                Icon::Copy,
-                t!("pdf.copy_text").into_owned(),
-                !state.has_selection,
-                shown("pdf_copy_text").or_else(|| shown("copy")),
-                Self::pdf_copy,
-            ))
-            .child(row(
-                "pdf-menu-find",
-                Icon::Search,
-                t!("pdf.find").into_owned(),
-                false,
-                shown("focus_filter"),
-                |this, window, cx| {
-                    this.focus_pdf_search(window, cx);
-                },
-            ))
-            .when(ocr_ready, |d| {
-                d.child(row(
-                    "pdf-menu-ocr",
-                    Icon::Ocr,
-                    t!("pdf.ocr").into_owned(),
-                    false,
-                    None,
-                    |this, _, cx| this.start_pdf_ocr(cx),
-                ))
-            })
-            .child(row(
-                "pdf-menu-print",
-                Icon::Print,
-                t!("pdf.print").into_owned(),
-                false,
-                shown("print_pdf"),
-                Self::print_open_pdf,
-            ))
-            .child({
-                MenuRow::new("pdf-menu-external", t!("pdf.open_external").into_owned())
-                    .icon(Icon::External)
+            .key_context("ContextMenu")
+            .track_focus(&menu_focus)
+            .on_action(cx.listener(|this, _: &MenuUp, _, cx| this.pdf_menu_step(false, cx)))
+            .on_action(cx.listener(|this, _: &MenuDown, _, cx| this.pdf_menu_step(true, cx)))
+            .on_action(cx.listener(|this, _: &MenuHome, _, cx| this.pdf_menu_edge(false, cx)))
+            .on_action(cx.listener(|this, _: &MenuEnd, _, cx| this.pdf_menu_edge(true, cx)))
+            .on_action(|_: &MenuLeft, _, _| {})
+            .on_action(|_: &MenuRight, _, _| {})
+            .on_action(cx.listener(|this, _: &MenuConfirm, window, cx| {
+                this.pdf_menu_confirm(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &MenuDismiss, _, cx| {
+                this.close_pdf_menu(cx);
+            }));
+        for (ix, item) in items.into_iter().enumerate() {
+            let pick = item.pick;
+            panel = panel.child(
+                MenuRow::new(item.id, item.label)
+                    .icon(item.icon)
+                    .disabled(item.disabled)
+                    .highlighted(menu_row == Some(ix))
+                    .when_some(
+                        item.shortcut.filter(|key| !key.is_empty()),
+                        MenuRow::shortcut,
+                    )
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.close_pdf_menu(cx);
-                        view.update(cx, |v, cx| v.open_external(window, cx));
-                    }))
-            })
-            .child(row(
-                "pdf-menu-zoom-in",
-                Icon::ZoomIn,
-                t!("pdf.zoom_in").into_owned(),
-                false,
-                shown("pdf_zoom_in"),
-                |this, window, cx| this.pdf_zoom(PdfZoom::In, window, cx),
-            ))
-            .child(row(
-                "pdf-menu-zoom-out",
-                Icon::ZoomOut,
-                t!("pdf.zoom_out").into_owned(),
-                false,
-                shown("pdf_zoom_out"),
-                |this, window, cx| this.pdf_zoom(PdfZoom::Out, window, cx),
-            ))
-            .child(row(
-                "pdf-menu-fit-page",
-                Icon::FitPage,
-                t!("pdf.fit_page").into_owned(),
-                false,
-                shown("pdf_fit_page"),
-                |this, window, cx| this.pdf_fit(false, window, cx),
-            ))
-            .child(row(
-                "pdf-menu-rotate-left",
-                Icon::RotateLeft,
-                t!("pdf.rotate_left").into_owned(),
-                false,
-                shown("pdf_rotate_left"),
-                |this, _, cx| this.pdf_rotate(false, cx),
-            ))
-            .child(row(
-                "pdf-menu-rotate-right",
-                Icon::RotateRight,
-                t!("pdf.rotate_right").into_owned(),
-                false,
-                shown("pdf_rotate_right"),
-                |this, _, cx| this.pdf_rotate(true, cx),
-            ))
-            .child(row(
-                "pdf-menu-prev",
-                Icon::DoubleChevron,
-                t!("preview.prev_page").into_owned(),
-                first,
-                shown("pdf_prev_page"),
-                |this, window, cx| this.pdf_turn(false, window, cx),
-            ))
-            .child(row(
-                "pdf-menu-next",
-                Icon::ChevronRight,
-                t!("preview.next_page").into_owned(),
-                last,
-                shown("pdf_next_page"),
-                |this, window, cx| this.pdf_turn(true, window, cx),
-            ));
+                        this.run_pdf_menu_pick(pick, window, cx);
+                    })),
+            );
+        }
         div()
             .id("pdf-menu-layer")
             .absolute()
@@ -1503,6 +1680,8 @@ impl Workspace {
         }
         pdf.ocr_cancel = None;
         pdf.menu = None;
+        pdf.menu_keys = false;
+        pdf.menu_row = None;
         let view = pdf.view.clone();
         view.update(cx, |view, cx| view.release(window, cx));
     }
@@ -1513,6 +1692,33 @@ impl Workspace {
             self.release_pdf_at(ix, window, cx);
         }
     }
+}
+
+/// A command on the PDF right-click menu.
+#[derive(Clone, Copy)]
+enum PdfMenuPick {
+    Copy,
+    Find,
+    Ocr,
+    Print,
+    External,
+    ZoomIn,
+    ZoomOut,
+    FitPage,
+    RotateLeft,
+    RotateRight,
+    Prev,
+    Next,
+}
+
+/// One row of the PDF right-click menu.
+struct PdfMenuItem {
+    id: &'static str,
+    icon: Icon,
+    label: String,
+    disabled: bool,
+    shortcut: Option<String>,
+    pick: PdfMenuPick,
 }
 
 /// Cancel flag, operations progress, and the serial of one OCR pass.
@@ -1528,7 +1734,10 @@ impl OcrRun {
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "OCR workers, page results, and the operations job")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "OCR workers, page results, and the operations job"
+)]
 async fn run_pdf_ocr(
     this: gpui::WeakEntity<Workspace>,
     cx: &mut gpui::AsyncApp,
@@ -1570,22 +1779,19 @@ async fn run_pdf_ocr(
             .spawn(async move {
                 crate::pdf_ocr::worker_started();
                 loop {
-                    if crate::pdf_ocr::cancelled(&cancel)
-                        || progress.cancel.load(Ordering::Relaxed)
+                    if crate::pdf_ocr::cancelled(&cancel) || progress.cancel.load(Ordering::Relaxed)
                     {
                         break;
                     }
                     let Some(page) = queue.lock().next() else {
                         break;
                     };
-                    if crate::pdf_ocr::cancelled(&cancel)
-                        || progress.cancel.load(Ordering::Relaxed)
+                    if crate::pdf_ocr::cancelled(&cancel) || progress.cancel.load(Ordering::Relaxed)
                     {
                         break;
                     }
                     let result = crate::pdf_ocr::ocr_page(&doc, page);
-                    if crate::pdf_ocr::cancelled(&cancel)
-                        || progress.cancel.load(Ordering::Relaxed)
+                    if crate::pdf_ocr::cancelled(&cancel) || progress.cancel.load(Ordering::Relaxed)
                     {
                         break;
                     }

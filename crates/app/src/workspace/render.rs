@@ -51,6 +51,7 @@ impl Render for Workspace {
         let menu_open = self.menu.is_some() || place_menu.is_some() || self.pdf_menu_open();
         note_menu_open(window, menu_open || self.edit.is_some());
         let sidebar_menu = self.render_sidebar_menu(window, cx);
+        self.sync_pdf_menu_keys(window, cx);
         let pdf_menu = self.render_pdf_menu(window, cx);
         // After the menu: one that just closed gives the keyboard back to the sidebar this frame,
         // which has to hold it now, or nothing does (#795).

@@ -568,6 +568,13 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if pdf.menu.is_none() && !mods.control && ((key == "f10" && mods.shift) || key == "menu") {
+            let size = window.viewport_size();
+            self.open_pdf_menu(gpui::point(size.width / 2., size.height / 2.), cx);
+            window.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         let search = pdf.search.read(cx).search.read(cx).is_focused(window, cx);
         // Shift+Enter in the find box is the previous match; the other reader keys are commands.
         if key == "enter" && search && mods.shift && !mods.control {

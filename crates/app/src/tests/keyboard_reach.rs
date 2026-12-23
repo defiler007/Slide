@@ -16,10 +16,40 @@
 //! reach or press: a screen reader acts through the keyboard focus. [`every_surface_is_listed`]
 //! fails when a new dialog, menu or list appears in the code without being listed here.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use super::screen::{self, Node, Screen};
 use super::*;
+
+thread_local! {
+    /// Keeps the PDF written for [`pdf_menu_by_keyboard`] alive while the menu is open.
+    static PDF_MENU_FILE: RefCell<Option<tempfile::TempDir>> = const { RefCell::new(None) };
+}
+
+/// A one-page PDF the reader can open, so the right-click menu has a page to sit on.
+fn write_menu_pdf(path: &std::path::Path) {
+    use std::fmt::Write as _;
+    let objects = [
+        &b"<< /Type /Catalog /Pages 2 0 R >>"[..],
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+    ];
+    let mut doc = b"%PDF-1.4\n".to_vec();
+    let mut xref = String::from("xref\n0 4\n0000000000 65535 f \n");
+    for (index, object) in objects.iter().enumerate() {
+        let _ = writeln!(xref, "{:010} 00000 n ", doc.len());
+        doc.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+        doc.extend_from_slice(object);
+        doc.extend_from_slice(b"\nendobj\n");
+    }
+    let offset = doc.len();
+    doc.extend_from_slice(xref.as_bytes());
+    doc.extend_from_slice(
+        format!("trailer\n<< /Root 1 0 R /Size 4 >>\nstartxref\n{offset}\n%%EOF\n").as_bytes(),
+    );
+    std::fs::write(path, doc).unwrap();
+}
 
 /// Roles a person presses: Enter and Space must do what a click does.
 const PRESSED: &[&str] = &[
@@ -696,6 +726,37 @@ const SURFACES: &[Surface] = &[
             cx.simulate_keystrokes("shift-f10");
         },
         sources: &["menu:workspace/sidebar/menu.rs"],
+    },
+    Surface {
+        name: "PDF menu",
+        kind: Kind::Menu,
+        open: |ws, cx| {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("text.pdf");
+            write_menu_pdf(&path);
+            PDF_MENU_FILE.with(|slot| *slot.borrow_mut() = Some(dir));
+            ws.update_in(cx, |ws, window, cx| {
+                ws.open_pdf_tab(0, path, window, cx);
+            });
+            let deadline = Instant::now() + Duration::from_secs(20);
+            loop {
+                cx.run_until_parked();
+                if cx.debug_bounds("pdf-page").is_some() || Instant::now() > deadline {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let page = cx
+                .debug_bounds("pdf-page")
+                .unwrap_or_else(|| panic!("pdf-page should be drawn"));
+            let at = gpui::point(
+                page.origin.x + page.size.width * 0.5,
+                page.origin.y + page.size.height * 0.5,
+            );
+            cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+            cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+        },
+        sources: &["menu:workspace/pdf.rs"],
     },
     Surface {
         name: "path bar menu",
@@ -1536,6 +1597,7 @@ keyboard_reach_tests! {
     recycle_menu_by_keyboard => "Recycle Bin menu",
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     sidebar_menu_by_keyboard => "sidebar menu",
+    pdf_menu_by_keyboard => "PDF menu",
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     path_bar_menu_by_keyboard => "path bar menu",
     file_list_by_keyboard => "file list",
