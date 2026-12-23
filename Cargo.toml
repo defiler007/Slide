@@ -102,7 +102,7 @@ lopdf = { version = "0.47", default-features = false }
 flate2 = "1"
 # 7z in pure Rust (Apache-2.0): exact Unicode names, byte progress and cancel, and it works on
 # Windows 10, whose tar.exe has no LZMA. Also BZip2 and Deflate, and AES-256 passwords (#346).
-sevenz-rust2 = { version = "0.25", default-features = false, features = ["compress", "ppmd", "bzip2", "deflate", "aes256", "zstd", "lz4"] }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["compress", "ppmd", "bzip2", "deflate", "aes256", "zstd", "lz4"] }
 # Thumbnails and previews; same version as gpui so decoded frames can be handed over directly.
 # These are all the formats in the build (gpui's patched copies ask for no others). `ico`: icon
 # files are images to `filetype`, and the preview pane decodes them.
