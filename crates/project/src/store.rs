@@ -2334,7 +2334,11 @@ fn stored_hash(plain: &str, sealed: bool) -> String {
 }
 
 fn new_stamp(path: &Path, plain: &str, actor: Option<&Actor>, sealed: bool) -> FileStamp {
-    let FileFacts { size, mtime, ctime } = file_facts(path);
+    stamp_of(file_facts(path), plain, actor, sealed)
+}
+
+fn stamp_of(facts: FileFacts, plain: &str, actor: Option<&Actor>, sealed: bool) -> FileStamp {
+    let FileFacts { size, mtime, ctime } = facts;
     FileStamp {
         hash: stored_hash(plain, sealed),
         at: unix_now(),
@@ -2595,34 +2599,75 @@ fn write_checksums(root: &Path, file: &mut ChecksumFile) {
     let _ = write_json(&checksum_path(root), &sealed);
 }
 
+/// Records the checksum of the file at `path`, or of every file in that folder, as it is now.
 fn stamp_path(root: &Path, path: &Path, actor: &Actor) {
+    let mut paths = Vec::new();
+    every_file(path, &mut paths);
+    paths.retain(|path| inside_project(root, path));
+    stamp_files(root, &paths, actor, true);
+}
+
+/// The files in `path`, or `path` itself, with those that are no documents ([`is_passing`]).
+fn every_file(path: &Path, out: &mut Vec<PathBuf>) {
     if path.is_dir() {
-        let Ok(entries) = fs::read_dir(path) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            stamp_path(root, &entry.path(), actor);
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            every_file(&entry.path(), out);
         }
-        return;
+    } else if path.is_file() {
+        out.push(path.to_path_buf());
     }
-    if !path.is_file() || !inside_project(root, path) {
-        return;
+}
+
+/// How many files are recorded at once. The whole record is written each time, so one file at a
+/// time takes longer and longer; what is not written yet is lost if Slide is closed.
+const STAMPED_AT_ONCE: usize = 200;
+
+/// Records the checksums of `paths`. A file that has one keeps it unless `replace`.
+fn stamp_files(root: &Path, paths: &[PathBuf], actor: &Actor, replace: bool) {
+    for some in paths.chunks(STAMPED_AT_ONCE) {
+        // Reading the files can take long: nobody else waits for the record meanwhile.
+        let read: Vec<_> = some
+            .iter()
+            .filter_map(|path| Some((signoff_key(root, path), hash_steady(path)?)))
+            .collect();
+        if read.is_empty() {
+            continue;
+        }
+        let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
+            continue;
+        };
+        let (mut file, trusted) = read_checksums(root);
+        if !trusted {
+            return;
+        }
+        let mut any = false;
+        for (key, (hash, facts)) in read {
+            if replace || !file.items.contains_key(&key) {
+                let stamp = stamp_of(facts, &hash, Some(actor), file.sealed);
+                file.items.insert(key, stamp);
+                any = true;
+            }
+        }
+        if any {
+            write_checksums(root, &mut file);
+        }
     }
-    let Some(hash) = hash_file(path) else {
-        return;
-    };
-    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
-        return;
-    };
-    let (mut file, trusted) = read_checksums(root);
-    if !trusted {
-        return;
+}
+
+/// The checksum of the file at `path` and the facts it had then. They are looked at before and
+/// after: one written to meanwhile is read again, so that its record is never of two states.
+fn hash_steady(path: &Path) -> Option<(String, FileFacts)> {
+    let mut before = file_facts(path);
+    let mut hash = hash_file(path)?;
+    for _ in 0..3 {
+        let after = file_facts(path);
+        if after == before {
+            break;
+        }
+        before = after;
+        hash = hash_file(path)?;
     }
-    file.items.insert(
-        signoff_key(root, path),
-        new_stamp(path, &hash, Some(actor), file.sealed),
-    );
-    write_checksums(root, &mut file);
+    Some((hash, before))
 }
 
 /// [`stamp_path`] for the files in `path` that have no checksum yet. The others keep theirs: moving
@@ -2634,11 +2679,10 @@ fn stamp_unknown(root: &Path, path: &Path, actor: &Actor) {
     }
     let mut paths = Vec::new();
     collect_files(path, &mut paths);
-    for path in paths {
-        if !file.items.contains_key(&signoff_key(root, &path)) {
-            stamp_path(root, &path, actor);
-        }
-    }
+    paths.retain(|path| {
+        inside_project(root, path) && !file.items.contains_key(&signoff_key(root, path))
+    });
+    stamp_files(root, &paths, actor, false);
 }
 
 fn mark_inventoried(root: &Path) {
