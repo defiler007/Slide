@@ -392,6 +392,11 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/tabstrip.rs strip_scroll_button",
     // The bubble every tooltip draws in: a tooltip, not a control.
     "workspace/tooltips.rs tooltip_card",
+    // Project search and step-rule choices: chips filled with the accent, like the search
+    // filters already drawn in the project pane. No component has that look.
+    "workspace/project.rs rule_answer_chips",
+    "workspace/project.rs rule_when_chips",
+    "workspace/project.rs rule_action_chips",
 ];
 /// What drawing through a component looks like in a function's body.
 const COMPONENTS: &[&str] = &[
@@ -870,6 +875,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ),
     ("workspace/sidebar/tiles.rs", 2, 0, "favorites reordered"),
     ("workspace/sidebar/tree.rs", 0, 1, "a folder in the tree"),
+    (
+        "workspace/project.rs",
+        0,
+        3,
+        "the project tree, a row in it, and the project body",
+    ),
     (
         "workspace/tabdrag.rs",
         2,
@@ -1646,6 +1657,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("workspace/tabdrag.rs NEXT", "id counter; never drawn"),
     (
+        "workspace/project.rs CLIP",
+        "items copied or cut from a project tree; paste reads them and then notifies",
+    ),
+    (
+        "workspace/project.rs DRAG",
+        "the project item being dragged, including into another project; the drop notifies",
+    ),
+    (
         "workspace/tabghost.rs SHOWN",
         "a tab drag; GPUI refreshes the window on every move of a drag",
     ),
@@ -2261,7 +2280,13 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/workspace/nav.rs run_menu_row_for_test", INSIDE),
     // Asks as a locked PDF does: the test fixture has no password-protected file.
     ("app/workspace/pdf.rs ask_pdf_password_for_test", REACHES),
+    (
+        "app/workspace/pdf/save_ocr.rs ask_save_ocr_for_test",
+        REACHES,
+    ),
     ("app/workspace/pdf/ribbon.rs pdf_controls_for_test", INSIDE),
+    ("app/workspace/project.rs selected_steps_for_test", DRAWN),
+    ("app/workspace/project.rs step_day_for_test", DRAWN),
     ("app/workspace/recycle_page.rs recycle_for_test", REACHES),
     (
         "app/workspace/report_page.rs set_report_text_for_test",

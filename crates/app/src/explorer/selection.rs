@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use arke_core::{Entry, NavKind, SearchHit, Selection};
-use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
+use gpui::{
+    App, AppContext as _, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window,
+};
 
 use super::enter::{
     EnterIn, FileOpen, archives_as_folders, as_folder, folder_shortcut_target, is_shortcut_file,
@@ -694,9 +696,27 @@ impl Explorer {
                 path: path.to_path_buf(),
             });
         }
+        if crate::workspace::project::disk_file(path) {
+            return Some(ExplorerEvent::OpenProject {
+                path: path.to_path_buf(),
+            });
+        }
         Some(ExplorerEvent::OpenInNewTab {
             path: as_folder(path)?,
             activate: true,
+        })
+    }
+
+    /// The selected or cursored `.slide` / `.list`, if any.
+    pub(crate) fn selected_project_document(&self) -> Option<PathBuf> {
+        if let Some(ix) = self.current_cursor()
+            && let Some((path, false)) = self.path_at(ix)
+            && crate::workspace::project::disk_file(&path)
+        {
+            return Some(path);
+        }
+        self.menu_targets().into_iter().find_map(|(path, is_dir)| {
+            (!is_dir && crate::workspace::project::disk_file(&path)).then_some(path)
         })
     }
 
@@ -734,7 +754,8 @@ impl Explorer {
             // the tabs follow list order and the first ends up in front.
             let mut packed = Vec::new();
             for tab in tabs.into_iter().rev() {
-                if let ExplorerEvent::OpenPdf { path } = &tab {
+                if let ExplorerEvent::OpenPdf { path } | ExplorerEvent::OpenProject { path } = &tab
+                {
                     if arke_core::archive_path::in_archive(path) {
                         packed.push(path.clone());
                         continue;
@@ -899,6 +920,11 @@ impl Explorer {
             cx.emit(ExplorerEvent::OpenPdfHere { path });
             return;
         }
+        if crate::workspace::project::opens_in_place(&path, cx) {
+            crate::search_history::SearchHistory::record(&path, false, cx);
+            Self::open_project_or_shell(path, sort, cx);
+            return;
+        }
         self.open_via_shell(path, sort, FileOpen::Default, cx);
     }
 
@@ -968,12 +994,48 @@ impl Explorer {
         });
     }
 
+    /// A `.slide` opens at once. A `.list` is checked off the UI thread: inside a project it
+    /// opens here, otherwise the default program has it.
+    fn open_project_or_shell(
+        path: PathBuf,
+        sort: Option<arke_core::SortSpec>,
+        cx: &mut Context<Self>,
+    ) {
+        if arke_project::is_slide_path(&path) {
+            cx.emit(ExplorerEvent::OpenProjectHere { path });
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let inside = cx
+                .background_spawn({
+                    let path = path.clone();
+                    async move { crate::workspace::project::document_in_project(&path) }
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if inside {
+                    cx.emit(ExplorerEvent::OpenProjectHere { path });
+                } else {
+                    this.open_via_shell(path, sort, FileOpen::Default, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     /// Enter on several files: the same preferences as a double-click on each.
     fn open_files(&self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         let (pdfs, paths) = paths
             .into_iter()
             .partition(|path| crate::workspace::pdf::opens_in_place(path, cx));
         Self::open_disk_pdfs(pdfs, cx);
+        let (projects, paths): (Vec<_>, Vec<_>) = paths
+            .into_iter()
+            .partition(|path| crate::workspace::project::opens_in_place(path, cx));
+        for path in projects {
+            crate::search_history::SearchHistory::record(&path, false, cx);
+            Self::open_project_or_shell(path, Some(self.sort), cx);
+        }
         self.open_remaining_files(paths, Some(self.sort), FileOpen::Default, cx);
     }
 

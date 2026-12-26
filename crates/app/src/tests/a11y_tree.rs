@@ -1812,6 +1812,7 @@ fn every_settings_page_is_text_a_reader_reaches(cx: &mut TestAppContext) {
         "settings.search",
         "settings.context_menu",
         "settings.page_integration",
+        "settings.page_projects",
     ] {
         settings_category(cx, &t!(page));
         let t = tree(cx);

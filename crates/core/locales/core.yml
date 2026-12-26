@@ -1347,56 +1347,73 @@ archive.into_itself:
   uk: "%{name} не можна перемістити в самого себе"
   el-GR: Το %{name} δεν μπορεί να μετακινηθεί μέσα στον εαυτό του
 archive.replace_failed:
-  en: "The zip file couldn't be replaced and is unchanged: %{error}"
-  zh-TW: "無法取代 zip 檔，原本的檔案沒有更動：%{error}"
-  zh-CN: "无法替换 zip 文件，原来的文件没有更改：%{error}"
-  de: "Die ZIP-Datei konnte nicht ersetzt werden und ist unverändert: %{error}"
-  es: "No se pudo reemplazar el archivo zip, que sigue sin cambios: %{error}"
-  pt-BR: "Não foi possível substituir o arquivo zip, que continua inalterado: %{error}"
-  ja: "zip ファイルを置き換えられませんでした。元のファイルは変更されていません: %{error}"
-  ru: "Не удалось заменить ZIP-файл, он остался без изменений: %{error}"
-  fr: "Impossible de remplacer le fichier zip, qui reste inchangé : %{error}"
-  ko: "zip 파일을 바꿀 수 없습니다. 원래 파일은 그대로입니다: %{error}"
-  th: "แทนที่ไฟล์ zip ไม่ได้ ไฟล์เดิมยังไม่เปลี่ยนแปลง: %{error}"
-  vi: "Không thể thay thế tệp zip và nó được giữ nguyên: %{error}"
-  it: "Impossibile sostituire il file zip, che è rimasto invariato: %{error}"
-  pl: "Nie można zastąpić pliku zip i pozostał bez zmian: %{error}"
-  uk: "Не вдалося замінити файл zip, його не змінено: %{error}"
-  el-GR: "Το αρχείο zip δεν ήταν δυνατό να αντικατασταθεί και έμεινε αμετάβλητο: %{error}"
+  en: "The archive couldn't be replaced and is unchanged: %{error}"
+  zh-TW: "無法取代壓縮檔，原本的檔案沒有更動：%{error}"
+  zh-CN: "无法替换压缩文件，原来的文件没有更改：%{error}"
+  de: "Das Archiv konnte nicht ersetzt werden und ist unverändert: %{error}"
+  es: "No se pudo reemplazar el archivo comprimido, que sigue sin cambios: %{error}"
+  pt-BR: "Não foi possível substituir o arquivo compactado, que continua inalterado: %{error}"
+  ja: "アーカイブを置き換えられませんでした。元のファイルは変更されていません: %{error}"
+  ru: "Не удалось заменить архив, он остался без изменений: %{error}"
+  fr: "Impossible de remplacer l'archive, qui reste inchangée : %{error}"
+  ko: "압축 파일을 바꿀 수 없습니다. 원래 파일은 그대로입니다: %{error}"
+  th: "แทนที่ไฟล์บีบอัดไม่ได้ ไฟล์เดิมยังไม่เปลี่ยนแปลง: %{error}"
+  vi: "Không thể thay thế tệp nén và nó được giữ nguyên: %{error}"
+  it: "Impossibile sostituire l’archivio, che è rimasto invariato: %{error}"
+  pl: "Nie można zastąpić archiwum i pozostało bez zmian: %{error}"
+  uk: "Не вдалося замінити архів, його не змінено: %{error}"
+  el-GR: "Η αρχειοθήκη δεν ήταν δυνατό να αντικατασταθεί και έμεινε αμετάβλητη: %{error}"
 archive.check_failed:
-  en: The changed zip file didn't read back correctly, so the original was kept unchanged
-  zh-TW: 更動後的 zip 檔讀回來不正確，所以保留原本的檔案，沒有更動
-  zh-CN: 更改后的 zip 文件读回来不正确，所以保留原来的文件，没有更改
-  de: Die geänderte ZIP-Datei ließ sich nicht korrekt lesen, daher blieb das Original unverändert
-  es: El archivo zip modificado no se pudo leer correctamente, así que el original se dejó sin cambios
-  pt-BR: O arquivo zip alterado não pôde ser lido corretamente, então o original foi mantido sem alterações
-  ja: 変更後の zip ファイルを正しく読み取れなかったため、元のファイルは変更していません
-  ru: "Измененный ZIP-файл не удалось правильно прочитать, поэтому исходный оставлен без изменений"
-  fr: "Le fichier zip modifié n'a pas pu être relu correctement, l'original a donc été conservé tel quel"
-  ko: "변경된 zip 파일을 올바르게 다시 읽을 수 없어 원래 파일을 그대로 두었습니다"
-  th: "อ่านไฟล์ zip ที่เปลี่ยนแล้วกลับมาไม่ถูกต้อง จึงเก็บไฟล์เดิมไว้โดยไม่เปลี่ยนแปลง"
-  vi: Tệp zip đã thay đổi không đọc lại đúng, nên bản gốc được giữ nguyên
-  it: Il file zip modificato non è stato riletto correttamente, quindi l’originale è stato mantenuto invariato
-  pl: Zmieniony plik zip nie został poprawnie odczytany, więc oryginał pozostawiono bez zmian
-  uk: Змінений файл zip неправильно прочитався назад, тому оригінал залишено без змін
-  el-GR: Το αλλαγμένο αρχείο zip δεν διαβάστηκε σωστά, οπότε το πρωτότυπο διατηρήθηκε αμετάβλητο
+  en: The changed archive didn't read back correctly, so the original was kept unchanged
+  zh-TW: 更動後的壓縮檔讀回來不正確，所以保留原本的檔案，沒有更動
+  zh-CN: 更改后的压缩文件读回来不正确，所以保留原来的文件，没有更改
+  de: Das geänderte Archiv ließ sich nicht korrekt lesen, daher blieb das Original unverändert
+  es: El archivo comprimido modificado no se pudo leer correctamente, así que el original se dejó sin cambios
+  pt-BR: O arquivo compactado alterado não pôde ser lido corretamente, então o original foi mantido sem alterações
+  ja: 変更後のアーカイブを正しく読み取れなかったため、元のファイルは変更していません
+  ru: "Измененный архив не удалось правильно прочитать, поэтому исходный оставлен без изменений"
+  fr: "L'archive modifiée n'a pas pu être relue correctement, l'original a donc été conservé tel quel"
+  ko: "변경된 압축 파일을 올바르게 다시 읽을 수 없어 원래 파일을 그대로 두었습니다"
+  th: "อ่านไฟล์บีบอัดที่เปลี่ยนแล้วกลับมาไม่ถูกต้อง จึงเก็บไฟล์เดิมไว้โดยไม่เปลี่ยนแปลง"
+  vi: Tệp nén đã thay đổi không đọc lại đúng, nên bản gốc được giữ nguyên
+  it: L’archivio modificato non è stato riletto correttamente, quindi l’originale è stato mantenuto invariato
+  pl: Zmienione archiwum nie zostało poprawnie odczytane, więc oryginał pozostawiono bez zmian
+  uk: Змінений архів неправильно прочитався назад, тому оригінал залишено без змін
+  el-GR: Η αλλαγμένη αρχειοθήκη δεν διαβάστηκε σωστά, οπότε το πρωτότυπο διατηρήθηκε αμετάβλητο
 archive.fixed_format:
-  en: Only zip files can be changed. Items can still be copied out of this one.
-  zh-TW: 只有 zip 檔可以更動。這個壓縮檔裡的項目仍然可以複製出來。
-  zh-CN: 只有 zip 文件可以更改。此压缩文件里的项目仍然可以复制出来。
-  de: Nur ZIP-Dateien können geändert werden. Elemente lassen sich weiterhin aus diesem Archiv kopieren.
-  es: Solo se pueden modificar los archivos zip. Aun así, puedes copiar elementos desde este.
-  pt-BR: Somente arquivos zip podem ser alterados. Ainda é possível copiar itens deste arquivo.
-  ja: 変更できるのは zip ファイルだけです。このアーカイブから項目をコピーすることはできます。
-  ru: "Изменять можно только ZIP-файлы. Из этого архива элементы можно копировать."
-  fr: "Seuls les fichiers zip peuvent être modifiés. Vous pouvez toujours copier des éléments depuis cette archive."
-  ko: "zip 파일만 변경할 수 있습니다. 이 압축 파일에서 항목을 복사할 수는 있습니다."
-  th: "เปลี่ยนได้เฉพาะไฟล์ zip แต่ยังคัดลอกรายการออกจากไฟล์นี้ได้"
-  vi: Chỉ có thể thay đổi tệp zip. Vẫn có thể sao chép các mục ra khỏi tệp nén này.
-  it: Solo i file zip possono essere modificati. Da questo si possono comunque copiare gli elementi.
-  pl: Zmieniać można tylko pliki zip. Elementy nadal można z niego kopiować.
-  uk: Змінювати можна лише файли zip. Елементи з цього архіву все одно можна скопіювати.
-  el-GR: Μόνο αρχεία zip μπορούν να αλλάξουν. Τα στοιχεία μπορούν ακόμα να αντιγραφούν έξω από αυτό.
+  en: Items in this archive can't be changed, only copied out
+  zh-TW: 這個壓縮檔裡的項目無法更動，只能複製出來
+  zh-CN: 此压缩文件里的项目无法更改，只能复制出来
+  de: Elemente in diesem Archiv lassen sich nicht ändern, nur herauskopieren
+  es: Los elementos de este archivo comprimido no se pueden modificar, solo copiar fuera
+  pt-BR: Os itens deste arquivo compactado não podem ser alterados, apenas copiados para fora
+  ja: このアーカイブ内の項目は変更できません。外へのコピーだけができます
+  ru: "Элементы в этом архиве нельзя изменить, можно только скопировать из него"
+  fr: "Les éléments de cette archive ne peuvent pas être modifiés, seulement copiés hors de celle-ci"
+  ko: "이 압축 파일 안의 항목은 변경할 수 없고 밖으로 복사할 수만 있습니다"
+  th: "เปลี่ยนรายการในไฟล์บีบอัดนี้ไม่ได้ คัดลอกออกมาได้เท่านั้น"
+  vi: Không thể thay đổi các mục trong tệp nén này, chỉ có thể sao chép ra ngoài
+  it: Gli elementi in questo archivio non si possono modificare, solo copiare fuori
+  pl: Elementów w tym archiwum nie można zmieniać, można je tylko kopiować na zewnątrz
+  uk: Елементи в цьому архіві не можна змінити, лише скопіювати назовні
+  el-GR: Τα στοιχεία σε αυτή την αρχειοθήκη δεν μπορούν να αλλάξουν, μόνο να αντιγραφούν έξω από αυτή
+archive.fixed_names_only:
+  en: Items in a 7z file can only be renamed or copied out
+  zh-TW: 7z 檔裡的項目只能重新命名或複製出來
+  zh-CN: 7z 文件里的项目只能重命名或复制出来
+  de: Elemente in einer 7z-Datei lassen sich nur umbenennen oder herauskopieren
+  es: Los elementos de un archivo 7z solo se pueden renombrar o copiar fuera
+  pt-BR: Os itens de um arquivo 7z só podem ser renomeados ou copiados para fora
+  ja: 7z ファイル内の項目は、名前の変更と外へのコピーだけができます
+  ru: "Элементы в файле 7z можно только переименовать или скопировать из него"
+  fr: "Les éléments d'un fichier 7z peuvent seulement être renommés ou copiés hors de celui-ci"
+  ko: "7z 파일 안의 항목은 이름을 바꾸거나 밖으로 복사할 수만 있습니다"
+  th: "รายการในไฟล์ 7z เปลี่ยนชื่อหรือคัดลอกออกมาได้เท่านั้น"
+  vi: Các mục trong tệp 7z chỉ có thể được đổi tên hoặc sao chép ra ngoài
+  it: Gli elementi in un file 7z si possono solo rinominare o copiare fuori
+  pl: Elementy w pliku 7z można tylko zmieniać z nazwy lub kopiować na zewnątrz
+  uk: Елементи у файлі 7z можна лише перейменувати або скопіювати назовні
+  el-GR: Τα στοιχεία σε ένα αρχείο 7z μπορούν μόνο να μετονομαστούν ή να αντιγραφούν έξω από αυτό
 archive.fixed_split:
   en: This zip file is split into several files, so it can't be changed
   zh-TW: 這個 zip 檔分成好幾個檔案，所以無法更動
@@ -1449,22 +1466,22 @@ archive.fixed_signed:
   uk: Цей файл zip підписано, і зміна порушить підпис
   el-GR: Αυτό το αρχείο zip είναι υπογεγραμμένο και η αλλαγή του θα έσπαγε την υπογραφή
 archive.fixed_unknown:
-  en: This zip file has something in it that Slide doesn't know and could lose, so it can't be changed
-  zh-TW: 這個 zip 檔裡有 Slide 不認得、可能會遺失的內容，所以無法更動
-  zh-CN: 此 zip 文件里有 Slide 不认识、可能会丢失的内容，所以无法更改
-  de: Diese ZIP-Datei enthält etwas, das Slide nicht kennt und verlieren könnte, daher kann sie nicht geändert werden
-  es: Este archivo zip contiene algo que Slide no reconoce y que podría perderse, por lo que no se puede modificar
-  pt-BR: Este arquivo zip contém algo que o Slide não reconhece e que poderia se perder, por isso não pode ser alterado
-  ja: この zip ファイルには Slide が認識できず、失われるおそれのある内容が含まれているため、変更できません
-  ru: "В этом ZIP-файле есть данные, которые Slide не распознает и может потерять, поэтому его нельзя изменить"
-  fr: "Ce fichier zip contient quelque chose qu'Slide ne reconnaît pas et pourrait perdre, il ne peut donc pas être modifié"
-  ko: "이 zip 파일에는 Slide가 인식하지 못해 잃을 수 있는 내용이 있어 변경할 수 없습니다"
-  th: "ไฟล์ zip นี้มีบางอย่างที่ Slide ไม่รู้จักและอาจสูญหาย จึงเปลี่ยนไม่ได้"
-  vi: Tệp zip này có thứ mà Slide không nhận ra và có thể làm mất, nên không thể thay đổi
-  it: Questo file zip contiene qualcosa che Slide non conosce e potrebbe perdere, quindi non può essere modificato
-  pl: Ten plik zip zawiera coś, czego Slide nie zna i co mógłby utracić, więc nie można go zmienić
-  uk: У цьому файлі zip є щось невідоме Slide, що може втратитися, тому його не можна змінити
-  el-GR: Αυτό το αρχείο zip έχει κάτι που το Slide δεν γνωρίζει και θα μπορούσε να χάσει, οπότε δεν μπορεί να αλλάξει
+  en: This archive has something in it that Slide doesn't know and could lose, so it can't be changed
+  zh-TW: 這個壓縮檔裡有 Slide 不認得、可能會遺失的內容，所以無法更動
+  zh-CN: 此压缩文件里有 Slide 不认识、可能会丢失的内容，所以无法更改
+  de: Dieses Archiv enthält etwas, das Slide nicht kennt und verlieren könnte, daher kann es nicht geändert werden
+  es: Este archivo comprimido contiene algo que Slide no reconoce y que podría perderse, por lo que no se puede modificar
+  pt-BR: Este arquivo compactado contém algo que o Slide não reconhece e que poderia se perder, por isso não pode ser alterado
+  ja: このアーカイブには Slide が認識できず、失われるおそれのある内容が含まれているため、変更できません
+  ru: "В этом архиве есть данные, которые Slide не распознает и может потерять, поэтому его нельзя изменить"
+  fr: "Cette archive contient quelque chose que Slide ne reconnaît pas et pourrait perdre, elle ne peut donc pas être modifiée"
+  ko: "이 압축 파일에는 Slide가 인식하지 못해 잃을 수 있는 내용이 있어 변경할 수 없습니다"
+  th: "ไฟล์บีบอัดนี้มีบางอย่างที่ Slide ไม่รู้จักและอาจสูญหาย จึงเปลี่ยนไม่ได้"
+  vi: Tệp nén này có thứ mà Slide không nhận ra và có thể làm mất, nên không thể thay đổi
+  it: Questo archivio contiene qualcosa che Slide non conosce e potrebbe perdere, quindi non può essere modificato
+  pl: To archiwum zawiera coś, czego Slide nie zna i co mógłby utracić, więc nie można go zmienić
+  uk: У цьому архіві є щось невідоме Slide, що може втратитися, тому його не можна змінити
+  el-GR: Αυτή η αρχειοθήκη έχει κάτι που το Slide δεν γνωρίζει και θα μπορούσε να χάσει, οπότε δεν μπορεί να αλλάξει
 archive.fixed_nested:
   en: This archive is inside another one, so it can't be changed. Items can still be copied out of it.
   zh-TW: 這個壓縮檔在另一個壓縮檔裡，所以無法更動。裡面的項目仍然可以複製出來。

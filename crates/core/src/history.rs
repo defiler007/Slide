@@ -46,6 +46,8 @@ pub enum Location {
     Page(NavPage),
     /// A document in the PDF reader.
     Pdf(PathBuf),
+    /// A Slide project or checklist.
+    Project(PathBuf),
 }
 
 impl Location {
@@ -53,7 +55,7 @@ impl Location {
     pub fn as_folder(&self) -> Option<&Path> {
         match self {
             Self::Folder(path) => Some(path),
-            Self::Page(_) | Self::Pdf(_) => None,
+            Self::Page(_) | Self::Pdf(_) | Self::Project(_) => None,
         }
     }
 }
@@ -158,7 +160,7 @@ impl History {
     /// it. For a folder that was renamed, so Back and Forward still lead to it.
     pub fn rebase(&mut self, mut moved: impl FnMut(&Path) -> Option<PathBuf>) {
         for location in self.back.iter_mut().chain(self.forward.iter_mut()) {
-            if let Location::Folder(path) | Location::Pdf(path) = location
+            if let Location::Folder(path) | Location::Pdf(path) | Location::Project(path) = location
                 && let Some(new) = moved(path)
             {
                 *path = new;

@@ -2782,7 +2782,7 @@ impl Explorer {
             return;
         };
         if let Some(folder) = self.current_path().map(Path::to_path_buf)
-            && self.refused_in_archive(&folder, cx)
+            && self.refused_to_rename(&folder, cx)
         {
             return;
         }
@@ -4182,6 +4182,7 @@ impl Explorer {
         // Tabs on a renamed folder, in any window, and the favorites go on to its new path.
         if !follow.moved_back.is_empty() {
             let restored = renamed_back(follow.moved_back, &result);
+            crate::tags::came_back(&restored, cx);
             crate::tags::follow_moves(&restored, cx);
         }
         let renamed = match follow.op.as_deref() {
@@ -4243,6 +4244,10 @@ impl Explorer {
                 };
                 crate::tags::follow_moves(&moved, cx);
             } else if !gone.is_empty() {
+                // What went to the Recycle Bin gets its tags back if this is undone.
+                if let Some(undo) = &follow.undo {
+                    crate::tags::recycled(&moves_undone(undo), cx);
+                }
                 crate::tags::forget(&gone, cx);
             }
             self.forget_search_hits(&gone, cx);

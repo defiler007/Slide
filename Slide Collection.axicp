@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AxialisIconCollection>
+  <Name>Slide Collection</Name>
+  <Icon>
+    <Name>Slide project</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>event.axvi</StockIconName>
+    <StockIconFamily>Axialis Flat Design</StockIconFamily>
+    <StockIconSet>Development</StockIconSet>
+    <StockOverlayName>folder.axvi</StockOverlayName>
+    <ResourceIDValue>103</ResourceIDValue>
+    <ResourceID>ID_EVENT-FOLDER</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>1</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>1</ColorizeMode>
+    <StockOverlayPos>4</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+  </Icon>
+  <Icon>
+    <Name>Slide settings</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>processes.axvi</StockIconName>
+    <StockIconFamily>Axialis Flat Design</StockIconFamily>
+    <StockIconSet>Development</StockIconSet>
+    <StockOverlayName>execute.axvi</StockOverlayName>
+    <ResourceIDValue>101</ResourceIDValue>
+    <ResourceID>ID_PROCESSES-EXECUTE</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>1</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>1</ColorizeMode>
+    <ColorizeOverlay>#E9573E</ColorizeOverlay>
+    <StockOverlayPos>4</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+  </Icon>
+  <Icon>
+    <Name>Slide app icon</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>folder-vertical.axvi</StockIconName>
+    <StockIconFamily>Axialis Flat Design</StockIconFamily>
+    <StockIconSet>Basic</StockIconSet>
+    <StockOverlayName>execute.axvi</StockOverlayName>
+    <ResourceIDValue>107</ResourceIDValue>
+    <ResourceID>ID_FOLDER-VERTICAL-EXECUTE_2</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>1</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>1</ColorizeMode>
+    <ColorizeOverlay>#E9573E</ColorizeOverlay>
+    <StockOverlayPos>4</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+  </Icon>
+  <Icon>
+    <Name>Slide checklist</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>control-multiple-selection.axvi</StockIconName>
+    <StockIconFamily>Axialis Flat Design</StockIconFamily>
+    <StockIconSet>Development</StockIconSet>
+    <StockOverlayName>execute.axvi</StockOverlayName>
+    <ResourceIDValue>100</ResourceIDValue>
+    <ResourceID>ID_CONTROL-MULTIPLE-SELECTION-EXECUTE</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>1</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>1</ColorizeMode>
+    <ColorizeOverlay>#E9573E</ColorizeOverlay>
+    <StockOverlayPos>4</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+  </Icon>
+  <Icon>
+    <Name>Slide template</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>form-design.axvi</StockIconName>
+    <StockIconFamily>Axialis Flat Design</StockIconFamily>
+    <StockIconSet>Development</StockIconSet>
+    <StockOverlayName>execute.axvi</StockOverlayName>
+    <ResourceIDValue>104</ResourceIDValue>
+    <ResourceID>ID_FORM-DESIGN-EXECUTE</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>1</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>1</ColorizeMode>
+    <ColorizeOverlay>#E9573E</ColorizeOverlay>
+    <StockOverlayPos>4</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+  </Icon>
+  <Icon>
+    <Name>Slide library</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>archive.axvi</StockIconName>
+    <StockIconFamily>Axialis Flat Design</StockIconFamily>
+    <StockIconSet>Database</StockIconSet>
+    <StockOverlayName>execute.axvi</StockOverlayName>
+    <ResourceIDValue>105</ResourceIDValue>
+    <ResourceID>ID_ARCHIVE-EXECUTE</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>1</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>1</ColorizeMode>
+    <ColorizeOverlay>#E9573E</ColorizeOverlay>
+    <StockOverlayPos>4</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+  </Icon>
+  <Icon>
+    <Name>Slide archive</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>zip.axvi</StockIconName>
+    <StockIconFamily>Axialis Flat Design</StockIconFamily>
+    <StockIconSet>Basic</StockIconSet>
+    <StockOverlayName>execute.axvi</StockOverlayName>
+    <ResourceIDValue>106</ResourceIDValue>
+    <ResourceID>ID_ZIP-EXECUTE</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>1</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>1</ColorizeMode>
+    <ColorizeOverlay>#E9573E</ColorizeOverlay>
+    <StockOverlayPos>4</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+  </Icon>
+  <Icon>
+    <Name>Slide project mono</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>execute.axvi</StockIconName>
+    <StockIconFamily>Axialis Fluent Pro</StockIconFamily>
+    <StockIconSet>Basic</StockIconSet>
+    <StockOverlayName></StockOverlayName>
+    <ResourceIDValue>102</ResourceIDValue>
+    <ResourceID>ID_EXECUTE</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>2</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>0</ColorizeMode>
+    <StockOverlayPos>88577</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+    <DarkModeColorTransformation>#000000|#D0D0D0|#C42B1C|#FF99A4|#0F7B0F|#6CCB5F|#0070CB|#60CDFF|#009BB7|#60F9FF|#9900CC|#F299FF|#9D5D00|#D88E76|#EBB307|#FCE100|#EC6206|#FFCE99</DarkModeColorTransformation>
+  </Icon>
+  <Icon>
+    <Name>Library mono</Name>
+    <HasBackground>0</HasBackground>
+    <StockIconName>archive.axvi</StockIconName>
+    <StockIconFamily>Axialis Fluent Pro</StockIconFamily>
+    <StockIconSet>Database</StockIconSet>
+    <StockOverlayName></StockOverlayName>
+    <ResourceIDValue>108</ResourceIDValue>
+    <ResourceID>ID_ARCHIVE</ResourceID>
+    <LineStroke>0.000000</LineStroke>
+    <OverlayOffset>2</OverlayOffset>
+    <Opacity>255</Opacity>
+    <ColorizeMode>0</ColorizeMode>
+    <StockOverlayPos>70145</StockOverlayPos>
+    <DarkMode>1</DarkMode>
+    <DarkModeColorTransformation>#000000|#D0D0D0|#C42B1C|#FF99A4|#0F7B0F|#6CCB5F|#0070CB|#60CDFF|#009BB7|#60F9FF|#9900CC|#F299FF|#9D5D00|#D88E76|#EBB307|#FCE100|#EC6206|#FFCE99</DarkModeColorTransformation>
+  </Icon>
+</AxialisIconCollection>

@@ -553,7 +553,7 @@ fn only_a_zip_on_the_disk_is_changed() {
     let cancel = AtomicBool::new(false);
     for (place, why) in [
         (nested.clone(), Unchangeable::Nested),
-        (place(&world.path("x.7z"), "docs"), Unchangeable::Format),
+        (place(&world.path("x.tar"), "docs"), Unchangeable::Format),
         (place(&world.path("x.zip.001"), ""), Unchangeable::Split),
     ] {
         assert_eq!(fixed_by_name(&place), Some(why));
@@ -571,6 +571,56 @@ fn only_a_zip_on_the_disk_is_changed() {
     assert_eq!(fixed_by_name(&place(&outer, "in")), None);
     let facts = world.archives.facts(&nested).unwrap();
     assert_eq!(facts.fixed, Some(Unchangeable::Nested));
+}
+
+/// A 7z has its items renamed, and takes no other change. One with hidden names asks for its
+/// password first.
+#[test]
+fn a_7z_only_has_its_items_renamed() {
+    let world = World::new();
+    let path = world.path("x.7z");
+    let mut writer = sevenz_rust2::ArchiveWriter::create(&path).unwrap();
+    let entry = sevenz_rust2::ArchiveEntry::new_file("docs/a.txt");
+    writer.push_archive_entry(entry, Some(&b"hi"[..])).unwrap();
+    writer.finish().unwrap();
+    let root = place(&path, "");
+    let names_only = Some(Unchangeable::NamesOnly);
+    assert_eq!(fixed_by_name(&root), names_only);
+    assert_eq!(world.archives.facts(&root).unwrap().fixed, names_only);
+
+    let cancel = AtomicBool::new(false);
+    let job = Job::quiet(&cancel);
+    let delete = &mut |_: &ArchiveTree| {
+        let path = "docs".to_owned();
+        Ok(vec![ZipChange::Delete { path }])
+    };
+    assert!(world.archives.change(&root, delete, &job).is_err());
+    let rename = |from: &str, to: &str| {
+        vec![ZipChange::Move {
+            from: from.to_owned(),
+            to: to.to_owned(),
+            clash: crate::archive::Clash::Fail,
+        }]
+    };
+    let folder = &mut |_: &ArchiveTree| Ok(rename("docs", "texts"));
+    let changed = world.archives.change(&root, folder, &job).unwrap();
+    assert_eq!(changed.summary.moved, 1);
+    assert_eq!(world.names(&root), ["texts"]);
+    assert_eq!(world.names(&place(&path, "texts")), ["a.txt"]);
+
+    let hidden = world.protected("aes.7z");
+    let bytes = fs::read(&hidden).unwrap();
+    let file = &mut |_: &ArchiveTree| Ok(rename("a.txt", "b.txt"));
+    let refused = world.archives.change(&place(&hidden, ""), file, &job);
+    assert!(refused.is_err_and(|error| error.needs_password()));
+    assert_eq!(fs::read(&hidden).unwrap(), bytes);
+
+    // Another kind of archive by that name is none that can be changed.
+    let other = world.zip("zip.zip", &[("a.txt", b"a")]);
+    let misnamed = world.path("zip.7z");
+    fs::rename(other, &misnamed).unwrap();
+    let facts = world.archives.facts(&place(&misnamed, "")).unwrap();
+    assert_eq!(facts.fixed, Some(Unchangeable::Format));
 }
 
 /// A file goes into a protected zip with the zip's password or not at all; taking something away

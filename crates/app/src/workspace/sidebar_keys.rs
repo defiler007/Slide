@@ -97,6 +97,8 @@ pub(crate) fn bind_keys(cx: &mut gpui::App) {
         "RecycleBin",
         "Toolbar",
         "PageSearch",
+        "ProjectPage",
+        "PdfPage",
     ] {
         cx.bind_keys([
             gpui::KeyBinding::new("tab", FocusNextStop, Some(context)),
@@ -408,6 +410,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.project_open() || self.pdf_open() {
+            if forward {
+                crate::keynav::next(window, cx);
+            } else {
+                crate::keynav::prev(window, cx);
+            }
+            return true;
+        }
         let Some(now) = self.stop(window, cx) else {
             return false;
         };

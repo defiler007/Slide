@@ -48,10 +48,9 @@ impl Workspace {
         // The tab open now, when it stands for a tab of the session's workspace.
         let mut kept_in_workspace = None;
         if let Some(path) = showing
-            && let Some(ix) = session
-                .tabs
-                .iter()
-                .position(|t| t.pdf.is_none() && t.panes.len() == 1 && t.panes[0] == path)
+            && let Some(ix) = session.tabs.iter().position(|t| {
+                t.pdf.is_none() && t.project.is_none() && t.panes.len() == 1 && t.panes[0] == path
+            })
         {
             let saved = session.tabs.remove(ix);
             if let Some(tab) = self.tabs.get_mut(self.active) {
@@ -155,8 +154,16 @@ impl Workspace {
             if let Some(pdf) = saved.pdf.clone() {
                 self.attach_pdf(tab_ix, pdf, window, cx);
             }
+            if let Some(project) = saved.project.clone() {
+                self.attach_project(tab_ix, project, window, cx);
+                if let Some(list) = saved.project_checklist.clone()
+                    && let Some(pane) = self.tabs.get(tab_ix).and_then(|tab| tab.project.clone())
+                {
+                    pane.update(cx, |pane, _| pane.restore_open_checklist(list));
+                }
+            }
             ids.push(self.tabs.get(tab_ix).map(|t| t.id));
-            if saved.home && saved.pdf.is_none() {
+            if saved.home && saved.pdf.is_none() && saved.project.is_none() {
                 // Home over its folder, as it was left; back shows the folder.
                 self.active = tab_ix;
                 self.open_home_fresh(false, false, window, cx);

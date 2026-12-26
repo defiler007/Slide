@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use arke_core::archive::{archive_kind, folder_name_for};
+use arke_core::archive::{Unchangeable, archive_kind, folder_name_for};
 use arke_core::path::shown_name;
 use arke_remote::mtp::Access;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
@@ -316,8 +316,7 @@ impl Explorer {
             .map_or_else(|| self.display_path(), |(p, _)| Some(p.as_path()));
         let off_disk = place.is_some_and(arke_core::site::off_disk);
         let mut entries = if place.is_some_and(arke_core::archive_path::in_archive) {
-            let fixed = place.is_some_and(|place| self.fixed_archive(place).is_some());
-            archive_menu(entries, fixed)
+            archive_menu(entries, place.and_then(|place| self.fixed_archive(place)))
         } else if off_disk {
             let remotes = &self.services.remotes;
             let allows = place.and_then(|place| crate::remote_shell::device_allows(remotes, place));
@@ -670,7 +669,8 @@ impl Explorer {
     ) -> Vec<MenuEntry> {
         use MenuCommand as C;
         if targets.is_empty() {
-            // Folder, Shortcut and the file types programs register, as in File Explorer (#735).
+            // Folder, New Slide project, Shortcut and the file types programs register, as in
+            // File Explorer (#735).
             let none = NewList::default();
             let new = new_rows(new_list.unwrap_or(&none));
             let mut entries = vec![
@@ -1445,6 +1445,7 @@ const fn local_only(command: &MenuCommand) -> bool {
             | C::ChooseApp
             | C::NewShortcut
             | C::NewOfType(_)
+            | C::NewSlideProject
             | C::OpenFileLocation
             | C::ToggleSearchNetwork
     )
@@ -1464,6 +1465,7 @@ const fn puts_in(command: &MenuCommand) -> bool {
         C::Paste
             | C::PasteInto
             | C::NewFolder
+            | C::NewSlideProject
             | C::NewTextFile
             | C::NewFolderIn
             | C::NewFileIn
@@ -1518,6 +1520,11 @@ const fn not_in_archive(command: &MenuCommand) -> bool {
 
 /// What an archive that can't be changed doesn't have, either: the commands that would.
 const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
+    not_in_seven_zip(command) || matches!(command, MenuCommand::Rename)
+}
+
+/// What a 7z doesn't have, whose items can be renamed and nothing else.
+const fn not_in_seven_zip(command: &MenuCommand) -> bool {
     use MenuCommand as C;
     not_in_archive(command)
         || matches!(
@@ -1525,10 +1532,10 @@ const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
             C::Cut
                 | C::Paste
                 | C::PasteInto
-                | C::Rename
                 | C::Delete
                 | C::DeleteForever
                 | C::NewFolder
+                | C::NewSlideProject
                 | C::NewTextFile
                 | C::NewFolderIn
                 | C::NewFileIn
@@ -1537,13 +1544,13 @@ const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
         )
 }
 
-/// The menu for items in an archive, which is `fixed` when it can't be changed: [`remote_menu`]
-/// without what can't be done there.
-pub(super) fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
-    let left_out = if fixed {
-        not_in_fixed_archive
-    } else {
-        not_in_archive
+/// The menu for items in an archive, with why it is `fixed` when it can't be changed:
+/// [`remote_menu`] without what can't be done there.
+pub(super) fn archive_menu(entries: Vec<MenuEntry>, fixed: Option<Unchangeable>) -> Vec<MenuEntry> {
+    let left_out = match fixed {
+        Some(reason) if reason.bars_renaming() => not_in_fixed_archive,
+        Some(_) => not_in_seven_zip,
+        None => not_in_archive,
     };
     menu_without(entries, left_out)
 }

@@ -1,0 +1,711 @@
+//! JSON shapes of a `.slide` project, a `.list` checklist, and `project.json`.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// Format version written in every project and checklist file.
+pub const FORMAT_VERSION: u32 = 1;
+
+/// The `.slide` entry file: enough to recognise the folder as a project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectFile {
+    /// [`FORMAT_VERSION`].
+    pub format: u32,
+    /// Stable project id.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+}
+
+/// Shared project state in `.slide-data/project.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectState {
+    /// [`FORMAT_VERSION`].
+    pub format: u32,
+    /// Same id as the `.slide` file.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// People who have opened or been added to the project.
+    pub members: Vec<Member>,
+    /// Initials of removed members, kept so they cannot be reused.
+    #[serde(default)]
+    pub reserved_initials: Vec<String>,
+    /// Sign-off, unlock, archive and skip defaults chosen at setup.
+    #[serde(default)]
+    pub policies: ProjectPolicies,
+    /// Whether the administrator has finished the first-open setup.
+    #[serde(default)]
+    pub setup_done: bool,
+    /// Client, period, address and other engagement details.
+    #[serde(default)]
+    pub details: ProjectDetails,
+    /// Tags that travel with this project.
+    #[serde(default)]
+    pub tags: Vec<ProjectTag>,
+    /// Sign-off roles, their colors, and who may use them. Travels with the project.
+    #[serde(default)]
+    pub sign_rules: SignRules,
+    /// Who archived the project and when. Nothing in an archived project can be changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<Archived>,
+    /// The documents' checksums have been recorded once, so a missing record means it was lost.
+    #[serde(default)]
+    pub checks_kept: bool,
+    /// Tag ids on files and checklists, keyed by path relative to the project root.
+    #[serde(default)]
+    pub file_tags: BTreeMap<String, Vec<u64>>,
+}
+
+/// One project tag: a name, an emoji and a color.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectTag {
+    /// Stable tag id.
+    pub id: u64,
+    /// Display name.
+    pub name: String,
+    /// Emoji shown with the name.
+    #[serde(default)]
+    pub emoji: String,
+    /// Color as `0xRRGGBB`.
+    #[serde(default)]
+    pub color: u32,
+}
+
+/// Who archived a project, and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Archived {
+    /// Windows account.
+    pub account: String,
+    /// Display name.
+    pub name: String,
+    /// Unix seconds.
+    pub at: u64,
+}
+
+/// Engagement details asked when a project is created.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectDetails {
+    /// Client or entity name.
+    #[serde(default)]
+    pub client: String,
+    /// Period covered, such as a year end.
+    #[serde(default)]
+    pub period: String,
+    /// Address of the client or site.
+    #[serde(default)]
+    pub address: String,
+    /// People to contact.
+    #[serde(default)]
+    pub contacts: String,
+    /// Why the work is done.
+    #[serde(default)]
+    pub purpose: String,
+}
+
+impl ProjectDetails {
+    /// Whether every field is empty.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.client.trim().is_empty()
+            && self.period.trim().is_empty()
+            && self.address.trim().is_empty()
+            && self.contacts.trim().is_empty()
+            && self.purpose.trim().is_empty()
+    }
+}
+
+/// Project policies. Defaults match the agreed first-open setup.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one independent project policy chosen at setup"
+)]
+pub struct ProjectPolicies {
+    /// The same person may prepare and review a checklist.
+    #[serde(default = "yes")]
+    pub same_person_prepare_review: bool,
+    /// Preparer must sign off before the reviewer.
+    #[serde(default)]
+    pub sign_off_order_matters: bool,
+    /// A change after sign-off shows a warning and keeps the old sign-off visible.
+    #[serde(default = "yes")]
+    pub warn_after_sign_off: bool,
+    /// Anyone may unlock a signed checklist.
+    #[serde(default = "yes")]
+    pub unlock_anyone: bool,
+    /// Unlocking needs a reason.
+    #[serde(default)]
+    pub unlock_needs_reason: bool,
+    /// Anyone may archive the project. Archive cannot be undone.
+    #[serde(default = "yes")]
+    pub archive_anyone: bool,
+    /// Skipped steps stay hidden until a menu command shows them.
+    #[serde(default = "yes")]
+    pub hide_skipped: bool,
+    /// Folders, checklists and files can be rearranged only by the roles below.
+    #[serde(default)]
+    pub lock_structure: bool,
+    /// Administrators may rearrange when the structure is locked. Always treated as allowed.
+    #[serde(default = "yes")]
+    pub structure_admin: bool,
+    /// Authors may rearrange when the structure is locked.
+    #[serde(default)]
+    pub structure_author: bool,
+    /// Preparers may rearrange when the structure is locked.
+    #[serde(default)]
+    pub structure_preparer: bool,
+    /// Reviewers may rearrange when the structure is locked.
+    #[serde(default)]
+    pub structure_reviewer: bool,
+    /// Authors may add, change, or remove checklist steps and groups.
+    #[serde(default = "yes")]
+    pub edit_author: bool,
+    /// Preparers may add, change, or remove checklist steps and groups.
+    #[serde(default)]
+    pub edit_preparer: bool,
+    /// Reviewers may add, change, or remove checklist steps and groups.
+    #[serde(default)]
+    pub edit_reviewer: bool,
+    /// Authors may add checklists from a library and check for library updates.
+    #[serde(default = "yes")]
+    pub library_author: bool,
+    /// Preparers may add checklists from a library and check for library updates.
+    #[serde(default)]
+    pub library_preparer: bool,
+    /// Reviewers may add checklists from a library and check for library updates.
+    #[serde(default)]
+    pub library_reviewer: bool,
+    /// Who may do what in checklists. `None` in projects saved before these rights existed: see
+    /// [`Self::rights`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checklist_rights: Option<ChecklistRights>,
+}
+
+/// One thing a role may do in a checklist.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChecklistRight {
+    /// Turn on author mode. The other editing rights need this one too.
+    AuthorMode,
+    /// Add steps and groups, and change their text and answer type.
+    EditSteps,
+    /// Remove steps.
+    RemoveSteps,
+    /// Reorder steps and groups.
+    Reorder,
+    /// Change rules and tags.
+    RulesTags,
+    /// Answer steps and comment on them.
+    Answer,
+    /// Complete steps and reopen them.
+    Complete,
+}
+
+impl ChecklistRight {
+    /// Every right, in the order settings list them.
+    pub const ALL: [Self; 7] = [
+        Self::AuthorMode,
+        Self::EditSteps,
+        Self::RemoveSteps,
+        Self::Reorder,
+        Self::RulesTags,
+        Self::Answer,
+        Self::Complete,
+    ];
+
+    /// Whether the right changes the checklist itself, which only happens in author mode.
+    #[must_use]
+    pub const fn needs_author_mode(self) -> bool {
+        matches!(
+            self,
+            Self::EditSteps | Self::RemoveSteps | Self::Reorder | Self::RulesTags
+        )
+    }
+}
+
+/// The member roles that hold each [`ChecklistRight`]. Administrators hold them all, listed or not.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChecklistRights {
+    /// [`ChecklistRight::AuthorMode`].
+    #[serde(default)]
+    pub author_mode: Vec<Role>,
+    /// [`ChecklistRight::EditSteps`].
+    #[serde(default)]
+    pub edit_steps: Vec<Role>,
+    /// [`ChecklistRight::RemoveSteps`].
+    #[serde(default)]
+    pub remove_steps: Vec<Role>,
+    /// [`ChecklistRight::Reorder`].
+    #[serde(default)]
+    pub reorder: Vec<Role>,
+    /// [`ChecklistRight::RulesTags`].
+    #[serde(default)]
+    pub rules_tags: Vec<Role>,
+    /// [`ChecklistRight::Answer`].
+    #[serde(default)]
+    pub answer: Vec<Role>,
+    /// [`ChecklistRight::Complete`].
+    #[serde(default)]
+    pub complete: Vec<Role>,
+}
+
+impl ChecklistRights {
+    fn roles(&self, right: ChecklistRight) -> &Vec<Role> {
+        match right {
+            ChecklistRight::AuthorMode => &self.author_mode,
+            ChecklistRight::EditSteps => &self.edit_steps,
+            ChecklistRight::RemoveSteps => &self.remove_steps,
+            ChecklistRight::Reorder => &self.reorder,
+            ChecklistRight::RulesTags => &self.rules_tags,
+            ChecklistRight::Answer => &self.answer,
+            ChecklistRight::Complete => &self.complete,
+        }
+    }
+
+    fn roles_mut(&mut self, right: ChecklistRight) -> &mut Vec<Role> {
+        match right {
+            ChecklistRight::AuthorMode => &mut self.author_mode,
+            ChecklistRight::EditSteps => &mut self.edit_steps,
+            ChecklistRight::RemoveSteps => &mut self.remove_steps,
+            ChecklistRight::Reorder => &mut self.reorder,
+            ChecklistRight::RulesTags => &mut self.rules_tags,
+            ChecklistRight::Answer => &mut self.answer,
+            ChecklistRight::Complete => &mut self.complete,
+        }
+    }
+
+    /// Whether `role` is ticked for `right`. Administrators always are.
+    #[must_use]
+    pub fn ticked(&self, right: ChecklistRight, role: Role) -> bool {
+        role == Role::Admin || self.roles(right).contains(&role)
+    }
+
+    /// Whether `role` may use `right`: ticked for it and, for an editing right, for author mode.
+    #[must_use]
+    pub fn allows(&self, right: ChecklistRight, role: Role) -> bool {
+        self.ticked(right, role)
+            && (!right.needs_author_mode() || self.ticked(ChecklistRight::AuthorMode, role))
+    }
+}
+
+impl ProjectPolicies {
+    /// The checklist rights in force. A project saved before they existed keeps the edit rights it
+    /// gave each role, and everyone but viewers may answer and complete.
+    #[must_use]
+    pub fn rights(&self) -> ChecklistRights {
+        if let Some(rights) = &self.checklist_rights {
+            return rights.clone();
+        }
+        let editors: Vec<Role> = [
+            (Role::Author, self.edit_author),
+            (Role::Preparer, self.edit_preparer),
+            (Role::Reviewer, self.edit_reviewer),
+        ]
+        .into_iter()
+        .filter_map(|(role, on)| on.then_some(role))
+        .collect();
+        let team = vec![Role::Author, Role::Preparer, Role::Reviewer];
+        ChecklistRights {
+            author_mode: editors.clone(),
+            edit_steps: editors.clone(),
+            remove_steps: editors.clone(),
+            reorder: editors.clone(),
+            rules_tags: editors,
+            answer: team.clone(),
+            complete: team,
+        }
+    }
+
+    /// Gives `role` a checklist right, or takes it away.
+    pub fn set_right(&mut self, right: ChecklistRight, role: Role, on: bool) {
+        let mut rights = self.rights();
+        let roles = rights.roles_mut(right);
+        roles.retain(|held| *held != role);
+        if on {
+            roles.push(role);
+        }
+        // An older Slide knows one edit flag for everything, so it only gets a role that may do it all.
+        let edits_all = |role| {
+            ChecklistRight::ALL
+                .into_iter()
+                .filter(|right| right.needs_author_mode())
+                .all(|right| rights.allows(right, role))
+        };
+        self.edit_author = edits_all(Role::Author);
+        self.edit_preparer = edits_all(Role::Preparer);
+        self.edit_reviewer = edits_all(Role::Reviewer);
+        self.checklist_rights = Some(rights);
+    }
+}
+
+const fn yes() -> bool {
+    true
+}
+
+/// Sign-off roles for a project: names, tick colors, and which membership roles may use them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignRules {
+    /// Preparer, reviewer and partner, in menu order.
+    #[serde(default = "default_sign_roles")]
+    pub roles: Vec<SignRole>,
+}
+
+impl Default for SignRules {
+    fn default() -> Self {
+        Self {
+            roles: default_sign_roles(),
+        }
+    }
+}
+
+/// One way a person can sign an item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignRole {
+    /// Stable id: `preparer`, `reviewer` or `partner`.
+    pub id: String,
+    /// Name shown in menus. Editable.
+    pub name: String,
+    /// Tick color as `0xRRGGBB`.
+    pub color: u32,
+    /// Membership roles allowed to sign as this role.
+    #[serde(default)]
+    pub allowed: Vec<Role>,
+}
+
+fn default_sign_roles() -> Vec<SignRole> {
+    vec![
+        SignRole {
+            id: "preparer".into(),
+            name: "Preparer".into(),
+            color: 0x2E7D32,
+            allowed: vec![Role::Admin, Role::Author, Role::Preparer],
+        },
+        SignRole {
+            id: "reviewer".into(),
+            name: "Reviewer".into(),
+            color: 0xC62828,
+            allowed: vec![Role::Admin, Role::Reviewer],
+        },
+        SignRole {
+            id: "partner".into(),
+            name: "Partner".into(),
+            color: 0x1565C0,
+            allowed: vec![Role::Admin],
+        },
+    ]
+}
+
+impl SignRules {
+    /// The sign role `id`, if the project still has it.
+    #[must_use]
+    pub fn role(&self, id: &str) -> Option<&SignRole> {
+        self.roles.iter().find(|role| role.id == id)
+    }
+
+    /// Whether a member of `role` may sign as `id`.
+    #[must_use]
+    pub fn allows(&self, id: &str, role: Role) -> bool {
+        self.role(id)
+            .is_some_and(|sign| sign.allowed.contains(&role))
+    }
+}
+
+impl Default for ProjectPolicies {
+    fn default() -> Self {
+        Self {
+            same_person_prepare_review: true,
+            sign_off_order_matters: false,
+            warn_after_sign_off: true,
+            unlock_anyone: true,
+            unlock_needs_reason: false,
+            archive_anyone: true,
+            hide_skipped: true,
+            lock_structure: false,
+            structure_admin: true,
+            structure_author: false,
+            structure_preparer: false,
+            structure_reviewer: false,
+            edit_author: true,
+            edit_preparer: false,
+            edit_reviewer: false,
+            library_author: true,
+            library_preparer: false,
+            library_reviewer: false,
+            checklist_rights: None,
+        }
+    }
+}
+
+/// One person in the project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Member {
+    /// Windows account (`DOMAIN\user`) or the local user name.
+    pub account: String,
+    /// Display name.
+    pub name: String,
+    /// Unique initials shown on completed steps.
+    pub initials: String,
+    /// Role in this project.
+    pub role: Role,
+    /// Whether an administrator has approved the role.
+    pub status: MemberStatus,
+}
+
+/// What a member may do. Enforcement in this experiment is advisory for a trusted team.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// Creates the project, approves roles, edits structure.
+    Admin,
+    /// Edits checklist definitions.
+    Author,
+    /// Answers steps.
+    Preparer,
+    /// Signs off checklists.
+    Reviewer,
+    /// Reads only.
+    Viewer,
+}
+
+/// Whether a member may work in the project yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemberStatus {
+    /// Waiting for an administrator.
+    Pending,
+    /// Allowed in.
+    Approved,
+}
+
+/// A `.list` checklist: groups of text steps, with each step's answer in the same file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Checklist {
+    /// [`FORMAT_VERSION`].
+    pub format: u32,
+    /// Stable checklist id; renaming the file does not change it.
+    pub id: String,
+    /// Title shown in the tab.
+    pub title: String,
+    /// Checklist-wide revision, bumped on every successful save.
+    pub revision: u64,
+    /// Groups in display order.
+    pub groups: Vec<Group>,
+    /// Preparer / reviewer sign-off, if any.
+    #[serde(default)]
+    pub sign_off: Option<SignOff>,
+}
+
+/// A named group of steps.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Group {
+    /// Stable group id.
+    pub id: String,
+    /// Heading.
+    pub title: String,
+    /// Steps in display order.
+    pub steps: Vec<Step>,
+    /// Rules that show or hide steps from this group's completion.
+    #[serde(default)]
+    pub rules: Vec<StepRule>,
+    /// Project tag ids assigned to this group.
+    #[serde(default)]
+    pub tags: Vec<u64>,
+}
+
+/// One text step and its answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Step {
+    /// Stable step id.
+    pub id: String,
+    /// Human-readable code such as `REV-014`.
+    #[serde(default)]
+    pub code: String,
+    /// Instruction text (plain or Markdown).
+    pub text: String,
+    /// How the answer is entered.
+    pub answer_type: AnswerType,
+    /// Must be complete before sign-off.
+    #[serde(default)]
+    pub required: bool,
+    /// The answer stored with the step.
+    #[serde(default)]
+    pub answer: Answer,
+    /// Rules that show or hide steps from this step's answer.
+    #[serde(default)]
+    pub rules: Vec<StepRule>,
+    /// Project tag ids assigned to this step.
+    #[serde(default)]
+    pub tags: Vec<u64>,
+}
+
+/// One visibility rule on a step.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepRule {
+    /// Stable rule id.
+    pub id: String,
+    /// When this matches the step's answer.
+    pub when: RuleWhen,
+    /// Show or hide the targets.
+    pub action: RuleAction,
+    /// Step ids this rule acts on.
+    #[serde(default)]
+    pub targets: Vec<String>,
+    /// Tag ids: hide or show files, checklists and steps that carry any of these tags.
+    #[serde(default)]
+    pub tags: Vec<u64>,
+}
+
+/// When a rule matches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleWhen {
+    /// The answer is Yes.
+    Yes,
+    /// The answer is No.
+    No,
+    /// The answer is N/A.
+    Na,
+    /// The step is marked complete.
+    Complete,
+    /// The step is not complete.
+    Incomplete,
+    /// There is no answer yet.
+    Empty,
+    /// There is an answer.
+    Filled,
+    /// The answer equals this text.
+    Equals(String),
+    /// The answer contains this text.
+    Contains(String),
+}
+
+/// What a matching rule does to its targets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleAction {
+    /// Show the targets while the condition matches.
+    Show,
+    /// Hide the targets while the condition matches.
+    Hide,
+}
+
+/// How a step is answered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerType {
+    /// Yes or No.
+    #[default]
+    YesNo,
+    /// Yes, No, or not applicable.
+    YesNoNa,
+    /// Short free text.
+    Text,
+}
+
+/// A step's stored answer.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Answer {
+    /// Bumped each time this answer is saved.
+    #[serde(default)]
+    pub revision: u64,
+    /// Chosen or typed value.
+    #[serde(default)]
+    pub value: Option<AnswerValue>,
+    /// Extra comment.
+    #[serde(default)]
+    pub comment: String,
+    /// Whether the user marked the step complete.
+    #[serde(default)]
+    pub complete: bool,
+    /// Initials of the person who completed it.
+    #[serde(default)]
+    pub initials: Option<String>,
+    /// Display name of the person who completed it.
+    #[serde(default)]
+    pub completed_by: Option<String>,
+    /// Unix seconds when it was completed.
+    #[serde(default)]
+    pub completed_at: Option<u64>,
+}
+
+/// A stored answer value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerValue {
+    /// Yes / No / N/A.
+    Choice(String),
+    /// Free text.
+    Text(String),
+}
+
+/// Checklist sign-off record.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignOff {
+    /// Who signed.
+    pub by: String,
+    /// Their initials.
+    pub initials: String,
+    /// Unix seconds.
+    pub at: u64,
+    /// Checklist revision that was signed.
+    pub revision: u64,
+}
+
+impl Checklist {
+    /// The step with `id`, if it is in this checklist.
+    #[must_use]
+    pub fn step(&self, id: &str) -> Option<&Step> {
+        self.groups
+            .iter()
+            .flat_map(|group| group.steps.iter())
+            .find(|step| step.id == id)
+    }
+
+    /// Mutable step with `id`.
+    pub fn step_mut(&mut self, id: &str) -> Option<&mut Step> {
+        self.groups
+            .iter_mut()
+            .flat_map(|group| group.steps.iter_mut())
+            .find(|step| step.id == id)
+    }
+}
+
+impl ProjectState {
+    /// Whether the approved member `account` may use a checklist right. Nobody may in an archived
+    /// project.
+    #[must_use]
+    pub fn may(&self, account: &str, right: ChecklistRight) -> bool {
+        self.archived.is_none()
+            && self.member(account).is_some_and(|member| {
+                member.status == MemberStatus::Approved
+                    && self.policies.rights().allows(right, member.role)
+            })
+    }
+
+    /// Member for `account`, if present.
+    #[must_use]
+    pub fn member(&self, account: &str) -> Option<&Member> {
+        self.members
+            .iter()
+            .find(|member| member.account.eq_ignore_ascii_case(account))
+    }
+
+    /// Whether `initials` are free, ignoring `except_account`.
+    #[must_use]
+    pub fn initials_free(&self, initials: &str, except_account: Option<&str>) -> bool {
+        let key = initials.trim();
+        if key.is_empty() {
+            return false;
+        }
+        let taken = |held: &str| held.eq_ignore_ascii_case(key);
+        if self.reserved_initials.iter().any(|held| taken(held)) {
+            return false;
+        }
+        !self.members.iter().any(|member| {
+            taken(&member.initials)
+                && except_account
+                    .is_none_or(|account| !member.account.eq_ignore_ascii_case(account))
+        })
+    }
+}

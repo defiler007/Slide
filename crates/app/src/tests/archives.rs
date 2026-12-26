@@ -206,7 +206,11 @@ const ENTRIES: &[EntryPoint] = &[
         "adds to it, asking about names that are taken",
         "a_zip_takes_and_gives_what_is_pasted",
     ),
-    changes("renaming", "renames in it", "the_keys_change_a_zip"),
+    works(
+        "renaming",
+        "renames in it, in a zip and a 7z; any other says why not",
+        "a_7z_has_its_items_renamed_and_nothing_else",
+    ),
     changes(
         "deleting",
         "deletes for good, after asking",
@@ -1098,7 +1102,9 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
             let found = menu(cx, row);
             for command in changes {
                 let there = found.contains(command);
-                assert_eq!(there, root == ROOTS[0], "{root} {row:?}: {command:?}");
+                // A 7z has its items renamed, and nothing else.
+                let works = root == ROOTS[0] || *command == C::Rename;
+                assert_eq!(there, works, "{root} {row:?}: {command:?}");
             }
         }
         *world.shell.clipboard.lock() = None;
@@ -1159,7 +1165,7 @@ fn the_menu_of_a_place_offers_only_what_works(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn keys_say_why_an_archive_stays_as_it_is(cx: &mut TestAppContext) {
     let world = World::new();
-    let why = Some(Unchangeable::Format.to_string());
+    let why = Some(Unchangeable::NamesOnly.to_string());
     let on_clipboard = ClipboardFiles {
         paths: vec![PathBuf::from(r"C:\t\docs\out.txt")],
         cut: false,
@@ -1167,14 +1173,7 @@ fn keys_say_why_an_archive_stays_as_it_is(cx: &mut TestAppContext) {
     *world.shell.clipboard.lock() = Some((on_clipboard.clone(), 0));
     let (_ws, view, cx) = world.window(cx, ROOTS[1]);
     click_drawn(cx, "name:a.txt");
-    for keys in [
-        "ctrl-x",
-        "ctrl-v",
-        "delete",
-        "shift-delete",
-        "f2",
-        "ctrl-shift-n",
-    ] {
+    for keys in ["ctrl-x", "ctrl-v", "delete", "shift-delete", "ctrl-shift-n"] {
         view.update(cx, |v, cx| {
             v.error = None;
             v.select_index(1, cx);
@@ -1190,6 +1189,20 @@ fn keys_say_why_an_archive_stays_as_it_is(cx: &mut TestAppContext) {
             assert!(v.renaming.is_none(), "{keys} opens no name box");
         });
     }
+    // Names can be changed in a 7z, from the pane's bar too.
+    assert!(cx.debug_bounds("sel-rename").is_some());
+    for changes in ["sel-cut", "sel-delete"] {
+        assert!(cx.debug_bounds(changes).is_none(), "{changes}");
+    }
+    view.update(cx, |v, _| v.error = None);
+    cx.simulate_keystrokes("f2");
+    cx.run_until_parked();
+    view.update(cx, |v, _| {
+        assert_eq!(v.error, None);
+        assert!(v.renaming.is_some(), "f2 opens the name box");
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
     assert_eq!(world.shell.clipboard(), Some(on_clipboard));
     assert!(world.shell.ops().is_empty());
     world.assert_kept_in(cx);

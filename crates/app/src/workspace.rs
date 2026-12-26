@@ -45,6 +45,7 @@ mod panes;
 pub(crate) mod pdf;
 pub(crate) mod pindrop;
 mod place_rename;
+pub(crate) mod project;
 mod rail;
 mod recycle_page;
 mod render;
@@ -134,7 +135,11 @@ actions!(
         /// Ctrl+P on a PDF tab: the Windows print dialog for that file.
         PrintPdf,
         /// Reads the active pane's status line out to a screen reader (#2206; no key by default).
-        ReadStatusLine
+        ReadStatusLine,
+        /// Creates a Slide project folder in the current folder.
+        NewSlideProject,
+        /// Opens the current folder as a Slide project, or the selected `.slide` / `.list`.
+        OpenSlideProject
     ]
 );
 
@@ -203,7 +208,13 @@ pub(crate) fn bind_keys(cx: &mut App) {
     menu_editor::bind_keys(cx);
     // The folder keys also work on the pages that cover a tab (Home, Settings, the Recycle Bin,
     // What's new), which step aside for the folder under them (#77).
-    for page in ["HomePage", "SettingsPage", "RecycleBin", "WhatsNewPage"] {
+    for page in [
+        "HomePage",
+        "SettingsPage",
+        "RecycleBin",
+        "WhatsNewPage",
+        "ProjectPage",
+    ] {
         let page = Some(page);
         cx.bind_keys([
             KeyBinding::new("alt-left", crate::explorer::GoBack, page),
@@ -255,6 +266,12 @@ struct Tab {
     merged: Option<panes::Merged>,
     /// A PDF opened from a normal folder: this tab shows [`pdf::PdfPane`] instead of the list.
     pdf: Option<pdf::PdfPane>,
+    /// A project or checklist opened from a `.slide` or `.list`: this tab shows [`project::ProjectPane`].
+    project: Option<gpui::Entity<project::ProjectPane>>,
+    /// Checklist open in the project pane, so leaving can clear its marker without reading the pane.
+    project_list: Option<PathBuf>,
+    /// Project tab this PDF or archive tab was opened from. Closing it returns there.
+    opened_from: Option<u64>,
 }
 
 impl Tab {
@@ -292,11 +309,23 @@ impl Tab {
             compare: None,
             merged: None,
             pdf: None,
+            project: None,
+            project_list: None,
+            opened_from: None,
         }
     }
 
     const fn is_pdf(&self) -> bool {
         self.pdf.is_some()
+    }
+
+    const fn is_project(&self) -> bool {
+        self.project.is_some()
+    }
+
+    /// A PDF or project covers this tab's folder.
+    const fn covers(&self) -> bool {
+        self.is_pdf() || self.is_project()
     }
 }
 
@@ -484,6 +513,8 @@ pub(crate) struct Workspace {
     pub(crate) palette: PaletteOverlay,
     /// The network sign-in dialog and the archive password dialog (`dialogs.rs` keeps them).
     dialogs: dialogs::Dialogs,
+    /// New project: the name asked before the folder is created.
+    project_ask: Option<project::ProjectAsk>,
     /// The Workspaces panel and the saved workspace this window shows (`saved.rs` keeps it).
     saved: saved::Saved,
     /// The pages open in this window's tabs: Home, Settings, Recycle Bin, What's new
@@ -702,6 +733,7 @@ impl Workspace {
             // since they were (`recent_watch.rs`), not at every activation.
             crate::recent_watch::start(&this.services, cx);
             this.home_refresh(cx);
+            this.refresh_projects(window, cx);
             // A drive may have come or gone without a notice (#1782).
             crate::drive_check::check(&this.services.shell, cx);
             // A folder pinned to Quick Access in File Explorer shows up in the favorites (#45).
@@ -766,6 +798,7 @@ impl Workspace {
             opener_run: None,
             palette: PaletteOverlay::default(),
             dialogs: dialogs::Dialogs::default(),
+            project_ask: None,
             saved: saved::Saved::new(),
             pages: pages::Pages::default(),
             startup: if start_default {

@@ -83,19 +83,23 @@ fn leave_summary(
 }
 
 /// Why `op` can't be done, as far as its paths tell: it would change an archive that isn't a zip,
-/// or one in another archive. Asks the disk nothing.
+/// or one in another archive. (What is in a 7z can be renamed all the same.) Asks the disk nothing.
 pub(crate) fn barred(op: &FileOp) -> Option<ShellError> {
-    let into = |folder: &Path| {
-        let reason = fixed_by_name(&place_of(folder)?)?;
-        let error = TakeError::from(ArchiveError::Unchangeable { reason });
-        Some(ShellError::from(error))
-    };
-    let item = |path: &Path| {
+    let refused = |reason| ShellError::from(TakeError::from(ArchiveError::Unchangeable { reason }));
+    let into = |folder: &Path| fixed_by_name(&place_of(folder)?).map(refused);
+    let own = |path: &Path| {
         // The archive as a folder is no item of itself: everything in it would go.
-        if place_of(path)?.is_root() {
-            return Some(ShellError::NotInArchive);
-        }
-        into(path)
+        place_of(path)?
+            .is_root()
+            .then_some(ShellError::NotInArchive)
+    };
+    let item = |path: &Path| own(path).or_else(|| into(path));
+    let name = |path: &Path| {
+        own(path).or_else(|| {
+            fixed_by_name(&place_of(path)?)
+                .filter(|reason| reason.bars_renaming())
+                .map(refused)
+        })
     };
     match op {
         FileOp::Copy { dest, .. } => into(dest),
@@ -103,8 +107,8 @@ pub(crate) fn barred(op: &FileOp) -> Option<ShellError> {
             into(dest).or_else(|| sources.iter().find_map(|path| item(path)))
         }
         FileOp::Delete { paths, .. } => paths.iter().find_map(|path| item(path)),
-        FileOp::Rename { path, .. } => item(path),
-        FileOp::RenameMany { items } => items.iter().find_map(|(path, _)| item(path)),
+        FileOp::Rename { path, .. } => name(path),
+        FileOp::RenameMany { items } => items.iter().find_map(|(path, _)| name(path)),
         FileOp::NewFolder { parent, .. } | FileOp::NewFile { parent, .. } => into(parent),
     }
 }
@@ -372,7 +376,11 @@ impl<'a> Work<'a> {
     }
 
     fn run(&mut self, op: &SettledOp) -> Result<OpOutcome, ShellError> {
-        if let Some(barred) = barred(&op.op) {
+        // An undo only takes back what could be done: renames in a 7z are moves then. The archive
+        // refuses the rest itself.
+        if self.expected.is_none()
+            && let Some(barred) = barred(&op.op)
+        {
             return Err(barred);
         }
         match &op.op {

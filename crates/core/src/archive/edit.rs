@@ -23,7 +23,13 @@
 //! compression or encryption of the file itself. Kept by hand are its attributes, the date it was
 //! created and the mark that it came from the internet (Windows), or its permission bits (Linux).
 
-use super::contents::{ArchiveStamp, Builder, Each, Found, NodeId, scan_directory};
+mod seven;
+
+#[cfg(test)]
+pub(super) use seven::Original as SevenOriginal;
+pub use seven::rename_in_seven_zip;
+
+use super::contents::{ArchiveStamp, ArchiveTree, Builder, Each, Found, NodeId, scan_directory};
 use super::records::{
     Central, Directory, LOCAL_LEN, LOCAL_SIG, Tail, corrupt, le16, le32, rename_local,
 };
@@ -180,7 +186,7 @@ pub fn change_zip(
     let adds_files = entries.iter().any(|e| matches!(e, Entry::File { .. }));
     let lock = if adds_files { old.lock(opts)? } else { None };
 
-    let (temp, file) = Temp::beside(&old)?;
+    let (temp, file) = Temp::beside(&old.path, &old.meta, "zip")?;
     let dir = temp.0.parent().unwrap_or(&temp.0).to_path_buf();
     let mut rewrite = Rewrite {
         old: &mut old,
@@ -196,7 +202,12 @@ pub fn change_zip(
     if opts.cancel.load(Ordering::Relaxed) {
         return Ok(cancelled());
     }
-    summary.stamp = Some(temp.replace(old, file)?);
+    let Original {
+        path, meta, reader, ..
+    } = old;
+    // Our own handle would be in the way.
+    drop(reader);
+    summary.stamp = Some(temp.replace(path, &meta, listed, file)?);
     summary.files = added.files;
     summary.dirs = added.dirs;
     if !lost {
@@ -259,14 +270,7 @@ impl Original {
             return Err(refused(Unchangeable::Format));
         }
         let failed = |source| open_error(&path, source);
-        let mut file = open_to_replace(&path).map_err(failed)?;
-        let meta = file.metadata().map_err(failed)?;
-        if ArchiveStamp::of_metadata(&meta) != listed {
-            return Err(ArchiveError::Changed { path: path.clone() });
-        }
-        if meta.permissions().readonly() {
-            return Err(failed(io::ErrorKind::PermissionDenied.into()));
-        }
+        let (mut file, meta) = open_listed(&path, listed)?;
         if super::split::is_spanned(&mut file) {
             return Err(refused(Unchangeable::Split));
         }
@@ -361,6 +365,22 @@ fn open_to_replace(path: &Path) -> io::Result<File> {
             .share_mode(FILE_SHARE_READ);
     }
     options.open(path)
+}
+
+/// Opens the archive at `path` to be replaced, if it still is as it was listed.
+fn open_listed(path: &Path, listed: ArchiveStamp) -> Result<(File, fs::Metadata), ArchiveError> {
+    let failed = |source| open_error(path, source);
+    let file = open_to_replace(path).map_err(failed)?;
+    let meta = file.metadata().map_err(failed)?;
+    if ArchiveStamp::of_metadata(&meta) != listed {
+        return Err(ArchiveError::Changed {
+            path: path.to_path_buf(),
+        });
+    }
+    if meta.permissions().readonly() {
+        return Err(failed(io::ErrorKind::PermissionDenied.into()));
+    }
+    Ok((file, meta))
 }
 
 /// Which of the crate's entries each record belongs to. The records of earlier entries of a name
@@ -501,18 +521,6 @@ struct Plan<'a> {
 
 impl<'a> Plan<'a> {
     fn new(old: &Original, opts: &'a ChangeOptions<'a>) -> Result<Self, ArchiveError> {
-        let count = old.entries.len();
-        let mut plan = Self {
-            opts,
-            archive: old.path.clone(),
-            items: BTreeMap::new(),
-            planned: vec![false; count],
-            next: count,
-            summary: ChangeSummary::default(),
-            undo: Vec::new(),
-            lost: false,
-            changed: false,
-        };
         // The same tree the paths of the changes come from.
         let mut builder = Builder::new();
         let each: Each<'_> = &mut |found: Found<'_>| {
@@ -521,6 +529,36 @@ impl<'a> Plan<'a> {
         };
         scan_directory(&old.entries, &old.tail, &|_| None, each)?;
         let tree = builder.finish(ArchiveKind::Zip, old.stamp, true);
+        Self::of_tree(&old.path, &tree, old.entries.len(), opts, &|index| {
+            let entry = old
+                .entries
+                .entry(index)
+                .map_err(|source| ArchiveError::CorruptZip { source })?;
+            let path = listed_name(entry.name_raw(), opts.decode_legacy);
+            Ok(path.map(|path| (path, entry.is_dir() && !entry.is_symlink())))
+        })
+    }
+
+    /// A plan for the archive `archive` of `count` entries, listed as `tree`. `named` says where
+    /// an entry is by its own name, and whether it is a folder; `None` when the name isn't safe.
+    fn of_tree(
+        archive: &Path,
+        tree: &ArchiveTree,
+        count: usize,
+        opts: &'a ChangeOptions<'a>,
+        named: &dyn Fn(usize) -> Result<Option<(String, bool)>, ArchiveError>,
+    ) -> Result<Self, ArchiveError> {
+        let mut plan = Self {
+            opts,
+            archive: archive.to_path_buf(),
+            items: BTreeMap::new(),
+            planned: vec![false; count],
+            next: count,
+            summary: ChangeSummary::default(),
+            undo: Vec::new(),
+            lost: false,
+            changed: false,
+        };
         for id in tree.with_contents(NodeId::ROOT) {
             if let Some(index) = tree.entry(id) {
                 plan.keep(tree.path(id), index, tree.node(id).is_dir);
@@ -531,12 +569,8 @@ impl<'a> Plan<'a> {
             if plan.planned[index] {
                 continue;
             }
-            let entry = old
-                .entries
-                .entry(index)
-                .map_err(|source| ArchiveError::CorruptZip { source })?;
-            if let Some(path) = listed_name(entry.name_raw(), opts.decode_legacy) {
-                plan.keep(path, index, entry.is_dir() && !entry.is_symlink());
+            if let Some((path, folder)) = named(index)? {
+                plan.keep(path, index, folder);
             }
         }
         plan.changed = false;
@@ -896,7 +930,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// What becomes of an entry of the zip.
 #[derive(Debug, PartialEq, Eq)]
-enum Fate {
+pub(super) enum Fate {
     Keep,
     Drop,
     /// The new name, as it is stored.
@@ -959,7 +993,13 @@ impl Drop for Temp {
 }
 
 impl Temp {
-    fn beside(old: &Original) -> Result<(Self, File), ArchiveError> {
+    /// A new file beside the archive `old`, called something with `extension` in it.
+    fn beside(
+        old: &Path,
+        #[cfg_attr(not(windows), expect(unused_variables, reason = "Windows' attributes"))]
+        meta: &fs::Metadata,
+        extension: &str,
+    ) -> Result<(Self, File), ArchiveError> {
         let mut options = OpenOptions::new();
         options.read(true).write(true).create_new(true);
         #[cfg(windows)]
@@ -967,12 +1007,12 @@ impl Temp {
             use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
             /// Hidden, system, archive, not indexed. (A read-only zip isn't changed.)
             const KEPT: u32 = 0x2 | 0x4 | 0x20 | 0x2000;
-            options.attributes(old.meta.file_attributes() & KEPT);
+            options.attributes(meta.file_attributes() & KEPT);
         }
         let mut n = 0;
         loop {
-            let name = format!(".slide-{}-{n}.zip.partial", std::process::id());
-            let path = old.path.with_file_name(name);
+            let name = format!(".slide-{}-{n}.{extension}.partial", std::process::id());
+            let path = old.with_file_name(name);
             match options.open(&path) {
                 Ok(file) => return Ok((Self(path), file)),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists && n < 1000 => n += 1,
@@ -981,18 +1021,16 @@ impl Temp {
         }
     }
 
-    /// Puts the finished zip `file` in the place of the original, and returns its state there.
-    fn replace(self, old: Original, file: File) -> Result<ArchiveStamp, ArchiveError> {
-        let Original {
-            path,
-            stamp,
-            meta,
-            reader,
-            ..
-        } = old;
-        // Our own handle would be in the way.
-        drop(reader);
-        carry_over(&path, &meta, &self.0, &file);
+    /// Puts the finished archive `file` in the place of the original at `path`, which has to be in
+    /// the state `stamp` still, and returns its state there.
+    fn replace(
+        self,
+        path: PathBuf,
+        meta: &fs::Metadata,
+        stamp: ArchiveStamp,
+        file: File,
+    ) -> Result<ArchiveStamp, ArchiveError> {
+        carry_over(&path, meta, &self.0, &file);
         drop(file);
         if ArchiveStamp::of(&path).map_err(|source| open_error(&path, source))? != stamp {
             return Err(ArchiveError::Changed { path });

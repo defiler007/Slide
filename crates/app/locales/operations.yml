@@ -2817,6 +2817,23 @@ op.ocr:
   pl: OCR
   uk: OCR
   el-GR: OCR
+op.hash:
+  en: Check files
+  zh-TW: 檢查檔案
+  zh-CN: 检查文件
+  de: Dateien prüfen
+  es: Comprobar archivos
+  pt-BR: Verificar arquivos
+  ja: ファイルを確認
+  ru: "Проверить файлы"
+  fr: "Vérifier les fichiers"
+  ko: "파일 확인"
+  th: "ตรวจไฟล์"
+  vi: Kiểm tra tệp
+  it: Controlla file
+  pl: Sprawdź pliki
+  uk: Перевірити файли
+  el-GR: Έλεγχος αρχείων
 op.compress:
   en: "Compress"
   zh-TW: "壓縮"

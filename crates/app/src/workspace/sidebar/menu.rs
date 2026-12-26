@@ -436,6 +436,14 @@ fn is_plain_folder(
         || settings.remote_places.iter().any(|p| is_it(&p.url)))
 }
 
+/// Whether the folder `path` of the sidebar's tree can be renamed from its menu, though not cut or
+/// deleted ([`is_plain_folder`]): one in a 7z.
+fn is_only_renamed(path: &Path) -> bool {
+    in_archive(path)
+        && !is_archive_root(path)
+        && fixed_by_path(path).is_some_and(|reason| !reason.bars_renaming())
+}
+
 /// Whether the favorite `path` is the location the pane failed to open (its error page says
 /// "not found" and the like). That is known from the pane's own background listing, so nothing
 /// here touches the disk; a favorite not opened since it broke keeps its whole menu.
@@ -605,9 +613,8 @@ impl Workspace {
         let top = depth == 0;
         // A folder of the tree is there itself; a favorite is only a link to its folder.
         let device = crate::remote_shell::device_allows(&view.services.remotes, path);
-        let own = matches!(at, MenuFor::Tree { .. })
-            && !top
-            && is_plain_folder(path, places, settings, &shares, device);
+        let in_tree = matches!(at, MenuFor::Tree { .. }) && !top;
+        let own = in_tree && is_plain_folder(path, places, settings, &shares, device);
         let mut items = vec![row(
             t!("sidebar.open_in_new_tab"),
             SidebarAction::OpenInNewTab(place.clone()),
@@ -820,6 +827,8 @@ impl Workspace {
                     },
                 ),
             ]);
+        } else if in_tree && is_only_renamed(path) {
+            items.push(row(t!("menu.rename"), SidebarAction::RenameFolder(place)));
         }
         // A favorite whose folder is gone (renamed or deleted elsewhere) keeps the rows that don't
         // need the folder, so it can still be taken off the list.
@@ -1277,11 +1286,14 @@ impl Workspace {
         media.read(cx).get(&key)
     }
 
-    /// The icon of a menu row. A PDF in the "All tabs" list is drawn as the file in the list,
-    /// so it has no command glyph.
+    /// The icon of a menu row. A PDF, a Slide project or a checklist in the "All tabs" list is
+    /// drawn as the file in the list, so it has no command glyph.
     pub(super) fn menu_row_glyph(&self, action: &SidebarAction) -> Option<Icon> {
         if let SidebarAction::SwitchToTab(ix) = action
-            && self.tabs.get(*ix).is_some_and(Tab::is_pdf)
+            && self
+                .tabs
+                .get(*ix)
+                .is_some_and(|tab| tab.is_pdf() || tab.is_project())
         {
             return None;
         }
@@ -1377,20 +1389,35 @@ impl Workspace {
             // "Expand to open folder" in the menu of the sidebar's empty space has its check, and
             // "Show all as list" in the Favorites heading's.
             let checked = menu_checked(&action);
-            // A history folder is drawn as a folder, or as the drive or server it is; a PDF tab
-            // as the file in the list; the other rows get their command's icon.
-            let pdf = match &action {
-                SidebarAction::SwitchToTab(ix) if self.tabs.get(*ix).is_some_and(Tab::is_pdf) => {
-                    Some(arke_core::file_look::Look::of(
-                        arke_core::filetype::FileKind::Pdf,
-                        "pdf",
-                    ))
-                }
+            // A history folder is drawn as a folder, or as the drive or server it is; a PDF,
+            // project or checklist tab as the file in the list; the other rows get their
+            // command's icon.
+            let file = match &action {
+                SidebarAction::SwitchToTab(ix) => self.tabs.get(*ix).and_then(|tab| {
+                    if tab.is_pdf() {
+                        Some(arke_core::file_look::Look::of(
+                            arke_core::filetype::FileKind::Pdf,
+                            "pdf",
+                        ))
+                    } else {
+                        tab.project.as_ref().map(|pane| {
+                            let path = &pane.read(cx).path;
+                            let name = path.file_name().map_or_default(|n| n.to_string_lossy());
+                            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("slide");
+                            arke_core::file_look::Look::of_name(
+                                arke_core::filetype::kind_for_extension(ext),
+                                &name,
+                            )
+                        })
+                    }
+                }),
                 _ => None,
             };
-            let pdf_system = pdf.and_then(|_| self.pdf_tab_system_icon(window, cx));
-            let pdf_look = pdf.filter(|_| pdf_system.is_none());
-            let glyph = if history.is_some() || pdf.is_some() {
+            let pdf_system = file
+                .filter(|look| look.art == arke_core::file_look::Art::Pdf)
+                .and_then(|_| self.pdf_tab_system_icon(window, cx));
+            let file_look = file.filter(|_| pdf_system.is_none());
+            let glyph = if history.is_some() || file.is_some() {
                 None
             } else {
                 self.menu_row_glyph(&action)
@@ -1409,7 +1436,7 @@ impl Workspace {
                         .object_fit(gpui::ObjectFit::Contain)
                         .into_any_element()
                 }))
-                .children(pdf_look.map(|look| crate::file_icons::icon(look, theme::icon())))
+                .children(file_look.map(|look| crate::file_icons::icon(look, theme::icon())))
                 .children(glyph.map(|glyph| {
                     svg()
                         .path(glyph.path())
@@ -1825,6 +1852,16 @@ mod tests {
             "archive://D:/old/pack.7z!/photos",
         ] {
             assert!(!can(path), "{path}");
+        }
+        // A folder in a 7z has only its name changed.
+        for (path, renamed) in [
+            ("archive://D:/old/pack.7z!/photos", true),
+            ("archive://D:/old/pack.7z!", false),
+            ("archive://D:/old/pack.rar!/photos", false),
+            ("archive://D:/old/pack.zip!/photos", false),
+            (r"C:\Users\me\Projects", false),
+        ] {
+            assert_eq!(super::is_only_renamed(Path::new(path)), renamed, "{path}");
         }
         for path in [
             r"C:\Users\me\Projects",

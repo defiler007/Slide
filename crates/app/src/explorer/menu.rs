@@ -188,6 +188,8 @@ pub(crate) enum MenuCommand {
     /// Details tree: the item's path below the folder shown (`src\ui\view.rs`).
     CopyRelativePath,
     NewFolder,
+    /// Empty-space "New" › "New Slide project": asks the window to create a project here.
+    NewSlideProject,
     NewTextFile,
     /// A folder's "New" › "Shortcut": an empty shortcut given to Windows' wizard (#735).
     NewShortcut,
@@ -382,7 +384,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::ViewPhotos => Icon::ViewPhotos,
         C::RevealInExplorer => Icon::Explorer,
         C::TogglePin => Icon::Pin,
-        C::NewTextFile | C::NewFileIn => Icon::Plus,
+        C::NewSlideProject | C::NewTextFile | C::NewFileIn => Icon::Plus,
         C::Properties => Icon::Info,
         C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Icon::OpenWith,
         C::ImportSettings => Icon::Settings,

@@ -60,6 +60,18 @@ pub enum Art {
     Unknown,
     /// A file without an extension: a plain page.
     Blank,
+    /// A Slide project (`.slide`).
+    Slide,
+    /// A Slide checklist (`.list`).
+    Checklist,
+    /// A Slide checklist library (`.slidelib`).
+    SlideLib,
+    /// A Slide folder template (`.slidetemplate`).
+    SlideTemplate,
+    /// A Slide settings file (`settings.json`, `session.json`, `folder_views.json`).
+    SlideSettings,
+    /// A Slide project archive (`.slidearchive`).
+    SlideArchive,
 }
 
 /// Up to four letters written on an icon.
@@ -151,6 +163,23 @@ impl Look {
         self
     }
 
+    /// The look of a file named `name`, including Slide settings files whose names are fixed.
+    #[must_use]
+    pub fn of_name(kind: FileKind, name: &str) -> Self {
+        let lower = name.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "settings.json" | "session.json" | "folder_views.json"
+        ) {
+            return Self::plain(Art::SlideSettings);
+        }
+        let ext = lower
+            .rsplit_once('.')
+            .filter(|(stem, _)| !stem.is_empty())
+            .map_or("", |(_, ext)| ext);
+        Self::of(kind, ext)
+    }
+
     /// The look of a file of `kind` with the lowercase extension `ext` (empty: none, or not
     /// known). `kind` is what the file was found to be, which the extension alone may not say (a
     /// `.ts` recording, a file without an extension).
@@ -193,6 +222,11 @@ impl Look {
         Some(match ext {
             // Documents
             "doc" | "docx" | "docm" | "dot" | "dotx" | "odt" | "pages" => Self::plain(Art::Doc),
+            "slide" => Self::plain(Art::Slide),
+            "list" => Self::plain(Art::Checklist),
+            "slidelib" => Self::plain(Art::SlideLib),
+            "slidetemplate" | "slidetpl" => Self::plain(Art::SlideTemplate),
+            "slidearchive" => Self::plain(Art::SlideArchive),
             "xls" | "xlsx" | "xlsm" | "xlsb" | "xlt" | "xltx" | "ods" | "numbers" => {
                 Self::plain(Art::Sheet)
             }
@@ -323,6 +357,25 @@ mod tests {
         // A script without an extension.
         assert_eq!(Look::of(FileKind::Code, "").short.as_str(), "<>");
         assert_eq!(Look::of(FileKind::Other, "").art, Art::Blank);
+    }
+
+    /// Slide settings files are told by name; other JSON files keep the JSON picture.
+    #[test]
+    fn slide_settings_files_have_their_own_look() {
+        assert_eq!(
+            Look::of_name(FileKind::Other, "settings.json").art,
+            Art::SlideSettings
+        );
+        assert_eq!(
+            Look::of_name(FileKind::Other, "SESSION.JSON").art,
+            Art::SlideSettings
+        );
+        assert_eq!(Look::of_name(FileKind::Other, "data.json").art, Art::Data);
+        assert_eq!(look("slide").art, Art::Slide);
+        assert_eq!(look("list").art, Art::Checklist);
+        assert_eq!(look("slidelib").art, Art::SlideLib);
+        assert_eq!(look("slidetemplate").art, Art::SlideTemplate);
+        assert_eq!(look("slidearchive").art, Art::SlideArchive);
     }
 
     /// An unknown type shows its extension, as far as the icons have letters for it.

@@ -443,8 +443,13 @@ impl Sidebar {
         let keys: Vec<(
             Option<crate::media::MediaKey>,
             Option<crate::media::MediaKey>,
-        )> = if tab.file.is_some() {
+        )> = if tab
+            .file
+            .is_some_and(|look| look.art == arke_core::file_look::Art::Pdf)
+        {
             vec![(None, Some(crate::media::MediaKey::system_type("pdf", px))); panes]
+        } else if tab.file.is_some() {
+            vec![(None, None); panes]
         } else {
             media.update(cx, |m, _| {
                 (0..panes)

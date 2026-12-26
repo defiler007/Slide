@@ -1,0 +1,951 @@
+//! What a project says about its files is true: checks, sign-offs, copies, opening and history.
+
+#![expect(clippy::unwrap_used, reason = "a failing test should stop right there")]
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use arke_project::{
+    Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, Role, RuleAction, RuleWhen, StepPatch,
+    StepRule, add_group, add_step, adopt_dropped_lists, append_library_checklist, approve_member,
+    archive_project, check_library_updates, checks_lost, copy_item, create_checklist,
+    create_project, docs_dir, forget_missing, group_is_visible_across, import_library,
+    list_is_locked, list_libraries, list_tree, load_checklist, load_history, load_project,
+    load_signoffs, missing_files, move_item, note_project_open, open_project, place_item,
+    place_step, project_summary, rebuild_checks, rename_item, request_role, reseal_project_opens,
+    save_answers, save_setup, scan_integrity, set_checklist_title, set_group_rules, set_sign_mark,
+    set_step_rules, set_step_tags, unlock_checklist,
+};
+
+struct Held {
+    dir: tempfile::TempDir,
+    root: PathBuf,
+    docs: PathBuf,
+    list: PathBuf,
+    me: Actor,
+    other: Actor,
+}
+
+fn person(account: &str, initials: &str) -> Actor {
+    Actor {
+        account: format!("OFFICE\\{account}"),
+        name: account.into(),
+        initials: initials.into(),
+    }
+}
+
+fn held_with(change: impl FnOnce(&mut ProjectPolicies)) -> Held {
+    let dir = tempfile::tempdir().unwrap();
+    let me = person("maria", "MA");
+    let other = person("eleni", "EL");
+    let root = create_project(dir.path(), "Client", &me).unwrap().root;
+    let mut policies = ProjectPolicies::default();
+    change(&mut policies);
+    save_setup(&root, &me, policies).unwrap();
+    request_role(&root, &other, Role::Reviewer).unwrap();
+    approve_member(&root, &me, &other.account).unwrap();
+    let docs = docs_dir(&root);
+    Held {
+        list: docs.join("Planning").join("Planning.list"),
+        dir,
+        root,
+        docs,
+        me,
+        other,
+    }
+}
+
+fn held() -> Held {
+    held_with(|_| {})
+}
+
+fn key(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn mark(held: &Held, path: &Path) -> Option<ItemIntegrity> {
+    scan_integrity(&held.root).remove(&key(&held.root, path))
+}
+
+fn altered(held: &Held, path: &Path) -> bool {
+    matches!(mark(held, path), Some(ItemIntegrity::Altered { .. }))
+}
+
+fn stale(held: &Held, path: &Path) -> bool {
+    matches!(
+        mark(held, path),
+        Some(ItemIntegrity::AlteredAfterSignOff { .. })
+    )
+}
+
+fn signed(held: &Held, path: &Path) -> bool {
+    matches!(mark(held, path), Some(ItemIntegrity::Signed(_)))
+}
+
+fn file(held: &Held, name: &str, text: &str) -> PathBuf {
+    let path = held.docs.join(name);
+    fs::write(&path, text).unwrap();
+    arke_project::stamp_new_files(&held.root, &held.me);
+    path
+}
+
+fn comment(list: &Path, text: &str, who: &Actor) -> Result<(), Error> {
+    let step = load_checklist(list)?.groups[0].steps[0].clone();
+    let patch = StepPatch {
+        step_id: step.id,
+        expected_revision: step.answer.revision,
+        value: None,
+        comment: text.into(),
+        complete: false,
+    };
+    save_answers(list, &[patch], who).map(|_| ())
+}
+
+fn hide(target: &str) -> StepRule {
+    StepRule {
+        id: String::new(),
+        when: RuleWhen::Yes,
+        action: RuleAction::Hide,
+        targets: vec![target.into()],
+        tags: Vec::new(),
+    }
+}
+
+// Checks and sign-offs
+
+#[test]
+fn a_new_title_or_name_is_not_a_change_from_outside() {
+    let held = held();
+    set_checklist_title(&held.list, "Retitled", &held.me).unwrap();
+    assert!(!altered(&held, &held.list));
+    set_checklist_title(&held.list, "Planning", &held.me).unwrap();
+    let renamed = rename_item(&held.root, &held.list, "Plan", &held.me).unwrap();
+    assert_eq!(load_checklist(&renamed).unwrap().title, "Plan");
+    assert!(!altered(&held, &renamed));
+}
+
+#[test]
+fn a_signed_checklist_stays_signed_under_a_new_name() {
+    let held = held();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    let renamed = rename_item(&held.root, &held.list, "Plan", &held.me).unwrap();
+    assert!(signed(&held, &renamed));
+    assert!(list_is_locked(&held.root, &renamed));
+}
+
+#[test]
+fn moving_or_renaming_an_altered_file_does_not_clear_it() {
+    let held = held();
+    let path = file(&held, "a.txt", "before");
+    fs::write(&path, "changed outside").unwrap();
+    assert!(altered(&held, &path));
+    let path = rename_item(&held.root, &path, "b", &held.me).unwrap();
+    assert!(altered(&held, &path));
+    let path = move_item(&held.root, &path, &held.docs.join("Planning"), &held.me).unwrap();
+    assert!(altered(&held, &path));
+}
+
+#[test]
+fn an_edit_that_keeps_the_size_and_time_is_noticed() {
+    let held = held();
+    let path = file(&held, "a.txt", "100");
+    assert!(!altered(&held, &path));
+    let time = fs::metadata(&path).unwrap().modified().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    fs::write(&path, "900").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+    assert!(altered(&held, &path));
+}
+
+#[test]
+fn a_lost_record_of_checks_is_said_and_can_be_made_again() {
+    let held = held();
+    let path = file(&held, "a.txt", "before");
+    let _ = scan_integrity(&held.root);
+    fs::write(&path, "changed outside").unwrap();
+    let record = held.root.join(DATA_DIR).join("checksums.json");
+    for damage in [None, Some("{"), Some("{}")] {
+        match damage {
+            None => fs::remove_file(&record).unwrap(),
+            Some(text) => fs::write(&record, text).unwrap(),
+        }
+        assert!(altered(&held, &path), "{damage:?} hides the change");
+        assert!(checks_lost(&held.root));
+    }
+    assert!(matches!(
+        rebuild_checks(&held.root, &held.other),
+        Err(Error::NotAdmin)
+    ));
+    rebuild_checks(&held.root, &held.me).unwrap();
+    assert!(!checks_lost(&held.root));
+    assert!(!altered(&held, &path));
+}
+
+#[test]
+fn files_removed_outside_slide_are_reported_until_accepted() {
+    let held = held();
+    let path = file(&held, "a.txt", "here");
+    let kept = file(&held, "b.txt", "here");
+    assert!(missing_files(&held.root).is_empty());
+    arke_project::delete_item(&held.root, &kept, &held.me).unwrap();
+    assert!(missing_files(&held.root).is_empty(), "deleted in Slide");
+    fs::remove_file(&path).unwrap();
+    assert_eq!(missing_files(&held.root), std::slice::from_ref(&path));
+    forget_missing(&held.root, &[path], &held.me).unwrap();
+    assert!(missing_files(&held.root).is_empty());
+    let history = load_history(&held.root).unwrap();
+    assert!(history.iter().any(|event| event.action == "missing"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_another_program_holds_is_not_altered() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let held = held();
+    let path = file(&held, "a.txt", "here");
+    let _alone = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(&path)
+        .unwrap();
+    assert!(!altered(&held, &path));
+}
+
+#[test]
+fn a_second_sign_off_does_not_cover_for_the_first() {
+    let held = held();
+    let path = file(&held, "a.txt", "before");
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    assert!(signed(&held, &path));
+    fs::write(&path, "changed").unwrap();
+    set_sign_mark(&held.root, &path, &held.other, "reviewer", true).unwrap();
+    assert!(matches!(
+        mark(&held, &path),
+        Some(ItemIntegrity::AlteredAfterSignOff { sign, .. }) if sign.account == held.me.account
+    ));
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    assert!(signed(&held, &path));
+}
+
+#[test]
+fn a_signed_folder_shows_when_what_is_in_it_changes() {
+    let held = held();
+    let folder = held.docs.join("Fieldwork");
+    let path = file(&held, "Fieldwork/a.txt", "before");
+    set_sign_mark(&held.root, &folder, &held.me, "preparer", true).unwrap();
+    assert!(signed(&held, &folder));
+    fs::write(&path, "changed").unwrap();
+    assert!(stale(&held, &folder));
+    fs::write(&path, "before").unwrap();
+    assert!(signed(&held, &folder));
+    fs::write(folder.join("new.txt"), "new").unwrap();
+    assert!(stale(&held, &folder));
+}
+
+#[test]
+fn a_colleague_opening_the_project_leaves_my_open_file_mine() {
+    let held = held();
+    let path = file(&held, "a.txt", "before");
+    note_project_open(&held.root, &path, &held.me);
+    note_project_open(&held.root, &path, &held.other);
+    reseal_project_opens(&held.root, &held.other);
+    fs::write(&path, "my edit").unwrap();
+    assert!(!altered(&held, &path));
+    reseal_project_opens(&held.root, &held.me);
+    assert!(!altered(&held, &path));
+    fs::write(&path, "someone else's edit").unwrap();
+    assert!(altered(&held, &path));
+}
+
+// The project's sign-off settings
+
+#[test]
+fn a_signed_checklist_is_locked_until_it_is_unlocked() {
+    let held = held();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    assert!(matches!(
+        comment(&held.list, "late", &held.other),
+        Err(Error::SignedLocked)
+    ));
+    assert!(matches!(
+        add_step(&held.list, None, &held.me),
+        Err(Error::SignedLocked)
+    ));
+    assert!(signed(&held, &held.list));
+    unlock_checklist(&held.list, "", &held.other).unwrap();
+    comment(&held.list, "late", &held.other).unwrap();
+    assert!(stale(&held, &held.list), "the earlier sign-off still shows");
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    assert!(comment(&held.list, "later", &held.other).is_err());
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", false).unwrap();
+    comment(&held.list, "later", &held.other).unwrap();
+}
+
+#[test]
+fn unlocking_can_be_kept_to_signers_and_need_a_reason() {
+    let held = held_with(|policies| {
+        policies.unlock_anyone = false;
+        policies.unlock_needs_reason = true;
+    });
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    assert!(matches!(
+        unlock_checklist(&held.list, "why", &held.other),
+        Err(Error::UnlockRefused)
+    ));
+    assert!(matches!(
+        unlock_checklist(&held.list, "  ", &held.me),
+        Err(Error::ReasonRequired)
+    ));
+    unlock_checklist(&held.list, "wrong year", &held.me).unwrap();
+    assert!(!list_is_locked(&held.root, &held.list));
+    let history = load_history(&held.root).unwrap();
+    assert!(
+        history
+            .iter()
+            .any(|event| event.detail.ends_with("wrong year"))
+    );
+    // Someone who signed it may, whatever their role.
+    set_sign_mark(&held.root, &held.list, &held.other, "reviewer", true).unwrap();
+    unlock_checklist(&held.list, "mine", &held.other).unwrap();
+}
+
+#[test]
+fn one_person_can_be_kept_from_preparing_and_reviewing() {
+    let held = held_with(|policies| policies.same_person_prepare_review = false);
+    let path = file(&held, "a.txt", "text");
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    assert!(matches!(
+        set_sign_mark(&held.root, &path, &held.me, "reviewer", true),
+        Err(Error::SamePerson)
+    ));
+    set_sign_mark(&held.root, &path, &held.other, "reviewer", true).unwrap();
+    assert_eq!(load_signoffs(&held.root)[&key(&held.root, &path)].len(), 2);
+}
+
+#[test]
+fn the_reviewer_can_be_made_to_wait_for_the_preparer() {
+    let held = held_with(|policies| policies.sign_off_order_matters = true);
+    let path = file(&held, "a.txt", "text");
+    let review = |on| set_sign_mark(&held.root, &path, &held.other, "reviewer", on);
+    assert!(matches!(review(true), Err(Error::PreparerFirst)));
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    fs::write(&path, "changed since").unwrap();
+    assert!(
+        matches!(review(true), Err(Error::PreparerFirst)),
+        "prepared something else"
+    );
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    review(true).unwrap();
+}
+
+#[test]
+fn without_the_warning_a_change_in_slide_just_ends_the_sign_off() {
+    let held = held_with(|policies| policies.warn_after_sign_off = false);
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    assert!(signed(&held, &held.list));
+    unlock_checklist(&held.list, "", &held.me).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    comment(&held.list, "late", &held.me).unwrap();
+    assert_eq!(mark(&held, &held.list), Some(ItemIntegrity::Clean));
+    let path = file(&held, "a.txt", "text");
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    fs::write(&path, "changed outside").unwrap();
+    assert!(altered(&held, &path), "outside Slide it is still reported");
+}
+
+#[test]
+fn an_archived_project_takes_no_changes() {
+    let held = held_with(|policies| policies.archive_anyone = false);
+    assert!(matches!(
+        archive_project(&held.root, &held.other),
+        Err(Error::NotAdmin)
+    ));
+    archive_project(&held.root, &held.me).unwrap();
+    let archived = |result: Result<(), Error>| assert!(matches!(result, Err(Error::Archived)));
+    archived(comment(&held.list, "late", &held.me));
+    archived(add_step(&held.list, None, &held.me).map(|_| ()));
+    archived(rename_item(&held.root, &held.list, "Plan", &held.me).map(|_| ()));
+    archived(set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).map(|_| ()));
+    archived(save_setup(&held.root, &held.me, ProjectPolicies::default()).map(|_| ()));
+    archived(unlock_checklist(&held.list, "", &held.me));
+    archived(archive_project(&held.root, &held.me).map(|_| ()));
+    fs::write(held.root.join("loose.txt"), "loose").unwrap();
+    open_project(&held.root).unwrap();
+    assert!(held.root.join("loose.txt").is_file());
+}
+
+// Opening
+
+#[cfg(windows)]
+#[test]
+fn a_loose_file_in_use_does_not_keep_the_project_closed() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let held = held();
+    let loose = held.root.join("loose.txt");
+    fs::write(&loose, "loose").unwrap();
+    let open = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&loose)
+        .unwrap();
+    open_project(&held.root).unwrap();
+    assert!(loose.is_file());
+    drop(open);
+    open_project(&held.root).unwrap();
+    assert!(held.docs.join("loose.txt").is_file());
+}
+
+#[test]
+fn a_summary_of_the_project_moves_nothing() {
+    let held = held();
+    let loose = held.root.join("loose.txt");
+    fs::write(&loose, "loose").unwrap();
+    let _ = project_summary(&held.root);
+    list_tree(&held.root).unwrap();
+    assert!(loose.is_file());
+}
+
+#[test]
+fn exported_sign_off_rules_stay_where_they_were_saved() {
+    let held = held();
+    let rules = held.root.join(arke_project::SIGN_RULES_FILE);
+    fs::write(&rules, "{}").unwrap();
+    open_project(&held.root).unwrap();
+    assert!(rules.is_file());
+}
+
+#[test]
+fn a_project_name_cannot_lead_out_of_its_folder() {
+    let held = held();
+    let inner = held.dir.path().join("inner");
+    fs::create_dir(&inner).unwrap();
+    for name in ["..\\Out", "../Out", "..", "a:b", "Out."] {
+        assert!(create_project(&inner, name, &held.me).is_err(), "{name}");
+    }
+    assert!(!held.dir.path().join("Out").exists());
+}
+
+// Checklists
+
+#[test]
+fn rules_in_a_copy_act_on_the_copy() {
+    let held = held();
+    let steps = load_checklist(&held.list).unwrap().groups[0].steps.clone();
+    let outside = create_checklist(&held.root, &held.docs, "Other", &held.me).unwrap();
+    let outside = load_checklist(&outside).unwrap().groups[0].steps[0]
+        .id
+        .clone();
+    set_step_rules(
+        &held.list,
+        &steps[0].id,
+        vec![hide(&steps[1].id), hide(&outside)],
+        &held.me,
+    )
+    .unwrap();
+    let copy = copy_item(&held.root, &held.list, &held.docs, &held.me).unwrap();
+    let dropped = held.docs.join("Dropped.list");
+    fs::copy(&held.list, &dropped).unwrap();
+    adopt_dropped_lists(&held.root).unwrap();
+    for path in [copy, dropped] {
+        let list = load_checklist(&path).unwrap();
+        let steps = &list.groups[0].steps;
+        assert_eq!(steps[0].rules[0].targets, [steps[1].id.clone()]);
+        assert_eq!(steps[0].rules[1].targets, std::slice::from_ref(&outside));
+    }
+    let first = load_checklist(&held.list).unwrap();
+    assert_eq!(
+        first.groups[0].steps[0].rules[0].targets,
+        [steps[1].id.clone()]
+    );
+}
+
+#[test]
+fn a_library_checklist_brings_its_rules_and_not_its_tags() {
+    let held = held();
+    let steps = load_checklist(&held.list).unwrap().groups[0].steps.clone();
+    set_step_rules(&held.list, &steps[0].id, vec![hide(&steps[1].id)], &held.me).unwrap();
+    let state = arke_project::save_project_tag(&held.root, &held.me, None, "Tax", "", 1).unwrap();
+    set_step_tags(&held.list, &steps[0].id, vec![state.tags[0].id], &held.me).unwrap();
+    let library = held.dir.path().join("Library.list");
+    fs::copy(&held.list, &library).unwrap();
+    let list = append_library_checklist(&held.list, &library, &held.me).unwrap();
+    let added = &list.groups[1].steps;
+    assert_eq!(added[0].rules[0].targets, [added[1].id.clone()]);
+    assert!(added[0].tags.is_empty());
+}
+
+#[test]
+fn a_step_goes_where_it_is_dropped() {
+    let held = held();
+    add_group(&held.list, "Second", &held.me).unwrap();
+    let list = load_checklist(&held.list).unwrap();
+    let first = &list.groups[0];
+    let (a, b) = (first.steps[0].id.clone(), first.steps[1].id.clone());
+    let list = place_step(&held.list, &a, None, Some(&first.id), &held.me).unwrap();
+    let order = |list: &arke_project::Checklist| -> Vec<String> {
+        list.groups[0].steps.iter().map(|s| s.id.clone()).collect()
+    };
+    assert_eq!(order(&list), [b.clone(), a.clone()]);
+    let list = place_step(&held.list, &b, Some(&b), None, &held.me).unwrap();
+    assert_eq!(order(&list), [b, a]);
+}
+
+#[test]
+fn a_heading_goes_with_its_last_visible_step() {
+    let held = held();
+    let group = load_checklist(&held.list).unwrap().groups[0].clone();
+    let list = add_group(&held.list, "Second", &held.me).unwrap();
+    let second = list.groups[1].clone();
+    let rule = |target: &str| StepRule {
+        when: RuleWhen::Incomplete,
+        ..hide(target)
+    };
+    let list = set_group_rules(
+        &held.list,
+        &group.id,
+        vec![rule(&second.steps[0].id)],
+        &held.me,
+    )
+    .unwrap();
+    assert!(!group_is_visible_across(&list, &[], &second.id));
+    assert!(group_is_visible_across(&list, &[], &group.id));
+}
+
+// Names, order, library, history
+
+#[test]
+fn a_rename_keeps_the_manual_order_and_may_change_only_capitals() {
+    let held = held();
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        file(&held, name, name);
+    }
+    let names = || -> Vec<String> {
+        list_tree(&held.root)
+            .unwrap()
+            .children
+            .into_iter()
+            .filter(|item| !item.is_dir)
+            .map(|item| item.name)
+            .collect()
+    };
+    let c = held.docs.join("c.txt");
+    place_item(
+        &held.root,
+        &c,
+        &held.docs,
+        Some(&held.docs.join("a.txt")),
+        &held.me,
+    )
+    .unwrap();
+    assert_eq!(names(), ["c.txt", "a.txt", "b.txt"]);
+    let z = rename_item(&held.root, &c, "z", &held.me).unwrap();
+    assert_eq!(names(), ["z.txt", "a.txt", "b.txt"]);
+    rename_item(&held.root, &z, "Z", &held.me).unwrap();
+    assert_eq!(names(), ["Z.txt", "a.txt", "b.txt"]);
+    let taken = rename_item(&held.root, &held.docs.join("Z.txt"), "a", &held.me);
+    assert!(taken.is_err());
+}
+
+#[test]
+fn a_file_placed_above_the_checklists_is_the_first_file() {
+    let held = held();
+    for name in ["a.txt", "b.txt", "c.txt", "d.txt"] {
+        file(&held, name, name);
+    }
+    fs::copy(&held.list, held.docs.join("Top.list")).unwrap();
+    let names = || -> Vec<String> {
+        list_tree(&held.root)
+            .unwrap()
+            .children
+            .into_iter()
+            .filter(|item| !item.is_dir)
+            .map(|item| item.name)
+            .collect()
+    };
+    let place = |name: &str, before: Option<&str>| {
+        place_item(
+            &held.root,
+            &held.docs.join(name),
+            &held.docs,
+            before.map(|name| held.docs.join(name)).as_deref(),
+            &held.me,
+        )
+        .unwrap();
+    };
+    place("b.txt", Some("Top.list"));
+    assert_eq!(names(), ["Top.list", "b.txt", "a.txt", "c.txt", "d.txt"]);
+    place("Top.list", Some("c.txt"));
+    assert_eq!(names(), ["Top.list", "b.txt", "a.txt", "c.txt", "d.txt"]);
+    let arrived = [
+        "d.txt".to_owned(),
+        "gone.txt".to_owned(),
+        "b.txt".to_owned(),
+    ];
+    let placed = arke_project::place_arrived(
+        &held.root,
+        &held.docs,
+        &arrived,
+        Some(&held.docs.join("c.txt")),
+        &held.me,
+    )
+    .unwrap();
+    assert_eq!(placed, ["d.txt", "b.txt"]);
+    assert_eq!(names(), ["Top.list", "a.txt", "d.txt", "b.txt", "c.txt"]);
+}
+
+#[test]
+fn library_updates_look_past_answers() {
+    let held = held();
+    let libraries = held.dir.path().join("Libraries");
+    let library = libraries.join("Audit");
+    fs::create_dir_all(&library).unwrap();
+    fs::copy(&held.list, library.join("Planning.list")).unwrap();
+    comment(&held.list, "answered", &held.me).unwrap();
+    assert!(check_library_updates(&held.root, &libraries).is_empty());
+    add_step(&held.list, None, &held.me).unwrap();
+    assert_eq!(check_library_updates(&held.root, &libraries).len(), 1);
+}
+
+#[test]
+fn a_library_with_nothing_in_it_says_so() {
+    let held = held();
+    let libraries = held.dir.path().join("Libraries");
+    fs::create_dir_all(libraries.join("Empty")).unwrap();
+    fs::write(libraries.join("Pack.slidelib"), "?").unwrap();
+    assert_eq!(list_libraries(&libraries), ["Empty"]);
+    for name in ["Empty", "Pack.slidelib"] {
+        assert!(matches!(
+            import_library(&held.root, &libraries, name),
+            Err(Error::EmptyLibrary(_))
+        ));
+    }
+}
+
+#[test]
+fn a_damaged_history_file_hides_only_itself() {
+    let held = held();
+    let before = load_history(&held.root).unwrap();
+    let dir = held.root.join(DATA_DIR).join("history");
+    fs::write(dir.join("0-bad.json"), "{").unwrap();
+    assert_eq!(load_history(&held.root).unwrap(), before);
+    assert!(!before.is_empty());
+}
+
+#[test]
+fn an_older_project_opens_with_nothing_archived_or_lost() {
+    let held = held();
+    let state = held.root.join(DATA_DIR).join("project.json");
+    let mut json: BTreeMap<String, serde_json::Value> =
+        serde_json::from_slice(&fs::read(&state).unwrap()).unwrap();
+    json.remove("checks_kept");
+    json.remove("archived");
+    fs::write(&state, serde_json::to_vec(&json).unwrap()).unwrap();
+    assert!(load_project(&held.root).unwrap().state.archived.is_none());
+    assert!(!altered(&held, &held.list));
+    assert!(load_project(&held.root).unwrap().state.checks_kept);
+}
+
+// Files other programs leave, and records in a bad state
+
+fn tree_names(held: &Held) -> Vec<String> {
+    list_tree(&held.root)
+        .unwrap()
+        .children
+        .into_iter()
+        .map(|item| item.name)
+        .collect()
+}
+
+#[test]
+fn files_that_come_and_go_with_other_programs_are_not_documents() {
+    let held = held();
+    let folder = held.docs.join("Fieldwork");
+    file(&held, "Fieldwork/a.docx", "text");
+    set_sign_mark(&held.root, &folder, &held.me, "preparer", true).unwrap();
+    // Word keeps this beside a document for as long as it is open.
+    for name in ["Fieldwork/~$a.docx", "desktop.ini", "Thumbs.db"] {
+        file(&held, name, "passing");
+    }
+    assert!(signed(&held, &folder), "opening a document changes nothing");
+    let names = tree_names(&held);
+    assert!(
+        !names
+            .iter()
+            .any(|name| name == "desktop.ini" || name == "Thumbs.db")
+    );
+    for name in ["Fieldwork/~$a.docx", "desktop.ini", "Thumbs.db"] {
+        fs::remove_file(held.docs.join(name)).unwrap();
+    }
+    assert!(missing_files(&held.root).is_empty());
+}
+
+#[test]
+fn the_project_folder_keeps_its_own_icon() {
+    let held = held();
+    let ini = held.root.join("desktop.ini");
+    fs::write(&ini, "[.ShellClassInfo]").unwrap();
+    open_project(&held.root).unwrap();
+    assert!(ini.is_file());
+}
+
+fn edit_signoffs(held: &Held, change: impl FnOnce(&str) -> String) {
+    let path = held.root.join(DATA_DIR).join("signoff.json");
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, change(&text)).unwrap();
+}
+
+#[test]
+fn signing_again_replaces_an_older_sign_off_without_a_role() {
+    let held = held();
+    let path = file(&held, "a.txt", "before");
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    edit_signoffs(&held, |text| {
+        text.replace("\"sign_role\": \"preparer\"", "\"sign_role\": \"\"")
+            .replace("\"role\": \"admin\"", "\"role\": \"preparer\"")
+    });
+    fs::write(&path, "changed").unwrap();
+    assert!(stale(&held, &path));
+    // The same account, as another computer may write it.
+    let me = Actor {
+        account: held.me.account.to_uppercase(),
+        ..held.me.clone()
+    };
+    set_sign_mark(&held.root, &path, &me, "preparer", true).unwrap();
+    assert_eq!(load_signoffs(&held.root)[&key(&held.root, &path)].len(), 1);
+    assert!(signed(&held, &path));
+}
+
+#[test]
+fn sign_offs_that_cannot_be_read_do_not_unlock_a_checklist() {
+    let held = held();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    edit_signoffs(&held, |_| "{".into());
+    assert!(comment(&held.list, "late", &held.me).is_err());
+}
+
+#[test]
+fn a_damaged_record_of_checks_never_stops_the_project() {
+    let held = held();
+    let record = held.root.join(DATA_DIR).join("checksums.json");
+    fs::write(
+        &record,
+        r#"{"v":2,"nonce":"aéb","mac":"é","blob":"日本日本"}"#,
+    )
+    .unwrap();
+    assert!(checks_lost(&held.root));
+}
+
+#[test]
+fn a_new_checklist_is_not_signed_by_who_signed_the_one_before() {
+    let held = held();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    fs::remove_file(&held.list).unwrap();
+    let folder = held.docs.join("Planning");
+    let list = create_checklist(&held.root, &folder, "Planning", &held.me).unwrap();
+    assert_eq!(list, held.list);
+    assert!(!list_is_locked(&held.root, &list));
+    assert!(!signed(&held, &list) && !stale(&held, &list));
+}
+
+#[test]
+fn an_own_edit_of_a_signed_file_says_who_made_it() {
+    let held = held();
+    let path = file(&held, "a.txt", "before");
+    set_sign_mark(&held.root, &path, &held.other, "reviewer", true).unwrap();
+    note_project_open(&held.root, &path, &held.me);
+    fs::write(&path, "my edit").unwrap();
+    reseal_project_opens(&held.root, &held.me);
+    assert!(matches!(
+        mark(&held, &path),
+        Some(ItemIntegrity::AlteredAfterSignOff { account, .. }) if account == held.me.account
+    ));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_folder_is_not_signed_while_a_file_in_it_cannot_be_read() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let held = held();
+    let path = file(&held, "Fieldwork/a.txt", "here");
+    let alone = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&path)
+        .unwrap();
+    let folder = held.docs.join("Fieldwork");
+    assert!(set_sign_mark(&held.root, &folder, &held.me, "preparer", true).is_err());
+    drop(alone);
+    set_sign_mark(&held.root, &folder, &held.me, "preparer", true).unwrap();
+    assert!(signed(&held, &folder));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_save_waits_for_a_program_reading_the_file() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let held = held();
+    // As a backup or virus scanner opens it: others may read it, not replace it.
+    let reading = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&held.list)
+        .unwrap();
+    let done = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        drop(reading);
+    });
+    comment(&held.list, "kept", &held.me).unwrap();
+    done.join().unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn a_folder_without_access_does_not_empty_the_tree() {
+    let held = held();
+    let folder = held.docs.join("Fieldwork");
+    let user = std::env::var("USERNAME").unwrap();
+    let access = |args: &[&str]| {
+        let run = std::process::Command::new("icacls")
+            .arg(&folder)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(run.status.success());
+    };
+    access(&["/deny", &format!("{user}:(RD)")]);
+    let refused = fs::read_dir(&folder).is_err();
+    let tree = list_tree(&held.root);
+    access(&["/remove:d", &user]);
+    assert!(refused);
+    assert_eq!(tree.unwrap().children.len(), 3);
+}
+
+// Names, answers and libraries
+
+#[test]
+fn a_group_heading_may_hold_any_text() {
+    let held = held();
+    let list = add_group(&held.list, "Income / expenses: complete?", &held.me).unwrap();
+    assert_eq!(list.groups[1].title, "Income / expenses: complete?");
+    assert!(add_group(&held.list, "  ", &held.me).is_err());
+}
+
+#[test]
+fn a_name_cannot_hide_an_item_or_double_its_ending() {
+    let held = held();
+    let path = file(&held, "a.txt", "text");
+    assert!(rename_item(&held.root, &path, ".a", &held.me).is_err());
+    let path = rename_item(&held.root, &path, "Report.TXT", &held.me).unwrap();
+    assert_eq!(path.file_name().unwrap(), "Report.txt");
+}
+
+#[test]
+fn a_written_answer_survives_a_change_to_yes_or_no() {
+    let held = held();
+    let step = load_checklist(&held.list).unwrap().groups[0].steps[1].clone();
+    let patch = StepPatch {
+        step_id: step.id.clone(),
+        expected_revision: step.answer.revision,
+        value: Some(arke_project::AnswerValue::Text("Large sales".into())),
+        comment: "Ask Maria".into(),
+        complete: false,
+    };
+    save_answers(&held.list, &[patch], &held.me).unwrap();
+    let kind = arke_project::AnswerType::YesNo;
+    let list =
+        arke_project::update_step(&held.list, &step.id, "PLN-002", "Any?", kind, &held.me).unwrap();
+    let comment = &list.step(&step.id).unwrap().answer.comment;
+    assert!(comment.contains("Ask Maria") && comment.contains("Large sales"));
+}
+
+#[test]
+fn an_imported_library_checklist_starts_unanswered() {
+    let held = held();
+    let library = held.dir.path().join("Libraries").join("Audit");
+    fs::create_dir_all(&library).unwrap();
+    let step = load_checklist(&held.list).unwrap().groups[0].steps[0].clone();
+    let patch = StepPatch {
+        step_id: step.id,
+        expected_revision: step.answer.revision,
+        value: Some(arke_project::AnswerValue::Choice("yes".into())),
+        comment: "Last year".into(),
+        complete: true,
+    };
+    save_answers(&held.list, &[patch], &held.me).unwrap();
+    fs::copy(&held.list, library.join("Cash.list")).unwrap();
+    import_library(&held.root, &held.dir.path().join("Libraries"), "Audit").unwrap();
+    let list = load_checklist(&held.docs.join("Cash.list")).unwrap();
+    assert_ne!(list.id, load_checklist(&held.list).unwrap().id);
+    assert_eq!(
+        list.groups[0].steps[0].answer,
+        arke_project::Answer::default()
+    );
+}
+
+#[test]
+fn a_hide_rule_on_a_group_wins_over_a_later_show_rule() {
+    let held = held();
+    let mut list = add_group(&held.list, "Second", &held.me).unwrap();
+    let target = list.groups[1].id.clone();
+    list.groups[1].steps.clear();
+    let rule = |action| StepRule {
+        when: RuleWhen::Incomplete,
+        action,
+        ..hide(&target)
+    };
+    list.groups[0].steps[0].rules = vec![rule(RuleAction::Hide)];
+    list.groups[0].steps[1].rules = vec![rule(RuleAction::Show)];
+    assert!(!group_is_visible_across(&list, &[], &target));
+}
+
+// A last look
+
+#[test]
+fn a_stray_slide_file_among_the_documents_is_no_project_of_its_own() {
+    let held = held();
+    fs::write(held.docs.join("Planning").join("Old.slide"), "{}").unwrap();
+    comment(&held.list, "still saved", &held.me).unwrap();
+    assert_eq!(open_project(&held.list).unwrap().root, held.root);
+}
+
+#[test]
+fn a_loose_file_with_a_taken_name_is_kept_beside_the_other() {
+    let held = held();
+    fs::write(held.docs.join("memo.txt"), "first").unwrap();
+    fs::write(held.root.join("memo.txt"), "second").unwrap();
+    open_project(&held.root).unwrap();
+    assert_eq!(fs::read(held.docs.join("memo.txt")).unwrap(), b"first");
+    assert_eq!(fs::read(held.docs.join("memo 2.txt")).unwrap(), b"second");
+}
+
+#[test]
+fn keeping_a_name_is_no_rename_in_the_history() {
+    let held = held();
+    let before = load_history(&held.root).unwrap().len();
+    rename_item(&held.root, &held.list, "Planning", &held.me).unwrap();
+    assert_eq!(load_history(&held.root).unwrap().len(), before);
+}
+
+#[cfg(windows)]
+#[test]
+fn library_lists_that_differ_in_capitals_are_both_imported() {
+    let held = held();
+    let library = held.dir.path().join("Libraries").join("Audit");
+    for (folder, name) in [("a", "Cash.list"), ("b", "cash.list")] {
+        fs::create_dir_all(library.join(folder)).unwrap();
+        fs::copy(&held.list, library.join(folder).join(name)).unwrap();
+    }
+    import_library(&held.root, &held.dir.path().join("Libraries"), "Audit").unwrap();
+    assert!(held.docs.join("Cash.list").is_file());
+    assert!(held.docs.join("cash 2.list").is_file());
+}

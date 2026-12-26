@@ -1,0 +1,4996 @@
+_version: 2
+# Slide projects and checklists.
+
+project.comment:
+  en: Comment
+  zh-TW: 註解
+  zh-CN: 注释
+  de: Kommentar
+  es: Comentario
+  pt-BR: Comentário
+  ja: コメント
+  ru: Комментарий
+  fr: Commentaire
+  ko: 메모
+  th: ความเห็น
+  vi: Ghi chú
+  it: Commento
+  pl: Komentarz
+  uk: Коментар
+  el-GR: Σχόλιο
+project.text_answer:
+  en: Answer
+  zh-TW: 回答
+  zh-CN: 回答
+  de: Antwort
+  es: Respuesta
+  pt-BR: Resposta
+  ja: 回答
+  ru: Ответ
+  fr: Réponse
+  ko: 답변
+  th: คำตอบ
+  vi: Câu trả lời
+  it: Risposta
+  pl: Odpowiedź
+  uk: Відповідь
+  el-GR: Απάντηση
+project.conflict:
+  en: Someone else changed this step. Your draft is kept; save again after you review it.
+  zh-TW: 其他人已變更此步驟。你的草稿仍保留，請檢查後再儲存。
+  zh-CN: 其他人已更改此步骤。你的草稿仍保留，请检查后再保存。
+  de: Jemand anderes hat diesen Schritt geändert. Ihr Entwurf bleibt erhalten; speichern Sie erneut, nachdem Sie ihn geprüft haben.
+  es: Otra persona cambió este paso. Se conserva su borrador; guárdelo de nuevo después de revisarlo.
+  pt-BR: Outra pessoa alterou esta etapa. Seu rascunho foi mantido; salve de novo depois de revisá-lo.
+  ja: 他の人がこの手順を変更しました。下書きは残っています。確認してから再度保存してください。
+  ru: Этот шаг изменил другой пользователь. Черновик сохранён; проверьте его и сохраните снова.
+  fr: Quelqu'un d'autre a modifié cette étape. Votre brouillon est conservé ; enregistrez à nouveau après l'avoir relu.
+  ko: 다른 사람이 이 단계를 변경했습니다. 초안은 유지됩니다. 확인한 뒤 다시 저장하세요.
+  th: มีผู้อื่นเปลี่ยนขั้นตอนนี้ ฉบับร่างของคุณยังอยู่ โปรดตรวจแล้วบันทึกอีกครั้ง
+  vi: Người khác đã đổi bước này. Bản nháp của bạn được giữ; hãy xem lại rồi lưu lại.
+  it: Qualcun altro ha modificato questo passaggio. La bozza è conservata; salva di nuovo dopo averla controllata.
+  pl: Ktoś inny zmienił ten krok. Twój szkic został zachowany; zapisz ponownie po sprawdzeniu.
+  uk: Цей крок змінив інший користувач. Чернетку збережено; перевірте її та збережіть знову.
+  el-GR: Κάποιος άλλος άλλαξε αυτό το βήμα. Το πρόχειρό σας διατηρείται· αποθηκεύστε ξανά αφού το ελέγξετε.
+project.need_identity:
+  en: Set your name and initials in Settings › Slide Projects before opening a project.
+  zh-TW: 開啟專案前，請先在「設定 › Slide 專案」填寫姓名與縮寫。
+  zh-CN: 打开项目前，请先在“设置 › Slide 项目”填写姓名和缩写。
+  de: Legen Sie vor dem Öffnen eines Projekts Namen und Initialen unter Einstellungen › Slide-Projekte fest.
+  es: Indique su nombre e iniciales en Configuración › Proyectos de Slide antes de abrir un proyecto.
+  pt-BR: Defina seu nome e iniciais em Configurações › Projetos do Slide antes de abrir um projeto.
+  ja: プロジェクトを開く前に、設定 › Slide プロジェクトで名前とイニシャルを設定してください。
+  ru: Перед открытием проекта укажите имя и инициалы в Параметры › Проекты Slide.
+  fr: Indiquez votre nom et vos initiales dans Paramètres › Projets Slide avant d'ouvrir un projet.
+  ko: 프로젝트를 열기 전에 설정 › Slide 프로젝트에서 이름과 이니셜을 지정하세요.
+  th: ตั้งชื่อและอักษรย่อใน การตั้งค่า › โปรเจกต์ Slide ก่อนเปิดโปรเจกต์
+  vi: Đặt tên và chữ viết tắt trong Cài đặt › Dự án Slide trước khi mở dự án.
+  it: Imposta nome e iniziali in Impostazioni › Progetti Slide prima di aprire un progetto.
+  pl: Przed otwarciem projektu ustaw imię i inicjały w Ustawienia › Projekty Slide.
+  uk: Перед відкриттям проєкту вкажіть ім’я та ініціали в Параметри › Проєкти Slide.
+  el-GR: Ορίστε όνομα και αρχικά στις Ρυθμίσεις › Έργα Slide πριν ανοίξετε ένα έργο.
+project.role_pending:
+  en: Your role is waiting for an administrator to approve it.
+  zh-TW: 你的角色正在等待系統管理員核准。
+  zh-CN: 你的角色正在等待管理员批准。
+  de: Ihre Rolle wartet auf die Freigabe durch einen Administrator.
+  es: Su rol está pendiente de aprobación por un administrador.
+  pt-BR: Sua função está aguardando a aprovação de um administrador.
+  ja: 役割は管理者の承認待ちです。
+  ru: Ваша роль ожидает одобрения администратора.
+  fr: Votre rôle attend l'approbation d'un administrateur.
+  ko: 역할이 관리자 승인을 기다리고 있습니다.
+  th: บทบาทของคุณกำลังรอผู้ดูแลอนุมัติ
+  vi: Vai trò của bạn đang chờ quản trị viên duyệt.
+  it: Il tuo ruolo è in attesa di approvazione da un amministratore.
+  pl: Twoja rola czeka na zatwierdzenie przez administratora.
+  uk: Ваша роль очікує схвалення адміністратора.
+  el-GR: Ο ρόλος σας περιμένει έγκριση από διαχειριστή.
+project.pick_role:
+  en: Ask for a role in this project
+  zh-TW: 申請此專案中的角色
+  zh-CN: 申请此项目中的角色
+  de: Eine Rolle in diesem Projekt anfragen
+  es: Solicitar un rol en este proyecto
+  pt-BR: Pedir uma função neste projeto
+  ja: このプロジェクトでの役割を申請
+  ru: Запросить роль в этом проекте
+  fr: Demander un rôle dans ce projet
+  ko: 이 프로젝트에서 역할 요청
+  th: ขอบทบาทในโปรเจกต์นี้
+  vi: Yêu cầu một vai trò trong dự án này
+  it: Richiedi un ruolo in questo progetto
+  pl: Poproś o rolę w tym projekcie
+  uk: Попросити роль у цьому проєкті
+  el-GR: Ζητήστε ρόλο σε αυτό το έργο
+project.role_preparer:
+  en: Preparer
+  zh-TW: 編製者
+  zh-CN: 编制者
+  de: Ersteller
+  es: Preparador
+  pt-BR: Preparador
+  ja: 作成者
+  ru: Исполнитель
+  fr: Préparateur
+  ko: 작성자
+  th: ผู้จัดทำ
+  vi: Người lập
+  it: Preparatore
+  pl: Przygotowujący
+  uk: Виконавець
+  el-GR: Συντάκτης
+project.role_reviewer:
+  en: Reviewer
+  zh-TW: 覆核者
+  zh-CN: 复核者
+  de: Prüfer
+  es: Revisor
+  pt-BR: Revisor
+  ja: レビュー担当
+  ru: Проверяющий
+  fr: Réviseur
+  ko: 검토자
+  th: ผู้ตรวจทาน
+  vi: Người soát
+  it: Revisore
+  pl: Recenzent
+  uk: Перевіряльник
+  el-GR: Ελεγκτής
+project.role_author:
+  en: Author
+  zh-TW: 作者
+  zh-CN: 作者
+  de: Autor
+  es: Autor
+  pt-BR: Autor
+  ja: 著者
+  ru: Автор
+  fr: Auteur
+  ko: 저자
+  th: ผู้เขียน
+  vi: Tác giả
+  it: Autore
+  pl: Autor
+  uk: Автор
+  el-GR: Συντάκτης περιεχομένου
+project.role_viewer:
+  en: Viewer
+  zh-TW: 檢視者
+  zh-CN: 查看者
+  de: Betrachter
+  es: Lector
+  pt-BR: Visualizador
+  ja: 閲覧者
+  ru: Наблюдатель
+  fr: Lecteur
+  ko: 열람자
+  th: ผู้ดู
+  vi: Người xem
+  it: Visualizzatore
+  pl: Przeglądający
+  uk: Переглядач
+  el-GR: Θεατής
+project.role_admin:
+  en: Administrator
+  zh-TW: 系統管理員
+  zh-CN: 管理员
+  de: Administrator
+  es: Administrador
+  pt-BR: Administrador
+  ja: 管理者
+  ru: Администратор
+  fr: Administrateur
+  ko: 관리자
+  th: ผู้ดูแล
+  vi: Quản trị viên
+  it: Amministratore
+  pl: Administrator
+  uk: Адміністратор
+  el-GR: Διαχειριστής
+project.pending_members:
+  en: People waiting to join this project
+  zh-TW: 等待加入此專案的人
+  zh-CN: 等待加入此项目的人
+  de: Personen, die auf den Beitritt zu diesem Projekt warten
+  es: Personas que esperan unirse a este proyecto
+  pt-BR: Pessoas aguardando para entrar neste projeto
+  ja: このプロジェクトへの参加を待っている人
+  ru: Люди, ожидающие доступа к этому проекту
+  fr: Personnes en attente pour rejoindre ce projet
+  ko: 이 프로젝트 참여를 기다리는 사람
+  th: ผู้ที่รอเข้าร่วมโปรเจกต์นี้
+  vi: Những người đang chờ tham gia dự án này
+  it: Persone in attesa di entrare in questo progetto
+  pl: Osoby czekające na dołączenie do tego projektu
+  uk: Люди, які чекають на приєднання до цього проєкту
+  el-GR: Άτομα που περιμένουν να συμμετάσχουν σε αυτό το έργο
+project.approve:
+  en: Approve
+  zh-TW: 核准
+  zh-CN: 批准
+  de: Freigeben
+  es: Aprobar
+  pt-BR: Aprovar
+  ja: 承認
+  ru: Одобрить
+  fr: Approuver
+  ko: 승인
+  th: อนุมัติ
+  vi: Duyệt
+  it: Approva
+  pl: Zatwierdź
+  uk: Схвалити
+  el-GR: Έγκριση
+project.history:
+  en: History
+  zh-TW: 歷程
+  zh-CN: 历史
+  de: Verlauf
+  es: Historial
+  pt-BR: Histórico
+  ja: 履歴
+  ru: Журнал
+  fr: Historique
+  ko: 기록
+  th: ประวัติ
+  vi: Lịch sử
+  it: Cronologia
+  pl: Historia
+  uk: Історія
+  el-GR: Ιστορικό
+project.pick_checklist:
+  en: Choose a checklist in the tree
+  zh-TW: 在樹狀目錄中選擇檢查清單
+  zh-CN: 在树状目录中选择检查清单
+  de: Wählen Sie eine Checkliste im Baum
+  es: Elija una lista de comprobación en el árbol
+  pt-BR: Escolha uma lista de verificação na árvore
+  ja: ツリーからチェックリストを選んでください
+  ru: Выберите контрольный список в дереве
+  fr: Choisissez une liste de contrôle dans l'arborescence
+  ko: 트리에서 체크리스트를 선택하세요
+  th: เลือกเช็คลิสต์ในแผนผัง
+  vi: Chọn danh sách kiểm tra trong cây thư mục
+  it: Scegli una checklist nell'albero
+  pl: Wybierz listę kontrolną w drzewie
+  uk: Виберіть контрольний список у дереві
+  el-GR: Επιλέξτε λίστα ελέγχου στο δέντρο
+project.complete:
+  en: Complete
+  zh-TW: 完成
+  zh-CN: 完成
+  de: Erledigt
+  es: Completado
+  pt-BR: Concluído
+  ja: 完了
+  ru: Готово
+  fr: Terminé
+  ko: 완료
+  th: เสร็จ
+  vi: Hoàn tất
+  it: Completato
+  pl: Ukończone
+  uk: Готово
+  el-GR: Ολοκληρώθηκε
+project.yes:
+  en: "Yes"
+  zh-TW: 是
+  zh-CN: 是
+  de: Ja
+  es: Sí
+  pt-BR: Sim
+  ja: はい
+  ru: Да
+  fr: Oui
+  ko: 예
+  th: ใช่
+  vi: Có
+  it: Sì
+  pl: Tak
+  uk: Так
+  el-GR: Ναι
+project.no:
+  en: "No"
+  zh-TW: 否
+  zh-CN: 否
+  de: Nein
+  es: "No"
+  pt-BR: Não
+  ja: いいえ
+  ru: Нет
+  fr: Non
+  ko: 아니요
+  th: ไม่
+  vi: Không
+  it: "No"
+  pl: Nie
+  uk: Ні
+  el-GR: Όχι
+project.na:
+  en: N/A
+  zh-TW: 不適用
+  zh-CN: 不适用
+  de: k. A.
+  es: N/A
+  pt-BR: N/A
+  ja: 該当なし
+  ru: Н/Д
+  fr: S.O.
+  ko: 해당 없음
+  th: ไม่เกี่ยวข้อง
+  vi: Không áp dụng
+  it: N/D
+  pl: Nd.
+  uk: Н/З
+  el-GR: Δ/Υ
+project.new:
+  en: New project
+  zh-TW: 新增專案
+  zh-CN: 新建项目
+  de: Neues Projekt
+  es: Nuevo proyecto
+  pt-BR: Novo projeto
+  ja: 新しいプロジェクト
+  ru: Новый проект
+  fr: Nouveau projet
+  ko: 새 프로젝트
+  th: โปรเจกต์ใหม่
+  vi: Dự án mới
+  it: Nuovo progetto
+  pl: Nowy projekt
+  uk: Новий проєкт
+  el-GR: Νέο έργο
+project.open:
+  en: Open project
+  zh-TW: 開啟專案
+  zh-CN: 打开项目
+  de: Projekt öffnen
+  es: Abrir proyecto
+  pt-BR: Abrir projeto
+  ja: プロジェクトを開く
+  ru: Открыть проект
+  fr: Ouvrir le projet
+  ko: 프로젝트 열기
+  th: เปิดโปรเจกต์
+  vi: Mở dự án
+  it: Apri progetto
+  pl: Otwórz projekt
+  uk: Відкрити проєкт
+  el-GR: Άνοιγμα έργου
+project.name:
+  en: Project name
+  zh-TW: 專案名稱
+  zh-CN: 项目名称
+  de: Projektname
+  es: Nombre del proyecto
+  pt-BR: Nome do projeto
+  ja: プロジェクト名
+  ru: Имя проекта
+  fr: Nom du projet
+  ko: 프로젝트 이름
+  th: ชื่อโปรเจกต์
+  vi: Tên dự án
+  it: Nome del progetto
+  pl: Nazwa projektu
+  uk: Назва проєкту
+  el-GR: Όνομα έργου
+project.default_name:
+  en: Client
+  zh-TW: 客戶
+  zh-CN: 客户
+  de: Mandant
+  es: Cliente
+  pt-BR: Cliente
+  ja: クライアント
+  ru: Клиент
+  fr: Client
+  ko: 고객
+  th: ลูกค้า
+  vi: Khách hàng
+  it: Cliente
+  pl: Klient
+  uk: Клієнт
+  el-GR: Πελάτης
+project.create:
+  en: Create
+  zh-TW: 建立
+  zh-CN: 创建
+  de: Erstellen
+  es: Crear
+  pt-BR: Criar
+  ja: 作成
+  ru: Создать
+  fr: Créer
+  ko: 만들기
+  th: สร้าง
+  vi: Tạo
+  it: Crea
+  pl: Utwórz
+  uk: Створити
+  el-GR: Δημιουργία
+project.cancel:
+  en: Cancel
+  zh-TW: 取消
+  zh-CN: 取消
+  de: Abbrechen
+  es: Cancelar
+  pt-BR: Cancelar
+  ja: キャンセル
+  ru: Отмена
+  fr: Annuler
+  ko: 취소
+  th: ยกเลิก
+  vi: Hủy
+  it: Annulla
+  pl: Anuluj
+  uk: Скасувати
+  el-GR: Ακύρωση
+settings.page_projects:
+  en: Slide Projects
+  zh-TW: Slide 專案
+  zh-CN: Slide 项目
+  de: Slide-Projekte
+  es: Proyectos de Slide
+  pt-BR: Projetos do Slide
+  ja: Slide プロジェクト
+  ru: Проекты Slide
+  fr: Projets Slide
+  ko: Slide 프로젝트
+  th: โปรเจกต์ Slide
+  vi: Dự án Slide
+  it: Progetti Slide
+  pl: Projekty Slide
+  uk: Проєкти Slide
+  el-GR: Έργα Slide
+settings.group_project_identity:
+  en: Your name on completed steps
+  zh-TW: 完成步驟時顯示的姓名
+  zh-CN: 完成步骤时显示的姓名
+  de: Ihr Name auf erledigten Schritten
+  es: Su nombre en los pasos completados
+  pt-BR: Seu nome nas etapas concluídas
+  ja: 完了した手順に表示する名前
+  ru: Ваше имя на выполненных шагах
+  fr: Votre nom sur les étapes terminées
+  ko: 완료한 단계에 표시할 이름
+  th: ชื่อของคุณบนขั้นตอนที่ทำเสร็จ
+  vi: Tên của bạn trên các bước đã hoàn tất
+  it: Il tuo nome sui passaggi completati
+  pl: Twoje imię na ukończonych krokach
+  uk: Ваше ім’я на виконаних кроках
+  el-GR: Το όνομά σας στα ολοκληρωμένα βήματα
+settings.project_user_name:
+  en: Name
+  zh-TW: 姓名
+  zh-CN: 姓名
+  de: Name
+  es: Nombre
+  pt-BR: Nome
+  ja: 名前
+  ru: Имя
+  fr: Nom
+  ko: 이름
+  th: ชื่อ
+  vi: Tên
+  it: Nome
+  pl: Imię
+  uk: Ім’я
+  el-GR: Όνομα
+settings.project_user_name_desc:
+  en: Written on steps you mark complete
+  zh-TW: 寫在你標為完成的步驟上
+  zh-CN: 写在你标为完成的步骤上
+  de: Wird auf Schritte geschrieben, die Sie als erledigt markieren
+  es: Se escribe en los pasos que marca como completados
+  pt-BR: Gravado nas etapas que você marca como concluídas
+  ja: 完了にした手順に記録されます
+  ru: Записывается на шагах, которые вы отмечаете выполненными
+  fr: Inscrit sur les étapes que vous marquez comme terminées
+  ko: 완료로 표시한 단계에 기록됩니다
+  th: เขียนบนขั้นตอนที่คุณทำเครื่องหมายว่าเสร็จ
+  vi: Ghi trên các bước bạn đánh dấu hoàn tất
+  it: Scritto sui passaggi che segni come completati
+  pl: Zapisywane na krokach oznaczonych jako ukończone
+  uk: Записується на кроках, які ви позначаєте виконаними
+  el-GR: Γράφεται στα βήματα που σημειώνετε ως ολοκληρωμένα
+settings.project_initials:
+  en: Initials
+  zh-TW: 縮寫
+  zh-CN: 缩写
+  de: Initialen
+  es: Iniciales
+  pt-BR: Iniciais
+  ja: イニシャル
+  ru: Инициалы
+  fr: Initiales
+  ko: 이니셜
+  th: อักษรย่อ
+  vi: Chữ viết tắt
+  it: Iniziali
+  pl: Inicjały
+  uk: Ініціали
+  el-GR: Αρχικά
+settings.project_initials_desc:
+  en: Unique in each project; shown on completed steps
+  zh-TW: 在每個專案中必須唯一，並顯示在已完成的步驟上
+  zh-CN: 在每个项目中必须唯一，并显示在已完成的步骤上
+  de: In jedem Projekt eindeutig; erscheint auf erledigten Schritten
+  es: Únicas en cada proyecto; se muestran en los pasos completados
+  pt-BR: Únicas em cada projeto; aparecem nas etapas concluídas
+  ja: 各プロジェクトで一意。完了した手順に表示されます
+  ru: Уникальны в каждом проекте; показываются на выполненных шагах
+  fr: Uniques dans chaque projet ; affichées sur les étapes terminées
+  ko: 각 프로젝트에서 고유하며 완료한 단계에 표시됩니다
+  th: ต้องไม่ซ้ำในแต่ละโปรเจกต์ และแสดงบนขั้นตอนที่ทำเสร็จ
+  vi: Duy nhất trong mỗi dự án; hiện trên các bước đã hoàn tất
+  it: Univoche in ogni progetto; mostrate sui passaggi completati
+  pl: Unikalne w każdym projekcie; widoczne na ukończonych krokach
+  uk: Унікальні в кожному проєкті; показуються на виконаних кроках
+  el-GR: Μοναδικά σε κάθε έργο· εμφανίζονται στα ολοκληρωμένα βήματα
+settings.project_libraries:
+  en: Libraries folder
+  zh-TW: 程式庫資料夾
+  zh-CN: 库文件夹
+  de: Bibliotheksordner
+  es: Carpeta de bibliotecas
+  pt-BR: Pasta de bibliotecas
+  ja: ライブラリのフォルダー
+  ru: Папка библиотек
+  fr: Dossier des bibliothèques
+  ko: 라이브러리 폴더
+  th: โฟลเดอร์ไลบรารี
+  vi: Thư mục thư viện
+  it: Cartella delle librerie
+  pl: Folder bibliotek
+  uk: Папка бібліотек
+  el-GR: Φάκελος βιβλιοθηκών
+settings.project_libraries_desc:
+  en: Where checklist libraries are kept
+  zh-TW: 檢查清單程式庫的存放位置
+  zh-CN: 检查清单库的存放位置
+  de: Ort, an dem Checklisten-Bibliotheken liegen
+  es: Dónde se guardan las bibliotecas de listas de comprobación
+  pt-BR: Onde as bibliotecas de listas de verificação ficam
+  ja: チェックリストライブラリの保存場所
+  ru: Где хранятся библиотеки контрольных списков
+  fr: Emplacement des bibliothèques de listes de contrôle
+  ko: 체크리스트 라이브러리를 두는 위치
+  th: ที่เก็บไลบรารีเช็คลิสต์
+  vi: Nơi lưu thư viện danh sách kiểm tra
+  it: Dove sono tenute le librerie di checklist
+  pl: Miejsce przechowywania bibliotek list kontrolnych
+  uk: Де зберігаються бібліотеки контрольних списків
+  el-GR: Πού φυλάσσονται οι βιβλιοθήκες λιστών ελέγχου
+settings.project_open_here:
+  en: Open a project over the current tab
+  zh-TW: 在目前分頁上開啟專案
+  zh-CN: 在当前标签页上打开项目
+  de: Projekt über der aktuellen Registerkarte öffnen
+  es: Abrir un proyecto sobre la pestaña actual
+  pt-BR: Abrir um projeto sobre a guia atual
+  ja: 現在のタブの上にプロジェクトを開く
+  ru: Открывать проект поверх текущей вкладки
+  fr: Ouvrir un projet par-dessus l'onglet actuel
+  ko: 현재 탭 위에 프로젝트 열기
+  th: เปิดโปรเจกต์ทับแท็บปัจจุบัน
+  vi: Mở dự án trên thẻ hiện tại
+  it: Apri un progetto sopra la scheda corrente
+  pl: Otwieraj projekt nad bieżącą kartą
+  uk: Відкривати проєкт поверх поточної вкладки
+  el-GR: Άνοιγμα έργου πάνω από την τρέχουσα καρτέλα
+settings.project_open_here_desc:
+  en: "Off: a project or checklist opens in a new tab"
+  zh-TW: 關閉時，專案或檢查清單會在新分頁開啟
+  zh-CN: 关闭时，项目或检查清单会在新标签页打开
+  de: "Aus: Ein Projekt oder eine Checkliste öffnet sich in einer neuen Registerkarte"
+  es: "Desactivado: un proyecto o una lista se abre en una pestaña nueva"
+  pt-BR: "Desligado: um projeto ou lista abre em uma nova guia"
+  ja: オフにすると、プロジェクトやチェックリストは新しいタブで開きます
+  ru: "Выкл.: проект или контрольный список открывается в новой вкладке"
+  fr: "Désactivé : un projet ou une liste s'ouvre dans un nouvel onglet"
+  ko: "끄면 프로젝트나 체크리스트가 새 탭에서 열립니다"
+  th: "ปิด: โปรเจกต์หรือเช็คลิสต์จะเปิดในแท็บใหม่"
+  vi: "Tắt: dự án hoặc danh sách kiểm tra mở trong thẻ mới"
+  it: "Disattivato: un progetto o una checklist si apre in una nuova scheda"
+  pl: "Wyłączone: projekt lub lista kontrolna otwiera się w nowej karcie"
+  uk: "Вимкнено: проєкт або контрольний список відкривається в новій вкладці"
+  el-GR: "Ανενεργό: ένα έργο ή μια λίστα ανοίγει σε νέα καρτέλα"
+project.location:
+  en: Location
+  zh-TW: 位置
+  zh-CN: 位置
+  de: Speicherort
+  es: Ubicación
+  pt-BR: Local
+  ja: 場所
+  ru: Расположение
+  fr: Emplacement
+  ko: 위치
+  th: ตำแหน่ง
+  vi: Vị trí
+  it: Posizione
+  pl: Lokalizacja
+  uk: Розташування
+  el-GR: Θέση
+project.template:
+  en: Folder template
+  zh-TW: 資料夾範本
+  zh-CN: 文件夹模板
+  de: Ordnervorlage
+  es: Plantilla de carpetas
+  pt-BR: Modelo de pastas
+  ja: フォルダーテンプレート
+  ru: Шаблон папок
+  fr: Modèle de dossiers
+  ko: 폴더 템플릿
+  th: เทมเพลตโฟลเดอร์
+  vi: Mẫu thư mục
+  it: Modello di cartelle
+  pl: Szablon folderów
+  uk: Шаблон папок
+  el-GR: Πρότυπο φακέλων
+project.template_default:
+  en: Sample folders (Planning, Fieldwork, Completion)
+  zh-TW: 範例資料夾（規劃、外勤、完成）
+  zh-CN: 示例文件夹（规划、外勤、完成）
+  de: Beispielordner (Planung, Feldarbeit, Abschluss)
+  es: Carpetas de ejemplo (Planificación, Trabajo de campo, Cierre)
+  pt-BR: Pastas de exemplo (Planejamento, Trabalho de campo, Conclusão)
+  ja: サンプルフォルダー（計画、実査、完了）
+  ru: Образец папок (Планирование, Полевая работа, Завершение)
+  fr: Dossiers d'exemple (Planification, Terrain, Achèvement)
+  ko: 샘플 폴더(계획, 현장, 완료)
+  th: โฟลเดอร์ตัวอย่าง (วางแผน, ภาคสนาม, สรุป)
+  vi: Thư mục mẫu (Lập kế hoạch, Thực địa, Hoàn tất)
+  it: Cartelle di esempio (Pianificazione, Lavoro sul campo, Chiusura)
+  pl: Foldery przykładowe (Planowanie, Praca w terenie, Zakończenie)
+  uk: Зразкові папки (Планування, Польова робота, Завершення)
+  el-GR: Δείγματα φακέλων (Σχεδιασμός, Επιτόπια εργασία, Ολοκλήρωση)
+project.library_import:
+  en: Library content
+  zh-TW: 程式庫內容
+  zh-CN: 库内容
+  de: Bibliotheksinhalt
+  es: Contenido de la biblioteca
+  pt-BR: Conteúdo da biblioteca
+  ja: ライブラリの内容
+  ru: Содержимое библиотеки
+  fr: Contenu de la bibliothèque
+  ko: 라이브러리 내용
+  th: เนื้อหาไลบรารี
+  vi: Nội dung thư viện
+  it: Contenuto della libreria
+  pl: Zawartość biblioteki
+  uk: Вміст бібліотеки
+  el-GR: Περιεχόμενο βιβλιοθήκης
+project.library_none:
+  en: None
+  zh-TW: 無
+  zh-CN: 无
+  de: Keine
+  es: Ninguno
+  pt-BR: Nenhum
+  ja: なし
+  ru: Нет
+  fr: Aucun
+  ko: 없음
+  th: ไม่มี
+  vi: Không có
+  it: Nessuno
+  pl: Brak
+  uk: Немає
+  el-GR: Κανένα
+project.library_pick:
+  en: Choose a library
+  zh-TW: 選擇程式庫
+  zh-CN: 选择库
+  de: Bibliothek wählen
+  es: Elegir una biblioteca
+  pt-BR: Escolher uma biblioteca
+  ja: ライブラリを選択
+  ru: Выберите библиотеку
+  fr: Choisir une bibliothèque
+  ko: 라이브러리 선택
+  th: เลือกไลบรารี
+  vi: Chọn thư viện
+  it: Scegli una libreria
+  pl: Wybierz bibliotekę
+  uk: Виберіть бібліотеку
+  el-GR: Επιλέξτε βιβλιοθήκη
+project.setup_title:
+  en: Set up this project
+  zh-TW: 設定此專案
+  zh-CN: 设置此项目
+  de: Dieses Projekt einrichten
+  es: Configurar este proyecto
+  pt-BR: Configurar este projeto
+  ja: このプロジェクトを設定
+  ru: Настроить этот проект
+  fr: Configurer ce projet
+  ko: 이 프로젝트 설정
+  th: ตั้งค่าโปรเจกต์นี้
+  vi: Thiết lập dự án này
+  it: Configura questo progetto
+  pl: Skonfiguruj ten projekt
+  uk: Налаштувати цей проєкт
+  el-GR: Ρύθμιση αυτού του έργου
+project.setup_desc:
+  en: These defaults can be changed later by an administrator.
+  zh-TW: 系統管理員之後仍可變更這些預設值。
+  zh-CN: 管理员之后仍可更改这些默认值。
+  de: Ein Administrator kann diese Vorgaben später ändern.
+  es: Un administrador puede cambiar estos valores más adelante.
+  pt-BR: Um administrador pode alterar estes padrões depois.
+  ja: これらの既定値は後から管理者が変更できます。
+  ru: Администратор сможет изменить эти значения позже.
+  fr: Un administrateur pourra modifier ces valeurs plus tard.
+  ko: 관리자는 나중에 이 기본값을 바꿀 수 있습니다.
+  th: ผู้ดูแลสามารถเปลี่ยนค่าเริ่มต้นเหล่านี้ได้ในภายหลัง
+  vi: Quản trị viên có thể đổi các mặc định này sau.
+  it: Un amministratore potrà modificare questi valori in seguito.
+  pl: Administrator może później zmienić te ustawienia domyślne.
+  uk: Адміністратор зможе змінити ці типові значення пізніше.
+  el-GR: Ένας διαχειριστής μπορεί να αλλάξει αυτές τις προεπιλογές αργότερα.
+project.setup_same_person:
+  en: The same person may prepare and review
+  zh-TW: 同一人可以編製與覆核
+  zh-CN: 同一人可以编制和复核
+  de: Dieselbe Person darf erstellen und prüfen
+  es: La misma persona puede preparar y revisar
+  pt-BR: A mesma pessoa pode preparar e revisar
+  ja: 同じ人が作成とレビューを行える
+  ru: Один человек может готовить и проверять
+  fr: La même personne peut préparer et réviser
+  ko: 같은 사람이 작성과 검토를 할 수 있음
+  th: คนเดียวกันสามารถจัดทำและตรวจทานได้
+  vi: Cùng một người có thể lập và soát xét
+  it: La stessa persona può preparare e revisionare
+  pl: Ta sama osoba może przygotować i sprawdzić
+  uk: Та сама особа може готувати й перевіряти
+  el-GR: Το ίδιο άτομο μπορεί να προετοιμάσει και να ελέγξει
+project.setup_order:
+  en: The preparer must sign off before the reviewer
+  zh-TW: 編製者必須先於覆核者簽核
+  zh-CN: 编制人必须先于复核人签核
+  de: Der Ersteller muss vor dem Prüfer freigeben
+  es: El preparador debe firmar antes que el revisor
+  pt-BR: O preparador deve assinar antes do revisor
+  ja: 作成者はレビュー担当者より先にサインオフする
+  ru: Исполнитель должен утвердить раньше проверяющего
+  fr: Le préparateur doit viser avant le réviseur
+  ko: 작성자가 검토자보다 먼저 승인해야 함
+  th: ผู้จัดทำต้องลงนามก่อนผู้ตรวจทาน
+  vi: Người lập phải ký trước người soát xét
+  it: Il preparatore deve firmare prima del revisore
+  pl: Przygotowujący musi zatwierdzić przed sprawdzającym
+  uk: Виконавець має затвердити раніше за перевіряльника
+  el-GR: Ο προετοιμαστής πρέπει να εγκρίνει πριν από τον ελεγκτή
+project.setup_warn:
+  en: A change after sign-off shows a warning
+  zh-TW: 簽核後的變更會顯示警告
+  zh-CN: 签核后的更改会显示警告
+  de: Eine Änderung nach der Freigabe zeigt eine Warnung
+  es: Un cambio después de la firma muestra una advertencia
+  pt-BR: Uma alteração após a assinatura mostra um aviso
+  ja: サインオフ後の変更は警告を表示する
+  ru: Изменение после утверждения показывает предупреждение
+  fr: Une modification après visa affiche un avertissement
+  ko: 승인 후 변경 시 경고 표시
+  th: การเปลี่ยนแปลงหลังลงนามจะแสดงคำเตือน
+  vi: Thay đổi sau khi ký sẽ hiện cảnh báo
+  it: Una modifica dopo la firma mostra un avviso
+  pl: Zmiana po zatwierdzeniu pokazuje ostrzeżenie
+  uk: Зміна після затвердження показує попередження
+  el-GR: Μια αλλαγή μετά την έγκριση εμφανίζει προειδοποίηση
+project.setup_unlock:
+  en: Anyone may unlock a signed checklist
+  zh-TW: 任何人都可以解除已簽核檢查清單的鎖定
+  zh-CN: 任何人都可以解锁已签核的检查清单
+  de: Jeder darf eine freigegebene Checkliste entsperren
+  es: Cualquiera puede desbloquear una lista firmada
+  pt-BR: Qualquer pessoa pode desbloquear uma lista assinada
+  ja: 誰でもサインオフ済みチェックリストのロックを解除できる
+  ru: Любой может разблокировать утверждённый список
+  fr: Tout le monde peut déverrouiller une liste visée
+  ko: 누구나 승인된 체크리스트의 잠금을 해제할 수 있음
+  th: ทุกคนสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้ว
+  vi: Bất kỳ ai cũng có thể mở khóa danh sách đã ký
+  it: Chiunque può sbloccare una checklist firmata
+  pl: Każdy może odblokować zatwierdzoną listę
+  uk: Будь-хто може розблокувати затверджений список
+  el-GR: Οποιοσδήποτε μπορεί να ξεκλειδώσει μια εγκεκριμένη λίστα
+project.setup_reason:
+  en: Unlocking needs a reason
+  zh-TW: 解除鎖定需要填寫原因
+  zh-CN: 解锁需要填写原因
+  de: Zum Entsperren ist ein Grund nötig
+  es: Desbloquear requiere un motivo
+  pt-BR: Desbloquear exige um motivo
+  ja: ロック解除には理由が必要
+  ru: Для разблокировки нужна причина
+  fr: Le déverrouillage exige un motif
+  ko: 잠금 해제에는 이유가 필요함
+  th: การปลดล็อกต้องระบุเหตุผล
+  vi: Mở khóa cần nêu lý do
+  it: Lo sblocco richiede un motivo
+  pl: Odblokowanie wymaga podania powodu
+  uk: Для розблокування потрібна причина
+  el-GR: Το ξεκλείδωμα χρειάζεται αιτιολογία
+project.setup_archive:
+  en: Anyone may archive the project (this cannot be undone)
+  zh-TW: 任何人都可以封存專案（無法復原）
+  zh-CN: 任何人都可以归档项目（无法撤销）
+  de: Jeder darf das Projekt archivieren (nicht rückgängig zu machen)
+  es: Cualquiera puede archivar el proyecto (no se puede deshacer)
+  pt-BR: Qualquer pessoa pode arquivar o projeto (não pode ser desfeito)
+  ja: 誰でもプロジェクトをアーカイブできる（元に戻せません）
+  ru: Любой может архивировать проект (это нельзя отменить)
+  fr: Tout le monde peut archiver le projet (irréversible)
+  ko: 누구나 프로젝트를 보관할 수 있음(되돌릴 수 없음)
+  th: ทุกคนสามารถเก็บโปรเจกต์ถาวรได้ (ยกเลิกไม่ได้)
+  vi: Bất kỳ ai cũng có thể lưu trữ dự án (không hoàn tác được)
+  it: Chiunque può archiviare il progetto (non si può annullare)
+  pl: Każdy może zarchiwizować projekt (nie można tego cofnąć)
+  uk: Будь-хто може архівувати проєкт (це не можна скасувати)
+  el-GR: Οποιοσδήποτε μπορεί να αρχειοθετήσει το έργο (δεν αναιρείται)
+project.setup_skipped:
+  en: Hide skipped steps by default
+  zh-TW: 預設隱藏已略過的步驟
+  zh-CN: 默认隐藏已跳过的步骤
+  de: Übersprungene Schritte standardmäßig ausblenden
+  es: Ocultar los pasos omitidos de forma predeterminada
+  pt-BR: Ocultar etapas puladas por padrão
+  ja: スキップした手順を既定で隠す
+  ru: Скрывать пропущенные шаги по умолчанию
+  fr: Masquer les étapes ignorées par défaut
+  ko: 건너뛴 단계를 기본적으로 숨김
+  th: ซ่อนขั้นตอนที่ข้ามไว้เป็นค่าเริ่มต้น
+  vi: Ẩn các bước đã bỏ qua theo mặc định
+  it: Nascondi i passaggi saltati per impostazione predefinita
+  pl: Domyślnie ukrywaj pominięte kroki
+  uk: Типово приховувати пропущені кроки
+  el-GR: Απόκρυψη παραλειπόμενων βημάτων από προεπιλογή
+project.setup_continue:
+  en: Continue
+  zh-TW: 繼續
+  zh-CN: 继续
+  de: Weiter
+  es: Continuar
+  pt-BR: Continuar
+  ja: 続行
+  ru: Продолжить
+  fr: Continuer
+  ko: 계속
+  th: ดำเนินการต่อ
+  vi: Tiếp tục
+  it: Continua
+  pl: Kontynuuj
+  uk: Продовжити
+  el-GR: Συνέχεια
+project.template_desc:
+  en: A new project starts with three sample folders and one sample checklist. Nothing opens until you choose it.
+  zh-TW: 新專案會有三個範例資料夾與一份範例檢查清單。在你選擇之前不會開啟任何內容。
+  zh-CN: 新项目包含三个示例文件夹和一份示例检查清单。在你选择之前不会打开任何内容。
+  de: Ein neues Projekt beginnt mit drei Beispielordnern und einer Beispielcheckliste. Nichts öffnet sich, bis Sie es wählen.
+  es: Un proyecto nuevo empieza con tres carpetas de ejemplo y una lista de ejemplo. No se abre nada hasta que usted lo elija.
+  pt-BR: Um projeto novo começa com três pastas de exemplo e uma lista de exemplo. Nada abre até você escolher.
+  ja: 新しいプロジェクトはサンプルフォルダー 3 つとサンプルチェックリスト 1 つから始まります。選ぶまで何も開きません。
+  ru: Новый проект начинается с трёх образцов папок и одного образца списка. Ничего не открывается, пока вы это не выберете.
+  fr: Un nouveau projet commence par trois dossiers d'exemple et une liste d'exemple. Rien ne s'ouvre tant que vous ne le choisissez pas.
+  ko: 새 프로젝트는 샘플 폴더 세 개와 샘플 체크리스트 하나로 시작합니다. 선택하기 전에는 아무것도 열리지 않습니다.
+  th: โปรเจกต์ใหม่เริ่มด้วยโฟลเดอร์ตัวอย่างสามโฟลเดอร์และเช็คลิสต์ตัวอย่างหนึ่งรายการ จะไม่เปิดอะไรจนกว่าคุณจะเลือก
+  vi: Dự án mới bắt đầu với ba thư mục mẫu và một danh sách kiểm tra mẫu. Không mở gì cho đến khi bạn chọn.
+  it: Un progetto nuovo inizia con tre cartelle di esempio e una checklist di esempio. Non si apre nulla finché non la scegli.
+  pl: Nowy projekt zaczyna się od trzech folderów przykładowych i jednej listy przykładowej. Nic się nie otwiera, dopóki tego nie wybierzesz.
+  uk: Новий проєкт починається з трьох зразкових папок і одного зразкового списку. Нічого не відкривається, доки ви це не оберете.
+  el-GR: Ένα νέο έργο ξεκινά με τρεις φακέλους δείγματος και μία λίστα δείγματος. Τίποτα δεν ανοίγει μέχρι να το επιλέξετε.
+project.setup_intro:
+  en: Folders hold checklists and ordinary files together. Checklists stay above the other files in each folder. After you continue, the sample tree is ready and the page tells you how to add your own.
+  zh-TW: 資料夾會同時放檢查清單與一般檔案。每個資料夾裡，檢查清單會排在其他檔案上方。繼續之後會看到範例樹狀目錄，並說明如何加入自己的內容。
+  zh-CN: 文件夹同时放置检查清单和普通文件。每个文件夹里，检查清单排在其他文件上方。继续之后会看到示例树，并说明如何加入自己的内容。
+  de: Ordner enthalten Checklisten und gewöhnliche Dateien zusammen. Checklisten stehen in jedem Ordner über den anderen Dateien. Danach ist der Beispielbaum bereit und die Seite erklärt, wie Sie eigene Inhalte hinzufügen.
+  es: Las carpetas contienen listas y archivos normales juntos. Las listas quedan encima de los demás archivos en cada carpeta. Después, el árbol de ejemplo está listo y la página explica cómo añadir lo suyo.
+  pt-BR: As pastas reúnem listas e arquivos comuns. As listas ficam acima dos outros arquivos em cada pasta. Depois, a árvore de exemplo fica pronta e a página explica como adicionar o seu conteúdo.
+  ja: フォルダーにはチェックリストと通常のファイルが一緒に入ります。各フォルダーではチェックリストが他のファイルより上に並びます。続行するとサンプルのツリーが用意され、自分の項目の追加方法が表示されます。
+  ru: Папки содержат и контрольные списки, и обычные файлы. Списки стоят выше остальных файлов в каждой папке. После продолжения образец дерева готов, и страница объясняет, как добавить своё.
+  fr: Les dossiers réunissent listes de contrôle et fichiers ordinaires. Les listes restent au-dessus des autres fichiers dans chaque dossier. Ensuite, l'arbre d'exemple est prêt et la page explique comment ajouter le vôtre.
+  ko: 폴더에는 체크리스트와 일반 파일이 함께 있습니다. 각 폴더에서 체크리스트가 다른 파일보다 위에 표시됩니다. 계속하면 샘플 트리가 준비되고, 페이지가 직접 추가하는 방법을 알려 줍니다.
+  th: โฟลเดอร์เก็บเช็คลิสต์และไฟล์ทั่วไปไว้ด้วยกัน เช็คลิสต์จะอยู่เหนือไฟล์อื่นในแต่ละโฟลเดอร์ หลังจากดำเนินการต่อ ต้นไม้ตัวอย่างจะพร้อม และหน้านี้จะบอกวิธีเพิ่มของคุณเอง
+  vi: Thư mục chứa cả danh sách kiểm tra và tệp thường. Danh sách kiểm tra nằm trên các tệp khác trong mỗi thư mục. Sau khi tiếp tục, cây mẫu đã sẵn sàng và trang hướng dẫn cách thêm nội dung của bạn.
+  it: Le cartelle tengono insieme checklist e file ordinari. Le checklist restano sopra gli altri file in ogni cartella. Dopo, l'albero di esempio è pronto e la pagina spiega come aggiungere il tuo.
+  pl: Foldery mieszają listy kontrolne i zwykłe pliki. Listy są nad innymi plikami w każdym folderze. Po kontynuacji przykładowe drzewo jest gotowe, a strona podpowiada, jak dodać własne elementy.
+  uk: Папки містять і контрольні списки, і звичайні файли. Списки стоять вище за інші файли в кожній папці. Після продовження зразок дерева готовий, і сторінка пояснює, як додати своє.
+  el-GR: Οι φάκελοι κρατούν μαζί λίστες ελέγχου και συνηθισμένα αρχεία. Οι λίστες μένουν πάνω από τα άλλα αρχεία σε κάθε φάκελο. Μετά, το δείγμα δέντρου είναι έτοιμο και η σελίδα εξηγεί πώς να προσθέσετε τα δικά σας.
+project.setup_same_person_desc:
+  en: One person may both prepare a checklist and review it.
+  zh-TW: 同一人可以同時編製並覆核一份檢查清單。
+  zh-CN: 同一人可以同时编制并复核一份检查清单。
+  de: Eine Person darf eine Checkliste sowohl erstellen als auch prüfen.
+  es: Una persona puede preparar y revisar la misma lista.
+  pt-BR: Uma pessoa pode preparar e revisar a mesma lista.
+  ja: 同じ人がチェックリストの作成とレビューの両方を行えます。
+  ru: Один человек может и подготовить список, и проверить его.
+  fr: Une même personne peut préparer une liste et la réviser.
+  ko: 한 사람이 체크리스트를 작성하고 검토할 수 있습니다.
+  th: คนเดียวกันสามารถจัดทำและตรวจทานเช็คลิสต์เดียวกันได้
+  vi: Một người có thể vừa lập vừa soát xét một danh sách kiểm tra.
+  it: La stessa persona può preparare e revisionare una checklist.
+  pl: Ta sama osoba może przygotować i sprawdzić listę.
+  uk: Одна особа може і підготувати список, і перевірити його.
+  el-GR: Το ίδιο άτομο μπορεί να προετοιμάσει και να ελέγξει μία λίστα.
+project.setup_order_desc:
+  en: The reviewer cannot sign off until the preparer has signed off.
+  zh-TW: 覆核者必須等編製者簽核後才能簽核。
+  zh-CN: 复核者必须等编制者签核后才能签核。
+  de: Die prüfende Person kann erst abzeichnen, wenn die erstellende Person abgezeichnet hat.
+  es: Quien revisa no puede firmar hasta que quien prepara haya firmado.
+  pt-BR: Quem revisa não pode assinar até que quem prepara tenha assinado.
+  ja: レビュー担当者は作成担当者がサインオフするまでサインオフできません。
+  ru: Проверяющий не может подписать, пока не подпишет подготовивший.
+  fr: Le réviseur ne peut signer qu'après le préparateur.
+  ko: 검토자는 작성자가 서명한 뒤에만 서명할 수 있습니다.
+  th: ผู้ตรวจทานจะลงนามไม่ได้จนกว่าผู้จัดทำจะลงนามก่อน
+  vi: Người soát xét không thể ký cho đến khi người lập đã ký.
+  it: Chi revisiona non può firmare prima di chi prepara.
+  pl: Sprawdzający nie może podpisać, zanim nie podpisze przygotowujący.
+  uk: Перевіряючий не може підписати, доки не підпише той, хто готував.
+  el-GR: Ο ελεγκτής δεν μπορεί να υπογράψει πριν τον προετοιμαστή.
+project.setup_warn_desc:
+  en: A change after sign-off warns you and keeps the earlier sign-off visible.
+  zh-TW: 簽核後再變更會提出警告，並保留先前的簽核紀錄。
+  zh-CN: 签核后再更改会提出警告，并保留先前的签核记录。
+  de: Eine Änderung nach dem Abzeichnen warnt und lässt das frühere Abzeichnen sichtbar.
+  es: Un cambio después de la firma avisa y deja visible la firma anterior.
+  pt-BR: Uma alteração depois da assinatura avisa e mantém a assinatura anterior visível.
+  ja: サインオフ後の変更は警告し、以前のサインオフを表示したままにします。
+  ru: Изменение после подписи предупреждает и оставляет прежнюю подпись видимой.
+  fr: Une modification après signature avertit et laisse la signature précédente visible.
+  ko: 서명 뒤의 변경은 경고하고 이전 서명을 그대로 보여 줍니다.
+  th: การเปลี่ยนแปลงหลังลงนามจะเตือนและยังแสดงการลงนามเดิม
+  vi: Thay đổi sau khi ký sẽ cảnh báo và giữ chữ ký trước đó hiển thị.
+  it: Una modifica dopo la firma avvisa e lascia visibile la firma precedente.
+  pl: Zmiana po podpisie ostrzega i zostawia wcześniejszy podpis widoczny.
+  uk: Зміна після підпису попереджає і лишає попередній підпис видимим.
+  el-GR: Μια αλλαγή μετά την υπογραφή προειδοποιεί και κρατά ορατή την προηγούμενη υπογραφή.
+project.setup_unlock_desc:
+  en: Any member may unlock a signed checklist.
+  zh-TW: 任何成員都可以解除已簽核檢查清單的鎖定。
+  zh-CN: 任何成员都可以解除已签核检查清单的锁定。
+  de: Jedes Mitglied darf eine abgezeichnete Checkliste entsperren.
+  es: Cualquier miembro puede desbloquear una lista firmada.
+  pt-BR: Qualquer membro pode desbloquear uma lista assinada.
+  ja: どのメンバーでも署名済みチェックリストのロックを解除できます。
+  ru: Любой участник может снять блокировку с подписанного списка.
+  fr: Tout membre peut déverrouiller une liste signée.
+  ko: 모든 구성원이 서명된 체크리스트의 잠금을 풀 수 있습니다.
+  th: สมาชิกทุกคนสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้วได้
+  vi: Mọi thành viên đều có thể mở khóa một danh sách đã ký.
+  it: Qualsiasi membro può sbloccare una checklist firmata.
+  pl: Każdy członek może odblokować podpisaną listę.
+  uk: Будь-який учасник може зняти блокування з підписаного списку.
+  el-GR: Κάθε μέλος μπορεί να ξεκλειδώσει μια υπογεγραμμένη λίστα.
+project.setup_reason_desc:
+  en: Unlocking asks for a short reason.
+  zh-TW: 解除鎖定時需要填寫簡短原因。
+  zh-CN: 解除锁定时需要填写简短原因。
+  de: Beim Entsperren wird ein kurzer Grund verlangt.
+  es: Al desbloquear se pide un motivo breve.
+  pt-BR: Ao desbloquear, pede-se um motivo curto.
+  ja: ロック解除には短い理由が必要です。
+  ru: Для снятия блокировки нужен короткий комментарий.
+  fr: Le déverrouillage demande un court motif.
+  ko: 잠금을 풀 때 짧은 이유가 필요합니다.
+  th: การปลดล็อกต้องระบุเหตุผลสั้น ๆ
+  vi: Mở khóa yêu cầu một lý do ngắn.
+  it: Lo sblocco chiede un breve motivo.
+  pl: Odblokowanie wymaga krótkiego powodu.
+  uk: Для зняття блокування потрібна коротка причина.
+  el-GR: Το ξεκλείδωμα ζητά έναν σύντομο λόγο.
+project.setup_archive_desc:
+  en: Archiving closes the project. It cannot be undone.
+  zh-TW: 封存會關閉專案，而且無法復原。
+  zh-CN: 归档会关闭项目，而且无法撤销。
+  de: Archivieren schließt das Projekt. Das lässt sich nicht rückgängig machen.
+  es: Archivar cierra el proyecto. No se puede deshacer.
+  pt-BR: Arquivar fecha o projeto. Não pode ser desfeito.
+  ja: アーカイブするとプロジェクトは閉じます。元に戻せません。
+  ru: Архивация закрывает проект. Это нельзя отменить.
+  fr: L'archivage ferme le projet. Il est irréversible.
+  ko: 보관하면 프로젝트가 닫히며 되돌릴 수 없습니다.
+  th: การเก็บถาวรจะปิดโปรเจกต์และยกเลิกไม่ได้
+  vi: Lưu trữ sẽ đóng dự án và không thể hoàn tác.
+  it: L'archiviazione chiude il progetto e non si può annullare.
+  pl: Archiwizacja zamyka projekt i nie można jej cofnąć.
+  uk: Архівування закриває проєкт. Це не можна скасувати.
+  el-GR: Η αρχειοθέτηση κλείνει το έργο και δεν αναιρείται.
+project.setup_skipped_desc:
+  en: Skipped steps stay out of the checklist until you ask to see them.
+  zh-TW: 已略過的步驟會先隱藏，直到你要求顯示。
+  zh-CN: 已跳过的步骤会先隐藏，直到你要求显示。
+  de: Übersprungene Schritte bleiben verborgen, bis Sie sie anzeigen lassen.
+  es: Los pasos omitidos permanecen ocultos hasta que pida verlos.
+  pt-BR: As etapas puladas ficam ocultas até você pedir para vê-las.
+  ja: スキップした手順は表示を求めるまで隠れます。
+  ru: Пропущенные шаги скрыты, пока вы не попросите их показать.
+  fr: Les étapes ignorées restent masquées jusqu'à ce que vous demandiez à les voir.
+  ko: 건너뛴 단계는 표시를 요청할 때까지 숨겨집니다.
+  th: ขั้นตอนที่ข้ามจะถูกซ่อนจนกว่าคุณจะขอให้แสดง
+  vi: Các bước đã bỏ qua được ẩn cho đến khi bạn yêu cầu xem.
+  it: I passaggi saltati restano nascosti finché non chiedi di vederli.
+  pl: Pominięte kroki pozostają ukryte, dopóki nie poprosisz o ich pokazanie.
+  uk: Пропущені кроки приховані, доки ви не попросите їх показати.
+  el-GR: Τα παραλειπόμενα βήματα μένουν κρυφά μέχρι να ζητήσετε να τα δείτε.
+project.setup_lock:
+  en: Lock the folder structure
+  zh-TW: 鎖定資料夾結構
+  zh-CN: 锁定文件夹结构
+  de: Ordnerstruktur sperren
+  es: Bloquear la estructura de carpetas
+  pt-BR: Bloquear a estrutura de pastas
+  ja: フォルダー構成をロックする
+  ru: Заблокировать структуру папок
+  fr: Verrouiller la structure des dossiers
+  ko: 폴더 구조 잠금
+  th: ล็อกโครงสร้างโฟลเดอร์
+  vi: Khóa cấu trúc thư mục
+  it: Blocca la struttura delle cartelle
+  pl: Zablokuj strukturę folderów
+  uk: Заблокувати структуру папок
+  el-GR: Κλείδωμα της δομής φακέλων
+project.setup_lock_desc:
+  en: While this is off, everyone except viewers may add, move, rename, and delete items. While it is on, only the roles you choose may change the tree. Administrators always may.
+  zh-TW: 關閉時，檢視者以外的人都可新增、移動、重新命名與刪除項目。開啟時，只有你選取的角色可以變更樹狀目錄。系統管理員一律可以。
+  zh-CN: 关闭时，查看者以外的人都可添加、移动、重命名和删除项目。开启时，只有你选择的角色可以更改树。管理员始终可以。
+  de: Ist dies aus, dürfen alle außer Betrachtern Elemente hinzufügen, verschieben, umbenennen und löschen. Ist es an, dürfen nur die gewählten Rollen den Baum ändern. Administratoren dürfen es immer.
+  es: Si está desactivado, todos excepto los lectores pueden añadir, mover, renombrar y eliminar. Si está activado, solo los roles elegidos pueden cambiar el árbol. Los administradores siempre pueden.
+  pt-BR: Desligado, todos exceto visualizadores podem adicionar, mover, renomear e excluir. Ligado, só os papéis escolhidos mudam a árvore. Administradores sempre podem.
+  ja: オフのとき、閲覧者以外は項目の追加、移動、名前変更、削除ができます。オンのとき、選んだ役割だけがツリーを変更できます。管理者は常にできます。
+  ru: Если выключено, все, кроме наблюдателей, могут добавлять, перемещать, переименовывать и удалять. Если включено, дерево меняют только выбранные роли. Администраторы могут всегда.
+  fr: Désactivé, tout le monde sauf les lecteurs peut ajouter, déplacer, renommer et supprimer. Activé, seuls les rôles choisis peuvent modifier l'arbre. Les administrateurs le peuvent toujours.
+  ko: 꺼져 있으면 열람자를 제외한 모두가 항목을 추가, 이동, 이름 변경, 삭제할 수 있습니다. 켜져 있으면 선택한 역할만 트리를 바꿀 수 있습니다. 관리자는 항상 할 수 있습니다.
+  th: เมื่อปิด ทุกคนยกเว้นผู้ดูสามารถเพิ่ม ย้าย เปลี่ยนชื่อ และลบรายการได้ เมื่อเปิด เฉพาะบทบาทที่เลือกจะเปลี่ยนต้นไม้ได้ ผู้ดูแลทำได้เสมอ
+  vi: Khi tắt, mọi người trừ người xem có thể thêm, di chuyển, đổi tên và xóa. Khi bật, chỉ các vai trò đã chọn mới đổi được cây. Quản trị viên luôn được phép.
+  it: Se è spento, tutti tranne i visualizzatori possono aggiungere, spostare, rinominare ed eliminare. Se è acceso, solo i ruoli scelti possono cambiare l'albero. Gli amministratori possono sempre.
+  pl: Gdy wyłączone, wszyscy poza przeglądającymi mogą dodawać, przenosić, zmieniać nazwę i usuwać. Gdy włączone, drzewo zmieniają tylko wybrane role. Administratorzy zawsze mogą.
+  uk: Якщо вимкнено, усі, крім переглядачів, можуть додавати, переміщувати, перейменовувати й видаляти. Якщо ввімкнено, дерево змінюють лише обрані ролі. Адміністратори можуть завжди.
+  el-GR: Όταν είναι ανενεργό, όλοι εκτός από τους θεατές μπορούν να προσθέτουν, να μετακινούν, να μετονομάζουν και να διαγράφουν. Όταν είναι ενεργό, μόνο οι επιλεγμένοι ρόλοι αλλάζουν το δέντρο. Οι διαχειριστές μπορούν πάντα.
+project.setup_roles:
+  en: Roles that may change the tree while it is locked
+  zh-TW: 結構鎖定時仍可變更樹狀目錄的角色
+  zh-CN: 结构锁定时仍可更改树的角色
+  de: Rollen, die den Baum bei Sperre ändern dürfen
+  es: Roles que pueden cambiar el árbol mientras está bloqueado
+  pt-BR: Papéis que podem mudar a árvore enquanto ela está bloqueada
+  ja: ロック中でもツリーを変更できる役割
+  ru: Роли, которым можно менять дерево при блокировке
+  fr: Rôles autorisés à modifier l'arbre pendant le verrouillage
+  ko: 잠긴 동안에도 트리를 바꿀 수 있는 역할
+  th: บทบาทที่เปลี่ยนต้นไม้ได้ขณะล็อก
+  vi: Vai trò được đổi cây khi đang khóa
+  it: Ruoli che possono cambiare l'albero mentre è bloccato
+  pl: Role, które mogą zmieniać drzewo, gdy jest zablokowane
+  uk: Ролі, яким можна змінювати дерево, поки воно заблоковане
+  el-GR: Ρόλοι που μπορούν να αλλάζουν το δέντρο όσο είναι κλειδωμένο
+project.setup_role_admin_desc:
+  en: Administrators can always rearrange the tree.
+  zh-TW: 系統管理員一律可以調整樹狀目錄。
+  zh-CN: 管理员始终可以调整树。
+  de: Administratoren können den Baum immer umordnen.
+  es: Los administradores siempre pueden reordenar el árbol.
+  pt-BR: Administradores sempre podem reorganizar a árvore.
+  ja: 管理者は常にツリーを並べ替えられます。
+  ru: Администраторы всегда могут перестраивать дерево.
+  fr: Les administrateurs peuvent toujours réorganiser l'arbre.
+  ko: 관리자는 항상 트리를 다시 배치할 수 있습니다.
+  th: ผู้ดูแลจัดเรียงต้นไม้ได้เสมอ
+  vi: Quản trị viên luôn có thể sắp xếp lại cây.
+  it: Gli amministratori possono sempre riordinare l'albero.
+  pl: Administratorzy zawsze mogą przestawiać drzewo.
+  uk: Адміністратори завжди можуть перебудовувати дерево.
+  el-GR: Οι διαχειριστές μπορούν πάντα να αναδιατάσσουν το δέντρο.
+project.setup_role_author_desc:
+  en: Authors may change folders, checklists, and files while the structure is locked.
+  zh-TW: 結構鎖定時，作者仍可變更資料夾、檢查清單與檔案。
+  zh-CN: 结构锁定时，作者仍可更改文件夹、检查清单和文件。
+  de: Autoren dürfen bei gesperrter Struktur Ordner, Checklisten und Dateien ändern.
+  es: Los autores pueden cambiar carpetas, listas y archivos mientras la estructura está bloqueada.
+  pt-BR: Autores podem mudar pastas, listas e arquivos enquanto a estrutura está bloqueada.
+  ja: 構成がロックされていても、著者はフォルダー、チェックリスト、ファイルを変更できます。
+  ru: Авторы могут менять папки, списки и файлы при заблокированной структуре.
+  fr: Les auteurs peuvent modifier dossiers, listes et fichiers pendant le verrouillage.
+  ko: 구조가 잠겨 있어도 저자는 폴더, 체크리스트, 파일을 바꿀 수 있습니다.
+  th: ผู้เขียนเปลี่ยนโฟลเดอร์ เช็คลิสต์ และไฟล์ได้แม้โครงสร้างถูกล็อก
+  vi: Tác giả có thể đổi thư mục, danh sách kiểm tra và tệp khi cấu trúc bị khóa.
+  it: Gli autori possono cambiare cartelle, checklist e file mentre la struttura è bloccata.
+  pl: Autorzy mogą zmieniać foldery, listy i pliki, gdy struktura jest zablokowana.
+  uk: Автори можуть змінювати папки, списки й файли, коли структуру заблоковано.
+  el-GR: Οι συντάκτες μπορούν να αλλάζουν φακέλους, λίστες και αρχεία όσο η δομή είναι κλειδωμένη.
+project.setup_role_preparer_desc:
+  en: Preparers may change the tree while the structure is locked.
+  zh-TW: 結構鎖定時，編製者仍可變更樹狀目錄。
+  zh-CN: 结构锁定时，编制者仍可更改树。
+  de: Erstellende dürfen den Baum bei gesperrter Struktur ändern.
+  es: Quienes preparan pueden cambiar el árbol mientras la estructura está bloqueada.
+  pt-BR: Preparadores podem mudar a árvore enquanto a estrutura está bloqueada.
+  ja: 構成がロックされていても、作成担当者はツリーを変更できます。
+  ru: Подготавливающие могут менять дерево при заблокированной структуре.
+  fr: Les préparateurs peuvent modifier l'arbre pendant le verrouillage.
+  ko: 구조가 잠겨 있어도 작성자는 트리를 바꿀 수 있습니다.
+  th: ผู้จัดทำเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
+  vi: Người lập có thể đổi cây khi cấu trúc bị khóa.
+  it: Chi prepara può cambiare l'albero mentre la struttura è bloccata.
+  pl: Przygotowujący mogą zmieniać drzewo, gdy struktura jest zablokowana.
+  uk: Ті, хто готує, можуть змінювати дерево, коли структуру заблоковано.
+  el-GR: Οι προετοιμαστές μπορούν να αλλάζουν το δέντρο όσο η δομή είναι κλειδωμένη.
+project.setup_role_reviewer_desc:
+  en: Reviewers may change the tree while the structure is locked.
+  zh-TW: 結構鎖定時，覆核者仍可變更樹狀目錄。
+  zh-CN: 结构锁定时，复核者仍可更改树。
+  de: Prüfende dürfen den Baum bei gesperrter Struktur ändern.
+  es: Quienes revisan pueden cambiar el árbol mientras la estructura está bloqueada.
+  pt-BR: Revisores podem mudar a árvore enquanto a estrutura está bloqueada.
+  ja: 構成がロックされていても、レビュー担当者はツリーを変更できます。
+  ru: Проверяющие могут менять дерево при заблокированной структуре.
+  fr: Les réviseurs peuvent modifier l'arbre pendant le verrouillage.
+  ko: 구조가 잠겨 있어도 검토자는 트리를 바꿀 수 있습니다.
+  th: ผู้ตรวจทานเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
+  vi: Người soát xét có thể đổi cây khi cấu trúc bị khóa.
+  it: Chi revisiona può cambiare l'albero mentre la struttura è bloccata.
+  pl: Sprawdzający mogą zmieniać drzewo, gdy struktura jest zablokowana.
+  uk: Перевіряючі можуть змінювати дерево, коли структуру заблоковано.
+  el-GR: Οι ελεγκτές μπορούν να αλλάζουν το δέντρο όσο η δομή είναι κλειδωμένη.
+project.empty_title:
+  en: Set up this project from the tree
+  zh-TW: 從樹狀目錄開始設定這個專案
+  zh-CN: 从树开始设置这个项目
+  de: Richten Sie dieses Projekt über den Baum ein
+  es: Configure este proyecto desde el árbol
+  pt-BR: Configure este projeto a partir da árvore
+  ja: ツリーからこのプロジェクトを用意します
+  ru: Настройте этот проект из дерева
+  fr: Préparez ce projet depuis l'arbre
+  ko: 트리에서 이 프로젝트를 설정하세요
+  th: ตั้งค่าโปรเจกต์นี้จากต้นไม้
+  vi: Thiết lập dự án này từ cây
+  it: Imposta questo progetto dall'albero
+  pl: Skonfiguruj ten projekt z drzewa
+  uk: Налаштуйте цей проєкт із дерева
+  el-GR: Ρυθμίστε αυτό το έργο από το δέντρο
+project.empty_checklist:
+  en: Right-click a folder and choose New checklist.
+  zh-TW: 在資料夾上按右鍵，選擇「新增檢查清單」。
+  zh-CN: 在文件夹上右键，选择“新建检查清单”。
+  de: Klicken Sie einen Ordner mit der rechten Maustaste und wählen Sie Neue Checkliste.
+  es: Haga clic derecho en una carpeta y elija Nueva lista.
+  pt-BR: Clique com o botão direito em uma pasta e escolha Nova lista.
+  ja: フォルダーを右クリックして「新しいチェックリスト」を選びます。
+  ru: Щёлкните папку правой кнопкой и выберите «Новый список».
+  fr: Cliquez droit sur un dossier et choisissez Nouvelle liste.
+  ko: 폴더를 오른쪽 클릭하고 새 체크리스트를 선택하세요.
+  th: คลิกขวาที่โฟลเดอร์แล้วเลือกเช็คลิสต์ใหม่
+  vi: Bấm chuột phải vào một thư mục và chọn Danh sách kiểm tra mới.
+  it: Fai clic destro su una cartella e scegli Nuova checklist.
+  pl: Kliknij folder prawym przyciskiem i wybierz Nowa lista.
+  uk: Клацніть папку правою кнопкою й виберіть «Новий список».
+  el-GR: Κάντε δεξί κλικ σε έναν φάκελο και επιλέξτε Νέα λίστα.
+project.empty_file:
+  en: Add an ordinary file into the same folder.
+  zh-TW: 把一般檔案加到同一個資料夾。
+  zh-CN: 把普通文件加到同一个文件夹。
+  de: Fügen Sie eine gewöhnliche Datei in denselben Ordner ein.
+  es: Añada un archivo normal a la misma carpeta.
+  pt-BR: Adicione um arquivo comum à mesma pasta.
+  ja: 同じフォルダーに通常のファイルを追加します。
+  ru: Добавьте обычный файл в ту же папку.
+  fr: Ajoutez un fichier ordinaire dans le même dossier.
+  ko: 같은 폴더에 일반 파일을 추가하세요.
+  th: เพิ่มไฟล์ทั่วไปในโฟลเดอร์เดียวกัน
+  vi: Thêm một tệp thường vào cùng thư mục.
+  it: Aggiungi un file ordinario nella stessa cartella.
+  pl: Dodaj zwykły plik do tego samego folderu.
+  uk: Додайте звичайний файл до тієї самої папки.
+  el-GR: Προσθέστε ένα συνηθισμένο αρχείο στον ίδιο φάκελο.
+project.empty_drag:
+  en: Drag items to rearrange them, unless the structure is locked for your role.
+  zh-TW: 拖曳項目即可重新排列，除非你的角色被鎖定結構。
+  zh-CN: 拖动项目即可重新排列，除非你的角色被锁定结构。
+  de: Ziehen Sie Elemente, um sie umzuordnen, sofern die Struktur für Ihre Rolle nicht gesperrt ist.
+  es: Arrastre los elementos para reordenarlos, salvo que la estructura esté bloqueada para su rol.
+  pt-BR: Arraste os itens para reorganizá-los, a menos que a estrutura esteja bloqueada para o seu papel.
+  ja: 役割に対して構成がロックされていなければ、項目をドラッグして並べ替えられます。
+  ru: Перетаскивайте элементы, если структура не заблокирована для вашей роли.
+  fr: Faites glisser les éléments pour les réorganiser, sauf si la structure est verrouillée pour votre rôle.
+  ko: 역할에 대해 구조가 잠겨 있지 않으면 항목을 끌어 다시 배치하세요.
+  th: ลากรายการเพื่อจัดเรียงใหม่ เว้นแต่โครงสร้างถูกล็อกสำหรับบทบาทของคุณ
+  vi: Kéo các mục để sắp xếp lại, trừ khi cấu trúc bị khóa với vai trò của bạn.
+  it: Trascina gli elementi per riordinarli, salvo che la struttura sia bloccata per il tuo ruolo.
+  pl: Przeciągaj elementy, aby je przestawiać, chyba że struktura jest zablokowana dla twojej roli.
+  uk: Перетягуйте елементи, якщо структуру не заблоковано для вашої ролі.
+  el-GR: Σύρετε τα στοιχεία για να τα αναδιατάξετε, εκτός αν η δομή είναι κλειδωμένη για τον ρόλο σας.
+project.empty_search:
+  en: Search finds file names and the text inside checklists.
+  zh-TW: 搜尋會找到檔名，以及檢查清單裡的文字。
+  zh-CN: 搜索会找到文件名，以及检查清单里的文字。
+  de: Die Suche findet Dateinamen und den Text in Checklisten.
+  es: La búsqueda encuentra nombres de archivo y el texto dentro de las listas.
+  pt-BR: A pesquisa encontra nomes de arquivo e o texto dentro das listas.
+  ja: 検索はファイル名とチェックリスト内の文章を見つけます。
+  ru: Поиск находит имена файлов и текст внутри списков.
+  fr: La recherche trouve les noms de fichiers et le texte dans les listes.
+  ko: 검색은 파일 이름과 체크리스트 안의 글을 찾습니다.
+  th: การค้นหาพบชื่อไฟล์และข้อความในเช็คลิสต์
+  vi: Tìm kiếm thấy tên tệp và chữ bên trong danh sách kiểm tra.
+  it: La ricerca trova i nomi dei file e il testo dentro le checklist.
+  pl: Wyszukiwanie znajduje nazwy plików i tekst wewnątrz list.
+  uk: Пошук знаходить імена файлів і текст усередині списків.
+  el-GR: Η αναζήτηση βρίσκει ονόματα αρχείων και κείμενο μέσα στις λίστες.
+project.menu_new_checklist:
+  en: New checklist
+  zh-TW: 新增檢查清單
+  zh-CN: 新建检查清单
+  de: Neue Checkliste
+  es: Nueva lista
+  pt-BR: Nova lista
+  ja: 新しいチェックリスト
+  ru: Новый список
+  fr: Nouvelle liste
+  ko: 새 체크리스트
+  th: เช็คลิสต์ใหม่
+  vi: Danh sách kiểm tra mới
+  it: Nuova checklist
+  pl: Nowa lista
+  uk: Новий список
+  el-GR: Νέα λίστα
+project.menu_new_folder:
+  en: New folder
+  zh-TW: 新增資料夾
+  zh-CN: 新建文件夹
+  de: Neuer Ordner
+  es: Nueva carpeta
+  pt-BR: Nova pasta
+  ja: 新しいフォルダー
+  ru: Новая папка
+  fr: Nouveau dossier
+  ko: 새 폴더
+  th: โฟลเดอร์ใหม่
+  vi: Thư mục mới
+  it: Nuova cartella
+  pl: Nowy folder
+  uk: Нова папка
+  el-GR: Νέος φάκελος
+project.menu_add_file:
+  en: Add file
+  zh-TW: 新增檔案
+  zh-CN: 添加文件
+  de: Datei hinzufügen
+  es: Añadir archivo
+  pt-BR: Adicionar arquivo
+  ja: ファイルを追加
+  ru: Добавить файл
+  fr: Ajouter un fichier
+  ko: 파일 추가
+  th: เพิ่มไฟล์
+  vi: Thêm tệp
+  it: Aggiungi file
+  pl: Dodaj plik
+  uk: Додати файл
+  el-GR: Προσθήκη αρχείου
+project.menu_open:
+  en: Open
+  zh-TW: 開啟
+  zh-CN: 打开
+  de: Öffnen
+  es: Abrir
+  pt-BR: Abrir
+  ja: 開く
+  ru: Открыть
+  fr: Ouvrir
+  ko: 열기
+  th: เปิด
+  vi: Mở
+  it: Apri
+  pl: Otwórz
+  uk: Відкрити
+  el-GR: Άνοιγμα
+project.menu_rename:
+  en: Rename
+  zh-TW: 重新命名
+  zh-CN: 重命名
+  de: Umbenennen
+  es: Cambiar nombre
+  pt-BR: Renomear
+  ja: 名前の変更
+  ru: Переименовать
+  fr: Renommer
+  ko: 이름 바꾸기
+  th: เปลี่ยนชื่อ
+  vi: Đổi tên
+  it: Rinomina
+  pl: Zmień nazwę
+  uk: Перейменувати
+  el-GR: Μετονομασία
+project.menu_delete:
+  en: Delete
+  zh-TW: 刪除
+  zh-CN: 删除
+  de: Löschen
+  es: Eliminar
+  pt-BR: Excluir
+  ja: 削除
+  ru: Удалить
+  fr: Supprimer
+  ko: 삭제
+  th: ลบ
+  vi: Xóa
+  it: Elimina
+  pl: Usuń
+  uk: Видалити
+  el-GR: Διαγραφή
+project.new_checklist:
+  en: Checklist
+  zh-TW: 檢查清單
+  zh-CN: 检查清单
+  de: Checkliste
+  es: Lista
+  pt-BR: Lista
+  ja: チェックリスト
+  ru: Список
+  fr: Liste
+  ko: 체크리스트
+  th: เช็คลิสต์
+  vi: Danh sách kiểm tra
+  it: Checklist
+  pl: Lista
+  uk: Список
+  el-GR: Λίστα
+project.new_folder:
+  en: New folder
+  zh-TW: 新資料夾
+  zh-CN: 新文件夹
+  de: Neuer Ordner
+  es: Nueva carpeta
+  pt-BR: Nova pasta
+  ja: 新しいフォルダー
+  ru: Новая папка
+  fr: Nouveau dossier
+  ko: 새 폴더
+  th: โฟลเดอร์ใหม่
+  vi: Thư mục mới
+  it: Nuova cartella
+  pl: Nowy folder
+  uk: Нова папка
+  el-GR: Νέος φάκελος
+project.add_file:
+  en: Add a file
+  zh-TW: 新增檔案
+  zh-CN: 添加文件
+  de: Datei hinzufügen
+  es: Añadir un archivo
+  pt-BR: Adicionar um arquivo
+  ja: ファイルを追加
+  ru: Добавить файл
+  fr: Ajouter un fichier
+  ko: 파일 추가
+  th: เพิ่มไฟล์
+  vi: Thêm tệp
+  it: Aggiungi un file
+  pl: Dodaj plik
+  uk: Додати файл
+  el-GR: Προσθήκη αρχείου
+project.search:
+  en: Search files and checklists
+  zh-TW: 搜尋檔案與檢查清單
+  zh-CN: 搜索文件和检查清单
+  de: Dateien und Checklisten suchen
+  es: Buscar archivos y listas
+  pt-BR: Pesquisar arquivos e listas
+  ja: ファイルとチェックリストを検索
+  ru: Искать файлы и списки
+  fr: Rechercher fichiers et listes
+  ko: 파일과 체크리스트 검색
+  th: ค้นหาไฟล์และเช็คลิสต์
+  vi: Tìm tệp và danh sách kiểm tra
+  it: Cerca file e checklist
+  pl: Szukaj plików i list
+  uk: Шукати файли й списки
+  el-GR: Αναζήτηση αρχείων και λιστών
+project.filter_all:
+  en: All
+  zh-TW: 全部
+  zh-CN: 全部
+  de: Alle
+  es: Todo
+  pt-BR: Tudo
+  ja: すべて
+  ru: Все
+  fr: Tout
+  ko: 모두
+  th: ทั้งหมด
+  vi: Tất cả
+  it: Tutto
+  pl: Wszystko
+  uk: Усе
+  el-GR: Όλα
+project.filter_checklists:
+  en: Checklists
+  zh-TW: 檢查清單
+  zh-CN: 检查清单
+  de: Checklisten
+  es: Listas
+  pt-BR: Listas
+  ja: チェックリスト
+  ru: Списки
+  fr: Listes
+  ko: 체크리스트
+  th: เช็คลิสต์
+  vi: Danh sách kiểm tra
+  it: Checklist
+  pl: Listy
+  uk: Списки
+  el-GR: Λίστες
+project.filter_files:
+  en: Files
+  zh-TW: 檔案
+  zh-CN: 文件
+  de: Dateien
+  es: Archivos
+  pt-BR: Arquivos
+  ja: ファイル
+  ru: Файлы
+  fr: Fichiers
+  ko: 파일
+  th: ไฟล์
+  vi: Tệp
+  it: File
+  pl: Pliki
+  uk: Файли
+  el-GR: Αρχεία
+project.search_none:
+  en: Nothing matches
+  zh-TW: 沒有相符的項目
+  zh-CN: 没有匹配项
+  de: Nichts passt
+  es: Nada coincide
+  pt-BR: Nada corresponde
+  ja: 一致するものがありません
+  ru: Ничего не найдено
+  fr: Aucun résultat
+  ko: 일치하는 항목 없음
+  th: ไม่มีรายการที่ตรงกัน
+  vi: Không có kết quả
+  it: Nessuna corrispondenza
+  pl: Nic nie pasuje
+  uk: Нічого не знайдено
+  el-GR: Δεν υπάρχει αντιστοιχία
+project.locked:
+  en: The project structure is locked for your role.
+  zh-TW: 你的角色無法變更這個專案的結構。
+  zh-CN: 你的角色无法更改这个项目的结构。
+  de: Die Projektstruktur ist für Ihre Rolle gesperrt.
+  es: La estructura del proyecto está bloqueada para su rol.
+  pt-BR: A estrutura do projeto está bloqueada para o seu papel.
+  ja: あなたの役割ではプロジェクト構成はロックされています。
+  ru: Структура проекта заблокирована для вашей роли.
+  fr: La structure du projet est verrouillée pour votre rôle.
+  ko: 이 역할에는 프로젝트 구조가 잠겨 있습니다.
+  th: โครงสร้างโปรเจกต์ถูกล็อกสำหรับบทบาทของคุณ
+  vi: Cấu trúc dự án bị khóa với vai trò của bạn.
+  it: La struttura del progetto è bloccata per il tuo ruolo.
+  pl: Struktura projektu jest zablokowana dla twojej roli.
+  uk: Структуру проєкту заблоковано для вашої ролі.
+  el-GR: Η δομή του έργου είναι κλειδωμένη για τον ρόλο σας.
+project.pending_members_desc:
+  en: "These people asked for a role. Approve them to let them work in the project."
+  zh-TW: "這些人申請了角色。核准後他們才能在此專案中工作。"
+  zh-CN: "这些人申请了角色。批准后他们才能在此项目中工作。"
+  de: "Diese Personen haben eine Rolle angefragt. Geben Sie sie frei, damit sie im Projekt arbeiten können."
+  es: "Estas personas pidieron un rol. Apruébelas para que puedan trabajar en el proyecto."
+  pt-BR: "Estas pessoas pediram uma função. Aprove-as para que possam trabalhar no projeto."
+  ja: "これらの人は役割を申請しています。承認するとプロジェクトで作業できます。"
+  ru: "Эти люди запросили роль. Одобрите их, чтобы они могли работать в проекте."
+  fr: "Ces personnes ont demandé un rôle. Approuvez-les pour qu'elles puissent travailler dans le projet."
+  ko: "이 사람들이 역할을 요청했습니다. 승인하면 프로젝트에서 작업할 수 있습니다."
+  th: "บุคคลเหล่านี้ขอบทบาท อนุมัติเพื่อให้ทำงานในโปรเจกต์ได้"
+  vi: "Những người này đã xin một vai trò. Duyệt để họ làm việc trong dự án."
+  it: "Queste persone hanno chiesto un ruolo. Approvale per farle lavorare nel progetto."
+  pl: "Te osoby poprosiły o rolę. Zatwierdź je, aby mogły pracować w projekcie."
+  uk: "Ці люди попросили роль. Схваліть їх, щоб вони могли працювати в проєкті."
+  el-GR: "Αυτά τα άτομα ζήτησαν ρόλο. Εγκρίνετέ τα για να εργαστούν στο έργο."
+project.tab_title:
+  en: "%{name} - Slide project"
+  zh-TW: "%{name} - Slide 專案"
+  zh-CN: "%{name} - Slide 项目"
+  de: "%{name} - Slide-Projekt"
+  es: "%{name} - Proyecto de Slide"
+  pt-BR: "%{name} - Projeto do Slide"
+  ja: "%{name} - Slide プロジェクト"
+  ru: "%{name} — проект Slide"
+  fr: "%{name} - Projet Slide"
+  ko: "%{name} - Slide 프로젝트"
+  th: "%{name} - โปรเจกต์ Slide"
+  vi: "%{name} - Dự án Slide"
+  it: "%{name} - Progetto Slide"
+  pl: "%{name} - Projekt Slide"
+  uk: "%{name} - проєкт Slide"
+  el-GR: "%{name} - Έργο Slide"
+project.open_list_copy:
+  en: "This item is open. Close it, then copy it."
+  zh-TW: "此項目正在使用中。請先關閉再複製。"
+  zh-CN: "此项正在使用中。请先关闭再复制。"
+  de: "Dieses Element ist geöffnet. Schließen Sie es und kopieren Sie es dann."
+  es: "Este elemento está abierto. Ciérrelo y luego cópielo."
+  pt-BR: "Este item está aberto. Feche-o e depois copie."
+  ja: "この項目は開いています。閉じてからコピーしてください。"
+  ru: "Этот элемент открыт. Закройте его, затем скопируйте."
+  fr: "Cet élément est ouvert. Fermez-le, puis copiez-le."
+  ko: "이 항목이 열려 있습니다. 닫은 다음 복사하세요."
+  th: "รายการนี้เปิดอยู่ ปิดแล้วจึงคัดลอก"
+  vi: "Mục này đang mở. Hãy đóng rồi mới sao chép."
+  it: "Questo elemento è aperto. Chiudilo e poi copialo."
+  pl: "Ten element jest otwarty. Zamknij go, a potem skopiuj."
+  uk: "Цей елемент відкрито. Закрийте його, а потім скопіюйте."
+  el-GR: "Αυτό το στοιχείο είναι ανοιχτό. Κλείστε το και μετά αντιγράψτε το."
+project.step_complete:
+  en: "This step is complete. Unmark it before changing it."
+  zh-TW: "此步驟已完成。請先取消完成再修改。"
+  zh-CN: "此步骤已完成。请先取消完成再修改。"
+  de: "Dieser Schritt ist abgeschlossen. Heben Sie die Markierung auf, bevor Sie ihn ändern."
+  es: "Este paso está completo. Desmárquelo antes de cambiarlo."
+  pt-BR: "Esta etapa está concluída. Desmarque-a antes de alterá-la."
+  ja: "このステップは完了しています。変更する前に完了を外してください。"
+  ru: "Этот шаг завершён. Снимите отметку, прежде чем изменять его."
+  fr: "Cette étape est terminée. Décochez-la avant de la modifier."
+  ko: "이 단계가 완료되었습니다. 변경하기 전에 완료를 해제하세요."
+  th: "ขั้นตอนนี้เสร็จแล้ว ยกเลิกการทำเครื่องหมายก่อนจึงจะแก้ไขได้"
+  vi: "Bước này đã hoàn thành. Hãy bỏ đánh dấu trước khi sửa."
+  it: "Questo passaggio è completato. Togli il segno prima di modificarlo."
+  pl: "Ten krok jest ukończony. Odznacz go przed zmianą."
+  uk: "Цей крок завершено. Зніміть позначку, перш ніж змінювати його."
+  el-GR: "Αυτό το βήμα έχει ολοκληρωθεί. Καταργήστε τη σήμανση πριν το αλλάξετε."
+project.open_list_move:
+  en: "An open checklist cannot be moved. Close it, then move it."
+  zh-TW: "開啟中的檢查清單無法移動。請先關閉再移動。"
+  zh-CN: "打开的检查清单无法移动。请先关闭再移动。"
+  de: "Eine geöffnete Checkliste kann nicht verschoben werden. Schließen Sie sie und verschieben Sie sie dann."
+  es: "Una lista de comprobación abierta no se puede mover. Ciérrela y luego muévala."
+  pt-BR: "Uma lista de verificação aberta não pode ser movida. Feche-a e depois mova."
+  ja: "開いているチェックリストは移動できません。閉じてから移動してください。"
+  ru: "Открытый чек-лист нельзя переместить. Закройте его, затем переместите."
+  fr: "Une checklist ouverte ne peut pas être déplacée. Fermez-la, puis déplacez-la."
+  ko: "열린 체크리스트는 이동할 수 없습니다. 닫은 다음 이동하세요."
+  th: "ไม่สามารถย้ายเช็คลิสต์ที่เปิดอยู่ได้ ปิดแล้วจึงย้าย"
+  vi: "Không thể di chuyển checklist đang mở. Hãy đóng rồi mới di chuyển."
+  it: "Una checklist aperta non può essere spostata. Chiudila e poi spostala."
+  pl: "Otwartej listy kontrolnej nie można przenieść. Zamknij ją, a potem przenieś."
+  uk: "Відкритий чекліст не можна перемістити. Закрийте його, а потім перемістіть."
+  el-GR: "Μια ανοιχτή λίστα ελέγχου δεν μπορεί να μετακινηθεί. Κλείστε την και μετά μετακινήστε την."
+project.close_checklist:
+  en: "Close checklist"
+  zh-TW: "關閉檢查清單"
+  zh-CN: "关闭检查清单"
+  de: "Checkliste schließen"
+  es: "Cerrar lista"
+  pt-BR: "Fechar lista"
+  ja: "チェックリストを閉じる"
+  ru: "Закрыть чек-лист"
+  fr: "Fermer la checklist"
+  ko: "체크리스트 닫기"
+  th: "ปิดเช็คลิสต์"
+  vi: "Đóng checklist"
+  it: "Chiudi checklist"
+  pl: "Zamknij listę"
+  uk: "Закрити чекліст"
+  el-GR: "Κλείσιμο λίστας"
+project.close_project:
+  en: "Close project"
+  zh-TW: "關閉專案"
+  zh-CN: "关闭项目"
+  de: "Projekt schließen"
+  es: "Cerrar proyecto"
+  pt-BR: "Fechar projeto"
+  ja: "プロジェクトを閉じる"
+  ru: "Закрыть проект"
+  fr: "Fermer le projet"
+  ko: "프로젝트 닫기"
+  th: "ปิดโปรเจกต์"
+  vi: "Đóng dự án"
+  it: "Chiudi progetto"
+  pl: "Zamknij projekt"
+  uk: "Закрити проєкт"
+  el-GR: "Κλείσιμο έργου"
+project.menu_new:
+  en: New
+  zh-TW: 新增
+  zh-CN: 新建
+  de: Neu
+  es: Nuevo
+  pt-BR: Novo
+  ja: 新規
+  ru: Создать
+  fr: Nouveau
+  ko: 새로 만들기
+  th: สร้างใหม่
+  vi: Mới
+  it: Nuovo
+  pl: Nowy
+  uk: Створити
+  el-GR: Νέο
+project.menu_add:
+  en: Add
+  zh-TW: 加入
+  zh-CN: 添加
+  de: Hinzufügen
+  es: Añadir
+  pt-BR: Adicionar
+  ja: 追加
+  ru: Добавить
+  fr: Ajouter
+  ko: 추가
+  th: เพิ่ม
+  vi: Thêm
+  it: Aggiungi
+  pl: Dodaj
+  uk: Додати
+  el-GR: Προσθήκη
+project.add_step:
+  en: "Add step"
+  zh-TW: "新增步驟"
+  zh-CN: "添加步骤"
+  de: "Schritt hinzufügen"
+  es: "Añadir paso"
+  pt-BR: "Adicionar etapa"
+  ja: "手順を追加"
+  ru: "Добавить шаг"
+  fr: "Ajouter une étape"
+  ko: "단계 추가"
+  th: "เพิ่มขั้นตอน"
+  vi: "Thêm bước"
+  it: "Aggiungi passaggio"
+  pl: "Dodaj krok"
+  uk: "Додати крок"
+  el-GR: "Προσθήκη βήματος"
+project.delete_steps:
+  en: "Delete selected steps"
+  zh-TW: "刪除選取的步驟"
+  zh-CN: "删除所选步骤"
+  de: "Ausgewählte Schritte löschen"
+  es: "Eliminar pasos seleccionados"
+  pt-BR: "Excluir etapas selecionadas"
+  ja: "選択した手順を削除"
+  ru: "Удалить выбранные шаги"
+  fr: "Supprimer les étapes sélectionnées"
+  ko: "선택한 단계 삭제"
+  th: "ลบขั้นตอนที่เลือก"
+  vi: "Xóa các bước đã chọn"
+  it: "Elimina i passaggi selezionati"
+  pl: "Usuń zaznaczone kroki"
+  uk: "Видалити вибрані кроки"
+  el-GR: "Διαγραφή επιλεγμένων βημάτων"
+project.add_group:
+  en: "Add group"
+  zh-TW: "新增群組"
+  zh-CN: "添加分组"
+  de: "Gruppe hinzufügen"
+  es: "Añadir grupo"
+  pt-BR: "Adicionar grupo"
+  ja: "グループを追加"
+  ru: "Добавить группу"
+  fr: "Ajouter un groupe"
+  ko: "그룹 추가"
+  th: "เพิ่มกลุ่ม"
+  vi: "Thêm nhóm"
+  it: "Aggiungi gruppo"
+  pl: "Dodaj grupę"
+  uk: "Додати групу"
+  el-GR: "Προσθήκη ομάδας"
+project.add_from_library:
+  en: "Add from library"
+  zh-TW: "從資料庫新增"
+  zh-CN: "从库中添加"
+  de: "Aus Bibliothek hinzufügen"
+  es: "Añadir desde la biblioteca"
+  pt-BR: "Adicionar da biblioteca"
+  ja: "ライブラリから追加"
+  ru: "Добавить из библиотеки"
+  fr: "Ajouter depuis la bibliothèque"
+  ko: "라이브러리에서 추가"
+  th: "เพิ่มจากไลบรารี"
+  vi: "Thêm từ thư viện"
+  it: "Aggiungi dalla libreria"
+  pl: "Dodaj z biblioteki"
+  uk: "Додати з бібліотеки"
+  el-GR: "Προσθήκη από βιβλιοθήκη"
+project.setup_project:
+  en: "Setup project"
+  zh-TW: "設定專案"
+  zh-CN: "设置项目"
+  de: "Projekt einrichten"
+  es: "Configurar proyecto"
+  pt-BR: "Configurar projeto"
+  ja: "プロジェクトを設定"
+  ru: "Настроить проект"
+  fr: "Configurer le projet"
+  ko: "프로젝트 설정"
+  th: "ตั้งค่าโปรเจกต์"
+  vi: "Thiết lập dự án"
+  it: "Configura progetto"
+  pl: "Ustaw projekt"
+  uk: "Налаштувати проєкт"
+  el-GR: "Ρύθμιση έργου"
+project.library_check:
+  en: "Check library updates"
+  zh-TW: "檢查資料庫更新"
+  zh-CN: "检查库更新"
+  de: "Bibliotheksaktualisierungen prüfen"
+  es: "Buscar actualizaciones de la biblioteca"
+  pt-BR: "Verificar atualizações da biblioteca"
+  ja: "ライブラリの更新を確認"
+  ru: "Проверить обновления библиотеки"
+  fr: "Vérifier les mises à jour de la bibliothèque"
+  ko: "라이브러리 업데이트 확인"
+  th: "ตรวจสอบการอัปเดตไลบรารี"
+  vi: "Kiểm tra cập nhật thư viện"
+  it: "Controlla aggiornamenti libreria"
+  pl: "Sprawdź aktualizacje biblioteki"
+  uk: "Перевірити оновлення бібліотеки"
+  el-GR: "Έλεγχος ενημερώσεων βιβλιοθήκης"
+project.setup_save:
+  en: "Save setup"
+  zh-TW: "儲存設定"
+  zh-CN: "保存设置"
+  de: "Einrichtung speichern"
+  es: "Guardar configuración"
+  pt-BR: "Salvar configuração"
+  ja: "設定を保存"
+  ru: "Сохранить настройку"
+  fr: "Enregistrer la configuration"
+  ko: "설정 저장"
+  th: "บันทึกการตั้งค่า"
+  vi: "Lưu thiết lập"
+  it: "Salva configurazione"
+  pl: "Zapisz ustawienia"
+  uk: "Зберегти налаштування"
+  el-GR: "Αποθήκευση ρύθμισης"
+project.close_setup:
+  en: "Close"
+  zh-TW: "關閉"
+  zh-CN: "关闭"
+  de: "Schließen"
+  es: "Cerrar"
+  pt-BR: "Fechar"
+  ja: "閉じる"
+  ru: "Закрыть"
+  fr: "Fermer"
+  ko: "닫기"
+  th: "ปิด"
+  vi: "Đóng"
+  it: "Chiudi"
+  pl: "Zamknij"
+  uk: "Закрити"
+  el-GR: "Κλείσιμο"
+project.setup_library_roles:
+  en: "Who can add from a library and check for library updates"
+  zh-TW: "誰可以從資料庫新增並檢查資料庫更新"
+  zh-CN: "谁可以从库中添加并检查库更新"
+  de: "Wer aus einer Bibliothek hinzufügen und Aktualisierungen prüfen darf"
+  es: "Quién puede añadir desde una biblioteca y buscar actualizaciones"
+  pt-BR: "Quem pode adicionar da biblioteca e verificar atualizações"
+  ja: "ライブラリから追加し更新を確認できる人"
+  ru: "Кто может добавлять из библиотеки и проверять обновления"
+  fr: "Qui peut ajouter depuis une bibliothèque et vérifier les mises à jour"
+  ko: "라이브러리에서 추가하고 업데이트를 확인할 수 있는 역할"
+  th: "ใครสามารถเพิ่มจากไลบรารีและตรวจสอบการอัปเดตได้"
+  vi: "Ai được thêm từ thư viện và kiểm tra cập nhật"
+  it: "Chi può aggiungere dalla libreria e controllare gli aggiornamenti"
+  pl: "Kto może dodawać z biblioteki i sprawdzać aktualizacje"
+  uk: "Хто може додавати з бібліотеки та перевіряти оновлення"
+  el-GR: "Ποιος μπορεί να προσθέτει από βιβλιοθήκη και να ελέγχει ενημερώσεις"
+project.setup_library_author_desc:
+  en: "Authors can add library checklists and check for updates."
+  zh-TW: "作者可以新增資料庫檢查清單並檢查更新。"
+  zh-CN: "作者可以添加库检查清单并检查更新。"
+  de: "Autoren können Bibliotheks-Checklisten hinzufügen und Aktualisierungen prüfen."
+  es: "Los autores pueden añadir listas de la biblioteca y buscar actualizaciones."
+  pt-BR: "Autores podem adicionar listas da biblioteca e verificar atualizações."
+  ja: "作成者はライブラリのチェックリストを追加し更新を確認できます。"
+  ru: "Авторы могут добавлять чек-листы из библиотеки и проверять обновления."
+  fr: "Les auteurs peuvent ajouter des checklists de bibliothèque et vérifier les mises à jour."
+  ko: "작성자는 라이브러리 체크리스트를 추가하고 업데이트를 확인할 수 있습니다."
+  th: "ผู้เขียนสามารถเพิ่มเช็คลิสต์จากไลบรารีและตรวจสอบการอัปเดตได้"
+  vi: "Tác giả có thể thêm checklist thư viện và kiểm tra cập nhật."
+  it: "Gli autori possono aggiungere checklist dalla libreria e controllare gli aggiornamenti."
+  pl: "Autorzy mogą dodawać listy z biblioteki i sprawdzać aktualizacje."
+  uk: "Автори можуть додавати чеклісти з бібліотеки та перевіряти оновлення."
+  el-GR: "Οι συντάκτες μπορούν να προσθέτουν λίστες βιβλιοθήκης και να ελέγχουν ενημερώσεις."
+project.setup_library_preparer_desc:
+  en: "Preparers can add library checklists and check for updates."
+  zh-TW: "編製者可以新增資料庫檢查清單並檢查更新。"
+  zh-CN: "编制者可以添加库检查清单并检查更新。"
+  de: "Ersteller können Bibliotheks-Checklisten hinzufügen und Aktualisierungen prüfen."
+  es: "Los preparadores pueden añadir listas de la biblioteca y buscar actualizaciones."
+  pt-BR: "Preparadores podem adicionar listas da biblioteca e verificar atualizações."
+  ja: "作成担当者はライブラリのチェックリストを追加し更新を確認できます。"
+  ru: "Подготовители могут добавлять чек-листы из библиотеки и проверять обновления."
+  fr: "Les préparateurs peuvent ajouter des checklists de bibliothèque et vérifier les mises à jour."
+  ko: "작성 담당자는 라이브러리 체크리스트를 추가하고 업데이트를 확인할 수 있습니다."
+  th: "ผู้จัดทำสามารถเพิ่มเช็คลิสต์จากไลบรารีและตรวจสอบการอัปเดตได้"
+  vi: "Người lập có thể thêm checklist thư viện và kiểm tra cập nhật."
+  it: "I preparatori possono aggiungere checklist dalla libreria e controllare gli aggiornamenti."
+  pl: "Przygotowujący mogą dodawać listy z biblioteki i sprawdzać aktualizacje."
+  uk: "Підготовлювачі можуть додавати чеклісти з бібліотеки та перевіряти оновлення."
+  el-GR: "Οι προετοιμαστές μπορούν να προσθέτουν λίστες βιβλιοθήκης και να ελέγχουν ενημερώσεις."
+project.setup_library_reviewer_desc:
+  en: "Reviewers can add library checklists and check for updates."
+  zh-TW: "覆核者可以新增資料庫檢查清單並檢查更新。"
+  zh-CN: "复核者可以添加库检查清单并检查更新。"
+  de: "Prüfer können Bibliotheks-Checklisten hinzufügen und Aktualisierungen prüfen."
+  es: "Los revisores pueden añadir listas de la biblioteca y buscar actualizaciones."
+  pt-BR: "Revisores podem adicionar listas da biblioteca e verificar atualizações."
+  ja: "レビュー担当者はライブラリのチェックリストを追加し更新を確認できます。"
+  ru: "Проверяющие могут добавлять чек-листы из библиотеки и проверять обновления."
+  fr: "Les relecteurs peuvent ajouter des checklists de bibliothèque et vérifier les mises à jour."
+  ko: "검토자는 라이브러리 체크리스트를 추가하고 업데이트를 확인할 수 있습니다."
+  th: "ผู้ตรวจทานสามารถเพิ่มเช็คลิสต์จากไลบรารีและตรวจสอบการอัปเดตได้"
+  vi: "Người duyệt có thể thêm checklist thư viện và kiểm tra cập nhật."
+  it: "I revisori possono aggiungere checklist dalla libreria e controllare gli aggiornamenti."
+  pl: "Recenzenci mogą dodawać listy z biblioteki i sprawdzać aktualizacje."
+  uk: "Рецензенти можуть додавати чеклісти з бібліотеки та перевіряти оновлення."
+  el-GR: "Οι κριτές μπορούν να προσθέτουν λίστες βιβλιοθήκης και να ελέγχουν ενημερώσεις."
+project.menu_copy:
+  en: "Copy"
+  zh-TW: "複製"
+  zh-CN: "复制"
+  de: "Kopieren"
+  es: "Copiar"
+  pt-BR: "Copiar"
+  ja: "コピー"
+  ru: "Копировать"
+  fr: "Copier"
+  ko: "복사"
+  th: "คัดลอก"
+  vi: "Sao chép"
+  it: "Copia"
+  pl: "Kopiuj"
+  uk: "Копіювати"
+  el-GR: "Αντιγραφή"
+project.menu_cut:
+  en: "Cut"
+  zh-TW: "剪下"
+  zh-CN: "剪切"
+  de: "Ausschneiden"
+  es: "Cortar"
+  pt-BR: "Recortar"
+  ja: "切り取り"
+  ru: "Вырезать"
+  fr: "Couper"
+  ko: "잘라내기"
+  th: "ตัด"
+  vi: "Cắt"
+  it: "Taglia"
+  pl: "Wytnij"
+  uk: "Вирізати"
+  el-GR: "Αποκοπή"
+project.menu_paste:
+  en: "Paste"
+  zh-TW: "貼上"
+  zh-CN: "粘贴"
+  de: "Einfügen"
+  es: "Pegar"
+  pt-BR: "Colar"
+  ja: "貼り付け"
+  ru: "Вставить"
+  fr: "Coller"
+  ko: "붙여넣기"
+  th: "วาง"
+  vi: "Dán"
+  it: "Incolla"
+  pl: "Wklej"
+  uk: "Вставити"
+  el-GR: "Επικόλληση"
+project.copy_ready:
+  en: "Copied. Paste it in this project or another one."
+  zh-TW: "已複製。可貼到此專案或另一個專案。"
+  zh-CN: "已复制。可粘贴到此项目或另一个项目。"
+  de: "Kopiert. Fügen Sie es in diesem oder einem anderen Projekt ein."
+  es: "Copiado. Péguelo en este proyecto o en otro."
+  pt-BR: "Copiado. Cole neste projeto ou em outro."
+  ja: "コピーしました。このプロジェクトまたは別のプロジェクトに貼り付けできます。"
+  ru: "Скопировано. Вставьте в этот или другой проект."
+  fr: "Copié. Collez-le dans ce projet ou dans un autre."
+  ko: "복사했습니다. 이 프로젝트나 다른 프로젝트에 붙여넣으세요."
+  th: "คัดลอกแล้ว วางในโปรเจกต์นี้หรือโปรเจกต์อื่นได้"
+  vi: "Đã sao chép. Dán vào dự án này hoặc dự án khác."
+  it: "Copiato. Incollalo in questo progetto o in un altro."
+  pl: "Skopiowano. Wklej w tym lub innym projekcie."
+  uk: "Скопійовано. Вставте в цей або інший проєкт."
+  el-GR: "Αντιγράφηκε. Επικολλήστε το σε αυτό ή σε άλλο έργο."
+project.cut_ready:
+  en: "Cut. Paste it in this project or another one."
+  zh-TW: "已剪下。可貼到此專案或另一個專案。"
+  zh-CN: "已剪切。可粘贴到此项目或另一个项目。"
+  de: "Ausgeschnitten. Fügen Sie es in diesem oder einem anderen Projekt ein."
+  es: "Cortado. Péguelo en este proyecto o en otro."
+  pt-BR: "Recortado. Cole neste projeto ou em outro."
+  ja: "切り取りました。このプロジェクトまたは別のプロジェクトに貼り付けできます。"
+  ru: "Вырезано. Вставьте в этот или другой проект."
+  fr: "Coupé. Collez-le dans ce projet ou dans un autre."
+  ko: "잘라냈습니다. 이 프로젝트나 다른 프로젝트에 붙여넣으세요."
+  th: "ตัดแล้ว วางในโปรเจกต์นี้หรือโปรเจกต์อื่นได้"
+  vi: "Đã cắt. Dán vào dự án này hoặc dự án khác."
+  it: "Tagliato. Incollalo in questo progetto o in un altro."
+  pl: "Wycięto. Wklej w tym lub innym projekcie."
+  uk: "Вирізано. Вставте в цей або інший проєкт."
+  el-GR: "Αποκόπηκε. Επικολλήστε το σε αυτό ή σε άλλο έργο."
+project.new_group:
+  en: "New group"
+  zh-TW: "新群組"
+  zh-CN: "新分组"
+  de: "Neue Gruppe"
+  es: "Grupo nuevo"
+  pt-BR: "Novo grupo"
+  ja: "新しいグループ"
+  ru: "Новая группа"
+  fr: "Nouveau groupe"
+  ko: "새 그룹"
+  th: "กลุ่มใหม่"
+  vi: "Nhóm mới"
+  it: "Nuovo gruppo"
+  pl: "Nowa grupa"
+  uk: "Нова група"
+  el-GR: "Νέα ομάδα"
+project.pick_steps:
+  en: "Select the steps to delete."
+  zh-TW: "請選取要刪除的步驟。"
+  zh-CN: "请选择要删除的步骤。"
+  de: "Wählen Sie die zu löschenden Schritte."
+  es: "Seleccione los pasos que desea eliminar."
+  pt-BR: "Selecione as etapas a excluir."
+  ja: "削除する手順を選択してください。"
+  ru: "Выберите шаги для удаления."
+  fr: "Sélectionnez les étapes à supprimer."
+  ko: "삭제할 단계를 선택하세요."
+  th: "เลือกขั้นตอนที่จะลบ"
+  vi: "Chọn các bước cần xóa."
+  it: "Seleziona i passaggi da eliminare."
+  pl: "Zaznacz kroki do usunięcia."
+  uk: "Виберіть кроки для видалення."
+  el-GR: "Επιλέξτε τα βήματα προς διαγραφή."
+project.checklist_locked:
+  en: "Your role cannot edit this checklist."
+  zh-TW: "你的角色無法編輯此檢查清單。"
+  zh-CN: "你的角色无法编辑此检查清单。"
+  de: "Ihre Rolle darf diese Checkliste nicht bearbeiten."
+  es: "Su rol no puede editar esta lista."
+  pt-BR: "Sua função não pode editar esta lista."
+  ja: "あなたの役割ではこのチェックリストを編集できません。"
+  ru: "Ваша роль не может редактировать этот чек-лист."
+  fr: "Votre rôle ne peut pas modifier cette checklist."
+  ko: "이 역할은 이 체크리스트를 편집할 수 없습니다."
+  th: "บทบาทของคุณแก้ไขเช็คลิสต์นี้ไม่ได้"
+  vi: "Vai trò của bạn không thể sửa checklist này."
+  it: "Il tuo ruolo non può modificare questa checklist."
+  pl: "Twoja rola nie może edytować tej listy."
+  uk: "Ваша роль не може редагувати цей чекліст."
+  el-GR: "Ο ρόλος σας δεν μπορεί να επεξεργαστεί αυτή τη λίστα."
+project.library_locked:
+  en: "Your role cannot use the project library."
+  zh-TW: "你的角色無法使用專案資料庫。"
+  zh-CN: "你的角色无法使用项目库。"
+  de: "Ihre Rolle darf die Projektbibliothek nicht verwenden."
+  es: "Su rol no puede usar la biblioteca del proyecto."
+  pt-BR: "Sua função não pode usar a biblioteca do projeto."
+  ja: "あなたの役割ではプロジェクトライブラリを使えません。"
+  ru: "Ваша роль не может использовать библиотеку проекта."
+  fr: "Votre rôle ne peut pas utiliser la bibliothèque du projet."
+  ko: "이 역할은 프로젝트 라이브러리를 사용할 수 없습니다."
+  th: "บทบาทของคุณใช้ไลบรารีโปรเจกต์ไม่ได้"
+  vi: "Vai trò của bạn không thể dùng thư viện dự án."
+  it: "Il tuo ruolo non può usare la libreria del progetto."
+  pl: "Twoja rola nie może używać biblioteki projektu."
+  uk: "Ваша роль не може використовувати бібліотеку проєкту."
+  el-GR: "Ο ρόλος σας δεν μπορεί να χρησιμοποιήσει τη βιβλιοθήκη του έργου."
+project.library_unset:
+  en: "Set a library folder in Settings › Slide Projects."
+  zh-TW: "請在「設定 › Slide 專案」指定資料庫資料夾。"
+  zh-CN: "请在“设置 › Slide 项目”指定库文件夹。"
+  de: "Legen Sie unter Einstellungen › Slide-Projekte einen Bibliotheksordner fest."
+  es: "Indique una carpeta de biblioteca en Configuración › Proyectos de Slide."
+  pt-BR: "Defina uma pasta de biblioteca em Configurações › Projetos do Slide."
+  ja: "設定 › Slide プロジェクトでライブラリフォルダーを指定してください。"
+  ru: "Укажите папку библиотеки в Параметры › Проекты Slide."
+  fr: "Indiquez un dossier de bibliothèque dans Paramètres › Projets Slide."
+  ko: "설정 › Slide 프로젝트에서 라이브러리 폴더를 지정하세요."
+  th: "ตั้งโฟลเดอร์ไลบรารีใน การตั้งค่า › โปรเจกต์ Slide"
+  vi: "Đặt thư mục thư viện trong Cài đặt › Dự án Slide."
+  it: "Imposta una cartella libreria in Impostazioni › Progetti Slide."
+  pl: "Ustaw folder biblioteki w Ustawienia › Projekty Slide."
+  uk: "Вкажіть теку бібліотеки в Параметри › Проєкти Slide."
+  el-GR: "Ορίστε φάκελο βιβλιοθήκης στις Ρυθμίσεις › Έργα Slide."
+project.library_current:
+  en: "The project matches the library."
+  zh-TW: "專案與資料庫一致。"
+  zh-CN: "项目与库一致。"
+  de: "Das Projekt entspricht der Bibliothek."
+  es: "El proyecto coincide con la biblioteca."
+  pt-BR: "O projeto corresponde à biblioteca."
+  ja: "プロジェクトはライブラリと一致しています。"
+  ru: "Проект совпадает с библиотекой."
+  fr: "Le projet correspond à la bibliothèque."
+  ko: "프로젝트가 라이브러리와 일치합니다."
+  th: "โปรเจกต์ตรงกับไลบรารี"
+  vi: "Dự án khớp với thư viện."
+  it: "Il progetto corrisponde alla libreria."
+  pl: "Projekt jest zgodny z biblioteką."
+  uk: "Проєкт відповідає бібліотеці."
+  el-GR: "Το έργο συμφωνεί με τη βιβλιοθήκη."
+project.library_updates:
+  en: "Library differences: %{names}"
+  zh-TW: "資料庫差異：%{names}"
+  zh-CN: "库差异：%{names}"
+  de: "Bibliotheksunterschiede: %{names}"
+  es: "Diferencias de la biblioteca: %{names}"
+  pt-BR: "Diferenças da biblioteca: %{names}"
+  ja: "ライブラリとの差分: %{names}"
+  ru: "Отличия библиотеки: %{names}"
+  fr: "Différences de bibliothèque : %{names}"
+  ko: "라이브러리 차이: %{names}"
+  th: "ความต่างของไลบรารี: %{names}"
+  vi: "Khác biệt thư viện: %{names}"
+  it: "Differenze della libreria: %{names}"
+  pl: "Różnice biblioteki: %{names}"
+  uk: "Відмінності бібліотеки: %{names}"
+  el-GR: "Διαφορές βιβλιοθήκης: %{names}"
+project.exists:
+  en: "That folder already holds a project. Choose another name or location."
+  zh-TW: "該資料夾已有一個專案。請選擇其他名稱或位置。"
+  zh-CN: "该文件夹已有一个项目。请选择其他名称或位置。"
+  de: "Dieser Ordner enthält bereits ein Projekt. Wählen Sie einen anderen Namen oder Ort."
+  es: "Esa carpeta ya contiene un proyecto. Elija otro nombre u otra ubicación."
+  pt-BR: "Essa pasta já contém um projeto. Escolha outro nome ou local."
+  ja: "そのフォルダーには既にプロジェクトがあります。別の名前か場所を選んでください。"
+  ru: "В этой папке уже есть проект. Выберите другое имя или расположение."
+  fr: "Ce dossier contient déjà un projet. Choisissez un autre nom ou emplacement."
+  ko: "해당 폴더에 이미 프로젝트가 있습니다. 다른 이름이나 위치를 선택하세요."
+  th: "โฟลเดอร์นั้นมีโปรเจกต์อยู่แล้ว โปรดเลือกชื่อหรือตำแหน่งอื่น"
+  vi: "Thư mục đó đã có một dự án. Hãy chọn tên hoặc vị trí khác."
+  it: "Quella cartella contiene già un progetto. Scegli un altro nome o un'altra posizione."
+  pl: "Ten folder zawiera już projekt. Wybierz inną nazwę lub lokalizację."
+  uk: "Ця папка вже містить проєкт. Виберіть іншу назву або розташування."
+  el-GR: "Αυτός ο φάκελος περιέχει ήδη ένα έργο. Επιλέξτε άλλο όνομα ή τοποθεσία."
+project.list_open:
+  en: "This checklist is open. Close it before renaming."
+  zh-TW: "此檢查清單仍開啟中。請先關閉再重新命名。"
+  zh-CN: "此检查清单仍处于打开状态。请先关闭再重命名。"
+  de: "Diese Checkliste ist geöffnet. Schließen Sie sie vor dem Umbenennen."
+  es: "Esta lista está abierta. Ciérrela antes de cambiar el nombre."
+  pt-BR: "Esta lista está aberta. Feche-a antes de renomear."
+  ja: "このチェックリストは開いています。名前を変える前に閉じてください。"
+  ru: "Этот чек-лист открыт. Закройте его перед переименованием."
+  fr: "Cette checklist est ouverte. Fermez-la avant de la renommer."
+  ko: "이 체크리스트가 열려 있습니다. 이름을 바꾸기 전에 닫으세요."
+  th: "เช็คลิสต์นี้ยังเปิดอยู่ ปิดก่อนแล้วจึงเปลี่ยนชื่อ"
+  vi: "Checklist này đang mở. Hãy đóng trước khi đổi tên."
+  it: "Questa checklist è aperta. Chiudila prima di rinominarla."
+  pl: "Ta lista jest otwarta. Zamknij ją przed zmianą nazwy."
+  uk: "Цей чекліст відкрито. Закрийте його перед перейменуванням."
+  el-GR: "Αυτή η λίστα είναι ανοιχτή. Κλείστε την πριν την μετονομασία."
+project.step_code:
+  en: "Code"
+  zh-TW: "代碼"
+  zh-CN: "代码"
+  de: "Code"
+  es: "Código"
+  pt-BR: "Código"
+  ja: "コード"
+  ru: "Код"
+  fr: "Code"
+  ko: "코드"
+  th: "รหัส"
+  vi: "Mã"
+  it: "Codice"
+  pl: "Kod"
+  uk: "Код"
+  el-GR: "Κωδικός"
+project.step_text:
+  en: "Step"
+  zh-TW: "步驟"
+  zh-CN: "步骤"
+  de: "Schritt"
+  es: "Paso"
+  pt-BR: "Etapa"
+  ja: "手順"
+  ru: "Шаг"
+  fr: "Étape"
+  ko: "단계"
+  th: "ขั้นตอน"
+  vi: "Bước"
+  it: "Passaggio"
+  pl: "Krok"
+  uk: "Крок"
+  el-GR: "Βήμα"
+project.step_up:
+  en: "Move up"
+  zh-TW: "上移"
+  zh-CN: "上移"
+  de: "Nach oben"
+  es: "Subir"
+  pt-BR: "Mover para cima"
+  ja: "上へ移動"
+  ru: "Переместить вверх"
+  fr: "Monter"
+  ko: "위로 이동"
+  th: "เลื่อนขึ้น"
+  vi: "Chuyển lên"
+  it: "Sposta su"
+  pl: "Przenieś w górę"
+  uk: "Перемістити вгору"
+  el-GR: "Μετακίνηση επάνω"
+project.step_down:
+  en: "Move down"
+  zh-TW: "下移"
+  zh-CN: "下移"
+  de: "Nach unten"
+  es: "Bajar"
+  pt-BR: "Mover para baixo"
+  ja: "下へ移動"
+  ru: "Переместить вниз"
+  fr: "Descendre"
+  ko: "아래로 이동"
+  th: "เลื่อนลง"
+  vi: "Chuyển xuống"
+  it: "Sposta giù"
+  pl: "Przenieś w dół"
+  uk: "Перемістити вниз"
+  el-GR: "Μετακίνηση κάτω"
+project.step_delete:
+  en: "Delete step"
+  zh-TW: "刪除步驟"
+  zh-CN: "删除步骤"
+  de: "Schritt löschen"
+  es: "Eliminar paso"
+  pt-BR: "Excluir etapa"
+  ja: "手順を削除"
+  ru: "Удалить шаг"
+  fr: "Supprimer l'étape"
+  ko: "단계 삭제"
+  th: "ลบขั้นตอน"
+  vi: "Xóa bước"
+  it: "Elimina passaggio"
+  pl: "Usuń krok"
+  uk: "Видалити крок"
+  el-GR: "Διαγραφή βήματος"
+project.type_yes_no:
+  en: "Yes / No"
+  zh-TW: "是 / 否"
+  zh-CN: "是 / 否"
+  de: "Ja / Nein"
+  es: "Sí / No"
+  pt-BR: "Sim / Não"
+  ja: "はい / いいえ"
+  ru: "Да / Нет"
+  fr: "Oui / Non"
+  ko: "예 / 아니요"
+  th: "ใช่ / ไม่"
+  vi: "Có / Không"
+  it: "Sì / No"
+  pl: "Tak / Nie"
+  uk: "Так / Ні"
+  el-GR: "Ναι / Όχι"
+project.type_yes_no_na:
+  en: "Yes / No / N/A"
+  zh-TW: "是 / 否 / 不適用"
+  zh-CN: "是 / 否 / 不适用"
+  de: "Ja / Nein / k. A."
+  es: "Sí / No / N/A"
+  pt-BR: "Sim / Não / N/A"
+  ja: "はい / いいえ / 該当なし"
+  ru: "Да / Нет / Н/П"
+  fr: "Oui / Non / N/A"
+  ko: "예 / 아니요 / 해당 없음"
+  th: "ใช่ / ไม่ / ไม่เกี่ยว"
+  vi: "Có / Không / Không áp dụng"
+  it: "Sì / No / N/D"
+  pl: "Tak / Nie / Nd."
+  uk: "Так / Ні / Н/З"
+  el-GR: "Ναι / Όχι / Δ/Υ"
+project.type_text:
+  en: "Text"
+  zh-TW: "文字"
+  zh-CN: "文字"
+  de: "Text"
+  es: "Texto"
+  pt-BR: "Texto"
+  ja: "テキスト"
+  ru: "Текст"
+  fr: "Texte"
+  ko: "텍스트"
+  th: "ข้อความ"
+  vi: "Văn bản"
+  it: "Testo"
+  pl: "Tekst"
+  uk: "Текст"
+  el-GR: "Κείμενο"
+project.folder_empty:
+  en: "This folder is empty."
+  zh-TW: "此資料夾是空的。"
+  zh-CN: "此文件夹是空的。"
+  de: "Dieser Ordner ist leer."
+  es: "Esta carpeta está vacía."
+  pt-BR: "Esta pasta está vazia."
+  ja: "このフォルダーは空です。"
+  ru: "Эта папка пуста."
+  fr: "Ce dossier est vide."
+  ko: "이 폴더는 비어 있습니다."
+  th: "โฟลเดอร์นี้ว่างเปล่า"
+  vi: "Thư mục này trống."
+  it: "Questa cartella è vuota."
+  pl: "Ten folder jest pusty."
+  uk: "Ця тека порожня."
+  el-GR: "Αυτός ο φάκελος είναι άδειος."
+project.file_here:
+  en: "Double-click the file in the tree to open it."
+  zh-TW: "在樹狀目錄中按兩下即可開啟此檔案。"
+  zh-CN: "在树状目录中双击即可打开此文件。"
+  de: "Doppelklicken Sie die Datei im Baum, um sie zu öffnen."
+  es: "Haga doble clic en el archivo del árbol para abrirlo."
+  pt-BR: "Clique duas vezes no arquivo na árvore para abri-lo."
+  ja: "ツリーでファイルをダブルクリックすると開きます。"
+  ru: "Дважды щёлкните файл в дереве, чтобы открыть его."
+  fr: "Double-cliquez le fichier dans l'arborescence pour l'ouvrir."
+  ko: "트리에서 파일을 두 번 클릭하면 열립니다."
+  th: "ดับเบิลคลิกไฟล์ในแผนผังเพื่อเปิด"
+  vi: "Nhấp đúp tệp trong cây để mở."
+  it: "Fai doppio clic sul file nell'albero per aprirlo."
+  pl: "Kliknij dwukrotnie plik w drzewie, aby go otworzyć."
+  uk: "Двічі клацніть файл у дереві, щоб відкрити його."
+  el-GR: "Κάντε διπλό κλικ στο αρχείο στο δέντρο για να το ανοίξετε."
+project.open_file:
+  en: "Open"
+  zh-TW: "開啟"
+  zh-CN: "打开"
+  de: "Öffnen"
+  es: "Abrir"
+  pt-BR: "Abrir"
+  ja: "開く"
+  ru: "Открыть"
+  fr: "Ouvrir"
+  ko: "열기"
+  th: "เปิด"
+  vi: "Mở"
+  it: "Apri"
+  pl: "Otwórz"
+  uk: "Відкрити"
+  el-GR: "Άνοιγμα"
+
+
+settings.group_project_sign:
+  en: Sign-off
+  zh-TW: Sign-off
+  zh-CN: Sign-off
+  de: Sign-off
+  es: Sign-off
+  pt-BR: Sign-off
+  ja: Sign-off
+  ru: Sign-off
+  fr: Sign-off
+  ko: Sign-off
+  th: Sign-off
+  vi: Sign-off
+  it: Sign-off
+  pl: Sign-off
+  uk: Sign-off
+  el-GR: Sign-off
+
+settings.project_sign_admin:
+  en: Administrators can sign off
+  zh-TW: Administrators can sign off
+  zh-CN: Administrators can sign off
+  de: Administrators can sign off
+  es: Administrators can sign off
+  pt-BR: Administrators can sign off
+  ja: Administrators can sign off
+  ru: Administrators can sign off
+  fr: Administrators can sign off
+  ko: Administrators can sign off
+  th: Administrators can sign off
+  vi: Administrators can sign off
+  it: Administrators can sign off
+  pl: Administrators can sign off
+  uk: Administrators can sign off
+  el-GR: Administrators can sign off
+
+settings.project_sign_author:
+  en: Authors can sign off
+  zh-TW: Authors can sign off
+  zh-CN: Authors can sign off
+  de: Authors can sign off
+  es: Authors can sign off
+  pt-BR: Authors can sign off
+  ja: Authors can sign off
+  ru: Authors can sign off
+  fr: Authors can sign off
+  ko: Authors can sign off
+  th: Authors can sign off
+  vi: Authors can sign off
+  it: Authors can sign off
+  pl: Authors can sign off
+  uk: Authors can sign off
+  el-GR: Authors can sign off
+
+settings.project_sign_preparer:
+  en: Preparers can sign off
+  zh-TW: Preparers can sign off
+  zh-CN: Preparers can sign off
+  de: Preparers can sign off
+  es: Preparers can sign off
+  pt-BR: Preparers can sign off
+  ja: Preparers can sign off
+  ru: Preparers can sign off
+  fr: Preparers can sign off
+  ko: Preparers can sign off
+  th: Preparers can sign off
+  vi: Preparers can sign off
+  it: Preparers can sign off
+  pl: Preparers can sign off
+  uk: Preparers can sign off
+  el-GR: Preparers can sign off
+
+settings.project_sign_reviewer:
+  en: Reviewers can sign off
+  zh-TW: Reviewers can sign off
+  zh-CN: Reviewers can sign off
+  de: Reviewers can sign off
+  es: Reviewers can sign off
+  pt-BR: Reviewers can sign off
+  ja: Reviewers can sign off
+  ru: Reviewers can sign off
+  fr: Reviewers can sign off
+  ko: Reviewers can sign off
+  th: Reviewers can sign off
+  vi: Reviewers can sign off
+  it: Reviewers can sign off
+  pl: Reviewers can sign off
+  uk: Reviewers can sign off
+  el-GR: Reviewers can sign off
+
+settings.project_sign_viewer:
+  en: Viewers can sign off
+  zh-TW: Viewers can sign off
+  zh-CN: Viewers can sign off
+  de: Viewers can sign off
+  es: Viewers can sign off
+  pt-BR: Viewers can sign off
+  ja: Viewers can sign off
+  ru: Viewers can sign off
+  fr: Viewers can sign off
+  ko: Viewers can sign off
+  th: Viewers can sign off
+  vi: Viewers can sign off
+  it: Viewers can sign off
+  pl: Viewers can sign off
+  uk: Viewers can sign off
+  el-GR: Viewers can sign off
+
+settings.project_sign_desc:
+  en: Who may tick a tree item as signed off
+  zh-TW: Who may tick a tree item as signed off
+  zh-CN: Who may tick a tree item as signed off
+  de: Who may tick a tree item as signed off
+  es: Who may tick a tree item as signed off
+  pt-BR: Who may tick a tree item as signed off
+  ja: Who may tick a tree item as signed off
+  ru: Who may tick a tree item as signed off
+  fr: Who may tick a tree item as signed off
+  ko: Who may tick a tree item as signed off
+  th: Who may tick a tree item as signed off
+  vi: Who may tick a tree item as signed off
+  it: Who may tick a tree item as signed off
+  pl: Who may tick a tree item as signed off
+  uk: Who may tick a tree item as signed off
+  el-GR: Who may tick a tree item as signed off
+
+settings.project_tick:
+  en: "Tick look"
+  zh-TW: "Tick look"
+  zh-CN: "Tick look"
+  de: "Tick look"
+  es: "Tick look"
+  pt-BR: "Tick look"
+  ja: "Tick look"
+  ru: "Tick look"
+  fr: "Tick look"
+  ko: "Tick look"
+  th: "Tick look"
+  vi: "Tick look"
+  it: "Tick look"
+  pl: "Tick look"
+  uk: "Tick look"
+  el-GR: "Tick look"
+
+settings.project_tick_admin:
+  en: Administrator tick
+  zh-TW: Administrator tick
+  zh-CN: Administrator tick
+  de: Administrator tick
+  es: Administrator tick
+  pt-BR: Administrator tick
+  ja: Administrator tick
+  ru: Administrator tick
+  fr: Administrator tick
+  ko: Administrator tick
+  th: Administrator tick
+  vi: Administrator tick
+  it: Administrator tick
+  pl: Administrator tick
+  uk: Administrator tick
+  el-GR: Administrator tick
+
+settings.project_tick_author:
+  en: Author tick
+  zh-TW: Author tick
+  zh-CN: Author tick
+  de: Author tick
+  es: Author tick
+  pt-BR: Author tick
+  ja: Author tick
+  ru: Author tick
+  fr: Author tick
+  ko: Author tick
+  th: Author tick
+  vi: Author tick
+  it: Author tick
+  pl: Author tick
+  uk: Author tick
+  el-GR: Author tick
+
+settings.project_tick_preparer:
+  en: Preparer tick
+  zh-TW: Preparer tick
+  zh-CN: Preparer tick
+  de: Preparer tick
+  es: Preparer tick
+  pt-BR: Preparer tick
+  ja: Preparer tick
+  ru: Preparer tick
+  fr: Preparer tick
+  ko: Preparer tick
+  th: Preparer tick
+  vi: Preparer tick
+  it: Preparer tick
+  pl: Preparer tick
+  uk: Preparer tick
+  el-GR: Preparer tick
+
+settings.project_tick_reviewer:
+  en: Reviewer tick
+  zh-TW: Reviewer tick
+  zh-CN: Reviewer tick
+  de: Reviewer tick
+  es: Reviewer tick
+  pt-BR: Reviewer tick
+  ja: Reviewer tick
+  ru: Reviewer tick
+  fr: Reviewer tick
+  ko: Reviewer tick
+  th: Reviewer tick
+  vi: Reviewer tick
+  it: Reviewer tick
+  pl: Reviewer tick
+  uk: Reviewer tick
+  el-GR: Reviewer tick
+
+settings.project_tick_viewer:
+  en: Viewer tick
+  zh-TW: Viewer tick
+  zh-CN: Viewer tick
+  de: Viewer tick
+  es: Viewer tick
+  pt-BR: Viewer tick
+  ja: Viewer tick
+  ru: Viewer tick
+  fr: Viewer tick
+  ko: Viewer tick
+  th: Viewer tick
+  vi: Viewer tick
+  it: Viewer tick
+  pl: Viewer tick
+  uk: Viewer tick
+  el-GR: Viewer tick
+
+settings.project_tick_desc:
+  en: "Symbol and colour, such as a tick and #C62828"
+  zh-TW: "Symbol and colour, such as a tick and #C62828"
+  zh-CN: "Symbol and colour, such as a tick and #C62828"
+  de: "Symbol and colour, such as a tick and #C62828"
+  es: "Symbol and colour, such as a tick and #C62828"
+  pt-BR: "Symbol and colour, such as a tick and #C62828"
+  ja: "Symbol and colour, such as a tick and #C62828"
+  ru: "Symbol and colour, such as a tick and #C62828"
+  fr: "Symbol and colour, such as a tick and #C62828"
+  ko: "Symbol and colour, such as a tick and #C62828"
+  th: "Symbol and colour, such as a tick and #C62828"
+  vi: "Symbol and colour, such as a tick and #C62828"
+  it: "Symbol and colour, such as a tick and #C62828"
+  pl: "Symbol and colour, such as a tick and #C62828"
+  uk: "Symbol and colour, such as a tick and #C62828"
+  el-GR: "Symbol and colour, such as a tick and #C62828"
+
+project.filter_checklist_text:
+  en: Checklist text
+  zh-TW: Checklist text
+  zh-CN: Checklist text
+  de: Checklist text
+  es: Checklist text
+  pt-BR: Checklist text
+  ja: Checklist text
+  ru: Checklist text
+  fr: Checklist text
+  ko: Checklist text
+  th: Checklist text
+  vi: Checklist text
+  it: Checklist text
+  pl: Checklist text
+  uk: Checklist text
+  el-GR: Checklist text
+
+project.col_name:
+  en: "Name"
+  zh-TW: "Name"
+  zh-CN: "Name"
+  de: "Name"
+  es: "Name"
+  pt-BR: "Name"
+  ja: "Name"
+  ru: "Name"
+  fr: "Name"
+  ko: "Name"
+  th: "Name"
+  vi: "Name"
+  it: "Name"
+  pl: "Name"
+  uk: "Name"
+  el-GR: "Name"
+
+project.col_signed:
+  en: Signed off
+  zh-TW: Signed off
+  zh-CN: Signed off
+  de: Signed off
+  es: Signed off
+  pt-BR: Signed off
+  ja: Signed off
+  ru: Signed off
+  fr: Signed off
+  ko: Signed off
+  th: Signed off
+  vi: Signed off
+  it: Signed off
+  pl: Signed off
+  uk: Signed off
+  el-GR: Signed off
+
+project.col_type:
+  en: "Type"
+  zh-TW: "Type"
+  zh-CN: "Type"
+  de: "Type"
+  es: "Type"
+  pt-BR: "Type"
+  ja: "Type"
+  ru: "Type"
+  fr: "Type"
+  ko: "Type"
+  th: "Type"
+  vi: "Type"
+  it: "Type"
+  pl: "Type"
+  uk: "Type"
+  el-GR: "Type"
+
+project.col_status:
+  en: Status
+  zh-TW: Status
+  zh-CN: Status
+  de: Status
+  es: Status
+  pt-BR: Status
+  ja: Status
+  ru: Status
+  fr: Status
+  ko: Status
+  th: Status
+  vi: Status
+  it: Status
+  pl: Status
+  uk: Status
+  el-GR: Status
+
+project.col_path:
+  en: Path
+  zh-TW: Path
+  zh-CN: Path
+  de: Path
+  es: Path
+  pt-BR: Path
+  ja: Path
+  ru: Path
+  fr: Path
+  ko: Path
+  th: Path
+  vi: Path
+  it: Path
+  pl: Path
+  uk: Path
+  el-GR: Path
+
+project.col_size:
+  en: Size
+  zh-TW: 大小
+  zh-CN: 大小
+  de: Größe
+  es: Tamaño
+  pt-BR: Tamanho
+  ja: サイズ
+  ru: Размер
+  fr: Taille
+  ko: 크기
+  th: ขนาด
+  vi: Kích thước
+  it: Dimensione
+  pl: Rozmiar
+  uk: Розмір
+  el-GR: Μέγεθος
+
+project.col_modified:
+  en: Last modified
+  zh-TW: 修改日期
+  zh-CN: 修改日期
+  de: Geändert
+  es: Modificado
+  pt-BR: Modificado
+  ja: 更新日時
+  ru: Изменён
+  fr: Modifié
+  ko: 수정한 날짜
+  th: แก้ไขล่าสุด
+  vi: Sửa đổi
+  it: Modificato
+  pl: Zmodyfikowano
+  uk: Змінено
+  el-GR: Τροποποιήθηκε
+
+project.col_folder:
+  en: "Folder"
+  zh-TW: "Folder"
+  zh-CN: "Folder"
+  de: "Folder"
+  es: "Folder"
+  pt-BR: "Folder"
+  ja: "Folder"
+  ru: "Folder"
+  fr: "Folder"
+  ko: "Folder"
+  th: "Folder"
+  vi: "Folder"
+  it: "Folder"
+  pl: "Folder"
+  uk: "Folder"
+  el-GR: "Folder"
+
+project.col_checklist:
+  en: Checklist
+  zh-TW: Checklist
+  zh-CN: Checklist
+  de: Checklist
+  es: Checklist
+  pt-BR: Checklist
+  ja: Checklist
+  ru: Checklist
+  fr: Checklist
+  ko: Checklist
+  th: Checklist
+  vi: Checklist
+  it: Checklist
+  pl: Checklist
+  uk: Checklist
+  el-GR: Checklist
+
+project.col_project:
+  en: Project
+  zh-TW: Project
+  zh-CN: Project
+  de: Project
+  es: Project
+  pt-BR: Project
+  ja: Project
+  ru: Project
+  fr: Project
+  ko: Project
+  th: Project
+  vi: Project
+  it: Project
+  pl: Project
+  uk: Project
+  el-GR: Project
+
+project.menu_sign:
+  en: Sign off
+  zh-TW: Sign off
+  zh-CN: Sign off
+  de: Sign off
+  es: Sign off
+  pt-BR: Sign off
+  ja: Sign off
+  ru: Sign off
+  fr: Sign off
+  ko: Sign off
+  th: Sign off
+  vi: Sign off
+  it: Sign off
+  pl: Sign off
+  uk: Sign off
+  el-GR: Sign off
+
+project.menu_unsign:
+  en: Clear sign-off
+  zh-TW: Clear sign-off
+  zh-CN: Clear sign-off
+  de: Clear sign-off
+  es: Clear sign-off
+  pt-BR: Clear sign-off
+  ja: Clear sign-off
+  ru: Clear sign-off
+  fr: Clear sign-off
+  ko: Clear sign-off
+  th: Clear sign-off
+  vi: Clear sign-off
+  it: Clear sign-off
+  pl: Clear sign-off
+  uk: Clear sign-off
+  el-GR: Clear sign-off
+
+project.sign_locked:
+  en: "Your role cannot sign off items."
+  zh-TW: "Your role cannot sign off items."
+  zh-CN: "Your role cannot sign off items."
+  de: "Your role cannot sign off items."
+  es: "Your role cannot sign off items."
+  pt-BR: "Your role cannot sign off items."
+  ja: "Your role cannot sign off items."
+  ru: "Your role cannot sign off items."
+  fr: "Your role cannot sign off items."
+  ko: "Your role cannot sign off items."
+  th: "Your role cannot sign off items."
+  vi: "Your role cannot sign off items."
+  it: "Your role cannot sign off items."
+  pl: "Your role cannot sign off items."
+  uk: "Your role cannot sign off items."
+  el-GR: "Your role cannot sign off items."
+
+project.status_altered:
+  en: "This item was changed. Who: %{who}. When: %{when}."
+  zh-TW: "This item was changed. Who: %{who}. When: %{when}."
+  zh-CN: "This item was changed. Who: %{who}. When: %{when}."
+  de: "This item was changed. Who: %{who}. When: %{when}."
+  es: "This item was changed. Who: %{who}. When: %{when}."
+  pt-BR: "This item was changed. Who: %{who}. When: %{when}."
+  ja: "This item was changed. Who: %{who}. When: %{when}."
+  ru: "This item was changed. Who: %{who}. When: %{when}."
+  fr: "This item was changed. Who: %{who}. When: %{when}."
+  ko: "This item was changed. Who: %{who}. When: %{when}."
+  th: "This item was changed. Who: %{who}. When: %{when}."
+  vi: "This item was changed. Who: %{who}. When: %{when}."
+  it: "This item was changed. Who: %{who}. When: %{when}."
+  pl: "This item was changed. Who: %{who}. When: %{when}."
+  uk: "This item was changed. Who: %{who}. When: %{when}."
+  el-GR: "This item was changed. Who: %{who}. When: %{when}."
+
+project.status_altered_after:
+  en: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  zh-TW: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  zh-CN: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  de: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  es: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  pt-BR: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  ja: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  ru: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  fr: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  ko: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  th: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  vi: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  it: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  pl: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  uk: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  el-GR: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+
+project.status_signed:
+  en: "Signed off by %{who} at %{when}."
+  zh-TW: "Signed off by %{who} at %{when}."
+  zh-CN: "Signed off by %{who} at %{when}."
+  de: "Signed off by %{who} at %{when}."
+  es: "Signed off by %{who} at %{when}."
+  pt-BR: "Signed off by %{who} at %{when}."
+  ja: "Signed off by %{who} at %{when}."
+  ru: "Signed off by %{who} at %{when}."
+  fr: "Signed off by %{who} at %{when}."
+  ko: "Signed off by %{who} at %{when}."
+  th: "Signed off by %{who} at %{when}."
+  vi: "Signed off by %{who} at %{when}."
+  it: "Signed off by %{who} at %{when}."
+  pl: "Signed off by %{who} at %{when}."
+  uk: "Signed off by %{who} at %{when}."
+  el-GR: "Signed off by %{who} at %{when}."
+
+project.title:
+  en: Title
+  zh-TW: 標題
+  zh-CN: 标题
+  de: Titel
+  es: Título
+  pt-BR: Título
+  ja: タイトル
+  ru: Название
+  fr: Titre
+  ko: 제목
+  th: ชื่อเรื่อง
+  vi: Tiêu đề
+  it: Titolo
+  pl: Tytuł
+  uk: Назва
+  el-GR: Τίτλος
+
+project.status_unknown:
+  en: unknown
+  zh-TW: unknown
+  zh-CN: unknown
+  de: unknown
+  es: unknown
+  pt-BR: unknown
+  ja: unknown
+  ru: unknown
+  fr: unknown
+  ko: unknown
+  th: unknown
+  vi: unknown
+  it: unknown
+  pl: unknown
+  uk: unknown
+  el-GR: unknown
+
+project.layout_reset:
+  en: Reset layout
+  zh-TW: 重設版面
+  zh-CN: 重置布局
+  de: Layout zurücksetzen
+  es: Restablecer diseño
+  pt-BR: Redefinir layout
+  ja: レイアウトをリセット
+  ru: Сбросить вид
+  fr: Réinitialiser la disposition
+  ko: 레이아웃 재설정
+  th: รีเซ็ตเค้าโครง
+  vi: Đặt lại bố cục
+  it: Reimposta layout
+  pl: Resetuj układ
+  uk: Скинути вигляд
+  el-GR: Επαναφορά διάταξης
+project.detail_client:
+  en: Client
+  zh-TW: 客戶
+  zh-CN: 客户
+  de: Mandant
+  es: Cliente
+  pt-BR: Cliente
+  ja: クライアント
+  ru: Клиент
+  fr: Client
+  ko: 고객
+  th: ลูกค้า
+  vi: Khách hàng
+  it: Cliente
+  pl: Klient
+  uk: Клієнт
+  el-GR: Πελάτης
+project.detail_period:
+  en: Period
+  zh-TW: 期間
+  zh-CN: 期间
+  de: Zeitraum
+  es: Periodo
+  pt-BR: Período
+  ja: 期間
+  ru: Период
+  fr: Période
+  ko: 기간
+  th: ช่วงเวลา
+  vi: Kỳ
+  it: Periodo
+  pl: Okres
+  uk: Період
+  el-GR: Περίοδος
+project.detail_address:
+  en: Address
+  zh-TW: 地址
+  zh-CN: 地址
+  de: Adresse
+  es: Dirección
+  pt-BR: Endereço
+  ja: 住所
+  ru: Адрес
+  fr: Adresse
+  ko: 주소
+  th: ที่อยู่
+  vi: Địa chỉ
+  it: Indirizzo
+  pl: Adres
+  uk: Адреса
+  el-GR: Διεύθυνση
+project.detail_contacts:
+  en: Contacts
+  zh-TW: 聯絡人
+  zh-CN: 联系人
+  de: Kontakte
+  es: Contactos
+  pt-BR: Contatos
+  ja: 連絡先
+  ru: Контакты
+  fr: Contacts
+  ko: 연락처
+  th: ผู้ติดต่อ
+  vi: Liên hệ
+  it: Contatti
+  pl: Kontakty
+  uk: Контакти
+  el-GR: Επαφές
+project.detail_purpose:
+  en: Purpose
+  zh-TW: 目的
+  zh-CN: 目的
+  de: Zweck
+  es: Propósito
+  pt-BR: Finalidade
+  ja: 目的
+  ru: Цель
+  fr: Objet
+  ko: 목적
+  th: วัตถุประสงค์
+  vi: Mục đích
+  it: Scopo
+  pl: Cel
+  uk: Мета
+  el-GR: Σκοπός
+project.preview_members:
+  en: Members
+  zh-TW: 成員
+  zh-CN: 成员
+  de: Mitglieder
+  es: Miembros
+  pt-BR: Membros
+  ja: メンバー
+  ru: Участники
+  fr: Membres
+  ko: 구성원
+  th: สมาชิก
+  vi: Thành viên
+  it: Membri
+  pl: Członkowie
+  uk: Учасники
+  el-GR: Μέλη
+project.preview_open_users:
+  en: People in the file now
+  zh-TW: 目前在檔案中的人數
+  zh-CN: 当前在文件中的人数
+  de: Personen gerade in der Datei
+  es: Personas ahora en el archivo
+  pt-BR: Pessoas no arquivo agora
+  ja: 現在ファイルを開いている人数
+  ru: Сейчас в файле
+  fr: Personnes actuellement dans le fichier
+  ko: 지금 파일을 연 사람
+  th: ผู้ที่อยู่ในไฟล์ตอนนี้
+  vi: Người đang mở tệp
+  it: Persone ora nel file
+  pl: Osoby teraz w pliku
+  uk: Зараз у файлі
+  el-GR: Άτομα στο αρχείο τώρα
+project.preview_files:
+  en: Files
+  zh-TW: 檔案
+  zh-CN: 文件
+  de: Dateien
+  es: Archivos
+  pt-BR: Arquivos
+  ja: ファイル
+  ru: Файлы
+  fr: Fichiers
+  ko: 파일
+  th: ไฟล์
+  vi: Tệp
+  it: File
+  pl: Pliki
+  uk: Файли
+  el-GR: Αρχεία
+project.preview_checklists:
+  en: Checklists
+  zh-TW: 檢查清單
+  zh-CN: 检查清单
+  de: Checklisten
+  es: Listas
+  pt-BR: Listas
+  ja: チェックリスト
+  ru: Списки
+  fr: Listes
+  ko: 체크리스트
+  th: เช็คลิสต์
+  vi: Danh sách kiểm tra
+  it: Checklist
+  pl: Listy
+  uk: Списки
+  el-GR: Λίστες
+project.preview_folders:
+  en: Folders
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpetas
+  pt-BR: Pastas
+  ja: フォルダー
+  ru: Папки
+  fr: Dossiers
+  ko: 폴더
+  th: โฟลเดอร์
+  vi: Thư mục
+  it: Cartelle
+  pl: Foldery
+  uk: Папки
+  el-GR: Φάκελοι
+project.deleted_recycled:
+  en: Moved to the Recycle Bin
+  zh-TW: 已移到資源回收筒
+  zh-CN: 已移到回收站
+  de: In den Papierkorb verschoben
+  es: Movido a la Papelera
+  pt-BR: Movido para a Lixeira
+  ja: ごみ箱に移動しました
+  ru: Перемещено в корзину
+  fr: Placé dans la Corbeille
+  ko: 휴지통으로 옮겼습니다
+  th: ย้ายไปถังรีไซเคิลแล้ว
+  vi: Đã chuyển vào Thùng rác
+  it: Spostato nel Cestino
+  pl: Przeniesiono do Kosza
+  uk: Переміщено в кошик
+  el-GR: Μετακινήθηκε στον Κάδο
+project.delete_undone:
+  en: The deleted item is back.
+  zh-TW: 已刪除的項目已還原。
+  zh-CN: 已删除的项目已还原。
+  de: Das gelöschte Element ist wieder da.
+  es: El elemento eliminado ha vuelto.
+  pt-BR: O item excluído voltou.
+  ja: 削除した項目を戻しました。
+  ru: Удалённый элемент восстановлен.
+  fr: L'élément supprimé est de retour.
+  ko: 삭제한 항목을 되돌렸습니다.
+  th: รายการที่ลบกลับมาแล้ว
+  vi: Mục đã xóa đã được khôi phục.
+  it: L'elemento eliminato è tornato.
+  pl: Usunięty element wrócił.
+  uk: Видалений елемент відновлено.
+  el-GR: Το διαγραμμένο στοιχείο επανήλθε.
+project.delete_confirm:
+  en: "Move %{name} to the Recycle Bin?"
+  zh-TW: "要將 %{name} 移到資源回收筒嗎？"
+  zh-CN: "要将 %{name} 移到回收站吗？"
+  de: "%{name} in den Papierkorb verschieben?"
+  es: "¿Mover %{name} a la Papelera?"
+  pt-BR: "Mover %{name} para a Lixeira?"
+  ja: "%{name} をごみ箱に移動しますか？"
+  ru: "Переместить %{name} в корзину?"
+  fr: "Placer %{name} dans la Corbeille ?"
+  ko: "%{name}을(를) 휴지통으로 옮길까요?"
+  th: "ย้าย %{name} ไปถังรีไซเคิลหรือไม่"
+  vi: "Chuyển %{name} vào Thùng rác?"
+  it: "Spostare %{name} nel Cestino?"
+  pl: "Przenieść %{name} do Kosza?"
+  uk: "Перемістити %{name} в кошик?"
+  el-GR: "Μετακίνηση του %{name} στον Κάδο;"
+project.delete_yes:
+  en: Move to Recycle Bin
+  zh-TW: 移到資源回收筒
+  zh-CN: 移到回收站
+  de: In den Papierkorb
+  es: Mover a la Papelera
+  pt-BR: Mover para a Lixeira
+  ja: ごみ箱に移動
+  ru: В корзину
+  fr: Placer dans la Corbeille
+  ko: 휴지통으로 이동
+  th: ย้ายไปถังรีไซเคิล
+  vi: Chuyển vào Thùng rác
+  it: Sposta nel Cestino
+  pl: Przenieś do Kosza
+  uk: У кошик
+  el-GR: Στον Κάδο
+project.steps_all:
+  en: All steps
+  zh-TW: 全部步驟
+  zh-CN: 全部步骤
+  de: Alle Schritte
+  es: Todos los pasos
+  pt-BR: Todas as etapas
+  ja: すべての手順
+  ru: Все шаги
+  fr: Toutes les étapes
+  ko: 모든 단계
+  th: ขั้นตอนทั้งหมด
+  vi: Tất cả các bước
+  it: Tutti i passaggi
+  pl: Wszystkie kroki
+  uk: Усі кроки
+  el-GR: Όλα τα βήματα
+project.steps_rules:
+  en: Steps that apply now
+  zh-TW: 目前應顯示的步驟
+  zh-CN: 当前应显示的步骤
+  de: Schritte, die jetzt gelten
+  es: Pasos que aplican ahora
+  pt-BR: Etapas que se aplicam agora
+  ja: 現在表示すべき手順
+  ru: Шаги по текущим правилам
+  fr: Étapes applicables maintenant
+  ko: 지금 표시할 단계
+  th: ขั้นตอนที่ควรแสดงตอนนี้
+  vi: Các bước đang áp dụng
+  it: Passaggi da mostrare ora
+  pl: Kroki obowiązujące teraz
+  uk: Кроки за поточними правилами
+  el-GR: Βήματα που ισχύουν τώρα
+project.step_rules:
+  en: Rules
+  zh-TW: 規則
+  zh-CN: 规则
+  de: Regeln
+  es: Reglas
+  pt-BR: Regras
+  ja: ルール
+  ru: Правила
+  fr: Règles
+  ko: 규칙
+  th: กฎ
+  vi: Quy tắc
+  it: Regole
+  pl: Reguły
+  uk: Правила
+  el-GR: Κανόνες
+project.rule_value:
+  en: Value
+  zh-TW: 值
+  zh-CN: 值
+  de: Wert
+  es: Valor
+  pt-BR: Valor
+  ja: 値
+  ru: Значение
+  fr: Valeur
+  ko: 값
+  th: ค่า
+  vi: Giá trị
+  it: Valore
+  pl: Wartość
+  uk: Значення
+  el-GR: Τιμή
+project.rule_remove:
+  en: Remove
+  zh-TW: 移除
+  zh-CN: 移除
+  de: Entfernen
+  es: Quitar
+  pt-BR: Remover
+  ja: 削除
+  ru: Удалить
+  fr: Retirer
+  ko: 제거
+  th: นำออก
+  vi: Gỡ
+  it: Rimuovi
+  pl: Usuń
+  uk: Прибрати
+  el-GR: Αφαίρεση
+project.rule_when:
+  en: When
+  zh-TW: 當
+  zh-CN: 当
+  de: Wenn
+  es: Cuando
+  pt-BR: Quando
+  ja: 条件
+  ru: Когда
+  fr: Lorsque
+  ko: 조건
+  th: เมื่อ
+  vi: Khi
+  it: Quando
+  pl: Gdy
+  uk: Коли
+  el-GR: Όταν
+project.rule_action:
+  en: Then
+  zh-TW: 則
+  zh-CN: 则
+  de: Dann
+  es: Entonces
+  pt-BR: Então
+  ja: 動作
+  ru: Тогда
+  fr: Alors
+  ko: 동작
+  th: จากนั้น
+  vi: Thì
+  it: Allora
+  pl: Wtedy
+  uk: Тоді
+  el-GR: Τότε
+project.rule_targets:
+  en: Steps
+  zh-TW: 步驟
+  zh-CN: 步骤
+  de: Schritte
+  es: Pasos
+  pt-BR: Etapas
+  ja: 手順
+  ru: Шаги
+  fr: Étapes
+  ko: 단계
+  th: ขั้นตอน
+  vi: Các bước
+  it: Passaggi
+  pl: Kroki
+  uk: Кроки
+  el-GR: Βήματα
+project.rule_add:
+  en: Add rule
+  zh-TW: 新增規則
+  zh-CN: 添加规则
+  de: Regel hinzufügen
+  es: Añadir regla
+  pt-BR: Adicionar regra
+  ja: ルールを追加
+  ru: Добавить правило
+  fr: Ajouter une règle
+  ko: 규칙 추가
+  th: เพิ่มกฎ
+  vi: Thêm quy tắc
+  it: Aggiungi regola
+  pl: Dodaj regułę
+  uk: Додати правило
+  el-GR: Προσθήκη κανόνα
+project.rule_save:
+  en: Save rules
+  zh-TW: 儲存規則
+  zh-CN: 保存规则
+  de: Regeln speichern
+  es: Guardar reglas
+  pt-BR: Salvar regras
+  ja: ルールを保存
+  ru: Сохранить правила
+  fr: Enregistrer les règles
+  ko: 규칙 저장
+  th: บันทึกกฎ
+  vi: Lưu quy tắc
+  it: Salva regole
+  pl: Zapisz reguły
+  uk: Зберегти правила
+  el-GR: Αποθήκευση κανόνων
+project.rule_incomplete:
+  en: Incomplete
+  zh-TW: 未完成
+  zh-CN: 未完成
+  de: Unvollständig
+  es: Incompleto
+  pt-BR: Incompleto
+  ja: 未完了
+  ru: Не завершено
+  fr: Incomplet
+  ko: 미완료
+  th: ยังไม่เสร็จ
+  vi: Chưa hoàn thành
+  it: Incompleto
+  pl: Nieukończone
+  uk: Не завершено
+  el-GR: Ημιτελές
+project.rule_empty:
+  en: Empty
+  zh-TW: 空白
+  zh-CN: 空白
+  de: Leer
+  es: Vacío
+  pt-BR: Vazio
+  ja: 未入力
+  ru: Пусто
+  fr: Vide
+  ko: 비어 있음
+  th: ว่าง
+  vi: Trống
+  it: Vuoto
+  pl: Puste
+  uk: Порожньо
+  el-GR: Κενό
+project.rule_filled:
+  en: Filled
+  zh-TW: 已填
+  zh-CN: 已填
+  de: Ausgefüllt
+  es: Completado
+  pt-BR: Preenchido
+  ja: 入力済み
+  ru: Заполнено
+  fr: Renseigné
+  ko: 입력됨
+  th: มีค่า
+  vi: Đã điền
+  it: Compilato
+  pl: Wypełnione
+  uk: Заповнено
+  el-GR: Συμπληρωμένο
+project.rule_equals:
+  en: Equals
+  zh-TW: 等於
+  zh-CN: 等于
+  de: Gleich
+  es: Igual a
+  pt-BR: Igual a
+  ja: 等しい
+  ru: Равно
+  fr: Égal à
+  ko: 같음
+  th: เท่ากับ
+  vi: Bằng
+  it: Uguale a
+  pl: Równe
+  uk: Дорівнює
+  el-GR: Ίσο με
+project.rule_contains:
+  en: Contains
+  zh-TW: 包含
+  zh-CN: 包含
+  de: Enthält
+  es: Contiene
+  pt-BR: Contém
+  ja: 含む
+  ru: Содержит
+  fr: Contient
+  ko: 포함
+  th: มีคำว่า
+  vi: Chứa
+  it: Contiene
+  pl: Zawiera
+  uk: Містить
+  el-GR: Περιέχει
+project.rule_show:
+  en: Show
+  zh-TW: 顯示
+  zh-CN: 显示
+  de: Anzeigen
+  es: Mostrar
+  pt-BR: Mostrar
+  ja: 表示
+  ru: Показать
+  fr: Afficher
+  ko: 표시
+  th: แสดง
+  vi: Hiện
+  it: Mostra
+  pl: Pokaż
+  uk: Показати
+  el-GR: Εμφάνιση
+project.rule_hide:
+  en: Hide
+  zh-TW: 隱藏
+  zh-CN: 隐藏
+  de: Ausblenden
+  es: Ocultar
+  pt-BR: Ocultar
+  ja: 非表示
+  ru: Скрыть
+  fr: Masquer
+  ko: 숨기기
+  th: ซ่อน
+  vi: Ẩn
+  it: Nascondi
+  pl: Ukryj
+  uk: Сховати
+  el-GR: Απόκρυψη
+project.rule_need_target:
+  en: Choose at least one step or tag for the rule.
+  zh-TW: 請至少選擇一個步驟或標籤。
+  zh-CN: 请至少选择一个步骤或标签。
+  de: Wählen Sie mindestens einen Schritt oder ein Tag für die Regel.
+  es: Elija al menos un paso o una etiqueta para la regla.
+  pt-BR: Escolha pelo menos uma etapa ou marca para a regra.
+  ja: ルールの対象となる手順またはタグを1つ以上選んでください。
+  ru: Выберите хотя бы один шаг или метку для правила.
+  fr: Choisissez au moins une étape ou une étiquette pour la règle.
+  ko: 규칙에 적용할 단계 또는 태그를 하나 이상 선택하세요.
+  th: เลือกอย่างน้อยหนึ่งขั้นตอนหรือแท็กสำหรับกฎ
+  vi: Chọn ít nhất một bước hoặc thẻ cho quy tắc.
+  it: Scegli almeno un passaggio o un tag per la regola.
+  pl: Wybierz co najmniej jeden krok lub tag dla reguły.
+  uk: Виберіть принаймні один крок або мітку для правила.
+  el-GR: Επιλέξτε τουλάχιστον ένα βήμα ή μια ετικέτα για τον κανόνα.
+project.rule_change_alert:
+  en: This step is tied to visibility rules. Changing it can hide or show other steps.
+  zh-TW: 此步驟與顯示規則相關。變更它可能隱藏或顯示其他步驟。
+  zh-CN: 此步骤与显示规则相关。更改它可能会隐藏或显示其他步骤。
+  de: Dieser Schritt hängt mit Sichtbarkeitsregeln zusammen. Eine Änderung kann andere Schritte aus- oder einblenden.
+  es: Este paso está ligado a reglas de visibilidad. Cambiarlo puede ocultar o mostrar otros pasos.
+  pt-BR: Esta etapa está ligada a regras de visibilidade. Alterá-la pode ocultar ou mostrar outras etapas.
+  ja: この手順は表示ルールに関係しています。変更すると他の手順の表示が変わることがあります。
+  ru: Этот шаг связан с правилами видимости. Изменение может скрыть или показать другие шаги.
+  fr: Cette étape est liée à des règles d'affichage. La modifier peut masquer ou afficher d'autres étapes.
+  ko: 이 단계는 표시 규칙과 연결되어 있습니다. 변경하면 다른 단계가 숨겨지거나 표시될 수 있습니다.
+  th: ขั้นตอนนี้ผูกกับกฎการแสดงผล การเปลี่ยนอาจซ่อนหรือแสดงขั้นตอนอื่น
+  vi: Bước này gắn với quy tắc hiển thị. Thay đổi có thể ẩn hoặc hiện bước khác.
+  it: Questo passaggio è legato a regole di visibilità. Modificarlo può nascondere o mostrare altri passaggi.
+  pl: Ten krok jest powiązany z regułami widoczności. Zmiana może ukryć lub pokazać inne kroki.
+  uk: Цей крок пов’язаний із правилами видимості. Зміна може сховати або показати інші кроки.
+  el-GR: Αυτό το βήμα συνδέεται με κανόνες εμφάνισης. Η αλλαγή μπορεί να κρύψει ή να εμφανίσει άλλα βήματα.
+project.rule_affected:
+  en: Other steps control whether this step is shown.
+  zh-TW: 其他步驟決定此步驟是否顯示。
+  zh-CN: 其他步骤决定此步骤是否显示。
+  de: Andere Schritte steuern, ob dieser Schritt angezeigt wird.
+  es: Otros pasos controlan si se muestra este paso.
+  pt-BR: Outras etapas controlam se esta etapa é mostrada.
+  ja: 他の手順がこの手順の表示を制御しています。
+  ru: Другие шаги управляют показом этого шага.
+  fr: D'autres étapes contrôlent l'affichage de celle-ci.
+  ko: 다른 단계가 이 단계의 표시를 제어합니다.
+  th: ขั้นตอนอื่นควบคุมว่าจะแสดงขั้นตอนนี้หรือไม่
+  vi: Các bước khác quyết định bước này có hiện hay không.
+  it: Altri passaggi controllano se questo viene mostrato.
+  pl: Inne kroki sterują tym, czy ten krok jest widoczny.
+  uk: Інші кроки керують показом цього кроку.
+  el-GR: Άλλα βήματα ελέγχουν αν εμφανίζεται αυτό το βήμα.
+project.step_hidden:
+  en: This step is hidden by a rule.
+  zh-TW: 此步驟因規則而隱藏。
+  zh-CN: 此步骤因规则而隐藏。
+  de: Dieser Schritt ist durch eine Regel ausgeblendet.
+  es: Este paso está oculto por una regla.
+  pt-BR: Esta etapa está oculta por uma regra.
+  ja: この手順はルールにより非表示です。
+  ru: Этот шаг скрыт правилом.
+  fr: Cette étape est masquée par une règle.
+  ko: 이 단계는 규칙에 의해 숨겨져 있습니다.
+  th: ขั้นตอนนี้ถูกซ่อนโดยกฎ
+  vi: Bước này bị ẩn bởi một quy tắc.
+  it: Questo passaggio è nascosto da una regola.
+  pl: Ten krok jest ukryty przez regułę.
+  uk: Цей крок приховано правилом.
+  el-GR: Αυτό το βήμα είναι κρυφό από έναν κανόνα.
+project.step_hidden_by:
+  en: "Hidden by %{list} / %{step}"
+  zh-TW: "由 %{list} / %{step} 隱藏"
+  zh-CN: "由 %{list} / %{step} 隐藏"
+  de: "Ausgeblendet von %{list} / %{step}"
+  es: "Oculto por %{list} / %{step}"
+  pt-BR: "Oculta por %{list} / %{step}"
+  ja: "%{list} / %{step} により非表示"
+  ru: "Скрыто шагом %{list} / %{step}"
+  fr: "Masquée par %{list} / %{step}"
+  ko: "%{list} / %{step}에 의해 숨김"
+  th: "ซ่อนโดย %{list} / %{step}"
+  vi: "Ẩn bởi %{list} / %{step}"
+  it: "Nascosto da %{list} / %{step}"
+  pl: "Ukryte przez %{list} / %{step}"
+  uk: "Приховано кроком %{list} / %{step}"
+  el-GR: "Κρυφό από %{list} / %{step}"
+project.step_shown_by:
+  en: "Shown by %{list} / %{step}"
+  zh-TW: "由 %{list} / %{step} 顯示"
+  zh-CN: "由 %{list} / %{step} 显示"
+  de: "Eingeblendet von %{list} / %{step}"
+  es: "Mostrado por %{list} / %{step}"
+  pt-BR: "Mostrada por %{list} / %{step}"
+  ja: "%{list} / %{step} により表示"
+  ru: "Показано шагом %{list} / %{step}"
+  fr: "Affichée par %{list} / %{step}"
+  ko: "%{list} / %{step}에 의해 표시"
+  th: "แสดงโดย %{list} / %{step}"
+  vi: "Hiện bởi %{list} / %{step}"
+  it: "Mostrato da %{list} / %{step}"
+  pl: "Pokazane przez %{list} / %{step}"
+  uk: "Показано кроком %{list} / %{step}"
+  el-GR: "Εμφανές από %{list} / %{step}"
+project.group_signed:
+  en: Signed off
+  zh-TW: 已簽核
+  zh-CN: 已签核
+  de: Abgezeichnet
+  es: Firmado
+  pt-BR: Assinado
+  ja: サインオフ済み
+  ru: Подписано
+  fr: Visé
+  ko: 서명됨
+  th: ลงนามแล้ว
+  vi: Đã ký
+  it: Firmato
+  pl: Podpisane
+  uk: Підписано
+  el-GR: Υπογεγραμμένο
+project.group_unsigned:
+  en: Not signed off
+  zh-TW: 未簽核
+  zh-CN: 未签核
+  de: Nicht abgezeichnet
+  es: Sin firmar
+  pt-BR: Não assinado
+  ja: 未サインオフ
+  ru: Не подписано
+  fr: Non visé
+  ko: 서명 안 됨
+  th: ยังไม่ลงนาม
+  vi: Chưa ký
+  it: Non firmato
+  pl: Niepodpisane
+  uk: Не підписано
+  el-GR: Μη υπογεγραμμένο
+settings.group_project_view:
+  en: View and sort
+  zh-TW: 檢視與排序
+  zh-CN: 查看和排序
+  de: Ansicht und Sortierung
+  es: Vista y orden
+  pt-BR: Exibição e classificação
+  ja: 表示と並べ替え
+  ru: Вид и сортировка
+  fr: Affichage et tri
+  ko: 보기 및 정렬
+  th: มุมมองและการเรียง
+  vi: Xem và sắp xếp
+  it: Vista e ordinamento
+  pl: Widok i sortowanie
+  uk: Вигляд і сортування
+  el-GR: Προβολή και ταξινόμηση
+settings.project_tree_group:
+  en: Group by
+  zh-TW: 群組依據
+  zh-CN: 分组依据
+  de: Gruppieren nach
+  es: Agrupar por
+  pt-BR: Agrupar por
+  ja: グループ化
+  ru: Группировать по
+  fr: Grouper par
+  ko: 그룹 기준
+  th: จัดกลุ่มตาม
+  vi: Nhóm theo
+  it: Raggruppa per
+  pl: Grupuj według
+  uk: Групувати за
+  el-GR: Ομαδοποίηση κατά
+settings.project_tree_group_desc:
+  en: Keep the tree in folders, or group items by type, sign-off or status.
+  zh-TW: 維持資料夾結構，或依類型、簽核或狀態分組。
+  zh-CN: 保持文件夹结构，或按类型、签核或状态分组。
+  de: Baum in Ordnern lassen oder nach Typ, Abzeichnung oder Status gruppieren.
+  es: Mantener el árbol en carpetas, o agrupar por tipo, firma o estado.
+  pt-BR: Manter a árvore em pastas, ou agrupar por tipo, assinatura ou status.
+  ja: フォルダーのままにするか、種類・サインオフ・状態でグループ化します。
+  ru: Оставить дерево по папкам или группировать по типу, подписи или статусу.
+  fr: Garder l'arbre en dossiers, ou grouper par type, visa ou état.
+  ko: 폴더 구조를 유지하거나 유형, 서명, 상태별로 묶습니다.
+  th: คงโครงสร้างโฟลเดอร์ หรือจัดกลุ่มตามชนิด การลงนาม หรือสถานะ
+  vi: Giữ cây theo thư mục, hoặc nhóm theo loại, chữ ký hoặc trạng thái.
+  it: Tieni l'albero in cartelle, o raggruppa per tipo, firma o stato.
+  pl: Zostaw drzewo w folderach albo grupuj według typu, podpisu lub stanu.
+  uk: Залишити дерево за папками або групувати за типом, підписом чи станом.
+  el-GR: Κρατήστε το δέντρο σε φακέλους ή ομαδοποιήστε κατά τύπο, υπογραφή ή κατάσταση.
+settings.project_tree_sort:
+  en: Sort by
+  zh-TW: 排序依據
+  zh-CN: 排序依据
+  de: Sortieren nach
+  es: Ordenar por
+  pt-BR: Classificar por
+  ja: 並べ替え
+  ru: Сортировать по
+  fr: Trier par
+  ko: 정렬 기준
+  th: เรียงตาม
+  vi: Sắp xếp theo
+  it: Ordina per
+  pl: Sortuj według
+  uk: Сортувати за
+  el-GR: Ταξινόμηση κατά
+settings.project_sort_manual:
+  en: Tree order
+  zh-TW: 樹狀順序
+  zh-CN: 树状顺序
+  de: Baumreihenfolge
+  es: Orden del árbol
+  pt-BR: Ordem da árvore
+  ja: ツリーの順序
+  ru: Порядок в дереве
+  fr: Ordre de l'arbre
+  ko: 트리 순서
+  th: ลำดับในต้นไม้
+  vi: Thứ tự cây
+  it: Ordine dell'albero
+  pl: Kolejność drzewa
+  uk: Порядок у дереві
+  el-GR: Σειρά δέντρου
+settings.project_tree_sort_help:
+  en: Keep the tree order, or sort items inside each folder or group. Checklists stay above other files.
+  zh-TW: 在每個資料夾或群組內排序項目。
+  zh-CN: 在每个文件夹或分组内排序项目。
+  de: Elemente in jedem Ordner oder jeder Gruppe sortieren.
+  es: Ordenar los elementos dentro de cada carpeta o grupo.
+  pt-BR: Ordenar os itens dentro de cada pasta ou grupo.
+  ja: 各フォルダーまたはグループ内で項目を並べ替えます。
+  ru: Сортировать элементы внутри каждой папки или группы.
+  fr: Trier les éléments dans chaque dossier ou groupe.
+  ko: 각 폴더 또는 그룹 안에서 항목을 정렬합니다.
+  th: เรียงรายการในแต่ละโฟลเดอร์หรือกลุ่ม
+  vi: Sắp xếp mục trong từng thư mục hoặc nhóm.
+  it: Ordina gli elementi in ogni cartella o gruppo.
+  pl: Sortuj elementy w każdym folderze lub grupie.
+  uk: Сортувати елементи в кожній папці або групі.
+  el-GR: Ταξινόμηση στοιχείων σε κάθε φάκελο ή ομάδα.
+settings.project_tree_sort_desc:
+  en: Sort descending
+  zh-TW: 遞減排序
+  zh-CN: 降序排序
+  de: Absteigend sortieren
+  es: Orden descendente
+  pt-BR: Ordem decrescente
+  ja: 降順
+  ru: По убыванию
+  fr: Tri décroissant
+  ko: 내림차순
+  th: เรียงจากมากไปน้อย
+  vi: Sắp xếp giảm dần
+  it: Ordine decrescente
+  pl: Sortuj malejąco
+  uk: За спаданням
+  el-GR: Φθίνουσα σειρά
+settings.project_tree_sort_desc_desc:
+  en: Reverse the project tree sort.
+  zh-TW: 反轉專案樹的排序。
+  zh-CN: 反转项目树的排序。
+  de: Sortierung des Projektbaums umkehren.
+  es: Invertir el orden del árbol del proyecto.
+  pt-BR: Inverter a classificação da árvore do projeto.
+  ja: プロジェクトツリーの並びを逆にします。
+  ru: Обратить порядок дерева проекта.
+  fr: Inverser le tri de l'arbre du projet.
+  ko: 프로젝트 트리 정렬을 뒤집습니다.
+  th: กลับลำดับการเรียงของแผนผังโปรเจกต์
+  vi: Đảo thứ tự cây dự án.
+  it: Inverti l'ordine dell'albero del progetto.
+  pl: Odwróć sortowanie drzewa projektu.
+  uk: Обернути порядок дерева проєкту.
+  el-GR: Αντιστροφή ταξινόμησης του δέντρου έργου.
+settings.project_tree_reset:
+  en: Reset layout
+  zh-TW: 重設版面
+  zh-CN: 重置布局
+  de: Layout zurücksetzen
+  es: Restablecer diseño
+  pt-BR: Redefinir layout
+  ja: レイアウトをリセット
+  ru: Сбросить вид
+  fr: Réinitialiser la disposition
+  ko: 레이아웃 재설정
+  th: รีเซ็ตเค้าโครง
+  vi: Đặt lại bố cục
+  it: Reimposta layout
+  pl: Resetuj układ
+  uk: Скинути вигляд
+  el-GR: Επαναφορά διάταξης
+settings.project_tree_reset_desc:
+  en: Put grouping, sorting and the selected columns back to their defaults.
+  zh-TW: 將群組、排序與所選欄位還原為預設值。
+  zh-CN: 将分组、排序和所选列恢复为默认值。
+  de: Gruppierung, Sortierung und gewählte Spalten auf die Vorgaben zurücksetzen.
+  es: Restaurar agrupación, orden y columnas seleccionadas.
+  pt-BR: Restaurar agrupamento, classificação e colunas selecionadas.
+  ja: グループ化、並べ替え、選択した列を初期値に戻します。
+  ru: Вернуть группировку, сортировку и выбранные столбцы к значениям по умолчанию.
+  fr: Rétablir le groupement, le tri et les colonnes choisies.
+  ko: 그룹, 정렬, 선택한 열을 기본값으로 되돌립니다.
+  th: คืนการจัดกลุ่ม การเรียง และคอลัมน์ที่เลือกเป็นค่าเริ่มต้น
+  vi: Đưa nhóm, sắp xếp và cột đã chọn về mặc định.
+  it: Ripristina raggruppamento, ordinamento e colonne selezionate.
+  pl: Przywróć grupowanie, sortowanie i wybrane kolumny.
+  uk: Повернути групування, сортування й вибрані стовпці до типових.
+  el-GR: Επαναφορά ομαδοποίησης, ταξινόμησης και επιλεγμένων στηλών.
+settings.project_group_folder:
+  en: Folder
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpeta
+  pt-BR: Pasta
+  ja: フォルダー
+  ru: Папка
+  fr: Dossier
+  ko: 폴더
+  th: โฟลเดอร์
+  vi: Thư mục
+  it: Cartella
+  pl: Folder
+  uk: Папка
+  el-GR: Φάκελος
+settings.project_group_type:
+  en: Type
+  zh-TW: 類型
+  zh-CN: 类型
+  de: Typ
+  es: Tipo
+  pt-BR: Tipo
+  ja: 種類
+  ru: Тип
+  fr: Type
+  ko: 유형
+  th: ชนิด
+  vi: Loại
+  it: Tipo
+  pl: Typ
+  uk: Тип
+  el-GR: Τύπος
+settings.project_group_signed:
+  en: Sign-off
+  zh-TW: 簽核
+  zh-CN: 签核
+  de: Abzeichnung
+  es: Firma
+  pt-BR: Assinatura
+  ja: サインオフ
+  ru: Подпись
+  fr: Visa
+  ko: 서명
+  th: การลงนาม
+  vi: Chữ ký
+  it: Firma
+  pl: Podpis
+  uk: Підпис
+  el-GR: Υπογραφή
+settings.project_group_status:
+  en: Status
+  zh-TW: 狀態
+  zh-CN: 状态
+  de: Status
+  es: Estado
+  pt-BR: Status
+  ja: 状態
+  ru: Статус
+  fr: État
+  ko: 상태
+  th: สถานะ
+  vi: Trạng thái
+  it: Stato
+  pl: Stan
+  uk: Стан
+  el-GR: Κατάσταση
+project.step_visibility:
+  en: Step visibility
+  zh-TW: 步驟顯示
+  zh-CN: 步骤显示
+  de: Schrittsichtbarkeit
+  es: Visibilidad de pasos
+  pt-BR: Visibilidade das etapas
+  ja: 手順の表示
+  ru: Видимость шагов
+  fr: Visibilité des étapes
+  ko: 단계 표시
+  th: การแสดงขั้นตอน
+  vi: Hiển thị bước
+  it: Visibilità dei passaggi
+  pl: Widoczność kroków
+  uk: Видимість кроків
+  el-GR: Εμφάνιση βημάτων
+project.delete_no_bin:
+  en: "%{name} cannot go to the Recycle Bin. Delete it permanently?"
+  zh-TW: "%{name} 無法移到資源回收筒。要永久刪除嗎？"
+  zh-CN: "%{name} 无法移到回收站。要永久删除吗？"
+  de: "%{name} kann nicht in den Papierkorb. Endgültig löschen?"
+  es: "%{name} no puede ir a la Papelera. ¿Eliminarlo de forma permanente?"
+  pt-BR: "%{name} não pode ir para a Lixeira. Excluir permanentemente?"
+  ja: "%{name} はごみ箱に移動できません。完全に削除しますか？"
+  ru: "%{name} нельзя поместить в корзину. Удалить навсегда?"
+  fr: "%{name} ne peut pas aller dans la Corbeille. Le supprimer définitivement ?"
+  ko: "%{name}은(는) 휴지통으로 옮길 수 없습니다. 영구적으로 삭제할까요?"
+  th: "%{name} ย้ายไปถังรีไซเคิลไม่ได้ ลบถาวรหรือไม่"
+  vi: "%{name} không thể chuyển vào Thùng rác. Xóa vĩnh viễn?"
+  it: "%{name} non può andare nel Cestino. Eliminarlo definitivamente?"
+  pl: "%{name} nie może trafić do Kosza. Usunąć trwale?"
+  uk: "%{name} не можна перемістити в кошик. Видалити назавжди?"
+  el-GR: "Το %{name} δεν μπορεί να πάει στον Κάδο. Οριστική διαγραφή;"
+project.delete_forever:
+  en: Delete permanently
+  zh-TW: 永久刪除
+  zh-CN: 永久删除
+  de: Endgültig löschen
+  es: Eliminar permanentemente
+  pt-BR: Excluir permanentemente
+  ja: 完全に削除
+  ru: Удалить навсегда
+  fr: Supprimer définitivement
+  ko: 영구 삭제
+  th: ลบถาวร
+  vi: Xóa vĩnh viễn
+  it: Elimina definitivamente
+  pl: Usuń trwale
+  uk: Видалити назавжди
+  el-GR: Οριστική διαγραφή
+project.col_tags:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Tags
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: Метки
+  fr: Étiquettes
+  ko: 태그
+  th: แท็ก
+  vi: Thẻ
+  it: Tag
+  pl: Tagi
+  uk: Мітки
+  el-GR: Ετικέτες
+project.menu_tags:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Tags
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: Метки
+  fr: Étiquettes
+  ko: 태그
+  th: แท็ก
+  vi: Thẻ
+  it: Tag
+  pl: Tagi
+  uk: Мітки
+  el-GR: Ετικέτες
+project.step_tags:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Tags
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: Метки
+  fr: Étiquettes
+  ko: 태그
+  th: แท็ก
+  vi: Thẻ
+  it: Tag
+  pl: Tagi
+  uk: Мітки
+  el-GR: Ετικέτες
+project.tags_title:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Tags
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: Метки
+  fr: Étiquettes
+  ko: 태그
+  th: แท็ก
+  vi: Thẻ
+  it: Tag
+  pl: Tagi
+  uk: Мітки
+  el-GR: Ετικέτες
+project.tags_add:
+  en: Add tag
+  zh-TW: 新增標籤
+  zh-CN: 添加标签
+  de: Tag hinzufügen
+  es: Añadir etiqueta
+  pt-BR: Adicionar marca
+  ja: タグを追加
+  ru: Добавить метку
+  fr: Ajouter une étiquette
+  ko: 태그 추가
+  th: เพิ่มแท็ก
+  vi: Thêm thẻ
+  it: Aggiungi tag
+  pl: Dodaj tag
+  uk: Додати мітку
+  el-GR: Προσθήκη ετικέτας
+project.tags_name:
+  en: Tag name
+  zh-TW: 標籤名稱
+  zh-CN: 标签名称
+  de: Tagname
+  es: Nombre de la etiqueta
+  pt-BR: Nome da marca
+  ja: タグ名
+  ru: Имя метки
+  fr: Nom de l’étiquette
+  ko: 태그 이름
+  th: ชื่อแท็ก
+  vi: Tên thẻ
+  it: Nome del tag
+  pl: Nazwa tagu
+  uk: Назва мітки
+  el-GR: Όνομα ετικέτας
+project.tags_apply:
+  en: Apply tags
+  zh-TW: 套用標籤
+  zh-CN: 应用标签
+  de: Tags übernehmen
+  es: Aplicar etiquetas
+  pt-BR: Aplicar marcas
+  ja: タグを適用
+  ru: Применить метки
+  fr: Appliquer les étiquettes
+  ko: 태그 적용
+  th: ใช้แท็ก
+  vi: Áp dụng thẻ
+  it: Applica tag
+  pl: Zastosuj tagi
+  uk: Застосувати мітки
+  el-GR: Εφαρμογή ετικετών
+project.tags_empty:
+  en: This project has no tags yet.
+  zh-TW: 此專案尚無標籤。
+  zh-CN: 此项目尚无标签。
+  de: Dieses Projekt hat noch keine Tags.
+  es: Este proyecto aún no tiene etiquetas.
+  pt-BR: Este projeto ainda não tem marcas.
+  ja: このプロジェクトにはまだタグがありません。
+  ru: В этом проекте пока нет меток.
+  fr: Ce projet n’a pas encore d’étiquettes.
+  ko: 이 프로젝트에는 아직 태그가 없습니다.
+  th: โปรเจกต์นี้ยังไม่มีแท็ก
+  vi: Dự án này chưa có thẻ.
+  it: Questo progetto non ha ancora tag.
+  pl: Ten projekt nie ma jeszcze tagów.
+  uk: У цьому проєкті ще немає міток.
+  el-GR: Αυτό το έργο δεν έχει ακόμη ετικέτες.
+project.rule_tags:
+  en: Tags
+  zh-TW: 標籤
+  zh-CN: 标签
+  de: Tags
+  es: Etiquetas
+  pt-BR: Marcas
+  ja: タグ
+  ru: Метки
+  fr: Étiquettes
+  ko: 태그
+  th: แท็ก
+  vi: Thẻ
+  it: Tag
+  pl: Tagi
+  uk: Мітки
+  el-GR: Ετικέτες
+project.archive_empty:
+  en: This archive is empty.
+  zh-TW: 此壓縮檔是空的。
+  zh-CN: 此压缩包是空的。
+  de: Dieses Archiv ist leer.
+  es: Este archivo está vacío.
+  pt-BR: Este arquivo compactado está vazio.
+  ja: このアーカイブは空です。
+  ru: Этот архив пуст.
+  fr: Cette archive est vide.
+  ko: 이 압축 파일은 비어 있습니다.
+  th: ไฟล์เก็บถาวรนี้ว่างเปล่า
+  vi: Tệp nén này trống.
+  it: Questo archivio è vuoto.
+  pl: To archiwum jest puste.
+  uk: Цей архів порожній.
+  el-GR: Αυτό το αρχείο είναι κενό.
+
+project.menu_sign_as:
+  en: Sign as %{role}
+  zh-TW: 以%{role}簽署
+  zh-CN: 以%{role}签署
+  de: Als %{role} unterschreiben
+  es: Firmar como %{role}
+  pt-BR: Assinar como %{role}
+  ja: "%{role}として署名"
+  ru: Подписать как %{role}
+  fr: Signer en tant que %{role}
+  ko: "%{role}(으)로 서명"
+  th: ลงนามในฐานะ%{role}
+  vi: Ký với vai trò %{role}
+  it: Firma come %{role}
+  pl: Podpisz jako %{role}
+  uk: Підписати як %{role}
+  el-GR: Υπογραφή ως %{role}
+
+project.menu_unsign_as:
+  en: Clear %{role} sign-off
+  zh-TW: 清除%{role}簽署
+  zh-CN: 清除%{role}签署
+  de: "%{role}-Unterschrift entfernen"
+  es: Quitar la firma de %{role}
+  pt-BR: Remover a assinatura de %{role}
+  ja: "%{role}の署名を解除"
+  ru: Снять подпись %{role}
+  fr: Retirer la signature %{role}
+  ko: "%{role} 서명 지우기"
+  th: ล้างการลงนาม%{role}
+  vi: Xóa chữ ký %{role}
+  it: Rimuovi la firma %{role}
+  pl: Usuń podpis %{role}
+  uk: Зняти підпис %{role}
+  el-GR: Κατάργηση υπογραφής %{role}
+
+project.status_signed_by:
+  en: Signed by %{who}
+  zh-TW: 由%{who}簽署
+  zh-CN: 由%{who}签署
+  de: Unterschrieben von %{who}
+  es: Firmado por %{who}
+  pt-BR: Assinado por %{who}
+  ja: "%{who}が署名"
+  ru: "Подписано: %{who}"
+  fr: Signé par %{who}
+  ko: "%{who} 서명"
+  th: ลงนามโดย %{who}
+  vi: Đã ký bởi %{who}
+  it: Firmato da %{who}
+  pl: Podpisane przez %{who}
+  uk: "Підписано: %{who}"
+  el-GR: Υπογράφηκε από %{who}
+
+project.sign_rules:
+  en: Sign-off rules
+  zh-TW: 簽署規則
+  zh-CN: 签署规则
+  de: Unterschriftsregeln
+  es: Reglas de firma
+  pt-BR: Regras de assinatura
+  ja: 署名ルール
+  ru: Правила подписи
+  fr: Règles de signature
+  ko: 서명 규칙
+  th: กฎการลงนาม
+  vi: Quy tắc ký
+  it: Regole di firma
+  pl: Reguły podpisu
+  uk: Правила підпису
+  el-GR: Κανόνες υπογραφής
+
+project.sign_rules_desc:
+  en: Add, remove or rename roles. Each role has a sign color and who may use it.
+  zh-TW: 新增、移除或重新命名角色。每個角色都有簽署顏色，以及誰可以使用它。
+  zh-CN: 添加、删除或重命名角色。每个角色都有签署颜色，以及谁可以使用它。
+  de: Rollen hinzufügen, entfernen oder umbenennen. Jede Rolle hat eine Unterschriftsfarbe und legt fest, wer sie nutzen darf.
+  es: Añada, quite o cambie el nombre de los roles. Cada rol tiene un color de firma y quién puede usarlo.
+  pt-BR: Adicione, remova ou renomeie papéis. Cada papel tem uma cor de assinatura e quem pode usá-lo.
+  ja: 役割の追加、削除、名前の変更ができます。各役割には署名の色と、それを使える人が付きます。
+  ru: Добавляйте, удаляйте и переименовывайте роли. У каждой роли есть цвет подписи и кто может ею пользоваться.
+  fr: Ajoutez, retirez ou renommez les rôles. Chaque rôle a une couleur de signature et indique qui peut l’utiliser.
+  ko: 역할을 추가, 삭제하거나 이름을 바꿉니다. 각 역할에는 서명 색과 누가 쓸 수 있는지가 있습니다.
+  th: เพิ่ม ลบ หรือเปลี่ยนชื่อบทบาท แต่ละบทบาทมีสีการลงนามและผู้ที่ใช้งานได้
+  vi: Thêm, xóa hoặc đổi tên vai trò. Mỗi vai trò có màu ký và người được dùng.
+  it: Aggiungi, rimuovi o rinomina i ruoli. Ogni ruolo ha un colore di firma e chi può usarlo.
+  pl: Dodawaj, usuwaj lub zmieniaj nazwy ról. Każda rola ma kolor podpisu i określa, kto może jej używać.
+  uk: Додавайте, видаляйте або перейменовуйте ролі. Кожна роль має колір підпису і хто може нею користуватися.
+  el-GR: Προσθέστε, αφαιρέστε ή μετονομάστε ρόλους. Κάθε ρόλος έχει χρώμα υπογραφής και ποιος μπορεί να τον χρησιμοποιήσει.
+
+project.sign_rules_admin:
+  en: Only an administrator can change sign-off rules.
+  zh-TW: 只有管理員可以變更簽署規則。
+  zh-CN: 只有管理员可以更改签署规则。
+  de: Nur ein Administrator kann die Unterschriftsregeln ändern.
+  es: Solo un administrador puede cambiar las reglas de firma.
+  pt-BR: Só um administrador pode alterar as regras de assinatura.
+  ja: 署名ルールを変更できるのは管理者だけです。
+  ru: Менять правила подписи может только администратор.
+  fr: Seul un administrateur peut modifier les règles de signature.
+  ko: 서명 규칙은 관리자만 바꿀 수 있습니다.
+  th: มีเพียงผู้ดูแลเท่านั้นที่เปลี่ยนกฎการลงนามได้
+  vi: Chỉ quản trị viên mới đổi được quy tắc ký.
+  it: Solo un amministratore può cambiare le regole di firma.
+  pl: Tylko administrator może zmieniać reguły podpisu.
+  uk: Змінювати правила підпису може лише адміністратор.
+  el-GR: Μόνο ένας διαχειριστής μπορεί να αλλάξει τους κανόνες υπογραφής.
+
+project.sign_color:
+  en: Tick color
+  zh-TW: 勾選顏色
+  zh-CN: 勾选颜色
+  de: Häkchenfarbe
+  es: Color de la marca
+  pt-BR: Cor da marca
+  ja: チェックの色
+  ru: Цвет отметки
+  fr: Couleur de la coche
+  ko: 체크 색
+  th: สีเครื่องหมาย
+  vi: Màu dấu
+  it: Colore del segno
+  pl: Kolor znacznika
+  uk: Колір позначки
+  el-GR: Χρώμα σημαδιού
+
+project.sign_rename:
+  en: Role name
+  zh-TW: 角色名稱
+  zh-CN: 角色名称
+  de: Rollenname
+  es: Nombre del rol
+  pt-BR: Nome do papel
+  ja: 役割名
+  ru: Имя роли
+  fr: Nom du rôle
+  ko: 역할 이름
+  th: ชื่อบทบาท
+  vi: Tên vai trò
+  it: Nome del ruolo
+  pl: Nazwa roli
+  uk: Назва ролі
+  el-GR: Όνομα ρόλου
+
+project.sign_rules_export:
+  en: Export
+  zh-TW: 匯出
+  zh-CN: 导出
+  de: Exportieren
+  es: Exportar
+  pt-BR: Exportar
+  ja: 書き出し
+  ru: Экспорт
+  fr: Exporter
+  ko: 내보내기
+  th: ส่งออก
+  vi: Xuất
+  it: Esporta
+  pl: Eksportuj
+  uk: Експорт
+  el-GR: Εξαγωγή
+
+project.sign_rules_import:
+  en: Import
+  zh-TW: 匯入
+  zh-CN: 导入
+  de: Importieren
+  es: Importar
+  pt-BR: Importar
+  ja: 読み込み
+  ru: Импорт
+  fr: Importer
+  ko: 가져오기
+  th: นำเข้า
+  vi: Nhập
+  it: Importa
+  pl: Importuj
+  uk: Імпорт
+  el-GR: Εισαγωγή
+
+project.sign_rules_exported:
+  en: Sign-off rules saved to %{path}
+  zh-TW: 簽署規則已存到 %{path}
+  zh-CN: 签署规则已保存到 %{path}
+  de: Unterschriftsregeln gespeichert unter %{path}
+  es: Reglas de firma guardadas en %{path}
+  pt-BR: Regras de assinatura salvas em %{path}
+  ja: 署名ルールを %{path} に保存しました
+  ru: Правила подписи сохранены в %{path}
+  fr: Règles de signature enregistrées dans %{path}
+  ko: 서명 규칙을 %{path}에 저장했습니다
+  th: บันทึกกฎการลงนามไว้ที่ %{path}
+  vi: Đã lưu quy tắc ký vào %{path}
+  it: Regole di firma salvate in %{path}
+  pl: Zapisano reguły podpisu w %{path}
+  uk: Правила підпису збережено в %{path}
+  el-GR: Οι κανόνες υπογραφής αποθηκεύτηκαν στο %{path}
+
+project.sign_rules_bad:
+  en: That file is not a sign-off rule set.
+  zh-TW: 這個檔案不是簽署規則。
+  zh-CN: 这个文件不是签署规则。
+  de: Diese Datei ist kein Satz von Unterschriftsregeln.
+  es: Ese archivo no es un conjunto de reglas de firma.
+  pt-BR: Esse arquivo não é um conjunto de regras de assinatura.
+  ja: そのファイルは署名ルールではありません。
+  ru: Этот файл не является набором правил подписи.
+  fr: Ce fichier n’est pas un jeu de règles de signature.
+  ko: 그 파일은 서명 규칙이 아닙니다.
+  th: ไฟล์นั้นไม่ใช่ชุดกฎการลงนาม
+  vi: Tệp đó không phải bộ quy tắc ký.
+  it: Quel file non è un insieme di regole di firma.
+  pl: Ten plik nie jest zestawem reguł podpisu.
+  uk: Цей файл не є набором правил підпису.
+  el-GR: Αυτό το αρχείο δεν είναι σύνολο κανόνων υπογραφής.
+
+project.select_step:
+  en: Select step
+  zh-TW: 選取步驟
+  zh-CN: 选择步骤
+  de: Schritt auswählen
+  es: Seleccionar paso
+  pt-BR: Selecionar etapa
+  ja: 手順を選択
+  ru: Выбрать шаг
+  fr: Sélectionner l’étape
+  ko: 단계 선택
+  th: เลือกขั้นตอน
+  vi: Chọn bước
+  it: Seleziona passaggio
+  pl: Zaznacz krok
+  uk: Вибрати крок
+  el-GR: Επιλογή βήματος
+project.select_steps:
+  en: Select all steps
+  zh-TW: 選取所有步驟
+  zh-CN: 选择所有步骤
+  de: Alle Schritte auswählen
+  es: Seleccionar todos los pasos
+  pt-BR: Selecionar todas as etapas
+  ja: すべての手順を選択
+  ru: Выбрать все шаги
+  fr: Sélectionner toutes les étapes
+  ko: 모든 단계 선택
+  th: เลือกทุกขั้นตอน
+  vi: Chọn tất cả bước
+  it: Seleziona tutti i passaggi
+  pl: Zaznacz wszystkie kroki
+  uk: Вибрати всі кроки
+  el-GR: Επιλογή όλων των βημάτων
+
+project.tag_steps:
+  en: Tag selected steps
+  zh-TW: 為選取的步驟加上標籤
+  zh-CN: 为所选步骤添加标签
+  de: Ausgewählte Schritte markieren
+  es: Etiquetar los pasos seleccionados
+  pt-BR: Marcar as etapas selecionadas
+  ja: 選択した手順にタグを付ける
+  ru: Пометить выбранные шаги
+  fr: Étiqueter les étapes sélectionnées
+  ko: 선택한 단계에 태그
+  th: ติดแท็กขั้นตอนที่เลือก
+  vi: Gắn thẻ các bước đã chọn
+  it: Etichetta i passaggi selezionati
+  pl: Oznacz zaznaczone kroki
+  uk: Позначити вибрані кроки
+  el-GR: Ετικέτα στα επιλεγμένα βήματα
+
+project.complete_steps:
+  en: Mark selected complete
+  zh-TW: 將選取的步驟標為完成
+  zh-CN: 将所选步骤标为完成
+  de: Ausgewählte als erledigt markieren
+  es: Marcar los seleccionados como completados
+  pt-BR: Marcar os selecionados como concluídos
+  ja: 選択した手順を完了にする
+  ru: Отметить выбранные выполненными
+  fr: Marquer la sélection comme terminée
+  ko: 선택한 단계를 완료로 표시
+  th: ทำเครื่องหมายว่าเสร็จสำหรับรายการที่เลือก
+  vi: Đánh dấu các bước đã chọn là hoàn tất
+  it: Segna i selezionati come completati
+  pl: Oznacz zaznaczone jako ukończone
+  uk: Позначити вибрані як виконані
+  el-GR: Σήμανση των επιλεγμένων ως ολοκληρωμένων
+
+project.clear_steps:
+  en: Clear step selection
+  zh-TW: 清除步驟選取
+  zh-CN: 清除步骤选择
+  de: Schrittauswahl aufheben
+  es: Quitar la selección de pasos
+  pt-BR: Limpar a seleção de etapas
+  ja: 手順の選択を解除
+  ru: Снять выбор шагов
+  fr: Effacer la sélection d’étapes
+  ko: 단계 선택 해제
+  th: ล้างการเลือกขั้นตอน
+  vi: Bỏ chọn bước
+  it: Annulla la selezione dei passaggi
+  pl: Wyczyść zaznaczenie kroków
+  uk: Зняти вибір кроків
+  el-GR: Καθαρισμός επιλογής βημάτων
+
+project.setup_tab_details:
+  en: Details
+  zh-TW: 詳細資料
+  zh-CN: 详细资料
+  de: Details
+  es: Detalles
+  pt-BR: Detalhes
+  ja: 詳細
+  ru: Сведения
+  fr: Détails
+  ko: 세부 정보
+  th: รายละเอียด
+  vi: Chi tiết
+  it: Dettagli
+  pl: Szczegóły
+  uk: Відомості
+  el-GR: Λεπτομέρειες
+
+project.setup_tab_sign:
+  en: Roles
+  zh-TW: 角色
+  zh-CN: 角色
+  de: Rollen
+  es: Roles
+  pt-BR: Funções
+  ja: 役割
+  ru: Роли
+  fr: Rôles
+  ko: 역할
+  th: บทบาท
+  vi: Vai trò
+  it: Ruoli
+  pl: Role
+  uk: Ролі
+  el-GR: Ρόλοι
+
+project.setup_tab_access:
+  en: Access
+  zh-TW: 權限
+  zh-CN: 权限
+  de: Zugriff
+  es: Acceso
+  pt-BR: Acesso
+  ja: アクセス
+  ru: Доступ
+  fr: Accès
+  ko: 액세스
+  th: การเข้าถึง
+  vi: Quyền truy cập
+  it: Accesso
+  pl: Dostęp
+  uk: Доступ
+  el-GR: Πρόσβαση
+
+project.setup_tab_library:
+  en: Library
+  zh-TW: 資料庫
+  zh-CN: 资料库
+  de: Bibliothek
+  es: Biblioteca
+  pt-BR: Biblioteca
+  ja: ライブラリ
+  ru: Библиотека
+  fr: Bibliothèque
+  ko: 라이브러리
+  th: ไลบรารี
+  vi: Thư viện
+  it: Libreria
+  pl: Biblioteka
+  uk: Бібліотека
+  el-GR: Βιβλιοθήκη
+
+project.sign_theme_colors:
+  en: Theme colors
+  zh-TW: 佈景主題色彩
+  zh-CN: 主题颜色
+  de: Designfarben
+  es: Colores del tema
+  pt-BR: Cores do tema
+  ja: テーマの色
+  ru: Цвета темы
+  fr: Couleurs du thème
+  ko: 테마 색
+  th: สีของธีม
+  vi: Màu chủ đề
+  it: Colori del tema
+  pl: Kolory motywu
+  uk: Кольори теми
+  el-GR: Χρώματα θέματος
+
+project.sign_basic_colors:
+  en: Basic colors
+  zh-TW: 基本色彩
+  zh-CN: 基本颜色
+  de: Grundfarben
+  es: Colores básicos
+  pt-BR: Cores básicas
+  ja: 基本色
+  ru: Основные цвета
+  fr: Couleurs de base
+  ko: 기본 색
+  th: สีพื้นฐาน
+  vi: Màu cơ bản
+  it: Colori di base
+  pl: Kolory podstawowe
+  uk: Основні кольори
+  el-GR: Βασικά χρώματα
+
+project.sign_recent_colors:
+  en: Recent colors
+  zh-TW: 最近使用的色彩
+  zh-CN: 最近使用的颜色
+  de: Zuletzt verwendete Farben
+  es: Colores recientes
+  pt-BR: Cores recentes
+  ja: 最近使った色
+  ru: Недавние цвета
+  fr: Couleurs récentes
+  ko: 최근 색
+  th: สีที่ใช้ล่าสุด
+  vi: Màu gần đây
+  it: Colori recenti
+  pl: Ostatnie kolory
+  uk: Нещодавні кольори
+  el-GR: Πρόσφατα χρώματα
+
+project.role_add:
+  en: Add role
+  zh-TW: 新增角色
+  zh-CN: 添加角色
+  de: Rolle hinzufügen
+  es: Añadir rol
+  pt-BR: Adicionar papel
+  ja: 役割を追加
+  ru: Добавить роль
+  fr: Ajouter un rôle
+  ko: 역할 추가
+  th: เพิ่มบทบาท
+  vi: Thêm vai trò
+  it: Aggiungi ruolo
+  pl: Dodaj rolę
+  uk: Додати роль
+  el-GR: Προσθήκη ρόλου
+
+project.role_remove:
+  en: Remove
+  zh-TW: 移除
+  zh-CN: 删除
+  de: Entfernen
+  es: Quitar
+  pt-BR: Remover
+  ja: 削除
+  ru: Удалить
+  fr: Retirer
+  ko: 제거
+  th: ลบ
+  vi: Xóa
+  it: Rimuovi
+  pl: Usuń
+  uk: Видалити
+  el-GR: Αφαίρεση
+
+project.role_new:
+  en: New role
+  zh-TW: 新角色
+  zh-CN: 新角色
+  de: Neue Rolle
+  es: Rol nuevo
+  pt-BR: Novo papel
+  ja: 新しい役割
+  ru: Новая роль
+  fr: Nouveau rôle
+  ko: 새 역할
+  th: บทบาทใหม่
+  vi: Vai trò mới
+  it: Nuovo ruolo
+  pl: Nowa rola
+  uk: Нова роль
+  el-GR: Νέος ρόλος
+
+project.role_can:
+  en: Who may sign as this role
+  zh-TW: 誰可以擔任此角色簽署
+  zh-CN: 谁可以担任此角色签署
+  de: Wer in dieser Rolle unterschreiben darf
+  es: Quién puede firmar con este rol
+  pt-BR: Quem pode assinar neste papel
+  ja: この役割で署名できる人
+  ru: Кто может подписывать в этой роли
+  fr: Qui peut signer dans ce rôle
+  ko: 이 역할로 서명할 수 있는 사람
+  th: ผู้ที่ลงนามในบทบาทนี้ได้
+  vi: Ai được ký với vai trò này
+  it: Chi può firmare in questo ruolo
+  pl: Kto może podpisywać w tej roli
+  uk: Хто може підписувати в цій ролі
+  el-GR: Ποιος μπορεί να υπογράψει σε αυτόν τον ρόλο
+
+project.author_mode:
+  en: "Author mode"
+  zh-TW: "作者模式"
+  zh-CN: "作者模式"
+  de: "Autorenmodus"
+  es: "Modo de autor"
+  pt-BR: "Modo de autor"
+  ja: "作成者モード"
+  ru: "Режим автора"
+  fr: "Mode auteur"
+  ko: "작성자 모드"
+  th: "โหมดผู้เขียน"
+  vi: "Chế độ tác giả"
+  it: "Modalità autore"
+  pl: "Tryb autora"
+  uk: "Режим автора"
+  el-GR: "Λειτουργία συντάκτη"
+project.author_mode_needed:
+  en: "Turn on author mode to change this checklist."
+  zh-TW: "請開啟作者模式以變更此檢查清單。"
+  zh-CN: "请打开作者模式以更改此检查清单。"
+  de: "Schalten Sie den Autorenmodus ein, um diese Checkliste zu ändern."
+  es: "Active el modo de autor para cambiar esta lista."
+  pt-BR: "Ative o modo de autor para alterar esta lista."
+  ja: "このチェックリストを変更するには作成者モードをオンにしてください。"
+  ru: "Включите режим автора, чтобы изменить этот чек-лист."
+  fr: "Activez le mode auteur pour modifier cette checklist."
+  ko: "이 체크리스트를 변경하려면 작성자 모드를 켜세요."
+  th: "เปิดโหมดผู้เขียนเพื่อเปลี่ยนเช็คลิสต์นี้"
+  vi: "Bật chế độ tác giả để thay đổi checklist này."
+  it: "Attiva la modalità autore per modificare questa checklist."
+  pl: "Włącz tryb autora, aby zmienić tę listę."
+  uk: "Увімкніть режим автора, щоб змінити цей чекліст."
+  el-GR: "Ενεργοποιήστε τη λειτουργία συντάκτη για να αλλάξετε αυτή τη λίστα."
+project.answer_locked:
+  en: "Your role cannot answer steps in this project."
+  zh-TW: "你的角色無法回答此專案中的步驟。"
+  zh-CN: "你的角色无法回答此项目中的步骤。"
+  de: "Ihre Rolle darf in diesem Projekt keine Schritte beantworten."
+  es: "Su rol no puede responder pasos en este proyecto."
+  pt-BR: "Sua função não pode responder etapas neste projeto."
+  ja: "あなたの役割ではこのプロジェクトの手順に回答できません。"
+  ru: "Ваша роль не может отвечать на шаги в этом проекте."
+  fr: "Votre rôle ne peut pas répondre aux étapes de ce projet."
+  ko: "이 역할은 이 프로젝트의 단계에 답할 수 없습니다."
+  th: "บทบาทของคุณตอบขั้นตอนในโปรเจกต์นี้ไม่ได้"
+  vi: "Vai trò của bạn không thể trả lời các bước trong dự án này."
+  it: "Il tuo ruolo non può rispondere ai passaggi di questo progetto."
+  pl: "Twoja rola nie może odpowiadać na kroki w tym projekcie."
+  uk: "Ваша роль не може відповідати на кроки в цьому проєкті."
+  el-GR: "Ο ρόλος σας δεν μπορεί να απαντήσει σε βήματα αυτού του έργου."
+project.complete_locked:
+  en: "Your role cannot complete steps in this project."
+  zh-TW: "你的角色無法完成此專案中的步驟。"
+  zh-CN: "你的角色无法完成此项目中的步骤。"
+  de: "Ihre Rolle darf in diesem Projekt keine Schritte abschließen."
+  es: "Su rol no puede completar pasos en este proyecto."
+  pt-BR: "Sua função não pode concluir etapas neste projeto."
+  ja: "あなたの役割ではこのプロジェクトの手順を完了できません。"
+  ru: "Ваша роль не может завершать шаги в этом проекте."
+  fr: "Votre rôle ne peut pas terminer les étapes de ce projet."
+  ko: "이 역할은 이 프로젝트의 단계를 완료할 수 없습니다."
+  th: "บทบาทของคุณทำขั้นตอนในโปรเจกต์นี้ให้เสร็จไม่ได้"
+  vi: "Vai trò của bạn không thể hoàn tất các bước trong dự án này."
+  it: "Il tuo ruolo non può completare i passaggi di questo progetto."
+  pl: "Twoja rola nie może ukończyć kroków w tym projekcie."
+  uk: "Ваша роль не може завершувати кроки в цьому проєкті."
+  el-GR: "Ο ρόλος σας δεν μπορεί να ολοκληρώσει βήματα αυτού του έργου."
+project.rights_title:
+  en: "What each role can do in checklists"
+  zh-TW: "各角色在檢查清單中可執行的操作"
+  zh-CN: "各角色在检查清单中可执行的操作"
+  de: "Was jede Rolle in Checklisten darf"
+  es: "Qué puede hacer cada rol en las listas"
+  pt-BR: "O que cada função pode fazer nas listas"
+  ja: "チェックリストで各役割ができること"
+  ru: "Что каждая роль может делать в чек-листах"
+  fr: "Ce que chaque rôle peut faire dans les checklists"
+  ko: "체크리스트에서 각 역할이 할 수 있는 일"
+  th: "สิ่งที่แต่ละบทบาททำได้ในเช็คลิสต์"
+  vi: "Mỗi vai trò có thể làm gì trong checklist"
+  it: "Cosa può fare ogni ruolo nelle checklist"
+  pl: "Co każda rola może robić na listach"
+  uk: "Що кожна роль може робити в чеклістах"
+  el-GR: "Τι μπορεί να κάνει κάθε ρόλος στις λίστες"
+project.rights_desc:
+  en: "Administrators can do everything. The indented permissions work only in author mode."
+  zh-TW: "系統管理員可執行所有操作。縮排的權限僅在作者模式中有效。"
+  zh-CN: "管理员可执行所有操作。缩进的权限仅在作者模式中有效。"
+  de: "Administratoren dürfen alles. Die eingerückten Berechtigungen gelten nur im Autorenmodus."
+  es: "Los administradores pueden hacer todo. Los permisos con sangría solo funcionan en el modo de autor."
+  pt-BR: "Administradores podem fazer tudo. As permissões recuadas só funcionam no modo de autor."
+  ja: "管理者はすべての操作ができます。字下げされた権限は作成者モードでのみ有効です。"
+  ru: "Администраторы могут всё. Разрешения с отступом действуют только в режиме автора."
+  fr: "Les administrateurs peuvent tout faire. Les autorisations en retrait ne s'appliquent qu'en mode auteur."
+  ko: "관리자는 모든 작업을 할 수 있습니다. 들여쓴 권한은 작성자 모드에서만 적용됩니다."
+  th: "ผู้ดูแลทำได้ทุกอย่าง สิทธิ์ที่เยื้องเข้าไปใช้ได้เฉพาะในโหมดผู้เขียน"
+  vi: "Quản trị viên có thể làm mọi việc. Các quyền thụt lề chỉ có tác dụng trong chế độ tác giả."
+  it: "Gli amministratori possono fare tutto. Le autorizzazioni rientrate valgono solo in modalità autore."
+  pl: "Administratorzy mogą wszystko. Uprawnienia z wcięciem działają tylko w trybie autora."
+  uk: "Адміністратори можуть усе. Дозволи з відступом діють лише в режимі автора."
+  el-GR: "Οι διαχειριστές μπορούν να κάνουν τα πάντα. Τα δικαιώματα με εσοχή ισχύουν μόνο στη λειτουργία συντάκτη."
+project.right_author:
+  en: "Use author mode"
+  zh-TW: "使用作者模式"
+  zh-CN: "使用作者模式"
+  de: "Autorenmodus verwenden"
+  es: "Usar el modo de autor"
+  pt-BR: "Usar o modo de autor"
+  ja: "作成者モードを使用"
+  ru: "Использовать режим автора"
+  fr: "Utiliser le mode auteur"
+  ko: "작성자 모드 사용"
+  th: "ใช้โหมดผู้เขียน"
+  vi: "Dùng chế độ tác giả"
+  it: "Usare la modalità autore"
+  pl: "Używanie trybu autora"
+  uk: "Використовувати режим автора"
+  el-GR: "Χρήση λειτουργίας συντάκτη"
+project.right_edit:
+  en: "Add and edit steps"
+  zh-TW: "新增與編輯步驟"
+  zh-CN: "添加和编辑步骤"
+  de: "Schritte hinzufügen und bearbeiten"
+  es: "Añadir y editar pasos"
+  pt-BR: "Adicionar e editar etapas"
+  ja: "手順の追加と編集"
+  ru: "Добавлять и изменять шаги"
+  fr: "Ajouter et modifier des étapes"
+  ko: "단계 추가 및 편집"
+  th: "เพิ่มและแก้ไขขั้นตอน"
+  vi: "Thêm và sửa bước"
+  it: "Aggiungere e modificare passaggi"
+  pl: "Dodawanie i edytowanie kroków"
+  uk: "Додавати й редагувати кроки"
+  el-GR: "Προσθήκη και επεξεργασία βημάτων"
+project.right_remove:
+  en: "Remove steps"
+  zh-TW: "移除步驟"
+  zh-CN: "移除步骤"
+  de: "Schritte entfernen"
+  es: "Quitar pasos"
+  pt-BR: "Remover etapas"
+  ja: "手順の削除"
+  ru: "Удалять шаги"
+  fr: "Supprimer des étapes"
+  ko: "단계 제거"
+  th: "นำขั้นตอนออก"
+  vi: "Xóa các bước"
+  it: "Rimuovere passaggi"
+  pl: "Usuwanie kroków"
+  uk: "Видаляти кроки"
+  el-GR: "Αφαίρεση βημάτων"
+project.right_reorder:
+  en: "Reorder steps and groups"
+  zh-TW: "重新排列步驟與群組"
+  zh-CN: "重新排列步骤和分组"
+  de: "Schritte und Gruppen umordnen"
+  es: "Reordenar pasos y grupos"
+  pt-BR: "Reordenar etapas e grupos"
+  ja: "手順とグループの並べ替え"
+  ru: "Менять порядок шагов и групп"
+  fr: "Réorganiser les étapes et les groupes"
+  ko: "단계 및 그룹 순서 변경"
+  th: "จัดลำดับขั้นตอนและกลุ่มใหม่"
+  vi: "Sắp xếp lại bước và nhóm"
+  it: "Riordinare passaggi e gruppi"
+  pl: "Zmiana kolejności kroków i grup"
+  uk: "Змінювати порядок кроків і груп"
+  el-GR: "Αναδιάταξη βημάτων και ομάδων"
+project.right_rules:
+  en: "Change rules and tags"
+  zh-TW: "變更規則與標籤"
+  zh-CN: "更改规则和标签"
+  de: "Regeln und Tags ändern"
+  es: "Cambiar reglas y etiquetas"
+  pt-BR: "Alterar regras e marcas"
+  ja: "ルールとタグの変更"
+  ru: "Изменять правила и метки"
+  fr: "Modifier les règles et les étiquettes"
+  ko: "규칙 및 태그 변경"
+  th: "เปลี่ยนกฎและแท็ก"
+  vi: "Đổi quy tắc và thẻ"
+  it: "Modificare regole e tag"
+  pl: "Zmiana reguł i tagów"
+  uk: "Змінювати правила й мітки"
+  el-GR: "Αλλαγή κανόνων και ετικετών"
+project.right_answer:
+  en: "Answer and comment"
+  zh-TW: "回答與註解"
+  zh-CN: "回答和注释"
+  de: "Antworten und kommentieren"
+  es: "Responder y comentar"
+  pt-BR: "Responder e comentar"
+  ja: "回答とコメント"
+  ru: "Отвечать и комментировать"
+  fr: "Répondre et commenter"
+  ko: "답변 및 메모"
+  th: "ตอบและแสดงความเห็น"
+  vi: "Trả lời và ghi chú"
+  it: "Rispondere e commentare"
+  pl: "Odpowiadanie i komentowanie"
+  uk: "Відповідати й коментувати"
+  el-GR: "Απάντηση και σχολιασμός"
+project.right_complete:
+  en: "Complete and reopen steps"
+  zh-TW: "完成與重新開啟步驟"
+  zh-CN: "完成和重新打开步骤"
+  de: "Schritte abschließen und wieder öffnen"
+  es: "Completar y reabrir pasos"
+  pt-BR: "Concluir e reabrir etapas"
+  ja: "手順の完了と再開"
+  ru: "Завершать и возобновлять шаги"
+  fr: "Terminer et rouvrir des étapes"
+  ko: "단계 완료 및 다시 열기"
+  th: "ทำขั้นตอนให้เสร็จและเปิดใหม่"
+  vi: "Hoàn tất và mở lại bước"
+  it: "Completare e riaprire passaggi"
+  pl: "Ukończenie i ponowne otwieranie kroków"
+  uk: "Завершувати й відновлювати кроки"
+  el-GR: "Ολοκλήρωση και εκ νέου άνοιγμα βημάτων"
+project.list_gone:
+  en: "%{name} was moved or deleted outside this window, so it was closed"
+  zh-TW: "%{name} 已在此視窗外移動或刪除，因此已關閉"
+  zh-CN: "%{name} 已在此窗口外移动或删除，因此已关闭"
+  de: "%{name} wurde außerhalb dieses Fensters verschoben oder gelöscht und daher geschlossen"
+  es: "%{name} se movió o eliminó fuera de esta ventana, por lo que se cerró"
+  pt-BR: "%{name} foi movido ou excluído fora desta janela e por isso foi fechado"
+  ja: "%{name} はこのウィンドウの外で移動または削除されたため、閉じました"
+  ru: "Файл %{name} перемещён или удалён вне этого окна, поэтому он закрыт"
+  fr: "%{name} a été déplacé ou supprimé hors de cette fenêtre et a donc été fermé"
+  ko: "%{name}이(가) 이 창 밖에서 이동되거나 삭제되어 닫았습니다"
+  th: "%{name} ถูกย้ายหรือลบนอกหน้าต่างนี้ จึงถูกปิด"
+  vi: "%{name} đã bị di chuyển hoặc xóa bên ngoài cửa sổ này nên đã được đóng"
+  it: "%{name} è stato spostato o eliminato fuori da questa finestra, quindi è stato chiuso"
+  pl: "Plik %{name} przeniesiono lub usunięto poza tym oknem, więc został zamknięty"
+  uk: "Файл %{name} переміщено або видалено поза цим вікном, тому його закрито"
+  el-GR: "Το %{name} μετακινήθηκε ή διαγράφηκε εκτός αυτού του παραθύρου, οπότε έκλεισε"
+project.list_signed:
+  en: This checklist is signed off. Unlock it to make changes.
+  zh-TW: 此檢查清單已簽核。請先解除鎖定再變更。
+  zh-CN: 此检查清单已签核。请先解锁再更改。
+  de: Diese Checkliste ist abgezeichnet. Entsperren Sie sie, um sie zu ändern.
+  es: Esta lista está firmada. Desbloquéela para hacer cambios.
+  pt-BR: Esta lista está assinada. Desbloqueie-a para fazer alterações.
+  ja: このチェックリストは承認済みです。変更するにはロックを解除してください。
+  ru: Этот список подписан. Разблокируйте его, чтобы вносить изменения.
+  fr: Cette liste est signée. Déverrouillez-la pour la modifier.
+  ko: 이 체크리스트는 서명되었습니다. 변경하려면 잠금을 해제하세요.
+  th: รายการตรวจสอบนี้ลงนามแล้ว ปลดล็อกเพื่อแก้ไข
+  vi: Danh sách này đã được ký duyệt. Hãy mở khóa để thay đổi.
+  it: Questa lista è firmata. Sbloccala per modificarla.
+  pl: Ta lista jest podpisana. Odblokuj ją, aby wprowadzić zmiany.
+  uk: Цей список підписано. Розблокуйте його, щоб вносити зміни.
+  el-GR: Αυτή η λίστα έχει υπογραφεί. Ξεκλειδώστε τη για να κάνετε αλλαγές.
+project.unlock:
+  en: Unlock
+  zh-TW: 解除鎖定
+  zh-CN: 解锁
+  de: Entsperren
+  es: Desbloquear
+  pt-BR: Desbloquear
+  ja: ロック解除
+  ru: Разблокировать
+  fr: Déverrouiller
+  ko: 잠금 해제
+  th: ปลดล็อก
+  vi: Mở khóa
+  it: Sblocca
+  pl: Odblokuj
+  uk: Розблокувати
+  el-GR: Ξεκλείδωμα
+project.unlock_reason:
+  en: Reason for unlocking
+  zh-TW: 解除鎖定的原因
+  zh-CN: 解锁原因
+  de: Grund für das Entsperren
+  es: Motivo del desbloqueo
+  pt-BR: Motivo do desbloqueio
+  ja: ロック解除の理由
+  ru: Причина разблокировки
+  fr: Motif du déverrouillage
+  ko: 잠금 해제 이유
+  th: เหตุผลในการปลดล็อก
+  vi: Lý do mở khóa
+  it: Motivo dello sblocco
+  pl: Powód odblokowania
+  uk: Причина розблокування
+  el-GR: Λόγος ξεκλειδώματος
+project.unlock_reason_needed:
+  en: Give a reason to unlock this checklist
+  zh-TW: 請填寫解除鎖定此檢查清單的原因
+  zh-CN: 请填写解锁此检查清单的原因
+  de: Geben Sie einen Grund an, um diese Checkliste zu entsperren
+  es: Indique un motivo para desbloquear esta lista
+  pt-BR: Informe um motivo para desbloquear esta lista
+  ja: このチェックリストのロックを解除する理由を入力してください
+  ru: Укажите причину разблокировки этого списка
+  fr: Indiquez un motif pour déverrouiller cette liste
+  ko: 이 체크리스트의 잠금을 해제하는 이유를 입력하세요
+  th: ระบุเหตุผลเพื่อปลดล็อกรายการตรวจสอบนี้
+  vi: Hãy nêu lý do để mở khóa danh sách này
+  it: Indica un motivo per sbloccare questa lista
+  pl: Podaj powód odblokowania tej listy
+  uk: Укажіть причину розблокування цього списку
+  el-GR: Δώστε έναν λόγο για να ξεκλειδώσετε αυτή τη λίστα
+project.unlock_refused:
+  en: Only an administrator or someone who signed this checklist can unlock it
+  zh-TW: 只有管理員或已簽核此檢查清單的人可以解除鎖定
+  zh-CN: 只有管理员或已签核此检查清单的人可以解锁
+  de: Nur ein Administrator oder jemand, der diese Checkliste abgezeichnet hat, kann sie entsperren
+  es: Solo un administrador o alguien que firmó esta lista puede desbloquearla
+  pt-BR: Somente um administrador ou quem assinou esta lista pode desbloqueá-la
+  ja: ロックを解除できるのは、管理者またはこのチェックリストの承認者だけです
+  ru: Разблокировать этот список может только администратор или тот, кто его подписал
+  fr: Seul un administrateur ou un signataire de cette liste peut la déverrouiller
+  ko: 관리자 또는 이 체크리스트에 서명한 사람만 잠금을 해제할 수 있습니다
+  th: เฉพาะผู้ดูแลระบบหรือผู้ที่ลงนามในรายการนี้เท่านั้นที่ปลดล็อกได้
+  vi: Chỉ quản trị viên hoặc người đã ký danh sách này mới có thể mở khóa
+  it: Solo un amministratore o chi ha firmato questa lista può sbloccarla
+  pl: Tę listę może odblokować tylko administrator lub osoba, która ją podpisała
+  uk: Розблокувати цей список може лише адміністратор або той, хто його підписав
+  el-GR: Μόνο ένας διαχειριστής ή κάποιος που υπέγραψε αυτή τη λίστα μπορεί να την ξεκλειδώσει
+project.same_person:
+  en: In this project, the same person cannot prepare and review an item
+  zh-TW: 在此專案中，同一人不能既編製又複核同一項目
+  zh-CN: 在此项目中，同一人不能既编制又复核同一项目
+  de: In diesem Projekt kann dieselbe Person ein Element nicht erstellen und prüfen
+  es: En este proyecto, la misma persona no puede preparar y revisar un elemento
+  pt-BR: Neste projeto, a mesma pessoa não pode preparar e revisar um item
+  ja: このプロジェクトでは、同じ人が項目の作成と確認の両方を行うことはできません
+  ru: В этом проекте один человек не может и подготовить, и проверить элемент
+  fr: Dans ce projet, une même personne ne peut pas préparer et réviser un élément
+  ko: 이 프로젝트에서는 같은 사람이 한 항목을 작성하고 검토할 수 없습니다
+  th: ในโครงการนี้ บุคคลเดียวกันไม่สามารถจัดทำและสอบทานรายการเดียวกันได้
+  vi: Trong dự án này, một người không thể vừa lập vừa soát xét cùng một mục
+  it: In questo progetto la stessa persona non può preparare e revisionare un elemento
+  pl: W tym projekcie ta sama osoba nie może przygotować i sprawdzić elementu
+  uk: У цьому проєкті одна особа не може і підготувати, і перевірити елемент
+  el-GR: Σε αυτό το έργο, το ίδιο άτομο δεν μπορεί να ετοιμάσει και να ελέγξει ένα στοιχείο
+project.preparer_first:
+  en: The preparer must sign off this item, as it is now, before the reviewer
+  zh-TW: 編製者必須先簽核此項目的目前內容，複核者才能簽核
+  zh-CN: 编制者必须先签核此项目的当前内容，复核者才能签核
+  de: Der Ersteller muss dieses Element im jetzigen Stand vor dem Prüfer abzeichnen
+  es: El preparador debe firmar este elemento, tal como está ahora, antes que el revisor
+  pt-BR: O preparador deve assinar este item, como está agora, antes do revisor
+  ja: 確認者の前に、作成者がこの項目の現在の内容を承認する必要があります
+  ru: Подготовивший должен подписать элемент в его нынешнем виде раньше проверяющего
+  fr: Le préparateur doit signer cet élément, dans son état actuel, avant le réviseur
+  ko: 검토자보다 먼저 작성자가 이 항목의 현재 내용에 서명해야 합니다
+  th: ผู้จัดทำต้องลงนามในรายการนี้ตามเนื้อหาปัจจุบันก่อนผู้สอบทาน
+  vi: Người lập phải ký mục này theo nội dung hiện tại trước người soát xét
+  it: Chi prepara deve firmare questo elemento, così com'è ora, prima del revisore
+  pl: Przygotowujący musi podpisać ten element w obecnej postaci przed sprawdzającym
+  uk: Той, хто підготував, має підписати елемент у теперішньому вигляді раніше за перевіряльника
+  el-GR: Ο συντάκτης πρέπει να υπογράψει αυτό το στοιχείο, όπως είναι τώρα, πριν από τον ελεγκτή
+project.library_empty:
+  en: "%{name} has no checklists"
+  zh-TW: "%{name} 沒有檢查清單"
+  zh-CN: "%{name} 没有检查清单"
+  de: "%{name} enthält keine Checklisten"
+  es: "%{name} no tiene listas"
+  pt-BR: "%{name} não tem listas"
+  ja: "%{name} にはチェックリストがありません"
+  ru: "В %{name} нет списков"
+  fr: "%{name} ne contient aucune liste"
+  ko: "%{name}에 체크리스트가 없습니다"
+  th: "%{name} ไม่มีรายการตรวจสอบ"
+  vi: "%{name} không có danh sách nào"
+  it: "%{name} non contiene liste"
+  pl: "%{name} nie zawiera list"
+  uk: "У %{name} немає списків"
+  el-GR: "Το %{name} δεν έχει λίστες"
+project.archive:
+  en: Archive project
+  zh-TW: 封存專案
+  zh-CN: 归档项目
+  de: Projekt archivieren
+  es: Archivar proyecto
+  pt-BR: Arquivar projeto
+  ja: プロジェクトをアーカイブ
+  ru: Архивировать проект
+  fr: Archiver le projet
+  ko: 프로젝트 보관
+  th: เก็บโครงการถาวร
+  vi: Lưu trữ dự án
+  it: Archivia progetto
+  pl: Zarchiwizuj projekt
+  uk: Архівувати проєкт
+  el-GR: Αρχειοθέτηση έργου
+project.archive_confirm:
+  en: "Archive %{name}? No one will be able to change anything in it, and this cannot be undone."
+  zh-TW: "要封存 %{name} 嗎？之後任何人都無法變更其中的內容，且無法復原。"
+  zh-CN: "要归档 %{name} 吗？之后任何人都无法更改其中的内容，且无法撤销。"
+  de: "%{name} archivieren? Danach kann niemand mehr etwas darin ändern. Das lässt sich nicht rückgängig machen."
+  es: "¿Archivar %{name}? Nadie podrá cambiar nada en él y no se puede deshacer."
+  pt-BR: "Arquivar %{name}? Ninguém poderá alterar nada nele, e isso não pode ser desfeito."
+  ja: "%{name} をアーカイブしますか？以後は誰も内容を変更できず、元に戻すこともできません。"
+  ru: "Архивировать %{name}? Никто не сможет ничего в нём изменить, и отменить это нельзя."
+  fr: "Archiver %{name} ? Plus personne ne pourra rien y modifier, et cette action est irréversible."
+  ko: "%{name}을(를) 보관할까요? 이후 아무도 내용을 변경할 수 없으며 되돌릴 수 없습니다."
+  th: "เก็บ %{name} ถาวรหรือไม่ จะไม่มีใครแก้ไขสิ่งใดในโครงการได้ และไม่สามารถเลิกทำได้"
+  vi: "Lưu trữ %{name}? Sẽ không ai có thể thay đổi gì trong đó và không thể hoàn tác."
+  it: "Archiviare %{name}? Nessuno potrà più modificarne il contenuto e l'operazione non si può annullare."
+  pl: "Zarchiwizować %{name}? Nikt nie będzie mógł niczego w nim zmienić i nie można tego cofnąć."
+  uk: "Архівувати %{name}? Ніхто не зможе нічого в ньому змінити, і скасувати це неможливо."
+  el-GR: "Αρχειοθέτηση του %{name}; Κανείς δεν θα μπορεί να αλλάξει κάτι σε αυτό και δεν αναιρείται."
+project.archived:
+  en: "Archived by %{who}, %{when}. Nothing in this project can be changed."
+  zh-TW: "由 %{who} 於 %{when} 封存。此專案中的內容無法變更。"
+  zh-CN: "由 %{who} 于 %{when} 归档。此项目中的内容无法更改。"
+  de: "Archiviert von %{who}, %{when}. In diesem Projekt kann nichts geändert werden."
+  es: "Archivado por %{who}, %{when}. No se puede cambiar nada en este proyecto."
+  pt-BR: "Arquivado por %{who}, %{when}. Nada neste projeto pode ser alterado."
+  ja: "%{who} が %{when} にアーカイブしました。このプロジェクトの内容は変更できません。"
+  ru: "В архиве: %{who}, %{when}. В этом проекте ничего нельзя изменить."
+  fr: "Archivé par %{who}, %{when}. Rien ne peut être modifié dans ce projet."
+  ko: "%{who}이(가) %{when}에 보관했습니다. 이 프로젝트의 내용은 변경할 수 없습니다."
+  th: "เก็บถาวรโดย %{who} เมื่อ %{when} ไม่สามารถแก้ไขสิ่งใดในโครงการนี้ได้"
+  vi: "Được %{who} lưu trữ, %{when}. Không thể thay đổi gì trong dự án này."
+  it: "Archiviato da %{who}, %{when}. Non si può modificare nulla in questo progetto."
+  pl: "W archiwum: %{who}, %{when}. W tym projekcie nie można niczego zmienić."
+  uk: "В архіві: %{who}, %{when}. У цьому проєкті нічого не можна змінити."
+  el-GR: "Αρχειοθετήθηκε από %{who}, %{when}. Τίποτα σε αυτό το έργο δεν μπορεί να αλλάξει."
+project.missing:
+  en: "Moved or deleted outside Slide: %{names}"
+  zh-TW: "在 Slide 外移動或刪除：%{names}"
+  zh-CN: "在 Slide 外移动或删除：%{names}"
+  de: "Außerhalb von Slide verschoben oder gelöscht: %{names}"
+  es: "Movido o eliminado fuera de Slide: %{names}"
+  pt-BR: "Movido ou excluído fora do Slide: %{names}"
+  ja: "Slide の外で移動または削除: %{names}"
+  ru: "Перемещено или удалено вне Slide: %{names}"
+  fr: "Déplacé ou supprimé hors de Slide : %{names}"
+  ko: "Slide 밖에서 이동 또는 삭제됨: %{names}"
+  th: "ถูกย้ายหรือลบนอก Slide: %{names}"
+  vi: "Đã di chuyển hoặc xóa bên ngoài Slide: %{names}"
+  it: "Spostato o eliminato fuori da Slide: %{names}"
+  pl: "Przeniesiono lub usunięto poza Slide: %{names}"
+  uk: "Переміщено або видалено поза Slide: %{names}"
+  el-GR: "Μετακινήθηκε ή διαγράφηκε εκτός Slide: %{names}"
+project.missing_accept:
+  en: Accept
+  zh-TW: 接受
+  zh-CN: 接受
+  de: Akzeptieren
+  es: Aceptar
+  pt-BR: Aceitar
+  ja: 承認
+  ru: Принять
+  fr: Accepter
+  ko: 수락
+  th: ยอมรับ
+  vi: Chấp nhận
+  it: Accetta
+  pl: Zaakceptuj
+  uk: Прийняти
+  el-GR: Αποδοχή
+project.checks_lost:
+  en: The record of this project's files is missing or damaged, so changes made outside Slide cannot be told apart
+  zh-TW: 此專案的檔案紀錄遺失或損毀，因此無法辨識在 Slide 外所做的變更
+  zh-CN: 此项目的文件记录丢失或损坏，因此无法辨别在 Slide 外所做的更改
+  de: Das Verzeichnis der Projektdateien fehlt oder ist beschädigt. Änderungen außerhalb von Slide sind daher nicht erkennbar
+  es: El registro de archivos de este proyecto falta o está dañado, por lo que no se pueden distinguir los cambios hechos fuera de Slide
+  pt-BR: O registro dos arquivos deste projeto está ausente ou danificado, então não é possível distinguir alterações feitas fora do Slide
+  ja: このプロジェクトのファイル記録がないか破損しているため、Slide の外で行われた変更を判別できません
+  ru: Запись о файлах проекта утеряна или повреждена, поэтому изменения вне Slide нельзя распознать
+  fr: Le registre des fichiers de ce projet est absent ou endommagé ; les modifications faites hors de Slide ne peuvent pas être distinguées
+  ko: 이 프로젝트의 파일 기록이 없거나 손상되어 Slide 밖에서 이루어진 변경을 구분할 수 없습니다
+  th: บันทึกไฟล์ของโครงการนี้หายไปหรือเสียหาย จึงแยกแยะการเปลี่ยนแปลงนอก Slide ไม่ได้
+  vi: Bản ghi tệp của dự án này bị mất hoặc hỏng nên không thể phân biệt các thay đổi bên ngoài Slide
+  it: Il registro dei file di questo progetto manca o è danneggiato, quindi non si distinguono le modifiche fatte fuori da Slide
+  pl: Brakuje zapisu plików tego projektu lub jest uszkodzony, więc nie można rozpoznać zmian poza Slide
+  uk: Запис про файли проєкту втрачено або пошкоджено, тому зміни поза Slide неможливо розпізнати
+  el-GR: Το αρχείο καταγραφής των αρχείων του έργου λείπει ή είναι κατεστραμμένο, οπότε δεν διακρίνονται αλλαγές εκτός Slide
+project.checks_accept:
+  en: Accept the files as they are
+  zh-TW: 接受檔案目前的狀態
+  zh-CN: 接受文件当前的状态
+  de: Dateien im jetzigen Stand akzeptieren
+  es: Aceptar los archivos como están
+  pt-BR: Aceitar os arquivos como estão
+  ja: 現在のファイルを承認
+  ru: Принять файлы как есть
+  fr: Accepter les fichiers en l'état
+  ko: 현재 파일 상태 수락
+  th: ยอมรับไฟล์ตามที่เป็นอยู่
+  vi: Chấp nhận các tệp như hiện tại
+  it: Accetta i file così come sono
+  pl: Zaakceptuj pliki w obecnej postaci
+  uk: Прийняти файли як є
+  el-GR: Αποδοχή των αρχείων όπως είναι

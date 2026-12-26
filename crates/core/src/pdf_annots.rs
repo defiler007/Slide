@@ -68,11 +68,20 @@ pub fn read(bytes: &[u8], password: &str) -> (Vec<PdfMark>, Vec<PdfComment>) {
     let mut comments = Vec::new();
     for (page_no, page_id) in doc.get_pages() {
         let page = (page_no as usize).saturating_sub(1);
-        let Some(media) = page_box(&doc, page_id) else {
-            continue;
-        };
+        let media = page_box(&doc, page_id);
+        let turns = page_turns(&doc, page_id);
+        let first = marks.len();
         for annot in page_annots(&doc, page_id) {
-            read_annot(&doc, annot, page, media, &mut marks, &mut comments);
+            if let Some(dict) = annot_dict(&doc, &annot) {
+                read_annot(&doc, dict, page, media, &mut marks, &mut comments);
+            }
+        }
+        // The viewer shows the page turned by its `/Rotate`.
+        for mark in &mut marks[first..] {
+            for _ in 0..turns {
+                (mark.x, mark.y, mark.w, mark.h) =
+                    ((1. - mark.y - mark.h).max(0.), mark.x, mark.h, mark.w);
+            }
         }
     }
     (marks, comments)
@@ -84,14 +93,22 @@ fn is_pdf(bytes: &[u8]) -> bool {
         .any(|w| w == b"%PDF-")
 }
 
-fn page_annots(doc: &Document, page_id: ObjectId) -> Vec<ObjectId> {
+/// An annotation is an object of its own, or written straight into the page's list.
+fn annot_dict<'a>(doc: &'a Document, item: &'a Object) -> Option<&'a lopdf::Dictionary> {
+    match item {
+        Object::Reference(id) => doc.get_dictionary(*id).ok(),
+        other => other.as_dict().ok(),
+    }
+}
+
+fn page_annots(doc: &Document, page_id: ObjectId) -> Vec<Object> {
     let Ok(page) = doc.get_dictionary(page_id) else {
         return Vec::new();
     };
     let Ok(annots) = page.get(b"Annots") else {
         return Vec::new();
     };
-    let array = match annots {
+    match annots {
         Object::Array(items) => items.clone(),
         Object::Reference(id) => doc
             .get_object(*id)
@@ -99,28 +116,55 @@ fn page_annots(doc: &Document, page_id: ObjectId) -> Vec<ObjectId> {
             .and_then(|o| o.as_array().ok())
             .cloned()
             .unwrap_or_default(),
-        _ => return Vec::new(),
-    };
-    array
-        .into_iter()
-        .filter_map(|item| item.as_reference().ok())
-        .collect()
+        _ => Vec::new(),
+    }
 }
 
-fn page_box(doc: &Document, page_id: ObjectId) -> Option<(f32, f32, f32, f32)> {
-    let crop = inherited_box(doc, page_id, b"CropBox")
-        .or_else(|| inherited_box(doc, page_id, b"MediaBox"))?;
-    let (x0, y0, x1, y1) = crop;
-    (x1 > x0 && y1 > y0).then_some(crop)
+/// The part of the page the viewer draws: the crop box within the media box, A4 when the file
+/// names neither, as the renderer does.
+pub(crate) fn page_box(doc: &Document, page_id: ObjectId) -> (f32, f32, f32, f32) {
+    let read = |key: &[u8]| inherited(doc, page_id, key, |obj| as_rect(doc, obj)).map(ordered);
+    let a4 = (0., 0., 595.276, 841.89);
+    let media = read(b"MediaBox").unwrap_or(a4);
+    let crop = read(b"CropBox").unwrap_or(media);
+    let cut = (
+        crop.0.max(media.0),
+        crop.1.max(media.1),
+        crop.2.min(media.2),
+        crop.3.min(media.3),
+    );
+    if cut.2 > cut.0 && cut.3 > cut.1 {
+        cut
+    } else {
+        a4
+    }
 }
 
-fn inherited_box(doc: &Document, mut id: ObjectId, key: &[u8]) -> Option<(f32, f32, f32, f32)> {
+/// The corners of a box may come in any order.
+fn ordered((x0, y0, x1, y1): (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
+    (x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1))
+}
+
+/// Clockwise quarter turns the page is shown with.
+pub(crate) fn page_turns(doc: &Document, page_id: ObjectId) -> i64 {
+    inherited(doc, page_id, b"Rotate", |obj| match obj {
+        Object::Reference(id) => doc.get_object(*id).ok()?.as_i64().ok(),
+        other => other.as_i64().ok(),
+    })
+    .map_or(0, |degrees| degrees.rem_euclid(360) / 90)
+}
+
+/// A page attribute, taken from the nearest parent when the page has none.
+pub(crate) fn inherited<T>(
+    doc: &Document,
+    mut id: ObjectId,
+    key: &[u8],
+    read: impl Fn(&Object) -> Option<T>,
+) -> Option<T> {
     for _ in 0..32 {
         let dict = doc.get_dictionary(id).ok()?;
-        if let Ok(obj) = dict.get(key)
-            && let Some(rect) = as_rect(doc, obj)
-        {
-            return Some(rect);
+        if let Some(value) = dict.get(key).ok().and_then(&read) {
+            return Some(value);
         }
         id = dict.get(b"Parent").ok()?.as_reference().ok()?;
     }
@@ -129,15 +173,12 @@ fn inherited_box(doc: &Document, mut id: ObjectId, key: &[u8]) -> Option<(f32, f
 
 fn read_annot(
     doc: &Document,
-    id: ObjectId,
+    dict: &lopdf::Dictionary,
     page: usize,
     media: (f32, f32, f32, f32),
     marks: &mut Vec<PdfMark>,
     comments: &mut Vec<PdfComment>,
 ) {
-    let Ok(dict) = doc.get_dictionary(id) else {
-        return;
-    };
     let subtype = dict
         .get(b"Subtype")
         .ok()
@@ -264,6 +305,10 @@ fn annot_color(doc: &Document, dict: &lopdf::Dictionary) -> (f32, f32, f32) {
     };
     match nums.as_slice() {
         [g] => (*g, *g, *g),
+        [c, m, y, k] => {
+            let ink = |part: f32| (1. - part.clamp(0., 1.)) * (1. - k.clamp(0., 1.));
+            (ink(*c), ink(*m), ink(*y))
+        }
         [r, g, b, ..] => (*r, *g, *b),
         _ => (1., 0.92, 0.23),
     }
@@ -328,6 +373,8 @@ fn decode_pdf_text(bytes: &[u8]) -> String {
             .map(|c| u16::from_le_bytes([c[0], c[1]]))
             .collect();
         String::from_utf16_lossy(&units)
+    } else if let Some(text) = bytes.strip_prefix(b"\xEF\xBB\xBF") {
+        String::from_utf8_lossy(text).into_owned()
     } else {
         bytes.iter().map(|&b| b as char).collect()
     }
@@ -438,5 +485,111 @@ mod tests {
                 .iter()
                 .any(|c| c.text == "Check this" && c.author == "Ada")
         );
+    }
+
+    /// A one-page PDF whose page has `page_extra` keys and the annotations `annots`.
+    fn one_page(page_extra: Dictionary, annots: Vec<Object>) -> Vec<u8> {
+        let mut doc = Document::with_version("1.7");
+        let content = doc.add_object(Stream::new(Dictionary::new(), b"BT ET".to_vec()));
+        let pages = doc.new_object_id();
+        let mut page = dictionary! {
+            "Type" => "Page",
+            "Parent" => pages,
+            "Contents" => content,
+            "Annots" => annots,
+        };
+        for (key, value) in page_extra {
+            page.set(key, value);
+        }
+        let page = doc.add_object(page);
+        doc.objects.insert(
+            pages,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        doc.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    /// Written straight into the page's list, as many programs do.
+    fn highlight(color: Vec<Object>) -> Object {
+        dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Highlight",
+            "Rect" => box_of(0, 380, 20, 400),
+            "C" => color,
+            "Contents" => Object::string_literal("Check this"),
+        }
+        .into()
+    }
+
+    fn box_of(x0: i64, y0: i64, x1: i64, y1: i64) -> Object {
+        Object::Array(vec![x0.into(), y0.into(), x1.into(), y1.into()])
+    }
+
+    #[track_caller]
+    fn near(mark: &PdfMark, x: f32, y: f32, w: f32, h: f32) {
+        let ok = [(mark.x, x), (mark.y, y), (mark.w, w), (mark.h, h)]
+            .iter()
+            .all(|(a, b)| (a - b).abs() < 0.001);
+        assert!(ok, "{mark:?} should be at {x} {y} {w} {h}");
+    }
+
+    #[test]
+    fn marks_follow_the_rotation_of_their_page() {
+        // The mark is in the top left corner of an upright 200 x 400 page.
+        for (turn, x, y, w, h) in [
+            (0, 0., 0., 0.1, 0.05),
+            (90, 0.95, 0., 0.05, 0.1),
+            (180, 0.9, 0.95, 0.1, 0.05),
+            (270, 0., 0.9, 0.05, 0.1),
+            (-90, 0., 0.9, 0.05, 0.1),
+        ] {
+            let page = dictionary! { "MediaBox" => box_of(0, 0, 200, 400), "Rotate" => turn };
+            let (marks, _) = read(&one_page(page, vec![highlight(vec![])]), "");
+            assert_eq!(marks.len(), 1, "turned {turn}");
+            near(&marks[0], x, y, w, h);
+        }
+    }
+
+    #[test]
+    fn a_page_box_with_swapped_corners_or_none_keeps_its_comments() {
+        let swapped = dictionary! { "MediaBox" => box_of(200, 400, 0, 0) };
+        let (marks, comments) = read(&one_page(swapped, vec![highlight(vec![])]), "");
+        near(&marks[0], 0., 0., 0.1, 0.05);
+        assert_eq!(comments.len(), 1);
+
+        let (_, comments) = read(&one_page(Dictionary::new(), vec![highlight(vec![])]), "");
+        assert_eq!(comments.len(), 1);
+    }
+
+    #[test]
+    fn a_crop_box_larger_than_the_page_is_cut_to_the_page() {
+        let page = dictionary! {
+            "MediaBox" => box_of(0, 0, 200, 400),
+            "CropBox" => box_of(-100, -100, 300, 500),
+        };
+        let (marks, _) = read(&one_page(page, vec![highlight(vec![])]), "");
+        near(&marks[0], 0., 0., 0.1, 0.05);
+    }
+
+    #[test]
+    fn four_part_colors_are_cmyk() {
+        let page = dictionary! { "MediaBox" => box_of(0, 0, 200, 400) };
+        // Plain yellow ink.
+        let yellow = vec![0.into(), 0.into(), 1.into(), 0.into()];
+        let (marks, _) = read(&one_page(page, vec![highlight(yellow)]), "");
+        assert!(marks[0].r > 0.99 && marks[0].g > 0.99 && marks[0].b < 0.01);
+    }
+
+    #[test]
+    fn utf8_comments_are_decoded() {
+        assert_eq!(decode_pdf_text(b"\xEF\xBB\xBF\xCE\x91\xCE\xB2"), "Αβ");
     }
 }

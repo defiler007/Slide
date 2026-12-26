@@ -1,0 +1,82 @@
+//! Exclusive lock files held only for the duration of a save.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, SystemTime};
+
+use crate::Error;
+
+/// How long a lock may sit before a later save treats it as leftover from a crash.
+const STALE_AFTER: Duration = Duration::from_secs(15);
+/// How many times to retry while another save holds the lock.
+const TRIES: u32 = 200;
+/// Pause between tries.
+const WAIT: Duration = Duration::from_millis(25);
+
+/// Holds an exclusive lock file until dropped.
+pub(crate) struct FileLock {
+    path: PathBuf,
+}
+
+impl FileLock {
+    /// Creates `path` exclusively, waiting briefly if another save holds it.
+    pub(crate) fn acquire(path: &Path) -> Result<Self, Error> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
+        }
+        let mut refused = None;
+        for _ in 0..TRIES {
+            match OpenOptions::new().write(true).create_new(true).open(path) {
+                Ok(mut file) => {
+                    let stamp = format!("{}", std::process::id());
+                    file.write_all(stamp.as_bytes())
+                        .map_err(|e| Error::io(path, e))?;
+                    return Ok(Self {
+                        path: path.to_path_buf(),
+                    });
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    refused = None;
+                    if stale(path) {
+                        let _ = fs::remove_file(path);
+                    } else {
+                        thread::sleep(WAIT);
+                    }
+                }
+                // Windows refuses the name for a moment while the last holder's delete finishes.
+                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                    refused = Some(error);
+                    thread::sleep(WAIT);
+                }
+                Err(error) => return Err(Error::io(path, error)),
+            }
+        }
+        Err(refused.map_or(Error::Busy, |error| Error::io(path, error)))
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn stale(path: &Path) -> bool {
+    let written = |path: &Path| fs::metadata(path).and_then(|meta| meta.modified()).ok();
+    let old = |now: SystemTime| {
+        written(path)
+            .and_then(|written| now.duration_since(written).ok())
+            .is_some_and(|age| age > STALE_AFTER)
+    };
+    if !old(SystemTime::now()) {
+        return false;
+    }
+    // On a share the time comes from the server. A computer whose clock is ahead of it would take the
+    // lock of a save that is still going on, so the server is asked what time it is.
+    let asked = path.with_file_name(format!(".{}.tmp", crate::ids::new_id()));
+    let now = fs::write(&asked, b"").ok().and_then(|()| written(&asked));
+    let _ = fs::remove_file(&asked);
+    now.is_none_or(old)
+}

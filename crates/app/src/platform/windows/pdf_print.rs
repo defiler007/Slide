@@ -21,6 +21,9 @@ use windows::core::PCWSTR;
 
 use crate::shell::{OsError, ShellError, WindowRef};
 
+/// The finest a page is rasterized for a printer.
+const MAX_DPI: i32 = 600;
+
 /// Shows the print dialog and prints `path`. `password` opens an encrypted file. Background
 /// thread: the dialog pumps its own messages.
 pub(crate) fn print_pdf_file(
@@ -155,7 +158,9 @@ fn print_one(
     let dest_h = (full_h * fit).round().max(1.0) as i32;
     let dest_x = (horz - dest_w) / 2;
     let dest_y = (vert - dest_h) / 2;
-    let scale = (dpi_x as f32 / 72.0) * fit;
+    // The printer stretches the picture to `dest`: past 600 dpi a page only takes more memory
+    // (over a gigabyte at 2400).
+    let scale = (dpi_x.min(MAX_DPI) as f32 / 72.0) * fit;
 
     let image = gpui_pdf::render_page(doc, page, scale.max(0.1))
         .map_err(|e| ShellError::Os(OsError::new(0, e)))?;

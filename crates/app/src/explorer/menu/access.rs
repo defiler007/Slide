@@ -330,9 +330,12 @@ mod access_tests {
         ),
         // A file's "Open with" (#821): the apps come with their own names, without a key.
         ("open_with_sub", "choose_other"),
-        // The folder's "New": Folder, Shortcut and the text document (the other file types
-        // Windows registers come with their own names, without a key).
-        ("new_bg", "new_sub_folder new_shortcut new_text"),
+        // The folder's "New": Folder, New Slide project, Shortcut and the text document (the
+        // other file types Windows registers come with their own names, without a key).
+        (
+            "new_bg",
+            "new_sub_folder new_slide_project new_shortcut new_text",
+        ),
         ("new_in", "new_file_in new_folder_in"),
         ("sort_sub", "asc desc"),
         (
@@ -409,7 +412,8 @@ mod access_tests {
 
     /// The `access.*` key of each row and the `menu.*`-style key of the label it comes with.
     const LABELS: &str = "open=menu.open open_tab=menu.open_in_new_tab new=menu.new new_folder=menu.new_folder \
-         new_sub_folder=menu.new_sub_folder new_shortcut=menu.new_shortcut \
+         new_sub_folder=menu.new_sub_folder new_slide_project=menu.new_slide_project \
+         new_shortcut=menu.new_shortcut \
          new_text=menu.new_text_file new_file_in=menu.new_file_in \
          new_folder_in=menu.new_folder_in search_folder=menu.search_in_folder \
          fav_add=sidebar.add_favorite fav_remove=sidebar.remove_favorite \

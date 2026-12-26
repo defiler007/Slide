@@ -498,6 +498,14 @@ impl Workspace {
         if let Some(pdf) = saved.pdf.clone() {
             self.attach_pdf(ix, pdf, window, cx);
         }
+        if let Some(project) = saved.project.clone() {
+            self.attach_project(ix, project, window, cx);
+            if let Some(list) = saved.project_checklist.clone()
+                && let Some(pane) = self.tabs.get(ix).and_then(|tab| tab.project.clone())
+            {
+                pane.update(cx, |pane, _| pane.restore_open_checklist(list));
+            }
+        }
         Some(id)
     }
 }

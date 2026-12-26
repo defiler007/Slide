@@ -155,6 +155,14 @@ on_off_row!(
     pdf_in_app
 );
 on_off_row!(
+    project_open_here,
+    Icon::Folder,
+    t!("settings.project_open_here"),
+    Some(t!("settings.project_open_here_desc")),
+    "project-open-here",
+    project_open_here
+);
+on_off_row!(
     archives_as_folders,
     Icon::FtArchive,
     t!("settings.archives_as_folders"),
@@ -396,16 +404,35 @@ impl SettingsPanel {
         }
     }
 
+    /// Clears the required-field marks once name and initials are both filled.
+    pub(super) fn note_project_identity(&mut self, cx: &mut Context<Self>) {
+        if self.project_identity_needed
+            && !self.project_name_input.read(cx).text().trim().is_empty()
+            && !self
+                .project_initials_input
+                .read(cx)
+                .text()
+                .trim()
+                .is_empty()
+        {
+            self.project_identity_needed = false;
+        }
+        cx.notify();
+    }
+
     /// The command lines and the download route follow the settings changed elsewhere (a
     /// reset, its undo, an import), while they don't have the keyboard.
     pub(super) fn sync_text_boxes(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let (copy, preview, switch, route) = {
+        let (copy, preview, switch, route, project_name, project_initials, project_libraries) = {
             let s = &SettingsStore::global(cx).read(cx).settings;
             (
                 s.external_copy.clone(),
                 s.external_preview.clone(),
                 s.external_preview_switch.clone(),
                 s.update_route.clone(),
+                s.project_user_name.clone(),
+                s.project_initials.clone(),
+                s.project_libraries.clone(),
             )
         };
         for (input, text) in [
@@ -413,6 +440,9 @@ impl SettingsPanel {
             (self.preview_input.clone(), preview),
             (self.switch_input.clone(), switch),
             (self.route_input.clone(), route),
+            (self.project_name_input.clone(), project_name),
+            (self.project_initials_input.clone(), project_initials),
+            (self.project_libraries_input.clone(), project_libraries),
         ] {
             if input.focus_handle(cx).is_focused(window) {
                 continue;

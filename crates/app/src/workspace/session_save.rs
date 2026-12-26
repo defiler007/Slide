@@ -42,16 +42,29 @@ impl Workspace {
         (!path.starts_with(self.services.remotes.cache_dir())).then_some(path)
     }
 
+    fn saved_project(tab: &Tab, cx: &App) -> Option<PathBuf> {
+        tab.project.as_ref().map(|pane| pane.read(cx).path.clone())
+    }
+
+    fn saved_project_checklist(tab: &Tab, cx: &App) -> Option<PathBuf> {
+        tab.project
+            .as_ref()
+            .and_then(|pane| pane.read(cx).checklist_path().map(Path::to_path_buf))
+    }
+
     fn saved_history(&self, pane: &Explorer) -> arke_core::History {
         let cache = self.services.remotes.cache_dir();
         let mut history = pane.history.clone();
         let folder = match pane.display_location() {
-            Some(arke_core::Location::Page(_)) => None,
             Some(arke_core::Location::Pdf(path)) if !path.starts_with(cache) => None,
+            Some(arke_core::Location::Page(_) | arke_core::Location::Project(_)) => None,
             _ => pane.session_path(),
         };
         history.retain(
-            |loc| !matches!(loc, arke_core::Location::Pdf(path) if path.starts_with(cache)),
+            |loc| {
+                !matches!(loc, arke_core::Location::Pdf(path) if path.starts_with(cache))
+                    && !matches!(loc, arke_core::Location::Project(_))
+            },
             folder,
         );
         history
@@ -149,6 +162,8 @@ impl Workspace {
                 home,
                 page: self.tab_page(ix),
                 pdf: self.saved_pdf(tab).map(Path::to_path_buf),
+                project: Self::saved_project(tab, cx),
+                project_checklist: Self::saved_project_checklist(tab, cx),
                 panes,
                 other: serde_json::Map::new(),
             });
@@ -223,10 +238,14 @@ impl Workspace {
             );
             let own_name = tab.name.as_deref().filter(|_| tab.pinned);
             let pdf = self.saved_pdf(tab);
+            let project = Self::saved_project(tab, cx);
+            let project_checklist = Self::saved_project_checklist(tab, cx);
             if saved_tab.panes.len() != panes
                 || have != want
                 || saved_tab.name.as_deref() != own_name
                 || saved_tab.pdf.as_deref() != pdf
+                || saved_tab.project.as_ref() != project.as_ref()
+                || saved_tab.project_checklist.as_ref() != project_checklist.as_ref()
             {
                 return false;
             }

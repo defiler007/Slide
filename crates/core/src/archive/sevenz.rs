@@ -32,7 +32,7 @@ thread_local! {
 
 /// Links are stored as small files holding the target; extracting them as files would be wrong
 /// and as links unsafe, so they are skipped like zip and tar links.
-const fn is_link(entry: &ArchiveEntry) -> bool {
+pub(super) const fn is_link(entry: &ArchiveEntry) -> bool {
     if !entry.has_windows_attributes {
         return false;
     }
@@ -43,7 +43,11 @@ const fn is_link(entry: &ArchiveEntry) -> bool {
 
 /// Maps a sevenz-rust2 error; `corrupt` picks the fallback for errors after the header was read.
 /// `password`: one was given, so a bad-password guess is a wrong password, not a missing one.
-fn map_error(source: sevenz_rust2::Error, corrupt: bool, password: bool) -> ArchiveError {
+pub(super) fn map_error(
+    source: sevenz_rust2::Error,
+    corrupt: bool,
+    password: bool,
+) -> ArchiveError {
     use sevenz_rust2::Error as E;
     match source {
         E::MaybeBadPassword(_) if password => ArchiveError::WrongPassword,
@@ -72,11 +76,17 @@ pub(super) fn scan(
     let given = password.is_some();
     let password = password.map_or_else(Password::empty, Password::from);
     let archive = Archive::read(&mut reader, &password).map_err(|e| map_error(e, false, given))?;
+    scan_header(&archive, each);
+    Ok(())
+}
+
+/// Goes through the entries of `archive`, a header that was read.
+pub(super) fn scan_header(archive: &Archive, each: Each<'_>) {
     // Only a file that is alone in its block has a packed size of its own.
     let mut sharing = vec![0u32; archive.blocks.len()];
     for (index, entry) in archive.files.iter().enumerate() {
         if entry.has_stream
-            && let Some(count) = block_of(&archive, index).and_then(|block| sharing.get_mut(block))
+            && let Some(count) = block_of(archive, index).and_then(|block| sharing.get_mut(block))
         {
             *count += 1;
         }
@@ -86,7 +96,7 @@ pub(super) fn scan(
         if entry.is_anti_item {
             continue;
         }
-        let block = block_of(&archive, index);
+        let block = block_of(archive, index);
         let alone = block.is_some_and(|block| sharing.get(block) == Some(&1));
         let found = Found {
             index,
@@ -109,11 +119,10 @@ pub(super) fn scan(
             break;
         }
     }
-    Ok(())
 }
 
 /// The block the content of entry `index` is in; `None` when it has none.
-fn block_of(archive: &Archive, index: usize) -> Option<usize> {
+pub(super) fn block_of(archive: &Archive, index: usize) -> Option<usize> {
     let blocks = &archive.stream_map.file_block_index;
     blocks.get(index).copied().flatten()
 }

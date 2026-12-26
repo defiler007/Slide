@@ -48,6 +48,8 @@ pub(super) fn viewable_pdf(path: &Path) -> bool {
 pub(crate) fn internal_default(path: &Path, settings: &Settings) -> Option<bool> {
     if viewable_pdf(path) {
         Some(settings.pdf_in_app)
+    } else if crate::workspace::project::disk_file(path) {
+        Some(true)
     } else {
         as_folder(path).map(|_| settings.archives_as_folders)
     }

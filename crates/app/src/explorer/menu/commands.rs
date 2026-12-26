@@ -154,6 +154,7 @@ impl Explorer {
             C::Delete => self.delete_files(&DeleteFiles, window, cx),
             C::DeleteForever => self.delete_permanently(&DeletePermanently, window, cx),
             C::NewFolder => self.new_folder(&NewFolder, window, cx),
+            C::NewSlideProject => cx.emit(ExplorerEvent::NewSlideProject),
             C::NewTextFile => self.new_text_file(cx),
             C::NewShortcut => self.new_shortcut(menu.new_list.as_ref(), cx),
             C::NewOfType(ix) => self.new_of_type(menu.new_list.as_ref(), ix, cx),

@@ -94,6 +94,40 @@ fn xls_formats_numbers_and_uses_only_cached_results() {
 }
 
 #[test]
+fn xls_text_results_of_shared_and_array_formulas_are_read() {
+    // The first cell of a shared, array or table formula keeps that formula in a record of
+    // its own, between the cell and its text.
+    for kind in [0x04bc, 0x0221, 0x0236] {
+        let mut cells = Vec::new();
+        record(
+            &mut cells,
+            6,
+            &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255],
+        );
+        record(&mut cells, kind, &[0; 12]);
+        record(&mut cells, 0x0207, &[2, 0, 0, b'o', b'k']);
+        let book = read_xls(Cursor::new(workbook(&[], &cells)), 0).unwrap();
+        assert_eq!(book.sheet.rows[0][0].text, "ok", "record {kind:#x}");
+    }
+}
+
+#[test]
+fn xls_uses_the_number_formats_of_the_file() {
+    let mut globals = Vec::new();
+    let code = b"dd/mm/yyyy";
+    let mut format = vec![164, 0, code.len() as u8, 0, 0];
+    format.extend(code);
+    record(&mut globals, 0x041e, &format);
+    record(&mut globals, 0x00e0, &[0, 0, 164, 0]);
+    let mut cells = Vec::new();
+    let mut number = vec![0, 0, 0, 0, 0, 0];
+    number.extend(45000.0f64.to_le_bytes());
+    record(&mut cells, 0x0203, &number);
+    let book = read_xls(Cursor::new(workbook(&globals, &cells)), 0).unwrap();
+    assert_eq!(book.sheet.rows[0][0].text, "2023-03-15");
+}
+
+#[test]
 fn xls_does_not_allocate_from_untrusted_counts_or_coordinates() {
     let mut cells = Vec::new();
     record(&mut cells, 0x0200, &[255; 14]);

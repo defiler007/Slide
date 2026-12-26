@@ -1,0 +1,163 @@
+//! What the recorded checksums can say beyond one file: files gone without Slide, and a record
+//! that is itself missing or damaged.
+
+use super::{
+    Actor, BTreeMap, CHECKSUM_LOCK, ChecksumFile, Error, MemberStatus, PROJECT_LOCK, Path, PathBuf,
+    Role, SealedChecksums, append_history, checksum_path, collect_files, docs_dir, fs, hash_file,
+    load_project, load_writable, lock_shared, new_stamp, open_checksums, read_checksums,
+    relocate_file_tags, relocate_signoffs, relocate_stamps, require_structure, signoff_key,
+    write_checksums, write_project_state,
+};
+
+/// Documents Slide knows that are no longer there, though nobody moved or deleted them in Slide.
+#[must_use]
+pub fn missing_files(root: &Path) -> Vec<PathBuf> {
+    // A project folder that cannot be reached is not a project whose files were deleted.
+    if fs::read_dir(docs_dir(root)).is_err() {
+        return Vec::new();
+    }
+    let (file, trusted) = read_checksums(root);
+    if !trusted {
+        return Vec::new();
+    }
+    file.items
+        .keys()
+        .filter(|key| !super::is_passing(key.rsplit('/').next().unwrap_or(key)))
+        .map(|key| root.join(key.replace('/', std::path::MAIN_SEPARATOR_STR)))
+        .filter(|path| matches!(path.try_exists(), Ok(false)))
+        .collect()
+}
+
+/// Accepts that these documents are gone, and records it. One that is there again is left alone.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the history cannot be written.
+pub fn forget_missing(root: &Path, paths: &[PathBuf], actor: &Actor) -> Result<(), Error> {
+    require_structure(root, actor)?;
+    for path in paths {
+        if !matches!(path.try_exists(), Ok(false)) {
+            continue;
+        }
+        relocate_signoffs(root, path, None);
+        relocate_stamps(root, path, None);
+        relocate_file_tags(root, path, None);
+        append_history(
+            root,
+            actor,
+            "missing",
+            &signoff_key(root, path),
+            "removed outside Slide",
+        )?;
+    }
+    Ok(())
+}
+
+/// The recorded checksums as they are on disk.
+pub(super) enum Record {
+    /// Read, or a new project's that has none yet.
+    Read(ChecksumFile),
+    /// Missing though the project had them, or damaged.
+    Lost,
+    /// Not readable just now, such as while a network drive is away.
+    Unreachable,
+}
+
+pub(super) fn read_record(root: &Path) -> Record {
+    let bytes = match fs::read(checksum_path(root)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return if checks_were_kept(root) {
+                Record::Lost
+            } else {
+                Record::Read(ChecksumFile::default())
+            };
+        }
+        Err(_) => return Record::Unreachable,
+    };
+    if let Ok(sealed) = serde_json::from_slice::<SealedChecksums>(&bytes) {
+        return open_checksums(&sealed).map_or(Record::Lost, Record::Read);
+    }
+    match serde_json::from_slice::<ChecksumFile>(&bytes) {
+        Ok(file) if file.inventoried || !checks_were_kept(root) => Record::Read(file),
+        _ => Record::Lost,
+    }
+}
+
+/// Whether the checksums the project once had are missing or damaged, so that nothing can be said
+/// about changes made outside Slide.
+#[must_use]
+pub fn checks_lost(root: &Path) -> bool {
+    matches!(read_record(root), Record::Lost)
+}
+
+/// Whether this project has had its documents recorded before.
+pub(super) fn checks_were_kept(root: &Path) -> bool {
+    load_project(root).is_ok_and(|project| project.state.checks_kept)
+}
+
+/// Notes in the project that its documents are recorded, so that losing the record shows.
+pub(super) fn note_checks_kept(root: &Path) {
+    if checks_were_kept(root) {
+        return;
+    }
+    let Ok(_lock) = lock_shared(root, PROJECT_LOCK) else {
+        return;
+    };
+    if let Ok(mut project) = load_writable(root)
+        && !project.state.checks_kept
+    {
+        project.state.checks_kept = true;
+        let _ = write_project_state(root, &project.state);
+    }
+}
+
+/// Records every document as it is now, in place of a record that was lost.
+///
+/// # Errors
+///
+/// Fails when the record is not lost, or when `actor` is not an administrator.
+pub fn rebuild_checks(root: &Path, actor: &Actor) -> Result<(), Error> {
+    let project = load_writable(root)?;
+    if !project
+        .state
+        .member(&actor.account)
+        .is_some_and(|member| member.role == Role::Admin && member.status == MemberStatus::Approved)
+    {
+        return Err(Error::NotAdmin);
+    }
+    if !checks_lost(root) {
+        return Ok(());
+    }
+    let mut paths = Vec::new();
+    collect_files(&docs_dir(root), &mut paths);
+    let mut items = BTreeMap::new();
+    for path in paths {
+        if let Some(hash) = hash_file(&path) {
+            items.insert(
+                signoff_key(root, &path),
+                new_stamp(&path, &hash, Some(actor), true),
+            );
+        }
+    }
+    let lock = lock_shared(root, CHECKSUM_LOCK)?;
+    if !checks_lost(root) {
+        return Ok(());
+    }
+    write_checksums(
+        root,
+        &mut ChecksumFile {
+            inventoried: true,
+            sealed: true,
+            items,
+        },
+    );
+    drop(lock);
+    append_history(
+        root,
+        actor,
+        "checks",
+        "",
+        "accepted the files as they are, as the record of their checks was lost",
+    )
+}

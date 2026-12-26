@@ -11,6 +11,7 @@ it that way. [CONTRIBUTING.md](../CONTRIBUTING.md) has the ground rules for the 
 | `arke-formats` | File formats Slide reads: Office Open XML, Markdown, EXIF, text encodings, highlighting, design files' thumbnails | nothing of Slide |
 | `arke-lang` | The one list of Slide's languages: each one's own name, the system locales it stands for, how its menus put access keys, its plural forms (app, platform and xtask) | nothing of Slide |
 | `arke-notes` | The changeset format and the changelogs (app and xtask) | nothing of Slide |
+| `arke-project` | Slide project folders, `.list` checklists, roles and concurrent checklist saves | nothing of Slide |
 | `arke-core` | The directory model, sorting, filtering, the index, archives, `wide()` | formats |
 | `arke-remote` | SFTP, WebDAV, FTP and phones behind the `Fs` trait | core |
 | `arke-ui` | The design system and GPUI widgets: theme, icons, motion, text input, popups | core |

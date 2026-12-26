@@ -113,6 +113,11 @@ sections! {
         system_icons system_icons_tabs network_thumbnails sort_by sort_descending folders default_view default_icon_size
         remember_folder_views double_click_up folder_sizes hide_dotfiles show_protected
         single_click pdf_in_app archives_as_folders point_to_select show_checkboxes status_chip
+        project_user_name project_initials project_libraries project_open_here
+        project_tree_width project_tree_columns project_tree_sort project_tree_sort_desc
+        project_tree_group project_tree_column_widths project_tree_sized_columns project_recent_colors
+        project_sign_admin project_sign_author project_sign_preparer project_sign_reviewer project_sign_viewer
+        project_tick_admin project_tick_author project_tick_preparer project_tick_reviewer project_tick_viewer
         group_rows group_by group_folders_own details_tree full_dates show_modified show_created
         column_widths preview_width preview_room preview_split preview_info_hidden look_width
         look_height video_volume video_muted column_view_widths show_type show_size show_tags

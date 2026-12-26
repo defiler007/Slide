@@ -56,7 +56,7 @@ pub use compression::{Compression, Container, Method};
 pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
-pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
+pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip, rename_in_seven_zip};
 #[cfg(all(test, windows))]
 pub(crate) use mark::stream as zone_stream;
 pub use mark::zone_of;
@@ -315,9 +315,12 @@ pub enum ArchiveError {
 /// Why an archive can't be changed. Display is the localized, user-facing message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unchangeable {
-    /// Not a zip.
+    /// Neither a zip nor a 7z.
     #[error("{}", t!("archive.fixed_format"))]
     Format,
+    /// A 7z: what is in it can be renamed ([`rename_in_seven_zip`]), and nothing else.
+    #[error("{}", t!("archive.fixed_names_only"))]
+    NamesOnly,
     /// A set of several files.
     #[error("{}", t!("archive.fixed_split"))]
     Split,
@@ -345,7 +348,16 @@ impl Unchangeable {
         if byte_split(name).is_some() {
             return Some(Self::Split);
         }
-        (archive_kind(name) != Some(ArchiveKind::Zip)).then_some(Self::Format)
+        match archive_kind(name) {
+            Some(ArchiveKind::Zip) => None,
+            Some(ArchiveKind::SevenZip) => Some(Self::NamesOnly),
+            _ => Some(Self::Format),
+        }
+    }
+
+    /// Whether what is in the archive can't be renamed either.
+    pub const fn bars_renaming(self) -> bool {
+        !matches!(self, Self::NamesOnly)
     }
 }
 
@@ -2414,6 +2426,7 @@ mod tests {
     mod one_line;
     mod parallel;
     mod properties;
+    mod rename_seven;
     mod sniff;
     mod split_sets;
     mod take;

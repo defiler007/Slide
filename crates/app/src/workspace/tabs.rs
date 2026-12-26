@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use arke_core::NavKind;
-use gpui::{App, Context, Entity, Focusable, KeyDownEvent, Window};
+use gpui::{App, AppContext as _, Context, Entity, Focusable, KeyDownEvent, Window};
 
 use super::{CloseTab, NewTab, NewWindow, NextTab, PrevTab, ReopenClosedTab, Tab, Workspace, home};
 use crate::explorer::Explorer;
@@ -28,6 +28,8 @@ pub(super) struct ClosedTab {
     page: Option<ClosedPage>,
     /// The PDF the tab showed, which it comes back showing.
     pdf: Option<PathBuf>,
+    /// The project or checklist the tab showed, which it comes back showing.
+    project: Option<PathBuf>,
     together: Together,
     /// It was the tab shown.
     shown: bool,
@@ -75,12 +77,49 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if crate::workspace::pdf::disk_pdf(&path) {
-            if crate::workspace::pdf::opens_in_place(&path, cx) {
-                self.open_pdf_tab(self.active, path, window, cx);
-            } else {
-                self.active_view()
-                    .update(cx, |e, cx| e.open_file_elsewhere(path, cx));
+            // A folder can be named like that too.
+            let folder = crate::explorer::probe_folder(
+                std::sync::Arc::clone(&self.services.fs),
+                path.clone(),
+            );
+            cx.spawn_in(window, async move |this, cx| {
+                let folder = folder.recv_async().await.unwrap_or_default();
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if folder {
+                        this.insert_tab(path, at, activate, window, cx);
+                    } else if crate::workspace::pdf::opens_in_place(&path, cx) {
+                        this.open_pdf_tab(this.active, path, window, cx);
+                    } else {
+                        this.active_view()
+                            .update(cx, |e, cx| e.open_file_elsewhere(path, cx));
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        if crate::workspace::project::opens_in_place(&path, cx) {
+            if arke_project::is_slide_path(&path) {
+                self.open_project_tab(self.active, path, window, cx);
+                return;
             }
+            cx.spawn_in(window, async move |this, cx| {
+                let inside = cx
+                    .background_spawn({
+                        let path = path.clone();
+                        async move { crate::workspace::project::document_in_project(&path) }
+                    })
+                    .await;
+                let _ = this.update_in(cx, |this, window, cx| {
+                    if inside {
+                        this.open_project_tab(this.active, path, window, cx);
+                    } else {
+                        this.active_view()
+                            .update(cx, |e, cx| e.open_file_elsewhere(path, cx));
+                    }
+                });
+            })
+            .detach();
             return;
         }
         self.insert_tab(path, at, activate, window, cx);
@@ -130,7 +169,10 @@ impl Workspace {
         let before = self.tabs.len();
         // A new archive tab can go Back to the folder or page it was opened from, even
         // with cross-tab navigation off. Never change the history of a reused tab.
-        let archive = arke_core::archive_path::in_archive(&path).then(|| {
+        // A project tab's location is the project itself: Back from the archive would reopen it
+        // on this tab. The project file tab stays put instead (`remember_project_opener`).
+        let from_project = self.tabs[opener].project.is_some();
+        let archive = (!from_project && arke_core::archive_path::in_archive(&path)).then(|| {
             (
                 self.tabs[opener].view().read(cx).display_location(),
                 arke_core::Location::Folder(path.clone()),
@@ -271,7 +313,7 @@ impl Workspace {
     /// The tab (and side of it) showing `path`, with no page over it.
     pub(crate) fn tab_showing(&self, path: &Path, cx: &App) -> Option<(usize, usize)> {
         self.tabs.iter().enumerate().find_map(|(t, tab)| {
-            if tab.is_pdf() {
+            if tab.covers() {
                 return None;
             }
             tab.panes
@@ -410,6 +452,11 @@ impl Workspace {
             return;
         }
         if self.tabs.len() == 1 {
+            self.settle_project_opens(cx);
+        } else {
+            self.settle_tab_opens(ix, cx);
+        }
+        if self.tabs.len() == 1 {
             // By default the last tab closes the window, like File Explorer and browsers (#98).
             // The session keeps it, Home included, for the next start. The setting can keep the
             // window and show Home instead (#253, #255).
@@ -434,12 +481,77 @@ impl Workspace {
         self.release_pdf_at(ix, window, cx);
         self.remember_closed(ix, cx);
         // Dropping the tab stops its directory service, watchers and searches.
+        let return_to = self.tabs.get(ix).and_then(|tab| tab.opened_from);
+        let closing_active = self.active == ix;
         self.tabs.remove(ix);
-        if self.active > ix || self.active >= self.tabs.len() {
+        if closing_active
+            && let Some(opener) = return_to
+            && let Some(opener_ix) = self.tabs.iter().position(|tab| tab.id == opener)
+        {
+            self.active = opener_ix;
+        } else if self.active > ix || self.active >= self.tabs.len() {
             self.active = self.active.saturating_sub(1);
         }
         self.focus_active(window, cx);
         cx.notify();
+    }
+
+    /// Marks the active tab as opened from the project tab `opener`, so closing it returns there
+    /// and Back stays on this tab.
+    pub(super) fn remember_project_opener(&mut self, opener: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.tabs.get(opener).map(|tab| tab.id) else {
+            return;
+        };
+        let Some(tab) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        if tab.id == id {
+            return;
+        }
+        tab.opened_from = Some(id);
+        let views: Vec<_> = tab.panes.iter().map(|pane| pane.view.clone()).collect();
+        for view in views {
+            view.update(cx, |explorer, cx| {
+                explorer.hold_back = true;
+                cx.notify();
+            });
+        }
+    }
+
+    /// Updates hashes of unsigned project files opened from a project that is closing.
+    fn settle_project_opens(&mut self, cx: &App) {
+        for ix in 0..self.tabs.len() {
+            self.settle_tab_opens(ix, cx);
+        }
+    }
+
+    /// Updates the hash of a project file whose tab is closing, when that file was opened from the project.
+    fn settle_tab_opens(&mut self, ix: usize, cx: &App) {
+        let Some(tab) = self.tabs.get(ix) else {
+            return;
+        };
+        let who = crate::workspace::project::actor(cx);
+        if let Some(project) = &tab.project
+            && let Some(root) = project.read(cx).project_folder()
+        {
+            arke_project::reseal_project_opens(&root, &who);
+        }
+        let mut paths = Vec::new();
+        if let Some(pdf) = &tab.pdf {
+            paths.push(pdf.path.clone());
+        }
+        for pane in &tab.panes {
+            if let Some(path) = pane.view.read(cx).display_path()
+                && let Some(archive) = arke_core::archive_path::ArchivePath::from_path(path)
+            {
+                paths.push(archive.archive());
+            }
+        }
+        for path in paths {
+            if let Some(root) = arke_project::find_project_root(&path) {
+                arke_project::reseal_project_open(&root, &path, &who);
+            }
+        }
     }
 
     /// Records a tab about to close, for Ctrl+Shift+T.
@@ -468,6 +580,7 @@ impl Workspace {
         Some(ClosedTab {
             page,
             pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
+            project: tab.project.as_ref().map(|pane| pane.read(cx).path.clone()),
             active_pane: tab.active_pane.min(paths.len() - 1),
             ratio: tab.ratio,
             pinned: tab.pinned,
@@ -576,6 +689,9 @@ impl Workspace {
         if let Some(pdf) = closed.pdf {
             self.attach_pdf(at, pdf, window, cx);
         }
+        if let Some(project) = closed.project {
+            self.attach_project(at, project, window, cx);
+        }
         // A page tab comes back as that page (#660), in its place.
         self.active = at;
         match closed.page {
@@ -673,7 +789,7 @@ impl Workspace {
             .enumerate()
             .map(|(ix, tab)| {
                 if tab.is_split()
-                    || tab.is_pdf()
+                    || tab.covers()
                     || self.page_title(tab.view().entity_id()).is_some()
                     || self.tab_has_home(ix)
                 {
@@ -747,10 +863,12 @@ impl Workspace {
             return;
         }
         let active_id = self.tabs[self.active].id;
+        let return_to = self.tabs[self.active].opened_from;
         // Close from the back so indices stay valid; the first closed is restored last.
         for ix in (0..self.tabs.len()).rev() {
             let tab = &self.tabs[ix];
             if !tab.pinned && doomed.contains(&tab.id) {
+                self.settle_tab_opens(ix, cx);
                 self.release_pdf_at(ix, window, cx);
                 self.remember_closed(ix, cx);
                 self.tabs.remove(ix);
@@ -760,6 +878,9 @@ impl Workspace {
             .tabs
             .iter()
             .position(|t| t.id == active_id)
+            .or_else(|| {
+                return_to.and_then(|opener| self.tabs.iter().position(|tab| tab.id == opener))
+            })
             .or_else(|| self.tabs.iter().position(|t| Some(t.id) == fallback))
             .unwrap_or(0);
         self.focus_active(window, cx);
@@ -916,6 +1037,7 @@ impl Workspace {
                 synced: false,
                 page: None,
                 pdf: None,
+                project: None,
                 together: Together::Last,
                 shown: false,
             });

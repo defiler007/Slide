@@ -254,6 +254,12 @@ impl PageText {
         Self::new(runs)
     }
 
+    /// Each run's text and rectangle, in reading order: what [`from_words`](Self::from_words)
+    /// was given, for a host that stores the layer.
+    pub fn runs(&self) -> impl Iterator<Item = (&str, NormRect)> {
+        self.runs.iter().map(|run| (run.text.as_str(), run.rect))
+    }
+
     /// The whitespace-stripped, lowercased search key for `s` — the same normalization
     /// `letters` is built with, so a key produced here matches against it.
     fn search_key(s: &str) -> String {
@@ -493,10 +499,19 @@ impl PageText {
         if key.is_empty() {
             return 0;
         }
-        let start = self.owner.iter().position(|&r| r == lo).unwrap_or(0);
-        self.letters
-            .get(..start)
-            .map_or(0, |s| s.matches(&key).count())
+        // The run at `lo` may be a space, which has no letters: the quote begins after it.
+        let start = self.owner.partition_point(|&r| r < lo);
+        // Step as `locate` does (matches may overlap), or the two would count differently.
+        let step = key.chars().next().map_or(1, char::len_utf8);
+        let mut from = 0;
+        let mut before = 0;
+        while let Some(rel) = self.letters.get(from..).and_then(|s| s.find(&key))
+            && from + rel < start
+        {
+            before += 1;
+            from += rel + step;
+        }
+        before
     }
 
     /// The text a drag from `from` to `to` covers, for copying: line breaks kept,
@@ -598,6 +613,31 @@ mod tests {
             pt.selected_text(from, to).as_deref(),
             Some("Hello World\nsecond")
         );
+    }
+
+    #[test]
+    fn a_selection_that_begins_on_a_space_keeps_its_own_occurrence() {
+        let pt = PageText::new(vec![
+            run("cat", 0.10, 0.1, 0.06, 0.02),
+            run(" ", 0.18, 0.1, 0.002, 0.002),
+            run("cat", 0.20, 0.1, 0.06, 0.02),
+        ]);
+        let sel = pt
+            .select(NormPoint { x: 0.181, y: 0.101 }, NormPoint { x: 0.25, y: 0.11 })
+            .unwrap();
+        assert_eq!((sel.quote.as_str(), sel.occurrence), ("cat", 1));
+        assert!((pt.locate(&sel.quote, sel.occurrence)[0].x - 0.20).abs() < 1e-4);
+    }
+
+    #[test]
+    fn overlapping_repeats_are_counted_as_locate_counts_them() {
+        let letters = (0..5u8).map(|i| run("a", 0.1 + f32::from(i) * 0.1, 0.1, 0.05, 0.02));
+        let pt = PageText::new(letters.collect());
+        let sel = pt
+            .select(NormPoint { x: 0.42, y: 0.11 }, NormPoint { x: 0.52, y: 0.11 })
+            .unwrap();
+        assert_eq!(sel.occurrence, 3);
+        assert!((pt.locate(&sel.quote, sel.occurrence)[0].x - 0.4).abs() < 1e-4);
     }
 
     #[test]

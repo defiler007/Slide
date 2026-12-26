@@ -391,6 +391,8 @@ mod tests {
             page: None,
             expanded: Vec::new(),
             pdf: None,
+            project: None,
+            project_checklist: None,
             other: serde_json::Map::new(),
         }
     }

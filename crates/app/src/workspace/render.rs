@@ -46,9 +46,13 @@ impl Render for Workspace {
         self.publish_api_state(window, cx);
         self.drop_stale_menu();
         let place_menu = self.render_place_menu(cx);
+        let project_menu = self.render_project_drop_menu(cx);
         // Tooltips stay hidden under a menu and while the layout editor is open (its layer
         // takes the pointer, so a tooltip shown as it opened would never go).
-        let menu_open = self.menu.is_some() || place_menu.is_some() || self.pdf_menu_open();
+        let menu_open = self.menu.is_some()
+            || place_menu.is_some()
+            || project_menu.is_some()
+            || self.pdf_menu_open();
         note_menu_open(window, menu_open || self.edit.is_some());
         let sidebar_menu = self.render_sidebar_menu(window, cx);
         self.sync_pdf_menu_keys(window, cx);
@@ -140,6 +144,12 @@ impl Render for Workspace {
                 gpui::Styled::cursor_row_resize,
             )
             .on_action(cx.listener(Self::new_tab))
+            .on_action(cx.listener(|this, _: &super::NewSlideProject, window, cx| {
+                this.ask_new_project(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::OpenSlideProject, window, cx| {
+                this.open_current_project(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &DuplicateTab, window, cx| {
                 this.duplicate_tab(this.active, window, cx);
             }))
@@ -200,7 +210,7 @@ impl Render for Workspace {
                     this.title_search_reveal = TitleSearchReveal::Focus;
                     return;
                 }
-                if this.pdf_find_key(window, cx) {
+                if this.pdf_find_key(window, cx) || this.focus_project_search(window, cx) {
                     return;
                 }
                 if !this.focus_page_search(window, cx) {
@@ -219,6 +229,22 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, a: &crate::explorer::GoUp, window, cx| {
                 // Nothing is above Home (#878); its Up button is disabled too.
                 if this.home_open() {
+                    return;
+                }
+                if this.project_open() {
+                    if let Some(pane) = this
+                        .tabs
+                        .get(this.active)
+                        .and_then(|tab| tab.project.clone())
+                    {
+                        if pane.read(cx).settings_showing() {
+                            pane.update(cx, super::project::ProjectPane::close_settings);
+                            return;
+                        }
+                        if let Some(folder) = pane.read(cx).project_folder() {
+                            this.go_up_from_project(&folder, window, cx);
+                        }
+                    }
                     return;
                 }
                 // Another page steps aside; from a drive's root Up would open Home over it.
@@ -251,13 +277,33 @@ impl Render for Workspace {
                 view.update(cx, |e, cx| e.redo_file_op(a, window, cx));
             }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoBack, window, cx| {
-                if this.pdf_open() || Self::across_tabs(cx) {
+                if this
+                    .tabs
+                    .get(this.active)
+                    .is_some_and(|tab| tab.opened_from.is_some())
+                {
+                    cx.stop_propagation();
+                    this.go_in_history(true, window, cx);
+                    return;
+                }
+                if this.project_open()
+                    && let Some(pane) = this
+                        .tabs
+                        .get(this.active)
+                        .and_then(|tab| tab.project.clone())
+                    && pane.read(cx).settings_showing()
+                {
+                    cx.stop_propagation();
+                    pane.update(cx, super::project::ProjectPane::close_settings);
+                    return;
+                }
+                if this.pdf_open() || this.project_open() || Self::across_tabs(cx) {
                     cx.stop_propagation();
                     this.go_in_history(true, window, cx);
                 }
             }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoForward, window, cx| {
-                if this.pdf_open() || Self::across_tabs(cx) {
+                if this.pdf_open() || this.project_open() || Self::across_tabs(cx) {
                     cx.stop_propagation();
                     this.go_in_history(false, window, cx);
                 }
@@ -271,6 +317,16 @@ impl Render for Workspace {
                     return;
                 }
                 let back = direction == gpui::NavigationDirection::Back;
+                if back
+                    && this
+                        .tabs
+                        .get(this.active)
+                        .is_some_and(|tab| tab.opened_from.is_some())
+                {
+                    cx.stop_propagation();
+                    this.go_in_history(true, window, cx);
+                    return;
+                }
                 if this.pdf_open() || Self::across_tabs(cx) {
                     cx.stop_propagation();
                     this.go_in_history(back, window, cx);
@@ -283,6 +339,14 @@ impl Render for Workspace {
             .on_mouse_up(
                 MouseButton::Navigate(gpui::NavigationDirection::Back),
                 cx.listener(|this, _: &MouseUpEvent, window, cx| {
+                    if this
+                        .tabs
+                        .get(this.active)
+                        .is_some_and(|tab| tab.opened_from.is_some())
+                    {
+                        this.go_in_history(true, window, cx);
+                        return;
+                    }
                     let view = this.active_view().clone();
                     view.update(cx, |e, cx| e.go_back(&crate::explorer::GoBack, window, cx));
                 }),
@@ -330,6 +394,7 @@ impl Render for Workspace {
             .children(sidebar_menu)
             .children(pdf_menu)
             .children(place_menu)
+            .children(project_menu)
             .children(questions)
             .children(self.render_welcome_tip(cx))
             .children(update_page::update_notice(cx))
@@ -337,6 +402,7 @@ impl Render for Workspace {
             .children(self.render_recycle_ask())
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
+            .children(self.render_project_ask(window, cx))
             .children(self.saved.panel())
             .children(self.palette.open.as_ref().map(|(palette, _)| {
                 // Ctrl+T: clicking the backdrop closes it.
@@ -426,6 +492,8 @@ impl Workspace {
             .child(self.sidebar.clone());
         // A PDF tab, then Settings and Recycle Bin pages, replace the panes; the sidebar stays.
         let content = if let Some(page) = self.render_pdf_page(window, cx) {
+            page
+        } else if let Some(page) = self.render_project_page(window, cx) {
             page
         } else {
             match self.render_settings_page(window, cx) {

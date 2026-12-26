@@ -1009,6 +1009,11 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Parents that track focus, such as the project page, otherwise take the caret
+        // back on the same press. prevent_default stops that focus steal and still lets
+        // the press reach parents, so a click on the search box can open its default scope.
+        window.prevent_default();
+        window.focus(&self.focus_handle, cx);
         let (at, side) = self.index_for_mouse_position(event.position);
         // Double-click selects the word, triple-click everything, as in a Windows edit box (#284).
         if event.click_count >= 2 && !event.modifiers.shift {
@@ -2714,7 +2719,7 @@ impl Render for TextInput {
             });
         let a11y = crate::a11y::active().then(|| self.a11y_text());
         div()
-            .id("text-input")
+            .id(("text-input", cx.entity_id().as_u64()))
             .role(if self.masked {
                 gpui::Role::PasswordInput
             } else {

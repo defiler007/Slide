@@ -454,6 +454,18 @@ impl Workspace {
             self.open_pdf_here(self.active, path.clone(), window, cx);
             return;
         }
+        if let HomeEvent::OpenProject(path) = event {
+            self.open_project_here(self.active, path.clone(), window, cx);
+            return;
+        }
+        if matches!(event, HomeEvent::NewSlideProject) {
+            self.ask_new_project(window, cx);
+            return;
+        }
+        if matches!(event, HomeEvent::OpenSlideProject) {
+            self.open_current_project(window, cx);
+            return;
+        }
         if self.home_opens_elsewhere(event, window, cx) {
             return;
         }
@@ -470,6 +482,9 @@ impl Workspace {
             HomeEvent::OpenRecycle => self.open_recycle(false, window, cx),
             HomeEvent::OpenInNewTab { .. }
             | HomeEvent::OpenPdf(_)
+            | HomeEvent::OpenProject(_)
+            | HomeEvent::NewSlideProject
+            | HomeEvent::OpenSlideProject
             | HomeEvent::Menu { .. }
             | HomeEvent::PartMenu { .. }
             | HomeEvent::RenameFavorite(_)
@@ -522,6 +537,9 @@ impl Workspace {
             },
             HomeEvent::OpenRecycle
             | HomeEvent::OpenPdf(_)
+            | HomeEvent::OpenProject(_)
+            | HomeEvent::NewSlideProject
+            | HomeEvent::OpenSlideProject
             | HomeEvent::OpenInNewTab { .. }
             | HomeEvent::Menu { .. }
             | HomeEvent::PartMenu { .. }

@@ -293,6 +293,8 @@ pub(super) struct SidebarProps {
     pub(super) welcome_open: bool,
     /// A reader covers this tab's folder.
     pub(super) pdf_open: bool,
+    /// The open project's folder, whose tree the sidebar follows.
+    pub(super) project_root: Option<PathBuf>,
     /// The window's active pane, whose places the sidebar lists and whose icons it draws.
     pub(super) view: Option<Entity<Explorer>>,
     /// Back's and Forward's tooltips, naming the folders they go to (`Workspace::nav_tip`).
@@ -331,7 +333,8 @@ pub(super) struct TabRow {
     pub(super) folders: Vec<Option<PathBuf>>,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
-    /// The file a tab shows in place of a folder, with the icon that file has in the list: a PDF.
+    /// The file a tab shows in place of a folder, with the icon that file has in the list: a PDF,
+    /// a Slide project or a checklist.
     pub(super) file: Option<Look>,
     pub(super) pinned: bool,
     /// The side of a split tab that has the keyboard.
@@ -853,7 +856,9 @@ pub(super) fn display_name(path: &Path) -> String {
 /// Name of a history entry: its folder's name, or the page's title.
 pub(super) fn location_name(loc: &arke_core::Location) -> String {
     match loc {
-        arke_core::Location::Folder(path) | arke_core::Location::Pdf(path) => display_name(path),
+        arke_core::Location::Folder(path)
+        | arke_core::Location::Pdf(path)
+        | arke_core::Location::Project(path) => display_name(path),
         arke_core::Location::Page(arke_core::NavPage::Home) => {
             rust_i18n::t!("home.title").into_owned()
         }
@@ -987,14 +992,20 @@ impl Workspace {
     #[cfg(test)]
     pub(crate) fn tab_tip(&self, ix: usize, cx: &App) -> Option<String> {
         let tab = self.tabs.get(ix)?;
-        Self::tip_of(tab, &self.pane_pages(tab), cx)
+        Self::tip_of(tab, &self.pane_pages(tab, cx), cx)
     }
 
     /// The page over each of `tab`'s panes, as [`Self::page_title`] gives it. A tab's row asks
     /// for them once, for its titles, its tooltip and its icon.
-    fn pane_pages(&self, tab: &Tab) -> Vec<Option<(String, Icon)>> {
+    fn pane_pages(&self, tab: &Tab, cx: &App) -> Vec<Option<(String, Icon)>> {
         if let Some(pdf) = &tab.pdf {
             return vec![Some((pdf.title(), crate::assets::Icon::Preview))];
+        }
+        if let Some(project) = &tab.project {
+            return vec![Some((
+                project.read(cx).title(),
+                crate::assets::Icon::SlideProject,
+            ))];
         }
         tab.panes
             .iter()
@@ -1006,6 +1017,9 @@ impl Workspace {
     fn tip_of(tab: &Tab, pages: &[Option<(String, Icon)>], cx: &App) -> Option<String> {
         if let Some(pdf) = &tab.pdf {
             return Some(arke_core::path::shown_text(&pdf.path));
+        }
+        if let Some(project) = &tab.project {
+            return Some(arke_core::path::shown_text(&project.read(cx).path));
         }
         let lines: Vec<String> = tab
             .panes
@@ -1042,7 +1056,7 @@ impl Workspace {
         let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
         for (ix, tab) in self.tabs.iter().enumerate() {
             // Tabs showing Home, Settings or the Recycle Bin use that page's name and icon.
-            let pages = self.pane_pages(tab);
+            let pages = self.pane_pages(tab, cx);
             let mut titles: Vec<SharedString> = tab
                 .panes
                 .iter()
@@ -1067,8 +1081,19 @@ impl Workspace {
                     .get(tab.active_pane)
                     .and_then(Option::as_ref)
                     .map(|&(_, icon)| icon)
-                    .filter(|_| tab.pdf.is_none()),
-                file: tab.pdf.as_ref().map(|_| Look::of(FileKind::Pdf, "pdf")),
+                    .filter(|_| tab.pdf.is_none() && tab.project.is_none()),
+                file: tab
+                    .pdf
+                    .as_ref()
+                    .map(|_| Look::of(FileKind::Pdf, "pdf"))
+                    .or_else(|| {
+                        tab.project.as_ref().map(|pane| {
+                            let path = &pane.read(cx).path;
+                            let name = path.file_name().map_or_default(|n| n.to_string_lossy());
+                            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("slide");
+                            Look::of_name(arke_core::filetype::kind_for_extension(ext), &name)
+                        })
+                    }),
                 tip: Self::tip_of(tab, &pages, cx),
                 archives: tab
                     .panes
@@ -1097,7 +1122,7 @@ impl Workspace {
                 titles,
                 pinned: tab.pinned,
                 // A PDF has one title even when it covers a split.
-                active_pane: if tab.is_pdf() { 0 } else { tab.active_pane },
+                active_pane: if tab.covers() { 0 } else { tab.active_pane },
                 flash: self.tab_flash(ix),
                 drop_folder: self.tab_drop_folder(ix, cx),
                 view: tab.view().downgrade(),
@@ -1117,6 +1142,7 @@ impl Workspace {
             whats_new_open: self.whats_new_open(),
             welcome_open: self.welcome_open(),
             pdf_open: self.pdf_open(),
+            project_root: self.project_root(cx),
             view: Some(self.active_view().clone()),
             nav_tips: (self.nav_tip(true, cx), self.nav_tip(false, cx)),
             workspace_name: self.shown_workspace_name(cx),
@@ -1131,6 +1157,9 @@ impl Sidebar {
     /// The folder the sidebar marks as the current location: none while a page (Home,
     /// Settings...) covers the active tab, as the folder under it isn't where the user is (#98).
     pub(super) fn here(&self, cx: &App) -> Option<PathBuf> {
+        if let Some(root) = &self.props.project_root {
+            return Some(root.clone());
+        }
         if self.props.page_shown() {
             return None;
         }

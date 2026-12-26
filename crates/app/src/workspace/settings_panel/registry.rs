@@ -14,8 +14,8 @@ use rust_i18n::t;
 
 use super::rows::{self, group_with, needs};
 use super::{
-    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, reset,
-    search, search_page, shortcuts, sorting, startup, tabs_sidebar,
+    Page, SettingsPanel, about, appearance, arrangement, context_menu, files, general, projects,
+    reset, search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
 use crate::settings::{HomePart, Settings};
@@ -37,6 +37,7 @@ pub(super) enum PageId {
     ContextMenu,
     Shortcuts,
     Integration,
+    Projects,
     About,
 }
 
@@ -56,7 +57,7 @@ pub(super) struct PageDef {
 
 /// The categories, in the order the list shows them; a line goes before the last one, which is
 /// about Arke rather than a setting.
-pub(super) const PAGES: [PageDef; 11] = [
+pub(super) const PAGES: [PageDef; 12] = [
     PageDef {
         id: PageId::General,
         title: "settings.page_general",
@@ -108,6 +109,11 @@ pub(super) const PAGES: [PageDef; 11] = [
         icon: Icon::WindowStart,
     },
     PageDef {
+        id: PageId::Projects,
+        title: "settings.page_projects",
+        icon: Icon::SlideProject,
+    },
+    PageDef {
         id: PageId::About,
         title: "settings.about",
         icon: Icon::Info,
@@ -143,6 +149,9 @@ pub(super) enum GroupId {
     IntegrationNote,
     WindowsShell,
     Programs,
+    ProjectsIdentity,
+    ProjectsOpen,
+    ProjectsView,
     AboutHead,
     AboutRows,
     AboutAdvanced,
@@ -320,6 +329,17 @@ pub(super) static GROUPS: &[GroupDef] = &[
         GroupId::Programs,
         PageId::Integration,
         Some("settings.group_programs"),
+    ),
+    GroupDef::boxed(
+        GroupId::ProjectsIdentity,
+        PageId::Projects,
+        Some("settings.group_project_identity"),
+    ),
+    GroupDef::boxed(GroupId::ProjectsOpen, PageId::Projects, None),
+    GroupDef::boxed(
+        GroupId::ProjectsView,
+        PageId::Projects,
+        Some("settings.group_project_view"),
     ),
     GroupDef::bare(GroupId::AboutHead, PageId::About),
     GroupDef::boxed(GroupId::AboutRows, PageId::About, None),
@@ -1492,6 +1512,71 @@ pub(super) static ROWS: &[Row] = &[
         files::external_copy,
     )
     .holds(plain!(external_copy, |s| command_words(&s.external_copy))),
+    Row::new(
+        (P::Projects, G::ProjectsIdentity, 10),
+        "project-user-name",
+        "settings.project_user_name",
+        projects::user_name,
+    )
+    .holds(plain!(project_user_name, |s| command_words(
+        &s.project_user_name
+    ))),
+    Row::new(
+        (P::Projects, G::ProjectsIdentity, 20),
+        "project-initials",
+        "settings.project_initials",
+        projects::initials,
+    )
+    .holds(plain!(project_initials, |s| command_words(
+        &s.project_initials
+    ))),
+    Row::new(
+        (P::Projects, G::ProjectsIdentity, 30),
+        "project-libraries",
+        "settings.project_libraries",
+        projects::libraries,
+    )
+    .holds(plain!(project_libraries, |s| command_words(
+        &s.project_libraries
+    ))),
+    Row::new(
+        (P::Projects, G::ProjectsOpen, 20),
+        "project-open-here",
+        "settings.project_open_here",
+        projects::open_here,
+    )
+    .holds(on_off!(project_open_here)),
+    Row::new(
+        (P::Projects, G::ProjectsView, 10),
+        "project-tree-group",
+        "settings.project_tree_group",
+        projects::tree_group,
+    )
+    .holds(plain!(project_tree_group, |s| command_words(
+        &s.project_tree_group
+    ))),
+    Row::new(
+        (P::Projects, G::ProjectsView, 20),
+        "project-tree-sort",
+        "settings.project_tree_sort",
+        projects::tree_sort,
+    )
+    .holds(plain!(project_tree_sort, |s| command_words(
+        &s.project_tree_sort
+    ))),
+    Row::new(
+        (P::Projects, G::ProjectsView, 30),
+        "project-tree-sort-desc",
+        "settings.project_tree_sort_desc",
+        projects::tree_sort_desc,
+    )
+    .holds(on_off!(project_tree_sort_desc)),
+    Row::new(
+        (P::Projects, G::ProjectsView, 40),
+        "project-tree-reset",
+        "settings.project_tree_reset",
+        projects::tree_reset,
+    ),
     // About and updates.
     Row::new(
         (P::About, G::AboutHead, 10),

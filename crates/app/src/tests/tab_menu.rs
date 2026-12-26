@@ -272,6 +272,8 @@ fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
         page: None,
         expanded: Vec::new(),
         pdf: None,
+        project: None,
+        project_checklist: None,
         other: serde_json::Map::new(),
     };
     let session = Session {

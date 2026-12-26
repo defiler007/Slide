@@ -274,6 +274,11 @@ fn dropping_a_tab_on_another_windows_tabs_moves_it_there(cx: &mut TestAppContext
         .update(cx, |_, window, _| window.bounds().origin)
         .unwrap();
     let mut there = VisualTestContext::from_window(other.into(), &cx.cx);
+    // The tabs are below the sidebar's places and move down when those arrive.
+    let moved = other
+        .update(cx, |ws, _, _| ws.active_view().clone())
+        .unwrap();
+    wait_until(&mut there, &moved, "places", |v| !v.places.is_empty());
     there.update(|window, _| window.refresh());
     there.run_until_parked();
     let slot = there
@@ -292,7 +297,11 @@ fn dropping_a_tab_on_another_windows_tabs_moves_it_there(cx: &mut TestAppContext
     release_at(cx, over, Modifiers::none());
     assert_eq!(workspaces(cx).len(), 2);
     assert_eq!(tabs_in(source, cx), [Some(p(r"C:\a"))]);
-    assert_eq!(tabs_in(other, cx), [Some(p(r"C:\b")), Some(p(r"C:\c"))]);
+    assert_eq!(
+        tabs_in(other, cx),
+        [Some(p(r"C:\b")), Some(p(r"C:\c"))],
+        "dropped at {over:?}, windows at {here:?} and {origin:?}, the tab was at {slot:?}"
+    );
     assert_eq!(
         cx.update(|_, cx| other.read(cx).unwrap().active),
         0,

@@ -22,7 +22,7 @@ use rust_i18n::t;
 
 use super::super::details::DateTexts;
 use super::super::sizes::Total;
-use super::super::{AppEvent, Services, entry_icon, kind_icon, typed_icon};
+use super::super::{AppEvent, Services, entry_icon, kind_icon};
 use super::load::{PdfCache, gzip_summary, shows_pixel_size};
 use super::quick_look::media_loading;
 use super::rotation::Rotation;
@@ -50,6 +50,8 @@ pub(crate) struct PreviewProps {
     pub(crate) screen: (gpui::Size<Pixels>, f32),
     /// Width of the side preview drawn into: the pane's own, or a split tab's shared one.
     pub(crate) width: Pixels,
+    /// The preview fills the project content pane instead of a side column of `width`.
+    pub(crate) fill: bool,
     /// The side preview is the pane's own, with a line along its left edge (a split tab's shared
     /// one sits on its own paper instead).
     pub(crate) bordered: bool,
@@ -1874,7 +1876,12 @@ pub(in crate::explorer) fn toggle_info(cx: &mut gpui::App) {
 impl Render for PreviewPane {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
-        let frame = preview_frame(self.props.width).when(self.props.bordered, |frame| {
+        let frame = if self.props.fill {
+            preview_fill()
+        } else {
+            preview_frame(self.props.width)
+        }
+        .when(self.props.bordered, |frame| {
             frame.border_l_1().border_color(theme::line())
         });
         self.preview_column(frame, cx)
@@ -1887,6 +1894,19 @@ pub(in crate::explorer) fn preview_frame(width: Pixels) -> gpui::Div {
         .w(width)
         .flex_none()
         .h_full()
+        .flex()
+        .flex_col()
+        .gap(theme::s_12())
+        .p(theme::s_16())
+}
+
+/// The project content pane's preview, filling the room beside the tree.
+pub(in crate::explorer) fn preview_fill() -> gpui::Div {
+    div()
+        .w_full()
+        .flex_1()
+        .h_full()
+        .min_w(theme::scaled_px(0.))
         .flex()
         .flex_col()
         .gap(theme::s_12())
@@ -2024,9 +2044,12 @@ pub(super) fn loading_skeleton(since: std::time::Instant) -> AnyElement {
 
 /// The previewed file's type icon, by what its content was found to be where its name doesn't say.
 pub(super) fn preview_icon(preview: &Preview, size: gpui::Pixels) -> AnyElement {
-    typed_icon(
-        known_kind(&preview.path, &preview.entry),
-        preview.entry.extension(),
+    let kind = known_kind(&preview.path, &preview.entry);
+    if kind == FileKind::Folder {
+        return kind_icon(kind, size);
+    }
+    crate::file_icons::icon(
+        arke_core::file_look::Look::of_name(kind, &preview.entry.name),
         size,
     )
 }

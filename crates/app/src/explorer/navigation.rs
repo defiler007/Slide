@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use arke_core::archive::Unchangeable;
 use arke_core::{History, ListOptions, Location, NavKind, NavPage, Selection};
 use gpui::{App, Context, ScrollStrategy, SharedString, Window};
 
@@ -42,6 +43,15 @@ pub(crate) fn reload_places_of(targets: Vec<PlacesTarget>) {
             let _ = target.tx.send(AppEvent::Places(places.clone()));
         }
     });
+}
+
+/// Asks off the UI thread whether `path` is a folder (a sleeping server can take its time).
+pub(crate) fn probe_folder(fs: Arc<dyn arke_core::Fs>, path: PathBuf) -> flume::Receiver<bool> {
+    let (tx, rx) = flume::bounded(1);
+    spawn_thread("folder-probe", move || {
+        let _ = tx.send(fs.stat(&path).is_ok_and(|e| e.is_dir_like()));
+    });
+    rx
 }
 
 impl Explorer {
@@ -105,7 +115,16 @@ impl Explorer {
     /// Whether `path` is in an archive that can't be changed: says why on the pane then. For what
     /// would otherwise ask or start something first.
     pub(super) fn refused_in_archive(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
-        let Some(reason) = self.fixed_archive(path) else {
+        self.say_fixed(self.fixed_archive(path), cx)
+    }
+
+    /// [`Self::refused_in_archive`] for renaming what is in the folder `path`.
+    pub(super) fn refused_to_rename(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        self.say_fixed(self.fixed_names(path), cx)
+    }
+
+    fn say_fixed(&mut self, reason: Option<Unchangeable>, cx: &mut Context<Self>) -> bool {
+        let Some(reason) = reason else {
             return false;
         };
         self.error = Some(reason.to_string());
@@ -185,9 +204,9 @@ impl Explorer {
             return;
         }
         // A PDF remembered with the folders (Ctrl+T, the path bar) opens as a PDF, not as a
-        // folder listing of the file.
-        if kind != NavKind::Refresh && crate::workspace::pdf::disk_pdf(&path) {
-            self.open_file_elsewhere(path, cx);
+        // folder listing of the file. Back, Up and the like only go to folders.
+        if kind == NavKind::New && crate::workspace::pdf::disk_pdf(&path) {
+            self.open_pdf_or_folder(path, select, cx);
             return;
         }
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
@@ -196,6 +215,29 @@ impl Explorer {
             return;
         }
         self.go_to(path, kind, select, cx);
+    }
+
+    /// `path` is named like a PDF, but a folder can be too: asked off the UI thread. An answer
+    /// that comes after the pane went somewhere else is dropped.
+    fn open_pdf_or_folder(&mut self, path: PathBuf, select: Vec<Arc<str>>, cx: &mut Context<Self>) {
+        let folder = probe_folder(Arc::clone(&self.services.fs), path.clone());
+        let from = self.display_location();
+        cx.spawn(async move |this, cx| {
+            let folder = folder.recv_async().await.unwrap_or_default();
+            let _ = this.update(cx, |this, cx| {
+                if this.display_location() != from {
+                    return;
+                }
+                if !folder {
+                    this.open_file_elsewhere(path, cx);
+                } else if this.locked_elsewhere(&path) {
+                    cx.emit(ExplorerEvent::LockedNav { path, select });
+                } else {
+                    this.go_to(path, NavKind::New, select, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     /// The pane keeps its folder and `path` is another one.
@@ -653,14 +695,14 @@ impl Explorer {
     }
 
     /// State for the sidebar nav buttons: (can go back, can go forward, can refresh).
-    pub(crate) const fn nav_state(&self) -> (bool, bool, bool) {
+    pub(crate) fn nav_state(&self) -> (bool, bool, bool) {
         (self.can_go(true), self.can_go(false), self.model.is_some())
     }
 
     /// Whether this pane's own history can go back (or forward). Never in a pinned tab: its
     /// folder stays, and back from a tab opened out of it returns to it across tabs.
-    pub(crate) const fn can_go(&self, back: bool) -> bool {
-        !self.locked
+    pub(crate) fn can_go(&self, back: bool) -> bool {
+        !(self.locked || back && self.project_back_held())
             && if back {
                 self.history.can_go_back()
             } else {
@@ -668,8 +710,18 @@ impl Explorer {
             }
     }
 
+    /// Back would leave this tab for the project it was opened from.
+    fn project_back_held(&self) -> bool {
+        self.hold_back
+            && (self.on_pdf()
+                || matches!(
+                    self.history.back_target(),
+                    Some(arke_core::Location::Project(_))
+                ))
+    }
+
     pub(crate) fn go_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.locked {
+        if !(self.locked || self.project_back_held()) {
             self.step_history(NavKind::Back, cx);
         }
     }
@@ -742,6 +794,11 @@ impl Explorer {
     /// and enters the history once it is listed; a page opens over the pane at once, and so does
     /// the folder under the page that is shown again (nothing to list). Returns whether it went.
     fn step_history(&mut self, kind: NavKind, cx: &mut Context<Self>) -> bool {
+        if matches!(kind, NavKind::Back | NavKind::Jump { back: true, .. })
+            && self.project_back_held()
+        {
+            return false;
+        }
         let Some(target) = self.history_target(kind).cloned() else {
             return false;
         };
@@ -778,6 +835,14 @@ impl Explorer {
                 self.history.commit(kind, from, &to);
                 self.cover = Some(to);
                 cx.emit(ExplorerEvent::PdfShown { path, kind });
+                cx.notify();
+            }
+            Location::Project(path) => {
+                let from = self.display_location();
+                let to = Location::Project(path.clone());
+                self.history.commit(kind, from, &to);
+                self.cover = Some(to);
+                cx.emit(ExplorerEvent::ProjectShown { path, kind });
                 cx.notify();
             }
         }
@@ -822,6 +887,30 @@ impl Explorer {
 
     pub(crate) const fn on_pdf(&self) -> bool {
         matches!(self.cover, Some(Location::Pdf(_)))
+    }
+
+    /// Opening a project leaves the list in place, as a PDF does.
+    pub(crate) fn enter_project(&mut self, path: &Path) -> bool {
+        let to = Location::Project(path.to_path_buf());
+        if self.cover.as_ref() == Some(&to) {
+            return false;
+        }
+        let from = self.display_location();
+        let stepped = from.is_some();
+        self.history.commit(NavKind::New, from, &to);
+        self.cover = Some(to);
+        stepped
+    }
+
+    pub(crate) const fn on_project(&self) -> bool {
+        matches!(self.cover, Some(Location::Project(_)))
+    }
+
+    /// Drops the project cover so the folder under it shows again.
+    pub(crate) fn leave_project_cover(&mut self) {
+        if self.on_project() {
+            self.cover = None;
+        }
     }
 
     /// The workspace opened `page` over this pane. The folder (or page) it covers goes into the
@@ -916,7 +1005,7 @@ impl Explorer {
 
     /// The first `limit` locations of [`Self::history_menu`].
     fn history_list(&self, back: bool, limit: usize) -> Vec<Location> {
-        if self.locked {
+        if self.locked || (back && self.project_back_held()) {
             return Vec::new();
         }
         let entries: Box<dyn Iterator<Item = &Location>> = if back {
@@ -963,7 +1052,9 @@ impl Explorer {
         steps: usize,
         cx: &mut Context<Self>,
     ) -> bool {
-        !self.locked && steps != 0 && self.step_history(NavKind::Jump { back, steps }, cx)
+        !(self.locked || back && self.project_back_held())
+            && steps != 0
+            && self.step_history(NavKind::Jump { back, steps }, cx)
     }
 
     pub(crate) fn go_up(&mut self, _: &GoUp, _: &mut Window, cx: &mut Context<Self>) {

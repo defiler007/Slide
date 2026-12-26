@@ -70,16 +70,23 @@ struct Known {
 
 impl Global for Known {}
 
-/// The rows of a folder's "New": Folder (F), Shortcut (S), then the types by name. The text
-/// document is Arke's own command (its name, its key T); without a registration for it (or before
-/// the first read) it is Arke's own row.
+/// The rows of a folder's "New": Folder (F), New Slide project (P), Shortcut (S), then the types
+/// by name. The text document is Arke's own command (its name, its key T); without a registration
+/// for it (or before the first read) it is Arke's own row.
 pub(super) fn new_rows(list: &NewList) -> Vec<MenuEntry> {
     use MenuCommand as C;
-    let mut rows = vec![item(
-        lab("new_sub_folder", t!("menu.new_sub_folder")),
-        KEYED,
-        C::NewFolder,
-    )];
+    let mut rows = vec![
+        item(
+            lab("new_sub_folder", t!("menu.new_sub_folder")),
+            KEYED,
+            C::NewFolder,
+        ),
+        item(
+            lab("new_slide_project", t!("menu.new_slide_project")),
+            None,
+            C::NewSlideProject,
+        ),
+    ];
     if list.shortcut.is_some() {
         rows.push(item(
             lab("new_shortcut", t!("menu.new_shortcut")),

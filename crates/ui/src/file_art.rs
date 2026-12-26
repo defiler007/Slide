@@ -80,6 +80,12 @@ art![
     Cad => "cad",
     Unknown => "unknown",
     Blank => "blank",
+    Slide => "slide",
+    Checklist => "checklist",
+    SlideLib => "slidelib",
+    SlideTemplate => "slidetemplate",
+    SlideSettings => "slidesettings",
+    SlideArchive => "slidearchive",
 ];
 
 /// `look`'s icon as an SVG, small (lists) or large.

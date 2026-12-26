@@ -202,6 +202,16 @@ icons![
     Workspaces => "workspaces",
     Explorer => "explorer",
     WindowStart => "window-start",
+    // Settings › Slide Projects, from the monochrome Slide project mark
+    SlideProject => "slide-project",
+    // Settings › Slide Projects library folder, from the monochrome library mark
+    SlideLibrary => "slide-library",
+    // A step that has visibility rules
+    Rule => "rule",
+    // A step whose visibility is controlled by another step's rules
+    RuleTarget => "rule-target",
+    // A project sign-off
+    Signature => "signature",
 ];
 
 impl Icon {

@@ -6,6 +6,7 @@ use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use arke_core::archive::Unchangeable;
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
 use arke_remote::mtp::Access;
@@ -246,10 +247,9 @@ impl Explorer {
         (loaded && self.can_paste_here(), loaded && !fixed && takes)
     }
 
-    /// The folder listed is in an archive that can't be changed.
-    fn in_fixed_archive(&self) -> bool {
-        self.current_path()
-            .is_some_and(|here| self.fixed_archive(here).is_some())
+    /// Why the archive the folder listed is in can't be changed.
+    fn in_fixed_archive(&self) -> Option<Unchangeable> {
+        self.fixed_archive(self.current_path()?)
     }
 
     /// What the device the folder shown is on said it allows there (#737); `None` off devices,
@@ -574,7 +574,11 @@ impl Explorer {
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
-            .filter(move |act| !fixed || !act.changes())
+            .filter(move |act| match fixed {
+                Some(reason) if *act == Act::Rename => !reason.bars_renaming(),
+                Some(_) => !act.changes(),
+                None => true,
+            })
             .filter(move |act| allows.is_none_or(|allows| act.allowed_by(allows)))
     }
 

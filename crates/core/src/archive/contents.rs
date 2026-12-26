@@ -255,7 +255,8 @@ impl ArchiveTree {
     }
 
     /// Whether [`super::change_zip`] can change the archive, or why not: for leaving out what can't
-    /// be done, or saying why.
+    /// be done, or saying why. What is in a 7z can still be renamed
+    /// ([`Unchangeable::bars_renaming`]).
     pub fn changeable(&self) -> Result<(), Unchangeable> {
         self.barred.map_or(Ok(()), Err)
     }
@@ -690,7 +691,11 @@ pub fn read_tree(
     };
     let mut facts = ZipFacts {
         replaced: 0,
-        barred: Some(Unchangeable::Format),
+        barred: Some(if kind == ArchiveKind::SevenZip {
+            Unchangeable::NamesOnly
+        } else {
+            Unchangeable::Format
+        }),
     };
     let each: Each<'_> = &mut |found: Found<'_>| growing.add(&found);
     let scanned = match kind {

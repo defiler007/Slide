@@ -64,8 +64,11 @@ Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Ser
   moment you open it.
 - **It's built for many folders at once.** Tabs in a vertical sidebar, workspaces, and two panes that
   browse in sync or compare their contents.
-- **PDFs and archives.** PDF tabs have a ribbon for page, zoom, rotation, search and review, and zip,
-  7z and RAR archives open as folders.
+- **PDFs and archives.** PDF tabs have a ribbon for page, zoom, rotation, search and review. Scanned
+  PDFs can be recognized with OCR and the text saved in the PDF. Zip, 7z and RAR archives open as
+  folders.
+- **Projects with checklists.** A Slide project keeps a folder's files, checklists and sign-offs
+  together, with roles for who may edit, answer and complete ([more](docs/features.md#projects)).
 - **Tags and Windows icons.** Files can carry Slide tags, and files, folders and tabs can use the
   Windows file system icons. Settings › About and updates › Program details shows the application,
   assemblies, copyrights and license.
@@ -100,6 +103,8 @@ If Slide is useful to you, a ⭐ on GitHub helps other people find it.
   files.
 - **Places**: network shares that fail fast when offline and take many small files at once, OneDrive
   status, phones, SFTP, WebDAV and FTP (experimental), and zip, 7z, tar and RAR archives.
+- **Projects**: checklists with answers, comments, rules and sign-offs beside the files they are about,
+  shared by a team through an ordinary folder.
 - **Windows**: optionally opens folders instead of File Explorer, and scripts and launchers can talk to
   it ([integration](docs/integration.md)).
 - **Keyboard and screen readers**: everything can be reached from the keyboard, every shortcut can be

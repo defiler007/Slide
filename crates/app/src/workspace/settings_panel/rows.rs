@@ -161,9 +161,19 @@ fn sub_row_reset(
 /// A text box for an external program's command line (`external.rs`), narrower where the row has
 /// less room.
 pub(super) fn command_field((input, focused): (&Entity<TextInput>, bool)) -> AnyElement {
+    command_field_state(input, focused, false)
+}
+
+/// [`command_field`] with a red border when `invalid`.
+pub(super) fn command_field_state(
+    input: &Entity<TextInput>,
+    focused: bool,
+    invalid: bool,
+) -> AnyElement {
     crate::components::field_frame(focused)
         .w(theme::scaled_px(240.))
         .max_w_full()
+        .when(invalid, |d| d.border_color(theme::danger()))
         .child(input.clone())
         .into_any_element()
 }

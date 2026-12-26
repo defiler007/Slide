@@ -2074,6 +2074,40 @@ cmd.new_tab:
   pl: Nowa karta
   uk: Нова вкладка
   el-GR: Νέα καρτέλα
+cmd.new_slide_project:
+  en: New Slide project
+  zh-TW: 新增 Slide 專案
+  zh-CN: 新建 Slide 项目
+  de: Neues Slide-Projekt
+  es: Nuevo proyecto de Slide
+  pt-BR: Novo projeto do Slide
+  ja: 新しい Slide プロジェクト
+  ru: Новый проект Slide
+  fr: Nouveau projet Slide
+  ko: 새 Slide 프로젝트
+  th: โปรเจกต์ Slide ใหม่
+  vi: Dự án Slide mới
+  it: Nuovo progetto Slide
+  pl: Nowy projekt Slide
+  uk: Новий проєкт Slide
+  el-GR: Νέο έργο Slide
+cmd.open_slide_project:
+  en: Open Slide project
+  zh-TW: 開啟 Slide 專案
+  zh-CN: 打开 Slide 项目
+  de: Slide-Projekt öffnen
+  es: Abrir proyecto de Slide
+  pt-BR: Abrir projeto do Slide
+  ja: Slide プロジェクトを開く
+  ru: Открыть проект Slide
+  fr: Ouvrir un projet Slide
+  ko: Slide 프로젝트 열기
+  th: เปิดโปรเจกต์ Slide
+  vi: Mở dự án Slide
+  it: Apri progetto Slide
+  pl: Otwórz projekt Slide
+  uk: Відкрити проєкт Slide
+  el-GR: Άνοιγμα έργου Slide
 cmd.duplicate_tab:
   en: Duplicate tab
   zh-TW: 複製分頁

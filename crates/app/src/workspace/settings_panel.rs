@@ -49,6 +49,7 @@ mod context_menu;
 mod exclude_box;
 mod files;
 mod general;
+mod projects;
 mod registry;
 mod reset;
 mod rows;
@@ -213,6 +214,12 @@ pub(crate) struct SettingsPanel {
     preview_input: Entity<TextInput>,
     /// The message the external preview program is sent when the selection changes.
     switch_input: Entity<TextInput>,
+    /// Slide Projects: name, initials and libraries folder.
+    pub(super) project_name_input: Entity<TextInput>,
+    pub(super) project_initials_input: Entity<TextInput>,
+    pub(super) project_libraries_input: Entity<TextInput>,
+    /// New project was asked before name and initials were set: those fields show a red border.
+    pub(super) project_identity_needed: bool,
     /// Keyboard shortcuts: search and the key being recorded.
     shortcuts: shortcuts::Page,
     backup: Option<backup::BackupNote>,
@@ -590,6 +597,28 @@ impl Workspace {
         }
     }
 
+    /// Opens Settings › Slide Projects and marks empty name and initials as required.
+    pub(super) fn open_settings_for_projects(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_settings(&OpenSettings, window, cx);
+        if let Some(page) = &self.pages.settings {
+            page.panel.update(cx, |panel, cx| {
+                panel.project_identity_needed = true;
+                panel.show_category(registry::PageId::Projects.ix(), cx);
+                let name_empty = panel.project_name_input.read(cx).text().trim().is_empty();
+                let focus = if name_empty {
+                    panel.project_name_input.read(cx).focus_handle(cx)
+                } else {
+                    panel.project_initials_input.read(cx).focus_handle(cx)
+                };
+                window.focus(&focus, cx);
+            });
+        }
+    }
+
     /// Draws the Settings page over the active tab, which was opened for it (a new tab, or one the
     /// last session had it in).
     pub(super) fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -947,6 +976,47 @@ impl SettingsPanel {
                 this.on_command_input(input, event, |s| &mut s.external_preview_switch, window, cx);
             },
         ));
+        let project_name_input = cx.new(|cx| {
+            let mut input =
+                TextInput::new(t!("settings.project_user_name").to_string(), cx).key_stop();
+            input.set_text(settings.project_user_name.clone(), cx);
+            input
+        });
+        subscriptions.push(cx.subscribe_in(
+            &project_name_input,
+            window,
+            |this, input, event, window, cx| {
+                this.on_command_input(input, event, |s| &mut s.project_user_name, window, cx);
+                this.note_project_identity(cx);
+            },
+        ));
+        let project_initials_input = cx.new(|cx| {
+            let mut input =
+                TextInput::new(t!("settings.project_initials").to_string(), cx).key_stop();
+            input.set_text(settings.project_initials.clone(), cx);
+            input
+        });
+        subscriptions.push(cx.subscribe_in(
+            &project_initials_input,
+            window,
+            |this, input, event, window, cx| {
+                this.on_command_input(input, event, |s| &mut s.project_initials, window, cx);
+                this.note_project_identity(cx);
+            },
+        ));
+        let project_libraries_input = cx.new(|cx| {
+            let mut input =
+                TextInput::new(t!("settings.project_libraries").to_string(), cx).key_stop();
+            input.set_text(settings.project_libraries.clone(), cx);
+            input
+        });
+        subscriptions.push(cx.subscribe_in(
+            &project_libraries_input,
+            window,
+            |this, input, event, window, cx| {
+                this.on_command_input(input, event, |s| &mut s.project_libraries, window, cx);
+            },
+        ));
         // The settings change from anywhere (the swatches, an image's context menu, another
         // window): the boxes follow and the page redraws.
         let store = SettingsStore::global(cx);
@@ -1028,6 +1098,10 @@ impl SettingsPanel {
             copy_input,
             preview_input,
             switch_input,
+            project_name_input,
+            project_initials_input,
+            project_libraries_input,
+            project_identity_needed: false,
             shortcuts,
             backup: None,
             backup_ask: None,

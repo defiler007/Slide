@@ -13,19 +13,19 @@ use crate::saved_workspaces::WorkspaceStore;
 use crate::settings::{SettingsStore, TabLayout, TabStripPlace};
 use crate::workspace::pdf::PDF_PRINT_FOR_TEST;
 
-fn settle(cx: &mut VisualTestContext) {
+pub(super) fn settle(cx: &mut VisualTestContext) {
     for _ in 0..4 {
         cx.update(|window, _| window.refresh());
         cx.run_until_parked();
     }
 }
 
-fn drawn(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+pub(super) fn drawn(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.debug_bounds(selector).is_some()
 }
 
 /// A window on `C:\docs` with tabs on top in their own row, then `notes.pdf` opened in a tab.
-fn open_pdf_tab(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
+pub(super) fn open_pdf_tab(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext) {
     rust_i18n::set_locale("en");
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -628,12 +628,12 @@ fn opening_a_pdf_puts_it_on_the_recent_list(cx: &mut TestAppContext) {
     });
 }
 
-fn ocr_test_lock() -> parking_lot::MutexGuard<'static, ()> {
+pub(super) fn ocr_test_lock() -> parking_lot::MutexGuard<'static, ()> {
     static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
     LOCK.lock()
 }
 
-fn find_in_pdf(cx: &mut VisualTestContext, query: &str) {
+pub(super) fn find_in_pdf(cx: &mut VisualTestContext, query: &str) {
     click_drawn(cx, "pdf-find");
     settle(cx);
     cx.simulate_input(query);
@@ -663,7 +663,11 @@ fn select_pdf_page(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-fn wait_pdf(cx: &mut VisualTestContext, what: &str, done: impl Fn(&mut VisualTestContext) -> bool) {
+pub(super) fn wait_pdf(
+    cx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&mut VisualTestContext) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         cx.run_until_parked();
@@ -675,7 +679,7 @@ fn wait_pdf(cx: &mut VisualTestContext, what: &str, done: impl Fn(&mut VisualTes
     }
 }
 
-fn write_pdf(path: &std::path::Path, objects: &[Vec<u8>]) {
+pub(super) fn write_pdf(path: &std::path::Path, objects: &[Vec<u8>]) {
     use std::fmt::Write as _;
     let mut doc = b"%PDF-1.4\n".to_vec();
     let mut xref = String::from("xref\n0 ");
@@ -699,7 +703,7 @@ fn write_pdf(path: &std::path::Path, objects: &[Vec<u8>]) {
     std::fs::write(path, doc).unwrap();
 }
 
-fn text_pdf(invisible: bool) -> Vec<u8> {
+pub(super) fn text_pdf(invisible: bool) -> Vec<u8> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("text.pdf");
     let render = if invisible { "3 Tr" } else { "0 Tr" };
@@ -715,7 +719,7 @@ fn text_pdf(invisible: bool) -> Vec<u8> {
     std::fs::read(&path).unwrap()
 }
 
-fn scan_pdf(pages: usize) -> Vec<u8> {
+pub(super) fn scan_pdf(pages: usize) -> Vec<u8> {
     use image::ImageEncoder as _;
     let png = include_bytes!("fixtures/scan-needle.png");
     let image = image::ImageReader::new(std::io::Cursor::new(png.as_slice()))
@@ -773,7 +777,7 @@ fn scan_pdf(pages: usize) -> Vec<u8> {
     std::fs::read(&path).unwrap()
 }
 
-fn open_written_pdf<'a>(
+pub(super) fn open_written_pdf<'a>(
     cx: &'a mut TestAppContext,
     bytes: Vec<u8>,
     name: &str,

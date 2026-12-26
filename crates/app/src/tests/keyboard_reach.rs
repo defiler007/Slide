@@ -551,6 +551,20 @@ const SURFACES: &[Surface] = &[
         sources: &["dialog:pdf-password"],
     },
     Surface {
+        name: "save recognized text",
+        kind: Kind::Dialog,
+        open: |ws, cx| {
+            ws.update_in(cx, |ws, window, cx| {
+                ws.open_pdf_tab(0, PathBuf::from(r"C:\w\locked.pdf"), window, cx);
+            });
+            cx.run_until_parked();
+            ws.update_in(cx, |ws, window, cx| {
+                ws.ask_save_ocr_for_test(window, cx);
+            });
+        },
+        sources: &["dialog:pdf-ocr-save-ask"],
+    },
+    Surface {
         name: "settings color picker",
         kind: Kind::Dialog,
         open: |ws, cx| {
@@ -1578,6 +1592,7 @@ keyboard_reach_tests! {
     network_drive_by_keyboard => "network drive",
     archive_password_by_keyboard => "archive password",
     pdf_password_by_keyboard => "PDF password",
+    save_recognized_text_by_keyboard => "save recognized text",
     settings_color_picker_by_keyboard => "settings color picker",
     empty_bin_by_keyboard => "empty the Recycle Bin",
     workspaces_by_keyboard => "workspaces",

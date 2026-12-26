@@ -365,6 +365,11 @@ pub fn list_inset() -> Pixels {
     by_room(12., 16., 20.)
 }
 
+/// A list row's height at the density in Settings, for lists outside the file list.
+pub fn h_row_list() -> Pixels {
+    by_room(21., 32., 40.)
+}
+
 /// How far a list row's highlight (selection, hover, cursor ring, drop target) stays inside the
 /// row at its top and bottom, so neighbouring highlighted rows show a gap, as in File Explorer
 /// (2 px there). The whole row is still the pointer target. A compact row (21 px) keeps 1 px: 2 px
