@@ -41,6 +41,43 @@ fn held() -> Held {
     }
 }
 
+#[test]
+fn many_new_files_are_all_recorded_and_known_ones_keep_their_record() {
+    let held = held();
+    stamp_new_files(&held.root, &held.me);
+    let altered = held.docs.join("altered.txt");
+    fs::write(&altered, "as it was").unwrap();
+    stamp_new_files(&held.root, &held.me);
+    fs::write(&altered, "changed outside Slide").unwrap();
+
+    // More than are written at once, from two people at the same time.
+    let folder = held.docs.join("Received");
+    fs::create_dir(&folder).unwrap();
+    for ix in 0..450 {
+        fs::write(folder.join(format!("{ix:03}.txt")), format!("file {ix}")).unwrap();
+    }
+    let other = Actor {
+        account: "OFFICE\\nikos".into(),
+        name: "Nikos".into(),
+        initials: "NI".into(),
+    };
+    thread::scope(|scope| {
+        for who in [&held.me, &other] {
+            scope.spawn(|| stamp_new_files(&held.root, who));
+        }
+    });
+
+    let marks = scan_integrity(&held.root);
+    let received = marks.iter().filter(|(key, _)| key.contains("Received/"));
+    let clean = received.filter(|(_, mark)| matches!(mark, ItemIntegrity::Clean));
+    assert_eq!(clean.count(), 450);
+    let mark = marks.iter().find(|(key, _)| key.ends_with("altered.txt"));
+    assert!(
+        matches!(mark, Some((_, ItemIntegrity::Altered { .. }))),
+        "recording new files does not clear a changed one: {mark:?}"
+    );
+}
+
 /// Comments on the first step, and completes it when asked.
 fn comment(list: &Path, text: &str, complete: bool, me: &Actor) -> Result<(), Error> {
     let step = load_checklist(list)?.groups[0].steps[0].clone();
