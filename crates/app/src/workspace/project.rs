@@ -231,6 +231,8 @@ pub(crate) struct ProjectPane {
     /// The open checklist shows its editing fields and commands ([`Self::authoring`]).
     author_mode: bool,
     step_drag: Option<String>,
+    /// Where the button went down on the step or group that may be dragged.
+    step_drag_at: Option<Point<Pixels>>,
     step_drop: Option<String>,
     /// The group whose heading a dragged step is over: let go there, it is the first of the group.
     step_drop_group: Option<String>,
@@ -1473,6 +1475,7 @@ impl ProjectPane {
             step_type_menu: None,
             author_mode: false,
             step_drag: None,
+            step_drag_at: None,
             step_drop: None,
             step_drop_group: None,
             explorer_sub: None,
@@ -3150,10 +3153,12 @@ impl ProjectPane {
                                             .then(|| Self::pending_block(pending_members, cx)),
                                     )
                                     .when(!filling, |body| {
-                                        body.child(crate::scrollbar::scrollbar(
-                                            self.body_scroll.clone(),
-                                            Rc::clone(&self.body_bar),
-                                        ))
+                                        body.child(self.step_edge_scroller(cx))
+                                            .child(Self::step_drag_end(cx))
+                                            .child(crate::scrollbar::scrollbar(
+                                                self.body_scroll.clone(),
+                                                Rc::clone(&self.body_bar),
+                                            ))
                                     }),
                             )
                             .children(history_footer)
@@ -4752,6 +4757,7 @@ impl ProjectPane {
                     .flex_1()
                     .min_h(theme::scaled_px(0.))
                     .child(tree_el)
+                    .children(self.tree_edge_scrollers(cx))
                     .child(crate::scrollbar::scrollbar(
                         self.tree_scroll.clone(),
                         Rc::clone(&self.tree_bar),
@@ -4762,6 +4768,69 @@ impl ProjectPane {
                 Rc::clone(&self.tree_hbar),
             ))
             .into_any_element()
+    }
+
+    /// A drag held near the top or the bottom of the tree scrolls it: files from a list, and rows
+    /// of a project's tree.
+    fn tree_edge_scrollers(&self, cx: &Context<Self>) -> impl Iterator<Item = AnyElement> + use<> {
+        let from_list = crate::explorer::edge_scroller(
+            self.tree_scroll.clone(),
+            crate::explorer::ScrollAxis::Vertical,
+            cx,
+        );
+        let pane = cx.entity().downgrade();
+        let rows = crate::explorer::own_edge_scroller(self.tree_scroll.clone(), move |_, cx| {
+            pane.upgrade().is_some_and(|pane| {
+                let pane = pane.read(cx);
+                pane.dragging || (pane.drag_from.is_none() && project_drag().lock().is_some())
+            })
+        });
+        from_list.into_iter().chain([rows])
+    }
+
+    /// A step or a group held near the top or the bottom of the checklist scrolls it.
+    fn step_edge_scroller(&self, cx: &Context<Self>) -> AnyElement {
+        let pane = cx.entity().downgrade();
+        crate::explorer::own_edge_scroller(self.body_scroll.clone(), move |window, cx| {
+            pane.upgrade().is_some_and(|pane| {
+                let (pane, at) = (pane.read(cx), window.mouse_position());
+                (pane.step_drag.is_some() || pane.group_drag.is_some())
+                    // A press that slips a little is still a click.
+                    && pane.step_drag_at.is_some_and(|from| {
+                        (at.x - from.x).abs() > px(4.) || (at.y - from.y).abs() > px(4.)
+                    })
+            })
+        })
+    }
+
+    /// Ends the drag of a step or a group once the button is let go, wherever that is.
+    fn step_drag_end(cx: &Context<Self>) -> impl IntoElement + use<> {
+        let pane = cx.entity().downgrade();
+        gpui::canvas(
+            |_, _, _| (),
+            move |_, (), window, _| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                    if phase != gpui::DispatchPhase::Capture || event.button != MouseButton::Left {
+                        return;
+                    }
+                    let pane = pane.clone();
+                    // What it was let go on takes it first.
+                    window.defer(cx, move |_, cx| {
+                        let _ = pane.update(cx, |pane, cx| {
+                            pane.step_drag_at = None;
+                            if pane.step_drag.take().is_some() | pane.group_drag.take().is_some() {
+                                pane.step_drop = None;
+                                pane.step_drop_group = None;
+                                pane.group_drop = None;
+                                cx.notify();
+                            }
+                        });
+                    });
+                });
+            },
+        )
+        .absolute()
+        .size_0()
     }
 
     fn reveal_tree_path(&mut self, path: &Path) {
@@ -7620,8 +7689,9 @@ impl ProjectPane {
             .cursor_pointer()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |pane, _: &MouseDownEvent, _, cx| {
+                cx.listener(move |pane, event: &MouseDownEvent, _, cx| {
                     if pane.may_author(ChecklistRight::Reorder, cx) {
+                        pane.step_drag_at = Some(event.position);
                         pane.group_drag = Some(drag_id.clone());
                     }
                 }),
@@ -7865,8 +7935,9 @@ impl ProjectPane {
             )
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |pane, _: &MouseDownEvent, _, cx| {
+                cx.listener(move |pane, event: &MouseDownEvent, _, cx| {
                     if pane.may_author(ChecklistRight::Reorder, cx) {
+                        pane.step_drag_at = Some(event.position);
                         pane.step_drag = Some(drag_id.clone());
                     }
                 }),
