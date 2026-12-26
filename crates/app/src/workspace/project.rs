@@ -4788,16 +4788,17 @@ impl ProjectPane {
             return;
         };
         let stride = theme::h_row_list() + theme::s_2();
+        // The space around the rows, which comes into view with the first one.
+        let margin = theme::s_8();
         let top = stride * ix as f32;
-        let row_h = theme::h_row_list();
         let offset = self.tree_scroll.offset();
         let view = self.tree_scroll.bounds().size.height;
         let shown_top = Pixels::ZERO - offset.y;
         let mut y = offset.y;
-        if top < shown_top || view <= px(0.) {
+        if top + margin < shown_top || view <= px(0.) {
             y = Pixels::ZERO - top;
-        } else if top + row_h > shown_top + view {
-            y = view - (top + row_h);
+        } else if margin + top + stride > shown_top + view {
+            y = view - (margin + top + stride);
         }
         let y = y
             .min(Pixels::ZERO)
@@ -4814,7 +4815,7 @@ impl ProjectPane {
             return false;
         };
         let stride = theme::h_row_list() + theme::s_2();
-        let top = stride * ix as f32;
+        let top = theme::s_8() + stride * ix as f32;
         let view = self.tree_scroll.bounds().size.height;
         if view <= px(0.) {
             return false;
