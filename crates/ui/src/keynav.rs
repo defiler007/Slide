@@ -59,6 +59,11 @@ pub fn set_view(scroll: Option<ScrollHandle>) {
     VIEW.with_borrow_mut(|view| *view = scroll);
 }
 
+/// [`set_view`] for a part of a page: returns the area set until now, to set again after that part.
+pub fn swap_view(scroll: Option<ScrollHandle>) -> Option<ScrollHandle> {
+    VIEW.with_borrow_mut(|view| std::mem::replace(view, scroll))
+}
+
 /// Moves the focus to the next control (wrapping around), and brings it into view.
 pub fn next(window: &mut Window, cx: &mut App) {
     REVEAL.set(true);

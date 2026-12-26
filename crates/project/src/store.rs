@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::changed::change_time;
+use crate::changed::{FileFacts, file_facts};
 use crate::format::{
     AnswerType, AnswerValue, Checklist, ChecklistRight, FORMAT_VERSION, Group, Member,
     MemberStatus, ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role,
@@ -25,11 +25,13 @@ use crate::{
 
 mod checks;
 mod copies;
+mod history;
 mod signing;
 
 use checks::{Record, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
 use copies::{outline, reidentify_lists, renew_alone, retag};
+pub use history::{HistoryCache, load_history};
 use signing::{
     Unlock, check_sign_policies, folder_digest, is_archived, read_folder_digest, sign_role_of,
 };
@@ -805,8 +807,11 @@ fn read_tree(
         || path.to_string_lossy().into_owned(),
         |n| n.to_string_lossy().into_owned(),
     );
+    // Asked once: every item of the project is looked at here on each reload.
+    let meta = fs::metadata(path).ok();
+    let is_dir = meta.as_ref().is_some_and(fs::Metadata::is_dir);
     let mut children = Vec::new();
-    if path.is_dir() {
+    if is_dir {
         // A folder this person may not look into is shown empty; it must not take the tree away.
         let entries = match fs::read_dir(path) {
             Err(error) if is_root => return Err(Error::io(path, error)),
@@ -827,8 +832,7 @@ fn read_tree(
         let held = order.folders.get(&key).map_or(&[][..], Vec::as_slice);
         apply_child_order(&mut children, held);
     }
-    let is_dir = path.is_dir();
-    let (size, modified) = item_stat(path, is_dir);
+    let (size, modified) = meta.map_or((0, None), |meta| item_stat(&meta));
     Ok(TreeItem {
         path: path.to_path_buf(),
         name,
@@ -850,11 +854,8 @@ fn is_passing(name: &str) -> bool {
         || lower == "thumbs.db"
 }
 
-fn item_stat(path: &Path, is_dir: bool) -> (u64, Option<u64>) {
-    let Ok(meta) = fs::metadata(path) else {
-        return (0, None);
-    };
-    let size = if is_dir { 0 } else { meta.len() };
+fn item_stat(meta: &fs::Metadata) -> (u64, Option<u64>) {
+    let size = if meta.is_dir() { 0 } else { meta.len() };
     let modified = meta
         .modified()
         .ok()
@@ -2312,17 +2313,6 @@ fn file_len(path: &Path) -> u64 {
     fs::metadata(path).map_or(0, |meta| meta.len())
 }
 
-fn file_fingerprint(path: &Path) -> (u64, u64) {
-    fs::metadata(path).map_or((0, 0), |meta| {
-        let mtime = meta
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_secs());
-        (meta.len(), mtime)
-    })
-}
-
 fn stamp_is_crc32(stamp: &FileStamp) -> bool {
     stamp.algo == "crc32"
 }
@@ -2344,7 +2334,7 @@ fn stored_hash(plain: &str, sealed: bool) -> String {
 }
 
 fn new_stamp(path: &Path, plain: &str, actor: Option<&Actor>, sealed: bool) -> FileStamp {
-    let (size, mtime) = file_fingerprint(path);
+    let FileFacts { size, mtime, ctime } = file_facts(path);
     FileStamp {
         hash: stored_hash(plain, sealed),
         at: unix_now(),
@@ -2352,7 +2342,7 @@ fn new_stamp(path: &Path, plain: &str, actor: Option<&Actor>, sealed: bool) -> F
         name: actor.map_or_else(String::new, |who| who.name.clone()),
         size,
         mtime,
-        ctime: change_time(path),
+        ctime,
         algo: "crc32".into(),
     }
 }
@@ -2809,21 +2799,53 @@ fn write_scanned_signs(root: &Path, scanned: &[(String, ItemSignOff, String)]) {
 
 fn collect_files(path: &Path, out: &mut Vec<PathBuf>) {
     if path.is_dir() {
-        let Ok(entries) = fs::read_dir(path) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if is_passing(&name) {
-                continue;
-            }
-            collect_files(&entry.path(), out);
-        }
-        return;
-    }
-    if path.is_file() {
+        collect_folder(path, out);
+    } else if path.is_file() {
         out.push(path.to_path_buf());
     }
+}
+
+/// [`collect_files`] of a folder. Reading a folder already says which entries are folders; only a
+/// link has to be asked where it leads.
+fn collect_folder(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if is_passing(&entry.file_name().to_string_lossy()) {
+            continue;
+        }
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => collect_folder(&path, out),
+            Ok(kind) if kind.is_file() => out.push(path),
+            _ => collect_files(&path, out),
+        }
+    }
+}
+
+/// Every document of the project with what the file system says about it now.
+fn collect_documents(root: &Path) -> Vec<(PathBuf, FileFacts)> {
+    let mut paths = Vec::new();
+    collect_files(&docs_dir(root), &mut paths);
+    paths
+        .into_iter()
+        .map(|path| {
+            let facts = file_facts(&path);
+            (path, facts)
+        })
+        .collect()
+}
+
+/// What [`scan_documents`] found.
+#[derive(Clone, Debug, Default)]
+pub struct DocumentScan {
+    /// Integrity of every document, keyed like sign-offs.
+    pub integrity: BTreeMap<String, ItemIntegrity>,
+    /// How many bytes were read.
+    pub hashed: u64,
+    /// [`docs_fingerprint`] of the documents as the scan found them.
+    pub fingerprint: u64,
 }
 
 /// Integrity of every file in `.slide-docs`, keyed like sign-offs.
@@ -2841,19 +2863,25 @@ pub fn scan_integrity_progress(
 }
 
 /// [`scan_integrity_progress`], plus how many bytes were actually read.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one scan walks every document, updates stamps, and records the mark"
-)]
 pub fn scan_integrity_counted(
     root: &Path,
     progress: &mut dyn FnMut(u64, u64),
 ) -> (std::collections::BTreeMap<String, ItemIntegrity>, u64) {
+    let scan = scan_documents(root, progress);
+    (scan.integrity, scan.hashed)
+}
+
+/// Checks every document against the recorded checksums, reporting hashed bytes and the total.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scan walks every document, updates stamps, and records the mark"
+)]
+pub fn scan_documents(root: &Path, progress: &mut dyn FnMut(u64, u64)) -> DocumentScan {
     let _ = ensure_docs(root);
     let (mut file, trusted) = read_checksums(root);
-    let mut paths = Vec::new();
-    collect_files(&docs_dir(root), &mut paths);
-    let scan_bytes: u64 = paths.iter().map(|path| file_len(path)).sum();
+    let mut documents = collect_documents(root);
+    let fingerprint = fingerprint_of(root, &mut documents);
+    let scan_bytes: u64 = documents.iter().map(|(_, facts)| facts.size).sum();
     let inventory_bytes = if trusted && !file.inventoried {
         scan_bytes
     } else {
@@ -2880,10 +2908,8 @@ pub fn scan_integrity_counted(
     let mut stamps_now = Vec::new();
     let mut signs_now = Vec::new();
     let mut out = std::collections::BTreeMap::new();
-    for path in paths {
+    for (path, FileFacts { size, mtime, ctime }) in documents {
         let key = signoff_key(root, &path);
-        let (size, mtime) = file_fingerprint(&path);
-        let ctime = change_time(&path);
         let stamp = file.items.get(&key);
         let marks = signoffs.get(&key).map_or(&[][..], Vec::as_slice);
         let sign_digest_ok = signoffs.get(&key).is_none_or(|marks| {
@@ -2990,23 +3016,28 @@ pub fn scan_integrity_counted(
     }
     write_scanned_stamps(root, stamps_now);
     write_scanned_signs(root, &signs_now);
-    (out, hashed)
+    DocumentScan {
+        integrity: out,
+        hashed,
+        fingerprint,
+    }
 }
 
 /// Size and mtime of every document, for a cheap "did anything change?" check.
 #[must_use]
 pub fn docs_fingerprint(root: &Path) -> u64 {
-    let mut paths = Vec::new();
-    collect_files(&docs_dir(root), &mut paths);
-    paths.sort();
+    fingerprint_of(root, &mut collect_documents(root))
+}
+
+/// Puts `documents` in order and sums up what is known about them.
+fn fingerprint_of(root: &Path, documents: &mut [(PathBuf, FileFacts)]) -> u64 {
+    documents.sort_by(|a, b| a.0.cmp(&b.0));
     let mut hasher = crc32fast::Hasher::new();
-    for path in paths {
-        let key = signoff_key(root, &path);
-        hasher.update(key.as_bytes());
-        let (size, mtime) = file_fingerprint(&path);
-        hasher.update(&size.to_le_bytes());
-        hasher.update(&mtime.to_le_bytes());
-        hasher.update(&change_time(&path).to_le_bytes());
+    for (path, facts) in documents.iter() {
+        hasher.update(signoff_key(root, path).as_bytes());
+        hasher.update(&facts.size.to_le_bytes());
+        hasher.update(&facts.mtime.to_le_bytes());
+        hasher.update(&facts.ctime.to_le_bytes());
     }
     u64::from(hasher.finalize())
 }
@@ -3487,19 +3518,28 @@ pub struct StepRef {
 /// Every checklist under the project documents, with its path.
 #[must_use]
 pub fn list_checklists(root: &Path) -> Vec<(PathBuf, Checklist)> {
-    let Ok(tree) = list_tree(root) else {
-        return Vec::new();
-    };
+    list_tree(root).map_or_default(|tree| checklists_in(&tree))
+}
+
+/// The checklists among the items of `tree`, as [`list_checklists`] reads them.
+#[must_use]
+pub fn checklists_in(tree: &TreeItem) -> Vec<(PathBuf, Checklist)> {
     let mut out = Vec::new();
-    collect_checklists(&tree, &mut out);
+    collect_checklists(tree, &mut out);
     out
 }
 
 /// Every step in every checklist of the project.
 #[must_use]
 pub fn project_steps(root: &Path) -> Vec<StepRef> {
+    steps_in(&list_checklists(root))
+}
+
+/// Every step of `lists`, as [`project_steps`] gives them.
+#[must_use]
+pub fn steps_in(lists: &[(PathBuf, Checklist)]) -> Vec<StepRef> {
     let mut out = Vec::new();
-    for (path, list) in list_checklists(root) {
+    for (path, list) in lists {
         for group in &list.groups {
             for step in &group.steps {
                 out.push(StepRef {
@@ -4466,29 +4506,6 @@ fn collect_hits(item: &TreeItem, query: &str, filter: SearchFilter, hits: &mut V
     for child in &item.children {
         collect_hits(child, query, filter, hits);
     }
-}
-
-/// History events, oldest first. One that cannot be read is left out.
-///
-/// # Errors
-///
-/// Fails when the history folder cannot be read.
-pub fn load_history(root: &Path) -> Result<Vec<HistoryEvent>, Error> {
-    let dir = root.join(DATA_DIR).join(HISTORY_DIR);
-    if !dir.is_dir() {
-        return Ok(Vec::new());
-    }
-    let mut entries: Vec<_> = fs::read_dir(&dir)
-        .map_err(|e| Error::io(&dir, e))?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|ext| ext == "json"))
-        .collect();
-    entries.sort();
-    Ok(entries
-        .iter()
-        .filter_map(|path| read_json(path).ok())
-        .collect())
 }
 
 fn require_identity(actor: &Actor) -> Result<(), Error> {

@@ -119,8 +119,7 @@ fn project_tree_opens_files_and_closes_the_checklist() {
     assert!(src.contains("place_step"));
     assert!(src.contains("selected_steps.insert"));
     assert!(src.contains("search_filters"));
-    assert!(src.contains("scan_integrity"));
-    assert!(src.contains("scan_integrity_counted"));
+    assert!(src.contains("scan_documents"));
     assert!(src.contains("project.status_altered"));
     assert!(src.contains("rename_token"));
     assert!(src.contains("project-up"));
@@ -133,7 +132,7 @@ fn project_tree_opens_files_and_closes_the_checklist() {
     assert!(src.contains("op.hash"));
     assert!(src.contains("set_checklist_title"));
     assert!(src.contains("FW_STRONG"));
-    assert!(src.contains("scan_integrity_counted"));
+    assert!(src.contains("scan_documents"));
     assert!(src.contains("project_change_matters"));
     assert!(src.contains("schedule_listing_refresh"));
     assert!(src.contains("reload_and_check"));
@@ -161,7 +160,7 @@ fn project_tree_opens_files_and_closes_the_checklist() {
     assert!(src.contains("column_resize_handle"));
     assert!(src.contains("project.col_tags"));
     assert!(src.contains("open_tag_dialog"));
-    assert!(src.contains("visible_step_ids_across"));
+    assert!(src.contains("shown_across"));
     assert!(src.contains("present_project_file"));
     assert!(src.contains("project-file-preview"));
     assert!(src.contains("Icon::EyeOff"));
@@ -1276,8 +1275,214 @@ fn the_tree_scrollbar_sits_at_the_trees_right_edge(cx: &mut TestAppContext) {
         gpui::Modifiers::none(),
     );
     cx.run_until_parked();
-    let after = cx.debug_bounds("project-row-file 00.txt").unwrap();
-    assert!(after.top() < before.top(), "the list scrolled");
+    let after = cx.debug_bounds("project-row-file 00.txt");
+    assert!(
+        after.is_none_or(|after| after.top() < before.top()),
+        "the list scrolled"
+    );
+}
+
+fn wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, by: f32) {
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(by))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+}
+
+/// Runs the frames the window asked for after the last one.
+fn next_frames(cx: &mut VisualTestContext) {
+    for _ in 0..5 {
+        if cx.update(gpui::Window::simulate_next_frame) == 0 {
+            return;
+        }
+        cx.run_until_parked();
+    }
+}
+
+/// The numbers of the items drawn, of those whose selector `name` gives. Fails where the part of
+/// `view` between the first and the last item shows none.
+fn drawn_without_gaps(
+    cx: &mut VisualTestContext,
+    count: usize,
+    view: gpui::Bounds<gpui::Pixels>,
+    name: impl Fn(usize) -> &'static str,
+) -> Vec<usize> {
+    let places: Vec<_> = (0..count)
+        .filter_map(|ix| Some((ix, cx.debug_bounds(name(ix))?)))
+        .collect();
+    let seen: Vec<_> = places
+        .iter()
+        .filter(|(_, place)| place.intersects(&view))
+        .collect();
+    let (first, last) = (seen.first().unwrap(), seen.last().unwrap());
+    let slack = gpui::px(8.);
+    assert!(first.0 == 0 || first.1.top() <= view.top() + slack);
+    assert!(last.0 + 1 == count || last.1.bottom() >= view.bottom() - slack);
+    for pair in seen.windows(2) {
+        assert_eq!(pair[0].0 + 1, pair[1].0, "a row in view is missing");
+        assert!((pair[1].1.top() - pair[0].1.bottom()).abs() <= slack);
+    }
+    places.into_iter().map(|(ix, _)| ix).collect()
+}
+
+#[gpui::test]
+fn a_long_tree_draws_the_rows_in_view(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Long Tree");
+    let docs = arke_project::docs_dir(&project.root);
+    std::fs::remove_dir_all(docs.join("Planning")).unwrap();
+    std::fs::create_dir(docs.join("Planning")).unwrap();
+    for ix in 0..400 {
+        std::fs::write(docs.join(format!("file {ix:03}.txt")), b"x").unwrap();
+    }
+    let names: Vec<_> = (0..400)
+        .map(|ix| drawn(format!("project-row-file {ix:03}.txt")))
+        .collect();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    wait_for_row(cx, names[0]);
+    let_refresh(cx);
+    let tree = cx.debug_bounds("project-tree").unwrap();
+    let start = cx.debug_bounds(names[0]).unwrap();
+
+    let top = drawn_without_gaps(cx, 400, tree, |ix| names[ix]);
+    assert!(top.contains(&0) && top.len() < 200, "{} rows", top.len());
+    for _ in 0..20 {
+        wheel(cx, tree.center(), -377.);
+        drawn_without_gaps(cx, 400, tree, |ix| names[ix]);
+    }
+    wheel(cx, tree.center(), -1_000_000.);
+    let end = drawn_without_gaps(cx, 400, tree, |ix| names[ix]);
+    assert!(end.contains(&399) && !end.contains(&0));
+    let last = cx.debug_bounds(names[399]).unwrap();
+    assert!(
+        last.bottom() <= tree.bottom(),
+        "the last row can be reached"
+    );
+
+    // Most of the files go while the end of the list is in view.
+    for ix in 20..400 {
+        std::fs::remove_file(docs.join(format!("file {ix:03}.txt"))).unwrap();
+    }
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while cx.debug_bounds(names[19]).is_none() || cx.debug_bounds(names[399]).is_some() {
+        assert!(
+            Instant::now() < deadline,
+            "the files are gone from the tree"
+        );
+        let_refresh(cx);
+    }
+    drawn_without_gaps(cx, 20, tree, |ix| names[ix]);
+    wheel(cx, tree.center(), 1_000_000.);
+    assert_eq!(cx.debug_bounds(names[0]).unwrap(), start);
+}
+
+#[gpui::test]
+fn tab_goes_through_the_steps_that_are_not_in_view(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Tabs");
+    let list = planning_list(&project);
+    let mut saved = arke_project::load_checklist(&list).unwrap();
+    saved.groups.truncate(1);
+    let made = saved.groups[0].steps[0].clone();
+    saved.groups[0].steps = (0..80)
+        .map(|ix| arke_project::Step {
+            id: format!("s{ix:03}"),
+            ..made.clone()
+        })
+        .collect();
+    std::fs::write(&list, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, "s000");
+    press_drawn(cx, "project-step-select-s000".into());
+    let end = drawn("project-step-s079".into());
+    let view = cx.debug_bounds("project-body").unwrap();
+    let mut stops = Vec::new();
+    let mut presses = 0;
+    while !cx
+        .debug_bounds(end)
+        .is_some_and(|step| step.intersects(&view))
+    {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        next_frames(cx);
+        let focus = cx.update(|window, cx| window.focused(cx));
+        assert!(
+            !stops.contains(&focus),
+            "Tab went round before the last step"
+        );
+        stops.push(focus);
+        presses += 1;
+        assert!(presses < 3000);
+    }
+    assert!(presses > 160, "each step has its stops: {presses}");
+}
+
+#[gpui::test]
+fn a_long_checklist_draws_the_steps_in_view(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Long List");
+    let list = planning_list(&project);
+    let mut saved = arke_project::load_checklist(&list).unwrap();
+    saved.groups.truncate(1);
+    let made = saved.groups[0].steps[0].clone();
+    saved.groups[0].steps = (0..200)
+        .map(|ix| {
+            let mut step = made.clone();
+            step.id = format!("s{ix:03}");
+            step.code = format!("S-{ix:03}");
+            // Steps of different heights.
+            step.text = "Compare it with the ledger. ".repeat(1 + ix % 7 * 3);
+            step.answer.comment = "Seen.".repeat(ix % 3);
+            step
+        })
+        .collect();
+    std::fs::write(&list, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let names: Vec<_> = (0..200)
+        .map(|ix| drawn(format!("project-step-s{ix:03}")))
+        .collect();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, "s000");
+    // The first frame measures every step; the next ones draw those around the view.
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let body = |cx: &mut VisualTestContext| cx.debug_bounds("project-body").unwrap();
+    let view = body(cx);
+    let start = cx.debug_bounds(names[0]).unwrap();
+
+    let top = drawn_without_gaps(cx, 200, view, |ix| names[ix]);
+    assert!(top.contains(&0) && top.len() < 100, "{} steps", top.len());
+    for _ in 0..30 {
+        wheel(cx, view.center(), -433.);
+        drawn_without_gaps(cx, 200, view, |ix| names[ix]);
+    }
+    wheel(cx, view.center(), -1_000_000.);
+    let end = drawn_without_gaps(cx, 200, view, |ix| names[ix]);
+    assert!(end.contains(&199) && !end.contains(&1));
+
+    // Another width wraps the steps differently, those out of view too.
+    let size = cx.update(|window, _| window.viewport_size());
+    cx.simulate_resize(gpui::size(size.width - gpui::px(200.), size.height));
+    cx.run_until_parked();
+    next_frames(cx);
+    let narrow = body(cx);
+    drawn_without_gaps(cx, 200, narrow, |ix| names[ix]);
+    cx.simulate_resize(size);
+    cx.run_until_parked();
+    next_frames(cx);
+
+    // So does the author's view of them, which has fields.
+    press_drawn(cx, "bar-author-mode".into());
+    cx.run_until_parked();
+    let view = body(cx);
+    drawn_without_gaps(cx, 200, view, |ix| names[ix]);
+    press_drawn(cx, "bar-author-mode".into());
+    wheel(cx, view.center(), 1_000_000.);
+    next_frames(cx);
+    assert_eq!(cx.debug_bounds(names[0]).unwrap(), start);
 }
 
 #[gpui::test]
