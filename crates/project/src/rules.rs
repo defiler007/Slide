@@ -19,6 +19,21 @@ pub fn visible_step_ids(list: &Checklist) -> HashSet<String> {
 /// Step ids of `list` that should be shown, including rules from other checklists.
 #[must_use]
 pub fn visible_step_ids_across(list: &Checklist, others: &[Checklist]) -> HashSet<String> {
+    shown_across(list, others).steps
+}
+
+/// Ids of what a checklist shows for the current answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    /// Groups. One whose steps are all hidden is hidden too: its heading would say nothing.
+    pub groups: HashSet<String>,
+    /// Steps. A hidden group hides every step in it.
+    pub steps: HashSet<String>,
+}
+
+/// What `list` shows, including rules from other checklists.
+#[must_use]
+pub fn shown_across(list: &Checklist, others: &[Checklist]) -> Shown {
     let mut hidden = HashSet::new();
     for rules in project_rules(list, others) {
         for rule in rules {
@@ -46,20 +61,34 @@ pub fn visible_step_ids_across(list: &Checklist, others: &[Checklist]) -> HashSe
         }
     }
     let hidden_tags = hidden_tag_ids_across(list, others);
-    let mut shown = HashSet::new();
+    let mut shown = Shown::default();
     for group in &list.groups {
         let group_hidden =
             hidden.contains(&group.id) || group.tags.iter().any(|tag| hidden_tags.contains(tag));
         if group_hidden {
             continue;
         }
+        let mut any = group.steps.is_empty();
         for step in &group.steps {
             if !hidden.contains(&step.id) && !step_hidden_by_tags(step, &hidden_tags) {
-                shown.insert(step.id.clone());
+                any = true;
+                shown.steps.insert(step.id.clone());
             }
+        }
+        if any {
+            shown.groups.insert(group.id.clone());
         }
     }
     shown
+}
+
+/// Ids of the steps and groups that rules in `list` or `others` name as targets.
+#[must_use]
+pub fn rule_targets_across(list: &Checklist, others: &[Checklist]) -> HashSet<String> {
+    project_rules(list, others)
+        .flatten()
+        .flat_map(|rule| rule.targets.iter().cloned())
+        .collect()
 }
 
 /// Whether `step_id` should be shown for the current answers.
@@ -134,41 +163,7 @@ pub fn rules_affecting_across<'a>(
 /// steps are all hidden is hidden too.
 #[must_use]
 pub fn group_is_visible_across(list: &Checklist, others: &[Checklist], group_id: &str) -> bool {
-    let Some(group) = list.groups.iter().find(|group| group.id == group_id) else {
-        return false;
-    };
-    let hidden_tags = hidden_tag_ids_across(list, others);
-    if group.tags.iter().any(|tag| hidden_tags.contains(tag)) {
-        return false;
-    }
-    let mut hidden = HashSet::new();
-    for rules in project_rules(list, others) {
-        for rule in rules {
-            if rule.action == RuleAction::Show {
-                hidden.extend(rule.targets.iter().cloned());
-            }
-        }
-    }
-    for (rules, matched) in project_rule_matches(list, others) {
-        for rule in rules {
-            if rule.action == RuleAction::Show && matched(rule) {
-                for target in &rule.targets {
-                    hidden.remove(target);
-                }
-            }
-        }
-    }
-    for (rules, matched) in project_rule_matches(list, others) {
-        for rule in rules {
-            if rule.action == RuleAction::Hide && matched(rule) {
-                hidden.extend(rule.targets.iter().cloned());
-            }
-        }
-    }
-    // A heading over steps that are all hidden would say nothing.
-    let shown = visible_step_ids_across(list, others);
-    !hidden.contains(group_id)
-        && (group.steps.is_empty() || group.steps.iter().any(|step| shown.contains(&step.id)))
+    shown_across(list, others).groups.contains(group_id)
 }
 
 /// Tag ids that the current answers say should be hidden.

@@ -161,6 +161,8 @@ pub(crate) struct ProjectPane {
     setup_needed: bool,
     setup: ProjectPolicies,
     history: Vec<arke_project::HistoryEvent>,
+    /// What was read of the history, so that a reload only opens the files that are new.
+    history_cache: Arc<parking_lot::Mutex<arke_project::HistoryCache>>,
     loading: bool,
     shell: Arc<dyn Shell>,
     fs: Arc<dyn Fs>,
@@ -323,6 +325,15 @@ pub(crate) struct ProjectPane {
     rename_token: u64,
     row_bounds: Rc<RefCell<HashMap<String, gpui::Bounds<gpui::Pixels>>>>,
     step_bounds: Rc<RefCell<HashMap<String, gpui::Bounds<gpui::Pixels>>>>,
+    /// The size of each step when it was last drawn, not only given its space.
+    step_sizes: Rc<RefCell<HashMap<String, gpui::Size<Pixels>>>>,
+    /// What each step was drawn from then.
+    steps_drawn: HashMap<String, DrawnStep>,
+    /// How far the checklist was scrolled when `step_bounds` was measured.
+    steps_painted_at: Rc<Cell<Pixels>>,
+    step_window: StepWindow,
+    /// What the open checklist's rules and answers come to, worked out once for each frame.
+    steps_now: Option<Rc<StepsNow>>,
     collapsed: HashSet<PathBuf>,
     tree_scroll: ScrollHandle,
     tree_bar: crate::scrollbar::ScrollbarDrag,
@@ -506,12 +517,85 @@ const BASIC_COLORS: [u32; 10] = [
     0x546E7A,
 ];
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 struct StepDraft {
     value: Option<AnswerValue>,
     comment: String,
     complete: bool,
     revision: u64,
+}
+
+/// What the open checklist comes to with its answers as typed so far.
+struct StepsNow {
+    judged: Checklist,
+    /// The project's other checklists.
+    others: Vec<Checklist>,
+    shown: arke_project::Shown,
+    /// Steps and groups that rules name.
+    targets: HashSet<String>,
+    any_complete: bool,
+}
+
+impl StepsNow {
+    fn of(judged: Checklist, others: Vec<Checklist>) -> Self {
+        Self {
+            shown: arke_project::shown_across(&judged, &others),
+            targets: arke_project::rule_targets_across(&judged, &others),
+            any_complete: judged
+                .groups
+                .iter()
+                .flat_map(|group| &group.steps)
+                .any(|step| step.answer.complete),
+            judged,
+            others,
+        }
+    }
+}
+
+/// The interface scale, whether the steps are edited, and whether hidden ones are listed too.
+type StepsLook = (u32, bool, bool);
+
+/// The part of the checklist in view while a frame is made.
+#[derive(Default)]
+struct StepWindow {
+    view: gpui::Bounds<Pixels>,
+    /// How far the checklist was scrolled since the steps' places were measured.
+    scrolled: Pixels,
+    /// The step whose field has the keyboard.
+    focused: Option<String>,
+    /// The first and the last step listed. Tab comes to the steps from either end.
+    ends: [Option<String>; 2],
+    look: StepsLook,
+}
+
+/// What a step was drawn from. Its height stays the same while this does.
+#[derive(PartialEq, Eq)]
+struct DrawnStep {
+    step: arke_project::Step,
+    draft: StepDraft,
+    edit: bool,
+    look: StepsLook,
+    any_complete: bool,
+}
+
+/// Which of `count` rows, `stride` apart, to draw in a list scrolled by `scrolled` whose view is at
+/// most `view` high: those in it, and as many again around it for a frame that comes late.
+fn rows_in_view(
+    count: usize,
+    stride: Pixels,
+    scrolled: Pixels,
+    view: Pixels,
+) -> std::ops::Range<usize> {
+    if stride <= px(0.) {
+        return 0..count;
+    }
+    // Rows can have gone since the list was scrolled.
+    let end = (stride * count as f32 - view).max(px(0.));
+    let top = scrolled.clamp(px(0.), end);
+    let around = view / 2.;
+    let first = ((top - around).max(px(0.)) / stride).floor() as usize;
+    let last = ((top + view + around) / stride).ceil() as usize;
+    first.min(count)..last.min(count)
 }
 
 /// Unsaved checklist text, kept while the same checklist is shown again.
@@ -1323,6 +1407,7 @@ impl ProjectPane {
             setup_needed: false,
             setup: ProjectPolicies::default(),
             history: Vec::new(),
+            history_cache: Arc::default(),
             loading: true,
             shell,
             fs,
@@ -1479,6 +1564,11 @@ impl ProjectPane {
             rename_token: 0,
             row_bounds: Rc::new(RefCell::new(HashMap::new())),
             step_bounds: Rc::new(RefCell::new(HashMap::new())),
+            step_sizes: Rc::default(),
+            steps_drawn: HashMap::new(),
+            steps_painted_at: Rc::default(),
+            step_window: StepWindow::default(),
+            steps_now: None,
             collapsed: HashSet::new(),
             tree_scroll: ScrollHandle::new(),
             tree_bar: crate::scrollbar::ScrollbarDrag::default(),
@@ -1518,6 +1608,7 @@ impl ProjectPane {
             .clone()
             .or_else(|| first.then(|| path.clone()));
         let asked_list = keep_list.clone();
+        let history = Arc::clone(&self.history_cache);
         let settle_opens = !self.opens_settled;
         self.opens_settled = true;
         cx.spawn_in(window, async move |this, cx| {
@@ -1529,7 +1620,7 @@ impl ProjectPane {
                         if settle_opens && let Ok(project) = arke_project::open_project(&path) {
                             arke_project::reseal_project_opens(&project.root, &actor);
                         }
-                        load_pane(&path, keep_list.as_deref())
+                        load_pane(&path, keep_list.as_deref(), &history)
                     }
                 })
                 .await;
@@ -1608,24 +1699,23 @@ impl ProjectPane {
                     let root = root.clone();
                     let progress = job.as_ref().map(|(_, progress)| Arc::clone(progress));
                     async move {
-                        let (mut integrity, _hashed) =
-                            arke_project::scan_integrity_counted(&root, &mut |done, total| {
-                                if let Some(progress) = &progress {
-                                    progress.set_work(arke_platform::types::Work {
-                                        done,
-                                        total,
-                                        in_bytes: true,
-                                    });
-                                }
-                            });
+                        let scan = arke_project::scan_documents(&root, &mut |done, total| {
+                            if let Some(progress) = &progress {
+                                progress.set_work(arke_platform::types::Work {
+                                    done,
+                                    total,
+                                    in_bytes: true,
+                                });
+                            }
+                        });
+                        let mut integrity = scan.integrity;
                         fill_last_saved_by(&root, &mut integrity);
                         if let Some(progress) = progress {
                             progress.finish_work();
                         }
-                        let fingerprint = arke_project::docs_fingerprint(&root);
                         let missing = arke_project::missing_files(&root);
                         let lost = arke_project::checks_lost(&root);
-                        (integrity, fingerprint, missing, lost)
+                        (integrity, scan.fingerprint, missing, lost)
                     }
                 })
                 .await;
@@ -2083,6 +2173,7 @@ impl ProjectPane {
         self.step_codes.clear();
         self.step_texts.clear();
         self.step_events.clear();
+        self.forget_drawn_steps();
         self.notice = None;
         for group in &list.groups {
             for step in &group.steps {
@@ -2731,10 +2822,11 @@ impl ProjectPane {
                         pane.refresh_lists(cx);
                         if let Some(project) = pane.project.clone() {
                             let root = project.root;
+                            let cache = Arc::clone(&pane.history_cache);
                             cx.spawn(async move |this, cx| {
                                 let history = cx
                                     .background_spawn(async move {
-                                        arke_project::load_history(&root).unwrap_or_default()
+                                        cache.lock().load(&root).unwrap_or_default()
                                     })
                                     .await;
                                 let _ = this.update(cx, |pane, cx| {
@@ -2825,7 +2917,7 @@ impl ProjectPane {
     fn draw(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree_icon_scale = window.scale_factor();
         self.list_focused = self.focus.contains_focused(window, cx);
-        self.want_tree_icons(window, cx);
+
         self.tree_limit = self.current_tree_limit(window);
         self.takes_drops = self.may_edit(cx);
         if let Some(path) = self.pending_scroll.clone()
@@ -2982,6 +3074,7 @@ impl ProjectPane {
                             .child(
                                 div()
                                     .id("project-body")
+                                    .debug_selector(|| "project-body".to_owned())
                                     .when_some(self.destination(), |body, dest| {
                                         let pane = cx.entity().downgrade();
                                         let land_dest = dest.clone();
@@ -4312,7 +4405,13 @@ impl ProjectPane {
         .into_any_element()
     }
 
-    fn want_tree_icons(&mut self, window: &Window, cx: &mut Context<Self>) {
+    /// Asks for the system icons of the rows drawn.
+    fn want_tree_icons(
+        &mut self,
+        items: &[(&TreeItem, usize)],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         if !system_icons_on(cx) {
             return;
         }
@@ -4324,17 +4423,11 @@ impl ProjectPane {
         }
         let (window_id, view) = (window.window_handle().window_id(), cx.entity_id());
         media.update(cx, |store, cx| store.drawing(window_id, view, cx));
-        let Some(tree) = self.tree.clone() else {
-            return;
-        };
-        let shown = self.arranged_tree(tree);
-        let mut items = Vec::new();
-        flatten_tree(&shown, &mut items);
         let px =
             crate::media::icon_source_px(f32::from(theme::scaled_px(16.)), self.tree_icon_scale);
         let keys: Vec<crate::media::MediaKey> = items
             .iter()
-            .filter_map(|item| tree_media_key(item, px))
+            .filter_map(|(item, _)| tree_media_key(item, px))
             .collect();
         media.update(cx, |store, cx| store.want(view, keys, cx));
     }
@@ -4614,7 +4707,9 @@ impl ProjectPane {
             .flex_col();
         if let Some(tree) = tree {
             let shown = self.arranged_tree(tree);
-            col = self.tree_rows(col, &shown, 0, landing.as_ref(), cx);
+            let mut rows = Vec::new();
+            self.list_tree_rows(&shown, 0, &mut rows);
+            col = self.tree_rows(col, &rows, landing.as_ref(), window, cx);
         }
         if let Some(landing) = landing.filter(|landing| landing.row.is_none()) {
             col = col.child(div().relative().child(self.drop_line(landing.depth)));
@@ -5498,11 +5593,9 @@ impl ProjectPane {
                 .background_spawn({
                     let root = root.clone();
                     async move {
-                        (
-                            arke_project::list_checklists(&root),
-                            arke_project::project_steps(&root),
-                            arke_project::load_project(&root).ok(),
-                        )
+                        let lists = arke_project::list_checklists(&root);
+                        let steps = arke_project::steps_in(&lists);
+                        (lists, steps, arke_project::load_project(&root).ok())
                     }
                 })
                 .await;
@@ -5569,15 +5662,14 @@ impl ProjectPane {
     }
 
     fn affected_hover(&self, step_id: &str) -> String {
-        let Some(list) = self.checklist.as_ref() else {
+        let (Some(list), Some(now)) = (self.checklist.as_ref(), self.steps_now.clone()) else {
             return t!("project.rule_affected").to_string();
         };
-        let others = self.other_lists();
         let tags = self
             .project
             .as_ref()
             .map_or(&[][..], |project| project.state.tags.as_slice());
-        let lines: Vec<String> = arke_project::rules_affecting_across(list, &others, step_id)
+        let lines: Vec<String> = arke_project::rules_affecting_across(list, &now.others, step_id)
             .into_iter()
             .map(|(source, rule)| {
                 let (list_name, step_name) = self.source_names(source);
@@ -5600,20 +5692,13 @@ impl ProjectPane {
         }
     }
 
-    fn step_is_shown(&self, step_id: &str) -> bool {
-        let Some(list) = self.checklist_with_drafts() else {
-            return true;
-        };
-        arke_project::visible_step_ids_across(&list, &self.other_lists()).contains(step_id)
-    }
-
     fn hidden_hover(&self, step: &arke_project::Step) -> String {
-        let Some(list) = self.checklist_with_drafts() else {
+        let Some(now) = self.steps_now.clone() else {
             return t!("project.step_hidden").to_string();
         };
-        let others = self.other_lists();
+        let list = &now.judged;
         let mut lines = Vec::new();
-        for (source, rule) in arke_project::rules_affecting_across(&list, &others, &step.id) {
+        for (source, rule) in arke_project::rules_affecting_across(list, &now.others, &step.id) {
             if !rule_affects_now(source, rule) {
                 continue;
             }
@@ -5627,9 +5712,9 @@ impl ProjectPane {
         }
         for (path, held) in &self.lists {
             let judged = if self.checklist_path.as_ref() == Some(path) {
-                list.clone()
+                list
             } else {
-                held.clone()
+                held
             };
             for source in judged.groups.iter().flat_map(|group| group.steps.iter()) {
                 for rule in &source.rules {
@@ -6796,56 +6881,113 @@ impl ProjectPane {
         .detach();
     }
 
-    /// The rows of `item`, which [`Self::arranged_tree`] has already filtered.
+    /// The rows shown under `item`, which [`Self::arranged_tree`] has already filtered.
+    fn list_tree_rows<'a>(
+        &self,
+        item: &'a TreeItem,
+        depth: usize,
+        rows: &mut Vec<(&'a TreeItem, usize)>,
+    ) {
+        if depth > 0 {
+            rows.push((item, depth));
+            if item.is_dir && self.collapsed.contains(&item.path) {
+                return;
+            }
+        }
+        for child in &item.children {
+            self.list_tree_rows(child, depth + 1, rows);
+        }
+    }
+
+    /// Draws `rows`: those in view, with space where the others are. A project can have thousands
+    /// of files, and drawing them all takes many times longer than a frame.
+    fn tree_rows(
+        &mut self,
+        mut col: gpui::Div,
+        rows: &[(&TreeItem, usize)],
+        landing: Option<&Landing>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let stride = theme::h_row_list() + theme::s_2();
+        let range = rows_in_view(
+            rows.len(),
+            stride,
+            Pixels::ZERO - self.tree_scroll.offset().y,
+            // The tree is no higher than the window, and its own height is not known at first.
+            window.viewport_size().height,
+        );
+        self.want_tree_icons(&rows[range.clone()], window, cx);
+        // Where a row was that is no longer drawn says nothing.
+        self.row_bounds.borrow_mut().clear();
+        let renaming = self.renaming.as_ref().map(|(path, _)| path.clone());
+        let mut skipped = 0;
+        let space = |count: usize| div().flex_none().h(stride * count as f32);
+        for (ix, (item, depth)) in rows.iter().enumerate() {
+            // The name being typed keeps the keyboard while it is scrolled away.
+            if !range.contains(&ix) && renaming.as_ref() != Some(&item.path) {
+                skipped += 1;
+                continue;
+            }
+            if skipped > 0 {
+                col = col.child(space(skipped));
+                skipped = 0;
+            }
+            col = col.child(self.tree_row(item, *depth, landing, cx));
+        }
+        if skipped > 0 {
+            col = col.child(space(skipped));
+        }
+        col
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one project tree row: icon, rename, drag and menus"
     )]
-    fn tree_rows(
+    fn tree_row(
         &self,
-        mut col: gpui::Div,
         item: &TreeItem,
         depth: usize,
         landing: Option<&Landing>,
         cx: &mut Context<Self>,
-    ) -> gpui::Div {
-        if depth > 0 {
-            let path = item.path.clone();
-            let name = item.name.clone();
-            let is_dir = item.is_dir;
-            let selected = self.selected.as_ref() == Some(&path);
-            let drop = landing.is_some_and(|landing| landing.dest == path);
-            let line = landing.filter(|landing| landing.row.as_ref() == Some(&path));
-            let renaming = self
-                .renaming
-                .as_ref()
-                .filter(|(held, _)| held == &path)
-                .map(|(_, input)| input.clone());
-            let look = tree_row_look(item);
-            let click_path = path.clone();
-            let menu_path = path.clone();
-            let drag_path = path.clone();
-            let drop_path = path.clone();
-            // A group heading is no folder: what is dropped on it goes into the project itself.
-            let group_root = self
-                .project
-                .as_ref()
-                .filter(|_| is_group_path(&path))
-                .map(|project| arke_project::docs_dir(&project.root));
-            let dest = if let Some(docs) = group_root {
-                docs
-            } else if is_dir {
-                path.clone()
-            } else {
-                path.parent()
-                    .map_or_else(|| path.clone(), Path::to_path_buf)
-            };
-            let renaming_now = renaming.is_some();
-            let pane = cx.entity().downgrade();
-            let (land_dest, land_over) = (dest.clone(), path.clone());
-            let bounds_key = path.display().to_string();
-            let group = SharedString::from(format!("project-row:{bounds_key}"));
-            let mut row = div()
+    ) -> gpui::Stateful<gpui::Div> {
+        let path = item.path.clone();
+        let name = item.name.clone();
+        let is_dir = item.is_dir;
+        let selected = self.selected.as_ref() == Some(&path);
+        let drop = landing.is_some_and(|landing| landing.dest == path);
+        let line = landing.filter(|landing| landing.row.as_ref() == Some(&path));
+        let renaming = self
+            .renaming
+            .as_ref()
+            .filter(|(held, _)| held == &path)
+            .map(|(_, input)| input.clone());
+        let look = tree_row_look(item);
+        let click_path = path.clone();
+        let menu_path = path.clone();
+        let drag_path = path.clone();
+        let drop_path = path.clone();
+        // A group heading is no folder: what is dropped on it goes into the project itself.
+        let group_root = self
+            .project
+            .as_ref()
+            .filter(|_| is_group_path(&path))
+            .map(|project| arke_project::docs_dir(&project.root));
+        let dest = if let Some(docs) = group_root {
+            docs
+        } else if is_dir {
+            path.clone()
+        } else {
+            path.parent()
+                .map_or_else(|| path.clone(), Path::to_path_buf)
+        };
+        let renaming_now = renaming.is_some();
+        let pane = cx.entity().downgrade();
+        let (land_dest, land_over) = (dest.clone(), path.clone());
+        let bounds_key = path.display().to_string();
+        let group = SharedString::from(format!("project-row:{bounds_key}"));
+        let mut row = div()
                 .id(SharedString::from(path.display().to_string()))
                 .debug_selector(move || format!("project-row-{name}"))
                 .relative()
@@ -6970,18 +7112,10 @@ impl ProjectPane {
                         cx.notify();
                     }
                 }));
-            if renaming_now {
-                row = row.h(theme::h_ctl() + theme::s_2());
-            }
-            col = col.child(row);
+        if renaming_now {
+            row = row.h(theme::h_ctl() + theme::s_2());
         }
-        let collapsed = depth > 0 && item.is_dir && self.collapsed.contains(&item.path);
-        if !collapsed {
-            for child in &item.children {
-                col = self.tree_rows(col, child, depth + 1, landing, cx);
-            }
-        }
-        col
+        row
     }
 
     fn render_content(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -7313,16 +7447,61 @@ impl ProjectPane {
         );
         col = col.children(self.unlock_bar(window, cx));
         let judged = self.checklist_with_drafts().unwrap_or_else(|| list.clone());
-        let others = self.other_lists();
-        let visible = arke_project::visible_step_ids_across(&judged, &others);
+        let now = Rc::new(StepsNow::of(judged, self.other_lists()));
+        self.steps_now = Some(Rc::clone(&now));
+        // The wheel can go past the end; that is put right only while the frame is laid out.
+        let end = self.body_scroll.max_offset().y.max(px(0.));
+        let scroll = self.body_scroll.offset().y.clamp(-end, px(0.));
+        let mut listed = list
+            .groups
+            .iter()
+            .flat_map(|group| &group.steps)
+            .filter(|step| self.show_all_steps || now.shown.steps.contains(&step.id))
+            .map(|step| step.id.clone());
+        let ends = [listed.next(), listed.next_back()];
+        self.step_window = StepWindow {
+            ends,
+            view: self.body_scroll.bounds(),
+            scrolled: scroll - self.steps_painted_at.get(),
+            focused: self
+                .focused_step_field(window, cx)
+                .map(|field| field.step_id),
+            look: (theme::scale_pct(), self.authoring(cx), self.show_all_steps),
+        };
+        // Tab scrolls the steps along, so that it gets to those not drawn yet.
+        let page = Rc::new(RefCell::new(None));
+        col = col.child(self.tab_view(&page, true));
         for group in &list.groups {
-            let group_shown = arke_project::group_is_visible_across(&judged, &others, &group.id);
-            if !self.show_all_steps && !group_shown {
+            if !self.show_all_steps && !now.shown.groups.contains(&group.id) {
                 continue;
             }
-            col = col.child(self.render_group_block(group, &visible, window, cx));
+            col = col.child(self.render_group_block(group, &now.shown.steps, window, cx));
         }
+        col = col.child(self.tab_view(&page, false));
         col.into_any_element()
+    }
+
+    /// Before and after the steps: from here on a control that Tab goes to is scrolled into view
+    /// in the checklist, or again in `page`, which held it before.
+    fn tab_view(
+        &self,
+        page: &Rc<RefCell<Option<ScrollHandle>>>,
+        begin: bool,
+    ) -> impl IntoElement + use<> {
+        let page = Rc::clone(page);
+        let scroll = self.body_scroll.clone();
+        gpui::canvas(
+            move |_, _, _| {
+                if begin {
+                    *page.borrow_mut() = crate::keynav::swap_view(Some(scroll));
+                } else {
+                    crate::keynav::set_view(page.borrow_mut().take());
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_0()
     }
 
     fn render_group_block(
@@ -7506,6 +7685,23 @@ impl ProjectPane {
         let authoring = self.authoring(cx);
         let edit = !draft.complete && self.may_author(ChecklistRight::EditSteps, cx);
         let open = picked && self.selected_steps.len() == 1 && !authoring;
+        let look = DrawnStep {
+            step: step.clone(),
+            draft: draft.clone(),
+            edit,
+            look: self.step_window.look,
+            any_complete: self.any_step_complete(),
+        };
+        // A field that has the keyboard has to be there to keep it.
+        let keep = open
+            || [&self.step_window.focused]
+                .into_iter()
+                .chain(&self.step_window.ends)
+                .any(|held| held.as_ref() == Some(&step.id));
+        if !keep && let Some(height) = self.step_out_of_view(&look) {
+            return self.step_space(&step.id, height);
+        }
+        self.steps_drawn.insert(step.id.clone(), look);
         let mut line = div()
             .flex()
             .items_center()
@@ -7532,6 +7728,77 @@ impl ProjectPane {
             .child(line)
             .children(details)
             .into_any_element()
+    }
+
+    /// The height of a step that is far from the view and would be drawn as it was the last time.
+    /// It is only given its space then: a long checklist has hundreds of steps, and drawing them
+    /// all takes longer than a frame.
+    fn step_out_of_view(&self, look: &DrawnStep) -> Option<Pixels> {
+        let id = &look.step.id;
+        let size = self.step_sizes.borrow().get(id).copied()?;
+        let place = self.step_bounds.borrow().get(id).copied()?;
+        let view = self.step_window.view;
+        // At another width the text wraps differently.
+        if view.size.height <= px(0.)
+            || size.width != place.size.width
+            || self.steps_drawn.get(id) != Some(look)
+        {
+            return None;
+        }
+        let top = place.top() + self.step_window.scrolled;
+        let near = top + size.height >= view.top() - view.size.height
+            && top <= view.bottom() + view.size.height;
+        (!near).then_some(size.height)
+    }
+
+    /// The space of a step that is out of view. Should it come into view all the same, because
+    /// what is above it got shorter, or get another width, the next frame draws the step.
+    fn step_space(&self, id: &str, height: Pixels) -> AnyElement {
+        let key = id.to_owned();
+        let places = Rc::clone(&self.step_bounds);
+        let sizes = Rc::clone(&self.step_sizes);
+        let scroll = self.body_scroll.clone();
+        let painted_at = Rc::clone(&self.steps_painted_at);
+        div()
+            .flex_none()
+            .w_full()
+            .h(height)
+            .child(
+                gpui::canvas(
+                    move |bounds, window, _| {
+                        painted_at.set(scroll.offset().y);
+                        let known = sizes.borrow().get(&key).map(|size| size.width);
+                        if known != Some(bounds.size.width) || bounds.intersects(&scroll.bounds()) {
+                            crate::redraw::after_this_frame(window);
+                        }
+                        places.borrow_mut().insert(key, bounds);
+                    },
+                    |_, (), _, _| {},
+                )
+                .size_full(),
+            )
+            .into_any_element()
+    }
+
+    /// Notes where a drawn step is and how large.
+    fn measure_step(&self, id: &str) -> impl IntoElement {
+        let key = id.to_owned();
+        let places = Rc::clone(&self.step_bounds);
+        let sizes = Rc::clone(&self.step_sizes);
+        let scroll = self.body_scroll.clone();
+        let painted_at = Rc::clone(&self.steps_painted_at);
+        gpui::canvas(
+            move |bounds, _, _| {
+                painted_at.set(scroll.offset().y);
+                sizes.borrow_mut().insert(key.clone(), bounds.size);
+                places.borrow_mut().insert(key, bounds);
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
     }
 
     /// The row a step is drawn in: its highlight, selection, menu and dragging.
@@ -7562,10 +7829,7 @@ impl ProjectPane {
             .rounded(theme::r_row())
             .group(group.clone())
             .child(row_look(&group, picked, self.list_focused))
-            .child(measure_bounds(
-                Rc::clone(&self.step_bounds),
-                step.id.clone(),
-            ))
+            .child(self.measure_step(&step.id))
             .when(dropping && self.step_drop_before, |d| {
                 d.border_t_2().border_color(theme::signal_line())
             })
@@ -7643,13 +7907,16 @@ impl ProjectPane {
             .unwrap_or_else(|| StepDraft::of(&step.answer))
     }
 
+    /// The steps are drawn anew: what is known of the last frame is of other steps.
+    fn forget_drawn_steps(&mut self) {
+        self.steps_now = None;
+        self.steps_drawn.clear();
+        self.step_sizes.borrow_mut().clear();
+        self.step_bounds.borrow_mut().clear();
+    }
+
     fn any_step_complete(&self) -> bool {
-        self.checklist.as_ref().is_some_and(|list| {
-            list.groups
-                .iter()
-                .flat_map(|group| &group.steps)
-                .any(|step| self.step_draft(step).complete)
-        })
+        self.steps_now.as_ref().is_some_and(|now| now.any_complete)
     }
 
     /// The step's end: whether it is complete, then who completed it and when. The boxes of all
@@ -7749,13 +8016,12 @@ impl ProjectPane {
     ) -> gpui::Div {
         let this = cx.entity().downgrade();
         let step_id = step.id.clone();
-        let shown = self.step_is_shown(&step.id);
+        let now = self.steps_now.as_deref();
+        let shown = now.is_none_or(|now| now.shown.steps.contains(&step.id));
         let rule = if arke_project::step_has_rules(step) {
             Some((Icon::Rule, theme::signal(), self.rule_hover(step)))
         } else if (!self.show_all_steps || shown)
-            && self.checklist_with_drafts().is_some_and(|list| {
-                arke_project::step_is_affected_across(&list, &self.other_lists(), &step.id)
-            })
+            && now.is_some_and(|now| now.targets.contains(&step.id))
         {
             Some((
                 Icon::RuleTarget,
@@ -11263,6 +11529,17 @@ impl ProjectPane {
     /// Takes out the files whose tags the checklists hide. The hidden tags are worked out once for
     /// the whole tree: that clones every checklist, and the tree is arranged on every frame.
     fn filter_hidden_tags(&self, item: &mut TreeItem) {
+        let tagged = |rules: &[arke_project::StepRule]| rules.iter().any(|r| !r.tags.is_empty());
+        let any = self
+            .lists
+            .iter()
+            .map(|(_, list)| list)
+            .chain(&self.checklist)
+            .flat_map(|list| &list.groups)
+            .any(|group| tagged(&group.rules) || group.steps.iter().any(|s| tagged(&s.rules)));
+        if !any {
+            return;
+        }
         let hidden = arke_project::hidden_tag_ids(&self.lists_with_drafts());
         if !hidden.is_empty() {
             self.drop_hidden_items(item, &hidden);
@@ -12545,13 +12822,17 @@ fn make_project(
     Ok((project, missing))
 }
 
-fn load_pane(path: &Path, keep_list: Option<&Path>) -> Result<Loaded, arke_project::Error> {
+fn load_pane(
+    path: &Path,
+    keep_list: Option<&Path>,
+    history: &parking_lot::Mutex<arke_project::HistoryCache>,
+) -> Result<Loaded, arke_project::Error> {
     let project = arke_project::open_project(path)?;
     let tree = arke_project::list_tree(&project.root).ok();
-    let history = arke_project::load_history(&project.root).unwrap_or_default();
+    let history = history.lock().load(&project.root).unwrap_or_default();
     let signoffs = arke_project::load_signoffs(&project.root);
-    let lists = arke_project::list_checklists(&project.root);
-    let steps = arke_project::project_steps(&project.root);
+    let lists = tree.as_ref().map_or_default(arke_project::checklists_in);
+    let steps = arke_project::steps_in(&lists);
     let mut list_gone = false;
     let mut list_error = None;
     let checklist = keep_list.and_then(|list| {
