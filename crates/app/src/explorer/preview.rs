@@ -481,6 +481,7 @@ impl Explorer {
                 .map(|ghost| ghost.id("quick-look-leave")),
             screen: self.measured.screen,
             width: self.preview_w(),
+            fill: false,
             bordered: !self.hosts_shared_preview(),
             search_mode: self.search.mode,
             show_hidden: self.display.show_hidden,
@@ -550,6 +551,75 @@ impl Explorer {
             badge: badge.as_ref().and_then(|k| media.get(k)),
             path: Some(path),
         }
+    }
+
+    /// Shows `path` in this pane's preview, sized to `width`, as a project content pane does.
+    /// The same preview the file list uses: PDF pages, rotation, and a read only when the file
+    /// itself changed.
+    pub(crate) fn present_project_file(
+        &mut self,
+        path: &Path,
+        width: Pixels,
+        screen: (gpui::Size<Pixels>, f32),
+        cx: &mut Context<Self>,
+    ) {
+        self.project_preview = self.project_preview.wrapping_add(1);
+        let asked = self.project_preview;
+        let fs = Arc::clone(&self.services.fs);
+        let path = path.to_path_buf();
+        let (tx, rx) = flume::bounded(1);
+        spawn_thread("project-preview-stat", move || {
+            let _ = tx.send(fs.stat(&path).map(|entry| (path, entry)));
+        });
+        cx.spawn(async move |this, cx| {
+            let entry = rx.recv_async().await;
+            let _ = this.update(cx, |explorer, cx| {
+                // Another file was selected, or the project left, while a slow disk answered.
+                if explorer.project_preview != asked || !explorer.on_project() {
+                    return;
+                }
+                let Ok(Ok((path, entry))) = entry else {
+                    explorer.preview.update(cx, PreviewPane::clear);
+                    return;
+                };
+                let mut props = explorer.preview_props();
+                props.look_open = false;
+                props.look_leaving = None;
+                props.screen = screen;
+                props.width = width;
+                props.fill = true;
+                props.bordered = false;
+                explorer.preview.update(cx, |preview, cx| {
+                    preview.set_props(props, cx);
+                    preview.show(path, entry, cx);
+                });
+            });
+        })
+        .detach();
+    }
+
+    /// The project preview already shows this file: only the room it draws into changed.
+    pub(crate) fn size_project_preview(
+        &mut self,
+        width: Pixels,
+        screen: (gpui::Size<Pixels>, f32),
+        cx: &mut Context<Self>,
+    ) {
+        let mut props = self.preview_props();
+        props.look_open = false;
+        props.look_leaving = None;
+        props.screen = screen;
+        props.width = width;
+        props.fill = true;
+        props.bordered = false;
+        self.preview.update(cx, |preview, cx| {
+            preview.set_props(props, cx);
+            if let Some(shown) = preview.preview.as_ref() {
+                let path = shown.path.clone();
+                let entry = shown.entry.clone();
+                preview.show(path, entry, cx);
+            }
+        });
     }
 
     /// Called on every render: when the preview is open and the cursor moved to another item,

@@ -136,6 +136,7 @@ impl Workspace {
         if self.title_search_wanted(cx)
             && (self.settings_open()
                 || self.pdf_open()
+                || self.project_open()
                 || self.title_search_reveal != TitleSearchReveal::Off)
         {
             fixed += self.title_search_floor(window) + title_search_gap();
@@ -191,6 +192,7 @@ impl Workspace {
         } else if self.title_search_wanted(cx)
             && (self.settings_open()
                 || self.pdf_open()
+                || self.project_open()
                 || self.title_search_reveal != TitleSearchReveal::Off)
         {
             other += self.title_search_floor(window) + title_search_gap();
@@ -422,7 +424,8 @@ impl Workspace {
     /// Search sits on the title row with the tabs, except when the strip is placed in the title
     /// bar and a folder's path box holds it. A PDF tab has no path box, so its search stays here.
     fn title_search_wanted(&self, cx: &App) -> bool {
-        Self::search_on_title_row(cx) || (Self::tabs_in_title(cx) && self.pdf_open())
+        Self::search_on_title_row(cx)
+            || (Self::tabs_in_title(cx) && (self.pdf_open() || self.project_open()))
     }
 
     /// Width for the title search: leftover after the tabs, or none when even the minimum
@@ -446,6 +449,7 @@ impl Workspace {
             Some(leftover.min(title_search_max()))
         } else if self.settings_open()
             || self.pdf_open()
+            || self.project_open()
             || self.title_search_reveal != TitleSearchReveal::Off
         {
             Some(floor)
@@ -500,6 +504,9 @@ impl Workspace {
         if self.pdf_open() {
             return self.pdf_search_focused(window, cx);
         }
+        if self.project_open() {
+            return self.project_search_focused(window, cx);
+        }
         if self.settings_open() {
             return self
                 .pages
@@ -517,6 +524,8 @@ impl Workspace {
     fn title_search_floor(&self, window: &Window) -> Pixels {
         let placeholder = if self.pdf_open() {
             t!("pdf.search").into_owned()
+        } else if self.project_open() {
+            t!("project.search").into_owned()
         } else if self.settings_open() {
             t!("settings.find_setting").into_owned()
         } else {
@@ -622,6 +631,9 @@ impl Workspace {
     ) -> Option<AnyElement> {
         if self.pdf_open() {
             return self.pdf_search_box(window, cx);
+        }
+        if self.project_open() {
+            return self.project_search_box(window, cx);
         }
         if self.settings_open() {
             let panel = self.pages.settings.as_ref()?.panel.clone();

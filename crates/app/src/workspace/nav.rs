@@ -227,8 +227,10 @@ impl Workspace {
         swipe.last = Some(now);
         swipe.down += y.abs();
         let back = x > 0.;
-        let list_scrolls =
-            self.page_focus(cx).is_none() && self.active_view().read(cx).can_scroll_sideways(back);
+        // A list, or a PDF zoomed wider than the window.
+        let list_scrolls = self.pdf_scrolls_sideways(back, cx)
+            || (self.page_focus(cx).is_none()
+                && self.active_view().read(cx).can_scroll_sideways(back));
         let swipe = &mut self.nav.swipe;
         if list_scrolls || (swipe.lines != 0. && (swipe.lines > 0.) != back) {
             swipe.lines = 0.;
@@ -292,8 +294,29 @@ impl Workspace {
     ) {
         // The window timeline starts fresh each session. When it runs out, the active
         // pane can still have steps from before the restart (or from a moved tab).
+        if back && self.holds_project_file_tab() {
+            if self.pdf_open() || !self.active_view().read(cx).can_go(true) {
+                return;
+            }
+            let view = self.active_view().clone();
+            view.update(cx, |e, cx| {
+                e.go_back(&crate::explorer::GoBack, window, cx);
+            });
+            return;
+        }
         if Self::across_tabs(cx) && self.next_step(back, cx).is_some() {
             self.step_timeline(back, window, cx);
+            return;
+        }
+        if back
+            && self.project_open()
+            && let Some(pane) = self
+                .tabs
+                .get(self.active)
+                .and_then(|tab| tab.project.clone())
+            && pane.read(cx).settings_showing()
+        {
+            pane.update(cx, super::project::ProjectPane::close_settings);
             return;
         }
         let view = self.active_view().clone();
@@ -526,7 +549,17 @@ impl Workspace {
 
     /// Whether back or forward has a step it can take.
     fn can_step(&self, back: bool, cx: &App) -> bool {
+        if back && self.holds_project_file_tab() {
+            return !self.pdf_open() && self.active_view().read(cx).can_go(true);
+        }
         self.next_step(back, cx).is_some() || self.active_view().read(cx).can_go(back)
+    }
+
+    /// A tab opened from a project file stays put on Back.
+    fn holds_project_file_tab(&self) -> bool {
+        self.tabs
+            .get(self.active)
+            .is_some_and(|tab| tab.opened_from.is_some())
     }
 
     /// The panes' back and forward buttons show what the timeline can do when it is on, and the

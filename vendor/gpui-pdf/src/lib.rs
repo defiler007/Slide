@@ -37,8 +37,8 @@ use std::sync::Arc;
 use gpui::{
     AnyView, App, AppContext, Context, EventEmitter, FocusHandle, Hsla, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Render, RenderImage,
-    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, hsla, img, point,
-    px,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, hsla, img,
+    point, px,
 };
 // Only the forms layer maps field rects to window space.
 #[cfg(feature = "forms")]
@@ -289,6 +289,16 @@ struct ScrollbarMetrics {
 #[derive(Clone)]
 struct ScrollbarDrag;
 
+/// [`ScrollbarDrag`] for the thumb along the bottom, shown for pages wider than the view.
+#[derive(Clone)]
+struct SideScrollDrag;
+
+impl Render for SideScrollDrag {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        gpui::Empty
+    }
+}
+
 impl Render for ScrollbarDrag {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         gpui::Empty
@@ -416,6 +426,9 @@ struct Slot {
     image_gen: u64,
     /// A background rasterization is in flight (don't spawn another).
     loading: bool,
+    /// The generation this page last failed to render at: it isn't tried again until something
+    /// changes, or a broken page would be rasterized on every frame.
+    failed_gen: Option<u64>,
 }
 
 /// Colors for the [`PdfView`] chrome. Map your theme onto this; [`PdfStyle::default`]
@@ -613,6 +626,14 @@ pub struct PdfView {
     /// from the thumb's top at grab time, so the thumb tracks the cursor. `None` when
     /// not dragging the scrollbar.
     scrollbar_drag: Option<f32>,
+    /// The same for the thumb along the bottom, from the thumb's left.
+    side_drag: Option<f32>,
+    /// Width of the view at the last layout, to center the pages in.
+    view_w: f32,
+    /// The page last gone to and the offset (px ≥ 0) that put it at the top. While the view
+    /// hasn't moved from there, that is the current page, even when several pages fit and
+    /// another is in the middle.
+    landed: Option<(usize, f32)>,
     /// Active zoom-to-fit mode: re-fits on every viewport resize until a
     /// manual zoom clears it.
     fit: Option<FitMode>,
@@ -788,6 +809,9 @@ impl PdfView {
             pages: Vec::new(),
             scroll: ScrollHandle::new(),
             scrollbar_drag: None,
+            side_drag: None,
+            view_w: 0.0,
+            landed: None,
             fit: None,
             fit_viewport: (0.0, 0.0),
             zoom: 1.0,
@@ -874,6 +898,7 @@ impl PdfView {
             self.generation += 1;
             for slot in &mut self.pages {
                 slot.loading = false;
+                slot.failed_gen = None;
             }
         } else {
             for slot in std::mem::replace(&mut self.pages, vec![Slot::default(); n]) {
@@ -919,7 +944,7 @@ impl PdfView {
         }
         Some(Bounds::new(
             point(
-                cb.origin.x + px(nx * w),
+                cb.origin.x + self.scroll.offset().x + px(nx * w),
                 cb.origin.y + self.scroll.offset().y + px(ny * h),
             ),
             gpui::size(px(nw * w), px(nh * h)),
@@ -1007,6 +1032,20 @@ impl PdfView {
     /// The parsed document, once load has finished. `None` while loading, locked, or failed.
     pub fn document(&self) -> Option<Arc<Document>> {
         self.pdf.clone()
+    }
+
+    /// The file's bytes as they were read when it was opened.
+    pub fn source_bytes(&self) -> Option<Arc<Vec<u8>>> {
+        self.bytes.clone()
+    }
+
+    /// The text layer of `page`, if it is known by now. (`markup` feature.)
+    #[cfg(feature = "markup")]
+    pub fn page_text(&self, page: usize) -> Option<&PageText> {
+        match self.page_text.get(&page)? {
+            TextSlot::Ready(text) => Some(text),
+            TextSlot::Loading | TextSlot::Failed => None,
+        }
     }
 
     /// The page across the middle of the viewport.
@@ -1211,7 +1250,7 @@ impl PdfView {
             y = (page_top_y(&self.dims, pw, page) + self.display_mark(*r).y * disp_h - 48.0)
                 .max(0.0);
         }
-        self.scroll.set_offset(point(px(0.0), px(-y)));
+        self.scroll_to_y(y);
         // Flash, then clear after a beat (unless a newer reveal supersedes this one).
         self.flash = Some(page);
         self.flash_gen = self.flash_gen.wrapping_add(1);
@@ -1425,7 +1464,12 @@ impl PdfView {
         };
         let page = m.page.min(self.dims.len() - 1);
         let Some(rect) = m.rects.first() else { return };
-        let NormRect { y: ry, h: rh, .. } = self.display_mark(*rect);
+        let NormRect {
+            x: rx,
+            y: ry,
+            w: rw,
+            h: rh,
+        } = self.display_mark(*rect);
         let pw = self.page_width();
         let disp_h = display_height(self.dims[page], pw);
         let top = page_top_y(&self.dims, pw, page) + ry * disp_h;
@@ -1434,9 +1478,24 @@ impl PdfView {
         let viewport_h = f32::from(self.scroll.bounds().size.height).max(1.0);
         if top < scroll_y + 8.0 || bottom > scroll_y + viewport_h - 8.0 {
             let y = (top - 80.0).max(0.0);
-            self.scroll.set_offset(point(px(0.0), px(-y)));
+            self.scroll_to_y(y);
+        }
+        // Zoomed in, the match may be off to a side.
+        let view_w = f32::from(self.scroll.bounds().size.width);
+        let left = f32::from(-self.scroll.offset().x).max(0.0);
+        let (x0, x1) = (rx * pw, (rx + rw) * pw);
+        if pw > view_w && view_w > 1.0 && (x0 < left + 8.0 || x1 > left + view_w - 8.0) {
+            let x = ((x0 + x1 - view_w) / 2.0).clamp(0.0, pw - view_w);
+            self.scroll
+                .set_offset(point(px(-x), self.scroll.offset().y));
         }
         cx.notify();
+    }
+
+    /// Scroll `y` px down the column, staying where the view is sideways.
+    fn scroll_to_y(&self, y: f32) {
+        self.scroll
+            .set_offset(point(self.scroll.offset().x, px(-y)));
     }
 
     /// Map a window-space point to the page it's over and normalized page coords.
@@ -1450,6 +1509,7 @@ impl PdfView {
     #[cfg(feature = "markup")]
     fn point_to_page(&self, pos: gpui::Point<gpui::Pixels>) -> Option<(usize, NormPoint)> {
         let probe = f32::from(pos.y) - f32::from(self.scroll.offset().y);
+        let across = f32::from(pos.x) - f32::from(self.scroll.offset().x);
         for i in 0..self.dims.len() {
             let Some(cb) = self.scroll.bounds_for_item(i) else {
                 continue;
@@ -1462,7 +1522,7 @@ impl PdfView {
                 return Some((
                     i,
                     self.source_point(NormPoint {
-                        x: ((f32::from(pos.x) - left) / w).clamp(0.0, 1.0),
+                        x: ((across - left) / w).clamp(0.0, 1.0),
                         y: ((probe - top) / h).clamp(0.0, 1.0),
                     }),
                 ));
@@ -1572,10 +1632,35 @@ impl PdfView {
         if (z - self.zoom).abs() < 0.001 {
             return;
         }
-        let anchor = self.current_page_index();
+        let landed = self.landed_page();
+        let view = self.scroll.bounds().size;
+        let (view_w, view_h) = (f32::from(view.width), f32::from(view.height));
+        let (x, y) = (
+            f32::from(-self.scroll.offset().x).max(0.0),
+            f32::from(-self.scroll.offset().y).max(0.0),
+        );
+        // What is in the middle of the view: how far down which page, and how far across.
+        let width = self.page_width();
+        let page = current_page(&self.dims, width, y + view_h / 2.0);
+        let height = |width: f32| self.dims.get(page).map_or(0.0, |d| display_height(*d, width));
+        let down = (y + view_h / 2.0 - page_top_y(&self.dims, width, page)) / height(width).max(1.0);
+        let across = if width > view_w {
+            (x + view_w / 2.0) / width
+        } else {
+            0.5
+        };
+
         self.zoom = z;
         self.generation = self.generation.wrapping_add(1);
-        self.go_to_page(anchor, cx);
+        let width = self.page_width();
+        let x = (across * width - view_w / 2.0).clamp(0.0, (width - view_w).max(0.0));
+        let top = page_top_y(&self.dims, width, page);
+        let y = (top + down * height(width) - view_h / 2.0).max(0.0);
+        self.scroll.set_offset(point(px(-x), px(-y)));
+        // At the top of a page, stay there.
+        if let Some(page) = landed {
+            self.go_to_page(page, cx);
+        }
         cx.notify();
     }
 
@@ -1665,7 +1750,8 @@ impl PdfView {
         } else {
             page_top_y(&self.dims, self.page_width(), i)
         };
-        self.scroll.set_offset(point(px(0.0), px(-y)));
+        self.scroll_to_y(y);
+        self.landed = Some((i, y));
         cx.notify();
     }
 
@@ -1745,8 +1831,25 @@ impl PdfView {
         })
     }
 
-    /// The page across the middle of the viewport.
+    /// The page last gone to, while the view is still there (or as near as the end of the
+    /// document allows). At the very top that is the first page.
+    fn landed_page(&self) -> Option<usize> {
+        let at = f32::from(-self.scroll.offset().y);
+        let end = f32::from(self.scroll.max_offset().y);
+        if let Some((page, y)) = self.landed
+            && page < self.dims.len()
+            && ((at - y).abs() < 1.0 || (y > end && (at - end).abs() < 1.0))
+        {
+            return Some(page);
+        }
+        (at < 1.0).then_some(0)
+    }
+
+    /// The page gone to, or else the one across the middle of the viewport.
     fn current_page_index(&self) -> usize {
+        if let Some(page) = self.landed_page() {
+            return page;
+        }
         let mid = f32::from(-self.scroll.offset().y + self.scroll.bounds().size.height / 2.0);
         current_page(&self.dims, self.page_width(), mid)
     }
@@ -1812,7 +1915,10 @@ impl PdfView {
         for (i, slot) in self.pages.iter_mut().enumerate() {
             let in_window = i >= start && i <= end;
             if in_window {
-                if !slot.loading && (slot.image.is_none() || slot.image_gen != generation) {
+                if !slot.loading
+                    && slot.failed_gen != Some(generation)
+                    && (slot.image.is_none() || slot.image_gen != generation)
+                {
                     slot.loading = true;
                     to_render.push(i);
                 }
@@ -1858,6 +1964,9 @@ impl PdfView {
                     let mut retired = None;
                     if let Some(slot) = this.pages.get_mut(i) {
                         slot.loading = false;
+                        if page.is_none() {
+                            slot.failed_gen = Some(generation);
+                        }
                         if gen_now == generation
                             && in_window
                             && let Some(img) = page
@@ -1876,6 +1985,137 @@ impl PdfView {
             })
             .detach();
         }
+    }
+
+    /// The end of a drag over the pages: the text selected, or a highlight in highlight mode.
+    /// (`markup` feature.)
+    #[cfg(feature = "markup")]
+    fn finish_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Require a real drag: a bare click (or tiny jitter) must not create a highlight.
+        // Threshold is in normalized page coords (~a few pixels).
+        const MIN_DRAG: f32 = 0.005;
+        let Some((pg, a, b)) = self.sel_drag.take() else {
+            return;
+        };
+        cx.notify();
+        if (a.x - b.x).abs() < MIN_DRAG && (a.y - b.y).abs() < MIN_DRAG {
+            return;
+        }
+        // Outside highlight mode the drag just selects text to copy.
+        if !self.selecting {
+            self.text_sel = Some((pg, a, b));
+            return;
+        }
+        if self.area_mode {
+            if let Some(cb) = self.on_create_area.clone() {
+                let color = self.active_color_name();
+                cb(pg, norm_rect_between(a, b), color, window, cx);
+            } else if self.host_controls {
+                self.mark(pg, String::new(), 0, Some(norm_rect_between(a, b)));
+            }
+            return;
+        }
+        let sel = match self.page_text.get(&pg) {
+            Some(TextSlot::Ready(pt)) => pt.select(a, b),
+            _ => None,
+        };
+        if let Some(sel) = sel {
+            if let Some(cb) = self.on_create.clone() {
+                let color = self.active_color_name();
+                cb(pg, sel.quote, sel.occurrence, color, window, cx);
+            } else if self.host_controls {
+                self.mark(pg, sel.quote, sel.occurrence, None);
+            }
+        }
+    }
+
+    /// The thumb along the bottom: its left and width, and the most the pages scroll sideways.
+    /// `None` when they fit.
+    fn side_metrics(&self) -> Option<(f32, f32, f32)> {
+        let view_w = f32::from(self.scroll.bounds().size.width);
+        let max = self.page_width() - view_w;
+        if view_w < 1.0 || max <= 1.0 {
+            return None;
+        }
+        let track = view_w - SCROLLBAR_W;
+        let thumb = (view_w / self.page_width() * track).max(MIN_THUMB_H).min(track);
+        let x = f32::from(-self.scroll.offset().x).clamp(0.0, max);
+        Some((x / max * (track - thumb), thumb, max))
+    }
+
+    /// Whether the pages scroll further sideways, toward their left edge or their right one.
+    pub fn can_scroll_sideways(&self, toward_start: bool) -> bool {
+        self.side_metrics().is_some_and(|(_, _, max)| {
+            let x = f32::from(-self.scroll.offset().x);
+            if toward_start {
+                x > 0.5
+            } else {
+                x < max - 0.5
+            }
+        })
+    }
+
+    /// The scrollbar along the bottom, for pages wider than the view.
+    fn side_scrollbar(&self, style: PdfStyle, cx: &mut Context<Self>) -> Option<gpui::Div> {
+        let (left, width, _) = self.side_metrics()?;
+        let thumb = |a| Hsla {
+            a,
+            ..style.header_muted
+        };
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .bottom_0()
+                .w_full()
+                .h(px(SCROLLBAR_W))
+                .child(
+                    div()
+                        .id("pdf-side-scrollbar-thumb")
+                        .debug_selector(|| "pdf-side-scrollbar".to_owned())
+                        .absolute()
+                        .left(px(left))
+                        .bottom(px(2.0))
+                        .w(px(width))
+                        .h(px(SCROLLBAR_W - 4.0))
+                        .rounded(px((SCROLLBAR_W - 4.0) / 2.0))
+                        .bg(thumb(0.45))
+                        .hover(|h| h.bg(thumb(0.75)))
+                        .cursor_pointer()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                                if let Some((left, _, _)) = this.side_metrics() {
+                                    window.focus(&this.focus, cx);
+                                    let view = f32::from(this.scroll.bounds().origin.x);
+                                    this.side_drag = Some(f32::from(ev.position.x) - view - left);
+                                }
+                                cx.stop_propagation();
+                            }),
+                        )
+                        .on_drag(SideScrollDrag, |_, _, _, cx| {
+                            cx.stop_propagation();
+                            cx.new(|_| SideScrollDrag)
+                        })
+                        .on_drag_move(cx.listener(
+                            |this, e: &gpui::DragMoveEvent<SideScrollDrag>, _window, cx| {
+                                let bounds = this.scroll.bounds();
+                                if let Some(grab) = this.side_drag
+                                    && let Some((_, thumb, max)) = this.side_metrics()
+                                {
+                                    let view = f32::from(bounds.origin.x);
+                                    let track = f32::from(bounds.size.width) - SCROLLBAR_W;
+                                    let travel = (track - thumb).max(1.0);
+                                    let at = f32::from(e.event.position.x) - view - grab;
+                                    let x = at.clamp(0.0, travel) / travel * max;
+                                    this.scroll
+                                        .set_offset(point(px(-x), this.scroll.offset().y));
+                                    cx.notify();
+                                }
+                            },
+                        )),
+                ),
+        )
     }
 
     /// One header control button (clickable, hover-highlighted).
@@ -2007,14 +2247,26 @@ impl Render for PdfView {
         // which `point_to_page` maps the cursor against, instead of re-summing
         // `display_height`. That sum drifts from gpui's pixel-snapped layout (~0.18px per
         // Letter page → ~2 text rows off by page 150 of a long PDF).
+        // Marks, matches, links and fields are only laid out for the pages near the view: a
+        // long document can have more of them than a frame has time for.
+        let (near_first, near_last) = keep_window(
+            &self.dims,
+            page_width,
+            f32::from(-self.scroll.offset().y),
+            f32::from(self.scroll.bounds().size.height),
+        );
         let mut slots: Vec<gpui::AnyElement> = Vec::with_capacity(self.dims.len());
         for (i, dim) in self.dims.iter().enumerate() {
             let disp_h = display_height(*dim, page_width);
             let mut slot = div()
+                .debug_selector(|| format!("pdf-slot-{i}"))
                 .relative()
                 // The scroll container is now a flex column, so pages must NOT shrink to
                 // fit the viewport — keep their full height and let the column overflow.
                 .flex_shrink_0()
+                // Centered, but one wider than the view starts at its left edge, where the
+                // view can scroll to (automatic margins would center that one too).
+                .ml(px(((self.view_w - page_width) / 2.0).max(0.0)))
                 .w(px(page_width))
                 .h(px(disp_h))
                 .rounded(px(2.0))
@@ -2040,6 +2292,10 @@ impl Render for PdfView {
                             .child(format!("Page {}", i + 1)),
                     ),
             };
+            if i < near_first || i > near_last {
+                slots.push(slot.into_any_element());
+                continue;
+            }
             // Markup: overlay a translucent, clickable box on each line of every
             // located quote on this page.
             #[cfg(feature = "markup")]
@@ -2124,10 +2380,16 @@ impl Render for PdfView {
                 }
                 // Find-in-PDF: box every match on this page; emphasize the focused one.
                 #[cfg(feature = "search")]
-                for (mi, m) in self.matches.iter().enumerate() {
-                    if m.page != i {
-                        continue;
-                    }
+                // In reading order, so a page's matches are next to each other.
+                let first = self.matches.partition_point(|m| m.page < i);
+                #[cfg(feature = "search")]
+                for (mi, m) in self
+                    .matches
+                    .iter()
+                    .enumerate()
+                    .skip(first)
+                    .take_while(|(_, m)| m.page == i)
+                {
                     let current = self.current_match == Some(mi);
                     let fill = hsla(0.09, 0.95, 0.5, if current { 0.55 } else { 0.3 });
                     for r in &m.rects {
@@ -2649,47 +2911,12 @@ impl Render for PdfView {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _ev, window, cx| {
-                    let Some((pg, a, b)) = this.sel_drag.take() else {
-                        return;
-                    };
-                    // Require a real drag: a bare click (or tiny jitter) must not create a
-                    // highlight. Threshold is in normalized page coords (~a few pixels).
-                    const MIN_DRAG: f32 = 0.005;
-                    if (a.x - b.x).abs() < MIN_DRAG && (a.y - b.y).abs() < MIN_DRAG {
-                        cx.notify();
-                        return;
-                    }
-                    // Outside highlight mode the drag just selects text to copy.
-                    if !this.selecting {
-                        this.text_sel = Some((pg, a, b));
-                        cx.notify();
-                        return;
-                    }
-                    if this.area_mode {
-                        if let Some(cb) = this.on_create_area.clone() {
-                            let color = this.active_color_name();
-                            cb(pg, norm_rect_between(a, b), color, window, cx);
-                        } else if this.host_controls {
-                            this.mark(pg, String::new(), 0, Some(norm_rect_between(a, b)));
-                        }
-                        cx.notify();
-                        return;
-                    }
-                    let sel = match this.page_text.get(&pg) {
-                        Some(TextSlot::Ready(pt)) => pt.select(a, b),
-                        _ => None,
-                    };
-                    if let Some(sel) = sel {
-                        if let Some(cb) = this.on_create.clone() {
-                            let color = this.active_color_name();
-                            cb(pg, sel.quote, sel.occurrence, color, window, cx);
-                        } else if this.host_controls {
-                            this.mark(pg, sel.quote, sel.occurrence, None);
-                        }
-                    }
-                    cx.notify();
-                }),
+                cx.listener(|this, _ev, window, cx| this.finish_drag(window, cx)),
+            )
+            // Let go over the toolbar or past the window's edge, the drag is over just the same.
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _ev, window, cx| this.finish_drag(window, cx)),
             );
 
         // Find bar (search): a floating bar with the query, match count, and
@@ -2862,12 +3089,14 @@ impl Render for PdfView {
                                 let thumb_top =
                                     (pointer - m.track_top - grab).clamp(0.0, m.thumb_max_travel);
                                 let scroll_y = thumb_top / m.thumb_max_travel * m.max_scroll;
-                                this.scroll.set_offset(point(px(0.0), px(-scroll_y)));
+                                this.scroll_to_y(scroll_y);
                                 cx.notify();
                             },
                         )),
                 )
         });
+        let side_scrollbar = self.side_scrollbar(style, cx);
+        let view = cx.entity();
 
         // "Scroll to top": a floating button over the page area, shown once scrolled
         // down past half a viewport. Jumps to the document top (also bound to Home).
@@ -2960,19 +3189,22 @@ impl Render for PdfView {
                         div()
                             .relative()
                             .flex_1()
+                            // Or a page zoomed wider than the view would widen the view.
+                            .min_w_0()
                             .min_h_0()
                             .child(
                                 div()
                                     .id("pdf-scroll")
+                                    .debug_selector(|| "pdf-view".to_owned())
                                     .size_full()
-                                    .overflow_y_scroll()
+                                    .overflow_scroll()
                                     .track_scroll(&self.scroll)
                                     // The page column lives directly on the scroll element
                                     // (not nested) so each page is a tracked scroll item —
                                     // `point_to_page` reads real bounds via `bounds_for_item`.
                                     .flex()
                                     .flex_col()
-                                    .items_center()
+                                    .items_start()
                                     .gap(px(PAGE_GAP))
                                     .py(px(PAGE_PAD_Y))
                                     // Scrolling doesn't re-run render on its own; notify so
@@ -2982,7 +3214,28 @@ impl Render for PdfView {
                                     }))
                                     .children(slots),
                             )
+                            // The pages are placed by the view's width, which is only known
+                            // after a layout: a new one draws them again.
+                            .child(
+                                canvas(
+                                    move |bounds, _, cx| {
+                                        cx.defer(move |cx| {
+                                            view.update(cx, |this, cx| {
+                                                let width = f32::from(bounds.size.width);
+                                                if (width - this.view_w).abs() > 0.5 {
+                                                    this.view_w = width;
+                                                    cx.notify();
+                                                }
+                                            });
+                                        });
+                                    },
+                                    |_, (), _, _| {},
+                                )
+                                .absolute()
+                                .size_full(),
+                            )
                             .children(scrollbar)
+                            .children(side_scrollbar)
                             .children(scroll_top_btn),
                     ),
             )

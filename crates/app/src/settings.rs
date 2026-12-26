@@ -526,6 +526,12 @@ pub(crate) struct SessionTab {
     /// A PDF this tab was showing, so it comes back as that PDF.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) pdf: Option<PathBuf>,
+    /// A Slide project or checklist this tab was showing, so it comes back as that project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) project: Option<PathBuf>,
+    /// The checklist that was open in this project tab, so it comes back with the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) project_checklist: Option<PathBuf>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
     #[serde(flatten)]
@@ -1270,6 +1276,51 @@ pub(crate) struct Settings {
     pub(crate) single_click: bool,
     /// Activate local PDFs in the current tab. Off: the default program opens them.
     pub(crate) pdf_in_app: bool,
+    /// Name written on completed checklist steps.
+    pub(crate) project_user_name: String,
+    /// Unique initials written on completed checklist steps.
+    pub(crate) project_initials: String,
+    /// Folder that holds checklist libraries.
+    pub(crate) project_libraries: String,
+    /// Open a project or checklist over the current tab. Off: a new tab.
+    pub(crate) project_open_here: bool,
+    /// Width of the project tree column, at 100% (0 is the default).
+    pub(crate) project_tree_width: f32,
+    /// Visible project tree columns, in order.
+    pub(crate) project_tree_columns: Vec<String>,
+    /// Project tree column used for sorting.
+    pub(crate) project_tree_sort: String,
+    /// Project tree sorts descending.
+    pub(crate) project_tree_sort_desc: bool,
+    /// How the project tree is grouped: folder, type, signed, or status.
+    pub(crate) project_tree_group: String,
+    /// Project tree column widths as `column:width` entries.
+    pub(crate) project_tree_column_widths: Vec<String>,
+    /// Project tree columns whose width was set by hand; the others fit their contents.
+    pub(crate) project_tree_sized_columns: Vec<String>,
+    /// Recent custom colors chosen for project tags and sign-off ticks.
+    #[serde(default)]
+    pub(crate) project_recent_colors: Vec<u32>,
+    /// Administrators may sign off tree items.
+    pub(crate) project_sign_admin: bool,
+    /// Authors may sign off tree items.
+    pub(crate) project_sign_author: bool,
+    /// Preparers may sign off tree items.
+    pub(crate) project_sign_preparer: bool,
+    /// Reviewers may sign off tree items.
+    pub(crate) project_sign_reviewer: bool,
+    /// Viewers may sign off tree items.
+    pub(crate) project_sign_viewer: bool,
+    /// Tick look for an administrator sign-off: symbol and `#RRGGBB`.
+    pub(crate) project_tick_admin: String,
+    /// Tick look for an author sign-off.
+    pub(crate) project_tick_author: String,
+    /// Tick look for a preparer sign-off.
+    pub(crate) project_tick_preparer: String,
+    /// Tick look for a reviewer sign-off.
+    pub(crate) project_tick_reviewer: String,
+    /// Tick look for a viewer sign-off.
+    pub(crate) project_tick_viewer: String,
     /// Open archives as folders in Slide. Off: the default archiving program opens them.
     pub(crate) archives_as_folders: bool,
     /// With [`single_click`](Self::single_click): resting the pointer on an item selects it, as
@@ -1546,6 +1597,33 @@ impl Default for Settings {
             show_protected: false,
             single_click: false,
             pdf_in_app: true,
+            project_user_name: String::new(),
+            project_initials: String::new(),
+            project_libraries: String::new(),
+            project_open_here: true,
+            project_tree_width: 0.,
+            project_tree_columns: vec![
+                "status".into(),
+                "name".into(),
+                "tags".into(),
+                "signed".into(),
+            ],
+            project_tree_sort: "manual".into(),
+            project_tree_sort_desc: false,
+            project_tree_group: "folder".into(),
+            project_tree_column_widths: Vec::new(),
+            project_tree_sized_columns: Vec::new(),
+            project_recent_colors: Vec::new(),
+            project_sign_admin: true,
+            project_sign_author: false,
+            project_sign_preparer: false,
+            project_sign_reviewer: true,
+            project_sign_viewer: false,
+            project_tick_admin: "✓ #C62828".into(),
+            project_tick_author: "✓ #1565C0".into(),
+            project_tick_preparer: "✓ #2E7D32".into(),
+            project_tick_reviewer: "✓ #6A1B9A".into(),
+            project_tick_viewer: "✓ #546E7A".into(),
             archives_as_folders: true,
             point_to_select: true,
             full_dates: false,

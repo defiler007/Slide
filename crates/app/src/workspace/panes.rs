@@ -55,7 +55,7 @@ impl Workspace {
         if self
             .tabs
             .get(tab_ix)
-            .is_none_or(|t| t.is_split() || t.is_pdf())
+            .is_none_or(|t| t.is_split() || t.covers())
         {
             return;
         }
@@ -161,8 +161,8 @@ impl Workspace {
             || into >= self.tabs.len()
             || self.tabs[from].is_split()
             || self.tabs[into].is_split()
-            || self.tabs[from].is_pdf()
-            || self.tabs[into].is_pdf()
+            || self.tabs[from].covers()
+            || self.tabs[into].covers()
         {
             return;
         }

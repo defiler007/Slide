@@ -477,6 +477,8 @@ pub(crate) struct DragPreview {
     kind: FileKind,
     /// The first item's extension, in lowercase, for its icon.
     ext: String,
+    /// The first item's file name, so Slide settings files keep their own icon.
+    name: String,
     /// Offset of the press from the row's top-left. GPUI draws the drag view at cursor minus this
     /// offset, so without compensating, grabbing a wide row in the middle puts the card far away.
     grab: gpui::Point<gpui::Pixels>,
@@ -743,11 +745,16 @@ impl DragPreview {
             .first()
             .and_then(|path| path.extension())
             .map_or_default(|ext| ext.to_string_lossy().to_lowercase());
+        let name = paths
+            .first()
+            .and_then(|path| path.file_name())
+            .map_or_default(|n| n.to_string_lossy().into_owned());
         Self {
             label: label.into(),
             count: paths.len(),
             kind,
             ext,
+            name,
             grab: gpui::Point::default(),
         }
     }
@@ -863,6 +870,8 @@ pub(crate) struct HoveredPlace {
     /// The folder it shows, or that its shortcut leads to; the program it is.
     pub(crate) dest: Option<PathBuf>,
     pub(crate) decision: DropDecision,
+    /// The files dragged over it.
+    pub(crate) paths: Arc<Vec<PathBuf>>,
 }
 
 // Not observed: rewritten on every move of a drag, and GPUI already refreshes the window on every
@@ -946,6 +955,7 @@ fn report<T: 'static>(
                 zone,
                 dest: dest.map(Path::to_path_buf),
                 decision,
+                paths: Arc::default(),
             });
         }
     }
@@ -994,8 +1004,13 @@ impl Render for DragPreview {
                     .gap(theme::s_8())
                     .child(if self.count > 1 {
                         typed_icon(FileKind::Other, "", theme::icon())
-                    } else {
+                    } else if self.kind == FileKind::Folder {
                         typed_icon(self.kind, &self.ext, theme::icon())
+                    } else {
+                        crate::file_icons::icon(
+                            arke_core::file_look::Look::of_name(self.kind, &self.name),
+                            theme::icon(),
+                        )
                     })
                     .child(self.label.clone()),
             )
@@ -1297,6 +1312,7 @@ impl FileDrag {
 
     /// What letting go over `target` (in `zone` of it, showing the folder `dest`) would do, with
     /// the keys and the button of the drag.
+    #[cfg(test)]
     pub(crate) fn decide(
         &self,
         target: Target,
@@ -1304,6 +1320,19 @@ impl FileDrag {
         dest: Option<&Path>,
         window: &Window,
         cx: &App,
+    ) -> DropDecision {
+        self.decide_with(target, zone, dest, window, cx, drag_default(cx))
+    }
+
+    /// Like [`Self::decide`], with the drag default this place asks for.
+    pub(crate) fn decide_with(
+        &self,
+        target: Target,
+        zone: Zone,
+        dest: Option<&Path>,
+        window: &Window,
+        cx: &App,
+        drag_default: DragDefault,
     ) -> DropDecision {
         let dest_volume = dest.and_then(volume);
         let dest = dest.map(|path| {
@@ -1328,7 +1357,7 @@ impl FileDrag {
             dest,
             keys: Keys::from(self.modifiers(window)),
             button: self.button(cx),
-            drag_default: drag_default(cx),
+            drag_default,
         })
     }
 
@@ -1430,6 +1459,7 @@ pub(crate) enum Added {
 }
 
 type AddFn = Rc<dyn Fn(Added, &mut Window, &mut App)>;
+type LandFn = Rc<dyn Fn(&[PathBuf], &mut Window, &mut App)>;
 
 /// A place that takes file drags, as it describes itself to [`TakesDrops::drop_target`].
 #[derive(Clone)]
@@ -1456,9 +1486,22 @@ pub(crate) struct DropPlace {
     /// stays a favorite). Not over a list's blank space: see [`Self::not_for_favorites`].
     for_favorites: bool,
     on_add: Option<AddFn>,
+    /// Told what is let go on it, before it is put into its folder.
+    on_land: Option<LandFn>,
     /// It is this shortcut: the folder it leads to, if it does, and `target` and `dest` only if
     /// not ([`Self::seen`]).
     shortcut: Option<Rc<Path>>,
+    /// A drag with no key copies, as project folders always do.
+    copy_default: bool,
+    /// Whether holding a drag here starts the spring countdown.
+    springs: Springs,
+}
+
+/// Whether a drop place spring-opens or expands while a drag rests on it.
+#[derive(Clone, Copy)]
+enum Springs {
+    On,
+    Off,
 }
 
 impl DropPlace {
@@ -1531,7 +1574,10 @@ impl DropPlace {
             favorites_tree: false,
             for_favorites: true,
             on_add: None,
+            on_land: None,
             shortcut: None,
+            copy_default: false,
+            springs: Springs::On,
         }
     }
 
@@ -1550,8 +1596,25 @@ impl DropPlace {
             favorites_tree: false,
             for_favorites: false,
             on_add: None,
+            on_land: None,
             shortcut: None,
+            copy_default: false,
+            springs: Springs::On,
         }
+    }
+
+    /// A drag with no key copies here; Shift still moves, Ctrl still copies.
+    #[must_use]
+    pub(crate) fn copy_default(mut self) -> Self {
+        self.copy_default = true;
+        self
+    }
+
+    /// Holding a drag here does not open or expand the folder.
+    #[must_use]
+    pub(crate) fn no_spring(mut self) -> Self {
+        self.springs = Springs::Off;
+        self
     }
 
     pub(crate) fn look(mut self, look: Look) -> Self {
@@ -1605,6 +1668,16 @@ impl DropPlace {
     /// Adds to the shelf or the favorites, when the policy says the drop does.
     pub(crate) fn on_add(mut self, add: impl Fn(Added, &mut Window, &mut App) + 'static) -> Self {
         self.on_add = Some(Rc::new(add));
+        self
+    }
+
+    /// Hears of the files let go on it before they go into its folder, to keep the place they
+    /// were let go at.
+    pub(crate) fn on_land(
+        mut self,
+        land: impl Fn(&[PathBuf], &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_land = Some(Rc::new(land));
         self
     }
 
@@ -1666,8 +1739,18 @@ impl DropPlace {
 
     /// The policy's answer for `drag` over this place, now.
     fn decide(&self, drag: &FileDrag, window: &Window, cx: &App) -> DropDecision {
+        self.decide_at(drag, self.zone(window, cx), window, cx)
+    }
+
+    /// [`Self::decide`] for `zone` of this place.
+    fn decide_at(&self, drag: &FileDrag, zone: Zone, window: &Window, cx: &App) -> DropDecision {
         let (target, dest) = self.seen(drag, cx);
-        drag.decide(target, self.zone(window, cx), dest.as_deref(), window, cx)
+        let default = if self.copy_default {
+            DragDefault::Copy
+        } else {
+            drag_default(cx)
+        };
+        drag.decide_with(target, zone, dest.as_deref(), window, cx, default)
     }
 
     /// What its countdown does when the policy's `action` ends it.
@@ -1889,8 +1972,13 @@ fn moved<T: 'static>(
     let pos = e.event.position;
     let zone = place.zone_at(e.bounds, pos);
     let (target, dest) = place.seen(&drag, cx);
-    let decision = drag.decide(target, zone, dest.as_deref(), window, cx);
+    let decision = place.decide_at(&drag, zone, window, cx);
     report(place, Some((zone, decision, dest.as_deref())), e, cx);
+    if let Some(hovered) = &mut cx.default_global::<DropHover>().place
+        && hovered.key == place.key
+    {
+        hovered.paths = Arc::clone(&drag.paths);
+    }
     let Some(tab) = &place.tab else {
         return;
     };
@@ -1907,7 +1995,10 @@ fn moved<T: 'static>(
     if let Some(spring) = decision.spring {
         debug_assert_eq!(spring.delay, crate::spring::SPRING_DELAY, "one delay");
     }
-    match decision.spring.and_then(|s| place.spring_action(s.action)) {
+    match matches!(place.springs, Springs::On)
+        .then(|| decision.spring.and_then(|s| place.spring_action(s.action)))
+        .flatten()
+    {
         Some(action) => crate::spring::hover_at(
             place.key.to_string(),
             action,
@@ -1928,8 +2019,8 @@ fn shortcut_read(place: &DropPlace, drag: &FileDrag, window: &mut Window, cx: &m
     let rests = cx.has_active_drag()
         && hovered_at(window.mouse_position(), cx).is_some_and(|p| p.key == place.key);
     if rests {
-        let (target, dest) = place.seen(drag, cx);
-        let decision = drag.decide(target, Zone::Middle, dest.as_deref(), window, cx);
+        let dest = place.seen(drag, cx).1;
+        let decision = place.decide_at(drag, Zone::Middle, window, cx);
         if let Some(hovered) = &mut cx.default_global::<DropHover>().place {
             hovered.decision = decision;
             hovered.dest = dest.as_deref().map(Path::to_path_buf);
@@ -2013,7 +2104,12 @@ fn let_go_on_read(
     cx: &mut App,
 ) {
     let (target, dest) = place.led(Some(lead));
-    let decision = drag.decide(target, Zone::Middle, dest.as_deref(), window, cx);
+    let default = if place.copy_default {
+        DragDefault::Copy
+    } else {
+        drag_default(cx)
+    };
+    let decision = drag.decide_with(target, Zone::Middle, dest.as_deref(), window, cx, default);
     if decision.accepts {
         let dest = dest.as_deref().map(Path::to_path_buf);
         let shown = place.tab.as_ref().and_then(|tab| tab.shown(cx));
@@ -2049,8 +2145,8 @@ fn dropped(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let (target, dest) = place.seen(&drag, cx);
-    let decision = drag.decide(target, place.zone(window, cx), dest.as_deref(), window, cx);
+    let dest = place.seen(&drag, cx).1;
+    let decision = place.decide(&drag, window, cx);
     match (decision.op, place.on_add.as_ref()) {
         (Op::WaitForShortcut, _) => {
             if let Some(runner) = runner {
@@ -2080,6 +2176,11 @@ fn dropped(
         (Op::AddToShelf | Op::AddFavorite, None) => {}
         _ => {
             if let Some(runner) = runner {
+                if decision.accepts
+                    && let Some(land) = &place.on_land
+                {
+                    land(&drag.paths, window, cx);
+                }
                 let dest = dest.as_deref().map(Path::to_path_buf);
                 let shown = place.tab.as_ref().and_then(|tab| tab.shown(cx));
                 apply(drag, decision, dest, &runner, shown.as_ref(), window, cx);

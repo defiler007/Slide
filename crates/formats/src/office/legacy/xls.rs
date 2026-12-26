@@ -1,10 +1,12 @@
 //! MS-XLS (BIFF8). Read the globals and seek directly to the selected worksheet. Neither the
 //! sheet dimensions nor a string count determines an allocation. Formulas are cached values only.
 
+use std::collections::HashMap;
+
 use super::{Malformed, OfficeError, Result, Workbook, bytes, dword, take, word};
 use crate::office::{
     Cell, MAX_CELL, MAX_PART, MAX_STYLE_ITEMS, SHEET_COLS, SHEET_ROWS, Sheet, builtin_format,
-    format_number,
+    classify_format, format_number,
 };
 
 const BOF: u16 = 0x0809;
@@ -18,6 +20,10 @@ const RK: u16 = 0x027e;
 const MUL_RK: u16 = 0x00bd;
 const FORMULA: u16 = 0x0006;
 const NUMBER: u16 = 0x0203;
+const STRING: u16 = 0x0207;
+const SHARED_FORMULA: u16 = 0x04bc;
+const ARRAY: u16 = 0x0221;
+const TABLE: u16 = 0x0236;
 const MAX_SHEETS: usize = 256;
 const MAX_STRINGS: usize = 65_536;
 
@@ -119,6 +125,8 @@ struct Globals {
     sheets: Vec<(String, usize)>,
     strings: Vec<String>,
     formats: Vec<u16>,
+    /// The file's own number formats, by the id the cell formats use.
+    custom: HashMap<u16, String>,
     date1904: bool,
     truncated: bool,
 }
@@ -134,6 +142,18 @@ impl Globals {
                 0x0022 => globals.date1904 = word(body, 0)? != 0,
                 0x00e0 if globals.formats.len() < MAX_STYLE_ITEMS => {
                     globals.formats.push(word(body, 2)?);
+                }
+                0x041e if globals.custom.len() < MAX_STYLE_ITEMS => {
+                    let id = word(body, 0)?;
+                    // One that can't be read costs its cells their format, not the workbook.
+                    if let Ok(code) = (Strings {
+                        part: &body[2..],
+                        rest: &[],
+                    })
+                    .read(false)
+                    {
+                        globals.custom.insert(id, code);
+                    }
                 }
                 // BoundSheet8: visible worksheets only (not charts, macros or VB modules).
                 0x0085 if word(body, 4)? == 0 => {
@@ -174,11 +194,11 @@ impl Globals {
             return Err(Malformed);
         }
         let id = self.formats.get(usize::from(xf)).copied().unwrap_or(0);
-        let text = format_number(
-            &value.to_string(),
-            &builtin_format(u32::from(id)),
-            self.date1904,
-        );
+        let format = self
+            .custom
+            .get(&id)
+            .map_or_else(|| builtin_format(u32::from(id)), |c| classify_format(c));
+        let text = format_number(&value.to_string(), &format, self.date1904);
         Ok(Cell {
             text,
             numeric: true,
@@ -204,10 +224,19 @@ impl Globals {
             FORMULA if word(body, 12)? == 0xffff => {
                 // A non-numeric cached formula result. String results follow in a String record.
                 match body[6] {
-                    0 if word(rest, 0)? == 0x0207 => {
+                    0 => {
                         let mut rest = rest;
-                        let (_, part) = record(&mut rest)?;
-                        Strings { part, rest }.read(false)?
+                        let mut next = record(&mut rest)?;
+                        // The first cell of a shared, array or table formula has that formula
+                        // in between.
+                        if matches!(next.0, SHARED_FORMULA | ARRAY | TABLE) {
+                            next = record(&mut rest)?;
+                        }
+                        if next.0 == STRING {
+                            Strings { part: next.1, rest }.read(false)?
+                        } else {
+                            String::new()
+                        }
                     }
                     1 | 2 => boolean_or_error(&[body[8], body[6] - 1]),
                     _ => String::new(),

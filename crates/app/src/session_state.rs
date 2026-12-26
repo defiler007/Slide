@@ -252,7 +252,7 @@ impl SessionState {
         {
             if !tabs
                 .iter()
-                .any(|t| t.panes == tab.panes && t.pdf == tab.pdf)
+                .any(|t| t.panes == tab.panes && t.pdf == tab.pdf && t.project == tab.project)
             {
                 tabs.push(SessionTab {
                     home: false,
@@ -577,6 +577,8 @@ mod tests {
             expanded: Vec::new(),
             histories: Vec::new(),
             pdf: None,
+            project: None,
+            project_checklist: None,
             other: serde_json::Map::new(),
         }
     }

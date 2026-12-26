@@ -1,0 +1,271 @@
+//! Work already on disk survives copies, new projects, deletes and people saving at once.
+
+#![expect(clippy::unwrap_used, reason = "a failing test should stop right there")]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::thread;
+
+use arke_project::{
+    Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, StepPatch, adopt_dropped_lists,
+    append_library_checklist, copy_item, create_checklist, create_project, docs_dir,
+    load_checklist, load_project, load_signoffs, note_deleted, rename_item, restore_deleted,
+    save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags, set_sign_mark,
+    stamp_new_files,
+};
+
+struct Held {
+    dir: tempfile::TempDir,
+    root: PathBuf,
+    docs: PathBuf,
+    list: PathBuf,
+    me: Actor,
+}
+
+fn held() -> Held {
+    let dir = tempfile::tempdir().unwrap();
+    let me = Actor {
+        account: "OFFICE\\maria".into(),
+        name: "Maria".into(),
+        initials: "MA".into(),
+    };
+    let root = create_project(dir.path(), "Client", &me).unwrap().root;
+    save_setup(&root, &me, ProjectPolicies::default()).unwrap();
+    let docs = docs_dir(&root);
+    Held {
+        list: docs.join("Planning").join("Planning.list"),
+        dir,
+        root,
+        docs,
+        me,
+    }
+}
+
+/// Comments on the first step, and completes it when asked.
+fn comment(list: &Path, text: &str, complete: bool, me: &Actor) -> Result<(), Error> {
+    let step = load_checklist(list)?.groups[0].steps[0].clone();
+    let patch = StepPatch {
+        step_id: step.id,
+        expected_revision: step.answer.revision,
+        value: None,
+        comment: text.into(),
+        complete,
+    };
+    save_answers(list, &[patch], me).map(|_| ())
+}
+
+fn first_answer(list: &Path) -> arke_project::Answer {
+    load_checklist(list).unwrap().groups[0].steps[0]
+        .answer
+        .clone()
+}
+
+fn altered(held: &Held, path: &Path) -> bool {
+    let key = path
+        .strip_prefix(&held.root)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/");
+    matches!(
+        scan_integrity(&held.root).get(&key),
+        Some(ItemIntegrity::Altered { .. } | ItemIntegrity::AlteredAfterSignOff { .. })
+    )
+}
+
+#[test]
+fn a_copy_made_outside_slide_gets_the_new_id_and_the_original_keeps_its_answers() {
+    // Both sort before the original: Windows' own copy name, and the same name in another folder.
+    for copy in [
+        "Planning/Planning - Copy.list",
+        "Completion/Planning.list",
+        "Zeta.list",
+    ] {
+        let held = held();
+        comment(&held.list, "Checked", true, &held.me).unwrap();
+        let before = load_checklist(&held.list).unwrap();
+        let copy = held.docs.join(copy);
+        fs::copy(&held.list, &copy).unwrap();
+        adopt_dropped_lists(&held.root).unwrap();
+        assert_eq!(load_checklist(&held.list).unwrap(), before);
+        assert_ne!(load_checklist(&copy).unwrap().id, before.id);
+        assert!(!first_answer(&copy).complete, "the copy starts unmarked");
+    }
+}
+
+#[test]
+fn a_new_project_never_replaces_one_that_is_there() {
+    let held = held();
+    comment(&held.list, "Keep", false, &held.me).unwrap();
+    let state = load_project(&held.root).unwrap().state;
+    let again = create_project(held.dir.path(), "Client", &held.me);
+    assert!(matches!(again, Err(Error::ProjectExists(_))));
+    assert_eq!(first_answer(&held.list).comment, "Keep");
+    assert_eq!(load_project(&held.root).unwrap().state, state);
+
+    // The entry file was renamed: the folder still holds a project.
+    fs::rename(
+        held.root.join("Client.slide"),
+        held.root.join("Other.slide"),
+    )
+    .unwrap();
+    let again = create_project(held.dir.path(), "Client", &held.me);
+    assert!(matches!(again, Err(Error::ProjectExists(_))));
+
+    // A plain folder of that name can still become a project.
+    fs::create_dir(held.dir.path().join("Plain")).unwrap();
+    create_project(held.dir.path(), "Plain", &held.me).unwrap();
+}
+
+#[test]
+fn a_folder_is_not_copied_into_itself() {
+    let held = held();
+    let folder = held.docs.join("Planning");
+    let inner = folder.join("Inner");
+    fs::create_dir(&inner).unwrap();
+    for dest in [&folder, &inner] {
+        assert!(copy_item(&held.root, &folder, dest, &held.me).is_err());
+    }
+    assert!(!folder.join("Planning").exists());
+    assert!(!inner.join("Planning").exists());
+    let beside = copy_item(&held.root, &folder, &held.docs, &held.me).unwrap();
+    assert!(beside.join("Planning.list").is_file());
+}
+
+#[test]
+fn sign_offs_made_at_once_are_all_kept() {
+    let held = held();
+    let files: Vec<PathBuf> = (0..12)
+        .map(|n| held.docs.join(format!("file {n}.txt")))
+        .collect();
+    for file in &files {
+        fs::write(file, b"x").unwrap();
+    }
+    thread::scope(|scope| {
+        for file in &files {
+            let held = &held;
+            scope.spawn(move || {
+                set_sign_mark(&held.root, file, &held.me, "preparer", true).unwrap();
+            });
+        }
+    });
+    assert_eq!(load_signoffs(&held.root).len(), files.len());
+}
+
+#[test]
+fn a_damaged_sign_off_file_is_reported_and_left_as_it_is() {
+    let held = held();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    let stored = held.root.join(DATA_DIR).join("signoff.json");
+    let mut bytes = fs::read(&stored).unwrap();
+    bytes.truncate(bytes.len() - 3);
+    fs::write(&stored, &bytes).unwrap();
+    let file = held.docs.join("file.txt");
+    fs::write(&file, b"x").unwrap();
+    assert!(set_sign_mark(&held.root, &file, &held.me, "preparer", true).is_err());
+    rename_item(&held.root, &file, "renamed", &held.me).unwrap();
+    assert_eq!(fs::read(&stored).unwrap(), bytes);
+}
+
+#[test]
+fn answers_survive_steps_added_from_the_library_at_the_same_time() {
+    let held = held();
+    let source = held.dir.path().join("source.list");
+    fs::copy(&held.list, &source).unwrap();
+    thread::scope(|scope| {
+        let added = scope.spawn(|| {
+            for _ in 0..20 {
+                append_library_checklist(&held.list, &source, &held.me).unwrap();
+            }
+        });
+        for n in 0..20 {
+            let text = format!("note {n}");
+            comment(&held.list, &text, false, &held.me).unwrap();
+            assert_eq!(first_answer(&held.list).comment, text);
+        }
+        added.join().unwrap();
+    });
+    assert_eq!(load_checklist(&held.list).unwrap().groups.len(), 21);
+}
+
+#[test]
+fn tags_survive_renames_at_the_same_time() {
+    let held = held();
+    let mut file = held.docs.join("file.txt");
+    fs::write(&file, b"x").unwrap();
+    let state = save_project_tag(&held.root, &held.me, None, "First", "", 1).unwrap();
+    set_file_tags(&held.root, &file, vec![state.tags[0].id], &held.me).unwrap();
+    thread::scope(|scope| {
+        let renames = scope.spawn(|| {
+            for n in 0..20 {
+                file = rename_item(&held.root, &file, &format!("file {n}"), &held.me).unwrap();
+            }
+        });
+        for n in 0..20 {
+            save_project_tag(&held.root, &held.me, None, &format!("Tag {n}"), "", 1).unwrap();
+        }
+        renames.join().unwrap();
+    });
+    let state = load_project(&held.root).unwrap().state;
+    assert_eq!(state.tags.len(), 21);
+    assert!(state.file_tags.contains_key(".slide-docs/file 19.txt"));
+}
+
+#[test]
+fn checklists_saved_at_once_are_not_reported_as_altered() {
+    let held = held();
+    let lists: Vec<PathBuf> = (0..6)
+        .map(|n| create_checklist(&held.root, &held.docs, &format!("List {n}"), &held.me).unwrap())
+        .collect();
+    thread::scope(|scope| {
+        for list in &lists {
+            let me = &held.me;
+            scope.spawn(move || {
+                for n in 0..8 {
+                    comment(list, &format!("note {n}"), false, me).unwrap();
+                }
+            });
+        }
+    });
+    for list in &lists {
+        assert!(!altered(&held, list), "{}", list.display());
+    }
+}
+
+#[test]
+fn undoing_a_delete_brings_back_sign_offs_and_tags() {
+    let held = held();
+    let folder = held.docs.join("Planning");
+    let state = save_project_tag(&held.root, &held.me, None, "First", "", 1).unwrap();
+    set_file_tags(&held.root, &held.list, vec![state.tags[0].id], &held.me).unwrap();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    let (signed, tagged) = (
+        load_signoffs(&held.root),
+        load_project(&held.root).unwrap().state.file_tags,
+    );
+    let away = held.dir.path().join("bin");
+    fs::rename(&folder, &away).unwrap();
+    let marks = note_deleted(&held.root, &folder, &held.me).unwrap();
+    assert!(load_signoffs(&held.root).is_empty());
+
+    fs::rename(&away, &folder).unwrap();
+    // The project may notice the file before the undo has put its marks back.
+    stamp_new_files(&held.root, &held.me);
+    restore_deleted(&held.root, &marks, &held.me).unwrap();
+    assert_eq!(load_signoffs(&held.root), signed);
+    assert_eq!(load_project(&held.root).unwrap().state.file_tags, tagged);
+    assert!(!altered(&held, &held.list));
+}
+
+#[test]
+fn a_save_leaves_a_neighbour_named_tmp_alone() {
+    let held = held();
+    let mine = held.list.with_extension("tmp");
+    fs::write(&mine, b"mine").unwrap();
+    comment(&held.list, "Saved", false, &held.me).unwrap();
+    assert_eq!(fs::read(&mine).unwrap(), b"mine");
+    let left: Vec<_> = fs::read_dir(held.docs.join("Planning"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left.len(), 2, "nothing left behind: {left:?}");
+}

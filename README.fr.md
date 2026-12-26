@@ -66,6 +66,10 @@ Vous hésitez ? La plupart des PC sont en x64. Il faut Windows 10 version 1809, 
 - **Il est conçu pour travailler dans de nombreux dossiers à la fois.** Des onglets dans une barre
   latérale verticale, des espaces de travail, et deux volets qui naviguent de façon synchronisée ou
   comparent leur contenu.
+- **PDF et projets.** Le texte des PDF numérisés peut être reconnu par OCR et enregistré dans le PDF.
+  Un projet Slide réunit les fichiers, les listes de contrôle et les signatures d'un dossier, avec des
+  rôles qui définissent qui peut modifier, répondre et terminer
+  ([en savoir plus](docs/features.md#projects), en anglais).
 - **Étiquettes et icônes Windows.** Les fichiers peuvent porter des étiquettes Slide, et les
   fichiers, dossiers et onglets peuvent utiliser les icônes du système de fichiers Windows.
   Paramètres › À propos › Détails du programme affiche l'application, les assemblys, les droits

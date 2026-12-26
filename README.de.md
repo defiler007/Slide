@@ -65,6 +65,10 @@ Nicht sicher, welche Version? Die meisten PCs sind x64. Erforderlich ist Windows
 - **Es ist für die Arbeit in vielen Ordnern gleichzeitig gebaut.** Registerkarten in einer vertikalen
   Seitenleiste, Arbeitsbereiche und zwei Bereiche, die synchron navigieren oder ihren Inhalt
   vergleichen.
+- **PDFs und Projekte.** Gescannte PDFs lassen sich per OCR erkennen, und der Text kann im PDF
+  gespeichert werden. Ein Slide-Projekt hält Dateien, Checklisten und Freigaben eines Ordners
+  zusammen, mit Rollen dafür, wer bearbeiten, antworten und abschließen darf
+  ([mehr](docs/features.md#projects), auf Englisch).
 - **Tags und Windows-Symbole.** Dateien können Slide-Tags tragen, und Dateien, Ordner und
   Registerkarten können die Windows-Dateisystemsymbole verwenden. Einstellungen › Info ›
   Programmdetails zeigt Anwendung, Assemblys, Urheberrecht und Lizenz.

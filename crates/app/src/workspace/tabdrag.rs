@@ -348,7 +348,7 @@ impl Workspace {
     /// (Home, Settings, the Recycle Bin) covers it.
     pub(super) fn tab_drop_folder(&self, ix: usize, cx: &App) -> Option<PathBuf> {
         let tab = self.tabs.get(ix)?;
-        if tab.is_pdf() {
+        if tab.covers() {
             return None;
         }
         let view = tab.view();

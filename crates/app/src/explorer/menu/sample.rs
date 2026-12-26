@@ -94,7 +94,7 @@ impl MenuKind {
             Self::Several => several(),
             // Of the items in it, as a right click on one opens; its empty space has the rows of
             // a folder's.
-            Self::Archive => archive_menu(file(self), false),
+            Self::Archive => archive_menu(file(self), None),
             Self::Remote => remote_menu(file(self)),
             Self::Side => side(),
         }

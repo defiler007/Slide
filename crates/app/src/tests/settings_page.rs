@@ -172,7 +172,7 @@ fn squeezed_rows(cx: &mut VisualTestContext) -> (usize, Vec<String>) {
 /// and that row's "↺" (it isn't at its default).
 #[gpui::test]
 fn settings_rows_keep_their_titles_in_a_narrow_window(cx: &mut TestAppContext) {
-    const PAGES: [&str; 9] = [
+    const PAGES: [&str; 10] = [
         "settings.page_general",
         "settings.appearance",
         "settings.page_browsing",
@@ -182,6 +182,7 @@ fn settings_rows_keep_their_titles_in_a_narrow_window(cx: &mut TestAppContext) {
         "settings.search",
         "settings.context_menu",
         "settings.page_integration",
+        "settings.page_projects",
     ];
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);

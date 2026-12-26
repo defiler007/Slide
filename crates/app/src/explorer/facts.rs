@@ -167,12 +167,23 @@ impl Explorer {
         if !in_archive(path) {
             return None;
         }
-        if let Some(reason) = fixed_by_path(path) {
-            return Some(reason);
+        let by_path = fixed_by_path(path);
+        if by_path.is_some_and(Unchangeable::bars_renaming) {
+            return by_path;
         }
-        let reason = self.facts.here()?.fixed?;
-        let shown = self.facts.dir.as_deref()?;
-        (holding_file(shown) == holding_file(path)).then_some(reason)
+        let inside = || {
+            let reason = self.facts.here()?.fixed?;
+            let shown = self.facts.dir.as_deref()?;
+            (holding_file(shown) == holding_file(path)).then_some(reason)
+        };
+        inside().or(by_path)
+    }
+
+    /// Why what is in the archive `path` is in can't be renamed: as [`Self::fixed_archive`], but
+    /// that a 7z lets its items be renamed.
+    pub(crate) fn fixed_names(&self, path: &Path) -> Option<Unchangeable> {
+        self.fixed_archive(path)
+            .filter(|reason| reason.bars_renaming())
     }
 
     /// The folder shown is in a zip: its columns show.

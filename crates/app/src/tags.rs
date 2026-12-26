@@ -1,7 +1,7 @@
 //! Slide's private file tags. The path as listed is kept for opening the file; lookups use
 //! the same canonical key as favorites. Files themselves are never written to.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -271,6 +271,9 @@ pub(crate) struct TagStore {
     pending: Option<Task<()>>,
     revision: u64,
     writing: Arc<parking_lot::Mutex<u64>>,
+    /// Tags of items in the Recycle Bin, by where they are there: Undo gives them back. Only
+    /// while Slide runs, as Undo itself.
+    recycled: HashMap<PathBuf, Vec<TaggedFile>>,
     _quit: Option<Subscription>,
 }
 
@@ -300,6 +303,7 @@ impl TagStore {
             pending: None,
             revision: 0,
             writing: Arc::default(),
+            recycled: HashMap::new(),
             _quit: path.as_ref().map(|_| cx.on_app_quit(Self::finish_write)),
         });
         cx.set_global(GlobalTags(store.clone()));
@@ -503,6 +507,49 @@ pub(crate) fn follow_moves(moved: &[(PathBuf, PathBuf)], cx: &mut App) {
             cx,
         );
     }
+}
+
+/// Items went to the Recycle Bin (where they are now, where they were): their tags are kept for
+/// [`came_back`]. Call before [`forget`].
+pub(crate) fn recycled(items: &[(PathBuf, PathBuf)], cx: &mut App) {
+    if items.is_empty() || catalog(cx).is_none_or(|d| d.files.is_empty()) {
+        return;
+    }
+    TagStore::global(cx).update(cx, |store, _| {
+        let places: HashMap<_, _> = items.iter().map(|(now, was)| (key(was), now)).collect();
+        for file in store.data.files.values() {
+            if let Some(now) = file.path.ancestors().find_map(|p| places.get(&key(p))) {
+                let kept = store.recycled.entry((*now).clone()).or_default();
+                kept.push(file.clone());
+            }
+        }
+    });
+}
+
+/// Undo put items back from the Recycle Bin (where they were there, where they are now).
+pub(crate) fn came_back(items: &[(PathBuf, PathBuf)], cx: &mut App) {
+    if items.is_empty() {
+        return;
+    }
+    TagStore::global(cx).update(cx, |store, cx| {
+        let files: Vec<_> = items
+            .iter()
+            .filter_map(|(now, _)| store.recycled.remove(now))
+            .flatten()
+            .collect();
+        if files.is_empty() {
+            return;
+        }
+        let data = Arc::make_mut(&mut store.data);
+        for mut file in files {
+            // A tag may have been deleted since.
+            file.tags.retain(|id| data.tags.iter().any(|t| t.id == *id));
+            if !file.tags.is_empty() {
+                data.files.entry(key(&file.path)).or_insert(file);
+            }
+        }
+        store.changed(cx);
+    });
 }
 
 pub(crate) fn forget(paths: &[PathBuf], cx: &mut App) {

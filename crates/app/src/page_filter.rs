@@ -125,7 +125,7 @@ impl SearchBox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let input = cx.new(|cx| TextInput::new(SharedString::default(), cx));
+        let input = cx.new(|cx| TextInput::new(SharedString::default(), cx).key_stop());
         let events = cx.subscribe_in(&input, window, Self::on_input);
         let watched = page.clone();
         #[expect(

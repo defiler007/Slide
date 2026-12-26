@@ -35,6 +35,7 @@ pub struct MenuRow {
     icon_element: Option<AnyElement>,
     marks: bool,
     checked: bool,
+    check_beside_icon: bool,
     bold: bool,
     danger: bool,
     disabled: bool,
@@ -60,6 +61,7 @@ impl MenuRow {
             icon_element: None,
             marks: true,
             checked: false,
+            check_beside_icon: false,
             bold: false,
             danger: false,
             disabled: false,
@@ -104,6 +106,12 @@ impl MenuRow {
     /// A check in the mark column (in place of its icon), and read as checked.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
+        self
+    }
+
+    /// Keep the row's icon and put the check to its left when the row is on.
+    pub fn check_beside_icon(mut self) -> Self {
+        self.check_beside_icon = true;
         self
     }
 
@@ -185,6 +193,7 @@ impl MenuRow {
             icon_element,
             marks,
             checked,
+            check_beside_icon,
             bold,
             danger,
             disabled,
@@ -200,7 +209,13 @@ impl MenuRow {
         } = self;
         let enabled = !disabled;
         let selector = selector.unwrap_or_else(|| id.to_string());
-        let mark_column = marks.then(|| mark(checked, icon, icon_element, enabled));
+        let mark_column = marks.then(|| {
+            if check_beside_icon {
+                beside_check(checked, icon, icon_element, enabled)
+            } else {
+                mark(checked, icon, icon_element, enabled)
+            }
+        });
         let has_detail = detail.is_some();
         let mut el = div()
             .id(id)
@@ -252,6 +267,30 @@ impl MenuRow {
         el.style().refine(&refine);
         el
     }
+}
+
+/// A check to the left of the row's icon, with an empty slot when the row is off.
+fn beside_check(
+    checked: bool,
+    icon: Option<Icon>,
+    icon_element: Option<AnyElement>,
+    enabled: bool,
+) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_4())
+        .child(
+            div()
+                .size(theme::icon())
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .when(checked, |d| d.child(mark_glyph(Icon::Check, enabled))),
+        )
+        .child(mark(false, icon, icon_element, enabled))
 }
 
 /// The mark column: a check, or the row's icon.

@@ -85,6 +85,8 @@ mod open_many;
 mod ops_panel;
 mod page_filter;
 mod paste_data;
+mod pdf_ocr_save;
+mod pdf_reader;
 mod pdf_tab;
 mod phone_writes;
 mod photo_wall;
@@ -97,6 +99,8 @@ mod preview_resave;
 mod preview_select;
 mod preview_shelf;
 mod preview_text;
+mod project_files;
+mod projects;
 mod properties_card;
 mod properties_lost;
 mod properties_window;
@@ -331,6 +335,8 @@ impl FakeVideoHost {
 
 #[derive(Default)]
 struct FakeShell {
+    /// While set, putting deleted items back fails.
+    fail_undo: std::sync::atomic::AtomicBool,
     /// Drives other than `C:` that are local disks (plugged in), by root.
     local_disks: Mutex<Vec<PathBuf>>,
     /// What Windows' Quick Access has pinned (`None`: unreadable).
@@ -1203,6 +1209,9 @@ impl Shell for FakeShell {
             "undo called on the UI thread"
         );
         self.undone.lock().push(undo.clone());
+        if self.fail_undo.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(ShellError::Unsupported);
+        }
         let disk = self.disk.lock().clone();
         if let Some(fs) = disk {
             taken_name::put_back(&fs, undo);
@@ -3302,6 +3311,8 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
         page: None,
         expanded: Vec::new(),
         pdf: None,
+        project: None,
+        project_checklist: None,
         other: serde_json::Map::new(),
     }
 }

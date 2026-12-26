@@ -158,7 +158,7 @@ jobs:
       - name: check
         run: >
           cargo check --locked -p arke-core -p arke-formats -p arke-lang -p arke-notes -p arke-remote
-          -p arke-platform -p arke-ui -p arke-video -p arke-video-host
+          -p arke-platform -p arke-project -p arke-ui -p arke-video -p arke-video-host
       # The lint job runs on Windows, where everything behind `#[cfg(not(windows))]` (the Linux
       # port) isn't compiled: clippy runs here too, for that code, the app's included.
       - name: clippy
@@ -176,7 +176,7 @@ jobs:
           ARKE_UNPORTED: "1"
         run: >
           cargo nextest run --locked --profile ci -p arke-core -p arke-formats
-          -p arke-platform -p arke-app -p arke-video -p arke-video-host -p arke-indexd
+          -p arke-platform -p arke-project -p arke-app -p arke-video -p arke-video-host -p arke-indexd
 
   # The `#[ignore]` tests don't run in `test`. These do: the fast Recycle Bin writes the
   # undocumented `$I` records itself, so a Windows update that changes them must turn this red.

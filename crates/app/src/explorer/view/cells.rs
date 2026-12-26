@@ -718,17 +718,27 @@ pub(crate) fn typed_icon(kind: FileKind, ext: &str, size: Pixels) -> AnyElement 
     crate::file_icons::icon(Look::of(kind, ext), size)
 }
 
-/// [`typed_icon`] for an item of a listing.
+/// [`typed_icon`] for an item of a listing, including Slide settings files by name.
 pub(crate) fn entry_icon(entry: &Entry, size: Pixels) -> AnyElement {
-    typed_icon(file_kind(entry), entry.extension(), size)
+    if file_kind(entry) == FileKind::Folder {
+        return kind_icon(FileKind::Folder, size);
+    }
+    crate::file_icons::icon(Look::of_name(file_kind(entry), &entry.name), size)
 }
 
 /// [`typed_icon`] for a file known by its path alone.
 pub(crate) fn path_icon(path: &Path, size: Pixels) -> AnyElement {
+    let name = path
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
     let ext = path
         .extension()
         .map_or_default(|e| e.to_string_lossy().to_lowercase());
-    typed_icon(arke_core::filetype::kind_for_extension(&ext), &ext, size)
+    let kind = arke_core::filetype::kind_for_extension(&ext);
+    if kind == FileKind::Folder {
+        return kind_icon(kind, size);
+    }
+    crate::file_icons::icon(Look::of_name(kind, &name), size)
 }
 
 /// Folder icons at or below this size count as small (list, Ctrl+T, menus)

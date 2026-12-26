@@ -53,8 +53,13 @@ use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
 mod ribbon;
+mod save_ocr;
 
 /// The viewer a PDF tab owns, and the file it shows.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent states of one tab"
+)]
 pub(super) struct PdfPane {
     pub(super) path: PathBuf,
     pub(super) view: Entity<PdfView>,
@@ -74,6 +79,14 @@ pub(super) struct PdfPane {
     _search_events: Subscription,
     _controls: Subscription,
     _search_focus: [Subscription; 2],
+    /// This tab was opened for the PDF, not over a folder being browsed.
+    own_tab: bool,
+    /// Why the last print or save didn't work, shown above the pages.
+    print_error: Option<String>,
+    /// Where the recognized text was saved, shown above the pages.
+    saved_note: Option<String>,
+    /// The question whether to save the recognized text is open, with the keyboard here.
+    save_ask: Option<FocusHandle>,
     /// Native-text probe and user-started OCR for this tab.
     ocr: PdfOcrState,
     ocr_cancel: Option<Arc<AtomicBool>>,
@@ -102,8 +115,12 @@ pub(crate) enum PdfOcrState {
     NoText,
     /// OCR is running.
     Running { done: usize, total: usize },
-    /// OCR finished; search and copy use the new layer.
+    /// OCR finished; search and copy use the new layer, which can be saved in the file.
     Done,
+    /// The new layer is being saved.
+    Saving,
+    /// OCR finished and found no text.
+    Empty,
     /// Models failed to load or a page failed; the button stays so the user can retry.
     Failed,
 }
@@ -171,6 +188,11 @@ fn pdf_style() -> PdfStyle {
 }
 
 impl PdfPane {
+    /// A dialog over the pages waits for an answer.
+    fn asks(&self) -> bool {
+        self.password_dialog.is_some() || self.save_ask.is_some()
+    }
+
     pub(super) fn title(&self) -> String {
         self.path.file_name().map_or_else(
             || self.path.to_string_lossy().into_owned(),
@@ -217,7 +239,11 @@ impl Workspace {
         self.release_tab_widths();
         let at = at.clamp(self.pinned_count(), self.tabs.len());
         self.tabs.insert(at, Tab::new(child));
-        self.attach_pdf(at, path, window, cx);
+        self.attach_pdf(at, path.clone(), window, cx);
+        if let Some(pdf) = self.tabs.get_mut(at).and_then(|tab| tab.pdf.as_mut()) {
+            pdf.own_tab = true;
+            self.remember_opened_pdf(&path, cx);
+        }
         self.activate(at, window, cx);
         cx.notify();
     }
@@ -238,7 +264,10 @@ impl Workspace {
             self.open_pdf_tab(ix, path, window, cx);
             return;
         }
-        let stepped = self.attach_pdf(ix, path, window, cx);
+        let stepped = self.attach_pdf(ix, path.clone(), window, cx);
+        if self.tabs.get(ix).is_some_and(Tab::is_pdf) {
+            self.remember_opened_pdf(&path, cx);
+        }
         self.activate(ix, window, cx);
         if stepped {
             self.note_navigation(self.active_view().entity_id(), cx);
@@ -257,7 +286,8 @@ impl Workspace {
         }
     }
 
-    /// Puts a PDF viewer on tab `ix`. Returns whether this was a new history step.
+    /// Puts a PDF viewer on tab `ix`. Returns whether this was a new history step. Also for one
+    /// that only comes back (Back, a restored session), so it isn't added to the recent files.
     pub(super) fn attach_pdf(
         &mut self,
         ix: usize,
@@ -269,6 +299,9 @@ impl Workspace {
             return false;
         }
         self.release_pdf_at(ix, window, cx);
+        if let Some(tab) = self.tabs.get_mut(ix) {
+            tab.project = None;
+        }
         let pane = self.tabs[ix].view();
         self.pages.close_owned_by(pane.entity_id());
         let stepped = pane.update(cx, |e, _| e.enter_pdf(&path));
@@ -334,6 +367,10 @@ impl Workspace {
                 _search_events: search_events,
                 _controls: controls,
                 _search_focus: search_focus,
+                own_tab: false,
+                print_error: None,
+                saved_note: None,
+                save_ask: None,
                 ocr: PdfOcrState::Unknown,
                 ocr_cancel: None,
                 ocr_job: None,
@@ -347,7 +384,6 @@ impl Workspace {
         }
         self.probe_pdf_text(ix, cx);
         self.load_pdf_annots(ix, cx);
-        self.remember_opened_pdf(&open_path, cx);
         stepped
     }
 
@@ -385,7 +421,10 @@ impl Workspace {
                 if locked {
                     self.show_pdf_password(ix, wrong, window, cx);
                 } else if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
-                    pdf.password_dialog = None;
+                    // The password field goes: its keyboard is the PDF's now.
+                    if pdf.password_dialog.take().is_some() && ix == self.active {
+                        window.focus(&pdf.focus, cx);
+                    }
                     pdf.password_events = None;
                     pdf.annots_loaded = false;
                     pdf.ocr = PdfOcrState::Unknown;
@@ -422,6 +461,10 @@ impl Workspace {
             return;
         };
         let dialog = cx.new(|cx| PdfPasswordDialog::new(name, wrong, window, cx));
+        // A tab in the background asks once it comes forward (see `pdf_focus`).
+        if ix == self.active {
+            window.focus(&dialog.read(cx).password.focus_handle(cx), cx);
+        }
         let events = cx.subscribe_in(&dialog, window, Self::on_pdf_password);
         if let Some(pdf) = self.tabs.get_mut(ix).and_then(|tab| tab.pdf.as_mut()) {
             pdf.password_dialog = Some(dialog);
@@ -457,10 +500,29 @@ impl Workspace {
                     pdf.password_dialog = None;
                     pdf.password_events = None;
                 }
-                self.close_tab(ix, window, cx);
+                self.leave_locked_pdf(ix, window, cx);
             }
         }
         cx.notify();
+    }
+
+    /// The password isn't given: back to what was there before the PDF. One that can't go
+    /// anywhere stays, with its Unlock button, rather than closing the window.
+    fn leave_locked_pdf(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.tabs.get(ix) else {
+            return;
+        };
+        if tab.pdf.as_ref().is_some_and(|pdf| pdf.own_tab) && self.tabs.len() > 1 {
+            self.close_tab(ix, window, cx);
+            return;
+        }
+        let view = tab.view().clone();
+        if ix == self.active {
+            self.focus_active(window, cx);
+        }
+        if view.read(cx).can_go(true) {
+            view.update(cx, |e, cx| e.go_back(&crate::explorer::GoBack, window, cx));
+        }
     }
 
     fn load_pdf_annots(&mut self, ix: usize, cx: &mut Context<Self>) {
@@ -576,7 +638,7 @@ impl Workspace {
                         else {
                             return;
                         };
-                        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+                        if pdf.asks() || pdf.view.read(cx).is_locked() {
                             return;
                         }
                         let view = pdf.view.clone();
@@ -605,12 +667,20 @@ impl Workspace {
             .map(|pdf| (pdf.title(), Icon::Preview))
     }
 
+    /// The PDF the active tab shows can scroll further to that side.
+    pub(super) fn pdf_scrolls_sideways(&self, toward_start: bool, cx: &App) -> bool {
+        self.pdf_view_any(cx)
+            .is_some_and(|view| view.read(cx).can_scroll_sideways(toward_start))
+    }
+
     /// Focus handle of the PDF the active tab shows.
-    pub(super) fn pdf_focus(&self) -> Option<FocusHandle> {
-        self.tabs
-            .get(self.active)
-            .and_then(|tab| tab.pdf.as_ref())
-            .map(|pdf| pdf.focus.clone())
+    pub(super) fn pdf_focus(&self, cx: &App) -> Option<FocusHandle> {
+        let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
+        Some(match (&pdf.password_dialog, &pdf.save_ask) {
+            (Some(dialog), _) => dialog.read(cx).password.focus_handle(cx),
+            (None, Some(ask)) => ask.clone(),
+            (None, None) => pdf.focus.clone(),
+        })
     }
 
     /// Draws the active tab's PDF viewer, with the same title row and tab strip as the other
@@ -746,9 +816,29 @@ impl Workspace {
             .children(top_bar)
             .children(self.tab_strip_under_bar(window, cx))
             .child(toolbar)
+            .children(pdf.print_error.clone().map(|error| {
+                div()
+                    .debug_selector(|| "pdf-print-error".to_owned())
+                    .flex_none()
+                    .px(theme::s_8())
+                    .py(theme::s_4())
+                    .child(error_line(error))
+            }))
+            .children(pdf.saved_note.clone().map(|note| {
+                div()
+                    .debug_selector(|| "pdf-saved-note".to_owned())
+                    .flex_none()
+                    .px(theme::s_8())
+                    .py(theme::s_4())
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(note)
+            }))
             .child(body);
         if let Some(dialog) = password {
             page = page.child(dialog);
+        } else if let Some(ask) = &pdf.save_ask {
+            page = page.child(save_ocr::dialog(ask, cx));
         } else if locked {
             page = page.child(
                 div()
@@ -927,26 +1017,58 @@ impl Workspace {
         };
         let path = pdf.path.clone();
         let password = pdf.password.clone().unwrap_or_default();
+        let view = pdf.view.clone();
         #[cfg(test)]
-        {
-            *PDF_PRINT_FOR_TEST.lock() = Some(path);
-            let _ = (window, password, cx);
-        }
+        let print = {
+            *PDF_PRINT_FOR_TEST.lock() = Some(path.clone());
+            let _ = (window, password);
+            move || std::fs::metadata(&path).map(drop)
+        };
         #[cfg(not(test))]
-        {
+        let print = {
             let owner = crate::explorer::Explorer::owner_from(window);
-            crate::explorer::spawn_thread("pdf-print", move || {
-                if let Err(error) = crate::platform::sys::print_pdf_file(&path, &password, owner) {
-                    log::warn!("could not print {}: {error}", path.display());
-                }
-            });
-            let _ = cx;
+            move || {
+                crate::platform::sys::print_pdf_file(&path, &password, owner)
+                    .inspect_err(|error| log::warn!("could not print {}: {error}", path.display()))
+            }
+        };
+        self.set_pdf_print_error(&view, None, cx);
+        let (tx, rx) = flume::bounded(1);
+        crate::explorer::spawn_thread("pdf-print", move || {
+            let _ = tx.send(print().map_err(|error| error.to_string()));
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Err(error)) = rx.recv_async().await {
+                let _ = this.update(cx, |this, cx| {
+                    let text = t!("pdf.print_failed", error = error).into_owned();
+                    this.set_pdf_print_error(&view, Some(text), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// The line above the pages about a print that didn't work, or none.
+    fn set_pdf_print_error(
+        &mut self,
+        view: &Entity<PdfView>,
+        error: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(pdf) = self
+            .tabs
+            .iter_mut()
+            .find_map(|tab| tab.pdf.as_mut().filter(|pdf| pdf.view == *view))
+        {
+            pdf.print_error = error;
+            pdf.saved_note = None;
+            cx.notify();
         }
     }
 
     fn pdf_view_any(&self, cx: &App) -> Option<Entity<PdfView>> {
         let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
-        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+        if pdf.asks() || pdf.view.read(cx).is_locked() {
             return None;
         }
         Some(pdf.view.clone())
@@ -954,7 +1076,7 @@ impl Workspace {
 
     fn pdf_view_typing(&self, window: &Window, cx: &App) -> Option<Entity<PdfView>> {
         let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
-        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+        if pdf.asks() || pdf.view.read(cx).is_locked() {
             return None;
         }
         if pdf.search.read(cx).search.read(cx).is_focused(window, cx) {
@@ -1209,7 +1331,7 @@ impl Workspace {
             if let Some(job) = pdf.ocr_job.take() {
                 let result = match state {
                     PdfOcrState::Failed => Err("OCR failed"),
-                    PdfOcrState::Done => Ok(crate::shell::OpOutcome::Done),
+                    PdfOcrState::Done | PdfOcrState::Empty => Ok(crate::shell::OpOutcome::Done),
                     _ => Ok(crate::shell::OpOutcome::Cancelled),
                 };
                 crate::op_center::OpCenter::finish(cx, job, "op.ocr", &result);
@@ -1226,7 +1348,7 @@ impl Workspace {
         else {
             return;
         };
-        if pdf.password_dialog.is_some() {
+        if pdf.asks() || pdf.view.read(cx).is_locked() {
             return;
         }
         pdf.menu = Some(at);
@@ -1264,7 +1386,9 @@ impl Workspace {
         } else if std::mem::take(&mut pdf.menu_keys) {
             pdf.menu_row = None;
             let search = pdf.search.read(cx).search.read(cx).is_focused(window, cx);
-            if !search {
+            if let Some(ask) = &pdf.save_ask {
+                window.focus(ask, cx);
+            } else if !search {
                 window.focus(&pdf.focus, cx);
             }
         }
@@ -1285,7 +1409,7 @@ impl Workspace {
     ) -> Option<AnyElement> {
         let pdf = self.tabs.get(self.active)?.pdf.as_ref()?;
         let at = pdf.menu?;
-        if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
+        if pdf.asks() || pdf.view.read(cx).is_locked() {
             return None;
         }
         Some(Self::pdf_context_menu(
@@ -1334,6 +1458,16 @@ impl Workspace {
                 disabled: false,
                 shortcut: None,
                 pick: PdfMenuPick::Ocr,
+            });
+        }
+        if matches!(ocr, PdfOcrState::Done | PdfOcrState::Saving) {
+            items.push(PdfMenuItem {
+                id: "pdf-menu-ocr-save",
+                icon: Icon::Ocr,
+                label: t!("pdf.ocr_save").into_owned(),
+                disabled: ocr == PdfOcrState::Saving,
+                shortcut: None,
+                pick: PdfMenuPick::SaveOcr,
             });
         }
         items.extend([
@@ -1501,6 +1635,7 @@ impl Workspace {
                 self.focus_pdf_search(window, cx);
             }
             PdfMenuPick::Ocr => self.start_pdf_ocr(cx),
+            PdfMenuPick::SaveOcr => self.ask_save_ocr(window, cx),
             PdfMenuPick::Print => self.print_open_pdf(window, cx),
             PdfMenuPick::External => {
                 if let Some(view) = self
@@ -1700,6 +1835,7 @@ enum PdfMenuPick {
     Copy,
     Find,
     Ocr,
+    SaveOcr,
     Print,
     External,
     ZoomIn,
@@ -1806,12 +1942,14 @@ async fn run_pdf_ocr(
     drop(tx);
     let mut done = 0usize;
     let mut failed = false;
+    let mut found = false;
     while let Ok((page, result)) = rx.recv_async().await {
         if run.stopped() {
             break;
         }
         match result {
             Ok(text) => {
+                found |= !text.is_empty();
                 let _ = this.update(cx, |_, cx| {
                     view.update(cx, |view, cx| view.install_page_text(page, text, cx));
                 });
@@ -1842,14 +1980,22 @@ async fn run_pdf_ocr(
         });
         return;
     }
-    let state = if failed && done == 0 {
-        PdfOcrState::Failed
-    } else {
-        PdfOcrState::Done
-    };
+    let state = ocr_end(failed, found);
     let _ = this.update(cx, |this, cx| {
         this.finish_pdf_ocr(&view, serial, state, cx);
     });
+}
+
+/// How an OCR pass that wasn't stopped ends. A page that failed has no text, so the button stays
+/// for another try; the pages that worked keep theirs.
+const fn ocr_end(failed: bool, found: bool) -> PdfOcrState {
+    if failed {
+        PdfOcrState::Failed
+    } else if found {
+        PdfOcrState::Done
+    } else {
+        PdfOcrState::Empty
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1882,7 +2028,6 @@ impl PdfPasswordDialog {
             input
         });
         let input = cx.subscribe_in(&password, window, Self::on_input);
-        window.focus(&password.focus_handle(cx), cx);
         Self {
             name,
             wrong,
@@ -1958,8 +2103,15 @@ impl gpui::Render for PdfPasswordDialog {
 
 #[cfg(test)]
 mod tests {
-    use super::disk_pdf;
+    use super::{PdfOcrState, disk_pdf, ocr_end};
     use std::path::Path;
+
+    #[test]
+    fn ocr_with_a_failed_page_can_be_tried_again() {
+        assert_eq!(ocr_end(true, true), PdfOcrState::Failed);
+        assert_eq!(ocr_end(false, true), PdfOcrState::Done);
+        assert_eq!(ocr_end(false, false), PdfOcrState::Empty);
+    }
 
     #[test]
     fn only_pdfs_on_the_disk_open_in_a_tab() {

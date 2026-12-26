@@ -145,7 +145,7 @@ impl Explorer {
     }
 
     /// The open menu's element in its window: its keys, focus and rows for a screen reader.
-    pub(super) fn render_menu_keys(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_menu_keys(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.sync_menu_popups(cx);
         let menu = self.context_menu.open.as_ref()?;
         Some(

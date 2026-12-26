@@ -140,6 +140,7 @@ pub mod path;
 pub mod pdf_annots;
 pub mod pdf_properties;
 pub mod pdf_text;
+pub mod pdf_text_layer;
 pub mod photo_meta;
 mod pinyin;
 pub mod rank;

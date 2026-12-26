@@ -188,7 +188,7 @@ pub struct Changed {
 }
 
 /// Why the archive `place` is in can't be changed, as far as its path tells: it isn't a zip, or is
-/// one in another archive.
+/// one in another archive. Its items may still be renamed ([`Unchangeable::bars_renaming`]).
 pub fn fixed_by_name(place: &ArchivePath) -> Option<Unchangeable> {
     if place.is_nested() {
         return Some(Unchangeable::Nested);
@@ -879,8 +879,8 @@ impl Archives {
 
     // ── Changing ──
 
-    /// Changes the zip `place` is in, all of it at once or nothing: `plan` says what to do, given
-    /// what is in it. Waits for the changes before this one, so what `plan` is told stays so until
+    /// Changes the zip `place` is in (or renames items in a 7z, which takes no other change), all of
+    /// it at once or nothing: `plan` says what to do, given what is in it. Waits for the changes before this one, so what `plan` is told stays so until
     /// it is done; asked again if another program changed the file meanwhile. Files added to a zip
     /// whose files have a password get the same one, which the user is asked for if it isn't known.
     pub fn change(
@@ -890,7 +890,9 @@ impl Archives {
         job: &Job<'_>,
     ) -> Result<Changed, TakeError> {
         let refused = |reason| TakeError::from(ArchiveError::Unchangeable { reason });
-        if let Some(reason) = fixed_by_name(place) {
+        // What else than a rename is asked of a 7z is refused once the plan says so.
+        let barred = |reason: &Unchangeable| reason.bars_renaming();
+        if let Some(reason) = fixed_by_name(place).filter(barred) {
             return Err(refused(reason));
         }
         let file = place.file();
@@ -900,7 +902,13 @@ impl Archives {
         let mut tried = false;
         loop {
             let Source { tree, .. } = self.source(place, asking)?;
-            tree.changeable().map_err(refused)?;
+            if let Some(reason) = tree.changeable().err().filter(barred) {
+                return Err(refused(reason));
+            }
+            let change = match tree.kind() {
+                ArchiveKind::SevenZip => archive::rename_in_seven_zip,
+                _ => archive::change_zip,
+            };
             let changes = plan(&tree)?;
             let before = tree.stamp();
             let made = self.with_password(file, asking, &mut |password| {
@@ -911,7 +919,7 @@ impl Archives {
                     local_time: &*self.config.local_time,
                     password,
                 };
-                Ok(archive::change_zip(file, before, &changes, &options)?)
+                Ok(change(file, before, &changes, &options)?)
             });
             let summary = match made {
                 Err(TakeError::Failed(error))
@@ -1284,7 +1292,14 @@ impl ArchiveFs for Archives {
         let facts = FolderFacts::of(&tree, id);
         Ok(FolderFacts {
             // A zip in another archive is a copy here, which nothing says of itself.
-            fixed: fixed_by_name(folder).or(facts.fixed),
+            fixed: match (fixed_by_name(folder), facts.fixed) {
+                (Some(Unchangeable::NamesOnly), Some(Unchangeable::NamesOnly)) => {
+                    Some(Unchangeable::NamesOnly)
+                }
+                // Another kind of archive called `.7z`.
+                (Some(Unchangeable::NamesOnly), _) => Some(Unchangeable::Format),
+                (by_name, inside) => by_name.or(inside),
+            },
             ..facts
         })
     }

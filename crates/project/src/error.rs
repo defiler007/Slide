@@ -1,0 +1,108 @@
+//! Errors from reading or writing a project.
+
+use std::path::PathBuf;
+
+/// What went wrong in a project operation.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Disk I/O failed.
+    #[error("{path}: {source}")]
+    Io {
+        /// File or folder involved.
+        path: PathBuf,
+        /// Underlying error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A project or checklist file is not valid JSON of this format.
+    #[error("{path}: {message}")]
+    Format {
+        /// File that could not be read.
+        path: PathBuf,
+        /// Why it was rejected.
+        message: String,
+    },
+    /// The path is not a Slide project or checklist.
+    #[error("{0} is not a Slide project")]
+    NotProject(PathBuf),
+    /// The folder already holds a project.
+    #[error("{0} already holds a Slide project")]
+    ProjectExists(PathBuf),
+    /// Another save held the lock too long.
+    #[error("the checklist is busy; try again")]
+    Busy,
+    /// The same step changed since this save started.
+    #[error("step {step_id} was changed by someone else")]
+    Conflict {
+        /// Step whose revision no longer matches.
+        step_id: String,
+        /// Checklist as it is on disk now.
+        latest: Box<crate::Checklist>,
+    },
+    /// Initials are empty or already used in this project.
+    #[error("initials must be unique in the project")]
+    InitialsTaken,
+    /// Name or initials are missing.
+    #[error("set your name and initials before opening a project")]
+    IdentityRequired,
+    /// The Windows account is not an approved member.
+    #[error("this account is not an approved member of the project")]
+    NotMember,
+    /// A role request is waiting for an administrator.
+    #[error("your role is waiting for an administrator")]
+    RolePending,
+    /// Only an administrator can do this.
+    #[error("only an administrator can do this")]
+    NotAdmin,
+    /// The project's folder structure is locked for this role.
+    #[error("the project structure is locked for your role")]
+    StructureLocked,
+    /// This role cannot change checklist steps or groups.
+    #[error("your role cannot edit this checklist")]
+    ChecklistLocked,
+    /// This role cannot answer steps or comment on them.
+    #[error("your role cannot answer steps")]
+    AnswerLocked,
+    /// This role cannot complete or reopen steps.
+    #[error("your role cannot complete steps")]
+    CompleteLocked,
+    /// This role cannot use the project library.
+    #[error("your role cannot use the project library")]
+    LibraryLocked,
+    /// A user still has this checklist open.
+    #[error("this checklist is open; close it before renaming")]
+    ChecklistOpen,
+    /// The project was archived, so nothing in it can be changed.
+    #[error("this project is archived; nothing in it can be changed")]
+    Archived,
+    /// A signed checklist cannot be changed until it is unlocked.
+    #[error("this checklist is signed off; unlock it before changing it")]
+    SignedLocked,
+    /// This person may not unlock the checklist.
+    #[error("only an administrator or someone who signed it can unlock this checklist")]
+    UnlockRefused,
+    /// The project wants a reason for unlocking.
+    #[error("give a reason to unlock this checklist")]
+    ReasonRequired,
+    /// The project does not let one person both prepare and review.
+    #[error("the same person cannot prepare and review this item")]
+    SamePerson,
+    /// The project wants the preparer to sign before the reviewer.
+    #[error("the preparer must sign off this item first")]
+    PreparerFirst,
+    /// A library has no checklists to copy.
+    #[error("{0} has no checklists")]
+    EmptyLibrary(PathBuf),
+    /// A completed step cannot be changed until it is unmarked.
+    #[error("this step is complete; unmark it before changing it")]
+    StepComplete,
+}
+
+impl Error {
+    pub(crate) fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
+        Self::Io {
+            path: path.into(),
+            source,
+        }
+    }
+}

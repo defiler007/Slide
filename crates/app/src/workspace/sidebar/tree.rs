@@ -197,6 +197,16 @@ impl Tree {
         !listed
     }
 
+    /// Whether `dir`'s children have not been asked for yet. A listing already on its way
+    /// counts as asked: asking again would cancel it and start another.
+    fn needs_children(&mut self, dir: &Path) -> bool {
+        if self.children.contains_key(dir) {
+            return false;
+        }
+        self.children.insert(dir.to_path_buf(), None);
+        true
+    }
+
     /// `dir`'s subfolders arrived; `leaves` are those of them with no subfolders of their own.
     fn listed(&mut self, dir: PathBuf, dirs: Vec<PathBuf>, leaves: Vec<PathBuf>) {
         for child in &dirs {
@@ -1274,6 +1284,9 @@ impl Workspace {
     /// The folder the sidebar marks as the current location. None while a page (Home, Settings...)
     /// covers the active tab: the folder under it isn't where the user is (#98).
     fn sidebar_here(&self, cx: &App) -> Option<PathBuf> {
+        if let Some(root) = self.project_root(cx) {
+            return Some(root);
+        }
         if self.page_shown() {
             return None;
         }
@@ -1281,6 +1294,25 @@ impl Workspace {
             .read(cx)
             .display_path()
             .map(Path::to_path_buf)
+    }
+
+    /// Folder of the project the active tab shows, if it is a project tab.
+    pub(super) fn project_root(&self, cx: &App) -> Option<PathBuf> {
+        let path = self
+            .tabs
+            .get(self.active)?
+            .project
+            .as_ref()?
+            .read(cx)
+            .path
+            .clone();
+        // The disk is only asked about a path that isn't a project's file by its name.
+        let is_file = arke_project::is_slide_path(&path) || arke_project::is_list_path(&path);
+        if !is_file && path.is_dir() {
+            Some(path)
+        } else {
+            path.parent().map(Path::to_path_buf)
+        }
     }
 
     /// A drag rested on the tree row of `path` (`spring.rs`): it expands. Returns whether it was
@@ -1492,9 +1524,21 @@ impl Workspace {
         let off = settings.is_collapsed(section)
             || settings.is_hidden(section)
             || !settings.sidebar_follow;
-        let Some(to_list) = self.sidebar.update(cx, |s, _| s.follow(here, &places, off)) else {
+        let project_root = self.project_open().then(|| here.clone());
+        let followed = self.sidebar.update(cx, |s, _| s.follow(here, &places, off));
+        let mut to_list = followed.clone().unwrap_or_default();
+        if let Some(root) = project_root {
+            let need = self.sidebar.update(cx, |s, _| {
+                s.tree.follow_open(&root);
+                s.tree.needs_children(&root)
+            });
+            if need && !to_list.iter().any(|dir| dir == &root) {
+                to_list.push(root);
+            }
+        }
+        if followed.is_none() && to_list.is_empty() {
             return;
-        };
+        }
         cx.notify();
         if to_list.is_empty() {
             return;

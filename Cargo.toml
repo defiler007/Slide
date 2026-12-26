@@ -8,6 +8,7 @@ members = [
     "crates/lang",
     "crates/notes",
     "crates/platform",
+    "crates/project",
     "crates/remote",
     "crates/ui",
     "crates/video",
@@ -23,7 +24,7 @@ exclude = ["third_party", "vendor"]
 [workspace.package]
 # Slide's version. Only the crates that use it take it (`arke-app` and `arke-indexd`): a crate with a
 # version is rebuilt, with everything that depends on it, each time the version changes.
-version = "0.15.2"
+version = "0.15.3"
 edition = "2024"
 rust-version = "1.100"
 license = "AGPL-3.0-only"
@@ -54,6 +55,7 @@ arke-indexd = { path = "crates/indexd" }
 arke-lang = { path = "crates/lang" }
 arke-notes = { path = "crates/notes" }
 arke-platform = { path = "crates/platform" }
+arke-project = { path = "crates/project" }
 arke-remote = { path = "crates/remote" }
 arke-ui = { path = "crates/ui" }
 arke-video = { path = "crates/video" }

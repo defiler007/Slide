@@ -2,3 +2,6 @@
 *.pdb
 /dist
 /dist-fast
+
+# Windows folder settings, with paths of one machine
+/desktop.ini

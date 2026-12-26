@@ -4,6 +4,7 @@ use gpui_pdf::{FitMode, SearchOptions};
 
 use super::*;
 use crate::components::{ButtonSize, ButtonVariant, Checkbox, IconButton, IconButtonSize};
+use crate::pdf_ocr_save::SaveTo;
 use crate::workspace::tooltip;
 
 fn group() -> gpui::Div {
@@ -50,6 +51,7 @@ fn tool_keyed(
     IconButton::new(id, icon, text)
         .size(IconButtonSize::Medium)
         .quiet()
+        .key_stop()
         .tooltip(tooltip(tip))
         .on_click(move |_, _, cx| view.update(cx, |v, cx| run(v, cx)))
 }
@@ -112,6 +114,7 @@ impl Workspace {
                 IconButton::new(id, icon, label)
                     .size(IconButtonSize::Medium)
                     .selected(selected)
+                    .key_stop()
                     .tooltip(tooltip(tip))
                     .on_click(click)
                     .into_any_element()
@@ -120,6 +123,7 @@ impl Workspace {
                     .variant(ButtonVariant::Quiet)
                     .size(ButtonSize::Small)
                     .icon(icon)
+                    .key_stop()
                     .tooltip(tooltip(tip))
                     .on_click(click)
                     .into_div()
@@ -157,6 +161,7 @@ impl Workspace {
                 let v = view.clone();
                 IconButton::new("pdf-external", Icon::External, t!("pdf.open_external"))
                     .size(IconButtonSize::Medium)
+                    .key_stop()
                     .tooltip(tooltip(t!("pdf.open_external").into_owned()))
                     .on_click(move |_, window, cx| {
                         v.update(cx, |v, cx| v.open_external(window, cx));
@@ -201,6 +206,7 @@ impl Workspace {
                     format!("{page_label} / {}", state.pages),
                 )
                 .size(ButtonSize::Small)
+                .key_stop()
                 .disabled(!loaded)
                 .tooltip(tooltip(with_shortcut(t!("pdf.go_to_page"), &page_key)))
                 .on_click(move |_, window, cx| v.update(cx, |v, cx| v.edit_page(window, cx)))
@@ -241,6 +247,7 @@ impl Workspace {
                 Button::new("pdf-zoom-reset", format!("{}%", state.zoom_percent))
                     .size(ButtonSize::Small)
                     .variant(ButtonVariant::Quiet)
+                    .key_stop()
                     .tooltip(tooltip(with_shortcut(t!("pdf.reset_zoom"), &reset_key)))
                     .on_click(move |_, _, cx| v.update(cx, PdfView::reset_zoom))
             })
@@ -326,6 +333,7 @@ impl Workspace {
                 IconButton::new("pdf-ocr", Icon::Ocr, label)
                     .size(IconButtonSize::Medium)
                     .disabled(running)
+                    .key_stop()
                     .tooltip(tooltip(t!("pdf.ocr")))
                     .on_click(click)
                     .into_any_element()
@@ -334,8 +342,34 @@ impl Workspace {
                     .variant(ButtonVariant::Quiet)
                     .size(ButtonSize::Small)
                     .icon(Icon::Ocr)
+                    .key_stop()
                     .disabled(running)
                     .tooltip(tooltip(t!("pdf.ocr")))
+                    .on_click(click)
+                    .into_div()
+                    .into_any_element()
+            };
+            review = review.child(button);
+        }
+        if matches!(pdf.ocr, PdfOcrState::Done | PdfOcrState::Saving) {
+            let saving = pdf.ocr == PdfOcrState::Saving;
+            let label = t!("pdf.ocr_save").into_owned();
+            let click = cx.listener(|ws, _: &ClickEvent, window, cx| ws.ask_save_ocr(window, cx));
+            let button = if compact {
+                IconButton::new("pdf-ocr-save", Icon::Ocr, label)
+                    .size(IconButtonSize::Medium)
+                    .disabled(saving)
+                    .key_stop()
+                    .tooltip(tooltip(t!("pdf.ocr_save")))
+                    .on_click(click)
+                    .into_any_element()
+            } else {
+                Button::new("pdf-ocr-save", label)
+                    .variant(ButtonVariant::Quiet)
+                    .size(ButtonSize::Small)
+                    .icon(Icon::Ocr)
+                    .key_stop()
+                    .disabled(saving)
                     .on_click(click)
                     .into_div()
                     .into_any_element()
@@ -553,6 +587,18 @@ impl Workspace {
         let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) else {
             return;
         };
+        if let Some(ask) = &pdf.save_ask {
+            let on_dialog = ask.is_focused(window);
+            match event.keystroke.key.as_str() {
+                "escape" => self.close_save_ocr(window, cx),
+                // On one of its buttons Enter presses that button.
+                "enter" if on_dialog => self.save_ocr(SaveTo::Copy, window, cx),
+                _ => return,
+            }
+            window.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         if pdf.password_dialog.is_some() || pdf.view.read(cx).is_locked() {
             return;
         }

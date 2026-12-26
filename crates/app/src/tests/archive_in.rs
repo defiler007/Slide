@@ -13,7 +13,7 @@ use super::*;
 use crate::explorer::DraggedFiles;
 use crate::explorer::drop_policy::{Label, Op, Role, Target, Transfer};
 use crate::shell::{ClipboardData, Landing, Placed, Seen, SettledOp, Undo};
-use arke_core::archive::Unchangeable;
+use arke_core::archive::{CompressOptions, Compression, Container, Unchangeable, compress_with};
 use arke_core::archive_fs::ArchiveFs;
 use arke_core::archive_path::ArchivePath;
 use arke_core::fs::{DirIter, WatchCallback};
@@ -460,6 +460,77 @@ fn items_are_deleted_from_a_zip() {
     };
     assert!(system.file_op(&all, None).is_err(), "not the zip's root");
     assert_eq!(held(&world, ZIP).len(), 1);
+}
+
+/// Items in a 7z are renamed, one or several at a time, and that is undone. Everything else that
+/// would change it is refused, and leaves it as it is.
+#[test]
+fn a_7z_has_its_items_renamed_and_nothing_else() {
+    const SEVEN: &str = "pack.7z";
+    let world = World::new();
+    let system = world.system();
+    let plain = world.folder("plain");
+    for (name, body) in FILES {
+        let path = plain.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, body).unwrap();
+    }
+    let sources = ["docs", "note.txt", "page.pdf"].map(|name| plain.join(name));
+    let options = CompressOptions {
+        cancel: &std::sync::atomic::AtomicBool::new(false),
+        progress: &|_| {},
+        local_time: &|_| None,
+    };
+    let config = Compression::new(Container::SevenZip);
+    compress_with(&sources, &world.dir.path().join(SEVEN), &options, &config).unwrap();
+    let root = world.root(SEVEN);
+    let was = held(&world, SEVEN);
+
+    let swap = FileOp::RenameMany {
+        items: vec![
+            (root.join("note.txt"), "page.pdf".to_owned()),
+            (root.join("page.pdf"), "note.txt".to_owned()),
+            (root.join("docs/a.txt"), "b.txt".to_owned()),
+        ],
+    };
+    let folder = FileOp::Rename {
+        path: root.join("docs"),
+        new_name: "Docs".to_owned(),
+    };
+    let undos = [run(&system, &swap), run(&system, &folder)];
+    let now = held(&world, SEVEN);
+    assert_eq!(now["note.txt"], was["page.pdf"]);
+    assert_eq!(now["page.pdf"], was["note.txt"]);
+    assert_eq!(now["Docs/b.txt"], was["docs/a.txt"]);
+    assert_eq!(now.len(), was.len());
+
+    let from = new_files(&world);
+    let new = [from.join("new.txt")];
+    let item = root.join("note.txt");
+    let name = "new".to_owned();
+    for op in [
+        copied(&new, &root),
+        moved(&new, &root),
+        moved(std::slice::from_ref(&item), &from),
+        moved(std::slice::from_ref(&item), &root.join("Docs")),
+        FileOp::Delete {
+            paths: vec![item],
+            recycle: false,
+        },
+        FileOp::NewFolder { parent: root, name },
+    ] {
+        let (result, undo) = system.file_op_undoable(&op, None);
+        let said = result.err().map(|error| error.to_string());
+        assert_eq!(said, Some(Unchangeable::NamesOnly.to_string()), "{op:?}");
+        assert!(undo.is_none());
+    }
+    assert!(new[0].exists());
+    assert_eq!(held(&world, SEVEN), now);
+
+    for undo in undos.into_iter().rev() {
+        undone(&system, undo);
+    }
+    assert_eq!(held(&world, SEVEN), was);
 }
 
 /// What changes an archive that isn't a zip says why it can't, and does none of it.

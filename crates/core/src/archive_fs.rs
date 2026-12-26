@@ -235,7 +235,11 @@ pub mod fake {
                 kind,
                 complete: true,
                 left_out: LeftOut::default(),
-                fixed: (kind != ArchiveKind::Zip).then_some(Unchangeable::Format),
+                fixed: match kind {
+                    ArchiveKind::Zip => None,
+                    ArchiveKind::SevenZip => Some(Unchangeable::NamesOnly),
+                    _ => Some(Unchangeable::Format),
+                },
                 folder: ItemFacts::default(),
                 items: HashMap::new(),
             }

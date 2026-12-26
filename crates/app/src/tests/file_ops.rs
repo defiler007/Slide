@@ -802,6 +802,36 @@ fn recycling_offers_undo_on_the_notice_and_in_the_progress_center(cx: &mut TestA
     );
 }
 
+#[gpui::test]
+fn undoing_a_delete_gives_the_tags_back(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let dir_path = Path::new(r"C:\tagged");
+    fs.insert_dir(dir_path, vec![file("a.txt", 1), file("b.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\tagged");
+    wait_until(cx, &view, "load", loaded(r"C:\tagged"));
+    wait_watcher(&fs, dir_path);
+    let path = dir_path.join("a.txt");
+    let tags =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| crate::tags::for_path(&path, cx).len());
+    cx.update(|_, cx| {
+        crate::tags::TagStore::global(cx);
+        let id = crate::tags::all(cx)[0].id;
+        crate::tags::toggle(std::slice::from_ref(&path), id, cx);
+    });
+    assert_eq!(tags(cx), 1);
+    cx.simulate_keystrokes("down delete");
+    wait_until(cx, &view, "recycle", |v| {
+        names(v) == ["b.txt"] && v.running.count() == 0 && v.notice.text.is_some()
+    });
+    assert_eq!(tags(cx), 0);
+    cx.simulate_keystrokes("ctrl-z");
+    wait_shell("undo", || !shell.undone.lock().is_empty());
+    wait_until(cx, &view, "undo", |v| v.running.count() == 0);
+    assert_eq!(tags(cx), 1);
+}
+
 /// Ctrl+D recycles like Delete, as in File Explorer.
 #[gpui::test]
 fn ctrl_d_recycles_like_delete(cx: &mut TestAppContext) {

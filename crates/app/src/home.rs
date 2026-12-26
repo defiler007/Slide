@@ -354,6 +354,12 @@ pub(crate) enum HomeEvent {
     OpenFolder(PathBuf),
     /// Show this local PDF over Home until Back.
     OpenPdf(PathBuf),
+    /// Show this project or checklist over Home until Back.
+    OpenProject(PathBuf),
+    /// New Slide project in the current folder.
+    NewSlideProject,
+    /// Open the current folder as a Slide project.
+    OpenSlideProject,
     /// Open the folder in a new tab (middle click or Ctrl+click), in the background unless
     /// `activate` (Ctrl+Shift+click); Home stays then.
     OpenInNewTab { path: PathBuf, activate: bool },
@@ -901,6 +907,33 @@ impl HomePage {
             cx.emit(HomeEvent::OpenPdf(path));
             return;
         }
+        if crate::workspace::project::opens_in_place(&path, cx) {
+            if arke_project::is_slide_path(&path) {
+                cx.emit(HomeEvent::OpenProject(path));
+                return;
+            }
+            cx.spawn(async move |this, cx| {
+                let inside = cx
+                    .background_spawn({
+                        let path = path.clone();
+                        async move { crate::workspace::project::document_in_project(&path) }
+                    })
+                    .await;
+                let _ = this.update(cx, |this, cx| {
+                    if inside {
+                        cx.emit(HomeEvent::OpenProject(path));
+                    } else {
+                        this.open_file_outside_project(path, cx);
+                    }
+                });
+            })
+            .detach();
+            return;
+        }
+        self.open_file_outside_project(path, cx);
+    }
+
+    fn open_file_outside_project(&self, path: PathBuf, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.shell);
         let archive = as_folder(&path);
         let as_folders = archives_as_folders(cx);
@@ -2097,6 +2130,34 @@ impl Render for HomePage {
                             .flex()
                             .flex_col()
                             // No heading: the path bar above the page already says "Home" (#479).
+                            .child(
+                                div()
+                                    .flex()
+                                    .gap(theme::s_8())
+                                    .pb(theme::s_12())
+                                    .child(
+                                        crate::components::Button::new(
+                                            "home-new-project",
+                                            t!("cmd.new_slide_project").into_owned(),
+                                        )
+                                        .on_click(cx.listener(
+                                            |_, _: &ClickEvent, _, cx| {
+                                                cx.emit(HomeEvent::NewSlideProject);
+                                            },
+                                        )),
+                                    )
+                                    .child(
+                                        crate::components::Button::new(
+                                            "home-open-project",
+                                            t!("cmd.open_slide_project").into_owned(),
+                                        )
+                                        .on_click(cx.listener(
+                                            |_, _: &ClickEvent, _, cx| {
+                                                cx.emit(HomeEvent::OpenSlideProject);
+                                            },
+                                        )),
+                                    ),
+                            )
                             .when(has_quick, |d| {
                                 let title = t!("sidebar.favorites");
                                 d.child(Self::section(title, HomePart::Favorites, cx))

@@ -93,6 +93,9 @@ impl Workspace {
         if self.tabs[tab_ix].active_pane == pane_ix && !source.read(cx).on_pdf() {
             self.dismiss_pdf(tab_ix, window, cx);
         }
+        if self.tabs[tab_ix].active_pane == pane_ix && !source.read(cx).on_project() {
+            self.dismiss_project(tab_ix, window, cx);
+        }
         if stepped {
             self.note_navigation(source.entity_id(), cx);
         }
@@ -192,6 +195,13 @@ impl Workspace {
             ExplorerEvent::OpenPdfHere { path } => {
                 self.open_pdf_here(tab_ix, path.clone(), window, cx);
             }
+            ExplorerEvent::OpenProject { path } => {
+                self.open_project_tab(tab_ix, path.clone(), window, cx);
+            }
+            ExplorerEvent::OpenProjectHere { path } => {
+                self.open_project_here(tab_ix, path.clone(), window, cx);
+            }
+            ExplorerEvent::NewSlideProject => self.ask_new_project(window, cx),
             ExplorerEvent::OpenInSplit { path } => {
                 self.open_in_split(tab_ix, pane_ix, path.clone(), window, cx);
             }
@@ -255,6 +265,7 @@ impl Workspace {
             ExplorerEvent::PageShown { .. } | ExplorerEvent::PageHidden { .. } => {
                 if self.tabs[tab_ix].active_pane == pane_ix {
                     self.dismiss_pdf(tab_ix, window, cx);
+                    self.dismiss_project(tab_ix, window, cx);
                 }
                 self.on_history_page(source, event, window, cx);
             }
@@ -263,6 +274,26 @@ impl Workspace {
                     self.activate_pane(tab_ix, pane_ix, window, cx);
                 }
                 self.attach_pdf(tab_ix, path.clone(), window, cx);
+                self.focus_active(window, cx);
+                self.history_landed(source.entity_id(), *kind, cx);
+                cx.notify();
+            }
+            ExplorerEvent::ProjectShown { path, kind } => {
+                if self
+                    .tabs
+                    .get(tab_ix)
+                    .is_some_and(|tab| tab.opened_from.is_some())
+                {
+                    source.update(cx, |explorer, cx| {
+                        explorer.leave_project_cover();
+                        cx.notify();
+                    });
+                    return;
+                }
+                if self.active_view() != source {
+                    self.activate_pane(tab_ix, pane_ix, window, cx);
+                }
+                self.attach_project(tab_ix, path.clone(), window, cx);
                 self.focus_active(window, cx);
                 self.history_landed(source.entity_id(), *kind, cx);
                 cx.notify();
@@ -304,12 +335,16 @@ impl Workspace {
             ExplorerEvent::RemoteChanged(path) => self.reload_remote(path, Some(source), cx),
             ExplorerEvent::FoldersChanged { dir, gone, new } => {
                 self.tree_names_changed(dir, gone, new, cx);
+                self.refresh_projects_touching(dir, window, cx);
             }
             ExplorerEvent::PathsGone(paths) => {
                 self.tree_folders_changed(paths, &[], cx);
                 self.relist_gone_folders(paths, cx);
             }
-            ExplorerEvent::FolderRescanned(dir) => self.tree_folder_rescanned(dir, cx),
+            ExplorerEvent::FolderRescanned(dir) => {
+                self.tree_folder_rescanned(dir, cx);
+                self.refresh_projects_touching(dir, window, cx);
+            }
             ExplorerEvent::WindowMenu(position) => self.open_window_menu(*position, window, cx),
             ExplorerEvent::LayoutMenu {
                 item,
@@ -332,6 +367,7 @@ impl Workspace {
             }
             ExplorerEvent::Arrived { dir, names } => {
                 self.select_arrived_beside(tab_ix, pane_ix, dir, names, cx);
+                self.refresh_projects_touching(dir, window, cx);
             }
         }
     }

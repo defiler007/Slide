@@ -72,6 +72,19 @@ pub(crate) fn set_system_icons(on: bool) {
 fn system_icons() -> bool {
     SYSTEM_ICONS.load(Ordering::Relaxed)
 }
+
+/// Slide's own file types keep Slide's pictures even when file-system icons are on.
+fn slide_own_icon(ext: &str) -> bool {
+    matches!(
+        ext,
+        "slide" | "list" | "slidelib" | "slidetemplate" | "slidetpl" | "slidearchive"
+    )
+}
+
+/// Whether `ext` keeps Slide's own picture when file-system icons are on.
+pub(crate) fn keeps_slide_icon(ext: &str) -> bool {
+    slide_own_icon(ext)
+}
 use arke_core::thumbs::{
     PICTURE_HEAD, SOURCE_SIZES, Thumbnail, decode_thumbnail, exif_preview_unscaled,
     picture_thumbnail,
@@ -763,7 +776,7 @@ impl MediaKey {
         // icon loader, which leaves the type's icon when it names none.
         // An icon file shows the picture in it where thumbnails are (#1377), else its icon.
         let icon_file_thumbnail = thumbnail_px.is_some() && entry.extension() == "ico";
-        if system_icons() && !icon_file_thumbnail {
+        if system_icons() && !icon_file_thumbnail && !slide_own_icon(entry.extension()) {
             return Some(Self {
                 path,
                 modified: entry.modified,
@@ -842,7 +855,7 @@ impl MediaKey {
         }
         Self::type_icon(entry).or_else(|| {
             let ext = entry.extension();
-            (system_icons() && !ext.is_empty())
+            (system_icons() && !ext.is_empty() && !slide_own_icon(ext))
                 .then(|| Self::of_type(ext, MediaKind::SystemIcon, 0))
         })
     }
@@ -908,7 +921,10 @@ impl MediaKey {
     /// thumbnails and file icons aren't loaded (network shares).
     pub(crate) fn type_icon(entry: &Entry) -> Option<Self> {
         let wanted = wants_type_icon(entry)
-            || (system_icons() && !entry.is_dir_like() && !entry.extension().is_empty());
+            || (system_icons()
+                && !entry.is_dir_like()
+                && !entry.extension().is_empty()
+                && !slide_own_icon(entry.extension()));
         (wanted && (entry.is_cloud_placeholder() || !icon_is_per_file(entry.extension())))
             .then(|| Self::of_type(entry.extension(), MediaKind::SystemIcon, 0))
     }

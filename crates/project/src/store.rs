@@ -1,0 +1,4581 @@
+//! Create, open, save and copy projects and checklists.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::fs::{self, File};
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+
+use crate::changed::change_time;
+use crate::format::{
+    AnswerType, AnswerValue, Checklist, ChecklistRight, FORMAT_VERSION, Group, Member,
+    MemberStatus, ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role,
+    SignRules, Step, StepRule,
+};
+use crate::ids::new_id;
+use crate::lock::FileLock;
+use sha2::{Digest, Sha256};
+
+use crate::{
+    DATA_DIR, DOCS_DIR, Error, HISTORY_DIR, LOCKS_DIR, OPEN_DIR, PROJECT_STATE, SIGN_RULES_FILE,
+};
+
+mod checks;
+mod copies;
+mod signing;
+
+use checks::{Record, note_checks_kept, read_record};
+pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
+use copies::{outline, reidentify_lists, renew_alone, retag};
+use signing::{
+    Unlock, check_sign_policies, folder_digest, is_archived, read_folder_digest, sign_role_of,
+};
+pub use signing::{
+    archive_project, list_is_locked, locked_lists, may_archive, may_unlock, unlock_checklist,
+};
+
+/// Who is saving: Windows account plus the name and initials from settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Actor {
+    /// `DOMAIN\user` or the local user name.
+    pub account: String,
+    /// Display name.
+    pub name: String,
+    /// Unique initials.
+    pub initials: String,
+}
+
+impl Actor {
+    /// For what Slide does by itself, in no one's name.
+    const fn nobody() -> Self {
+        Self {
+            account: String::new(),
+            name: String::new(),
+            initials: String::new(),
+        }
+    }
+}
+
+/// A project opened from its folder.
+#[derive(Clone, Debug)]
+pub struct OpenProject {
+    /// Folder that holds the `.slide` file.
+    pub root: PathBuf,
+    /// Entry file contents.
+    pub file: ProjectFile,
+    /// Members and policies.
+    pub state: ProjectState,
+}
+
+/// One step the caller wants to write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StepPatch {
+    /// Step id.
+    pub step_id: String,
+    /// Answer revision the caller last saw.
+    pub expected_revision: u64,
+    /// New value.
+    pub value: Option<crate::AnswerValue>,
+    /// New comment.
+    pub comment: String,
+    /// Whether the step is marked complete.
+    pub complete: bool,
+}
+
+/// Result of a merge save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SaveOutcome {
+    /// Written; the checklist as saved.
+    Saved(Checklist),
+}
+
+/// One visible item in the project tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TreeItem {
+    /// Full path.
+    pub path: PathBuf,
+    /// File or folder name.
+    pub name: String,
+    /// Folder.
+    pub is_dir: bool,
+    /// File size in bytes. Folders are 0.
+    pub size: u64,
+    /// Last modified, seconds since the Unix epoch.
+    pub modified: Option<u64>,
+    /// Children: folders, then checklists, then other files.
+    pub children: Vec<Self>,
+}
+
+fn tree_rank(item: &TreeItem) -> u8 {
+    if item.is_dir {
+        0
+    } else if is_list_path(&item.path) {
+        1
+    } else {
+        2
+    }
+}
+
+/// One change recorded in the project's history.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryEvent {
+    /// Unix seconds.
+    pub at: u64,
+    /// Windows account.
+    pub account: String,
+    /// Display name.
+    pub name: String,
+    /// Initials.
+    pub initials: String,
+    /// What kind of change it was.
+    pub action: String,
+    /// Id, name or path of what was changed.
+    pub target: String,
+    /// The change in words. For saved answers, the ids of the steps.
+    pub detail: String,
+}
+
+/// Whether `path` is a `.slide` entry file.
+#[must_use]
+pub fn is_slide_path(path: &Path) -> bool {
+    ext_is(path, "slide")
+}
+
+/// Whether `path` is a `.list` checklist.
+#[must_use]
+pub fn is_list_path(path: &Path) -> bool {
+    ext_is(path, "list")
+}
+
+fn ext_is(path: &Path, ext: &str) -> bool {
+    path.extension()
+        .is_some_and(|held| held.eq_ignore_ascii_case(ext))
+}
+
+/// Windows account or local user name.
+#[must_use]
+pub fn account_name() -> String {
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_else(|_| "user".into());
+    match std::env::var("USERDOMAIN") {
+        Ok(domain) if !domain.is_empty() => format!("{domain}\\{user}"),
+        _ => user,
+    }
+}
+
+/// Walks parents of `path` looking for a folder that holds a `.slide` file.
+#[must_use]
+pub fn find_project_root(path: &Path) -> Option<PathBuf> {
+    let mut current = if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        path.parent()?.to_path_buf()
+    };
+    // A `.slide` file alone, such as one copied in among the documents, makes no project: the folder
+    // around it is still part of the project it is in.
+    let mut alone = None;
+    loop {
+        if slide_file_in(&current).is_some() {
+            if current.join(DATA_DIR).is_dir() {
+                return Some(current);
+            }
+            alone.get_or_insert_with(|| current.clone());
+        }
+        if !current.pop() {
+            return alone;
+        }
+    }
+}
+
+fn slide_file_in(dir: &Path) -> Option<PathBuf> {
+    let entries = fs::read_dir(dir).ok()?;
+    let mut found = None;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if is_slide_path(&path) {
+            if path
+                .file_stem()
+                .is_some_and(|stem| stem.eq_ignore_ascii_case(dir.file_name().unwrap_or_default()))
+            {
+                return Some(path);
+            }
+            found = Some(path);
+        }
+    }
+    found
+}
+
+/// Creates a project folder under `parent` named `name`. The creator is the administrator.
+///
+/// # Errors
+///
+/// Fails when identity is missing, the name is empty, the folder already holds a project, or the
+/// disk cannot be written.
+pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenProject, Error> {
+    require_identity(actor)?;
+    let name = clean_name(name)?;
+    let name = name.as_str();
+    let root = parent.join(name);
+    if root.join(DATA_DIR).exists()
+        || root.join(DOCS_DIR).exists()
+        || slide_file_in(&root).is_some()
+    {
+        return Err(Error::ProjectExists(root));
+    }
+    fs::create_dir_all(&root).map_err(|e| Error::io(&root, e))?;
+    let data = root.join(DATA_DIR);
+    fs::create_dir_all(data.join(HISTORY_DIR)).map_err(|e| Error::io(&data, e))?;
+    fs::create_dir_all(data.join(LOCKS_DIR)).map_err(|e| Error::io(&data, e))?;
+    let docs = docs_dir(&root);
+    fs::create_dir_all(&docs).map_err(|e| Error::io(&docs, e))?;
+    fs::create_dir_all(docs.join("Planning")).map_err(|e| Error::io(&docs, e))?;
+    fs::create_dir_all(docs.join("Fieldwork")).map_err(|e| Error::io(&docs, e))?;
+    fs::create_dir_all(docs.join("Completion")).map_err(|e| Error::io(&docs, e))?;
+
+    let id = new_id();
+    let slide = ProjectFile {
+        format: FORMAT_VERSION,
+        id: id.clone(),
+        name: name.to_owned(),
+    };
+    let state = ProjectState {
+        format: FORMAT_VERSION,
+        id,
+        name: name.to_owned(),
+        members: vec![Member {
+            account: actor.account.clone(),
+            name: actor.name.clone(),
+            initials: actor.initials.trim().to_owned(),
+            role: Role::Admin,
+            status: MemberStatus::Approved,
+        }],
+        reserved_initials: Vec::new(),
+        policies: crate::ProjectPolicies::default(),
+        setup_done: false,
+        details: ProjectDetails::default(),
+        tags: Vec::new(),
+        sign_rules: crate::SignRules::default(),
+        archived: None,
+        checks_kept: false,
+        file_tags: std::collections::BTreeMap::new(),
+    };
+    write_json(&root.join(format!("{name}.slide")), &slide)?;
+    write_json(&data.join(PROJECT_STATE), &state)?;
+    let sample = docs.join("Planning").join("Planning.list");
+    write_json(&sample, &sample_checklist())?;
+    stamp_path(&root, &sample, actor);
+    mark_inventoried(&root);
+    append_history(&root, actor, "create_project", name, "created the project")?;
+    load_project(&root)
+}
+
+fn sample_checklist() -> Checklist {
+    Checklist {
+        format: FORMAT_VERSION,
+        id: new_id(),
+        title: "Planning".into(),
+        revision: 1,
+        groups: vec![Group {
+            id: new_id(),
+            title: "Planning".into(),
+            rules: Vec::new(),
+            tags: Vec::new(),
+            steps: vec![
+                Step {
+                    id: new_id(),
+                    code: "PLN-001".into(),
+                    text: "Have we identified the engagement risks?".into(),
+                    answer_type: AnswerType::YesNo,
+                    required: true,
+                    answer: crate::Answer::default(),
+                    rules: Vec::new(),
+                    tags: Vec::new(),
+                },
+                Step {
+                    id: new_id(),
+                    code: "PLN-002".into(),
+                    text: "Note any unusual year-end items.".into(),
+                    answer_type: AnswerType::Text,
+                    required: false,
+                    answer: crate::Answer::default(),
+                    rules: Vec::new(),
+                    tags: Vec::new(),
+                },
+            ],
+        }],
+        sign_off: None,
+    }
+}
+
+/// Reads the project at `root` (the folder that holds the `.slide` file).
+///
+/// # Errors
+///
+/// Fails when the folder is not a project or a file cannot be read.
+pub fn load_project(root: &Path) -> Result<OpenProject, Error> {
+    let slide = slide_file_in(root).ok_or_else(|| Error::NotProject(root.to_path_buf()))?;
+    let file: ProjectFile = read_json(&slide)?;
+    if file.format > FORMAT_VERSION {
+        return Err(Error::Format {
+            path: slide,
+            message: format!("format {} is newer than this Slide", file.format),
+        });
+    }
+    let state_path = root.join(DATA_DIR).join(PROJECT_STATE);
+    let state: ProjectState = read_json(&state_path)?;
+    Ok(OpenProject {
+        root: root.to_path_buf(),
+        file,
+        state,
+    })
+}
+
+/// [`load_project`], for a change: an archived project takes none.
+fn load_writable(root: &Path) -> Result<OpenProject, Error> {
+    let project = load_project(root)?;
+    if project.state.archived.is_some() {
+        return Err(Error::Archived);
+    }
+    Ok(project)
+}
+
+/// Opens a `.slide` file or a path inside the project.
+///
+/// # Errors
+///
+/// Fails when no project is found or a file cannot be read.
+pub fn open_project(path: &Path) -> Result<OpenProject, Error> {
+    let root = if is_slide_path(path) {
+        path.parent()
+            .ok_or_else(|| Error::NotProject(path.to_path_buf()))?
+            .to_path_buf()
+    } else {
+        find_project_root(path).ok_or_else(|| Error::NotProject(path.to_path_buf()))?
+    };
+    let project = load_project(&root)?;
+    ensure_docs(&project.root)?;
+    Ok(project)
+}
+
+/// Names of libraries in `folder`: its subfolders.
+#[must_use]
+pub fn list_libraries(folder: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names
+}
+
+/// Copies `.list` files from a library into the project folder.
+///
+/// # Errors
+///
+/// Fails when the library has no checklists, or when it or the project cannot be read or written.
+pub fn import_library(root: &Path, libraries: &Path, name: &str) -> Result<(), Error> {
+    let source = libraries.join(name);
+    load_writable(root)?;
+    ensure_docs(root)?;
+    let mut lists = list_library_checklists(&source);
+    if is_list_path(&source) && source.is_file() {
+        lists.push((key_name(&source), source.clone()));
+    }
+    if lists.is_empty() {
+        return Err(Error::EmptyLibrary(source));
+    }
+    let docs = docs_dir(root);
+    let mut made: Vec<PathBuf> = Vec::new();
+    for (name, from) in lists {
+        let mut to = docs.join(name);
+        // Windows takes "Cash" and "cash" for one name.
+        let taken = |made: &PathBuf| {
+            made.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase()
+        };
+        if made.iter().any(taken) {
+            // Two folders of the library hold one of this name.
+            let stem = to.file_stem().unwrap_or_default().to_string_lossy();
+            to = unique_child(&docs, &stem, "list");
+        }
+        if to.exists() {
+            continue;
+        }
+        forget_former(root, &to);
+        if let Ok(mut list) = load_checklist(&from) {
+            for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
+                step.answer = crate::Answer::default();
+            }
+            write_json(&to, &list)?;
+        } else {
+            fs::copy(&from, &to).map_err(|e| Error::io(&to, e))?;
+            stamp_path(root, &to, &Actor::nobody());
+        }
+        made.push(to);
+    }
+    copies::reidentify_all(root, made, None, None)
+}
+
+/// Writes the administrator's first-open setup and marks it done.
+///
+/// # Errors
+///
+/// Fails when the caller is not the administrator or the project cannot be written.
+pub fn save_setup(
+    root: &Path,
+    actor: &Actor,
+    policies: ProjectPolicies,
+) -> Result<ProjectState, Error> {
+    require_identity(actor)?;
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_writable(root)?;
+    let admin = project.state.member(&actor.account).is_some_and(|member| {
+        member.role == Role::Admin && member.status == MemberStatus::Approved
+    });
+    if !admin {
+        return Err(Error::Format {
+            path: root.to_path_buf(),
+            message: "only an administrator can finish project setup".into(),
+        });
+    }
+    project.state.policies = policies;
+    project.state.setup_done = true;
+    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    append_history(
+        root,
+        actor,
+        "setup",
+        &project.state.name,
+        "finished project setup",
+    )?;
+    Ok(project.state)
+}
+
+/// Writes engagement details. Administrators and authors may change them.
+///
+/// # Errors
+///
+/// Fails when the caller cannot edit the project or the file cannot be written.
+pub fn save_details(
+    root: &Path,
+    actor: &Actor,
+    details: ProjectDetails,
+) -> Result<ProjectState, Error> {
+    require_identity(actor)?;
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_writable(root)?;
+    let allowed = project.state.member(&actor.account).is_some_and(|member| {
+        member.status == MemberStatus::Approved && matches!(member.role, Role::Admin | Role::Author)
+    });
+    if !allowed {
+        return Err(Error::Format {
+            path: root.to_path_buf(),
+            message: "only an administrator or author can change project details".into(),
+        });
+    }
+    project.state.details = details;
+    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    append_history(
+        root,
+        actor,
+        "details",
+        &project.state.name,
+        "updated project details",
+    )?;
+    Ok(project.state)
+}
+
+/// Asks to join with `role`. The creator is already admin; anyone else stays pending.
+///
+/// # Errors
+///
+/// Fails when identity is missing, initials clash, or the project cannot be written.
+pub fn request_role(root: &Path, actor: &Actor, role: Role) -> Result<ProjectState, Error> {
+    require_identity(actor)?;
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_project(root)?;
+    if !project
+        .state
+        .initials_free(&actor.initials, Some(&actor.account))
+    {
+        return Err(Error::InitialsTaken);
+    }
+    if let Some(member) = project
+        .state
+        .members
+        .iter_mut()
+        .find(|member| member.account.eq_ignore_ascii_case(&actor.account))
+    {
+        member.name.clone_from(&actor.name);
+        actor.initials.trim().clone_into(&mut member.initials);
+        if member.status == MemberStatus::Approved {
+            write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+            return Ok(project.state);
+        }
+        member.role = role;
+    } else {
+        project.state.members.push(Member {
+            account: actor.account.clone(),
+            name: actor.name.clone(),
+            initials: actor.initials.trim().to_owned(),
+            role,
+            status: MemberStatus::Pending,
+        });
+    }
+    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    append_history(root, actor, "request_role", &actor.account, "asked to join")?;
+    Ok(project.state)
+}
+
+/// Administrator approves a pending member.
+///
+/// # Errors
+///
+/// Fails when the actor is not an administrator or the member is missing.
+pub fn approve_member(root: &Path, admin: &Actor, account: &str) -> Result<ProjectState, Error> {
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_project(root)?;
+    let admin_member = project
+        .state
+        .member(&admin.account)
+        .ok_or(Error::NotMember)?;
+    if admin_member.role != Role::Admin || admin_member.status != MemberStatus::Approved {
+        return Err(Error::NotAdmin);
+    }
+    let member = project
+        .state
+        .members
+        .iter_mut()
+        .find(|member| member.account.eq_ignore_ascii_case(account))
+        .ok_or(Error::NotMember)?;
+    member.status = MemberStatus::Approved;
+    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    append_history(root, admin, "approve_member", account, "approved a member")?;
+    Ok(project.state)
+}
+
+/// Updates a member's initials if they are still unique.
+///
+/// # Errors
+///
+/// Fails when identity is missing, initials clash, or the account is not a member.
+pub fn set_member_initials(root: &Path, actor: &Actor) -> Result<ProjectState, Error> {
+    require_identity(actor)?;
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_project(root)?;
+    if !project
+        .state
+        .initials_free(&actor.initials, Some(&actor.account))
+    {
+        return Err(Error::InitialsTaken);
+    }
+    let member = project
+        .state
+        .members
+        .iter_mut()
+        .find(|member| member.account.eq_ignore_ascii_case(&actor.account))
+        .ok_or(Error::NotMember)?;
+    member.name.clone_from(&actor.name);
+    actor.initials.trim().clone_into(&mut member.initials);
+    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    Ok(project.state)
+}
+
+/// Reads a `.list` file.
+///
+/// # Errors
+///
+/// Fails when the file is missing or not a checklist of this format.
+pub fn load_checklist(path: &Path) -> Result<Checklist, Error> {
+    let list: Checklist = read_json(path)?;
+    if list.format > FORMAT_VERSION {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: format!("format {} is newer than this Slide", list.format),
+        });
+    }
+    Ok(list)
+}
+
+/// Merges `patches` into the latest `.list` and writes it back.
+///
+/// # Errors
+///
+/// Fails on a conflict, a missing membership, or a disk error. A conflict leaves the file as it was.
+pub fn save_answers(
+    path: &Path,
+    patches: &[StepPatch],
+    actor: &Actor,
+) -> Result<SaveOutcome, Error> {
+    require_identity(actor)?;
+    let root = find_project_root(path).ok_or_else(|| Error::NotProject(path.to_path_buf()))?;
+    let project = load_writable(&root)?;
+    match project.state.member(&actor.account) {
+        Some(member) if member.status == MemberStatus::Approved => {}
+        Some(_) => return Err(Error::RolePending),
+        None => return Err(Error::NotMember),
+    }
+    let may_answer = project.state.may(&actor.account, ChecklistRight::Answer);
+    let may_complete = project.state.may(&actor.account, ChecklistRight::Complete);
+    if !may_answer && !may_complete {
+        return Err(Error::AnswerLocked);
+    }
+    let _lock = lock_checklist(path, &root)?;
+    let mut latest = load_checklist(path)?;
+    for patch in patches {
+        let step = latest.step(&patch.step_id).ok_or_else(|| Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no step {}", patch.step_id),
+        })?;
+        if step.answer.revision != patch.expected_revision {
+            return Err(Error::Conflict {
+                step_id: patch.step_id.clone(),
+                latest: Box::new(latest),
+            });
+        }
+    }
+    let now = unix_now();
+    for patch in patches {
+        let Some(step) = latest.step_mut(&patch.step_id) else {
+            return Err(Error::Format {
+                path: path.to_path_buf(),
+                message: format!("no step {}", patch.step_id),
+            });
+        };
+        // A save that started before the answer type changed can still carry the old value.
+        let value = if value_fits_type(step.answer_type, patch.value.as_ref()) {
+            patch.value.clone()
+        } else {
+            step.answer.value.clone()
+        };
+        let answered = step.answer.value != value || step.answer.comment != patch.comment;
+        let marked = step.answer.complete != patch.complete;
+        if answered && !may_answer {
+            return Err(Error::AnswerLocked);
+        }
+        if marked && !may_complete {
+            return Err(Error::CompleteLocked);
+        }
+        if step.answer.complete && answered {
+            return Err(Error::StepComplete);
+        }
+        step.answer.revision = step.answer.revision.saturating_add(1);
+        step.answer.value = value;
+        step.answer.comment.clone_from(&patch.comment);
+        step.answer.complete = patch.complete;
+        // Only marking the step signs it: any other save keeps who completed it.
+        if !marked {
+            continue;
+        }
+        if patch.complete {
+            step.answer.initials = Some(actor.initials.trim().to_owned());
+            step.answer.completed_by = Some(actor.name.clone());
+            step.answer.completed_at = Some(now);
+        } else {
+            step.answer.initials = None;
+            step.answer.completed_by = None;
+            step.answer.completed_at = None;
+        }
+    }
+    latest.revision = latest.revision.saturating_add(1);
+    write_json(path, &latest)?;
+    stamp_path(&root, path, actor);
+    let detail = patches
+        .iter()
+        .map(|patch| patch.step_id.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    append_history(&root, actor, "save_answers", &latest.id, &detail)?;
+    Ok(SaveOutcome::Saved(latest))
+}
+
+/// Copies a checklist to `dest`, with a new id. Answers stay; completion marks are cleared.
+///
+/// # Errors
+///
+/// Fails when the source cannot be read or the destination cannot be written.
+pub fn copy_checklist(source: &Path, dest: &Path, actor: &Actor) -> Result<Checklist, Error> {
+    let mut list = load_checklist(source)?;
+    let old_id = list.id.clone();
+    list.id = new_id();
+    list.revision = 1;
+    list.sign_off = None;
+    let known = find_project_root(dest).map_or_default(|root| project_target_ids(&root));
+    renew_alone(&mut list, &known);
+    for group in &mut list.groups {
+        for step in &mut group.steps {
+            step.answer.complete = false;
+            step.answer.initials = None;
+            step.answer.completed_by = None;
+            step.answer.completed_at = None;
+            step.answer.revision = 0;
+        }
+    }
+    write_json(dest, &list)?;
+    if let Some(root) = find_project_root(dest) {
+        stamp_path(&root, dest, actor);
+        append_history(
+            &root,
+            actor,
+            "copy_checklist",
+            &list.id,
+            &format!("copied from {old_id}"),
+        )?;
+    }
+    Ok(list)
+}
+
+/// Manual order of checklists and files in each project folder.
+const TREE_ORDER: &str = "tree-order.json";
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct TreeOrder {
+    #[serde(default)]
+    folders: BTreeMap<String, Vec<String>>,
+}
+
+fn tree_order_path(root: &Path) -> PathBuf {
+    root.join(DATA_DIR).join(TREE_ORDER)
+}
+
+fn load_tree_order(root: &Path) -> TreeOrder {
+    read_json(&tree_order_path(root)).unwrap_or_default()
+}
+
+fn folder_order_key(docs: &Path, folder: &Path) -> String {
+    folder.strip_prefix(docs).map_or_else(
+        |_| String::new(),
+        |rel| rel.to_string_lossy().replace('\\', "/"),
+    )
+}
+
+fn apply_child_order(children: &mut [TreeItem], order: &[String]) {
+    children.sort_by(|a, b| {
+        tree_rank(a).cmp(&tree_rank(b)).then_with(|| {
+            if tree_rank(a) == 0 {
+                return a.name.to_lowercase().cmp(&b.name.to_lowercase());
+            }
+            let ia = order.iter().position(|name| name == &a.name);
+            let ib = order.iter().position(|name| name == &b.name);
+            match (ia, ib) {
+                (Some(i), Some(j)) => i.cmp(&j),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
+            }
+        })
+    });
+}
+
+/// Visible tree of the project documents in `.slide-docs`.
+///
+/// Folders come first, then checklists, then other files. Checklists and files keep the
+/// project's manual order when one is stored. Reads only: [`open_project`] is what brings loose
+/// files in.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be listed.
+pub fn list_tree(root: &Path) -> Result<TreeItem, Error> {
+    let docs = docs_dir(root);
+    let order = load_tree_order(root);
+    read_tree(&docs, true, &docs, &order)
+}
+
+fn read_tree(
+    path: &Path,
+    is_root: bool,
+    docs: &Path,
+    order: &TreeOrder,
+) -> Result<TreeItem, Error> {
+    let name = path.file_name().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |n| n.to_string_lossy().into_owned(),
+    );
+    let mut children = Vec::new();
+    if path.is_dir() {
+        // A folder this person may not look into is shown empty; it must not take the tree away.
+        let entries = match fs::read_dir(path) {
+            Err(error) if is_root => return Err(Error::io(path, error)),
+            entries => entries.into_iter().flatten().flatten(),
+        };
+        for entry in entries {
+            let child = entry.path();
+            let child_name = entry.file_name().to_string_lossy().into_owned();
+            if child_name == DATA_DIR || child_name == DOCS_DIR || is_passing(&child_name) {
+                continue;
+            }
+            if is_root && is_slide_path(&child) {
+                continue;
+            }
+            children.push(read_tree(&child, false, docs, order)?);
+        }
+        let key = folder_order_key(docs, path);
+        let held = order.folders.get(&key).map_or(&[][..], Vec::as_slice);
+        apply_child_order(&mut children, held);
+    }
+    let is_dir = path.is_dir();
+    let (size, modified) = item_stat(path, is_dir);
+    Ok(TreeItem {
+        path: path.to_path_buf(),
+        name,
+        is_dir,
+        size,
+        modified,
+        children,
+    })
+}
+
+/// Files other programs keep beside the documents for a while (Word's `~$` files) or for themselves
+/// (folder icons, thumbnails), and hidden ones. They are no documents of the project.
+fn is_passing(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    name.starts_with('.')
+        || name.starts_with("~$")
+        || (name.starts_with('~') && ext_is(Path::new(name), "tmp"))
+        || lower == "desktop.ini"
+        || lower == "thumbs.db"
+}
+
+fn item_stat(path: &Path, is_dir: bool) -> (u64, Option<u64>) {
+    let Ok(meta) = fs::metadata(path) else {
+        return (0, None);
+    };
+    let size = if is_dir { 0 } else { meta.len() };
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map(|held| held.as_secs());
+    (size, modified)
+}
+
+fn find_tree_item<'a>(item: &'a TreeItem, path: &Path) -> Option<&'a TreeItem> {
+    if item.path == path {
+        return Some(item);
+    }
+    item.children
+        .iter()
+        .find_map(|child| find_tree_item(child, path))
+}
+
+fn write_folder_order(
+    root: &Path,
+    docs: &Path,
+    folder: &Path,
+    names: Vec<String>,
+) -> Result<(), Error> {
+    let _lock = lock_shared(root, ORDER_LOCK)?;
+    let mut order = load_tree_order(root);
+    order.folders.insert(folder_order_key(docs, folder), names);
+    write_json(&tree_order_path(root), &order)
+}
+
+/// Keeps the manual order of `from` and of what is in it once it is `to`.
+fn relocate_order(root: &Path, from: &Path, to: &Path) {
+    let Ok(_lock) = lock_shared(root, ORDER_LOCK) else {
+        return;
+    };
+    let mut order = load_tree_order(root);
+    if order.folders.is_empty() {
+        return;
+    }
+    let docs = docs_dir(root);
+    let (from_key, to_key) = (folder_order_key(&docs, from), folder_order_key(&docs, to));
+    let prefix = format!("{from_key}/");
+    order.folders = std::mem::take(&mut order.folders)
+        .into_iter()
+        .map(|(key, names)| {
+            if key == from_key || key.starts_with(&prefix) {
+                (format!("{to_key}{}", &key[from_key.len()..]), names)
+            } else {
+                (key, names)
+            }
+        })
+        .collect();
+    if let Some(folder) = from.parent()
+        && let Some(names) = order.folders.get_mut(&folder_order_key(&docs, folder))
+    {
+        let (old, new) = (key_name(from), key_name(to));
+        if to.parent() == Some(folder) {
+            for name in names.iter_mut().filter(|name| **name == old) {
+                name.clone_from(&new);
+            }
+        } else {
+            names.retain(|name| *name != old);
+        }
+    }
+    let _ = write_json(&tree_order_path(root), &order);
+}
+
+fn band_names(children: &[TreeItem], rank: u8) -> Vec<String> {
+    children
+        .iter()
+        .filter(|child| tree_rank(child) == rank)
+        .map(|child| child.name.clone())
+        .collect()
+}
+
+/// Moves `path` into `dest_dir` when needed, then places it before `before` in that folder.
+///
+/// Checklists stay above ordinary files. `before` of another band is clamped to the edge of
+/// the moving item's band. `before` of `None` puts the item at the end of its band.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the place is not allowed.
+pub fn place_item(
+    root: &Path,
+    path: &Path,
+    dest_dir: &Path,
+    before: Option<&Path>,
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
+    require_structure(root, actor)?;
+    let dest_dir = parent_dir(root, dest_dir)?;
+    let mut path = path.to_path_buf();
+    let from_dir = path.parent().map(Path::to_path_buf);
+    if from_dir.as_deref() != Some(dest_dir.as_path()) {
+        path = move_item(root, &path, &dest_dir, actor)?;
+    }
+    let tree = list_tree(root)?;
+    let moved = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    order_in_folder(root, &tree, &dest_dir, moved.as_slice(), before)?;
+    if let Some(from) = from_dir
+        && from != dest_dir
+        && let Some(old) = find_tree_item(&tree, &from)
+    {
+        let mut left = band_names(&old.children, 1);
+        left.extend(band_names(&old.children, 2));
+        write_folder_order(root, &docs_dir(root), &from, left)?;
+    }
+    Ok(path)
+}
+
+/// Places the items called `names`, already in the folder `dir`, before `before` as
+/// [`place_item`] does, in that order. Returns those that were there.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the order cannot be written.
+pub fn place_arrived(
+    root: &Path,
+    dir: &Path,
+    names: &[String],
+    before: Option<&Path>,
+    actor: &Actor,
+) -> Result<Vec<String>, Error> {
+    require_structure(root, actor)?;
+    let dir = parent_dir(root, dir)?;
+    order_in_folder(root, &list_tree(root)?, &dir, names, before)
+}
+
+fn order_in_folder(
+    root: &Path,
+    tree: &TreeItem,
+    dir: &Path,
+    names: &[String],
+    before: Option<&Path>,
+) -> Result<Vec<String>, Error> {
+    let Some(folder) = find_tree_item(tree, dir) else {
+        return Ok(Vec::new());
+    };
+    let mut children = folder.children.clone();
+    let mut placed = Vec::new();
+    let mut ordered = false;
+    for name in names {
+        let Some(at) = children.iter().position(|child| child.name == *name) else {
+            continue;
+        };
+        let item = children.remove(at);
+        ordered |= tree_rank(&item) > 0;
+        // Before itself is where it is.
+        let to = if before == Some(item.path.as_path()) {
+            at
+        } else {
+            landing_index(&children, &item, before)
+        };
+        children.insert(to, item);
+        placed.push(name.clone());
+    }
+    if ordered {
+        let mut stored = band_names(&children, 1);
+        stored.extend(band_names(&children, 2));
+        write_folder_order(root, &docs_dir(root), dir, stored)?;
+    }
+    Ok(placed)
+}
+
+/// Where among `siblings` (a folder's items, without `item`) `item` goes when it is placed before
+/// `before`: folders by name, then checklists, then other files, so a place in another band is the
+/// nearest edge of its own. `before` of `None` is the end of its band.
+#[must_use]
+pub fn landing_index(siblings: &[TreeItem], item: &TreeItem, before: Option<&Path>) -> usize {
+    let rank = tree_rank(item);
+    let start = siblings
+        .iter()
+        .position(|held| tree_rank(held) >= rank)
+        .unwrap_or(siblings.len());
+    let end = siblings
+        .iter()
+        .position(|held| tree_rank(held) > rank)
+        .unwrap_or(siblings.len());
+    if rank == 0 {
+        let name = item.name.to_lowercase();
+        return siblings[..end]
+            .iter()
+            .position(|held| held.name.to_lowercase() > name)
+            .unwrap_or(end);
+    }
+    before
+        .and_then(|target| siblings.iter().position(|held| held.path == target))
+        .map_or(end, |at| at.clamp(start, end))
+}
+
+/// What a project search looks at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchFilter {
+    /// Files, folders, checklists, and the text inside checklists.
+    All,
+    /// Checklists and the text inside them.
+    Checklists,
+    /// Ordinary files and folders.
+    Files,
+}
+
+/// One match in a project search.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SearchHit {
+    /// File or folder that matched. A step match points at its `.list` file.
+    pub path: PathBuf,
+    /// Name shown in the result.
+    pub title: String,
+    /// Extra text, such as a step code or a matching sentence.
+    pub detail: String,
+    /// The hit is a checklist or a step inside one.
+    pub checklist: bool,
+}
+
+/// Whether `actor` may add, rename, move, or delete items in the project tree.
+#[must_use]
+pub fn can_change_structure(root: &Path, actor: &Actor) -> bool {
+    load_project(root).is_ok_and(|project| structure_allowed(&project.state, actor))
+}
+
+fn structure_allowed(state: &ProjectState, actor: &Actor) -> bool {
+    if state.archived.is_some() {
+        return false;
+    }
+    let Some(member) = state.member(&actor.account) else {
+        return false;
+    };
+    if member.status != MemberStatus::Approved {
+        return false;
+    }
+    if !state.policies.lock_structure {
+        return member.role != Role::Viewer;
+    }
+    match member.role {
+        Role::Admin => true,
+        Role::Author => state.policies.structure_author,
+        Role::Preparer => state.policies.structure_preparer,
+        Role::Reviewer => state.policies.structure_reviewer,
+        Role::Viewer => false,
+    }
+}
+
+fn require_structure(root: &Path, actor: &Actor) -> Result<(), Error> {
+    require_identity(actor)?;
+    let project = load_writable(root)?;
+    if structure_allowed(&project.state, actor) {
+        Ok(())
+    } else {
+        Err(Error::StructureLocked)
+    }
+}
+
+fn role_flag(
+    state: &ProjectState,
+    actor: &Actor,
+    author: bool,
+    preparer: bool,
+    reviewer: bool,
+) -> bool {
+    let Some(member) = state.member(&actor.account) else {
+        return false;
+    };
+    if member.status != MemberStatus::Approved {
+        return false;
+    }
+    match member.role {
+        Role::Admin => true,
+        Role::Author => author,
+        Role::Preparer => preparer,
+        Role::Reviewer => reviewer,
+        Role::Viewer => false,
+    }
+}
+
+fn library_allowed(state: &ProjectState, actor: &Actor) -> bool {
+    if state.archived.is_some() {
+        return false;
+    }
+    role_flag(
+        state,
+        actor,
+        state.policies.library_author,
+        state.policies.library_preparer,
+        state.policies.library_reviewer,
+    )
+}
+
+/// Whether `actor` may add, change, or remove steps and groups.
+#[must_use]
+pub fn can_edit_checklist(root: &Path, actor: &Actor) -> bool {
+    load_project(root)
+        .is_ok_and(|project| project.state.may(&actor.account, ChecklistRight::EditSteps))
+}
+
+/// Whether `actor` may add from a library or check for library updates.
+#[must_use]
+pub fn can_use_library(root: &Path, actor: &Actor) -> bool {
+    load_project(root).is_ok_and(|project| library_allowed(&project.state, actor))
+}
+
+fn require_right(path: &Path, actor: &Actor, right: ChecklistRight) -> Result<PathBuf, Error> {
+    require_identity(actor)?;
+    let root = find_project_root(path).ok_or_else(|| Error::NotProject(path.to_path_buf()))?;
+    let project = load_writable(&root)?;
+    if project.state.may(&actor.account, right) {
+        Ok(root)
+    } else {
+        Err(Error::ChecklistLocked)
+    }
+}
+
+/// Holds a checklist for a change to what is in it. A signed one takes no changes until it is
+/// unlocked.
+fn lock_checklist(path: &Path, root: &Path) -> Result<FileLock, Error> {
+    let lock_name = format!("{}.lock", load_checklist(path)?.id);
+    let lock = FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(lock_name))?;
+    // Sign-offs that cannot be read may well be there: then nothing is saved.
+    if signing::read_locked(root)?.contains(&signoff_key(root, path)) {
+        return Err(Error::SignedLocked);
+    }
+    Ok(lock)
+}
+
+/// Holds one of the files every checklist shares, such as the sign-offs, for a read and a write.
+fn lock_shared(root: &Path, name: &str) -> Result<FileLock, Error> {
+    FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(name))
+}
+
+const PROJECT_LOCK: &str = "project.lock";
+const SIGNOFF_LOCK: &str = "signoff.lock";
+const CHECKSUM_LOCK: &str = "checksums.lock";
+const ORDER_LOCK: &str = "order.lock";
+const OPENED_LOCK: &str = "opened.lock";
+
+fn require_library(root: &Path, actor: &Actor) -> Result<(), Error> {
+    require_identity(actor)?;
+    let project = load_writable(root)?;
+    if library_allowed(&project.state, actor) {
+        Ok(())
+    } else {
+        Err(Error::LibraryLocked)
+    }
+}
+
+/// A heading: any text but none at all. It names no file.
+fn clean_heading(text: &str) -> Result<String, Error> {
+    let text = text.trim();
+    if text.is_empty() || text.contains(char::is_control) {
+        return Err(Error::Format {
+            path: PathBuf::from(text),
+            message: "that name cannot be used".into(),
+        });
+    }
+    Ok(text.to_owned())
+}
+
+fn clean_name(name: &str) -> Result<String, Error> {
+    let name = name.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        || name.contains(char::is_control)
+        // Windows drops a dot at the end, so the item would not be where Slide looks for it.
+        || name.ends_with('.')
+        // The tree does not show these, so the item would seem to be gone.
+        || is_passing(name)
+        || name.eq_ignore_ascii_case(DATA_DIR)
+        || name.eq_ignore_ascii_case(DOCS_DIR)
+    {
+        return Err(Error::Format {
+            path: PathBuf::from(name),
+            message: "that name cannot be used".into(),
+        });
+    }
+    Ok(name.to_owned())
+}
+
+/// Folder that holds the project's documents.
+#[must_use]
+pub fn docs_dir(root: &Path) -> PathBuf {
+    root.join(DOCS_DIR)
+}
+
+fn inside_project(root: &Path, path: &Path) -> bool {
+    let docs = docs_dir(root);
+    path == docs || path.starts_with(&docs)
+}
+
+fn protected_item(root: &Path, path: &Path) -> bool {
+    path == root || path == docs_dir(root) || is_slide_path(path) || !inside_project(root, path)
+}
+
+/// A file name without its extension, and the extension.
+fn split_name(name: &str) -> (&str, &str) {
+    name.rsplit_once('.')
+        .filter(|(stem, _)| !stem.is_empty())
+        .unwrap_or((name, ""))
+}
+
+fn unique_child(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let first = if ext.is_empty() {
+        dir.join(stem)
+    } else {
+        dir.join(format!("{stem}.{ext}"))
+    };
+    if !first.exists() {
+        return first;
+    }
+    for n in 2..1000 {
+        let name = if ext.is_empty() {
+            format!("{stem} {n}")
+        } else {
+            format!("{stem} {n}.{ext}")
+        };
+        let path = dir.join(name);
+        if !path.exists() {
+            return path;
+        }
+    }
+    dir.join(format!("{stem}-{}", new_id()))
+}
+
+fn parent_dir(root: &Path, parent: &Path) -> Result<PathBuf, Error> {
+    let parent = if parent.as_os_str().is_empty() || parent == root {
+        docs_dir(root)
+    } else {
+        parent.to_path_buf()
+    };
+    if !parent.is_dir() || !inside_project(root, &parent) {
+        return Err(Error::Format {
+            path: parent,
+            message: "choose a folder in the project".into(),
+        });
+    }
+    Ok(parent)
+}
+
+/// Creates a folder in the project.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the folder cannot be written.
+pub fn create_folder(
+    root: &Path,
+    parent: &Path,
+    name: &str,
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
+    require_structure(root, actor)?;
+    let parent = parent_dir(root, parent)?;
+    let name = clean_name(name)?;
+    let path = unique_child(&parent, &name, "");
+    forget_former(root, &path);
+    fs::create_dir(&path).map_err(|e| Error::io(&path, e))?;
+    append_history(root, actor, "create_folder", &name, "created a folder")?;
+    Ok(path)
+}
+
+/// Creates a checklist in `parent`.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the file cannot be written.
+pub fn create_checklist(
+    root: &Path,
+    parent: &Path,
+    title: &str,
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
+    require_structure(root, actor)?;
+    let parent = parent_dir(root, parent)?;
+    let title = clean_name(title)?;
+    let path = unique_child(&parent, &title, "list");
+    forget_former(root, &path);
+    let list = Checklist {
+        format: FORMAT_VERSION,
+        id: new_id(),
+        title: title.clone(),
+        revision: 1,
+        groups: vec![Group {
+            id: new_id(),
+            title: title.clone(),
+            rules: Vec::new(),
+            tags: Vec::new(),
+            steps: vec![Step {
+                id: new_id(),
+                code: "NEW-001".into(),
+                text: "Describe the first step.".into(),
+                answer_type: AnswerType::Text,
+                required: false,
+                answer: crate::Answer::default(),
+                rules: Vec::new(),
+                tags: Vec::new(),
+            }],
+        }],
+        sign_off: None,
+    };
+    write_json(&path, &list)?;
+    stamp_path(root, &path, actor);
+    append_history(
+        root,
+        actor,
+        "create_checklist",
+        &title,
+        "created a checklist",
+    )?;
+    Ok(path)
+}
+
+/// Copies an ordinary file into a project folder.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the file cannot be copied.
+pub fn add_file(
+    root: &Path,
+    parent: &Path,
+    source: &Path,
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
+    require_structure(root, actor)?;
+    let parent = parent_dir(root, parent)?;
+    let name = source
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or_else(|| Error::Format {
+            path: source.to_path_buf(),
+            message: "the file has no name".into(),
+        })?;
+    let name = clean_name(&name)?;
+    let (stem, ext) = split_name(&name);
+    let dest = unique_child(&parent, stem, ext);
+    forget_former(root, &dest);
+    fs::copy(source, &dest).map_err(|e| Error::io(&dest, e))?;
+    stamp_path(root, &dest, actor);
+    append_history(root, actor, "add_file", &name, "added a file")?;
+    Ok(dest)
+}
+
+/// Renames a folder, checklist, or file. The extension of a file is kept.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the item cannot be renamed.
+pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Result<PathBuf, Error> {
+    require_structure(root, actor)?;
+    if protected_item(root, path) {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "this item cannot be renamed".into(),
+        });
+    }
+    let name = clean_name(name)?;
+    let parent = path.parent().unwrap_or(root);
+    let dest = if path.is_dir() {
+        parent.join(&name)
+    } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        let typed = Path::new(&name)
+            .extension()
+            .is_some_and(|typed| typed.eq_ignore_ascii_case(ext));
+        let stem = if typed {
+            &name[..name.len() - ext.len() - 1]
+        } else {
+            name.as_str()
+        };
+        parent.join(format!("{stem}.{ext}"))
+    } else {
+        parent.join(&name)
+    };
+    if dest == path {
+        return Ok(dest);
+    }
+    // On Windows a name that differs only in capitals is this very item.
+    let recase = cfg!(windows)
+        && dest.to_string_lossy().to_lowercase() == path.to_string_lossy().to_lowercase();
+    if dest.exists() && !recase {
+        return Err(Error::Format {
+            path: dest,
+            message: "that name is already used".into(),
+        });
+    }
+    if item_has_open_list(root, path) {
+        return Err(Error::ChecklistOpen);
+    }
+    if !recase {
+        forget_former(root, &dest);
+    }
+    fs::rename(path, &dest).map_err(|e| Error::io(path, e))?;
+    relocate_signoffs(root, path, Some(&dest));
+    relocate_stamps(root, path, Some(&dest));
+    relocate_file_tags(root, path, Some(&dest));
+    relocate_opened(root, path, &dest);
+    relocate_order(root, path, &dest);
+    stamp_unknown(root, &dest, actor);
+    let old_stem = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    let before = hash_file(&dest);
+    if sync_renamed_list_title(&dest, old_stem)
+        && let (Some(before), Some(after)) = (before, hash_file(&dest))
+    {
+        carry_checks(root, &dest, &before, &after);
+    }
+    append_history(root, actor, "rename", &name, "renamed an item")?;
+    Ok(dest)
+}
+
+/// Writes `title` into a checklist. Answers stay as they are.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn set_checklist_title(path: &Path, title: &str, actor: &Actor) -> Result<(), Error> {
+    let root = require_right(path, actor, ChecklistRight::EditSteps)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    title.trim().clone_into(&mut list.title);
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(
+        &root,
+        actor,
+        "title",
+        &list.title,
+        "changed a checklist title",
+    )?;
+    Ok(())
+}
+
+/// After a rename, a title that still matches the old file name follows the new name.
+/// A title the user typed stays as it is. Empty titles take the new file name. Whether the file
+/// was changed.
+fn sync_renamed_list_title(path: &Path, old_stem: &str) -> bool {
+    if !crate::is_list_path(path) {
+        return false;
+    }
+    let Ok(mut list) = load_checklist(path) else {
+        return false;
+    };
+    let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let mut changed = false;
+    if (list.title.trim().is_empty() || (!old_stem.is_empty() && list.title == old_stem))
+        && list.title != stem
+    {
+        stem.clone_into(&mut list.title);
+        changed = true;
+    }
+    for group in &mut list.groups {
+        if !old_stem.is_empty() && group.title == old_stem {
+            stem.clone_into(&mut group.title);
+            changed = true;
+        }
+    }
+    changed && write_json(path, &list).is_ok()
+}
+
+/// Slide itself changed a file from `before` to `after` without changing what it says, such as the
+/// title that follows a new file name: a checksum or sign-off that held still holds.
+fn carry_checks(root: &Path, path: &Path, before: &str, after: &str) {
+    let key = signoff_key(root, path);
+    if let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) {
+        let (mut file, trusted) = read_checksums(root);
+        let sealed = file.sealed;
+        if trusted
+            && let Some(stamp) = file.items.get_mut(&key)
+            && hashes_match(&stamp.hash, before, sealed)
+        {
+            let fresh = new_stamp(path, after, None, sealed);
+            *stamp = FileStamp {
+                account: std::mem::take(&mut stamp.account),
+                name: std::mem::take(&mut stamp.name),
+                at: stamp.at,
+                ..fresh
+            };
+            write_checksums(root, &mut file);
+        }
+    }
+    let Ok(_lock) = lock_shared(root, SIGNOFF_LOCK) else {
+        return;
+    };
+    let Ok(mut file) = read_signoffs(root) else {
+        return;
+    };
+    let Some(held) = file.items.remove(&key) else {
+        return;
+    };
+    let mut marks = held.into_vec();
+    for mark in &mut marks {
+        if mark.hash == seal_hash(before) || mark.hash == before {
+            mark.hash = seal_hash(after);
+        }
+    }
+    file.items.insert(key, StoredMarks::Many(marks));
+    let _ = write_json(&signoff_path(root), &file);
+}
+
+fn value_fits_type(kind: AnswerType, value: Option<&AnswerValue>) -> bool {
+    match value {
+        None => true,
+        Some(AnswerValue::Text(_)) => kind == AnswerType::Text,
+        Some(AnswerValue::Choice(choice)) => match kind {
+            AnswerType::YesNo => choice == "yes" || choice == "no",
+            AnswerType::YesNoNa => choice == "yes" || choice == "no" || choice == "na",
+            AnswerType::Text => false,
+        },
+    }
+}
+
+fn next_new_code(list: &Checklist) -> String {
+    let mut n = 1u32;
+    loop {
+        let code = format!("NEW-{n:03}");
+        let used = list
+            .groups
+            .iter()
+            .any(|group| group.steps.iter().any(|step| step.code == code));
+        if !used {
+            return code;
+        }
+        n = n.saturating_add(1);
+        if n == 0 {
+            return code;
+        }
+    }
+}
+
+/// Whether `path` may be deleted from the project.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure, the item is protected, or a checklist is open.
+pub fn check_delete(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error> {
+    require_structure(root, actor)?;
+    if protected_item(root, path) || !path.exists() {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "this item cannot be deleted".into(),
+        });
+    }
+    if item_has_open_list(root, path) {
+        return Err(Error::ChecklistOpen);
+    }
+    Ok(())
+}
+
+/// What the project knew about an item that was deleted, for [`restore_deleted`].
+#[derive(Clone, Debug, Default)]
+pub struct DeletedMarks {
+    signoffs: BTreeMap<String, StoredMarks>,
+    unlocked: BTreeMap<String, Unlock>,
+    stamps: BTreeMap<String, FileStamp>,
+    tags: BTreeMap<String, Vec<u64>>,
+}
+
+/// Records that `path` has left the project after a recycle or a permanent delete, and returns
+/// its sign-offs, checksums and tags so that undoing the delete can put them back.
+///
+/// # Errors
+///
+/// Fails when the history cannot be written.
+pub fn note_deleted(root: &Path, path: &Path, actor: &Actor) -> Result<DeletedMarks, Error> {
+    let signs = relocate_signoffs(root, path, None);
+    let marks = DeletedMarks {
+        signoffs: signs.items,
+        unlocked: signs.unlocked,
+        stamps: relocate_stamps(root, path, None),
+        tags: relocate_file_tags(root, path, None),
+    };
+    append_history(root, actor, "delete", &key_name(path), "deleted an item")?;
+    Ok(marks)
+}
+
+/// Puts back what [`note_deleted`] took out, once the item itself is back in its place.
+///
+/// # Errors
+///
+/// Fails when the project's files cannot be read or written.
+pub fn restore_deleted(root: &Path, marks: &DeletedMarks, actor: &Actor) -> Result<(), Error> {
+    if !marks.signoffs.is_empty() {
+        let _lock = lock_shared(root, SIGNOFF_LOCK)?;
+        let mut file = read_signoffs(root)?;
+        for (key, held) in &marks.signoffs {
+            file.items
+                .entry(key.clone())
+                .or_insert_with(|| held.clone());
+        }
+        for (key, held) in &marks.unlocked {
+            file.unlocked
+                .entry(key.clone())
+                .or_insert_with(|| held.clone());
+        }
+        write_json(&signoff_path(root), &file)?;
+    }
+    if !marks.stamps.is_empty() {
+        let _lock = lock_shared(root, CHECKSUM_LOCK)?;
+        let (mut file, trusted) = read_checksums(root);
+        if trusted {
+            // Over a stamp made when the file reappeared: the old one says who last saved it.
+            file.items.extend(marks.stamps.clone());
+            write_checksums(root, &mut file);
+        }
+    }
+    if !marks.tags.is_empty() {
+        let _lock = lock_shared(root, PROJECT_LOCK)?;
+        let mut project = load_project(root)?;
+        for (key, held) in &marks.tags {
+            project
+                .state
+                .file_tags
+                .entry(key.clone())
+                .or_insert_with(|| held.clone());
+        }
+        write_project_state(root, &project.state)?;
+    }
+    append_history(root, actor, "undo_delete", "", "undid a delete")
+}
+
+/// Deletes a folder, checklist, or file. The project file and `.slide-data` stay.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the item cannot be deleted.
+pub fn delete_item(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error> {
+    check_delete(root, path, actor)?;
+    if path.is_dir() {
+        fs::remove_dir_all(path).map_err(|e| Error::io(path, e))?;
+    } else {
+        fs::remove_file(path).map_err(|e| Error::io(path, e))?;
+    }
+    note_deleted(root, path, actor).map(|_| ())
+}
+
+/// Moves a folder, checklist, or file into `dest_dir`.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the move is not allowed.
+pub fn move_item(
+    root: &Path,
+    path: &Path,
+    dest_dir: &Path,
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
+    require_structure(root, actor)?;
+    let dest_dir = parent_dir(root, dest_dir)?;
+    if protected_item(root, path) || !path.exists() {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "this item cannot be moved".into(),
+        });
+    }
+    if path.is_dir() && (dest_dir == path || dest_dir.starts_with(path)) {
+        return Err(Error::Format {
+            path: dest_dir,
+            message: "a folder cannot be moved into itself".into(),
+        });
+    }
+    let name = path.file_name().ok_or_else(|| Error::Format {
+        path: path.to_path_buf(),
+        message: "the item has no name".into(),
+    })?;
+    let dest = dest_dir.join(name);
+    if dest == path {
+        return Ok(dest);
+    }
+    if dest.exists() {
+        return Err(Error::Format {
+            path: dest,
+            message: "that name is already used".into(),
+        });
+    }
+    forget_former(root, &dest);
+    fs::rename(path, &dest).map_err(|e| Error::io(path, e))?;
+    relocate_signoffs(root, path, Some(&dest));
+    relocate_stamps(root, path, Some(&dest));
+    relocate_file_tags(root, path, Some(&dest));
+    relocate_open_marks(root, path, &dest);
+    relocate_opened(root, path, &dest);
+    relocate_order(root, path, &dest);
+    stamp_unknown(root, &dest, actor);
+    append_history(
+        root,
+        actor,
+        "move",
+        &name.to_string_lossy(),
+        "moved an item",
+    )?;
+    Ok(dest)
+}
+
+/// Copies a folder, checklist, or file into `dest_dir` of a project.
+///
+/// A checklist is copied with a new id. Answers stay; completion marks are cleared.
+///
+/// # Errors
+///
+/// Fails when the destination role cannot change the structure or the copy cannot be written.
+pub fn copy_item(
+    dest_root: &Path,
+    source: &Path,
+    dest_dir: &Path,
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
+    require_structure(dest_root, actor)?;
+    let dest_dir = parent_dir(dest_root, dest_dir)?;
+    if is_slide_path(source) || source.ends_with(DATA_DIR) || source.ends_with(DOCS_DIR) {
+        return Err(Error::Format {
+            path: source.to_path_buf(),
+            message: "this item cannot be copied".into(),
+        });
+    }
+    if source.is_dir() && folder_holds(source, &dest_dir) {
+        return Err(Error::Format {
+            path: dest_dir,
+            message: "a folder cannot be copied into itself".into(),
+        });
+    }
+    if item_is_busy(source) {
+        return Err(Error::ChecklistOpen);
+    }
+    let name = source.file_name().ok_or_else(|| Error::Format {
+        path: source.to_path_buf(),
+        message: "the item has no name".into(),
+    })?;
+    let stem_ext = name.to_string_lossy();
+    let dest = if source.is_dir() {
+        unique_child(&dest_dir, &stem_ext, "")
+    } else if let Some((stem, ext)) = stem_ext.rsplit_once('.') {
+        unique_child(&dest_dir, stem, ext)
+    } else {
+        unique_child(&dest_dir, &stem_ext, "")
+    };
+    forget_former(dest_root, &dest);
+    copy_tree(source, &dest)?;
+    let source_root = find_project_root(source);
+    reidentify_lists(dest_root, &dest, source_root.as_deref(), Some(actor))?;
+    copy_file_tags(dest_root, source, &dest);
+    stamp_path(dest_root, &dest, actor);
+    append_history(
+        dest_root,
+        actor,
+        "copy",
+        &dest
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+        "copied an item",
+    )?;
+    Ok(dest)
+}
+
+/// Whether `inner` is `folder` or lies in it, however either path is written.
+fn folder_holds(folder: &Path, inner: &Path) -> bool {
+    match (fs::canonicalize(folder), fs::canonicalize(inner)) {
+        (Ok(folder), Ok(inner)) => inner.starts_with(folder),
+        _ => inner.starts_with(folder),
+    }
+}
+
+fn copy_tree(source: &Path, dest: &Path) -> Result<(), Error> {
+    if source.is_dir() {
+        fs::create_dir_all(dest).map_err(|e| Error::io(dest, e))?;
+        let entries = fs::read_dir(source).map_err(|e| Error::io(source, e))?;
+        for entry in entries.flatten() {
+            let child = entry.path();
+            let name = entry.file_name();
+            if name == DATA_DIR || name.to_string_lossy().starts_with('.') {
+                continue;
+            }
+            copy_tree(&child, &dest.join(name))?;
+        }
+        return Ok(());
+    }
+    fs::copy(source, dest).map_err(|e| Error::io(dest, e))?;
+    Ok(())
+}
+
+/// Adds a blank step to `group_id`, or to the last group.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn add_step(path: &Path, group_id: Option<&str>, actor: &Actor) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::EditSteps)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    if list.groups.is_empty() {
+        list.groups.push(Group {
+            id: new_id(),
+            title: list.title.clone(),
+            rules: Vec::new(),
+            tags: Vec::new(),
+            steps: Vec::new(),
+        });
+    }
+    let code = next_new_code(&list);
+    let group = match group_id {
+        Some(id) => list
+            .groups
+            .iter_mut()
+            .find(|group| group.id == id)
+            .ok_or_else(|| Error::Format {
+                path: path.to_path_buf(),
+                message: "that group is not in the checklist".into(),
+            })?,
+        None => list.groups.last_mut().ok_or_else(|| Error::Format {
+            path: path.to_path_buf(),
+            message: "the checklist has no group".into(),
+        })?,
+    };
+    group.steps.push(Step {
+        id: new_id(),
+        code,
+        text: "Describe the step.".into(),
+        answer_type: AnswerType::Text,
+        required: false,
+        answer: crate::Answer::default(),
+        rules: Vec::new(),
+        tags: Vec::new(),
+    });
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "add_step", &list.id, "added a step")?;
+    Ok(list)
+}
+
+/// Adds a group with one blank step.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn add_group(path: &Path, title: &str, actor: &Actor) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::EditSteps)?;
+    let title = clean_heading(title)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let code = next_new_code(&list);
+    list.groups.push(Group {
+        id: new_id(),
+        title: title.clone(),
+        rules: Vec::new(),
+        tags: Vec::new(),
+        steps: vec![Step {
+            id: new_id(),
+            code,
+            text: "Describe the first step.".into(),
+            answer_type: AnswerType::Text,
+            required: false,
+            answer: crate::Answer::default(),
+            rules: Vec::new(),
+            tags: Vec::new(),
+        }],
+    });
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "add_group", &title, "added a group")?;
+    Ok(list)
+}
+
+/// Renames a group in a checklist.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn rename_group(
+    path: &Path,
+    group_id: &str,
+    title: &str,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::EditSteps)?;
+    let title = clean_heading(title)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let group = list
+        .groups
+        .iter_mut()
+        .find(|group| group.id == group_id)
+        .ok_or_else(|| Error::Format {
+            path: path.to_path_buf(),
+            message: "that group is not in the checklist".into(),
+        })?;
+    group.title.clone_from(&title);
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "rename_group", &title, "renamed a group")?;
+    Ok(list)
+}
+
+/// One item's sign-off in the project tree.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemSignOff {
+    /// Role that signed the item.
+    pub role: Role,
+    /// Account that signed.
+    pub account: String,
+    /// Display name.
+    pub name: String,
+    /// Initials.
+    pub initials: String,
+    /// Unix seconds.
+    pub at: u64,
+    /// CRC32 of the file when it was signed, or a digest of everything in the folder. Empty for
+    /// an older sign-off of a folder.
+    /// Older sign-offs may still hold a SHA-256 digest.
+    #[serde(default)]
+    pub hash: String,
+    /// `crc32` for a file, `tree` for a folder. Empty is an older SHA-256 digest.
+    #[serde(default)]
+    pub algo: String,
+    /// Sign-role id (`preparer`, `reviewer`, `partner`). Empty on an older sign-off.
+    #[serde(default)]
+    pub sign_role: String,
+}
+
+/// One stored value: a single older sign-off, or every current sign-off on the item.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+enum StoredMarks {
+    Many(Vec<ItemSignOff>),
+    One(ItemSignOff),
+}
+
+impl StoredMarks {
+    fn into_vec(self) -> Vec<ItemSignOff> {
+        match self {
+            Self::Many(marks) => marks,
+            Self::One(mark) => vec![mark],
+        }
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct SignOffFile {
+    #[serde(default)]
+    items: std::collections::BTreeMap<String, StoredMarks>,
+    /// Signed checklists that were unlocked for changes, until they are signed again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    unlocked: BTreeMap<String, Unlock>,
+}
+
+fn signoff_path(root: &Path) -> PathBuf {
+    root.join(DATA_DIR).join("signoff.json")
+}
+
+fn signoff_key(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+/// The stored sign-offs. A file that is there but cannot be read is an error, so that no save
+/// replaces it with an empty one.
+fn read_signoffs(root: &Path) -> Result<SignOffFile, Error> {
+    let path = signoff_path(root);
+    match read_json(&path) {
+        Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            Ok(SignOffFile::default())
+        }
+        read => read,
+    }
+}
+
+/// Every sign-off on each item, keyed by path relative to the project root.
+#[must_use]
+pub fn load_signoffs(root: &Path) -> std::collections::BTreeMap<String, Vec<ItemSignOff>> {
+    read_json::<SignOffFile>(&signoff_path(root)).map_or_default(|file| {
+        file.items
+            .into_iter()
+            .map(|(key, marks)| (key, marks.into_vec()))
+            .collect()
+    })
+}
+
+fn sign_role_for(role: Role) -> &'static str {
+    match role {
+        Role::Reviewer => "reviewer",
+        Role::Admin => "partner",
+        Role::Author | Role::Preparer | Role::Viewer => "preparer",
+    }
+}
+
+/// Signs `path` off as `actor`'s membership role, or clears that sign-off when `on` is false.
+///
+/// # Errors
+///
+/// Fails when the actor is not an approved member or the file cannot be written.
+pub fn set_signoff(
+    root: &Path,
+    path: &Path,
+    actor: &Actor,
+    role: Role,
+    on: bool,
+) -> Result<std::collections::BTreeMap<String, Vec<ItemSignOff>>, Error> {
+    set_sign_mark(root, path, actor, sign_role_for(role), on)
+}
+
+/// Adds or removes `actor`'s sign-off of role `sign_role` on `path`.
+///
+/// # Errors
+///
+/// Fails when the actor is not an approved member, the role is not allowed, or the file cannot be written.
+pub fn set_sign_mark(
+    root: &Path,
+    path: &Path,
+    actor: &Actor,
+    sign_role: &str,
+    on: bool,
+) -> Result<std::collections::BTreeMap<String, Vec<ItemSignOff>>, Error> {
+    require_identity(actor)?;
+    if protected_item(root, path) {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "this item cannot be signed off".into(),
+        });
+    }
+    let project = load_writable(root)?;
+    let member = match project.state.member(&actor.account) {
+        Some(member) if member.status == MemberStatus::Approved => member,
+        Some(_) => return Err(Error::RolePending),
+        None => return Err(Error::NotMember),
+    };
+    if !project.state.sign_rules.allows(sign_role, member.role) && on {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "this sign-off is not allowed for this role".into(),
+        });
+    }
+    let key = signoff_key(root, path);
+    let digest = if !on {
+        String::new()
+    } else if path.is_dir() {
+        read_folder_digest(root, path)?
+    } else {
+        hash_file(path).ok_or(Error::Busy)?
+    };
+    let lock = lock_shared(root, SIGNOFF_LOCK)?;
+    let mut file = read_signoffs(root)?;
+    let mut marks = file
+        .items
+        .remove(&key)
+        .map_or_default(StoredMarks::into_vec);
+    if on {
+        check_sign_policies(&project.state, path, actor, sign_role, &digest, &marks)?;
+        // Signed again, so what was unlocked is locked again.
+        file.unlocked.remove(&key);
+    }
+    marks.retain(|mark| {
+        !(mark.account.eq_ignore_ascii_case(&actor.account) && sign_role_of(mark) == sign_role)
+    });
+    if on {
+        marks.push(ItemSignOff {
+            role: member.role,
+            account: actor.account.clone(),
+            name: actor.name.clone(),
+            initials: actor.initials.clone(),
+            at: unix_now(),
+            hash: seal_hash(&digest),
+            algo: if path.is_dir() { "tree" } else { "crc32" }.into(),
+            sign_role: sign_role.to_owned(),
+        });
+    }
+    if marks.is_empty() {
+        file.unlocked.remove(&key);
+    } else {
+        file.items.insert(key.clone(), StoredMarks::Many(marks));
+    }
+    write_json(&signoff_path(root), &file)?;
+    drop(lock);
+    let (action, detail) = if on {
+        ("sign_off", "signed off an item")
+    } else {
+        ("unsign", "cleared a sign-off")
+    };
+    append_history(root, actor, action, &key, detail)?;
+    Ok(load_signoffs(root))
+}
+
+/// Saves the project's sign-off roles. An administrator only.
+///
+/// # Errors
+///
+/// Fails when the actor is not an approved administrator or the file cannot be written.
+pub fn save_sign_rules(
+    root: &Path,
+    actor: &Actor,
+    rules: SignRules,
+) -> Result<ProjectState, Error> {
+    require_identity(actor)?;
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_writable(root)?;
+    let admin = project.state.member(&actor.account).is_some_and(|member| {
+        member.role == Role::Admin && member.status == MemberStatus::Approved
+    });
+    if !admin {
+        return Err(Error::Format {
+            path: root.to_path_buf(),
+            message: "only an administrator can change sign-off rules".into(),
+        });
+    }
+    project.state.sign_rules = rules;
+    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    append_history(root, actor, "sign_rules", "", "changed sign-off rules")?;
+    Ok(project.state)
+}
+
+/// How a tree item compares with its recorded checksum and sign-off.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ItemIntegrity {
+    /// Checksum matches and the item is not signed off.
+    Clean,
+    /// Signed off and unchanged since.
+    Signed(ItemSignOff),
+    /// The file no longer matches the recorded checksum.
+    Altered {
+        /// Unix seconds when the change was detected.
+        at: u64,
+        /// File modification time, if known.
+        modified: u64,
+        /// Last Slide writer, if the checksum file recorded one.
+        name: String,
+        /// Account of that writer.
+        account: String,
+    },
+    /// Signed off, then changed.
+    AlteredAfterSignOff {
+        /// The sign-off that is no longer current.
+        sign: ItemSignOff,
+        /// Unix seconds when the change was detected.
+        at: u64,
+        /// Who last wrote the file through Slide, if known.
+        name: String,
+        /// Account of that writer.
+        account: String,
+        /// When that write was recorded.
+        changed_at: u64,
+    },
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct FileStamp {
+    hash: String,
+    at: u64,
+    account: String,
+    name: String,
+    /// File length when the stamp was written. Zero with a zero mtime means an older stamp.
+    #[serde(default)]
+    size: u64,
+    /// Modification time in Unix seconds when the stamp was written.
+    #[serde(default)]
+    mtime: u64,
+    /// When the file system last saw the file change, in its own units. Zero is not known.
+    #[serde(default)]
+    ctime: u64,
+    /// `crc32` for current stamps. Empty or `sha256` is an older SHA-256 digest.
+    #[serde(default)]
+    algo: String,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct ChecksumFile {
+    #[serde(default)]
+    inventoried: bool,
+    #[serde(default)]
+    sealed: bool,
+    #[serde(default)]
+    items: std::collections::BTreeMap<String, FileStamp>,
+}
+
+fn checksum_path(root: &Path) -> PathBuf {
+    root.join(DATA_DIR).join("checksums.json")
+}
+
+/// Makes the documents folder, and moves what lies loose beside the `.slide` file into it. A file
+/// another program holds stays where it is until the next time.
+fn ensure_docs(root: &Path) -> Result<(), Error> {
+    if is_archived(root) {
+        return Ok(());
+    }
+    let docs = docs_dir(root);
+    fs::create_dir_all(&docs).map_err(|e| Error::io(&docs, e))?;
+    let entries = fs::read_dir(root).map_err(|e| Error::io(root, e))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == DATA_DIR
+            || name == DOCS_DIR
+            || name == SIGN_RULES_FILE
+            || is_passing(&name)
+            || is_slide_path(&path)
+        {
+            continue;
+        }
+        // One with a name that is taken gets a number: left here, nobody would see it in Slide.
+        let (stem, ext) = if path.is_dir() {
+            (name.as_str(), "")
+        } else {
+            split_name(&name)
+        };
+        let dest = unique_child(&docs, stem, ext);
+        if fs::rename(&path, &dest).is_ok() {
+            relocate_stamps(root, &path, Some(&dest));
+            relocate_signoffs(root, &path, Some(&dest));
+        }
+    }
+    Ok(())
+}
+
+fn hash_file(path: &Path) -> Option<String> {
+    hash_file_with(path, &mut |_| {})
+}
+
+fn hash_file_with(path: &Path, on_bytes: &mut dyn FnMut(u64)) -> Option<String> {
+    let mut file = File::open(path).ok()?;
+    let mut hasher = crc32fast::Hasher::new();
+    let mut buf = vec![0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buf).ok()?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+        on_bytes(read as u64);
+    }
+    Some(format!("{:08x}", hasher.finalize()))
+}
+
+fn hash_file_sha256(path: &Path, on_bytes: &mut dyn FnMut(u64)) -> Option<String> {
+    let mut file = File::open(path).ok()?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buf).ok()?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+        on_bytes(read as u64);
+    }
+    Some(hex_bytes(&hasher.finalize()))
+}
+
+fn file_len(path: &Path) -> u64 {
+    fs::metadata(path).map_or(0, |meta| meta.len())
+}
+
+fn file_fingerprint(path: &Path) -> (u64, u64) {
+    fs::metadata(path).map_or((0, 0), |meta| {
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        (meta.len(), mtime)
+    })
+}
+
+fn stamp_is_crc32(stamp: &FileStamp) -> bool {
+    stamp.algo == "crc32"
+}
+
+fn stamp_fresh(stamp: &FileStamp, size: u64, mtime: u64, ctime: u64) -> bool {
+    stamp_is_crc32(stamp)
+        && stamp.mtime != 0
+        && stamp.size == size
+        && stamp.mtime == mtime
+        && stamp.ctime == ctime
+}
+
+fn stored_hash(plain: &str, sealed: bool) -> String {
+    if sealed {
+        seal_hash(plain)
+    } else {
+        plain.to_owned()
+    }
+}
+
+fn new_stamp(path: &Path, plain: &str, actor: Option<&Actor>, sealed: bool) -> FileStamp {
+    let (size, mtime) = file_fingerprint(path);
+    FileStamp {
+        hash: stored_hash(plain, sealed),
+        at: unix_now(),
+        account: actor.map_or_else(String::new, |who| who.account.clone()),
+        name: actor.map_or_else(String::new, |who| who.name.clone()),
+        size,
+        mtime,
+        ctime: change_time(path),
+        algo: "crc32".into(),
+    }
+}
+
+fn stamp_matches_file(
+    path: &Path,
+    stamp: &FileStamp,
+    crc: &str,
+    sealed: bool,
+    on_bytes: &mut dyn FnMut(u64),
+) -> bool {
+    if stamp_is_crc32(stamp) {
+        hashes_match(&stamp.hash, crc, sealed)
+    } else {
+        hash_file_sha256(path, on_bytes).is_some_and(|sha| hashes_match(&stamp.hash, &sha, sealed))
+    }
+}
+
+/// Adds the signed folders to a scan: signed and as they were, or changed since.
+fn mark_folders(
+    root: &Path,
+    file: &ChecksumFile,
+    signoffs: &BTreeMap<String, Vec<ItemSignOff>>,
+    sealed: &BTreeMap<String, String>,
+    now: u64,
+    out: &mut BTreeMap<String, ItemIntegrity>,
+) {
+    for (key, marks) in signoffs {
+        let path = root.join(key.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if marks.is_empty() || !path.is_dir() {
+            continue;
+        }
+        let prefix = format!("{key}/");
+        let digest =
+            seal_hash(&folder_digest(sealed.iter().filter_map(|(file, hash)| {
+                Some((file.strip_prefix(&prefix)?, hash.as_str()))
+            })));
+        let last = file
+            .items
+            .iter()
+            .filter(|(file, _)| file.starts_with(&prefix))
+            .map(|(_, stamp)| stamp)
+            .max_by_key(|stamp| stamp.at);
+        let stale = marks
+            .iter()
+            .filter(|mark| {
+                if mark.hash.is_empty() {
+                    last.is_some_and(|stamp| stamp.at > mark.at)
+                } else {
+                    mark.hash != digest
+                }
+            })
+            .max_by_key(|mark| mark.at);
+        let mark = if let Some(sign) = stale {
+            let by = last.filter(|stamp| stamp.at >= sign.at);
+            ItemIntegrity::AlteredAfterSignOff {
+                sign: sign.clone(),
+                at: now,
+                name: by.map_or_default(|stamp| stamp.name.clone()),
+                account: by.map_or_default(|stamp| stamp.account.clone()),
+                changed_at: by.map_or(now, |stamp| stamp.at),
+            }
+        } else if let Some(sign) = marks.iter().max_by_key(|mark| mark.at) {
+            ItemIntegrity::Signed(sign.clone())
+        } else {
+            continue;
+        };
+        out.insert(key.clone(), mark);
+    }
+}
+
+/// For a project that does not warn about changes after a sign-off: a change made in Slide leaves
+/// the item unsigned without a warning. One made outside Slide is still reported as such.
+fn quiet_change(mark: &mut ItemIntegrity, is_file: bool) {
+    let ItemIntegrity::AlteredAfterSignOff {
+        at,
+        name,
+        account,
+        changed_at,
+        ..
+    } = mark
+    else {
+        return;
+    };
+    *mark = if is_file && account.is_empty() {
+        ItemIntegrity::Altered {
+            at: *at,
+            modified: *changed_at,
+            name: std::mem::take(name),
+            account: String::new(),
+        }
+    } else {
+        ItemIntegrity::Clean
+    };
+}
+
+fn sign_matches_file(
+    path: &Path,
+    signed: &ItemSignOff,
+    crc: &str,
+    on_bytes: &mut dyn FnMut(u64),
+) -> bool {
+    if signed.hash.is_empty() {
+        return false;
+    }
+    if signed.hash == crc || signed.hash == seal_hash(crc) {
+        return true;
+    }
+    hash_file_sha256(path, on_bytes)
+        .is_some_and(|sha| signed.hash == sha || signed.hash == seal_hash(&sha))
+}
+
+const CHECKSUM_PASS: &[u8] = b"Ippo-Slide";
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn parse_hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
+fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; 32] {
+    let mut key_block = [0u8; 64];
+    if key.len() > 64 {
+        key_block[..32].copy_from_slice(&Sha256::digest(key));
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= key_block[i];
+        opad[i] ^= key_block[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(data);
+    let inner_hash = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_hash);
+    outer.finalize().into()
+}
+
+fn seal_hash(plain: &str) -> String {
+    hex_bytes(&hmac_sha256(CHECKSUM_PASS, plain.as_bytes()))
+}
+
+fn hashes_match(stored: &str, current_plain: &str, sealed: bool) -> bool {
+    if sealed {
+        stored == seal_hash(current_plain)
+    } else {
+        stored == current_plain || stored == seal_hash(current_plain)
+    }
+}
+
+fn checksum_key() -> [u8; 32] {
+    Sha256::digest(CHECKSUM_PASS).into()
+}
+
+fn xor_keystream(key: &[u8; 32], nonce: &[u8], data: &mut [u8]) {
+    let mut offset = 0;
+    let mut counter = 0u64;
+    while offset < data.len() {
+        let mut block = Sha256::new();
+        block.update(key);
+        block.update(nonce);
+        block.update(counter.to_le_bytes());
+        let stream = block.finalize();
+        for byte in stream {
+            if offset == data.len() {
+                break;
+            }
+            data[offset] ^= byte;
+            offset += 1;
+        }
+        counter = counter.saturating_add(1);
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SealedChecksums {
+    v: u32,
+    nonce: String,
+    mac: String,
+    blob: String,
+}
+
+/// The recorded checksums, and whether they can be believed and written over.
+fn read_checksums(root: &Path) -> (ChecksumFile, bool) {
+    match read_record(root) {
+        Record::Read(file) => (file, true),
+        Record::Lost | Record::Unreachable => (ChecksumFile::default(), false),
+    }
+}
+
+fn open_checksums(sealed: &SealedChecksums) -> Option<ChecksumFile> {
+    let nonce = parse_hex(&sealed.nonce)?;
+    let mut blob = parse_hex(&sealed.blob)?;
+    let key = checksum_key();
+    let mut mac_data = nonce.clone();
+    mac_data.extend_from_slice(&blob);
+    if hex_bytes(&hmac_sha256(&key, &mac_data)) != sealed.mac {
+        return None;
+    }
+    xor_keystream(&key, &nonce, &mut blob);
+    serde_json::from_slice(&blob).ok()
+}
+
+fn write_checksums(root: &Path, file: &mut ChecksumFile) {
+    if !file.sealed {
+        for stamp in file.items.values_mut() {
+            stamp.hash = seal_hash(&stamp.hash);
+        }
+        file.sealed = true;
+    }
+    let Ok(plain) = serde_json::to_vec(file) else {
+        return;
+    };
+    let key = checksum_key();
+    let nonce_src = Sha256::digest(
+        [
+            unix_now().to_le_bytes().as_slice(),
+            root.as_os_str().as_encoded_bytes(),
+        ]
+        .concat(),
+    );
+    let nonce = &nonce_src[..16];
+    let mut blob = plain;
+    xor_keystream(&key, nonce, &mut blob);
+    let mut mac_data = nonce.to_vec();
+    mac_data.extend_from_slice(&blob);
+    let sealed = SealedChecksums {
+        v: 2,
+        nonce: hex_bytes(nonce),
+        mac: hex_bytes(&hmac_sha256(&key, &mac_data)),
+        blob: hex_bytes(&blob),
+    };
+    let _ = write_json(&checksum_path(root), &sealed);
+}
+
+fn stamp_path(root: &Path, path: &Path, actor: &Actor) {
+    if path.is_dir() {
+        let Ok(entries) = fs::read_dir(path) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            stamp_path(root, &entry.path(), actor);
+        }
+        return;
+    }
+    if !path.is_file() || !inside_project(root, path) {
+        return;
+    }
+    let Some(hash) = hash_file(path) else {
+        return;
+    };
+    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
+        return;
+    };
+    let (mut file, trusted) = read_checksums(root);
+    if !trusted {
+        return;
+    }
+    file.items.insert(
+        signoff_key(root, path),
+        new_stamp(path, &hash, Some(actor), file.sealed),
+    );
+    write_checksums(root, &mut file);
+}
+
+/// [`stamp_path`] for the files in `path` that have no checksum yet. The others keep theirs: moving
+/// a file that was altered does not make it unaltered.
+fn stamp_unknown(root: &Path, path: &Path, actor: &Actor) {
+    let (file, trusted) = read_checksums(root);
+    if !trusted {
+        return;
+    }
+    let mut paths = Vec::new();
+    collect_files(path, &mut paths);
+    for path in paths {
+        if !file.items.contains_key(&signoff_key(root, &path)) {
+            stamp_path(root, &path, actor);
+        }
+    }
+}
+
+fn mark_inventoried(root: &Path) {
+    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
+        return;
+    };
+    let (mut file, trusted) = read_checksums(root);
+    if !trusted {
+        return;
+    }
+    file.inventoried = true;
+    write_checksums(root, &mut file);
+    note_checks_kept(root);
+}
+
+/// Drops what is still recorded about an item that was at `path` before and is gone. A new item of
+/// the same name must not come up signed off, or tagged, as the old one was.
+fn forget_former(root: &Path, path: &Path) {
+    if !path.exists() {
+        relocate_signoffs(root, path, None);
+        relocate_stamps(root, path, None);
+        relocate_file_tags(root, path, None);
+    }
+}
+
+/// Splits off the entries of `from` and everything in it. With `to` they come back under that
+/// path; without it they are returned apart, as the marks of an item that left the project.
+fn relocate_keys<V>(
+    items: &mut BTreeMap<String, V>,
+    root: &Path,
+    from: &Path,
+    to: Option<&Path>,
+) -> BTreeMap<String, V> {
+    let from_key = signoff_key(root, from);
+    let prefix = format!("{from_key}/");
+    let mut gone = BTreeMap::new();
+    for (key, value) in std::mem::take(items) {
+        if key == from_key || key.starts_with(&prefix) {
+            gone.insert(key, value);
+        } else {
+            items.insert(key, value);
+        }
+    }
+    let Some(to) = to else {
+        return gone;
+    };
+    let to_key = signoff_key(root, to);
+    for (key, value) in gone {
+        let rest = key.strip_prefix(&from_key).unwrap_or("");
+        items.insert(format!("{to_key}{rest}"), value);
+    }
+    BTreeMap::new()
+}
+
+/// Moves the checksums of `from` to `to`, or takes them out and returns them.
+fn relocate_stamps(root: &Path, from: &Path, to: Option<&Path>) -> BTreeMap<String, FileStamp> {
+    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
+        return BTreeMap::new();
+    };
+    let (mut file, trusted) = read_checksums(root);
+    if !trusted || file.items.is_empty() {
+        return BTreeMap::new();
+    }
+    let gone = relocate_keys(&mut file.items, root, from, to);
+    write_checksums(root, &mut file);
+    gone
+}
+
+fn file_mtime(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs())
+}
+
+fn inventory_if_needed_with(root: &Path, file: &ChecksumFile, on_bytes: &mut dyn FnMut(u64)) {
+    if file.inventoried {
+        return;
+    }
+    let mut paths = Vec::new();
+    collect_files(&docs_dir(root), &mut paths);
+    let mut found = Vec::new();
+    for path in paths {
+        let size = file_len(&path);
+        if let Some(hash) = hash_file_with(&path, on_bytes) {
+            found.push((path, hash));
+        } else {
+            on_bytes(size);
+        }
+    }
+    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
+        return;
+    };
+    let (mut file, trusted) = read_checksums(root);
+    if !trusted {
+        return;
+    }
+    for (path, hash) in found {
+        file.items
+            .entry(signoff_key(root, &path))
+            .or_insert_with(|| new_stamp(&path, &hash, None, file.sealed));
+    }
+    file.inventoried = true;
+    write_checksums(root, &mut file);
+}
+
+/// Writes the stamps a scan brought up to date. A stamp someone wrote meanwhile is newer and stays.
+fn write_scanned_stamps(root: &Path, scanned: Vec<(String, FileStamp, FileStamp, String)>) {
+    if scanned.is_empty() {
+        return;
+    }
+    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
+        return;
+    };
+    let (mut file, trusted) = read_checksums(root);
+    if !trusted {
+        return;
+    }
+    let sealed = file.sealed;
+    for (key, before, mut after, plain) in scanned {
+        if let Some(held) = file.items.get_mut(&key)
+            && *held == before
+        {
+            after.hash = stored_hash(&plain, sealed);
+            *held = after;
+        }
+    }
+    write_checksums(root, &mut file);
+}
+
+/// Writes the sign-off digests a scan brought up to date, leaving every other mark as it is now.
+fn write_scanned_signs(root: &Path, scanned: &[(String, ItemSignOff, String)]) {
+    if scanned.is_empty() {
+        return;
+    }
+    let Ok(_lock) = lock_shared(root, SIGNOFF_LOCK) else {
+        return;
+    };
+    let Ok(mut file) = read_signoffs(root) else {
+        return;
+    };
+    for (key, before, hash) in scanned {
+        let Some(held) = file.items.remove(key) else {
+            continue;
+        };
+        let mut marks = held.into_vec();
+        for mark in &mut marks {
+            if mark == before {
+                mark.hash.clone_from(hash);
+                mark.algo = "crc32".into();
+            }
+        }
+        file.items.insert(key.clone(), StoredMarks::Many(marks));
+    }
+    let _ = write_json(&signoff_path(root), &file);
+}
+
+fn collect_files(path: &Path, out: &mut Vec<PathBuf>) {
+    if path.is_dir() {
+        let Ok(entries) = fs::read_dir(path) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if is_passing(&name) {
+                continue;
+            }
+            collect_files(&entry.path(), out);
+        }
+        return;
+    }
+    if path.is_file() {
+        out.push(path.to_path_buf());
+    }
+}
+
+/// Integrity of every file in `.slide-docs`, keyed like sign-offs.
+#[must_use]
+pub fn scan_integrity(root: &Path) -> std::collections::BTreeMap<String, ItemIntegrity> {
+    scan_integrity_progress(root, &mut |_, _| {})
+}
+
+/// [`scan_integrity`], reporting hashed bytes and the total as it goes.
+pub fn scan_integrity_progress(
+    root: &Path,
+    progress: &mut dyn FnMut(u64, u64),
+) -> std::collections::BTreeMap<String, ItemIntegrity> {
+    scan_integrity_counted(root, progress).0
+}
+
+/// [`scan_integrity_progress`], plus how many bytes were actually read.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scan walks every document, updates stamps, and records the mark"
+)]
+pub fn scan_integrity_counted(
+    root: &Path,
+    progress: &mut dyn FnMut(u64, u64),
+) -> (std::collections::BTreeMap<String, ItemIntegrity>, u64) {
+    let _ = ensure_docs(root);
+    let (mut file, trusted) = read_checksums(root);
+    let mut paths = Vec::new();
+    collect_files(&docs_dir(root), &mut paths);
+    let scan_bytes: u64 = paths.iter().map(|path| file_len(path)).sum();
+    let inventory_bytes = if trusted && !file.inventoried {
+        scan_bytes
+    } else {
+        0
+    };
+    let total = inventory_bytes.saturating_add(scan_bytes).max(1);
+    let mut done = 0_u64;
+    let mut hashed = 0_u64;
+    progress(done, total);
+    if trusted {
+        inventory_if_needed_with(root, &file, &mut |n| {
+            done = done.saturating_add(n);
+            hashed = hashed.saturating_add(n);
+            progress(done.min(total), total);
+        });
+        let (fresh, _) = read_checksums(root);
+        file = fresh;
+        note_checks_kept(root);
+    }
+    let policies = load_project(root).map_or_default(|project| project.state.policies);
+    let mut sealed_now = BTreeMap::new();
+    let mut signoffs = load_signoffs(root);
+    let now = unix_now();
+    let mut stamps_now = Vec::new();
+    let mut signs_now = Vec::new();
+    let mut out = std::collections::BTreeMap::new();
+    for path in paths {
+        let key = signoff_key(root, &path);
+        let (size, mtime) = file_fingerprint(&path);
+        let ctime = change_time(&path);
+        let stamp = file.items.get(&key);
+        let marks = signoffs.get(&key).map_or(&[][..], Vec::as_slice);
+        let sign_digest_ok = signoffs.get(&key).is_none_or(|marks| {
+            marks.iter().all(|sign| {
+                sign.hash.is_empty() || stamp.is_some_and(|held| held.hash == sign.hash)
+            })
+        });
+        if trusted
+            && let Some(held) = stamp.filter(|held| stamp_fresh(held, size, mtime, ctime))
+            && sign_digest_ok
+        {
+            let sealed = if file.sealed {
+                held.hash.clone()
+            } else {
+                seal_hash(&held.hash)
+            };
+            sealed_now.insert(key.clone(), sealed);
+            done = done.saturating_add(size);
+            progress(done.min(total), total);
+            let mark = opened_clean(
+                root,
+                &key,
+                integrity_mark(&path, None, stamp, marks, trusted, true, now),
+            );
+            out.insert(key, mark);
+            continue;
+        }
+        let mut counted = 0_u64;
+        let current = hash_file_with(&path, &mut |n| {
+            counted = counted.saturating_add(n);
+            done = done.saturating_add(n);
+            progress(done.min(total), total);
+        })
+        .unwrap_or_else(|| {
+            done = done.saturating_add(size);
+            progress(done.min(total), total);
+            String::new()
+        });
+        hashed = hashed.saturating_add(counted);
+        // Another program can hold the file so that it cannot be read. It is then as it was as far
+        // as its size and time tell.
+        let read = !current.is_empty();
+        if read {
+            sealed_now.insert(key.clone(), seal_hash(&current));
+        } else if let Some(held) = stamp {
+            sealed_now.insert(key.clone(), held.hash.clone());
+        }
+        let matched = stamp.is_some_and(|held| {
+            if !read {
+                return held.size == size && held.mtime == mtime;
+            }
+            stamp_matches_file(&path, held, &current, file.sealed, &mut |n| {
+                hashed = hashed.saturating_add(n);
+            })
+        });
+        if trusted
+            && matched
+            && !current.is_empty()
+            && let Some(held) = file.items.get_mut(&key)
+        {
+            let before = held.clone();
+            held.hash = stored_hash(&current, file.sealed);
+            held.size = size;
+            held.mtime = mtime;
+            held.ctime = ctime;
+            held.algo = "crc32".into();
+            stamps_now.push((key.clone(), before, held.clone(), current.clone()));
+        }
+        if let Some(marks) = signoffs.get_mut(&key)
+            && !current.is_empty()
+        {
+            for signed in marks {
+                if sign_matches_file(&path, signed, &current, &mut |n| {
+                    hashed = hashed.saturating_add(n);
+                }) && (signed.algo != "crc32" || signed.hash != seal_hash(&current))
+                {
+                    let before = signed.clone();
+                    signed.hash = seal_hash(&current);
+                    signed.algo = "crc32".into();
+                    signs_now.push((key.clone(), before, signed.hash.clone()));
+                }
+            }
+        }
+        let mark = opened_clean(
+            root,
+            &key,
+            integrity_mark(
+                &path,
+                read.then_some(current.as_str()),
+                file.items.get(&key),
+                signoffs.get(&key).map_or(&[][..], Vec::as_slice),
+                trusted,
+                matched,
+                now,
+            ),
+        );
+        out.insert(key, mark);
+    }
+    mark_folders(root, &file, &signoffs, &sealed_now, now, &mut out);
+    if !policies.warn_after_sign_off {
+        for (key, mark) in &mut out {
+            quiet_change(mark, file.items.contains_key(key));
+        }
+    }
+    write_scanned_stamps(root, stamps_now);
+    write_scanned_signs(root, &signs_now);
+    (out, hashed)
+}
+
+/// Size and mtime of every document, for a cheap "did anything change?" check.
+#[must_use]
+pub fn docs_fingerprint(root: &Path) -> u64 {
+    let mut paths = Vec::new();
+    collect_files(&docs_dir(root), &mut paths);
+    paths.sort();
+    let mut hasher = crc32fast::Hasher::new();
+    for path in paths {
+        let key = signoff_key(root, &path);
+        hasher.update(key.as_bytes());
+        let (size, mtime) = file_fingerprint(&path);
+        hasher.update(&size.to_le_bytes());
+        hasher.update(&mtime.to_le_bytes());
+        hasher.update(&change_time(&path).to_le_bytes());
+    }
+    u64::from(hasher.finalize())
+}
+
+fn integrity_mark(
+    path: &Path,
+    current: Option<&str>,
+    stamp: Option<&FileStamp>,
+    signs: &[ItemSignOff],
+    trusted: bool,
+    stamp_ok: bool,
+    now: u64,
+) -> ItemIntegrity {
+    let hash_changed = !trusted || stamp.is_none() || !stamp_ok;
+    let changed_since = |signed: &ItemSignOff| {
+        let later_write = stamp.is_some_and(|held| held.at > signed.at);
+        if signed.hash.is_empty() {
+            hash_changed || later_write
+        } else if let Some(current) = current {
+            signed.hash != current
+                && signed.hash != seal_hash(current)
+                && !sign_matches_file(path, signed, current, &mut |_| {})
+        } else if stamp.is_some_and(|held| held.hash == signed.hash) {
+            false
+        } else {
+            later_write
+        }
+    };
+    // One sign-off of what is no longer there counts, however new the others are.
+    let stale = signs
+        .iter()
+        .filter(|sign| changed_since(sign))
+        .max_by_key(|sign| sign.at);
+    let signed_changed = stale.is_some();
+    let sign = stale
+        .or_else(|| signs.iter().max_by_key(|sign| sign.at))
+        .cloned();
+    let outside = hash_changed;
+    let changer = if outside {
+        String::new()
+    } else {
+        stamp.map_or_default(|held| held.name.clone())
+    };
+    let changer_account = if outside {
+        String::new()
+    } else {
+        stamp.map_or_default(|held| held.account.clone())
+    };
+    let changed_at = if outside {
+        file_mtime(path)
+    } else {
+        stamp.map_or_else(|| file_mtime(path), |held| held.at)
+    };
+    if let Some(sign) = sign {
+        if signed_changed {
+            ItemIntegrity::AlteredAfterSignOff {
+                sign,
+                at: now,
+                name: changer,
+                account: changer_account,
+                changed_at,
+            }
+        } else {
+            ItemIntegrity::Signed(sign)
+        }
+    } else if hash_changed {
+        ItemIntegrity::Altered {
+            at: now,
+            modified: file_mtime(path),
+            name: String::new(),
+            account: String::new(),
+        }
+    } else {
+        ItemIntegrity::Clean
+    }
+}
+
+/// Moves the sign-offs of `from` to `to`, or takes them out and returns them.
+fn relocate_signoffs(root: &Path, from: &Path, to: Option<&Path>) -> SignOffFile {
+    let Ok(_lock) = lock_shared(root, SIGNOFF_LOCK) else {
+        return SignOffFile::default();
+    };
+    let Ok(mut file) = read_signoffs(root) else {
+        return SignOffFile::default();
+    };
+    if file.items.is_empty() {
+        return SignOffFile::default();
+    }
+    let gone = SignOffFile {
+        items: relocate_keys(&mut file.items, root, from, to),
+        unlocked: relocate_keys(&mut file.unlocked, root, from, to),
+    };
+    let _ = write_json(&signoff_path(root), &file);
+    gone
+}
+
+/// Removes the steps with these ids. Empty groups stay.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn delete_steps(path: &Path, ids: &[String], actor: &Actor) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::RemoveSteps)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    if list.groups.iter().any(|group| {
+        group
+            .steps
+            .iter()
+            .any(|step| step.answer.complete && ids.iter().any(|id| id == &step.id))
+    }) {
+        return Err(Error::StepComplete);
+    }
+    for group in &mut list.groups {
+        group
+            .steps
+            .retain(|step| !ids.iter().any(|id| id == &step.id));
+    }
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "delete_steps", &list.id, "deleted steps")?;
+    Ok(list)
+}
+
+/// One step removed by [`delete_steps`], with the place it held.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeletedStep {
+    /// Group the step belonged to.
+    pub group_id: String,
+    /// Index in that group before the delete.
+    pub index: usize,
+    /// The step as it was stored.
+    pub step: Step,
+}
+
+/// Puts deleted steps back where they were.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn restore_steps(
+    path: &Path,
+    deleted: &[DeletedStep],
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::RemoveSteps)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let mut ordered = deleted.to_vec();
+    ordered.sort_by(|a, b| a.group_id.cmp(&b.group_id).then(a.index.cmp(&b.index)));
+    for item in ordered {
+        if list.step(&item.step.id).is_some() {
+            continue;
+        }
+        let Some(group) = list
+            .groups
+            .iter_mut()
+            .find(|group| group.id == item.group_id)
+        else {
+            continue;
+        };
+        let at = item.index.min(group.steps.len());
+        group.steps.insert(at, item.step);
+    }
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "restore_steps", &list.id, "restored steps")?;
+    Ok(list)
+}
+
+/// Changes a step's code, instruction, or answer type.
+/// A type change drops an answer that no longer fits the new type.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn update_step(
+    path: &Path,
+    step_id: &str,
+    code: &str,
+    text: &str,
+    answer_type: AnswerType,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::EditSteps)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
+        path: path.to_path_buf(),
+        message: format!("no step {step_id}"),
+    })?;
+    if step.answer.complete {
+        return Err(Error::StepComplete);
+    }
+    code.trim().clone_into(&mut step.code);
+    text.clone_into(&mut step.text);
+    if step.answer_type != answer_type {
+        match answer_type {
+            AnswerType::Text => {
+                if !matches!(step.answer.value, Some(crate::AnswerValue::Text(_))) {
+                    step.answer.value = Some(crate::AnswerValue::Text(String::new()));
+                }
+            }
+            AnswerType::YesNo | AnswerType::YesNoNa => {
+                match step.answer.value.take() {
+                    // What was written is kept with the comment.
+                    Some(crate::AnswerValue::Text(text)) if !text.trim().is_empty() => {
+                        if step.answer.comment.trim().is_empty() {
+                            step.answer.comment = text;
+                        } else {
+                            step.answer.comment = format!("{}; {text}", step.answer.comment);
+                        }
+                    }
+                    Some(crate::AnswerValue::Text(_)) => {}
+                    other => step.answer.value = other,
+                }
+                if answer_type == AnswerType::YesNo
+                    && matches!(
+                        &step.answer.value,
+                        Some(crate::AnswerValue::Choice(choice)) if choice == "na"
+                    )
+                {
+                    step.answer.value = None;
+                }
+            }
+        }
+        step.answer_type = answer_type;
+        step.answer.revision = step.answer.revision.saturating_add(1);
+    }
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "update_step", step_id, "edited a step")?;
+    Ok(list)
+}
+
+/// Moves a step up (`delta` < 0) or down (`delta` > 0) inside its group.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn move_step(
+    path: &Path,
+    step_id: &str,
+    delta: i32,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::Reorder)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let Some(group) = list
+        .groups
+        .iter_mut()
+        .find(|group| group.steps.iter().any(|step| step.id == step_id))
+    else {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no step {step_id}"),
+        });
+    };
+    let Some(ix) = group.steps.iter().position(|step| step.id == step_id) else {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no step {step_id}"),
+        });
+    };
+    let next = if delta < 0 {
+        ix.saturating_sub(1)
+    } else {
+        (ix + 1).min(group.steps.len().saturating_sub(1))
+    };
+    if next != ix {
+        group.steps.swap(ix, next);
+        list.revision = list.revision.saturating_add(1);
+        write_json(path, &list)?;
+        stamp_path(&root, path, actor);
+        append_history(&root, actor, "move_step", step_id, "moved a step")?;
+    }
+    Ok(list)
+}
+
+/// Moves `step_id` so it sits before `before_id`, or at the end of `group_id` without one. The
+/// last group takes it when neither says where.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn place_step(
+    path: &Path,
+    step_id: &str,
+    before_id: Option<&str>,
+    group_id: Option<&str>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::Reorder)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let missing = || Error::Format {
+        path: path.to_path_buf(),
+        message: format!("no step {step_id}"),
+    };
+    if list.step(step_id).is_none() {
+        return Err(missing());
+    }
+    // Before itself is where it is. Once it is taken out, that place could not be found.
+    if before_id == Some(step_id) {
+        return Ok(list);
+    }
+    let mut moving = None;
+    for group in &mut list.groups {
+        if let Some(ix) = group.steps.iter().position(|step| step.id == step_id) {
+            moving = Some(group.steps.remove(ix));
+            break;
+        }
+    }
+    let step = moving.ok_or_else(missing)?;
+    let place = before_id
+        .and_then(|before| {
+            list.groups.iter().enumerate().find_map(|(at, group)| {
+                let ix = group.steps.iter().position(|held| held.id == before)?;
+                Some((at, ix))
+            })
+        })
+        .or_else(|| {
+            let at = list
+                .groups
+                .iter()
+                .position(|group| Some(group.id.as_str()) == group_id)
+                .or_else(|| list.groups.len().checked_sub(1))?;
+            Some((at, list.groups.get(at)?.steps.len()))
+        });
+    let Some((at, ix)) = place else {
+        return Err(missing());
+    };
+    if let Some(group) = list.groups.get_mut(at) {
+        group.steps.insert(ix, step);
+    }
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "move_step", step_id, "moved a step")?;
+    Ok(list)
+}
+
+/// Moves a group, with every step in it, so it sits before `before_id` or at the end.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the group is missing.
+pub fn place_group(
+    path: &Path,
+    group_id: &str,
+    before_id: Option<&str>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::Reorder)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let Some(ix) = list.groups.iter().position(|group| group.id == group_id) else {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no group {group_id}"),
+        });
+    };
+    // Dropping a group before itself leaves the order as it is. After the move
+    // that id is gone, and treating it as missing would send the group to the end.
+    if before_id == Some(group_id) {
+        return Ok(list);
+    }
+    let group = list.groups.remove(ix);
+    if let Some(before) = before_id
+        && let Some(at) = list.groups.iter().position(|held| held.id == before)
+    {
+        list.groups.insert(at, group);
+    } else {
+        list.groups.push(group);
+    }
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "move_group", group_id, "moved a group")?;
+    Ok(list)
+}
+
+/// Moves a group, with every step in it, up (`delta < 0`) or down.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the group is missing.
+pub fn move_group(
+    path: &Path,
+    group_id: &str,
+    delta: i32,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let list = load_checklist(path)?;
+    let Some(ix) = list.groups.iter().position(|group| group.id == group_id) else {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no group {group_id}"),
+        });
+    };
+    let next = if delta < 0 {
+        ix.saturating_sub(1)
+    } else {
+        (ix + 1).min(list.groups.len().saturating_sub(1))
+    };
+    if next == ix {
+        return Ok(list);
+    }
+    let before = if next > ix {
+        list.groups.get(next + 1).map(|group| group.id.clone())
+    } else {
+        list.groups.get(next).map(|group| group.id.clone())
+    };
+    place_group(path, group_id, before.as_deref(), actor)
+}
+
+/// Replaces the visibility rules on one step.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the step is missing.
+pub fn set_step_rules(
+    path: &Path,
+    step_id: &str,
+    rules: Vec<StepRule>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::RulesTags)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let known = project_target_ids(&root);
+    let tags: std::collections::HashSet<u64> = load_project(&root)
+        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
+    let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
+        path: path.to_path_buf(),
+        message: format!("no step {step_id}"),
+    })?;
+    let mut cleaned = Vec::new();
+    for mut rule in rules {
+        rule.targets
+            .retain(|target| known.contains(target) && target != step_id);
+        rule.tags.retain(|tag| tags.contains(tag));
+        if rule.targets.is_empty() && rule.tags.is_empty() {
+            continue;
+        }
+        if rule.id.trim().is_empty() {
+            rule.id = new_id();
+        }
+        cleaned.push(rule);
+    }
+    step.rules = cleaned;
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "set_step_rules", step_id, "edited step rules")?;
+    Ok(list)
+}
+
+/// One step in any checklist of the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StepRef {
+    /// Checklist file.
+    pub list_path: PathBuf,
+    /// Checklist title.
+    pub list_title: String,
+    /// Step id.
+    pub step_id: String,
+    /// Step code.
+    pub code: String,
+    /// Step text.
+    pub text: String,
+}
+
+/// Every checklist under the project documents, with its path.
+#[must_use]
+pub fn list_checklists(root: &Path) -> Vec<(PathBuf, Checklist)> {
+    let Ok(tree) = list_tree(root) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    collect_checklists(&tree, &mut out);
+    out
+}
+
+/// Every step in every checklist of the project.
+#[must_use]
+pub fn project_steps(root: &Path) -> Vec<StepRef> {
+    let mut out = Vec::new();
+    for (path, list) in list_checklists(root) {
+        for group in &list.groups {
+            for step in &group.steps {
+                out.push(StepRef {
+                    list_path: path.clone(),
+                    list_title: list.title.clone(),
+                    step_id: step.id.clone(),
+                    code: step.code.clone(),
+                    text: step.text.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+fn collect_checklists(item: &TreeItem, out: &mut Vec<(PathBuf, Checklist)>) {
+    if !item.is_dir
+        && is_list_path(&item.path)
+        && let Ok(list) = load_checklist(&item.path)
+    {
+        out.push((item.path.clone(), list));
+    }
+    for child in &item.children {
+        collect_checklists(child, out);
+    }
+}
+
+fn project_step_ids(root: &Path) -> std::collections::HashSet<String> {
+    project_steps(root)
+        .into_iter()
+        .map(|step| step.step_id)
+        .collect()
+}
+
+fn project_target_ids(root: &Path) -> std::collections::HashSet<String> {
+    let mut ids = project_step_ids(root);
+    for (_, list) in list_checklists(root) {
+        ids.extend(list.groups.into_iter().map(|group| group.id));
+    }
+    ids
+}
+
+fn clean_rules(root: &Path, source_id: &str, rules: Vec<StepRule>) -> Vec<StepRule> {
+    let known = project_target_ids(root);
+    let tags: std::collections::HashSet<u64> = load_project(root)
+        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
+    let mut cleaned = Vec::new();
+    for mut rule in rules {
+        rule.targets
+            .retain(|target| known.contains(target) && target != source_id);
+        rule.tags.retain(|tag| tags.contains(tag));
+        if rule.targets.is_empty() && rule.tags.is_empty() {
+            continue;
+        }
+        if rule.id.trim().is_empty() {
+            rule.id = new_id();
+        }
+        cleaned.push(rule);
+    }
+    cleaned
+}
+
+/// Replaces the visibility rules on one group.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the group is missing.
+pub fn set_group_rules(
+    path: &Path,
+    group_id: &str,
+    rules: Vec<StepRule>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::RulesTags)?;
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let cleaned = clean_rules(&root, group_id, rules);
+    let group = list
+        .groups
+        .iter_mut()
+        .find(|group| group.id == group_id)
+        .ok_or_else(|| Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no group {group_id}"),
+        })?;
+    group.rules = cleaned;
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(
+        &root,
+        actor,
+        "set_group_rules",
+        group_id,
+        "changed group rules",
+    )?;
+    Ok(list)
+}
+
+/// Sets the tags on a group.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn set_group_tags(
+    path: &Path,
+    group_id: &str,
+    tags: Vec<u64>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::RulesTags)?;
+    let known: std::collections::HashSet<u64> = load_project(&root)
+        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let group = list
+        .groups
+        .iter_mut()
+        .find(|group| group.id == group_id)
+        .ok_or_else(|| Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no group {group_id}"),
+        })?;
+    let mut tags = tags;
+    tags.retain(|tag| known.contains(tag));
+    tags.sort_unstable();
+    tags.dedup();
+    group.tags = tags;
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "set_group_tags", group_id, "tagged a group")?;
+    Ok(list)
+}
+
+fn require_project_edit(root: &Path, actor: &Actor) -> Result<(), Error> {
+    require_identity(actor)?;
+    let project = load_writable(root)?;
+    if project.state.may(&actor.account, ChecklistRight::RulesTags) {
+        Ok(())
+    } else {
+        Err(Error::ChecklistLocked)
+    }
+}
+
+fn write_project_state(root: &Path, state: &ProjectState) -> Result<(), Error> {
+    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), state)
+}
+
+/// Adds a project tag, or updates the tag with `id`.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the project or the file cannot be written.
+pub fn save_project_tag(
+    root: &Path,
+    actor: &Actor,
+    id: Option<u64>,
+    name: &str,
+    emoji: &str,
+    color: u32,
+) -> Result<ProjectState, Error> {
+    require_project_edit(root, actor)?;
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(Error::Format {
+            path: root.to_path_buf(),
+            message: "tag name is empty".into(),
+        });
+    }
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_writable(root)?;
+    if let Some(id) = id {
+        let tag = project
+            .state
+            .tags
+            .iter_mut()
+            .find(|tag| tag.id == id)
+            .ok_or_else(|| Error::Format {
+                path: root.to_path_buf(),
+                message: format!("no tag {id}"),
+            })?;
+        name.clone_into(&mut tag.name);
+        emoji.trim().clone_into(&mut tag.emoji);
+        tag.color = color;
+    } else {
+        let next = project
+            .state
+            .tags
+            .iter()
+            .map(|tag| tag.id)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1);
+        project.state.tags.push(ProjectTag {
+            id: next,
+            name: name.to_owned(),
+            emoji: emoji.trim().to_owned(),
+            color,
+        });
+    }
+    write_project_state(root, &project.state)?;
+    append_history(root, actor, "save_tag", name, "saved a project tag")?;
+    Ok(project.state)
+}
+
+/// Sets the tags on a file or checklist.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the project or the file cannot be written.
+pub fn set_file_tags(
+    root: &Path,
+    path: &Path,
+    tags: Vec<u64>,
+    actor: &Actor,
+) -> Result<ProjectState, Error> {
+    require_project_edit(root, actor)?;
+    if protected_item(root, path) {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "this item cannot be tagged".into(),
+        });
+    }
+    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
+    let _lock = FileLock::acquire(&lock_path)?;
+    let mut project = load_writable(root)?;
+    let known: std::collections::HashSet<u64> =
+        project.state.tags.iter().map(|tag| tag.id).collect();
+    let mut tags = tags;
+    tags.retain(|tag| known.contains(tag));
+    tags.sort_unstable();
+    tags.dedup();
+    let key = signoff_key(root, path);
+    if tags.is_empty() {
+        project.state.file_tags.remove(&key);
+    } else {
+        project.state.file_tags.insert(key, tags);
+    }
+    write_project_state(root, &project.state)?;
+    append_history(
+        root,
+        actor,
+        "set_file_tags",
+        &key_name(path),
+        "tagged an item",
+    )?;
+    Ok(project.state)
+}
+
+/// Sets the tags on a step.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist or the file cannot be written.
+pub fn set_step_tags(
+    path: &Path,
+    step_id: &str,
+    tags: Vec<u64>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::RulesTags)?;
+    let known: std::collections::HashSet<u64> = load_project(&root)
+        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
+        path: path.to_path_buf(),
+        message: format!("no step {step_id}"),
+    })?;
+    let mut tags = tags;
+    tags.retain(|tag| known.contains(tag));
+    tags.sort_unstable();
+    tags.dedup();
+    step.tags = tags;
+    list.revision = list.revision.saturating_add(1);
+    write_json(path, &list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "set_step_tags", step_id, "tagged a step")?;
+    Ok(list)
+}
+
+fn key_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+}
+
+/// Moves the tags of `from` to `to`, or takes them out and returns them.
+fn relocate_file_tags(root: &Path, from: &Path, to: Option<&Path>) -> BTreeMap<String, Vec<u64>> {
+    let Ok(_lock) = lock_shared(root, PROJECT_LOCK) else {
+        return BTreeMap::new();
+    };
+    let Ok(mut project) = load_project(root) else {
+        return BTreeMap::new();
+    };
+    if project.state.file_tags.is_empty() {
+        return BTreeMap::new();
+    }
+    let gone = relocate_keys(&mut project.state.file_tags, root, from, to);
+    let _ = write_project_state(root, &project.state);
+    gone
+}
+
+fn copy_file_tags(dest_root: &Path, source: &Path, dest: &Path) {
+    let Some(source_root) = find_project_root(source) else {
+        return;
+    };
+    if source_root != dest_root {
+        return;
+    }
+    let Ok(_lock) = lock_shared(dest_root, PROJECT_LOCK) else {
+        return;
+    };
+    let Ok(mut project) = load_project(dest_root) else {
+        return;
+    };
+    if project.state.file_tags.is_empty() {
+        return;
+    }
+    let from_key = signoff_key(dest_root, source);
+    let prefix = format!("{from_key}/");
+    let mut added = Vec::new();
+    for (key, value) in &project.state.file_tags {
+        if key == &from_key || key.starts_with(&prefix) {
+            let rest = key.strip_prefix(&from_key).unwrap_or("");
+            added.push((
+                format!("{}{rest}", signoff_key(dest_root, dest)),
+                value.clone(),
+            ));
+        }
+    }
+    if added.is_empty() {
+        return;
+    }
+    for (key, value) in added {
+        project.state.file_tags.insert(key, value);
+    }
+    let _ = write_project_state(dest_root, &project.state);
+}
+
+/// Counts and live users for a project preview.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectSummary {
+    /// Folders under the documents tree.
+    pub folders: usize,
+    /// Checklists.
+    pub checklists: usize,
+    /// Other files.
+    pub files: usize,
+    /// People with a live open marker.
+    pub open_users: usize,
+    /// Approved members.
+    pub members: usize,
+}
+
+/// Counts documents and people currently in the project.
+#[must_use]
+pub fn project_summary(root: &Path) -> ProjectSummary {
+    let mut summary = ProjectSummary::default();
+    if let Ok(project) = load_project(root) {
+        summary.members = project
+            .state
+            .members
+            .iter()
+            .filter(|member| member.status == MemberStatus::Approved)
+            .count();
+    }
+    if let Ok(tree) = list_tree(root) {
+        count_tree(&tree, true, &mut summary);
+    }
+    summary.open_users = open_user_count(root);
+    summary
+}
+
+fn count_tree(item: &TreeItem, root: bool, summary: &mut ProjectSummary) {
+    if !root {
+        if item.is_dir {
+            summary.folders += 1;
+        } else if is_list_path(&item.path) {
+            summary.checklists += 1;
+        } else {
+            summary.files += 1;
+        }
+    }
+    for child in &item.children {
+        count_tree(child, false, summary);
+    }
+}
+
+fn open_user_count(root: &Path) -> usize {
+    let dir = root.join(DATA_DIR).join(OPEN_DIR);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return 0;
+    };
+    let now = unix_now();
+    let mut accounts = std::collections::HashSet::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(mark) = read_json::<OpenMark>(&path) else {
+            continue;
+        };
+        if now.saturating_sub(mark.at) <= 45 {
+            accounts.insert(mark.account.to_lowercase());
+        }
+    }
+    accounts.len()
+}
+
+/// Records that `actor` has `path` open.
+///
+/// # Errors
+///
+/// Fails when the checklist or the marker cannot be written.
+pub fn mark_list_open(path: &Path, actor: &Actor) -> Result<(), Error> {
+    let root = find_project_root(path).ok_or_else(|| Error::NotProject(path.to_path_buf()))?;
+    let list = load_checklist(path)?;
+    let dir = root.join(DATA_DIR).join(OPEN_DIR);
+    fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
+    let marker = dir.join(open_marker_name(&list.id, actor));
+    write_json(
+        &marker,
+        &OpenMark {
+            id: list.id,
+            path: path.to_string_lossy().into_owned(),
+            account: actor.account.clone(),
+            pid: std::process::id(),
+            at: unix_now(),
+        },
+    )
+}
+
+/// Drops the open marker this process wrote for `path`.
+pub fn clear_list_open(path: &Path, actor: &Actor) {
+    let Some(root) = find_project_root(path) else {
+        return;
+    };
+    let Ok(list) = load_checklist(path) else {
+        return;
+    };
+    let marker = root
+        .join(DATA_DIR)
+        .join(OPEN_DIR)
+        .join(open_marker_name(&list.id, actor));
+    let _ = fs::remove_file(marker);
+}
+
+/// Drops every open marker this process wrote under `root`.
+pub fn clear_open_for_pid(root: &Path) {
+    let dir = root.join(DATA_DIR).join(OPEN_DIR);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return;
+    };
+    let pid = std::process::id();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(mark) = read_json::<OpenMark>(&path) else {
+            let _ = fs::remove_file(&path);
+            continue;
+        };
+        if mark.pid == pid {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+/// Whether a live marker says someone has this checklist open.
+#[must_use]
+pub fn list_is_open(root: &Path, path: &Path) -> bool {
+    item_has_open_list(root, path)
+}
+
+/// Whether `path` is open in Slide or locked by another program, so it cannot be copied.
+#[must_use]
+pub fn item_is_busy(path: &Path) -> bool {
+    if let Some(root) = find_project_root(path)
+        && item_has_open_list(&root, path)
+    {
+        return true;
+    }
+    file_locked(path)
+}
+
+fn file_locked(path: &Path) -> bool {
+    if path.is_dir() {
+        let Ok(entries) = fs::read_dir(path) else {
+            return false;
+        };
+        return entries.flatten().any(|entry| file_locked(&entry.path()));
+    }
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(path)
+            .is_err()
+    }
+    #[cfg(not(windows))]
+    {
+        fs::OpenOptions::new().read(true).open(path).is_err()
+    }
+}
+
+/// Files each person opened from the project, so that what they save there is known to be theirs.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct OpenLog {
+    /// Older notes: one person per file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    items: BTreeMap<String, OpenNote>,
+    /// Account in lower case, then the file.
+    #[serde(default)]
+    people: BTreeMap<String, BTreeMap<String, OpenNote>>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct OpenNote {
+    at: u64,
+    account: String,
+    name: String,
+}
+
+fn open_log_path(root: &Path) -> PathBuf {
+    root.join(DATA_DIR).join("opened-files.json")
+}
+
+fn read_open_log(root: &Path) -> OpenLog {
+    let mut log: OpenLog = read_json(&open_log_path(root)).unwrap_or_default();
+    for (key, note) in std::mem::take(&mut log.items) {
+        log.people
+            .entry(note.account.to_lowercase())
+            .or_default()
+            .insert(key, note);
+    }
+    log
+}
+
+/// Changes the notes of opened files, one writer at a time.
+fn edit_open_log<T>(root: &Path, edit: impl FnOnce(&mut OpenLog) -> T) -> Option<T> {
+    let _lock = lock_shared(root, OPENED_LOCK).ok()?;
+    let mut log = read_open_log(root);
+    let done = edit(&mut log);
+    write_json(&open_log_path(root), &log).ok()?;
+    Some(done)
+}
+
+fn relocate_opened(root: &Path, from: &Path, to: &Path) {
+    if open_log_path(root).is_file() {
+        edit_open_log(root, |log| {
+            for notes in log.people.values_mut() {
+                relocate_keys(notes, root, from, Some(to));
+            }
+        });
+    }
+}
+
+/// Records that `path` was opened from the project, with the time of that open.
+pub fn note_project_open(root: &Path, path: &Path, actor: &Actor) {
+    if !path.is_file() || !inside_project(root, path) || is_archived(root) {
+        return;
+    }
+    edit_open_log(root, |log| {
+        log.people
+            .entry(actor.account.to_lowercase())
+            .or_default()
+            .insert(
+                signoff_key(root, path),
+                OpenNote {
+                    at: unix_now(),
+                    account: actor.account.clone(),
+                    name: actor.name.clone(),
+                },
+            );
+    });
+}
+
+fn file_was_opened(root: &Path, key: &str) -> bool {
+    read_open_log(root)
+        .people
+        .values()
+        .any(|notes| notes.contains_key(key))
+}
+
+fn opened_clean(root: &Path, key: &str, mark: ItemIntegrity) -> ItemIntegrity {
+    if matches!(mark, ItemIntegrity::Altered { .. }) && file_was_opened(root, key) {
+        ItemIntegrity::Clean
+    } else {
+        mark
+    }
+}
+
+/// Updates the checksums of the files `actor` opened from the project and changed, one or all of
+/// them, and forgets those opens. A file still open in another program keeps its note, as it can
+/// be saved again; so do the files other people opened.
+fn reseal_opens(root: &Path, only: Option<&str>, actor: &Actor) {
+    let who = actor.account.to_lowercase();
+    let mine = |log: &OpenLog| -> Vec<String> {
+        log.people.get(&who).map_or_default(|notes| {
+            notes
+                .keys()
+                .filter(|key| only.is_none_or(|only| only == *key))
+                .cloned()
+                .collect()
+        })
+    };
+    if is_archived(root) || mine(&read_open_log(root)).is_empty() {
+        return;
+    }
+    let (held, _) = read_checksums(root);
+    let mut closed = Vec::new();
+    for key in mine(&read_open_log(root)) {
+        let path = root.join(key.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if !file_locked(&path) {
+            closed.push(key.clone());
+        }
+        // Only looking at a file does not make this person the one who saved it last. A sign-off has
+        // a checksum of its own, so a signed file still shows as changed, and now by whom.
+        let same = held.items.get(&key).is_some_and(|stamp| {
+            hash_file(&path)
+                .is_some_and(|now| stamp_matches_file(&path, stamp, &now, held.sealed, &mut |_| {}))
+        });
+        if !same {
+            stamp_path(root, &path, actor);
+        }
+    }
+    edit_open_log(root, |log| {
+        if let Some(notes) = log.people.get_mut(&who) {
+            notes.retain(|key, _| !closed.contains(key));
+        }
+    });
+}
+
+/// Updates the checksum of one file that `actor` opened from the project, then forgets
+/// that open.
+pub fn reseal_project_open(root: &Path, path: &Path, actor: &Actor) {
+    reseal_opens(root, Some(&signoff_key(root, path)), actor);
+}
+
+/// Updates checksums of the files `actor` opened from the project, then forgets those
+/// opens.
+pub fn reseal_project_opens(root: &Path, actor: &Actor) {
+    reseal_opens(root, None, actor);
+}
+
+/// Records checksums for files that have none yet, such as items just dropped into the project.
+pub fn stamp_new_files(root: &Path, actor: &Actor) {
+    if !is_archived(root) {
+        stamp_unknown(root, &docs_dir(root), actor);
+    }
+}
+
+/// Gives a new id to any checklist in `root` whose id is already used by another list.
+///
+/// # Errors
+///
+/// Fails when a checklist cannot be read or written.
+pub fn adopt_dropped_lists(root: &Path) -> Result<(), Error> {
+    let mut seen = std::collections::HashMap::<String, PathBuf>::new();
+    let mut lists = Vec::new();
+    if is_archived(root) {
+        return Ok(());
+    }
+    ensure_docs(root)?;
+    collect_list_paths(&docs_dir(root), &mut lists);
+    // The one Slide already knows is the original, or else the one that was here first. A name says
+    // nothing: "Planning - Copy.list" sorts before "Planning.list".
+    let (stamps, _) = read_checksums(root);
+    lists.sort_by_cached_key(|path| {
+        let known = stamps.items.contains_key(&signoff_key(root, path));
+        let created = fs::metadata(path)
+            .and_then(|meta| meta.created())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        (!known, created, path.clone())
+    });
+    for path in lists {
+        let Ok(list) = load_checklist(&path) else {
+            continue;
+        };
+        if let std::collections::hash_map::Entry::Vacant(entry) = seen.entry(list.id) {
+            entry.insert(path);
+        } else {
+            reidentify_lists(root, &path, Some(root), None)?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Serialize, Deserialize)]
+struct OpenMark {
+    id: String,
+    path: String,
+    account: String,
+    pid: u32,
+    at: u64,
+}
+
+fn open_marker_name(id: &str, actor: &Actor) -> String {
+    let account: String = actor
+        .account
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    format!("{id}-{}-{account}.json", std::process::id())
+}
+
+fn item_has_open_list(root: &Path, path: &Path) -> bool {
+    if path.is_dir() {
+        let mut lists = Vec::new();
+        collect_list_paths(path, &mut lists);
+        return lists.iter().any(|list| list_marker_live(root, list));
+    }
+    is_list_path(path) && list_marker_live(root, path)
+}
+
+fn relocate_open_marks(root: &Path, from: &Path, to: &Path) {
+    let dir = root.join(DATA_DIR).join(OPEN_DIR);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return;
+    };
+    let from_text = from.to_string_lossy();
+    let prefix = format!("{from_text}{}", std::path::MAIN_SEPARATOR);
+    for entry in entries.flatten() {
+        let marker = entry.path();
+        let Ok(mut mark) = read_json::<OpenMark>(&marker) else {
+            continue;
+        };
+        if mark.path == from_text {
+            mark.path = to.to_string_lossy().into_owned();
+            let _ = write_json(&marker, &mark);
+        } else if let Some(rest) = mark.path.strip_prefix(&prefix) {
+            mark.path = to.join(rest).to_string_lossy().into_owned();
+            let _ = write_json(&marker, &mark);
+        }
+    }
+}
+
+fn list_marker_live(root: &Path, path: &Path) -> bool {
+    let Ok(list) = load_checklist(path) else {
+        return false;
+    };
+    let dir = root.join(DATA_DIR).join(OPEN_DIR);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return false;
+    };
+    let now = unix_now();
+    for entry in entries.flatten() {
+        let marker = entry.path();
+        let Ok(mark) = read_json::<OpenMark>(&marker) else {
+            continue;
+        };
+        if mark.id != list.id {
+            continue;
+        }
+        if now.saturating_sub(mark.at) <= 45 {
+            return true;
+        }
+        let _ = fs::remove_file(marker);
+    }
+    false
+}
+
+fn collect_list_paths(path: &Path, out: &mut Vec<PathBuf>) {
+    if path.is_dir() {
+        let Ok(entries) = fs::read_dir(path) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let child = entry.path();
+            let name = entry.file_name();
+            if name == DATA_DIR || name.to_string_lossy().starts_with('.') {
+                continue;
+            }
+            collect_list_paths(&child, out);
+        }
+        return;
+    }
+    if is_list_path(path) {
+        out.push(path.to_path_buf());
+    }
+}
+
+/// Appends the groups of a library checklist into `dest`, with new ids and empty answers.
+///
+/// # Errors
+///
+/// Fails when the role cannot use the library or either file cannot be read or written.
+pub fn append_library_checklist(
+    dest: &Path,
+    source: &Path,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = find_project_root(dest).ok_or_else(|| Error::NotProject(dest.to_path_buf()))?;
+    require_library(&root, actor)?;
+    require_right(dest, actor, ChecklistRight::EditSteps)?;
+    let mut incoming = load_checklist(source)?;
+    renew_alone(&mut incoming, &std::collections::HashSet::new());
+    // Its tags are ids of the project it was made in, and mean other tags here.
+    retag(&mut incoming, &std::collections::HashMap::new());
+    let _lock = lock_checklist(dest, &root)?;
+    let mut list = load_checklist(dest)?;
+    for mut group in incoming.groups {
+        for step in &mut group.steps {
+            step.answer = crate::Answer::default();
+        }
+        list.groups.push(group);
+    }
+    list.revision = list.revision.saturating_add(1);
+    write_json(dest, &list)?;
+    stamp_path(&root, dest, actor);
+    append_history(
+        &root,
+        actor,
+        "add_from_library",
+        &incoming.title,
+        "added steps from a library",
+    )?;
+    Ok(list)
+}
+
+/// One difference between a project and its library.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LibraryDelta {
+    /// Checklist file name.
+    pub name: String,
+    /// `missing` when the project has no such list, `changed` when they ask different things.
+    /// Answers and comments do not count.
+    pub kind: String,
+}
+
+/// `.list` files in a library folder, including nested folders.
+#[must_use]
+pub fn list_library_checklists(folder: &Path) -> Vec<(String, PathBuf)> {
+    let mut found = Vec::new();
+    collect_lists(folder, &mut found);
+    found.sort_by_key(|a| a.0.to_lowercase());
+    found
+}
+
+fn collect_lists(folder: &Path, found: &mut Vec<(String, PathBuf)>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            collect_lists(&path, found);
+        } else if is_list_path(&path) {
+            found.push((name, path));
+        }
+    }
+}
+
+/// Compares project checklists with every library under `libraries`.
+#[must_use]
+pub fn check_library_updates(root: &Path, libraries: &Path) -> Vec<LibraryDelta> {
+    let mut library = Vec::new();
+    for name in list_libraries(libraries) {
+        collect_lists(&libraries.join(name), &mut library);
+    }
+    let mut project = Vec::new();
+    collect_lists(&docs_dir(root), &mut project);
+    let mut deltas = Vec::new();
+    for (name, lib_path) in library {
+        match project
+            .iter()
+            .find(|(held, _)| held.eq_ignore_ascii_case(&name))
+        {
+            None => deltas.push(LibraryDelta {
+                name,
+                kind: "missing".into(),
+            }),
+            Some((_, path)) => {
+                let same = load_checklist(&lib_path)
+                    .ok()
+                    .zip(load_checklist(path).ok())
+                    .is_some_and(|(a, b)| outline(&a) == outline(&b));
+                if !same {
+                    deltas.push(LibraryDelta {
+                        name,
+                        kind: "changed".into(),
+                    });
+                }
+            }
+        }
+    }
+    deltas
+}
+
+/// Searches file names, checklist names, and the text inside checklists.
+#[must_use]
+pub fn search_project(root: &Path, query: &str, filter: SearchFilter) -> Vec<SearchHit> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return Vec::new();
+    }
+    let Ok(tree) = list_tree(root) else {
+        return Vec::new();
+    };
+    let mut hits = Vec::new();
+    for child in &tree.children {
+        collect_hits(child, &query, filter, &mut hits);
+    }
+    hits
+}
+
+fn collect_hits(item: &TreeItem, query: &str, filter: SearchFilter, hits: &mut Vec<SearchHit>) {
+    let checklist = is_list_path(&item.path);
+    let name_hit = item.name.to_lowercase().contains(query);
+    let want = match filter {
+        SearchFilter::All => true,
+        SearchFilter::Checklists => checklist,
+        SearchFilter::Files => !checklist,
+    };
+    if want && name_hit {
+        hits.push(SearchHit {
+            path: item.path.clone(),
+            title: item.name.clone(),
+            detail: String::new(),
+            checklist,
+        });
+    }
+    if checklist
+        && matches!(filter, SearchFilter::All | SearchFilter::Checklists)
+        && let Ok(list) = load_checklist(&item.path)
+    {
+        if list.title.to_lowercase().contains(query) && !name_hit {
+            hits.push(SearchHit {
+                path: item.path.clone(),
+                title: list.title.clone(),
+                detail: item.name.clone(),
+                checklist: true,
+            });
+        }
+        for group in &list.groups {
+            for step in &group.steps {
+                let answer = match &step.answer.value {
+                    Some(crate::AnswerValue::Choice(v) | crate::AnswerValue::Text(v)) => v.as_str(),
+                    None => "",
+                };
+                let hay = format!(
+                    "{} {} {} {}",
+                    step.code, step.text, step.answer.comment, answer
+                )
+                .to_lowercase();
+                if hay.contains(query) {
+                    hits.push(SearchHit {
+                        path: item.path.clone(),
+                        title: format!("{} {}", step.code, step.text),
+                        detail: list.title.clone(),
+                        checklist: true,
+                    });
+                }
+            }
+        }
+    }
+    for child in &item.children {
+        collect_hits(child, query, filter, hits);
+    }
+}
+
+/// History events, oldest first. One that cannot be read is left out.
+///
+/// # Errors
+///
+/// Fails when the history folder cannot be read.
+pub fn load_history(root: &Path) -> Result<Vec<HistoryEvent>, Error> {
+    let dir = root.join(DATA_DIR).join(HISTORY_DIR);
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut entries: Vec<_> = fs::read_dir(&dir)
+        .map_err(|e| Error::io(&dir, e))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|ext| ext == "json"))
+        .collect();
+    entries.sort();
+    Ok(entries
+        .iter()
+        .filter_map(|path| read_json(path).ok())
+        .collect())
+}
+
+fn require_identity(actor: &Actor) -> Result<(), Error> {
+    if actor.name.trim().is_empty() || actor.initials.trim().is_empty() {
+        Err(Error::IdentityRequired)
+    } else {
+        Ok(())
+    }
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
+    let bytes = fs::read(path).map_err(|e| Error::io(path, e))?;
+    serde_json::from_slice(&bytes).map_err(|e| Error::Format {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    })
+}
+
+fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Error> {
+    let bytes = serde_json::to_vec_pretty(value).map_err(|e| Error::Format {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    replace_file(path, &bytes)
+}
+
+fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {
+    // A hidden name of its own: no file of the user's, and no other save, can hold it.
+    let tmp = path.with_file_name(format!(".{}.tmp", new_id()));
+    let written = write_synced(&tmp, bytes)
+        .map_err(|e| Error::io(&tmp, e))
+        .and_then(|()| put_in_place(&tmp, path).map_err(|e| Error::io(path, e)));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
+}
+
+/// Renames `tmp` to `path`. Windows refuses that while a backup, a virus scanner or another reader has
+/// the old file open, which is over in a moment.
+fn put_in_place(tmp: &Path, path: &Path) -> std::io::Result<()> {
+    let fixed = || fs::metadata(path).is_ok_and(|meta| meta.permissions().readonly());
+    for _ in 0..40 {
+        match fs::rename(tmp, path) {
+            Err(error)
+                if cfg!(windows)
+                    && matches!(error.raw_os_error(), Some(5 | 32 | 33))
+                    && !fixed() =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
+            done => return done,
+        }
+    }
+    fs::rename(tmp, path)
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
+}
+
+fn append_history(
+    root: &Path,
+    actor: &Actor,
+    action: &str,
+    target: &str,
+    detail: &str,
+) -> Result<(), Error> {
+    let dir = root.join(DATA_DIR).join(HISTORY_DIR);
+    fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
+    let event = HistoryEvent {
+        at: unix_now(),
+        account: actor.account.clone(),
+        name: actor.name.clone(),
+        initials: actor.initials.clone(),
+        action: action.to_owned(),
+        target: target.to_owned(),
+        detail: detail.to_owned(),
+    };
+    let path = dir.join(format!("{}-{}.json", event.at, new_id()));
+    write_json(&path, &event)
+}

@@ -154,7 +154,8 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 - A local PDF can open in a Slide tab, with a ribbon for page, zoom, rotation, search and review.
   Opened PDFs join the recent list, and a new tab can open a recent PDF. A scan with no text
   layer can be recognized with OCR, and the recognized text can then be searched, selected and
-  copied. Right-clicking the page opens the reader commands and their shortcuts.
+  copied. That text can be saved in the PDF, or in a copy of it, for other programs to find.
+  Right-clicking the page opens the reader commands and their shortcuts.
 
 ## Search
 
@@ -297,8 +298,9 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   deletion or a replaced file, as long as nothing else changed the zip. Slide writes the new zip
   beside the old one, reads it back and only then puts it in its place, so a full disk, a cancel or
   a crash leaves the old one whole; what isn't touched is copied as it is, without compressing it
-  again. What goes into a zip with a password gets the same password. Other formats, split or
-  signed zips and archives in archives say why they can't be changed, and don't offer it.
+  again. What goes into a zip with a password gets the same password. In a 7z, items can be renamed
+  the same way, and nothing else changed. Other formats, split or signed zips and archives in
+  archives say why they can't be changed, and don't offer it.
 - Select an archive file and press Alt+Enter to see its format and, where the headers provide
   them, compression methods, file and folder counts, encryption and solid status. The size bars
   compare the original files with the whole archive, including headers and split volumes.
@@ -311,6 +313,25 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   File Explorer, whichever way they come out. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all). The format is told by the file's first
   bytes, the extension only when they say nothing, so a compressed tar called `.tar` opens too.
+
+## Projects
+
+- A Slide project is an ordinary folder with its files, checklists and sign-offs kept together. Create
+  one from Home or from New in the empty-space menu; `.slide` and `.list` files open in Slide.
+- The tree shows folders and files with checklists above them. Its columns can be shown, moved, resized
+  and grouped by. Files dragged in from the project, a file list or another program land at the line
+  that is shown.
+- Checklists have steps in groups, with written, Yes/No or Yes/No/N/A answers, comments, tags, and rules
+  that show or hide steps once another one is complete. Several people can work on the same checklist:
+  their edits are merged as they are saved.
+- Checklists open in user mode, for answering and completing. Author mode, in the checklist menu, shows
+  the editing tools. The box at the left of a step selects it and the one at the right completes it.
+- Files and checklists can be signed off as preparer, reviewer, partner or a role of your own. Project
+  settings choose which roles may edit, answer, complete and sign. A file changed after it was signed
+  is shown as changed.
+- Roles and sign-offs are a record for a team that trusts each other. They are stored in the project
+  folder, so anyone who can write to it can change them outside Slide: don't rely on them as proof
+  against tampering. Windows folder permissions decide who can open or change the files.
 
 ## Windows
 

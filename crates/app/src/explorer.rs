@@ -66,7 +66,7 @@ mod localized_names;
 mod markdown_view;
 mod marquee;
 mod navigation;
-pub(crate) use navigation::{PlacesTarget, reload_places_of};
+pub(crate) use navigation::{PlacesTarget, probe_folder, reload_places_of};
 mod op_view;
 pub(crate) mod ops;
 mod packed;
@@ -134,6 +134,7 @@ pub(crate) use menu::{
     MenuKind, MenuOwner, Shown, ShownButton, ShownRow, action_label, action_room,
     menu_built_layout, menu_sample, widest as widest_menu,
 };
+pub(crate) use preview::PreviewPane;
 #[cfg(test)]
 pub(crate) use preview::VideoShown;
 #[cfg(test)]
@@ -764,6 +765,16 @@ pub(crate) enum ExplorerEvent {
     OpenPdfHere {
         path: PathBuf,
     },
+    /// A separate tab requested explicitly for a `.slide` or `.list`.
+    OpenProject {
+        path: PathBuf,
+    },
+    /// Show the project or checklist over the originating tab until Back.
+    OpenProjectHere {
+        path: PathBuf,
+    },
+    /// Empty-space "New" › "New Slide project": the window asks for a name and creates it here.
+    NewSlideProject,
     /// Open `path` in the other side of this tab's split, splitting the tab first when it isn't.
     OpenInSplit {
         path: PathBuf,
@@ -825,6 +836,11 @@ pub(crate) enum ExplorerEvent {
     },
     /// History returned to a reader document in this pane, not a new tab.
     PdfShown {
+        path: PathBuf,
+        kind: NavKind,
+    },
+    /// History returned to a project or checklist in this pane, not a new tab.
+    ProjectShown {
         path: PathBuf,
         kind: NavKind,
     },
@@ -1107,6 +1123,10 @@ impl RowFold {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is one independent state of the pane"
+)]
 pub(crate) struct Explorer {
     pub(crate) services: Services,
     events_tx: flume::Sender<AppEvent>,
@@ -1125,6 +1145,8 @@ pub(crate) struct Explorer {
     /// instead ([`ExplorerEvent::LockedNav`]), and its own back and forward are off. Set by the
     /// workspace.
     pub(crate) locked: bool,
+    /// Back stays on this pane: a tab opened from a project file does not return to the project.
+    pub(crate) hold_back: bool,
     pub(crate) sort: SortSpec,
     /// Per-folder view memory as this tab sees it (`explorer/folder_view.rs`).
     folder_view: folder_view::State,
@@ -1293,6 +1315,8 @@ pub(crate) struct Explorer {
     /// The preview pane and Quick Look: the item they show, its reads, scrolling, zoom and video
     /// (an entity of its own, `preview/pane.rs`, which redraws on its own when a read lands).
     pub(crate) preview: Entity<preview::PreviewPane>,
+    /// Counts the files a project over this pane asked a preview of: only the last one shows.
+    project_preview: u64,
     /// The preview pane's edge, which this pane drags (`preview.rs` keeps it).
     preview_edge: preview::PaneEdge,
     /// Cloud sync states of the current folder (`explorer/cloud.rs`).
@@ -1592,6 +1616,7 @@ impl Explorer {
             cover: None,
             global_nav: None,
             locked: false,
+            hold_back: false,
             sort: defaults.0,
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(
@@ -1680,6 +1705,7 @@ impl Explorer {
             asked_sizes: asked_sizes::AskedSizes::default(),
             sel_totals: selection_totals::TotalsCache::default(),
             preview,
+            project_preview: 0,
             preview_edge: preview::PaneEdge::default(),
             cloud: cloud::CloudStates::default(),
             measured: view::Measured::new(),
