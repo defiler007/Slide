@@ -3062,3 +3062,174 @@ fn a_group_left_without_steps_takes_them_again(cx: &mut TestAppContext) {
         assert!(cx.debug_bounds("project-step-drop-line").is_none());
     }
 }
+
+/// Presses the left button at `from`, takes it to `to` and lets go, as a hand does.
+fn drag_over(
+    cx: &mut VisualTestContext,
+    from: gpui::Point<gpui::Pixels>,
+    to: gpui::Point<gpui::Pixels>,
+) {
+    let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.simulate_mouse_down(from, left, none);
+    cx.simulate_mouse_move(from + gpui::point(gpui::px(8.), gpui::px(0.)), left, none);
+    cx.simulate_mouse_move(to, left, none);
+    cx.simulate_mouse_up(to, left, none);
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_end_of_a_long_tree_can_be_worked_on(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Far Rows");
+    let docs = arke_project::docs_dir(&project.root);
+    for ix in 0..400 {
+        std::fs::write(docs.join(format!("file {ix:03}.txt")), b"x").unwrap();
+    }
+    let name = |ix: usize| drawn(format!("project-row-file {ix:03}.txt"));
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    wait_for_row(cx, name(0));
+    let_refresh(cx);
+    let tree = cx.debug_bounds("project-tree").unwrap();
+
+    // The arrow keys take the selection past what is drawn, and the tree along.
+    press_drawn(cx, "project-row-file 000.txt".into());
+    for _ in 0..120 {
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+    }
+    let row = cx.debug_bounds(name(120)).expect("the selected row");
+    assert!(row.top() >= tree.top() && row.bottom() <= tree.bottom());
+
+    // A selected row that is no longer drawn still takes the keys.
+    wheel(cx, tree.center(), 1_000_000.);
+    assert!(cx.debug_bounds(name(120)).is_none());
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    next_frames(cx);
+    let row = cx.debug_bounds(name(121)).expect("the tree went back");
+    assert!(row.top() >= tree.top() && row.bottom() <= tree.bottom());
+
+    // A name being typed is kept while its row is scrolled away.
+    cx.simulate_keystrokes("f2");
+    let_refresh(cx);
+    cx.simulate_input("ren");
+    wheel(cx, tree.center(), -1_000_000.);
+    cx.simulate_input("amed");
+    cx.simulate_keystrokes("enter");
+    wait_for(cx, "the file has the name typed", || {
+        docs.join("renamed.txt").is_file() && !docs.join("file 121.txt").exists()
+    });
+    let_refresh(cx);
+
+    // Rows at the end are put in order and moved into a folder.
+    wheel(cx, tree.center(), -1_000_000.);
+    let (from, over) = (
+        cx.debug_bounds(name(399)).unwrap(),
+        cx.debug_bounds(name(395)).unwrap(),
+    );
+    let above = gpui::point(over.center().x, over.top() + gpui::px(3.));
+    drag_over(cx, from.center(), above);
+    wait_for(cx, "file 399 is above file 395", || {
+        let names = tree_names(&project);
+        let at = |name: &str| names.iter().position(|held| held == name).unwrap();
+        at("file 399.txt") + 1 == at("file 395.txt") && names.len() >= 400
+    });
+
+    // One held while the wheel goes to the start lands there.
+    let_refresh(cx);
+    wheel(cx, tree.center(), -1_000_000.);
+    let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    let from = cx.debug_bounds(name(398)).unwrap().center();
+    cx.simulate_mouse_down(from, left, none);
+    cx.simulate_mouse_move(from - gpui::point(gpui::px(0.), gpui::px(9.)), left, none);
+    wheel(cx, tree.center(), 1_000_000.);
+    next_frames(cx);
+    let end = cx.debug_bounds("project-row-Planning").unwrap().center();
+    cx.simulate_mouse_move(end, left, none);
+    cx.simulate_mouse_up(end, left, none);
+    wait_for(cx, "file 398 is in the folder", || {
+        docs.join("Planning").join("file 398.txt").is_file()
+    });
+}
+
+#[gpui::test]
+fn the_end_of_a_long_checklist_can_be_worked_on(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Far Steps");
+    let list = planning_list(&project);
+    let mut saved = arke_project::load_checklist(&list).unwrap();
+    saved.groups.truncate(1);
+    let made = saved.groups[0].steps[0].clone();
+    saved.groups[0].steps = (0..200)
+        .map(|ix| arke_project::Step {
+            id: format!("s{ix:03}"),
+            text: "Compare it with the ledger. ".repeat(1 + ix % 5 * 3),
+            answer_type: arke_project::AnswerType::YesNo,
+            ..made.clone()
+        })
+        .collect();
+    std::fs::write(&list, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let step = |ix: usize| drawn(format!("project-step-s{ix:03}"));
+    let (ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, "s000");
+    next_frames(cx);
+    let view = cx.debug_bounds("project-body").unwrap();
+
+    // A comment being typed is kept while its step is scrolled away.
+    type_comment(cx, "s001", "Agreed ");
+    wheel(cx, view.center(), -1_000_000.);
+    next_frames(cx);
+    cx.simulate_input("with Eleni");
+    next_frames(cx);
+
+    // From the first step to one at the end: those between are selected, drawn or not.
+    wheel(cx, view.center(), 1_000_000.);
+    next_frames(cx);
+    press_drawn(cx, "select-s000".into());
+    if !ticked(cx, &ws).contains(&"s000".to_owned()) {
+        press_drawn(cx, "select-s000".into());
+    }
+    wait_for(cx, "the whole comment is saved", || {
+        all_steps(&list)[1].answer.comment == "Agreed with Eleni"
+    });
+    wheel(cx, view.center(), -1_000_000.);
+    next_frames(cx);
+    let far = cx.debug_bounds(drawn("select-s198".into())).unwrap();
+    cx.simulate_click(far.center(), gpui::Modifiers::shift());
+    cx.run_until_parked();
+    assert_eq!(ticked(cx, &ws).len(), 199);
+
+    // Every step is completed, those out of view too.
+    cx.simulate_keystrokes("ctrl-a");
+    press_drawn(cx, "bar-complete-steps".into());
+    wait_for(cx, "every step is complete", || {
+        all_steps(&list).iter().all(|step| step.answer.complete)
+    });
+    let_refresh(cx);
+    let kept = &all_steps(&list)[1].answer.comment;
+    assert_eq!(kept, "Agreed with Eleni");
+
+    // The author holds the last step, turns the wheel and lets go near the start.
+    press_drawn(cx, "bar-author-mode".into());
+    wheel(cx, view.center(), -1_000_000.);
+    next_frames(cx);
+    let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    let view = cx.debug_bounds("project-body").unwrap();
+    let from = cx.debug_bounds(step(199)).unwrap();
+    let hold = gpui::point(from.left() + gpui::px(4.), from.bottom() - gpui::px(4.));
+    assert!(view.contains(&hold));
+    cx.simulate_mouse_down(hold, left, none);
+    cx.simulate_mouse_move(hold - gpui::point(gpui::px(0.), gpui::px(9.)), left, none);
+    wheel(cx, view.center(), 1_000_000.);
+    next_frames(cx);
+    let over = cx.debug_bounds(step(1)).unwrap();
+    let end = gpui::point(hold.x, over.bottom() - gpui::px(3.));
+    assert!(view.contains(&end));
+    cx.simulate_mouse_move(end, left, none);
+    cx.simulate_mouse_up(end, left, none);
+    wait_for(cx, "the last step is the third one", || {
+        step_ids(&list)[..4] == ["s000", "s001", "s199", "s002"]
+    });
+}
