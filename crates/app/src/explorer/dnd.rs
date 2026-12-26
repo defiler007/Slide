@@ -2240,7 +2240,7 @@ pub(crate) fn edge_scroller(
                     {
                         return;
                     }
-                    start_edge_scroll(scroll.clone(), axis, window, cx);
+                    start_edge_scroll(scroll.clone(), axis, None, window, cx);
                 });
             },
         )
@@ -2248,6 +2248,43 @@ pub(crate) fn edge_scroller(
         .size_0()
         .into_any_element(),
     )
+}
+
+/// Whether a drag that an area keeps track of itself is under way, with the pointer where the
+/// window has it.
+type OwnDrag = Rc<dyn Fn(&Window, &App) -> bool>;
+
+/// [`edge_scroller`] for the drags an area keeps track of itself, which GPUI knows nothing of:
+/// `dragging` says whether there is one. The area is told of the pointer again as what is under
+/// it moves on, so that the drop lands where it is shown.
+pub(crate) fn own_edge_scroller(
+    scroll: gpui::ScrollHandle,
+    dragging: impl Fn(&Window, &App) -> bool + 'static,
+) -> AnyElement {
+    let dragging: OwnDrag = Rc::new(dragging);
+    canvas(
+        |_, _, _| (),
+        move |_, (), window, _| {
+            window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                if phase != DispatchPhase::Capture
+                    || e.pressed_button != Some(MouseButton::Left)
+                    || edge_step(&scroll, ScrollAxis::Vertical, e.position) == 0.
+                {
+                    return;
+                }
+                let (scroll, dragging) = (scroll.clone(), Rc::clone(&dragging));
+                // The area hears of this move first: it may be the one that starts the drag.
+                window.defer(cx, move |window, cx| {
+                    if dragging(window, cx) {
+                        start_edge_scroll(scroll, ScrollAxis::Vertical, Some(dragging), window, cx);
+                    }
+                });
+            });
+        },
+    )
+    .absolute()
+    .size_0()
+    .into_any_element()
 }
 
 /// How far `scroll` moves this tick for the pointer at `at`: toward the start (negative) or the
@@ -2290,10 +2327,11 @@ fn edge_step(scroll: &gpui::ScrollHandle, axis: ScrollAxis, at: Point<Pixels>) -
 }
 
 /// Starts scrolling `scroll` while the drag rests in one of its bands, unless a drag is
-/// scrolling an area already.
+/// scrolling an area already. `own` is there for a drag GPUI knows nothing of.
 fn start_edge_scroll(
     scroll: gpui::ScrollHandle,
     axis: ScrollAxis,
+    own: Option<OwnDrag>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -2303,12 +2341,22 @@ fn start_edge_scroll(
     cx.set_global(EdgeScrolling);
     window
         .spawn(cx, async move |cx| {
+            let mut moved = false;
             loop {
                 cx.background_executor().timer(SCROLL_TICK).await;
                 let going = cx
                     .update(|window, cx| {
                         let step = edge_step(&scroll, axis, window.mouse_position());
-                        if !cx.has_active_drag() || step == 0. {
+                        let dragging = own
+                            .as_ref()
+                            .map_or_else(|| cx.has_active_drag(), |own| own(window, cx));
+                        if !dragging {
+                            return false;
+                        }
+                        if own.is_some() && std::mem::take(&mut moved) {
+                            tell_pointer(window, cx);
+                        }
+                        if step == 0. {
                             return false;
                         }
                         let (offset, max) = (scroll.offset(), scroll.max_offset());
@@ -2326,6 +2374,7 @@ fn start_edge_scroll(
                         if next != offset {
                             scroll.set_offset(next);
                             window.refresh();
+                            moved = true;
                         }
                         true
                     })
@@ -2341,6 +2390,19 @@ fn start_edge_scroll(
             });
         })
         .detach();
+}
+
+/// Tells what is under the pointer that it is there, with the left button held.
+fn tell_pointer(window: &mut Window, cx: &mut App) {
+    let (position, modifiers) = (window.mouse_position(), window.modifiers());
+    let _ = window.dispatch_event(
+        PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            pressed_button: Some(MouseButton::Left),
+            modifiers,
+        }),
+        cx,
+    );
 }
 
 /// Ends a right-button drag that was released where nothing takes a drop (or outside the window).

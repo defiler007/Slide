@@ -3233,3 +3233,228 @@ fn the_end_of_a_long_checklist_can_be_worked_on(cx: &mut TestAppContext) {
         step_ids(&list)[..4] == ["s000", "s001", "s199", "s002"]
     });
 }
+
+/// Lets time go by with the pointer held still, until `there` is so.
+pub(super) fn hold_until(
+    cx: &mut VisualTestContext,
+    what: &str,
+    mut there: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    for _ in 0..3000 {
+        if there(cx) {
+            return;
+        }
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.run_until_parked();
+    }
+    panic!("held at the edge: {what}");
+}
+
+#[gpui::test]
+fn a_row_held_at_the_edge_of_the_tree_scrolls_it(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Tree Edge");
+    let docs = arke_project::docs_dir(&project.root);
+    for ix in 0..120 {
+        std::fs::write(docs.join(format!("file {ix:03}.txt")), b"x").unwrap();
+    }
+    let name = |ix: usize| drawn(format!("project-row-file {ix:03}.txt"));
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    wait_for_row(cx, name(0));
+    let_refresh(cx);
+    let tree = cx.debug_bounds("project-tree").unwrap();
+    let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    let first = cx.debug_bounds(name(0)).unwrap();
+
+    // Held a little above the bottom, the tree goes down to its end and stays there.
+    let bottom = gpui::point(first.center().x, tree.bottom() - gpui::px(12.));
+    cx.simulate_mouse_down(first.center(), left, none);
+    cx.simulate_mouse_move(
+        first.center() + gpui::point(gpui::px(8.), gpui::px(0.)),
+        left,
+        none,
+    );
+    cx.simulate_mouse_move(bottom, left, none);
+    hold_until(cx, "the last row is in view", |cx| {
+        cx.debug_bounds(name(119))
+            .is_some_and(|row| row.bottom() <= tree.bottom())
+    });
+    // The pointer has not moved since: it lands beside the row that is under it now.
+    for _ in 0..5 {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.run_until_parked();
+    }
+    cx.simulate_mouse_up(bottom, left, none);
+    wait_for(cx, "file 000 is at the end", || {
+        let names = tree_names(&project);
+        let at = names
+            .iter()
+            .position(|held| held == "file 000.txt")
+            .unwrap();
+        at + 3 >= names.len()
+    });
+    let_refresh(cx);
+
+    // Let go, nothing scrolls any more; back in the middle neither.
+    wheel(cx, tree.center(), 1_000_000.);
+    let still = cx.debug_bounds(name(1)).unwrap();
+    cx.simulate_mouse_move(bottom, None, none);
+    for _ in 0..20 {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.run_until_parked();
+    }
+    assert_eq!(cx.debug_bounds(name(1)).unwrap(), still);
+}
+
+#[gpui::test]
+fn a_step_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "List Edge");
+    let list = planning_list(&project);
+    let mut saved = arke_project::load_checklist(&list).unwrap();
+    saved.groups.truncate(1);
+    let made = saved.groups[0].steps[0].clone();
+    saved.groups[0].steps = (0..60)
+        .map(|ix| arke_project::Step {
+            id: format!("s{ix:03}"),
+            ..made.clone()
+        })
+        .collect();
+    std::fs::write(&list, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let step = |ix: usize| drawn(format!("project-step-s{ix:03}"));
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, "s000");
+    next_frames(cx);
+    let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    let corner = gpui::point(gpui::px(4.), gpui::px(4.));
+    let rest = |cx: &mut VisualTestContext| {
+        for _ in 0..20 {
+            cx.executor().advance_clock(Duration::from_millis(16));
+            cx.run_until_parked();
+        }
+    };
+    let view = cx.debug_bounds("project-body").unwrap();
+    let bottom = view.bottom() - gpui::px(6.);
+
+    // Steps stay in their order in user mode, so nothing is dragged and nothing scrolls.
+    let from = cx.debug_bounds(step(0)).unwrap();
+    let hold = from.origin + corner;
+    cx.simulate_mouse_down(hold, left, none);
+    cx.simulate_mouse_move(gpui::point(hold.x, bottom), left, none);
+    rest(cx);
+    assert_eq!(cx.debug_bounds(step(0)).unwrap(), from);
+    cx.simulate_mouse_up(gpui::point(hold.x, bottom), left, none);
+    cx.run_until_parked();
+
+    press_drawn(cx, "bar-author-mode".into());
+    next_frames(cx);
+    wheel(cx, view.center(), 1_000_000.);
+    next_frames(cx);
+    // The author's bar takes some of the height.
+    let view = cx.debug_bounds("project-body").unwrap();
+    let bottom = view.bottom() - gpui::px(6.);
+    let start = cx.debug_bounds(step(0)).unwrap();
+    let hold = start.origin + corner;
+    let at_edge = gpui::point(hold.x, bottom);
+
+    // Let go beside the steps, the drag is over: the list stands still.
+    cx.simulate_mouse_down(hold, left, none);
+    cx.simulate_mouse_move(at_edge, left, none);
+    rest(cx);
+    assert_ne!(cx.debug_bounds(step(0)), Some(start), "it scrolls");
+    let outside = gpui::point(view.left() - gpui::px(40.), bottom);
+    cx.simulate_mouse_move(outside, left, none);
+    cx.simulate_mouse_up(outside, left, none);
+    cx.run_until_parked();
+    wheel(cx, view.center(), 1_000_000.);
+    next_frames(cx);
+    cx.simulate_mouse_move(at_edge, None, none);
+    rest(cx);
+    assert_eq!(cx.debug_bounds(step(0)).unwrap(), start);
+    assert_eq!(step_ids(&list)[0], "s000");
+
+    // Down to the end, and let go where the pointer has been all along.
+    cx.simulate_mouse_down(hold, left, none);
+    cx.simulate_mouse_move(at_edge, left, none);
+    hold_until(cx, "the last step is in view", |cx| {
+        cx.debug_bounds(step(59))
+            .is_some_and(|row| row.bottom() <= view.bottom())
+    });
+    rest(cx);
+    let bottom_row = cx.debug_bounds(step(59)).unwrap();
+    let on_last = gpui::point(hold.x, bottom_row.bottom() - gpui::px(3.));
+    cx.simulate_mouse_move(on_last, left, none);
+    cx.simulate_mouse_up(on_last, left, none);
+    wait_for(cx, "the first step is the last one", || {
+        step_ids(&list).last().is_some_and(|id| id == "s000")
+    });
+    let_refresh(cx);
+
+    // And up again, let go without another move.
+    wheel(cx, view.center(), -1_000_000.);
+    next_frames(cx);
+    let bottom_row = cx.debug_bounds(step(0)).unwrap();
+    let top = gpui::point(hold.x, view.top() + gpui::px(24.));
+    cx.simulate_mouse_down(bottom_row.origin + corner, left, none);
+    cx.simulate_mouse_move(top, left, none);
+    hold_until(cx, "the first step is in view", |cx| {
+        cx.debug_bounds(step(1))
+            .is_some_and(|row| row.top() >= view.top())
+    });
+    rest(cx);
+    cx.simulate_mouse_up(top, left, none);
+    wait_for(cx, "the step is back near the start", || {
+        step_ids(&list)[..3].contains(&"s000".to_owned())
+    });
+}
+
+#[gpui::test]
+fn a_group_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Group Edge");
+    let list = planning_list(&project);
+    for title in ["Second", "Third"] {
+        arke_project::add_group(&list, title, &project_actor()).unwrap();
+    }
+    let mut saved = arke_project::load_checklist(&list).unwrap();
+    let made = saved.groups[0].steps[0].clone();
+    let count = saved.groups.len();
+    for (at, group) in saved.groups.iter_mut().enumerate() {
+        group.steps = (0..20)
+            .map(|ix| arke_project::Step {
+                id: format!("g{at}s{ix:02}"),
+                ..made.clone()
+            })
+            .collect();
+    }
+    std::fs::write(&list, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let moved = saved.groups[0].id.clone();
+    let end = drawn(format!("project-step-g{}s19", count - 1));
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, "g0s00");
+    press_drawn(cx, "bar-author-mode".into());
+    next_frames(cx);
+    let view = cx.debug_bounds("project-body").unwrap();
+    let heading = cx
+        .debug_bounds(drawn(format!("project-group-{moved}")))
+        .unwrap();
+    let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+    let at_edge = gpui::point(heading.center().x, view.bottom() - gpui::px(20.));
+    cx.simulate_mouse_down(heading.center(), left, none);
+    cx.simulate_mouse_move(at_edge, left, none);
+    hold_until(cx, "the last step is in view", |cx| {
+        cx.debug_bounds(end)
+            .is_some_and(|row| row.bottom() <= view.bottom())
+    });
+    for _ in 0..5 {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        cx.run_until_parked();
+    }
+    cx.simulate_mouse_up(at_edge, left, none);
+    wait_for(cx, "the first group is the last one", || {
+        let groups = arke_project::load_checklist(&list).unwrap().groups;
+        groups.len() == count && groups.last().unwrap().id == moved
+    });
+}

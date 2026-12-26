@@ -816,3 +816,43 @@ fn a_file_dragged_from_a_list_lands_at_the_line_shown(cx: &mut TestAppContext) {
         top_files(&project) == ["a.txt", "notes.txt", "b.txt"]
     });
 }
+
+#[gpui::test]
+fn a_file_from_a_list_held_at_the_edge_scrolls_the_tree(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "List To End");
+    for ix in 0..80 {
+        put(docs(&project).join(format!("file {ix:02}.txt")), "x");
+    }
+    put(dir.path().join("notes.txt"), "notes");
+    let (ws, view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    settle(cx);
+    let row = row_of(cx, &view, "notes.txt");
+    super::tab_drag::start_row_drag(cx, &view, row);
+    let tab = center(cx, "tab-1");
+    super::tab_drag::move_to(cx, tab);
+    cx.executor().advance_clock(crate::spring::SPRING_DELAY);
+    cx.run_until_parked();
+    wait_for_row(cx, "project-row-file 00.txt");
+    let tree = cx.debug_bounds("project-tree").unwrap();
+    let at = gpui::point(tree.center().x, tree.bottom() - px(12.));
+    super::tab_drag::move_to(cx, at);
+    super::tab_drag::move_to(cx, at + gpui::point(px(1.), px(0.)));
+    super::projects::hold_until(cx, "the last row is in view", |cx| {
+        cx.debug_bounds("project-row-file 79.txt")
+            .is_some_and(|row| row.bottom() <= tree.bottom())
+    });
+    settle(cx);
+    cx.simulate_mouse_up(
+        at + gpui::point(px(1.), px(0.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    wait_for(cx, "notes.txt is near the end", || {
+        let files = top_files(&project);
+        let at = files.iter().position(|held| held == "notes.txt");
+        at.is_some_and(|at| at + 3 >= files.len())
+    });
+}
