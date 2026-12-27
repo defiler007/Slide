@@ -70,8 +70,8 @@ mod hover_tip;
 mod idle;
 mod integration_api;
 mod item_decoration;
-#[cfg(windows)]
 mod kept_documents;
+#[cfg(windows)]
 mod kept_files;
 mod kept_search;
 mod keyboard_reach;
