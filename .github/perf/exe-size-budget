@@ -9,6 +9,9 @@
 # finishing copies the copy engine stops on for long paths. Slide 0.14.0 shipped at 67,889,152.
 # Slide 0.15.0 fat LTO is 72,478,720: the PDF reader (gpui-pdf, ribbon, search, rotation), legacy
 # .doc/.xls preview, and the rest of the 0.15.0 reader, preview, and navigation work.
+# Slide 0.15.4 shipped at 96,799,744: reading the text of scans (12.2 MB of models beside the
+# engine) and Slide projects. With Arke 0.15.1 merged in it is 99,714,048. The limit is that plus
+# about 4%.
 # Raising it is a deliberate change: do it in the pull request that adds the weight, with a reason
 # in the commit message.
-73000000
+104000000
