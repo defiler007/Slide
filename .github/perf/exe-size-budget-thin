@@ -8,4 +8,6 @@
 # 65,238,528 (exe-size-budget says what of); 0.14.1 66,408,448. Slide 0.15.0 is 83,616,768: the
 # PDF reader (gpui-pdf, ribbon, search, rotation), legacy .doc/.xls preview, and the rest of the
 # 0.15.0 reader, preview, and navigation work.
-84000000
+# Slide 0.15.4 is 103,759,360: reading the text of scans (12.2 MB of models beside the engine) and
+# Slide projects. With Arke 0.15.1 merged in it is 110,569,984. The limit is that plus about 4%.
+115000000
