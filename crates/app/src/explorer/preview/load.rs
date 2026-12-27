@@ -1109,14 +1109,25 @@ impl PreviewPane {
             );
             return;
         }
-        self.set_preview(
-            Some(Preview {
-                path: path.clone(),
-                entry,
-                body: PreviewBody::Loading(std::time::Instant::now()),
-            }),
-            cx,
-        );
+        // A folder listed again keeps its rows until the new ones are in: one that changes all the
+        // time would blink.
+        let listed = self.preview.as_mut().filter(|shown| {
+            shown.path == path
+                && entry.is_dir_like()
+                && matches!(shown.body, PreviewBody::Folder { .. })
+        });
+        if let Some(shown) = listed {
+            shown.entry = entry;
+        } else {
+            self.set_preview(
+                Some(Preview {
+                    path: path.clone(),
+                    entry,
+                    body: PreviewBody::Loading(std::time::Instant::now()),
+                }),
+                cx,
+            );
+        }
         // If reading takes long, redraw when the grace period ends to show the skeleton.
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(LOADING_GRACE).await;

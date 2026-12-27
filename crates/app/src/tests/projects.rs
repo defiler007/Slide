@@ -1738,6 +1738,8 @@ fn undoing_a_delete_in_the_project_brings_its_sign_off_back(cx: &mut TestAppCont
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     }
+    // As from a file list: Windows doesn't ask after Slide has.
+    assert_eq!(shell.tracked_deletes.lock().len(), 1);
     // The Recycle Bin puts the file back; the project puts back what it knew about it.
     std::fs::write(&file, b"signed").unwrap();
     cx.simulate_keystrokes("ctrl-z");
@@ -2534,7 +2536,12 @@ fn dragging_a_file_still_orders_and_moves_it(cx: &mut TestAppContext) {
         wait_for_row(cx, from);
         let start = cx.debug_bounds(from).unwrap().center();
         let row = cx.debug_bounds(over).unwrap();
-        let end = gpui::point(row.center().x, row.top() + gpui::px(3.));
+        // The top of a file is above it; a folder is dropped into at its middle.
+        let end = if over == "project-row-Planning" {
+            row.center()
+        } else {
+            gpui::point(row.center().x, row.top() + gpui::px(3.))
+        };
         let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
         cx.simulate_mouse_down(start, left, none);
         cx.simulate_mouse_move(start + gpui::point(gpui::px(8.), gpui::px(0.)), left, none);
@@ -2901,7 +2908,7 @@ fn arrows_in_a_step_field_go_to_the_field_of_the_next_step(cx: &mut TestAppConte
     });
 }
 
-fn step_ids(list: &std::path::Path) -> Vec<String> {
+pub(super) fn step_ids(list: &std::path::Path) -> Vec<String> {
     arke_project::load_checklist(list)
         .unwrap()
         .groups
@@ -2952,6 +2959,65 @@ fn steps_are_reordered_in_author_mode_only(cx: &mut TestAppContext) {
     press_drawn(cx, "bar-author-mode".into());
     drag(cx);
     assert_ne!(step_ids(&list), ids, "author mode");
+}
+
+/// "Complete no exceptions" signs the step off and closes it; "Complete see comment" opens its
+/// comment and leaves the signing to whoever wrote it.
+#[gpui::test]
+fn completing_without_exceptions_signs_the_step_and_closes_it(cx: &mut TestAppContext) {
+    use arke_project::{AnswerType, AnswerValue};
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Exceptions");
+    let list = planning_list(&project);
+    let mut saved = arke_project::load_checklist(&list).unwrap();
+    for step in &mut saved.groups[0].steps {
+        step.answer_type = AnswerType::Completion;
+    }
+    std::fs::write(&list, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let ids = step_ids(&list);
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    open_planning(cx, &ids[0]);
+    let comment = |id: &str| drawn(format!("project-step-comment-wrap-{id}"));
+    let row = cx
+        .debug_bounds(drawn(format!("project-step-{}", ids[0])))
+        .unwrap();
+    cx.simulate_click(
+        row.origin + gpui::point(gpui::px(90.), row.size.height / 2.),
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(comment(&ids[0])).is_some(), "it is open");
+    press_drawn(cx, format!("{}-{}", ids[0], arke_project::NO_EXCEPTIONS));
+    wait_for(cx, "the step is signed", || {
+        let answer = &all_steps(&list)[0].answer;
+        answer.complete && answer.initials.is_some() && answer.completed_at.is_some()
+    });
+    assert_eq!(
+        all_steps(&list)[0].answer.value,
+        Some(AnswerValue::Choice(arke_project::NO_EXCEPTIONS.into()))
+    );
+    assert!(cx.debug_bounds(comment(&ids[0])).is_none(), "it is closed");
+    let_refresh(cx);
+
+    let second = cx
+        .debug_bounds(drawn(format!("project-step-{}", ids[1])))
+        .unwrap();
+    assert!(
+        second.size.height < gpui::px(120.),
+        "its text has room: {second:?}"
+    );
+    press_drawn(cx, format!("{}-{}", ids[1], arke_project::SEE_COMMENT));
+    wait_for(cx, "the step is answered", || {
+        all_steps(&list)[1].answer.value.is_some()
+    });
+    assert!(!all_steps(&list)[1].answer.complete);
+    assert!(cx.debug_bounds(comment(&ids[1])).is_some(), "it is opened");
+    cx.simulate_input("Stock was recounted");
+    press_drawn(cx, format!("project-step-done-{}", ids[1]));
+    wait_for(cx, "it is signed with its comment", || {
+        let answer = &all_steps(&list)[1].answer;
+        answer.complete && answer.comment == "Stock was recounted"
+    });
 }
 
 #[gpui::test]

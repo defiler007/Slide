@@ -50,7 +50,7 @@ fn emoji_choice(emoji: &str, color: TagColor) -> (String, AnyElement) {
 }
 
 /// A tag's color as the picker has it.
-fn rgb_of(color: TagColor) -> u32 {
+pub(crate) fn rgb_of(color: TagColor) -> u32 {
     match color {
         TagColor::Custom(rgb) => rgb,
         of_the_set => {
@@ -62,7 +62,7 @@ fn rgb_of(color: TagColor) -> u32 {
 }
 
 // Keep multi-codepoint icons together and only parse the full list when the gallery is open.
-fn gallery_emojis() -> impl Iterator<Item = &'static str> {
+pub(crate) fn gallery_emojis() -> impl Iterator<Item = &'static str> {
     EMOJIS
         .into_iter()
         .chain(include_str!("tag_editor/emojis.txt").split_whitespace())

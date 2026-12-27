@@ -61,6 +61,8 @@ pub(crate) enum WorkspaceIcon {
     Dot,
     /// One of [`GLYPHS`], by name.
     Glyph(String),
+    /// An emoji, on the workspace's color.
+    Emoji(String),
     Picture(Picture),
 }
 
@@ -231,6 +233,18 @@ pub(crate) fn draw(
 ) -> AnyElement {
     match icon {
         Some(WorkspaceIcon::Dot) => return draw_dot(color, size),
+        // It has colors of its own: the workspace's is only a tint behind it.
+        Some(WorkspaceIcon::Emoji(emoji)) => {
+            return tile(color, size)
+                .bg(gpui::Rgba {
+                    a: 0.3,
+                    ..theme::tag(color)
+                })
+                .text_size(size * 0.62)
+                .line_height(size)
+                .child(emoji.clone())
+                .into_any_element();
+        }
         Some(WorkspaceIcon::Picture(picture)) => {
             if let Some(image) = picture.decode() {
                 return img(image)

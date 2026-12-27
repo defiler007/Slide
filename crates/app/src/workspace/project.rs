@@ -401,6 +401,9 @@ fn project_drag() -> &'static Mutex<Option<PathBuf>> {
     DRAG.get_or_init(|| Mutex::new(None))
 }
 
+/// The room a step's code and text keep beside its answer, which goes under them otherwise.
+const STEP_WORDS_WIDTH: f32 = 180.;
+
 /// Room for the initials and the day a step was completed, before the interface scale.
 const STAMP_WIDTH: f32 = 96.;
 
@@ -613,18 +616,6 @@ struct HeldChecklistEdits {
     texts: HashMap<String, String>,
 }
 
-fn answer_fits_type(kind: AnswerType, value: Option<&AnswerValue>) -> bool {
-    match value {
-        None => true,
-        Some(AnswerValue::Text(_)) => kind == AnswerType::Text,
-        Some(AnswerValue::Choice(choice)) => match kind {
-            AnswerType::YesNo => choice == "yes" || choice == "no",
-            AnswerType::YesNoNa => choice == "yes" || choice == "no" || choice == "na",
-            AnswerType::Text => false,
-        },
-    }
-}
-
 struct Loaded {
     project: OpenProject,
     tree: Option<TreeItem>,
@@ -774,13 +765,11 @@ impl Workspace {
         pane.update(cx, |pane, cx| pane.reload(window, cx));
         let explorer_sub = pane.update(cx, |_, cx| {
             cx.subscribe_in(&pane_view, window, |pane, _, event, window, cx| {
-                if matches!(
-                    event,
-                    ExplorerEvent::FoldersChanged { .. }
-                        | ExplorerEvent::FolderRescanned(_)
-                        | ExplorerEvent::Arrived { .. }
-                ) {
-                    pane.after_listing_change(window, cx);
+                if let ExplorerEvent::FoldersChanged { dir, .. }
+                | ExplorerEvent::FolderRescanned(dir)
+                | ExplorerEvent::Arrived { dir, .. } = event
+                {
+                    pane.folder_changed(dir, window, cx);
                 }
             })
         });
@@ -909,9 +898,7 @@ impl Workspace {
             .filter_map(|tab| tab.project.clone())
             .collect();
         for pane in panes {
-            if pane.read(cx).touches_folder(dir) {
-                pane.update(cx, |pane, cx| pane.after_listing_change(window, cx));
-            }
+            pane.update(cx, |pane, cx| pane.folder_changed(dir, window, cx));
         }
     }
 
@@ -958,11 +945,61 @@ impl Workspace {
     /// Draws the active tab's project or checklist.
     pub(super) fn render_project_page(
         &self,
-        _window: &Window,
-        _cx: &mut Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let pane = self.tabs.get(self.active)?.project.clone()?;
-        Some(pane.into_any_element())
+        Some(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .flex()
+                .flex_col()
+                .children(self.project_title_row(&pane, window, cx))
+                .child(div().flex_1().min_h_0().child(pane))
+                .into_any_element(),
+        )
+    }
+
+    /// A project's own title row, when the tabs are not in the window's (which has all of this
+    /// then): its name, its search box where a folder's is, and the window's buttons.
+    fn project_title_row(
+        &self,
+        pane: &Entity<ProjectPane>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if Self::tabs_in_title(cx) {
+            return None;
+        }
+        let middle = Self::page_title_middle(
+            pane.read(cx).title(),
+            Icon::SlideProject,
+            self.project_search_box(window, cx),
+            ["project-drag", "project-drag-end"],
+            &cx.entity().downgrade(),
+            window,
+            cx,
+        );
+        Some(
+            div()
+                .debug_selector(|| "project-title-row".to_owned())
+                .h(theme::h_bar())
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::s_2())
+                .pr(theme::s_8())
+                .children(Self::page_lead(cx))
+                .children(middle)
+                .children(self.page_caption(window, cx).into_iter().map(|caption| {
+                    div()
+                        .debug_selector(|| "project-caption".to_owned())
+                        .child(caption)
+                }))
+                .into_any_element(),
+        )
     }
 
     /// The explorer is covered while a project is open, so its drop menu is drawn here.
@@ -1932,11 +1969,18 @@ impl ProjectPane {
         self.error = Some(t!("project.list_gone", name = item_name(&path)).into_owned());
     }
 
-    fn touches_folder(&self, dir: &Path) -> bool {
+    /// Something in `dir` changed. Documents are looked at again, and new ones taken in. Anything
+    /// else in the project's folder is what Slide keeps about it, here or at another user's: that
+    /// is only read, since writing there would be the next change, and so on for ever.
+    fn folder_changed(&mut self, dir: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let Some(root) = self.project_folder() else {
-            return false;
+            return;
         };
-        arke_core::path::is_within(dir, &root)
+        if arke_core::path::is_within(dir, &arke_project::docs_dir(&root)) {
+            self.after_listing_change(window, cx);
+        } else if arke_core::path::is_within(dir, &root) {
+            self.reload_if_docs_changed(window, cx);
+        }
     }
 
     /// Follows files that land in the project documents, including copies the explorer made
@@ -2182,7 +2226,7 @@ impl ProjectPane {
         for group in &list.groups {
             for step in &group.steps {
                 let kept = held.drafts.get(&step.id).filter(|draft| {
-                    answer_fits_type(step.answer_type, draft.value.as_ref())
+                    step.answer_type.takes(draft.value.as_ref())
                         && (draft.value != step.answer.value
                             || draft.comment != step.answer.comment
                             || draft.complete != step.answer.complete)
@@ -2799,7 +2843,7 @@ impl ProjectPane {
                             && let Some(draft) = pane.drafts.get_mut(&step_id)
                         {
                             draft.revision = step.answer.revision;
-                            if !answer_fits_type(step.answer_type, draft.value.as_ref()) {
+                            if !step.answer_type.takes(draft.value.as_ref()) {
                                 draft.value.clone_from(&step.answer.value);
                                 draft.comment.clone_from(&step.answer.comment);
                             }
@@ -2831,7 +2875,7 @@ impl ProjectPane {
                             && let Some(draft) = pane.drafts.get_mut(&step_id)
                         {
                             draft.revision = step.answer.revision;
-                            if !answer_fits_type(step.answer_type, draft.value.as_ref()) {
+                            if !step.answer_type.takes(draft.value.as_ref()) {
                                 draft.value.clone_from(&step.answer.value);
                                 draft.comment.clone_from(&step.answer.comment);
                                 draft.complete = step.answer.complete;
@@ -3114,21 +3158,6 @@ impl ProjectPane {
                                             .p(theme::s_16())
                                             .gap(theme::s_12())
                                     })
-                                    .when(
-                                        !(super::Workspace::search_on_title_row(cx)
-                                            || super::Workspace::tabs_in_title(cx)),
-                                        |d| {
-                                            d.children(self.search.clone().map(|search| {
-                                                div()
-                                                    .max_w(theme::scaled_px(420.))
-                                                    .flex()
-                                                    .flex_col()
-                                                    .gap(theme::s_4())
-                                                    .child(search)
-                                                    .child(self.search_filters(cx))
-                                            }))
-                                        },
-                                    )
                                     .children(self.project_warnings(cx))
                                     .children(self.conflict.clone().map(|text| {
                                         div()
@@ -4708,10 +4737,18 @@ impl ProjectPane {
             self.list_tree_rows(&shown, 0, &mut rows);
             col = self.tree_rows(col, &rows, landing.as_ref(), window, cx);
         }
+        let to_root = landing
+            .as_ref()
+            .is_some_and(|landing| root.as_ref() == Some(&landing.dest));
         if let Some(landing) = landing.filter(|landing| landing.row.is_none()) {
             col = col.child(div().relative().child(self.drop_line(landing.depth)));
         }
-        let tree_el = self.tree_scroll_area(root, col, cx);
+        // Always some room under the last row, also when the tree is longer than its place: what is
+        // dropped there goes into the project itself.
+        col = col.child(div().flex_none().h(theme::h_row_list()));
+        let tree_el = self
+            .tree_scroll_area(root, col, cx)
+            .when(to_root, |tree| tree.bg(theme::signal_wash()));
         // The list clamps its offset only when it is laid out, after the header is built. When the
         // columns just got narrower, clamp it here so both move by the same amount this frame.
         let view = self.tree_scroll.bounds().size.width;
@@ -4966,6 +5003,19 @@ impl ProjectPane {
 
     /// The pointer of a drag is at `at` in the tree. Off the row it was over last, it is over the
     /// blank space, which is the project's own folder.
+    /// Whether `y` is at an edge of a folder's row, where what is dropped goes next to the folder
+    /// and not into it: this is how an item leaves the folder it is in when every row in view is a
+    /// folder. The lower edge of an open folder is above what is in it, so it goes in.
+    fn beside_folder(&self, folder: &Path, unfolded: bool, y: Pixels) -> bool {
+        self.row_bounds
+            .borrow()
+            .get(&folder.display().to_string())
+            .is_some_and(|row| {
+                let edge = row.size.height / 4.;
+                y < row.top() + edge || (!unfolded && y >= row.bottom() - edge)
+            })
+    }
+
     fn drag_over_blank(&mut self, root: Option<&PathBuf>, at: Point<Pixels>) {
         let under = |row: &PathBuf| {
             self.row_bounds
@@ -5288,6 +5338,7 @@ impl ProjectPane {
         };
         div()
             .id("project-search-filters")
+            .debug_selector(|| "project-search-filters".to_owned())
             .flex()
             .flex_wrap()
             .gap(theme::s_4())
@@ -7028,6 +7079,8 @@ impl ProjectPane {
             .filter(|(held, _)| held == &path)
             .map(|(_, input)| input.clone());
         let look = tree_row_look(item);
+        // What is right under an open folder's row is inside it.
+        let unfolded = !item.children.is_empty() && !self.collapsed.contains(&path);
         let click_path = path.clone();
         let menu_path = path.clone();
         let drag_path = path.clone();
@@ -7160,7 +7213,9 @@ impl ProjectPane {
                         if is_group_path(&drop_path) {
                             pane.drop_on = None;
                         } else {
-                            pane.drop_on = Some(if is_dir {
+                            let into = is_dir
+                                && !pane.beside_folder(&drop_path, unfolded, event.position.y);
+                            pane.drop_on = Some(if into {
                                 drop_path.clone()
                             } else {
                                 drop_path
@@ -7403,7 +7458,11 @@ impl ProjectPane {
     }
 
     fn render_hits(&self, cx: &mut Context<Self>) -> AnyElement {
-        let mut col = div().flex().flex_col().gap(theme::s_8());
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+            .child(self.search_filters(cx));
         if self.hits.is_empty() {
             col = col.child(
                 div()
@@ -7780,10 +7839,24 @@ impl ProjectPane {
         };
         if authoring {
             line = line.child(Self::step_type_button(step, edit, cx));
-        } else {
-            line = line.children(self.step_answer(step, &draft, open, cx));
         }
-        line = line.child(self.step_done(step, draft.complete, cx));
+        let done = self.step_done(step, draft.complete, cx);
+        line = if authoring {
+            line.child(done)
+        } else {
+            // The end goes under the words rather than leave them too little room.
+            line.flex_wrap().child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(theme::s_8())
+                    .ml_auto()
+                    .max_w_full()
+                    .children(self.step_answer(step, &draft, open, cx))
+                    .child(done),
+            )
+        };
         let details = if authoring {
             None
         } else {
@@ -8135,7 +8208,7 @@ impl ProjectPane {
     fn step_words(&self, step: &arke_project::Step) -> gpui::Div {
         div()
             .flex_1()
-            .min_w_0()
+            .min_w(theme::scaled_px(STEP_WORDS_WIDTH))
             .flex()
             .items_center()
             .gap(theme::s_8())
@@ -8256,6 +8329,7 @@ impl ProjectPane {
         for (id, answer_type) in [
             ("step-type-yesno", AnswerType::YesNo),
             ("step-type-yesnona", AnswerType::YesNoNa),
+            ("step-type-completion", AnswerType::Completion),
             ("step-type-text", AnswerType::Text),
         ] {
             let step_id = step_id.clone();
@@ -8282,45 +8356,38 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut shown = Vec::new();
-        let options: &[&'static str] = match step.answer_type {
-            AnswerType::YesNoNa => &["yes", "no", "na"],
-            AnswerType::YesNo => &["yes", "no"],
-            AnswerType::Text => {
-                // An answer is written out under the step; without one, this says one is wanted.
-                let answered = matches!(
-                    &draft.value,
-                    Some(AnswerValue::Text(text)) if !text.trim().is_empty()
+        if step.answer_type == AnswerType::Text {
+            // An answer is written out under the step; without one, this says one is wanted.
+            let answered = matches!(
+                &draft.value,
+                Some(AnswerValue::Text(text)) if !text.trim().is_empty()
+            );
+            if !open && !answered {
+                shown.push(
+                    div()
+                        .flex_none()
+                        .text_color(theme::text_muted())
+                        .child(t!("project.text_answer").to_string())
+                        .into_any_element(),
                 );
-                if !open && !answered {
-                    shown.push(
-                        div()
-                            .flex_none()
-                            .text_color(theme::text_muted())
-                            .child(t!("project.text_answer").to_string())
-                            .into_any_element(),
-                    );
-                }
-                return shown;
             }
-        };
+            return shown;
+        }
         let locked = draft.complete || !self.may_in_list(ChecklistRight::Answer, cx);
         let mut choices = step_control(format!("project-step-choices-{}", step.id))
             .flex()
-            .flex_none()
+            .flex_wrap()
+            .justify_end()
+            .min_w_0()
             .gap(theme::s_4());
-        for &option in options {
+        for &option in step.answer_type.choices() {
             let this = cx.entity().downgrade();
             let step_id = step.id.clone();
             let selected = matches!(&draft.value, Some(AnswerValue::Choice(v)) if v == option);
-            let label = match option {
-                "yes" => t!("project.yes"),
-                "no" => t!("project.no"),
-                _ => t!("project.na"),
-            };
             choices = choices.child(
                 Button::new(
                     SharedString::from(format!("{}-{option}", step.id)),
-                    label.to_string(),
+                    choice_label(option),
                 )
                 .key_stop()
                 .size(ButtonSize::Small)
@@ -8330,8 +8397,10 @@ impl ProjectPane {
                     ButtonVariant::Standard
                 })
                 .disabled(locked)
-                .on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |pane, cx| pane.pick_answer(&step_id, option, cx));
+                .on_click(move |_, window, cx| {
+                    let _ = this.update(cx, |pane, cx| {
+                        pane.pick_answer(&step_id, option, window, cx);
+                    });
                 }),
             );
         }
@@ -8339,7 +8408,17 @@ impl ProjectPane {
         shown
     }
 
-    fn pick_answer(&mut self, step_id: &str, option: &str, cx: &mut Context<Self>) {
+    /// Answers a step. "Complete, no exceptions" says all there is to say: the step is signed off
+    /// with it and closes. "Complete, see comment" opens the step at its comment.
+    fn pick_answer(
+        &mut self,
+        step_id: &str,
+        option: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let signs =
+            option == arke_project::NO_EXCEPTIONS && self.may_in_list(ChecklistRight::Complete, cx);
         let Some(draft) = self.drafts.get_mut(step_id) else {
             return;
         };
@@ -8347,7 +8426,17 @@ impl ProjectPane {
             return;
         }
         draft.value = Some(AnswerValue::Choice(option.to_owned()));
+        draft.complete = signs;
+        if signs {
+            self.selected_steps.remove(step_id);
+        } else if option == arke_project::SEE_COMMENT {
+            self.select_step_click(step_id.to_owned(), false, false);
+            if let Some(comment) = self.comments.get(step_id) {
+                window.focus(&comment.focus_handle(cx), cx);
+            }
+        }
         self.save_step(step_id, cx);
+        cx.notify();
     }
 
     /// Under a step: its written answer and its comment, if it has them. Selecting the step (`open`)
@@ -8929,19 +9018,20 @@ impl ProjectPane {
             self.open_tree_item(&path, is_dir, window, cx);
             return;
         }
-        if (key == "up" || key == "down") && !mods.modified() && self.checklist.is_none() {
+        let in_tree = !mods.modified() && self.checklist.is_none();
+        if in_tree && (key == "up" || key == "down") {
             self.move_tree_selection(key == "down", cx);
             return;
         }
-        if key == "left" && !mods.modified() && self.checklist.is_none() {
+        if (key == "home" || key == "end") && !mods.modified() {
+            self.select_end(key == "end", cx);
+            return;
+        }
+        if in_tree && key == "left" {
             self.collapse_or_parent(cx);
-            return;
-        }
-        if key == "right" && !mods.modified() && self.checklist.is_none() {
+        } else if in_tree && key == "right" {
             self.expand_selected(cx);
-            return;
-        }
-        if mods.control && mods.shift && !mods.alt && key.eq_ignore_ascii_case("l") {
+        } else if mods.control && mods.shift && !mods.alt && key.eq_ignore_ascii_case("l") {
             self.create_here("checklist", window, cx);
         } else if mods.control && mods.shift && !mods.alt && key.eq_ignore_ascii_case("n") {
             self.create_here("folder", window, cx);
@@ -9150,6 +9240,17 @@ impl ProjectPane {
         }
         for child in &item.children {
             self.collect_visible_rows(child, depth + 1, rows);
+        }
+    }
+
+    /// Home and End: the first or last step of the open checklist, or row of the tree.
+    fn select_end(&mut self, last: bool, cx: &mut Context<Self>) {
+        if self.checklist.is_some() {
+            self.step_cursor = None;
+            self.move_step_selection(!last, false, cx);
+        } else {
+            self.selected = None;
+            self.move_tree_selection(!last, cx);
         }
     }
 
@@ -11246,14 +11347,18 @@ impl ProjectPane {
             let Some(step) = self.checklist.as_ref().and_then(|list| list.step(&id)) else {
                 continue;
             };
-            let choice = matches!(step.answer_type, AnswerType::YesNo | AnswerType::YesNoNa);
+            let choice = step.answer_type.choices().first();
             let draft = self
                 .drafts
                 .entry(id.clone())
                 .or_insert_with(|| StepDraft::of(&step.answer));
             // A complete step takes no new answer, and one that was given stays.
-            if choice && may_answer && !draft.complete && draft.value.is_none() {
-                draft.value = Some(AnswerValue::Choice("yes".to_owned()));
+            if let Some(&choice) = choice
+                && may_answer
+                && !draft.complete
+                && draft.value.is_none()
+            {
+                draft.value = Some(AnswerValue::Choice(choice.to_owned()));
             }
             draft.complete = true;
             self.save_step(&id, cx);
@@ -11880,6 +11985,7 @@ impl ProjectPane {
         let name = item_name(&path);
         let (job, progress) = crate::op_center::OpCenter::begin(cx, "op.recycle", Some((name, 1)));
         progress.set_work_total(1, false);
+        let run = Arc::clone(&progress);
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("project-delete", move || {
             let result = (|| {
@@ -11889,7 +11995,8 @@ impl ProjectPane {
                     paths: vec![path.clone()],
                     recycle,
                 };
-                let (done, undo) = shell.file_op_undoable(&op, owner);
+                // As the file list does it: Slide has asked, if the settings say so.
+                let (done, undo) = shell.file_op_tracked(&op, owner, &run);
                 done.map_err(|error| arke_project::Error::Format {
                     path: path.clone(),
                     message: error.to_string(),
@@ -12607,6 +12714,11 @@ impl ProjectPane {
             t!("project.no").to_string(),
             t!("project.na").to_string(),
         ];
+        let steps = || list.groups.iter().flat_map(|group| &group.steps);
+        if steps().any(|step| step.answer_type == AnswerType::Completion) {
+            answers.push(choice_label(arke_project::NO_EXCEPTIONS));
+            answers.push(choice_label(arke_project::SEE_COMMENT));
+        }
         for group in &list.groups {
             for step in &group.steps {
                 let text = match &step.answer.value {
@@ -13658,6 +13770,8 @@ fn choice_label(value: &str) -> String {
         "yes" => t!("project.yes").into_owned(),
         "no" => t!("project.no").into_owned(),
         "na" => t!("project.na").into_owned(),
+        arke_project::NO_EXCEPTIONS => t!("project.no_exceptions").into_owned(),
+        arke_project::SEE_COMMENT => t!("project.see_comment").into_owned(),
         _ => value.to_owned(),
     }
 }
@@ -13665,10 +13779,16 @@ fn choice_label(value: &str) -> String {
 /// What a rule compares a choice with: the name of one in the interface language means that choice.
 pub(crate) fn choice_value(shown: &str) -> String {
     let said = shown.trim().to_lowercase();
-    ["yes", "no", "na"]
-        .into_iter()
-        .find(|choice| choice_label(choice).to_lowercase() == said)
-        .map_or_else(|| shown.trim().to_owned(), str::to_owned)
+    [
+        "yes",
+        "no",
+        "na",
+        arke_project::NO_EXCEPTIONS,
+        arke_project::SEE_COMMENT,
+    ]
+    .into_iter()
+    .find(|choice| choice_label(choice).to_lowercase() == said)
+    .map_or_else(|| shown.trim().to_owned(), str::to_owned)
 }
 
 pub(crate) fn rule_line_with(
@@ -14033,6 +14153,7 @@ fn type_label(answer_type: AnswerType) -> String {
     match answer_type {
         AnswerType::YesNo => t!("project.type_yes_no").to_string(),
         AnswerType::YesNoNa => t!("project.type_yes_no_na").to_string(),
+        AnswerType::Completion => t!("project.type_completion").to_string(),
         AnswerType::Text => t!("project.type_text").to_string(),
     }
 }

@@ -860,3 +860,247 @@ fn a_file_from_a_list_held_at_the_edge_scrolls_the_tree(cx: &mut TestAppContext)
         at.is_some_and(|at| at + 3 >= files.len())
     });
 }
+
+// The folders a project is kept in
+
+/// They aren't browsed: the pane stays where it is and says to open the project. A tab that would
+/// start there starts in the folder they are in.
+#[gpui::test]
+fn the_folders_of_a_project_are_not_entered(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Kept");
+    let documents = docs(&project);
+    let root = project.root;
+    let (ws, _view, _shell, cx) = open_parent(cx, &root, Arc::new(RealFs));
+    let here = |cx: &mut VisualTestContext| {
+        settle(cx);
+        ws.update(cx, |ws, cx| {
+            let view = ws.active_view().read(cx);
+            (
+                view.current_path().map(Path::to_path_buf),
+                view.error.clone(),
+            )
+        })
+    };
+    for own in [
+        documents.clone(),
+        documents.join("Planning"),
+        root.join(".slide-data"),
+        root.join(".Slide-other"),
+    ] {
+        ws.update(cx, |ws, cx| {
+            ws.active_view().update(cx, |v, cx| {
+                v.error = None;
+                v.navigate(own.clone(), arke_core::NavKind::New, cx);
+            });
+        });
+        let (path, error) = here(cx);
+        assert_eq!(path.as_deref(), Some(root.as_path()), "{}", own.display());
+        assert!(
+            error.is_some_and(|text| text.contains(".slide file")),
+            "{}",
+            own.display()
+        );
+    }
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_tab(documents.join("Planning"), 1, true, window, cx);
+    });
+    let (path, error) = here(cx);
+    assert_eq!(path.as_deref(), Some(root.as_path()));
+    assert!(error.is_some());
+}
+
+/// What a program writes into a previewed folder all the time shows there without the rows going
+/// away meanwhile.
+#[gpui::test]
+fn a_previewed_folder_keeps_its_rows_while_it_is_listed_again(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let busy = dir.path().join("busy");
+    std::fs::create_dir(&busy).unwrap();
+    put(busy.join("one.txt"), "1");
+    let (_ws, view, _shell, cx) = open_parent(cx, dir.path(), Arc::new(RealFs));
+    cx.update(|_, cx| {
+        let store = crate::settings::SettingsStore::global(cx);
+        store.update(cx, |store, cx| {
+            store.update(|settings| settings.preview_pane = true, cx);
+        });
+    });
+    wait_for_row(cx, "name:busy");
+    press_drawn(cx, "name:busy".into());
+    let rows = |cx: &mut VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_millis(50));
+        cx.run_until_parked();
+        view.update(cx, |v, cx| match &v.preview.read(cx).shown()?.body {
+            PreviewBody::Folder { total, .. } => Some(*total),
+            _ => None,
+        })
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while rows(cx) != Some(1) {
+        assert!(Instant::now() < deadline, "the folder is previewed");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    std::thread::sleep(Duration::from_millis(30));
+    put(busy.join("two.txt"), "2");
+    // Windows may tell of it late; what matters is the entry that then comes with another date.
+    cx.simulate_keystrokes("f5");
+    loop {
+        let now = rows(cx).expect("its rows stay");
+        if now == 2 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the new file shows");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// A folder, a file and a checklist inside a folder go back to the project itself when they are
+/// dropped at the edge of a folder that is there, or under the last row of a tree that fills its
+/// place.
+#[gpui::test]
+fn items_are_dragged_out_of_a_folder_to_the_project(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Out");
+    let docs = docs(&project);
+    let inside = docs.join("Fieldwork");
+    std::fs::create_dir(inside.join("Moved")).unwrap();
+    put(inside.join("a.txt"), "a");
+    arke_project::create_checklist(&project.root, &inside, "Steps", &project_actor()).unwrap();
+    for n in 0..60 {
+        std::fs::create_dir(docs.join(format!("Zone {n:02}"))).unwrap();
+    }
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    wait_for_row(cx, "project-row-Moved");
+    let drag = |cx: &mut VisualTestContext, from: &'static str, to| {
+        let start = center(cx, from);
+        let (left, none) = (MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_down(start, left, none);
+        cx.simulate_mouse_move(start + gpui::point(px(9.), px(0.)), left, none);
+        cx.simulate_mouse_move(to, left, none);
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("project-drop-line").is_some() || from != "project-row-Moved",
+            "a line where the folder lands"
+        );
+        cx.simulate_mouse_up(to, left, none);
+        cx.run_until_parked();
+    };
+
+    // The middle of the folder's row is into it; its edges are beside it.
+    let planning = cx.debug_bounds("project-row-Planning").unwrap();
+    let edge = gpui::point(planning.center().x, planning.top() + px(3.));
+    drag(cx, "project-row-Moved", edge);
+    wait_for(cx, "the folder is in the project itself", || {
+        docs.join("Moved").is_dir() && !inside.join("Moved").exists()
+    });
+    let_refresh(cx);
+    let planning = cx.debug_bounds("project-row-Planning").unwrap();
+    let edge = gpui::point(planning.center().x, planning.top() + px(3.));
+    drag(cx, "project-row-a.txt", edge);
+    wait_for(cx, "the file is in the project itself", || {
+        docs.join("a.txt").is_file() && !inside.join("a.txt").exists()
+    });
+    let_refresh(cx);
+    let list = std::fs::read_dir(&inside)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| arke_project::is_list_path(path))
+        .unwrap();
+    let name = list.file_name().unwrap().to_owned();
+    let row: &'static str =
+        Box::leak(format!("project-row-{}", name.to_string_lossy()).into_boxed_str());
+    let planning = cx.debug_bounds("project-row-Planning").unwrap();
+    let edge = gpui::point(planning.center().x, planning.top() + px(3.));
+    drag(cx, row, edge);
+    wait_for(cx, "the checklist is in the project itself", || {
+        docs.join(&name).is_file() && !list.exists()
+    });
+    let_refresh(cx);
+
+    // Scrolled to its end, the tree still has room for it under the last row.
+    let tree = cx.debug_bounds("project-tree").unwrap();
+    cx.simulate_event(gpui::ScrollEvent {
+        position: tree.center(),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-9000.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    let lowest = cx.debug_bounds("project-row-a.txt").unwrap();
+    assert!(
+        tree.bottom() - lowest.bottom() >= px(20.),
+        "{lowest:?} in {tree:?}"
+    );
+}
+
+/// With the tabs in the sidebar, a project has a title row as a folder has: its search box where
+/// the folder's is and as large, and the window's buttons.
+#[gpui::test]
+fn a_project_beside_sidebar_tabs_has_the_title_row_of_a_folder(cx: &mut TestAppContext) {
+    use crate::settings::TabLayout;
+    for layout in [TabLayout::Vertical, TabLayout::Horizontal] {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ready_project(dir.path(), "Row");
+        put(docs(&project).join("budget.txt"), "b");
+        let (ws, _view, _shell, cx) = open_parent(cx, dir.path(), Arc::new(RealFs));
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+                store.update(|settings| settings.tab_layout = layout, cx);
+            });
+        });
+        settle(cx);
+        cx.simulate_resize(gpui::size(px(1500.), px(900.)));
+        settle(cx);
+        settle(cx);
+        let folder = cx.debug_bounds("filter-box").expect("a folder's box");
+        ws.update_in(cx, |ws, window, cx| {
+            ws.open_project_tab(0, project.root.join("Row.slide"), window, cx);
+        });
+        wait_for_row(cx, "project-row-budget.txt");
+        let shown = cx.debug_bounds("page-search").expect("the project's box");
+        assert_eq!(shown.top(), folder.top());
+        assert_eq!(shown.size.height, folder.size.height);
+        let own_row = layout == TabLayout::Vertical;
+        if own_row {
+            assert!((shown.left() - folder.left()).abs() <= px(1.));
+            assert!((shown.size.width - folder.size.width).abs() <= px(1.));
+        }
+        assert_eq!(cx.debug_bounds("project-title-row").is_some(), own_row);
+        assert_eq!(cx.debug_bounds("project-caption").is_some(), own_row);
+
+        cx.simulate_click(shown.center(), Modifiers::none());
+        cx.simulate_input("budget");
+        wait_for_row(cx, "project-hit-0");
+        assert!(cx.debug_bounds("project-search-filters").is_some());
+    }
+}
+
+/// Home and End go to the first and the last row of the tree, and of an open checklist's steps.
+#[gpui::test]
+fn home_and_end_go_through_a_project(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Ends");
+    put(docs(&project).join("z last.txt"), "z");
+    let list = planning_list(&project);
+    arke_project::add_step(&list, None, &project_actor()).unwrap();
+    let (ws, _view, shell, cx) = open_ready_project(cx, dir.path(), &project);
+    wait_for_row(cx, "project-row-z last.txt");
+    press_drawn(cx, "project-row-Planning".into());
+    cx.simulate_keystrokes("end");
+    settle(cx);
+    cx.simulate_keystrokes("delete");
+    wait_for(cx, "the last row is deleted", || {
+        !shell.tracked_deletes.lock().is_empty()
+    });
+    assert!(format!("{:?}", shell.tracked_deletes.lock()).contains("z last.txt"));
+
+    let steps = super::projects::step_ids(&list);
+    super::projects::open_planning(cx, &steps[0]);
+    for (key, step) in [("end", steps.last()), ("home", steps.first())] {
+        cx.simulate_keystrokes(key);
+        settle(cx);
+        let selected = ws.read_with(cx, Workspace::selected_steps_for_test);
+        assert_eq!(selected.first(), step, "{key}");
+        assert_eq!(selected.len(), 1);
+    }
+}

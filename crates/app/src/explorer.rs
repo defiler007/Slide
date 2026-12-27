@@ -114,6 +114,7 @@ pub(crate) use sortopts::{GroupPick, SORT_COLUMNS, group_picks};
 mod status_chip;
 mod status_total;
 mod tag_editor;
+pub(crate) use tag_editor::{gallery_emojis, rgb_of};
 pub(crate) mod tagging;
 mod toolbar;
 pub(crate) use toolbar::{FlyoutKeys, ToolbarKeys, ToolbarStop};

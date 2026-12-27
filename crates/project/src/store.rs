@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::changed::{FileFacts, file_facts};
 use crate::format::{
-    AnswerType, AnswerValue, Checklist, ChecklistRight, FORMAT_VERSION, Group, Member,
-    MemberStatus, ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role,
-    SignRules, Step, StepRule,
+    AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, Member, MemberStatus,
+    ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role, SignRules, Step,
+    StepRule,
 };
 use crate::ids::new_id;
 use crate::lock::FileLock;
@@ -662,7 +662,7 @@ pub fn save_answers(
             });
         };
         // A save that started before the answer type changed can still carry the old value.
-        let value = if value_fits_type(step.answer_type, patch.value.as_ref()) {
+        let value = if step.answer_type.takes(patch.value.as_ref()) {
             patch.value.clone()
         } else {
             step.answer.value.clone()
@@ -1190,6 +1190,9 @@ fn lock_shared(root: &Path, name: &str) -> Result<FileLock, Error> {
     FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(name))
 }
 
+/// What a new step says until it is written.
+const NEW_STEP_TEXT: &str = "Describe the step and set answer type to the right.";
+
 const PROJECT_LOCK: &str = "project.lock";
 const SIGNOFF_LOCK: &str = "signoff.lock";
 const CHECKSUM_LOCK: &str = "checksums.lock";
@@ -1350,7 +1353,7 @@ pub fn create_checklist(
             steps: vec![Step {
                 id: new_id(),
                 code: "NEW-001".into(),
-                text: "Describe the first step.".into(),
+                text: NEW_STEP_TEXT.into(),
                 answer_type: AnswerType::Text,
                 required: false,
                 answer: crate::Answer::default(),
@@ -1561,18 +1564,6 @@ fn carry_checks(root: &Path, path: &Path, before: &str, after: &str) {
     }
     file.items.insert(key, StoredMarks::Many(marks));
     let _ = write_json(&signoff_path(root), &file);
-}
-
-fn value_fits_type(kind: AnswerType, value: Option<&AnswerValue>) -> bool {
-    match value {
-        None => true,
-        Some(AnswerValue::Text(_)) => kind == AnswerType::Text,
-        Some(AnswerValue::Choice(choice)) => match kind {
-            AnswerType::YesNo => choice == "yes" || choice == "no",
-            AnswerType::YesNoNa => choice == "yes" || choice == "no" || choice == "na",
-            AnswerType::Text => false,
-        },
-    }
 }
 
 fn next_new_code(list: &Checklist) -> String {
@@ -1879,7 +1870,7 @@ pub fn add_step(path: &Path, group_id: Option<&str>, actor: &Actor) -> Result<Ch
     group.steps.push(Step {
         id: new_id(),
         code,
-        text: "Describe the step.".into(),
+        text: NEW_STEP_TEXT.into(),
         answer_type: AnswerType::Text,
         required: false,
         answer: crate::Answer::default(),
@@ -1912,7 +1903,7 @@ pub fn add_group(path: &Path, title: &str, actor: &Actor) -> Result<Checklist, E
         steps: vec![Step {
             id: new_id(),
             code,
-            text: "Describe the first step.".into(),
+            text: NEW_STEP_TEXT.into(),
             answer_type: AnswerType::Text,
             required: false,
             answer: crate::Answer::default(),
@@ -3024,7 +3015,11 @@ pub fn scan_documents(root: &Path, progress: &mut dyn FnMut(u64, u64)) -> Docume
             held.mtime = mtime;
             held.ctime = ctime;
             held.algo = "crc32".into();
-            stamps_now.push((key.clone(), before, held.clone(), current.clone()));
+            // Writing down what is there already would be a change in the project's folder, which
+            // is looked at again for each.
+            if *held != before {
+                stamps_now.push((key.clone(), before, held.clone(), current.clone()));
+            }
         }
         if let Some(marks) = signoffs.get_mut(&key)
             && !current.is_empty()
@@ -3291,7 +3286,7 @@ pub fn update_step(
                     step.answer.value = Some(crate::AnswerValue::Text(String::new()));
                 }
             }
-            AnswerType::YesNo | AnswerType::YesNoNa => {
+            AnswerType::YesNo | AnswerType::YesNoNa | AnswerType::Completion => {
                 match step.answer.value.take() {
                     // What was written is kept with the comment.
                     Some(crate::AnswerValue::Text(text)) if !text.trim().is_empty() => {
@@ -3304,12 +3299,7 @@ pub fn update_step(
                     Some(crate::AnswerValue::Text(_)) => {}
                     other => step.answer.value = other,
                 }
-                if answer_type == AnswerType::YesNo
-                    && matches!(
-                        &step.answer.value,
-                        Some(crate::AnswerValue::Choice(choice)) if choice == "na"
-                    )
-                {
+                if !answer_type.takes(step.answer.value.as_ref()) {
                     step.answer.value = None;
                 }
             }

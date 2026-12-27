@@ -772,6 +772,38 @@ fn outside_edits_and_changes_after_sign_off_are_detected() {
     ));
 }
 
+/// A file changed after its sign-off is read again by every scan, since the sign-off is not of
+/// what is there. What the scan finds then is on record already.
+#[test]
+fn a_scan_that_finds_nothing_new_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let admin = actor("OFFICE\\maria", "Maria", "MA");
+    let project = create_project(dir.path(), "Scan", &admin).unwrap();
+    let file = docs(&project).join("Planning").join("memo.txt");
+    fs::write(&file, b"as signed").unwrap();
+    stamp_new_files(&project.root, &admin);
+    set_sign_mark(&project.root, &file, &admin, "preparer", true).unwrap();
+    note_project_open(&project.root, &file, &admin);
+    fs::write(&file, b"saved from the project since").unwrap();
+    reseal_project_opens(&project.root, &admin);
+    let _ = scan_integrity(&project.root);
+    let record = project.root.join(".slide-data").join("checksums.json");
+    let before = fs::read(&record).unwrap();
+    let written = fs::metadata(&record).unwrap().modified().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let marks = scan_integrity(&project.root);
+    assert!(matches!(
+        marks.get(".slide-docs/Planning/memo.txt"),
+        Some(ItemIntegrity::AlteredAfterSignOff { .. })
+    ));
+    assert_eq!(
+        fs::metadata(&record).unwrap().modified().unwrap(),
+        written,
+        "not written again"
+    );
+    assert_eq!(fs::read(&record).unwrap(), before);
+}
+
 #[test]
 fn one_person_can_sign_as_preparer_and_reviewer() {
     let dir = tempfile::tempdir().unwrap();

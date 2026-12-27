@@ -51,6 +51,22 @@ pub(crate) fn reload_places_of(targets: Vec<PlacesTarget>) {
     });
 }
 
+/// The folder of Slide's own that `path` is, or is in: the first whose name begins with `.slide`.
+/// A project keeps its documents and its records in such folders.
+fn slide_folder(path: &Path) -> Option<&Path> {
+    if arke_core::site::off_disk(path) {
+        return None;
+    }
+    let own = |folder: &&Path| {
+        folder.file_name().is_some_and(|name| {
+            let name = name.as_encoded_bytes();
+            name.get(..6)
+                .is_some_and(|start| start.eq_ignore_ascii_case(b".slide"))
+        })
+    };
+    path.ancestors().filter(own).last()
+}
+
 /// Asks off the UI thread whether `path` is a folder (a sleeping server can take its time).
 pub(crate) fn probe_folder(fs: Arc<dyn arke_core::Fs>, path: PathBuf) -> flume::Receiver<bool> {
     let (tx, rx) = flume::bounded(1);
@@ -231,6 +247,9 @@ impl Explorer {
             self.open_pdf_or_folder(path, select, cx);
             return;
         }
+        if kind != NavKind::Refresh && self.keep_out_of(&path, cx) {
+            return;
+        }
         // A pinned tab keeps its folder (QTTabBar's locked tabs): somewhere else opens beside it.
         if kind != NavKind::Refresh && self.locked_elsewhere(&path) {
             cx.emit(ExplorerEvent::LockedNav { path, select });
@@ -369,6 +388,9 @@ impl Explorer {
         select: Vec<Arc<str>>,
         cx: &mut Context<Self>,
     ) {
+        if kind != NavKind::Refresh && self.keep_out_of(&path, cx) {
+            return;
+        }
         // A network location was opened, so the NAS is awake and global search can refresh its
         // index.
         crate::global_search::GlobalSearch::wake(&path, cx);
@@ -457,6 +479,27 @@ impl Explorer {
             });
         }));
         cx.notify();
+    }
+
+    /// Whether `path` is in a folder Slide keeps a project in, which isn't to be browsed. The pane
+    /// then stays where it is, or, with nothing shown yet, opens the folder that one is in, and
+    /// says that the project is to be opened instead.
+    fn keep_out_of(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        let Some(own) = slide_folder(path) else {
+            return false;
+        };
+        if self.model.is_none()
+            && self.pending.is_none()
+            && let Some(parent) = own.parent()
+        {
+            self.go_to(parent.to_path_buf(), NavKind::New, Vec::new(), cx);
+        }
+        let name = own.file_name().unwrap_or_default().to_string_lossy();
+        self.path_bar.editing = false;
+        self.error_action = None;
+        self.error = Some(t!("project.own_folder", name = name).into_owned());
+        cx.notify();
+        true
     }
 
     /// Opening a drive's root: asks, off the UI thread, whether it is an optical drive with a blank

@@ -18,6 +18,8 @@ use gpui::{
 };
 use rust_i18n::t;
 
+mod own_look;
+
 use super::Workspace;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -30,6 +32,7 @@ use crate::saved_workspaces::{WorkspaceStore, clean_name, same_name};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme::{self, UiFont as _};
 use crate::workspace_icon::{self, GLYPHS, WorkspaceIcon};
+use own_look::Page;
 
 actions!(workspace_card, [CardNext, CardPrev, CardClose]);
 
@@ -112,6 +115,8 @@ pub(super) struct WorkspaceCard {
     /// The choices of icon are shown, and the strip of hues with them.
     unfolded: bool,
     hues: bool,
+    /// Every emoji, or a color of one's own, instead of the card's contents.
+    page: Option<Page>,
     scope: FocusHandle,
     /// The icons and the colors: one Tab stop each.
     icons: FocusHandle,
@@ -193,6 +198,7 @@ impl WorkspaceCard {
             look,
             tabs,
             unfolded,
+            page: None,
             scope,
             icons,
             colors: cx.focus_handle().tab_index(0).tab_stop(true),
@@ -288,7 +294,7 @@ impl WorkspaceCard {
                 .iter()
                 .position(|(name, _)| name == now)
                 .map(|ix| ix + 2),
-            Some(WorkspaceIcon::Picture(_)) => None,
+            Some(WorkspaceIcon::Emoji(_) | WorkspaceIcon::Picture(_)) => None,
         }
     }
 
@@ -477,6 +483,7 @@ impl WorkspaceCard {
             .gap(theme::s_8())
             .child(self.render_colors(window, cx))
             .child(self.render_icons(window, cx))
+            .child(Self::render_own_buttons(picture, cx))
             .child(
                 div()
                     .id("workspace-card-file")
@@ -666,7 +673,13 @@ impl Render for WorkspaceCard {
             .on_action(cx.listener(|this, _: &CardPrev, window, cx| {
                 crate::keynav::prev_within(&this.scope, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &CardClose, _, cx| this.close(cx)))
+            .on_action(cx.listener(|this, _: &CardClose, _, cx| {
+                if this.page.is_some() {
+                    this.leave_page(cx);
+                } else {
+                    this.close(cx);
+                }
+            }))
             .occlude()
             .on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, _, cx| {
                 // On what opened it the click closes it.
@@ -686,24 +699,17 @@ impl Render for WorkspaceCard {
             .shadow(theme::elev_menu())
             .ui_font()
             .text_size(theme::fs_13())
-            .text_color(theme::text())
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .child(self.render_icon(cx))
-                    .child(
-                        crate::components::field(&self.name, window, cx)
-                            .debug_selector(|| "workspace-card-name".to_owned())
-                            .flex_1()
-                            .min_w_0(),
-                    ),
-            )
-            .when(self.unfolded, |d| d.child(self.render_choices(window, cx)))
-            .children(self.render_line(unfit))
-            .child(self.render_buttons(unfit, cx));
+            .text_color(theme::text());
+        let page = self.page.take();
+        let card = if let Some(page) = &page {
+            card.child(Self::render_page(page, window, cx))
+        } else {
+            card.child(self.render_name(window, cx))
+                .when(self.unfolded, |d| d.child(self.render_choices(window, cx)))
+                .children(self.render_line(unfit))
+                .child(self.render_buttons(unfit, cx))
+        };
+        self.page = page;
         let card = if self.leaving {
             motion::leave(card, "workspace-card-leave", 0., from)
         } else {
