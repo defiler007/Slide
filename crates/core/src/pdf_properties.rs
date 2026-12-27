@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Document declarations for Properties. No page contents, attachments or actions are opened.
 
 use std::collections::HashMap;

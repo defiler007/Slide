@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! "Save recognized text": asks whether to change the PDF itself or to make a copy, and saves.
 
 use arke_core::pdf_text_layer::{PageLayer, TextRun};

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: searching: the live filter, subfolders, content and the whole computer.
 
 use super::*;
@@ -978,11 +982,11 @@ fn tag_dropdown_keeps_other_conditions_and_searches_across_folders(cx: &mut Test
     wait_until(cx, &view, "folder", loaded(r"C:\here"));
     cx.update(|_, cx| {
         for ix in 0..12 {
-            crate::tags::save(None, &format!("Extra {ix}"), "📌", 0x336699, cx).unwrap();
+            crate::slide_tags::save(None, &format!("Extra {ix}"), "📌", 0x336699, cx).unwrap();
         }
-        let id = crate::tags::save(None, "To review", "📎", 0x336699, cx).unwrap();
+        let id = crate::slide_tags::save(None, "To review", "📎", 0x336699, cx).unwrap();
         let paths = ["plan.pdf", "plan.txt", "memo.pdf"].map(|n| Path::new(r"C:\other").join(n));
-        crate::tags::toggle(&paths, id, cx);
+        crate::slide_tags::toggle(&paths, id, cx);
     });
     let query = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.query.clone());
     cx.dispatch_action(FocusFilter);

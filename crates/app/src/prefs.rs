@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! List display preferences (Sort and view settings): short or full dates, visible columns, their
 //! widths and their order, the width the preview pane was dragged to, and the column view's
 //! column widths.
@@ -27,6 +31,7 @@ static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
 static SHOW_LENGTH: AtomicBool = AtomicBool::new(false);
 static SHOW_TAGS: AtomicBool = AtomicBool::new(true);
+static SHOW_BITRATE: AtomicBool = AtomicBool::new(false);
 static SINGLE_CLICK: AtomicBool = AtomicBool::new(false);
 static POINT_TO_SELECT: AtomicBool = AtomicBool::new(true);
 /// Dragged column widths (px, 0 = default), in [`Col`] order
@@ -85,6 +90,8 @@ pub(crate) enum Col {
     Length,
     /// Tags assigned to a path, also shown in search results.
     Tags,
+    /// A video's or audio file's bitrate ("320 kbps"), read with the length.
+    Bitrate,
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
@@ -99,7 +106,7 @@ impl Col {
     /// The columns only a zip has, after the others.
     pub(crate) const OF_ZIP: [Self; 2] = [Self::Packed, Self::Ratio];
 
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -111,6 +118,7 @@ impl Col {
         Self::Dimensions,
         Self::Length,
         Self::Tags,
+        Self::Bitrate,
         Self::Location,
         Self::Packed,
         Self::Ratio,
@@ -118,7 +126,7 @@ impl Col {
 
     /// The columns after Name in their default order. Tags sits next to the name; Size comes
     /// last, where it has always been; the newer ones sit between Type and Size.
-    pub(crate) const MOVABLE: [Self; 10] = [
+    pub(crate) const MOVABLE: [Self; 11] = [
         Self::Tags,
         Self::Modified,
         Self::Created,
@@ -128,6 +136,7 @@ impl Col {
         Self::LinkTarget,
         Self::Dimensions,
         Self::Length,
+        Self::Bitrate,
         Self::Size,
     ];
 
@@ -149,6 +158,7 @@ impl Col {
             Self::Dimensions => "dimensions",
             Self::Length => "length",
             Self::Tags => "tags",
+            Self::Bitrate => "bitrate",
             Self::Location => "location",
             Self::Packed => "packed",
             Self::Ratio => "ratio",
@@ -175,6 +185,7 @@ impl Col {
             // The preview's "Length" row names it already.
             Self::Length => t!("preview.duration"),
             Self::Tags => t!("col.tags"),
+            Self::Bitrate => t!("preview.bitrate"),
             Self::Location => t!("col.location"),
             Self::Packed => t!("col.packed"),
             Self::Ratio => t!("col.ratio"),
@@ -182,8 +193,8 @@ impl Col {
     }
 
     /// The sort order this column's header picks; `None` for columns like Tags and Link target
-    /// whose values aren't part of the listing. Dimensions and Length sort
-    /// once every file's header has been read (`explorer/dimensions.rs`, `explorer/length.rs`).
+    /// whose values aren't part of the listing. Dimensions, Length and Bitrate sort once every
+    /// file has been read (`explorer/reads.rs`).
     pub(crate) const fn sort_column(self) -> Option<arke_core::SortColumn> {
         use arke_core::SortColumn as S;
         Some(match self {
@@ -196,6 +207,7 @@ impl Col {
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
             Self::Length => S::Length,
+            Self::Bitrate => S::Bitrate,
             Self::LinkTarget | Self::Tags | Self::Location | Self::Packed | Self::Ratio => {
                 return None;
             }
@@ -216,6 +228,7 @@ impl Col {
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
             Self::Length => SHOW_LENGTH.load(Ordering::Relaxed),
             Self::Tags => SHOW_TAGS.load(Ordering::Relaxed),
+            Self::Bitrate => SHOW_BITRATE.load(Ordering::Relaxed),
             Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
@@ -234,6 +247,7 @@ impl Col {
             Self::Dimensions => settings.show_dimensions,
             Self::Length => settings.show_length,
             Self::Tags => settings.show_tags,
+            Self::Bitrate => settings.show_bitrate,
             Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
@@ -252,15 +266,16 @@ impl Col {
             Self::Dimensions => &mut settings.show_dimensions,
             Self::Length => &mut settings.show_length,
             Self::Tags => &mut settings.show_tags,
+            Self::Bitrate => &mut settings.show_bitrate,
         })
     }
 
-    fn default_width(self) -> Pixels {
+    pub(crate) fn default_width(self) -> Pixels {
         match self {
             Self::Name => theme::col_name_max(),
             // Full date-times are longer.
             // Scaled like every other column: at 150 % a fixed width was too narrow (#1304).
-            Self::Modified | Self::Created if full_dates() => theme::scaled_px(180.),
+            Self::Modified | Self::Created if full_dates() => theme::width_for_text(180.),
             Self::Modified | Self::Created => theme::col_modified(),
             Self::Type => theme::col_type(),
             Self::Size => theme::col_size(),
@@ -272,6 +287,7 @@ impl Col {
             Self::Dimensions => theme::col_dimensions(),
             Self::Length => theme::col_length(),
             Self::Tags => theme::col_tags(),
+            Self::Bitrate => theme::col_bitrate(),
             Self::Location => theme::col_location(),
             Self::Packed => theme::col_packed(),
             Self::Ratio => theme::col_ratio(),
@@ -701,6 +717,7 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_DIMENSIONS, settings.show_dimensions),
         (&SHOW_LENGTH, settings.show_length),
         (&SHOW_TAGS, settings.show_tags),
+        (&SHOW_BITRATE, settings.show_bitrate),
     ] {
         changed |= slot.swap(value, Ordering::Relaxed) != value;
     }
@@ -838,6 +855,7 @@ mod tests {
                 Col::LinkTarget,
                 Col::Dimensions,
                 Col::Length,
+                Col::Bitrate,
                 Col::Modified,
                 Col::Created,
             ]

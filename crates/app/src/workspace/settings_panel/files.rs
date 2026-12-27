@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The rows about files and folders: what the list shows and how clicking and moving around
 //! behave (Browsing), copying, moving and deleting (File operations), and the external copy and
 //! preview programs (Integration). The page's own state here is those programs' command lines.
@@ -67,14 +71,6 @@ on_off_line!(
     "show-protected",
     show_protected
 );
-on_off_row!(
-    system_icons,
-    Icon::FileExt,
-    t!("settings.system_icons"),
-    Some(t!("settings.system_icons_desc")),
-    "system-icons",
-    system_icons
-);
 on_off_line!(
     system_icons_tabs,
     t!("settings.system_icons_tabs"),
@@ -96,6 +92,22 @@ on_off_line!(
     Some(t!("settings.network_thumbnails_desc")),
     "network-thumbnails",
     network_thumbnails
+);
+on_off_row!(
+    status_marks,
+    Icon::VersionModified,
+    t!("settings.status_marks"),
+    Some(t!("settings.status_marks_desc")),
+    "status-marks",
+    status_marks
+);
+on_off_row!(
+    tags,
+    Icon::Tag,
+    t!("tag.list"),
+    Some(t!("tag.setting_desc")),
+    "tags",
+    tags_on
 );
 on_off_row!(
     folder_sizes,
@@ -418,6 +430,46 @@ impl SettingsPanel {
             self.project_identity_needed = false;
         }
         cx.notify();
+    }
+
+    /// The boxes' placeholders, given to them as they were made, in the language chosen since.
+    /// Asked for by name: who applies the language may hear of it after this page.
+    pub(super) fn translate_boxes(&mut self, cx: &mut Context<Self>) {
+        let language = SettingsStore::global(cx).read(cx).settings.language;
+        if std::mem::replace(&mut self.boxes_language, language) == language {
+            return;
+        }
+        let locale = &*language.locale();
+        for (input, text) in [
+            (
+                &self.search.input,
+                t!("settings.find_setting", locale = locale),
+            ),
+            (
+                &self.shortcuts.search,
+                t!("shortcuts.search", locale = locale),
+            ),
+            (
+                &self.exclude_box.input,
+                t!("settings.search_exclude_hint", locale = locale),
+            ),
+            (
+                &self.image_input,
+                t!("settings.background_path", locale = locale),
+            ),
+            (
+                &self.import_input,
+                t!("backup.import_placeholder", locale = locale),
+            ),
+            (&self.app_input, t!("openwith.placeholder", locale = locale)),
+            (
+                &self.route_input,
+                t!("update.route_placeholder", locale = locale),
+            ),
+        ] {
+            let text = text.into_owned();
+            input.update(cx, |input, cx| input.set_placeholder(text, cx));
+        }
     }
 
     /// The command lines and the download route follow the settings changed elsewhere (a

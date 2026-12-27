@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Native 7z creation. Only small independent blocks are prepared in memory. A large
 //! file streams straight into the archive, with LZMA2 doing its own chunking.
 

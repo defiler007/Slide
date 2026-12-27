@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! One reader ribbon for both tab layouts. Keep each control group together on narrow windows.
 use gpui::{KeyDownEvent, MouseButton, MouseDownEvent, anchored, deferred};
 use gpui_pdf::{FitMode, SearchOptions};

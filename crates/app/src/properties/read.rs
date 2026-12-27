@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The first read of the items, on a background thread: what they are, their drive, the
 //! program that opens them and the picture at the top.
 
@@ -93,6 +97,10 @@ pub(super) fn read_items(
         .filter(|r| !r.entry.is_dir_like() && !r.entry.is_cloud_placeholder())
         .is_some_and(|r| shell.is_blocked(&r.path));
     let file_info = single.and_then(Kind::for_item).map(FileInfo::Loading);
+    // A folder of this computer's own; never a drive, which File Explorer shares elsewhere.
+    let shared = single
+        .filter(|r| matches!(r.entry.kind, EntryKind::Dir) && !is_drive_root(&r.path))
+        .and_then(|r| shell.network_shared(&r.path));
     let places = if single.is_some_and(|r| r.entry.is_dir_like()) {
         shell.load_places()
     } else {
@@ -113,6 +121,7 @@ pub(super) fn read_items(
         file_info,
         signatures: Vec::new(),
         blocked,
+        shared,
         places,
         archived: None,
     }

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! What a sign-off means: a signed checklist is locked until someone unlocks it, the project's
 //! sign-off policies, and archiving.
 

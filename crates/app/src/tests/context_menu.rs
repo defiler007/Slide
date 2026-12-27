@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests: the context menu: its items, Open with and shell commands.
 
 use super::*;
@@ -174,7 +178,7 @@ fn open_with_opens_choose_another_app_for_one_file(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn tag_menu_checks_only_tags_shared_by_every_file(cx: &mut TestAppContext) {
-    use crate::tags;
+    use crate::slide_tags as tags;
     let root = if cfg!(windows) { r"C:\tags" } else { "/tags" };
     let fs = FakeFs::new();
     fs.insert_dir(root, vec![dir("docs"), file("a.txt", 1), file("b.txt", 1)]);
@@ -276,7 +280,7 @@ fn each_files_menu_is_as_built_with_the_layout_stored(cx: &mut TestAppContext) {
     };
     let same = |cx: &mut VisualTestContext, kind: MenuKind, row: usize| {
         let built = menu(cx, row, Vec::new());
-        let layout = menu_built_layout(kind, &[]);
+        let layout = menu_built_layout(kind, &[], &[]);
         let layout = layout.iter().map(crate::menu_layout::Token::text).collect();
         assert_eq!(menu(cx, row, layout), built, "{kind:?}, row {row}");
         built
@@ -802,6 +806,10 @@ fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
             r"C:\Windows\notepad.exe".to_owned()
         )]
     );
+    // From the view, in its order, as a double-click opens it: Photos opened this way steps
+    // through the folder as the list shows it (#2172).
+    let sort = view.update(cx, |v, _| v.sort);
+    assert_eq!(*shell.opened_with_sorts.lock(), [Some(sort)]);
     assert!(shell.chose_app.lock().is_empty());
     assert!(view.update(cx, |v, _| v.context_menu.open.is_none()));
 }

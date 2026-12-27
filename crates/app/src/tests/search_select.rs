@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! GPUI tests for selecting in search results (#413, `explorer/search_select.rs`): Ctrl+A,
 //! Ctrl and Shift clicks and keys, the marquee, and the actions on a selection from several
 //! folders (delete, copy, the menu, the shelf, drag); and for opening a hit's folder from its
@@ -380,7 +384,7 @@ fn a_drop_on_results_goes_only_into_a_folder_found(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tagging_selected_hits_uses_their_full_paths(cx: &mut TestAppContext) {
-    use crate::tags;
+    use crate::slide_tags as tags;
     let (view, cx) = search(cx, same_names(), Arc::default(), "report", 3);
     let id = cx.update(|_, cx| tags::save(None, "Reports", "📄", 0x22_66_aa, cx).unwrap());
     select_both_reports(&view, cx);

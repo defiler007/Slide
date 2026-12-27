@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Reading the history again only opens what is new, and still says what is there.
 
 #![expect(clippy::unwrap_used, reason = "a failing test should stop right there")]

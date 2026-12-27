@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! ZIP creation. The writer and its helpers each take a stripe of the input. Only the
 //! writer touches the destination or reports progress, always in the original order.
 

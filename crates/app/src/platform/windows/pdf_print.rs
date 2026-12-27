@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Print a PDF from Slide: the Windows print dialog, then each page rasterized here and sent
 //! to the printer. The default PDF app is not opened.
 

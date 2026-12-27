@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Settings › Slide Projects: the name and initials written on completed steps, the
 //! libraries folder, and the project tree's view and sort.
 

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! MS-DOC: FibRgLw97.ccpText limits the main story. Only the CLX piece table tells us which
 //! bytes belong to it: a fast save can leave deleted text and earlier versions in the stream.
 

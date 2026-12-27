@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Renaming what is in a 7z. The names are in the archive's header, apart from the data: the blocks
 //! are copied as they are, without decoding any, and a new header is written behind them. Nothing
 //! else can be changed there: a file taken out of a solid block means packing the others in it

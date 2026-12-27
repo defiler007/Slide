@@ -12,6 +12,8 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
   menu" one in your Start menu folder.
 - Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick
   "Remember".
+- Tags are kept by path in `%APPDATA%\Slide\tags.json`, beside your settings. Nothing is written to the
+  files themselves.
 
 ## The installer
 
@@ -36,7 +38,7 @@ The optional "Open folders in Slide" setting makes Slide the folder handler for 
 Slide instead of File Explorer, and its `opennewwindow` verb, so File Explorer's "Open in new window"
 opens a new Slide window. For the places Win+E opens (Quick access, Home and This PC) that verb is
 set to Windows' own value under their `CLSID`, so Win+E stays as it was. Whatever Slide can't show, such as Control Panel, is handed straight to
-File Explorer. Only with "Win+E and the File Explorer icon open Slide too", the Win+E handler as well.
+File Explorer. Only with "Win+E opens Slide too", the Win+E handler as well.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
 read per-user registrations, so turning the setting on also asks once for administrator approval to

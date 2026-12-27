@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A modern color picker for a custom selection tint or outline: a saturation/value square, a
 //! hue bar, a preview and a hex field. Cancel puts the color back to what it was when the dialog
 //! opened; Done keeps the live choice.

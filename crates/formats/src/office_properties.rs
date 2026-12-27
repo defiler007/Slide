@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Saved Office Open XML properties, indexes and signature declarations. Never open the
 //! document body, individual sheets, embedded files or VBA.
 

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Properties of a Windows executable or library. Read the PE header and ask Windows for
 //! version data only; never load the file as a module or call its entry point.
 
