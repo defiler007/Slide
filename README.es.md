@@ -66,7 +66,8 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
   trabajo y dos paneles que navegan sincronizados o comparan su contenido.
 - **PDF y proyectos.** El texto de los PDF escaneados se puede reconocer con OCR y guardar en el
   propio PDF. Un proyecto de Slide reúne los archivos, las listas de comprobación y las firmas de una
-  carpeta, con roles que definen quién puede editar, responder y completar
+  carpeta, con roles que definen quién puede editar, responder y completar. Funciona con fluidez
+  incluso con miles de archivos
   ([más información](docs/features.md#projects), en inglés).
 - **Etiquetas e iconos de Windows.** Los archivos pueden llevar etiquetas de Slide, y los archivos,
   carpetas y pestañas pueden usar los iconos del sistema de archivos de Windows. Configuración ›

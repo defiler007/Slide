@@ -68,7 +68,8 @@ Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Ser
   PDFs can be recognized with OCR and the text saved in the PDF. Zip, 7z and RAR archives open as
   folders.
 - **Projects with checklists.** A Slide project keeps a folder's files, checklists and sign-offs
-  together, with roles for who may edit, answer and complete ([more](docs/features.md#projects)).
+  together, with roles for who may edit, answer and complete. It stays smooth with thousands of files
+  ([more](docs/features.md#projects)).
 - **Tags and Windows icons.** Files can carry Slide tags, and files, folders and tabs can use the
   Windows file system icons. Settings › About and updates › Program details shows the application,
   assemblies, copyrights and license.
