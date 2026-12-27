@@ -7,12 +7,13 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, Context, Focusable as _};
+use gpui::{AnyElement, ClickEvent, Context, Focusable as _, IntoElement as _};
 use rust_i18n::t;
 
 use super::rows::{card, choice, command_field, command_field_state, switch, text_button};
-use super::{Page, SettingsPanel};
+use super::{Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
+use crate::components::Button;
 use crate::settings::SettingsStore;
 
 /// Display name written on completed steps.
@@ -50,6 +51,22 @@ pub(super) fn libraries(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEle
         t!("settings.project_libraries"),
         Some(t!("settings.project_libraries_desc")),
         command_field((input, focused)),
+    )
+}
+
+/// The button that lists the libraries, to make and edit them.
+pub(super) fn library_design(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let open = Button::new("settings-library-design", t!("library.design").into_owned())
+        .in_row()
+        .key_stop()
+        .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+            cx.emit(SettingsEvent::LibraryDesign);
+        }));
+    card(
+        Icon::SlideLibrary,
+        t!("library.design"),
+        Some(t!("library.design_desc")),
+        open.into_any_element(),
     )
 }
 

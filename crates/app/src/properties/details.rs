@@ -7,7 +7,9 @@
 
 use std::path::Path;
 
+use arke_core::library_mark::LibraryMark;
 use arke_core::signature::DocumentSignature;
+use rust_i18n::t;
 
 use super::Row;
 
@@ -24,6 +26,7 @@ pub(super) enum Kind {
     Pdf,
     Binary,
     Office,
+    Checklist,
 }
 
 pub(super) enum FileInfo {
@@ -63,6 +66,32 @@ impl Detail {
     }
 }
 
+/// Which version of a library's item a document is.
+fn library_fields(is: &LibraryMark) -> Vec<Detail> {
+    let library_tip = t!("library.library_tip");
+    let version_tip = t!("library.version_tip");
+    vec![
+        Detail::new(
+            "props-library",
+            t!("library.library"),
+            &is.name,
+            library_tip,
+        ),
+        Detail::new(
+            "props-library-version",
+            t!("library.version_label"),
+            &is.version,
+            version_tip,
+        ),
+        Detail::new(
+            "props-library-guid",
+            t!("library.guid"),
+            &is.item,
+            t!("library.guid_tip"),
+        ),
+    ]
+}
+
 pub(super) fn can_inspect(row: &Row) -> bool {
     !row.entry.is_dir_like()
         && !row.entry.is_link()
@@ -79,6 +108,7 @@ impl Kind {
         match entry.extension() {
             "pdf" => Some(Self::Pdf),
             "exe" | "dll" => Some(Self::Binary),
+            "list" if arke_project::is_list_path(&row.path) => Some(Self::Checklist),
             ext if office::supports(ext) => Some(Self::Office),
             _ if arke_core::archive::archive_kind(&entry.name).is_some() => Some(Self::Archive),
             _ => None,
@@ -97,6 +127,10 @@ impl Kind {
             Self::Pdf => pdf::read(path),
             Self::Binary => (binary::read(path), Vec::new()),
             Self::Office => office::read(path),
+            Self::Checklist => {
+                let is = crate::workspace::project::library::list_mark(path);
+                (is.as_ref().map_or_default(library_fields), Vec::new())
+            }
         };
         fields.retain(|field| !field.value.is_empty());
         (FileInfo::Fields(fields), signatures)

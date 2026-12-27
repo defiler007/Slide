@@ -46,6 +46,8 @@ pub struct OfficeProperties {
     pub slides: Option<u32>,
     /// Document signatures declared in the package, without verification.
     pub signatures: Vec<crate::signature::DocumentSignature>,
+    /// The version of a Slide library's document it is.
+    pub library: Option<crate::library_mark::LibraryMark>,
 }
 
 /// Read the conventional package parts independently. A malformed or oversized part does
@@ -77,6 +79,7 @@ pub fn read(mut reader: impl Read + Seek) -> Option<OfficeProperties> {
         props.slides = count(&xml, "presentation", "sldIdLst", "sldId").or(props.slides);
     }
     props.signatures = signatures::read(&mut zip);
+    props.library = crate::library_mark::read_office(&mut zip);
     (props != OfficeProperties::default()).then_some(props)
 }
 

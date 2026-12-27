@@ -507,6 +507,7 @@ name = "arke-project"
 version = "0.0.0"
 dependencies = [
  "crc32fast",
+ "parking_lot",
  "serde",
  "serde_json",
  "sha2 0.11.1",

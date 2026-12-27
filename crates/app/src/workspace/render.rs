@@ -486,6 +486,7 @@ impl Render for Workspace {
             .children(self.dialogs.net())
             .children(self.dialogs.archive_password())
             .children(self.render_project_ask(window, cx))
+            .children(self.render_library_design(window, cx))
             .children(self.saved.card())
             .children(self.palette.open.as_ref().map(|(palette, _)| {
                 // Ctrl+T: clicking the backdrop closes it.

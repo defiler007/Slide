@@ -550,6 +550,8 @@ pub(crate) struct Workspace {
     dialogs: dialogs::Dialogs,
     /// New project: the name asked before the folder is created.
     project_ask: Option<project::ProjectAsk>,
+    /// The list of libraries, open over the window.
+    library_desk: Option<project::library::LibraryDesk>,
     /// The card of a workspace and the saved one this window shows (`saved.rs` keeps it).
     saved: saved::Saved,
     /// The pages open in this window's tabs: Home, Settings, Recycle Bin, What's new
@@ -845,6 +847,7 @@ impl Workspace {
             palette: PaletteOverlay::default(),
             dialogs: dialogs::Dialogs::default(),
             project_ask: None,
+            library_desk: None,
             saved: saved::Saved::new(),
             pages: pages::Pages::default(),
             startup: if start_default {

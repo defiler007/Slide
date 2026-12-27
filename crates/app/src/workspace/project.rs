@@ -28,6 +28,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+pub(crate) mod library;
 pub(crate) mod rules;
 mod search_panel;
 
@@ -237,6 +238,8 @@ pub(crate) struct ProjectPane {
     step_type_menu: Option<(Point<Pixels>, String)>,
     /// The open checklist shows its editing fields and commands ([`Self::authoring`]).
     author_mode: bool,
+    /// The box about the library, or an item of it, that is open over the page.
+    library_box: Option<library::OpenBox>,
     step_drag: Option<String>,
     /// Where the button went down on the step or group that may be dragged.
     step_drag_at: Option<Point<Pixels>>,
@@ -1489,6 +1492,7 @@ impl ProjectPane {
             step_menu: None,
             step_type_menu: None,
             author_mode: false,
+            library_box: None,
             step_drag: None,
             step_drag_at: None,
             step_drop: None,
@@ -1596,6 +1600,9 @@ impl ProjectPane {
             _closing: [
                 cx.on_release(|pane, cx| {
                     pane.save_before_closing(cx);
+                    if let Some(root) = pane.project_folder().filter(|_| pane.is_library()) {
+                        arke_project::forget_trial(&root);
+                    }
                     // For everyone else it is closed now, too.
                     if let Some(path) = pane.checklist_path.take() {
                         Self::release_list_open(&path, cx);
@@ -1649,7 +1656,7 @@ impl ProjectPane {
                         if settle_opens && let Ok(project) = arke_project::open_project(&path) {
                             arke_project::reseal_project_opens(&project.root, &actor);
                         }
-                        load_pane(&path, keep_list.as_deref(), &history)
+                        load_pane(&path, keep_list.as_deref(), &history, &actor)
                     }
                 })
                 .await;
@@ -2176,7 +2183,7 @@ impl ProjectPane {
             let loaded = cx
                 .background_spawn({
                     let path = path.clone();
-                    async move { arke_project::load_checklist(&path).map(|list| (path, list)) }
+                    async move { library::read_list(&path).map(|list| (path, list)) }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match loaded {
@@ -2201,10 +2208,14 @@ impl ProjectPane {
     fn show_checklist(
         &mut self,
         path: PathBuf,
-        list: Checklist,
+        mut list: Checklist,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // An edit gives the checklist as it is on disk, where a library keeps no answers.
+        if self.is_library() {
+            arke_project::show_trial(&path, &mut list);
+        }
         let same_list = self.checklist_path.as_ref() == Some(&path);
         if !same_list {
             self.save_before_leaving(cx);
@@ -2586,7 +2597,10 @@ impl ProjectPane {
 
     /// Takes a fresh copy of the open checklist. A field nobody edited here follows it, so that the
     /// fields and the checklist differ only where this person has something unsaved; that stays.
-    fn refresh_open_checklist(&mut self, list: Checklist, cx: &mut Context<Self>) {
+    fn refresh_open_checklist(&mut self, mut list: Checklist, cx: &mut Context<Self>) {
+        if let Some(path) = self.checklist_path.as_ref().filter(|_| self.is_library()) {
+            arke_project::show_trial(path, &mut list);
+        }
         self.pull_comments(cx);
         let previous = self.checklist.take();
         if let (Some(path), Some(was), Some(input)) =
@@ -2651,7 +2665,7 @@ impl ProjectPane {
             .collect();
         let mut wording = Vec::new();
         let mut title = None;
-        if self.author_mode {
+        if self.in_author_mode() {
             for step in steps() {
                 let (Some(code), Some(text)) =
                     (self.step_codes.get(&step.id), self.step_texts.get(&step.id))
@@ -3205,6 +3219,7 @@ impl ProjectPane {
                                             .gap(theme::s_12())
                                     })
                                     .children(self.project_warnings(cx))
+                                    .children(self.trial_line(cx))
                                     .children(self.conflict.clone().map(|text| {
                                         div()
                                             .debug_selector(|| "project-conflict".to_owned())
@@ -3244,6 +3259,7 @@ impl ProjectPane {
         let rules = self.render_rule_edit(window, cx);
         let circles = self.render_circles(cx);
         let tags = self.render_tag_dialog(window, cx);
+        let library_box = self.render_library_box(window, cx);
         body.children(library)
             .children(menu)
             .children(flyout)
@@ -3258,6 +3274,7 @@ impl ProjectPane {
             .children(circles)
             .children(rules)
             .children(tags)
+            .children(library_box)
             .into_any_element()
     }
 
@@ -5698,7 +5715,7 @@ impl ProjectPane {
                 .background_spawn({
                     let root = root.clone();
                     async move {
-                        let lists = arke_project::list_checklists(&root);
+                        let lists = library::with_trials(arke_project::list_checklists(&root));
                         let steps = arke_project::steps_in(&lists);
                         (lists, steps, arke_project::load_project(&root).ok())
                     }
@@ -6782,7 +6799,10 @@ impl ProjectPane {
         let Some(member) = project.state.member(&who.account) else {
             return false;
         };
-        if member.status != MemberStatus::Approved || project.state.archived.is_some() {
+        if member.status != MemberStatus::Approved
+            || project.state.archived.is_some()
+            || project.state.library.is_some()
+        {
             return false;
         }
         project.state.sign_rules.allows(sign_role, member.role)
@@ -8734,6 +8754,7 @@ impl ProjectPane {
     }
 
     fn dismiss_project_keys(&mut self, cx: &mut Context<Self>) {
+        self.library_box = None;
         self.menu = None;
         self.step_menu = None;
         self.step_type_menu = None;
@@ -8811,7 +8832,8 @@ impl ProjectPane {
             || self.confirm_delete.is_some()
             || self.rule_edit.is_some()
             || self.circles_open
-            || self.tag_dialog.is_some();
+            || self.tag_dialog.is_some()
+            || self.library_box.is_some();
         if covered || self.step_arrow_key(event, window, cx) || self.editing_text(window, cx) {
             return;
         }
@@ -8930,7 +8952,7 @@ impl ProjectPane {
 
     /// Whether the checklist is in author mode, and this person's role may still use it.
     fn authoring(&self, cx: &App) -> bool {
-        self.author_mode && self.may_in_list(ChecklistRight::AuthorMode, cx)
+        self.in_author_mode() && self.may_in_list(ChecklistRight::AuthorMode, cx)
     }
 
     /// Whether the checklist itself may be changed now: in author mode, by a role with `right`.
@@ -9709,6 +9731,13 @@ impl ProjectPane {
                     TreeAct::Tags,
                 ));
             }
+            rows.push(row(
+                "project-menu-properties",
+                t!("menu.properties").to_string(),
+                crate::commands::key_now("properties", cx).unwrap_or_default(),
+                Icon::Info,
+                TreeAct::Properties,
+            ));
             let can_sign = ["preparer", "reviewer", "partner"]
                 .into_iter()
                 .any(|id| self.may_sign_as(id, cx));
@@ -10242,12 +10271,18 @@ impl ProjectPane {
                     self.open_tag_dialog(TagTarget::File(path), window, cx);
                 }
             }
+            TreeAct::Properties => {
+                if let Some(path) = target {
+                    self.open_item_facts(path, window, cx);
+                }
+            }
         }
     }
 }
 
 #[derive(Clone, Copy)]
 enum TreeAct {
+    Properties,
     Checklist,
     Folder,
     File,
@@ -10335,7 +10370,7 @@ impl ProjectPane {
         } else if self.checklist.is_some() {
             let authoring = self.authoring(cx);
             // First, so it stays in place when author mode adds its commands.
-            if self.may_in_list(ChecklistRight::AuthorMode, cx) {
+            if !self.is_library() && self.may_in_list(ChecklistRight::AuthorMode, cx) {
                 bar = bar
                     .child(Self::author_mode_toggle(authoring, cx))
                     .child(menu_bar_split());
@@ -10405,8 +10440,26 @@ impl ProjectPane {
                     BarMenu::New,
                     cx,
                 ))
-                .child(menu_bar_split())
+                .child(menu_bar_split());
+            bar = if self.is_library() {
+                bar.child(Self::bar_button(
+                    "bar-library-info",
+                    Icon::Settings,
+                    t!("library.info").to_string(),
+                    true,
+                    cx,
+                    Self::open_library_info,
+                ))
                 .child(Self::bar_button(
+                    "bar-publish",
+                    Icon::Check,
+                    t!("library.publish").to_string(),
+                    structure,
+                    cx,
+                    Self::open_publish,
+                ))
+            } else {
+                bar.child(Self::bar_button(
                     "bar-setup",
                     Icon::Settings,
                     t!("project.setup_project").to_string(),
@@ -10436,6 +10489,8 @@ impl ProjectPane {
                     cx,
                     Self::check_library,
                 ))
+            };
+            bar = bar
                 .child(menu_bar_split())
                 .when(self.hides_items(), |bar| {
                     bar.child(self.visibility_button(cx))
@@ -12237,21 +12292,30 @@ fn load_pane(
     path: &Path,
     keep_list: Option<&Path>,
     history: &parking_lot::Mutex<arke_project::HistoryCache>,
+    actor: &Actor,
 ) -> Result<Loaded, arke_project::Error> {
-    let project = arke_project::open_project(path)?;
+    let mut project = arke_project::open_project(path)?;
+    // Without a name nobody can work in it yet: the page asks for one.
+    if project.state.library.is_some()
+        && !actor.name.trim().is_empty()
+        && !actor.initials.trim().is_empty()
+    {
+        project.state = arke_project::join_library(&project.root, actor)?;
+    }
     let tree = arke_project::list_tree(&project.root).ok();
     let history = history.lock().load(&project.root).unwrap_or_default();
     let signoffs = arke_project::load_signoffs(&project.root);
     let lists = tree.as_ref().map_or_default(arke_project::checklists_in);
+    let lists = library::with_trials(lists);
     let steps = arke_project::steps_in(&lists);
     let mut list_gone = false;
     let mut list_error = None;
     let checklist = keep_list.and_then(|list| {
-        let mut read = arke_project::load_checklist(list);
+        let mut read = library::read_list(list);
         if read.is_err() {
             // Another program replacing the file takes it away for a moment.
             std::thread::sleep(Duration::from_millis(200));
-            read = arke_project::load_checklist(list);
+            read = library::read_list(list);
         }
         match read {
             Ok(read) => Some((list.to_path_buf(), read)),
@@ -12290,8 +12354,11 @@ pub(crate) fn preview_markdown(path: &Path) -> Option<String> {
 
 fn list_preview_markdown(path: &Path) -> Option<String> {
     use std::fmt::Write as _;
-    let list = arke_project::load_checklist(path).ok()?;
+    let list = library::read_list(path).ok()?;
     let mut out = format!("# {}\n\n", shown_title(path, &list));
+    if let Some(version) = library::version_line(path, &list) {
+        let _ = write!(out, "*{version}*\n\n");
+    }
     let shown = rules::shown_on_disk(path, &list);
     for group in &list.groups {
         if shown
@@ -12594,6 +12661,8 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::PreparerFirst => t!("project.preparer_first").to_string(),
         Error::TagExists => t!("project.tag_exists").to_string(),
         Error::StepGone(_) => t!("project.step_gone").to_string(),
+        Error::NothingToPublish => t!("library.nothing").to_string(),
+        Error::NotLibrary(path) => t!("library.not_library", path = path.display()).into_owned(),
         Error::EmptyLibrary(path) => {
             t!("project.library_empty", name = item_name(path)).into_owned()
         }

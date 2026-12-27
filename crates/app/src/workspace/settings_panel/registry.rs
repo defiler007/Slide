@@ -1629,6 +1629,12 @@ pub(super) static ROWS: &[Row] = &[
         &s.project_libraries
     ))),
     Row::new(
+        (P::Projects, G::ProjectsIdentity, 40),
+        "project-library-design",
+        "library.design",
+        projects::library_design,
+    ),
+    Row::new(
         (P::Projects, G::ProjectsOpen, 20),
         "project-open-here",
         "settings.project_open_here",

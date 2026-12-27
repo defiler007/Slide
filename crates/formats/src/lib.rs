@@ -25,6 +25,7 @@ pub mod epub;
 pub mod exif;
 pub mod highlight;
 mod jxl;
+pub mod library_mark;
 pub mod markdown;
 pub mod office;
 pub mod office_properties;

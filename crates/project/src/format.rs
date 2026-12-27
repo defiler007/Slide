@@ -60,6 +60,57 @@ pub struct ProjectState {
     /// Tag ids on files and checklists, keyed by path relative to the project root.
     #[serde(default)]
     pub file_tags: BTreeMap<String, Vec<u64>>,
+    /// Set when this is a library that projects are made from, not a project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<LibraryInfo>,
+}
+
+/// What a library says about itself, and which versions of it were published.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibraryInfo {
+    /// The version published last. 0 before the first.
+    pub version: u32,
+    /// What it is for.
+    pub description: String,
+    /// Who wrote it.
+    pub author: String,
+    /// The firm or body behind it.
+    pub organisation: String,
+    /// The standards it follows, such as ISA or IFRS.
+    pub framework: String,
+    /// Where it applies.
+    pub country: String,
+    /// The language it is written in.
+    pub language: String,
+    /// From when it applies.
+    pub effective: String,
+    /// Whom to ask about it.
+    pub contact: String,
+    /// Anything else.
+    pub notes: String,
+    /// The published versions, oldest first.
+    pub releases: Vec<Release>,
+}
+
+/// One published version of a library.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Release {
+    /// Its number.
+    pub version: u32,
+    /// Unix seconds.
+    pub at: u64,
+    /// Who published it.
+    pub by: String,
+    /// What they said has changed.
+    pub note: String,
+    /// How many items were new in it.
+    pub added: usize,
+    /// How many items were changed.
+    pub changed: usize,
+    /// How many items were no longer in it.
+    pub removed: usize,
 }
 
 /// One project tag: a name, an emoji and a color.
@@ -517,6 +568,36 @@ pub struct Checklist {
     /// What the tag ids in it stand for, if it has any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_source: Option<TagSource>,
+    /// The published library version it is, if it was published in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<ListVersion>,
+}
+
+/// Which version of a library's checklist this is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListVersion {
+    /// The library's id.
+    pub library: String,
+    /// The checklist's id in the library.
+    pub id: String,
+    /// The library version it last changed in.
+    pub version: u32,
+    /// When that was published, in Unix seconds.
+    pub at: u64,
+    /// The same for its groups and steps, by the id they have here.
+    #[serde(default)]
+    pub parts: BTreeMap<String, PartVersion>,
+}
+
+/// Which version of a library's group or step this is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartVersion {
+    /// Its id in the library.
+    pub id: String,
+    /// The library version it last changed in.
+    pub version: u32,
+    /// When that was published, in Unix seconds.
+    pub at: u64,
 }
 
 /// The project that the tag ids in a checklist belong to. Another project has other ids.

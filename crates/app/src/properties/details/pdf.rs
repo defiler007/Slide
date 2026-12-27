@@ -13,7 +13,7 @@ pub(super) fn read(path: &std::path::Path) -> super::DocumentFields {
         return super::DocumentFields::default();
     };
     // As with the other detail readers, the caller drops rows with empty values.
-    let fields = vec![
+    let mut fields = vec![
         Detail::new(
             "props-pdf-version",
             t!("props.pdf_version"),
@@ -92,5 +92,6 @@ pub(super) fn read(path: &std::path::Path) -> super::DocumentFields {
             t!("props.pdf_producer_tip"),
         ),
     ];
+    fields.extend(pdf.library.iter().flat_map(super::library_fields));
     (fields, pdf.signatures)
 }
