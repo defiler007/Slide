@@ -33,7 +33,12 @@ private = { ignore = true }
 [advisories]
 version = 2
 unmaintained = "workspace"
-ignore = []
+ignore = [
+  # zbus 5 (Linux only): a message with an unknown header field cuts the program off from D-Bus.
+  # accesskit_unix, ashpd and ksni need zbus 5, and only 6 has the fix. Take this out once they
+  # move to it.
+  "RUSTSEC-2026-0724",
+]
 
 [bans]
 multiple-versions = "allow"
