@@ -21,7 +21,7 @@ fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settin
     cx.run_until_parked();
 }
 
-fn apply_prefs(cx: &mut VisualTestContext) {
+pub(super) fn apply_prefs(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         crate::prefs::apply(&SettingsStore::global(cx).read(cx).settings.clone(), cx);
     });
@@ -866,10 +866,10 @@ fn tags_column_follows_paths_and_visibility(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\tags"));
     app_wide_columns(cx);
     cx.update(|window, cx| {
-        let review = crate::slide_tags::save(None, "Review", "📝", 0x336699, cx).unwrap();
-        let ready = crate::slide_tags::save(None, "Ready", "✅", 0x229944, cx).unwrap();
-        crate::slide_tags::toggle(&[PathBuf::from(r"C:\tags\plan.txt")], review, cx);
-        crate::slide_tags::toggle(&[PathBuf::from(r"C:\tags\nested\plan.txt")], ready, cx);
+        let review = super::slide_tags::save(None, "Review", "📝", 0x336699, cx).unwrap();
+        let ready = super::slide_tags::save(None, "Ready", "✅", 0x229944, cx).unwrap();
+        super::slide_tags::toggle(&[PathBuf::from(r"C:\tags\plan.txt")], review, cx);
+        super::slide_tags::toggle(&[PathBuf::from(r"C:\tags\nested\plan.txt")], ready, cx);
         window.refresh();
     });
     let read = |cx: &mut VisualTestContext| {
@@ -890,7 +890,13 @@ fn tags_column_follows_paths_and_visibility(cx: &mut TestAppContext) {
     };
     toggle_tags(cx);
     assert!(!header_read(cx).contains(&Col::Tags.label().into_owned()));
-    assert!(read(cx).iter().all(|row| !row.contains("Review")));
+    // Told by the marks after the name instead.
+    let rows = read(cx);
+    assert!(
+        rows.iter().all(|row| !row.contains("📝 Review")),
+        "{rows:?}"
+    );
+    assert!(rows.iter().any(|row| row.contains("Review")), "{rows:?}");
     toggle_tags(cx);
     cx.dispatch_action(FocusSearch);
     cx.simulate_input("plan");

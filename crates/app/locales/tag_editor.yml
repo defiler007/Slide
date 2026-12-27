@@ -86,22 +86,22 @@ tag_editor.color:
   uk: Колір
   el-GR: Χρώμα
 tag_editor.invalid:
-  en: Enter a unique tag name without double quotes.
-  zh-TW: 請輸入不含雙引號且不重複的標籤名稱。
-  zh-CN: 请输入不含双引号且不重复的标签名称。
-  de: Gib einen eindeutigen Tag-Namen ohne doppelte Anführungszeichen ein.
-  es: Escribe un nombre de etiqueta único sin comillas dobles.
-  pt-BR: Insira um nome de etiqueta exclusivo sem aspas duplas.
-  ja: 二重引用符を含まない、重複しないタグ名を入力してください。
-  ru: Введите уникальное имя тега без двойных кавычек.
-  fr: Saisissez un nom d’étiquette unique sans guillemets doubles.
-  ko: 큰따옴표 없이 중복되지 않는 태그 이름을 입력하세요.
-  th: ป้อนชื่อแท็กที่ไม่ซ้ำกันโดยไม่ใช้เครื่องหมายอัญประกาศคู่
-  vi: Nhập tên thẻ không trùng lặp và không chứa dấu ngoặc kép.
-  it: Inserisci un nome di tag univoco senza virgolette doppie.
-  pl: Wpisz unikatową nazwę tagu bez podwójnych cudzysłowów.
-  uk: Введіть унікальну назву тегу без подвійних лапок.
-  el-GR: Εισαγάγετε μοναδικό όνομα ετικέτας χωρίς διπλά εισαγωγικά.
+  en: "Enter a name of up to %{max} characters, without commas or double quotes."
+  zh-TW: "請輸入最多 %{max} 個字元的名稱，不含逗號或雙引號。"
+  zh-CN: "请输入最多 %{max} 个字符的名称，不含逗号或双引号。"
+  de: "Gib einen Namen mit höchstens %{max} Zeichen ohne Kommas oder doppelte Anführungszeichen ein."
+  es: "Escribe un nombre de hasta %{max} caracteres, sin comas ni comillas dobles."
+  pt-BR: "Insira um nome de até %{max} caracteres, sem vírgulas nem aspas duplas."
+  ja: "カンマと二重引用符を含まない %{max} 文字以内の名前を入力してください。"
+  ru: "Введите имя до %{max} символов без запятых и двойных кавычек."
+  fr: "Saisissez un nom de %{max} caractères maximum, sans virgules ni guillemets doubles."
+  ko: "쉼표와 큰따옴표 없이 %{max}자 이내의 이름을 입력하세요."
+  th: "ป้อนชื่อไม่เกิน %{max} อักขระ โดยไม่ใช้จุลภาคหรืออัญประกาศคู่"
+  vi: "Nhập tên tối đa %{max} ký tự, không có dấu phẩy hoặc dấu ngoặc kép."
+  it: "Inserisci un nome di massimo %{max} caratteri, senza virgole né virgolette doppie."
+  pl: "Wpisz nazwę o długości do %{max} znaków, bez przecinków i podwójnych cudzysłowów."
+  uk: "Введіть назву до %{max} символів без ком і подвійних лапок."
+  el-GR: "Εισαγάγετε όνομα έως %{max} χαρακτήρες, χωρίς κόμματα ή διπλά εισαγωγικά."
 tag_editor.delete:
   en: Delete “%{name}” and remove it from all items? The items won’t be deleted.
   zh-TW: 要刪除「%{name}」並從所有項目移除此標籤嗎？項目本身不會被刪除。
@@ -119,3 +119,20 @@ tag_editor.delete:
   pl: Usunąć tag „%{name}” ze wszystkich elementów i skasować go? Elementy nie zostaną usunięte.
   uk: Видалити тег «%{name}» з усіх елементів? Самі елементи не буде видалено.
   el-GR: Διαγραφή του «%{name}» και κατάργησή του από όλα τα στοιχεία; Τα στοιχεία δεν θα διαγραφούν.
+tag_editor.no_emoji:
+  en: No emoji
+  zh-TW: 不使用表情符號
+  zh-CN: 不使用表情符号
+  de: Kein Emoji
+  es: Sin emoji
+  pt-BR: Sem emoji
+  ja: 絵文字なし
+  ru: Без эмодзи
+  fr: Aucun emoji
+  ko: 이모지 없음
+  th: ไม่ใช้อีโมจิ
+  vi: Không có emoji
+  it: Nessuna emoji
+  pl: Bez emoji
+  uk: Без емодзі
+  el-GR: Χωρίς emoji

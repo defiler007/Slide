@@ -39,7 +39,7 @@ use rust_i18n::t;
 
 use super::sizes::FolderSize;
 use super::view::decor::Decoration;
-use super::view::tag_marks::tag_mark;
+use super::view::tag_marks::tag_look;
 use super::{Explorer, ViewMode};
 use crate::shell::Shell;
 use crate::theme;
@@ -404,7 +404,7 @@ impl Told {
                         .flex()
                         .items_center()
                         .gap(theme::s_4())
-                        .child(tag_mark(tag.color, theme::s_8()))
+                        .child(tag_look(&tag.emoji, tag.color, theme::s_8()))
                         .child(tag.name)
                 });
                 d.child(

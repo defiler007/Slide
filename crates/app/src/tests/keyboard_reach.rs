@@ -23,6 +23,8 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+use arke_core::tags::TagColor;
+
 use super::screen::{self, Node, Screen};
 use super::*;
 
@@ -351,7 +353,7 @@ fn tag_editor_creates_edits_and_confirms_deletion(cx: &mut gpui::TestAppContext)
         view.update_in(cx, Explorer::edit_tags);
         cx.run_until_parked();
     };
-    let catalogue = |cx: &mut VisualTestContext| cx.update(|_, cx| crate::slide_tags::all(cx));
+    let catalogue = |cx: &mut VisualTestContext| cx.update(|_, cx| super::slide_tags::all(cx));
     open(cx);
     cx.simulate_input("Review");
     // Pass each picker button to reach its quick choices. Arrows pick the next preset.
@@ -364,13 +366,20 @@ fn tag_editor_creates_edits_and_confirms_deletion(cx: &mut gpui::TestAppContext)
         .find(|t| t.name == "Review")
         .unwrap();
     assert_eq!(created.emoji, "⭐");
-    assert_eq!(created.color, crate::theme::ACCENT_PRESETS[1].1);
+    assert_eq!(
+        created.color,
+        TagColor::Custom(crate::theme::ACCENT_PRESETS[1].1)
+    );
 
     open(cx);
     cx.simulate_input("Review");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert!(Screen::read(cx).find(&t!("tag_editor.invalid")).is_some());
+    assert!(
+        Screen::read(cx)
+            .find(&t!("tag.taken", name = "Review"))
+            .is_some()
+    );
     // The last tag is the one we added. Its name is selected for editing.
     cx.simulate_keystrokes("shift-tab end tab");
     cx.run_until_parked();
@@ -416,7 +425,7 @@ fn tag_editor_custom_color_and_gallery_only_apply_on_save(cx: &mut TestAppContex
     cx.run_until_parked();
     let saved = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| {
-            crate::slide_tags::all(cx)
+            super::slide_tags::all(cx)
                 .into_iter()
                 .find(|tag| tag.name == "Launch")
         })
@@ -433,7 +442,7 @@ fn tag_editor_custom_color_and_gallery_only_apply_on_save(cx: &mut TestAppContex
     screen::click(cx, &t!("workspaces.save"));
     let tag = saved(cx).unwrap();
     assert_eq!(tag.emoji, "🎢");
-    assert_eq!(tag.color, 0x214365);
+    assert_eq!(tag.color, TagColor::Custom(0x214365));
     view.update_in(cx, Explorer::edit_tags);
     cx.run_until_parked();
     screen::click(cx, "🎢 Launch");
@@ -699,7 +708,6 @@ const SURFACES: &[Surface] = &[
         kind: Kind::Dialog,
         // As F6 opens it, from the list of files.
         open: |ws, cx| {
-            super::tags::tags_on(cx);
             on_a_file(ws, cx);
             let view = view_of(ws, cx);
             cx.update(|window, cx| view.update(cx, |v, cx| v.hold_tag_list(window, cx)));

@@ -174,6 +174,7 @@ pub(crate) use top_bar::{
     AdminAlone, TitleLayout, page_search_row, tabs_in_title_bar, title_name_width,
     title_search_place,
 };
+pub(crate) use view::tag_marks::tag_look;
 
 // The confirmation's keys, which the Recycle Bin's confirmation uses too (#844).
 pub(crate) use bar_layout::edit_layout_button;
@@ -1296,6 +1297,8 @@ pub(crate) struct Explorer {
     similar: similar::Similar,
     /// The "this PC" query against the index (`scope.rs` keeps it).
     pc_query: scope::PcQuery,
+    /// The tag whose files are listed from the sidebar, and the term that finds them.
+    pub(crate) tag_view: Option<(arke_core::tags::TagId, String)>,
     typeahead: TypeAhead,
     /// An input method composing in the list, for the type-ahead (`list_ime.rs` keeps it).
     list_ime: list_ime::ListIme,
@@ -1655,7 +1658,6 @@ impl Explorer {
         // Thumbnail and system icon cache is shared app-wide; repaint when new images load.
         let media = MediaStore::global(&services, cx);
         let settings = SettingsStore::global(cx);
-        let tags = crate::slide_tags::TagStore::global(cx);
         let folder_views = crate::folder_views::FolderViewStore::global(cx);
         let preview =
             cx.new(|cx| preview::PreviewPane::new(services.clone(), events_tx.clone(), cx));
@@ -1663,7 +1665,6 @@ impl Explorer {
             cx.subscribe_in(&preview, window, Self::on_preview_event),
             cx.observe(&media, |_, _, cx| cx.notify()),
             cx.observe(&settings, Self::on_settings_changed),
-            cx.observe(&tags, |this: &mut Self, _, cx| this.on_tags_changed(cx)),
             cx.observe(&folder_views, Self::on_folder_views_changed),
             cx.subscribe_in(&path_input, window, Self::on_path_event),
             cx.on_blur(&input_focus, window, |this, _window, cx| {
@@ -1775,6 +1776,7 @@ impl Explorer {
             search_pick: search_select::SearchPick::default(),
             similar: similar::Similar::new(),
             pc_query: scope::PcQuery::default(),
+            tag_view: None,
             typeahead: TypeAhead::default(),
             list_ime: list_ime::ListIme::default(),
             // The grid scroll benchmark starts in large icons.

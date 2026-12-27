@@ -39,6 +39,9 @@ const STREAM_EVERY: Duration = Duration::from_millis(80);
 fn wanted(terms: &[Vec<String>], cx: &App) -> Vec<Vec<TagId>> {
     let tags = crate::tags::tags(cx);
     let ids = |name: &String| -> Vec<TagId> {
+        if name == arke_core::index_query::ANY_TAG {
+            return tags.iter().map(|tag| tag.id).collect();
+        }
         if let Some(tag) = named(&tags, name) {
             return vec![tag.id];
         }

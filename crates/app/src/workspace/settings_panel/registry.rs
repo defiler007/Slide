@@ -886,8 +886,6 @@ pub(super) static ROWS: &[Row] = &[
     .holds(on_off!(status_marks)),
     Row::new((P::Browsing, G::Shown, 67), "tags", "tag.list", files::tags)
         .words(&["label", "bookmark", "color", "tag.turn_off"])
-        // Arke's tags are off in Slide, which has its own.
-        .when(|p| p.s.tags_on)
         .holds(on_off!(tags_on)),
     Row::new(
         (P::Browsing, G::Shown, 70),

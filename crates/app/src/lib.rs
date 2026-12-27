@@ -659,14 +659,7 @@ fn app_main(mut args: Args) {
             },
             cx,
         );
-        slide_tags::TagStore::init(
-            if bench.is_some() {
-                None
-            } else {
-                crate::paths::roaming_file("tags.json")
-            },
-            cx,
-        );
+
         // The shelf, next to the settings file; benchmarks keep it in memory only
         shelf::ShelfStore::init(
             if bench.is_some() {
@@ -689,9 +682,18 @@ fn app_main(mut args: Args) {
             shell: Arc::new(shell.with_archives(archives)),
             remotes,
         };
-        // Arke's own tags are off in Slide, which has its own (`slide_tags.rs`): in memory only, so
-        // nothing of theirs is read or written.
-        tags::TagStore::init(None, None, cx);
+        // What is tagged, next to the settings file; benchmarks keep it in memory only
+        if bench.is_some() {
+            tags::TagStore::init(None, None, cx);
+        } else {
+            let (path, old) = (tags::default_path(), paths::roaming_file("tags.json"));
+            let carry_over = slide_tags::carry_over(old, path.as_deref());
+            let disk = (Arc::clone(&services.fs), Arc::clone(&services.shell));
+            tags::TagStore::init(path, Some(disk), cx);
+            if let Some(carry_over) = carry_over {
+                carry_over(cx);
+            }
+        }
         // The integration API (`api.rs`): `WM_COPYDATA` to any window, and the resident pipe.
         let api_queue = start_api(cx, &services);
         if bench.is_none() {

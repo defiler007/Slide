@@ -384,15 +384,15 @@ fn a_drop_on_results_goes_only_into_a_folder_found(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn tagging_selected_hits_uses_their_full_paths(cx: &mut TestAppContext) {
-    use crate::slide_tags as tags;
+    use super::slide_tags as tags;
     let (view, cx) = search(cx, same_names(), Arc::default(), "report", 3);
     let id = cx.update(|_, cx| tags::save(None, "Reports", "📄", 0x22_66_aa, cx).unwrap());
     select_both_reports(&view, cx);
     let notes = hit_index(&view, cx, r"notes\report.txt");
     right_click(&view, cx, Some(notes));
-    super::popup_menus::highlight_row(cx, &t!("menu.tag_file"));
+    super::popup_menus::highlight_row(cx, &t!("tag.list"));
     cx.simulate_keystrokes("right");
-    super::popup_menus::highlight_row(cx, "Reports");
+    cx.simulate_input("Reports");
     cx.simulate_keystrokes("enter");
     cx.update(|_, cx| {
         for path in both_reports() {

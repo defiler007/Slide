@@ -297,37 +297,37 @@ mod access_tests {
         (
             "file_archive",
             "open compress move_new choose_app fav_file_add tags shelf copy_path reveal props more cut \
-         copy rename delete extract_to extract_here copy_rel link keep free tag_file",
+         copy rename delete extract_to extract_here copy_rel link keep free",
         ),
         (
             "file_archive_rm",
             "open compress move_new choose_app fav_file_remove tags shelf copy_path reveal props more \
-         cut copy rename delete extract_to extract_here copy_rel link keep free tag_file",
+         cut copy rename delete extract_to extract_here copy_rel link keep free",
         ),
         (
             "files_archives",
             "open compress move_new tags shelf copy_path reveal props more cut copy rename delete \
-         extract_each extract_here copy_rel keep free tag_file",
+         extract_each extract_here copy_rel keep free",
         ),
         (
             "file_image",
             "open compress move_new choose_app fav_file_add tags shelf copy_path reveal props more cut \
-         copy rename delete set_bg copy_rel link keep free tag_file",
+         copy rename delete set_bg copy_rel link keep free",
         ),
         (
             "file_image_rm",
             "open compress move_new choose_app fav_file_remove tags shelf copy_path reveal props more \
-         cut copy rename delete set_bg copy_rel link keep free tag_file",
+         cut copy rename delete set_bg copy_rel link keep free",
         ),
         (
             "file_json",
             "open compress move_new choose_app fav_file_add tags shelf copy_path reveal props more cut \
-         copy rename delete import copy_rel link keep free tag_file",
+         copy rename delete import copy_rel link keep free",
         ),
         (
             "file_lnk",
             "open compress move_new choose_app fav_file_add tags shelf copy_path reveal props more cut \
-         copy rename delete file_location copy_rel link keep free tag_file",
+         copy rename delete file_location copy_rel link keep free",
         ),
         (
             "background",
@@ -463,7 +463,7 @@ mod access_tests {
          import=menu.import_settings compress=menu.compress move_new=menu.move_to_new_folder \
          new_window=menu.open_new_window link=menu.go_to_link_target \
          file_location=menu.open_file_location choose_app=menu.open_with_menu \
-         choose_other=menu.choose_another_app tag_file=menu.tag_file \
+         choose_other=menu.choose_another_app \
          tags=tag.list tags_off=tag.turn_off tags_on=tag.turn_on shelf=menu.add_to_shelf copy_path=menu.copy_path copy_rel=menu.copy_relative_path \
          reveal=menu.reveal_in_explorer props=menu.properties more=menu.more_options \
          keep=menu.keep_on_device free=menu.free_up_space cut=menu.cut copy=menu.copy \
@@ -595,9 +595,7 @@ mod access_tests {
 
     /// Letters taken from File Explorer that its own words have and ours don't: "Pin to Quick
     /// access" is Q there, and so is our "Add to favorites" (#702), shown as `(Q)` after the text.
-    const AFTER_THE_TEXT: [(&str, &str); 5] = [
-        // Every letter of "Tag file" is already taken in the archive menu.
-        ("en", "tag_file"),
+    const AFTER_THE_TEXT: [(&str, &str); 4] = [
         ("en", "fav_add"),
         ("en", "fav_remove"),
         ("en", "fav_file_add"),

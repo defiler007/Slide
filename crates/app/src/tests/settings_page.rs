@@ -369,8 +369,8 @@ fn settings_export_import_and_undo(cx: &mut TestAppContext) {
     let imported_prefix = before_mark(&t!("backup.imported", name = MARK));
     let tagged = sandbox.join("notes.txt");
     let id = cx.update(|_, cx| {
-        let id = crate::slide_tags::save(None, "From backup", "!", 0x225599, cx).unwrap();
-        crate::slide_tags::toggle(std::slice::from_ref(&tagged), id, cx);
+        let id = super::slide_tags::save(None, "From backup", "!", 0x225599, cx).unwrap();
+        super::slide_tags::toggle(std::slice::from_ref(&tagged), id, cx);
         id
     });
     set_density(cx, Density::Compact);
@@ -411,7 +411,7 @@ fn settings_export_import_and_undo(cx: &mut TestAppContext) {
 
     // Validating the file is not consent to apply it. Only exported sections are offered.
     set_density(cx, Density::Comfortable);
-    cx.update(|_, cx| crate::slide_tags::delete(id, cx));
+    cx.update(|_, cx| super::slide_tags::delete(id, cx));
     browse_to_import(cx, &shell, exported[0].clone());
     wait_screen(cx, "import choices", |cx| {
         screen::Screen::read(cx)
@@ -428,12 +428,12 @@ fn settings_export_import_and_undo(cx: &mut TestAppContext) {
     press_as(cx, "Button", &t!("backup.import_title"));
     wait_note(cx, "import", &|n| n.starts_with(imported_prefix.as_str()));
     assert_eq!(density(cx), Density::Compact);
-    assert!(cx.update(|_, cx| crate::slide_tags::has(&tagged, id, cx)));
+    assert!(cx.update(|_, cx| super::slide_tags::has(&tagged, id, cx)));
 
     // Undo restores the pre-import state.
     press_as(cx, "Button", &t!("backup.undo"));
     assert_eq!(density(cx), Density::Comfortable);
-    assert!(cx.update(|_, cx| !crate::slide_tags::all(cx).iter().any(|tag| tag.id == id)));
+    assert!(cx.update(|_, cx| !super::slide_tags::all(cx).iter().any(|tag| tag.id == id)));
 
     // A second import leaves both the unchecked appearance and the opt-in tags alone.
     browse_to_import(cx, &shell, exported[0].clone());
@@ -448,7 +448,7 @@ fn settings_export_import_and_undo(cx: &mut TestAppContext) {
         n.starts_with(imported_prefix.as_str())
     });
     assert_eq!(density(cx), Density::Comfortable);
-    assert!(!cx.update(|_, cx| crate::slide_tags::has(&tagged, id, cx)));
+    assert!(!cx.update(|_, cx| super::slide_tags::has(&tagged, id, cx)));
 
     // Other JSON isn't applied.
     let other = sandbox.join("package.json");

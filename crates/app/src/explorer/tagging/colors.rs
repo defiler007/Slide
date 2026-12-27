@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! The colors a tag can have, as a row of swatches: the set, and one of the user's own from a
-//! strip of hues.
+//! The colors a tag or a workspace can have, as a row of swatches: a set, and one of the user's
+//! own from a strip of hues.
 
 use std::rc::Rc;
 
@@ -48,7 +48,13 @@ pub(in crate::explorer) fn color_name(color: TagColor) -> String {
         TagColor::Blue => t!("accent.blue"),
         TagColor::Purple => t!("accent.purple"),
         TagColor::Gray => t!("tag.gray"),
-        TagColor::Custom(rgb) => return Accent::hex(rgb),
+        TagColor::Custom(rgb) => match theme::ACCENT_PRESETS.iter().find(|(_, c)| *c == rgb) {
+            Some((name, _)) => {
+                let key = format!("accent.{name}");
+                return t!(key.as_str()).into_owned();
+            }
+            None => return Accent::hex(rgb),
+        },
     }
     .into_owned()
 }
@@ -56,15 +62,19 @@ pub(in crate::explorer) fn color_name(color: TagColor) -> String {
 /// The swatches with `picked` ringed, and the strip of hues under them while `strip`. `focus`:
 /// one Tab stop, along which the arrows pick (not in a menu, whose keys are its own).
 pub(crate) fn color_row(
+    set: &[TagColor],
     picked: TagColor,
     strip: bool,
     focus: Option<&FocusHandle>,
     window: &Window,
     pick: &OnPick,
 ) -> impl IntoElement + use<> {
-    let own = matches!(picked, TagColor::Custom(_));
+    let own = !set.contains(&picked);
     let held = focus.is_some_and(|focus| focus.is_focused(window));
-    let swatches = TagColor::SET.into_iter().enumerate().map(|(ix, color)| {
+    let set: Rc<[TagColor]> = set.into();
+    let of = Rc::clone(&set);
+    let swatches = (0..set.len()).map(move |ix| {
+        let color = of[ix];
         let on_pick = Rc::clone(pick);
         let name = color_name(color);
         let el = swatch_dot(dot(), theme::tag(color))
@@ -105,7 +115,7 @@ pub(crate) fn color_row(
             d.track_focus(focus)
                 .key_stop()
                 .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    if let Some(color) = step(picked, &event.keystroke) {
+                    if let Some(color) = step(&set, picked, &event.keystroke) {
                         cx.stop_propagation();
                         on_pick(Pick::Color(color), window, cx);
                     }
@@ -131,16 +141,16 @@ pub(crate) fn color_row(
 }
 
 /// The color of the set an arrow key goes to from `at`.
-fn step(at: TagColor, key: &gpui::Keystroke) -> Option<TagColor> {
+fn step(set: &[TagColor], at: TagColor, key: &gpui::Keystroke) -> Option<TagColor> {
     if key.modifiers.modified() {
         return None;
     }
-    let count = TagColor::SET.len();
-    let now = TagColor::SET.iter().position(|color| *color == at);
+    let count = set.len();
+    let now = set.iter().position(|color| *color == at);
     let to = match key.key.as_str() {
         "right" | "down" => now.map_or(0, |ix| (ix + 1) % count),
         "left" | "up" => now.map_or(count - 1, |ix| (ix + count - 1) % count),
         _ => return None,
     };
-    TagColor::SET.get(to).copied()
+    set.get(to).copied()
 }

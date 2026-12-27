@@ -135,6 +135,9 @@ pub struct Tag {
     /// Its color.
     #[serde(default)]
     pub color: TagColor,
+    /// Slide's: the emoji drawn for it; empty for a bookmark in its color.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub emoji: String,
 }
 
 /// `name` as a tag can be called: no leading or trailing blanks, one space between words, no
@@ -680,6 +683,23 @@ impl TagItems {
             self.put(path, tags.clone());
         }
         Before(now)
+    }
+
+    /// Every item has what `these` say and nothing else: a backup taken over, or left again. What
+    /// they had is returned.
+    pub fn exchange(&mut self, these: Vec<(PathBuf, Vec<TagId>)>) -> Vec<(PathBuf, Vec<TagId>)> {
+        let had: Vec<_> = self
+            .items
+            .values()
+            .map(|item| (item.path.clone(), item.tags.clone()))
+            .collect();
+        for (path, _) in &had {
+            self.put(path, Vec::new());
+        }
+        for (path, tags) in these {
+            self.put(&path, tags);
+        }
+        had
     }
 
     /// Takes `tag` off every item: the tag is deleted.

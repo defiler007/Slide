@@ -269,7 +269,7 @@ impl Explorer {
         let parts: Vec<String> = found
             .into_iter()
             .chain(version)
-            .chain(decor.spoken_tags())
+            .chain(decor.spoken_tags(self.tags_in_cells()))
             .chain(cells)
             .collect();
         crate::a11y::item_label(name, &parts)
@@ -561,7 +561,7 @@ impl Explorer {
                 RenamePlace::Row,
                 Some(press),
                 rename_box_h(self.row_height()),
-                Self::row_tags(decor, room, cx),
+                Self::row_tags(decor, room, self.tags_in_cells(), cx),
             ))
             .children(super::super::compare::compare_badge(
                 self.compare_mark(&entry.name),
@@ -661,7 +661,7 @@ impl Explorer {
                             .child(self.name_column(ix, entry, rename_input, &decor, cx)),
                     )
                     .when(columns, |d| d.children(Self::column_row_tail(entry)))
-                    .when(cells, |d| d.children(self.detail_cells(entry, &tags)))
+                    .when(cells, |d| d.children(self.detail_cells(ix, entry, &tags, cx)))
                     .children(ime_anchor)
                     .into_any_element()
             })
@@ -1770,7 +1770,7 @@ impl Explorer {
                                                 }),
                                             ),
                                     )
-                                    .children(Self::row_tags(decor, false, cx)),
+                                    .children(Self::row_tags(decor, false, self.tags_in_cells(), cx)),
                             })
                             .children(snippet.map(snippet_line))
                             // At the end of the column, where Details has it.
@@ -1778,7 +1778,7 @@ impl Explorer {
                     ),
             )
             .when(self.col_shown(Col::Tags), |row| {
-                row.child(tags.cell(self.col_width(Col::Tags)))
+                row.child(tags.cell(ix, self.col_width(Col::Tags), cx))
             })
             .child(Self::location_cell(ix, &hit.rel, location, cx))
             .child(

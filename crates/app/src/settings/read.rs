@@ -152,6 +152,21 @@ pub(super) fn from_slice(json: &[u8]) -> serde_json::Result<(Settings, Vec<Strin
     serde_json::from_slice(json).map(from_keys)
 }
 
+/// Slide's "Tag file" in the menus until 0.15.4 is "Tags" now: hidden or moved, it stays so.
+fn one_tags_entry(keys: &mut Map<String, Value>) {
+    for list in ["menu_hidden", "menu_order", "menu_layout"] {
+        let Some(Value::Array(entries)) = keys.get_mut(list) else {
+            continue;
+        };
+        if entries.iter().any(|entry| entry == "tags") {
+            entries.retain(|entry| entry != "tag_file");
+        }
+        for entry in entries.iter_mut().filter(|entry| **entry == "tag_file") {
+            *entry = Value::from("tags");
+        }
+    }
+}
+
 /// Defines `from_keys`. Taking [`Settings`] apart names every field, so one left out of the lists
 /// below doesn't compile.
 macro_rules! settings {
@@ -174,14 +189,14 @@ macro_rules! settings {
             {
                 keys.insert("file_icons".to_owned(), Value::from("system"));
             }
+            one_tags_entry(&mut keys);
             let mut file = File { keys, unread: Vec::new(), kept: BTreeMap::new() };
             let mut settings = Settings::default();
             let Settings {
                 version,
                 other,
                 kept,
-                // Not read: Arke's tags stay off in Slide.
-                tags_on: _,
+
                 $($plain,)* $($lenient,)* $($list,)* $($unset_or_list,)* $($sections,)*
                 $($commands,)*
             } = &mut settings;
@@ -226,7 +241,7 @@ settings! {
         layout_tip_seen font font_weight text_size background_image background_opacity ui_scale sidebar_width
         selection_tint selection_outline selection_outline_width system_icons_tabs
         sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails status_marks
-        tag_names
+        tags_on tag_names
         sort_descending default_icon_size remember_folder_views keep_running open_folders_in_arke
         win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle
         warn_extension_change queue_same_drive verify_copies external_copy double_click_up

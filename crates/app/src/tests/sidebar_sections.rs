@@ -233,10 +233,10 @@ fn tags_collapse_and_the_keyboard_reaches_their_rows(cx: &mut TestAppContext) {
         st.sidebar_order = vec!["tags".to_owned(), "home".to_owned()];
     });
     let id = cx.update(|_, cx| {
-        crate::slide_tags::save(None, "Project notes", "📒", 0x42_63ce, cx).expect("new tag")
+        super::slide_tags::save(None, "Project notes", "📒", 0x42_63ce, cx).expect("new tag")
     });
     refresh(cx);
-    let row = format!("sidebar-tag-{id}");
+    let row = format!("sidebar-tag-{}", id.0);
     assert!(drawn(cx, &row));
     let at = bounds(cx, "tags-header").center();
     click(cx, at);
@@ -253,14 +253,14 @@ fn tags_collapse_and_the_keyboard_reaches_their_rows(cx: &mut TestAppContext) {
     assert!(!collapsed(cx, SidebarSection::Tags));
     assert!(drawn(cx, &row));
     let first = cx.update(|_, cx| {
-        crate::slide_tags::all(cx)
+        super::slide_tags::all(cx)
             .into_iter()
             .next()
             .expect("a tag")
     });
     cx.simulate_keystrokes("right");
     refresh(cx);
-    assert_eq!(cursor(cx), Some(format!("sidebar-tag-{}", first.id)));
+    assert_eq!(cursor(cx), Some(format!("sidebar-tag-{}", first.id.0)));
     cx.simulate_keystrokes("left");
     refresh(cx);
     assert_eq!(cursor(cx).as_deref(), Some("section-tags-header"));

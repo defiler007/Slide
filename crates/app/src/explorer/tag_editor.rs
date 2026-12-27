@@ -5,6 +5,7 @@
 //! The tag catalogue is edited one tag at a time. Picking a different tag only changes the
 //! draft; Save and the confirmed Delete are the only writes to the shared store.
 
+use arke_core::tags::{Tag, TagColor, TagId, clean_name};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyBinding, KeyDownEvent,
     MouseDownEvent, Role, ScrollHandle, Subscription, Window, actions, anchored, deferred, div,
@@ -13,12 +14,14 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Explorer;
+use super::view::tag_marks::tag_look;
 use crate::a11y::A11yExt as _;
 use crate::components::{Button, ButtonVariant, Dialog, DialogButtons, DialogWidth, error_line};
 use crate::keynav::KeyStop as _;
 use crate::net_dialog::{field, label};
 use crate::settings::Accent;
-use crate::slide_tags::{self as tags, Tag};
+use crate::slide_tags;
+use crate::tags::TagStore;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::{ColorChange, Spectrum};
@@ -29,6 +32,34 @@ const CONTEXT: &str = "TagEditor";
 const EMOJIS: [&str; 12] = [
     "🏷️", "⭐", "📌", "❤️", "✅", "⏳", "🔥", "💡", "💼", "🏠", "📚", "🎨",
 ];
+
+/// In the group of emojis, after [`EMOJIS`]: none, for a bookmark in the tag's color.
+const NO_EMOJI: usize = EMOJIS.len();
+
+/// One of the emojis to pick from, and what it is called; none is a bookmark in `color`.
+fn emoji_choice(emoji: &str, color: TagColor) -> (String, AnyElement) {
+    if emoji.is_empty() {
+        let bookmark = tag_look("", color, theme::scaled_px(10.));
+        return (
+            t!("tag_editor.no_emoji").into_owned(),
+            bookmark.into_any_element(),
+        );
+    }
+    let drawn = div().text_size(theme::fs_15()).child(emoji.to_owned());
+    (emoji.to_owned(), drawn.into_any_element())
+}
+
+/// A tag's color as the picker has it.
+fn rgb_of(color: TagColor) -> u32 {
+    match color {
+        TagColor::Custom(rgb) => rgb,
+        of_the_set => {
+            let shown = theme::tag(of_the_set);
+            let part = |part: f32| (part * 255.).round() as u32;
+            (part(shown.r) << 16) | (part(shown.g) << 8) | part(shown.b)
+        }
+    }
+}
 
 // Keep multi-codepoint icons together and only parse the full list when the gallery is open.
 fn gallery_emojis() -> impl Iterator<Item = &'static str> {
@@ -51,7 +82,8 @@ enum Group {
 
 enum Page {
     Form,
-    Delete,
+    /// Asks before deleting the tag, which so many items have.
+    Delete(usize),
     Gallery(ScrollHandle),
     Color {
         spectrum: Spectrum,
@@ -71,13 +103,24 @@ pub(super) struct Editor {
     name: Entity<TextInput>,
     scope: FocusHandle,
     cancel: FocusHandle,
-    invalid: bool,
+    /// What is wrong with the name.
+    invalid: Option<String>,
     page: Page,
     _input: Subscription,
 }
 
 impl Explorer {
     pub(crate) fn edit_tags(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit_tags_at(None, window, cx);
+    }
+
+    /// The editor, on the tag `at`, or on a new one.
+    pub(crate) fn edit_tags_at(
+        &mut self,
+        at: Option<TagId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.confirm_dialog.is_open() {
             return;
         }
@@ -87,7 +130,7 @@ impl Explorer {
             InputEvent::Cancel => this.cancel_tag_editor(window, cx),
             InputEvent::Changed => {
                 if let Some(editor) = &mut this.confirm_dialog.tag_editor
-                    && std::mem::take(&mut editor.invalid)
+                    && editor.invalid.take().is_some()
                 {
                     cx.notify();
                 }
@@ -95,7 +138,7 @@ impl Explorer {
         });
         window.focus(&name.focus_handle(cx), cx);
         self.confirm_dialog.tag_editor = Some(Box::new(Editor {
-            tags: tags::all(cx),
+            tags: crate::tags::tags(cx),
             selected: [0; 4],
             groups: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             extra_emoji: None,
@@ -104,10 +147,15 @@ impl Explorer {
             name,
             scope: cx.focus_handle(),
             cancel: cx.focus_handle().tab_stop(true),
-            invalid: false,
+            invalid: None,
             page: Page::Form,
             _input: input,
         }));
+        if let Some(editor) = &mut self.confirm_dialog.tag_editor
+            && let Some(ix) = editor.tags.iter().position(|tag| Some(tag.id) == at)
+        {
+            editor.pick(Group::Tags, ix + 1, cx);
+        }
         cx.notify();
     }
 
@@ -209,22 +257,63 @@ impl Explorer {
         let Some(editor) = &mut self.confirm_dialog.tag_editor else {
             return;
         };
-        let id = editor.tag().map(|tag| tag.id);
-        let name = editor.name.read(cx).text().to_owned();
-        if tags::save(id, &name, editor.emoji(), editor.color(), cx).is_some() {
+        let tag = editor.tag().cloned();
+        let typed = editor.name.read(cx).text().trim().to_owned();
+        let emoji = editor.emoji().to_owned();
+        let rgb = editor.color();
+        // One of the set, from another PC, stays as it is until another color is picked.
+        let color = match &tag {
+            Some(tag) if rgb_of(tag.color) == rgb => tag.color,
+            _ => TagColor::Custom(rgb),
+        };
+        // A name that can't be kept as typed is refused, not changed behind the user's back.
+        let fine = !typed.is_empty() && clean_name(&typed) == typed;
+        let saved = fine
+            && TagStore::global(cx).update(cx, |store, cx| {
+                let id = if let Some(tag) = &tag {
+                    Some(tag.id)
+                } else if arke_core::tags::named(&crate::tags::tags(cx), &typed).is_some() {
+                    None
+                } else {
+                    store.make_tag(&typed, Some(color), cx)
+                };
+                id.is_some_and(|id| store.change_tag(id, &typed, color, &emoji, cx))
+            });
+        if saved {
             self.close_tag_editor(window, cx);
         } else {
-            editor.invalid = true;
+            let known = crate::tags::tags(cx);
+            let taken = arke_core::tags::named(&known, &typed).is_some();
+            editor.invalid = Some(if taken {
+                t!("tag.taken", name = typed).into_owned()
+            } else {
+                let max = arke_core::tags::NAME_MAX;
+                t!("tag_editor.invalid", max = max).into_owned()
+            });
             window.focus(&editor.name.focus_handle(cx), cx);
             cx.notify();
         }
     }
 
     fn ask_delete_tag(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = self.confirm_dialog.tag_editor.as_ref();
+        let on = editor
+            .and_then(|editor| editor.tag())
+            .map_or(0, |tag| self.tagged_anywhere(tag.id, cx));
         if let Some(editor) = &mut self.confirm_dialog.tag_editor {
-            editor.page = Page::Delete;
+            editor.page = Page::Delete(on);
             window.focus(&editor.cancel, cx);
             cx.notify();
+        }
+    }
+
+    /// Deletes `tag`, off everything that has it; the notice offers it back.
+    fn delete_tag(&mut self, tag: &Tag, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_tag_editor(window, cx);
+        let undo = TagStore::global(cx).update(cx, |store, cx| store.remove_tag(tag.id, cx));
+        if let Some(undo) = undo {
+            let text = t!("tag.deleted", name = tag.name).into_owned();
+            self.tags_changed(text, undo, cx);
         }
     }
 }
@@ -248,7 +337,9 @@ impl Editor {
 
     // A saved tag can predate this palette. Keep its original choices available when renaming.
     fn emojis(&self) -> impl Iterator<Item = &str> {
-        EMOJIS.into_iter().chain(self.extra_emoji.as_deref())
+        let none = std::iter::once("");
+        let extra = self.extra_emoji.as_deref();
+        EMOJIS.into_iter().chain(none).chain(extra)
     }
 
     fn colors(&self) -> impl Iterator<Item = u32> {
@@ -259,9 +350,13 @@ impl Editor {
     }
 
     fn choose_emoji(&mut self, emoji: &str) {
-        let preset = EMOJIS.iter().position(|&e| e == emoji);
+        let preset = if emoji.is_empty() {
+            Some(NO_EMOJI)
+        } else {
+            EMOJIS.iter().position(|&e| e == emoji)
+        };
         self.extra_emoji = preset.is_none().then(|| emoji.to_owned());
-        self.selected[Group::Emoji as usize] = preset.unwrap_or(EMOJIS.len());
+        self.selected[Group::Emoji as usize] = preset.unwrap_or(NO_EMOJI + 1);
     }
 
     fn choose_color(&mut self, rgb: u32) {
@@ -291,9 +386,12 @@ impl Editor {
             self.scroll.scroll_to_item(index);
             let tag = self.tag().cloned();
             self.choose_emoji(tag.as_ref().map_or(EMOJIS[0], |t| t.emoji.as_str()));
-            self.choose_color(tag.as_ref().map_or(theme::ACCENT_PRESETS[0].1, |t| t.color));
+            self.choose_color(
+                tag.as_ref()
+                    .map_or(theme::ACCENT_PRESETS[0].1, |t| rgb_of(t.color)),
+            );
             let name = tag.map_or_else(String::new, |t| t.name);
-            self.invalid = false;
+            self.invalid = None;
             self.name.update(cx, |input, cx| {
                 input.set_text(name, cx);
                 input.select_all_text(cx);
@@ -461,24 +559,17 @@ impl Editor {
         let new = t!("tag_editor.new").into_owned();
         let tags = std::iter::once((new.clone(), div().child(new).into_any_element())).chain(
             self.tags.iter().map(|tag| {
-                let text = format!("{} {}", tag.emoji, tag.name);
+                let text = slide_tags::label(tag);
                 let item = div()
                     .min_w_0()
                     .truncate()
-                    .text_color(tags::color(tag.color))
+                    .text_color(slide_tags::color(tag.color))
                     .child(text.clone());
                 (text, item.into_any_element())
             }),
         );
-        let emojis = self.emojis().map(|emoji| {
-            (
-                emoji.to_owned(),
-                div()
-                    .text_size(theme::fs_15())
-                    .child(emoji.to_owned())
-                    .into_any_element(),
-            )
-        });
+        let bookmark = TagColor::Custom(self.color());
+        let emojis = self.emojis().map(|emoji| emoji_choice(emoji, bookmark));
         let colors = self.colors().enumerate().map(|(i, rgb)| {
             let text = theme::ACCENT_PRESETS.get(i).map_or_else(
                 || crate::settings::Accent::hex(rgb),
@@ -530,14 +621,11 @@ impl Editor {
                     .when(crate::a11y::active(), |d| {
                         d.child(crate::a11y::end_label_scope())
                     })
-                    .when(self.invalid, |d| {
-                        let error = t!("tag_editor.invalid").into_owned();
-                        d.child(
-                            error_line(error.clone())
-                                .id("tag-error")
-                                .a11y_live(Role::Alert, error),
-                        )
-                    }),
+                    .children(self.invalid.clone().map(|error| {
+                        error_line(error.clone())
+                            .id("tag-error")
+                            .a11y_live(Role::Alert, error)
+                    })),
             )
             .child(self.choices(
                 Group::Emoji,
@@ -616,20 +704,24 @@ impl Editor {
                 ))
             };
             dialog.buttons(DialogButtons::new(self.cancel_button(cx), done))
-        } else if let Some(tag) = self.tag().filter(|_| matches!(self.page, Page::Delete)) {
-            let id = tag.id;
+        } else if let (Some(tag), Page::Delete(on)) = (self.tag(), &self.page) {
+            let tag = tag.clone();
+            let delete = if *on == 0 {
+                t!("menu.delete").into_owned()
+            } else {
+                tn!("tag.delete_on", *on).into_owned()
+            };
             dialog
                 .alert(true)
                 .message(t!("tag_editor.delete", name = tag.name).into_owned())
                 .buttons(
                     DialogButtons::new(
                         self.cancel_button(cx),
-                        Button::new("tag-confirm-delete", t!("menu.delete").into_owned()).on_click(
-                            cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                tags::delete(id, cx);
-                                this.close_tag_editor(window, cx);
-                            }),
-                        ),
+                        Button::new("tag-confirm-delete", delete).on_click(cx.listener(
+                            move |this, _: &ClickEvent, window, cx| {
+                                this.delete_tag(&tag, window, cx);
+                            },
+                        )),
                     )
                     .danger(true)
                     .default_cancel(true),

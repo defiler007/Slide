@@ -318,10 +318,6 @@ pub(super) struct PcQuery {
     serial: u64,
     /// The query running, until its results are in.
     task: Option<gpui::Task<()>>,
-    /// Tag queries don't depend on the state of the file index.
-    pub(super) tagged: bool,
-    /// A single-tag view follows edits to that tag's name.
-    tag: Option<(u64, String)>,
     /// From the first query to the end of the scope.
     open: Option<OnScreen>,
     /// More names matched the last query than it lists: as typed, and similar ones.
@@ -356,8 +352,6 @@ impl PcQuery {
     pub(super) fn cancel(&mut self) {
         self.serial += 1;
         self.task = None;
-        self.tagged = false;
-        self.tag = None;
     }
 
     /// The scope is left: the query in flight goes, and no index tells of changes any more.
@@ -768,91 +762,33 @@ impl Explorer {
             .on_key_down(cx.listener(Self::panel_key_down))
     }
 
-    /// Tag results share the PC result list, not the optional whole-PC index.
-    pub(super) fn on_tags_changed(&mut self, cx: &mut Context<Self>) {
-        if self.search.global && self.pc_query.tagged {
-            if let Some((id, term)) = &self.pc_query.tag
-                && self.query == *term
-                && let Some(tag) = crate::slide_tags::all(cx).iter().find(|t| t.id == *id)
-                && crate::slide_tags::term(&tag.name) != self.query
-            {
-                self.query = crate::slide_tags::term(&tag.name);
-                // A panel or sidebar pick is a token; a term still being typed is plain text.
-                if let [token] = self.filter_terms.as_mut_slice() {
-                    token.clone_from(&self.query);
-                } else {
-                    self.filter_input
-                        .update(cx, |input, cx| input.set_text(&self.query, cx));
-                }
-            }
-            self.run_global(cx);
+    /// A view of one tag, opened from the sidebar, keeps to that tag as it gets another name.
+    pub(super) fn follow_tag_name(&mut self, cx: &mut Context<Self>) {
+        let Some((id, term)) = self.tag_view.clone().filter(|_| self.search.global) else {
+            return;
+        };
+        if self.query != term {
+            self.tag_view = None;
+            return;
         }
-        cx.notify();
-    }
-
-    /// Stat only the assigned files, off the UI thread. A cancelled query drops the receiver
-    /// so a long scan stops when the user changes the text or leaves the results.
-    fn run_tag_search(
-        &mut self,
-        candidates: crate::slide_tags::Candidates,
-        rest: &str,
-        cx: &mut Context<Self>,
-    ) {
-        let fs = Arc::clone(&self.services.fs);
-        let show_hidden = self.display.show_hidden;
-        let query = iq::Query::parse(rest, crate::platform::sys::clock());
-        let serial = self.pc_query.serial;
-        let generation = self.search.service.current_gen();
-        let (tx, rx) = flume::bounded(1);
-        super::spawn_thread("tag-search", move || {
-            let mut hits = Vec::new();
-            let mut scanned = 0;
-            let mut errors = 0;
-            let mut matches = arke_core::filter::entry_matcher(&query);
-            for path in candidates.paths() {
-                if tx.is_disconnected() {
-                    return;
-                }
-                scanned += 1;
-                let Ok(entry) = fs.stat(path) else {
-                    errors += 1;
-                    continue;
-                };
-                if entry.is_dir_like() || entry.concealed(show_hidden) || !matches(&entry) {
-                    continue;
-                }
-                hits.push(Arc::new(SearchHit {
-                    rel: Arc::from(path.to_string_lossy().as_ref()),
-                    entry,
-                    snippet: None,
-                }));
-            }
-            let _ = tx.send(SearchResults {
-                root: PathBuf::new(),
-                generation,
-                scanned,
-                errors,
-                matched: u32::try_from(hits.len()).unwrap_or(u32::MAX),
-                hits: Arc::new(hits),
-                searching: false,
-                truncated: false,
-                contents: false,
-                read: 0,
-                similar: 0,
-            });
-        });
-        self.pc_query.task = Some(cx.spawn(async move |this, cx| {
-            let Ok(found) = rx.recv_async().await else {
-                return;
-            };
-            let _ = this.update(cx, |this, cx| {
-                if this.pc_query.serial == serial && this.search.global {
-                    let results = this.arrange_results(found);
-                    this.show_search_results(results, Fresh::Query);
-                    cx.notify();
-                }
-            });
-        }));
+        let tags = crate::tags::tags(cx);
+        let Some(tag) = tags.iter().find(|tag| tag.id == id) else {
+            return;
+        };
+        let now = crate::slide_tags::term(&tag.name);
+        if now == term {
+            return;
+        }
+        self.query.clone_from(&now);
+        self.tag_view = Some((id, now));
+        // A panel or sidebar pick is a token; a term still being typed is plain text.
+        if let [token] = self.filter_terms.as_mut_slice() {
+            token.clone_from(&self.query);
+        } else {
+            self.filter_input
+                .update(cx, |input, cx| input.set_text(&self.query, cx));
+        }
+        self.run_global(cx);
     }
 
     /// Query "this PC" in the background and swap in results when they arrive (dropped if the text
@@ -865,22 +801,6 @@ impl Explorer {
     /// where it is: the cursor and the selection on their hits, the scroll position, the header's
     /// order, and similar results listed or not. Its results that are the same change nothing.
     fn query_pc(&mut self, ask: Ask, cx: &mut Context<Self>) {
-        self.pc_query.tag = None;
-        self.pc_query.tagged = false;
-        if !crate::tags::on(cx)
-            && let Some((names, rest)) = iq::take_tags(&self.query)
-        {
-            self.pc_query.tagged = true;
-            let candidates = crate::slide_tags::Candidates::new(&names, cx);
-            if names.len() == 1
-                && rest.is_empty()
-                && let Some(tag) = candidates.single()
-            {
-                self.pc_query.tag = Some((tag.id, crate::slide_tags::term(&tag.name)));
-            }
-            self.run_tag_search(candidates, &rest, cx);
-            return;
-        }
         let why = match ask {
             Ask::Typed => Fresh::Query,
             Ask::Changed => Fresh::Changed,
@@ -1081,7 +1001,7 @@ impl Explorer {
             return;
         };
         self.pc_query.watch = Some(cx.observe(&global, |this: &mut Self, _, cx| {
-            if this.active_scope() == Scope::Computer && !this.pc_query.tagged {
+            if this.active_scope() == Scope::Computer {
                 cx.notify();
             }
         }));
@@ -1094,12 +1014,6 @@ impl Explorer {
     /// Left side of the context bar (this PC): match count and index status.
     pub(super) fn computer_info(&self, cx: &App) -> Vec<String> {
         let mut parts = Vec::new();
-        if self.pc_query.tagged {
-            if let Some(r) = &self.search.results {
-                parts.push(tn!("info.matched", r.hits.len()).into_owned());
-            }
-            return parts;
-        }
         if let Some(r) = &self.search.results {
             // The index returns only the top matches, so the total is unknown. Exact and similar
             // matches are capped apart.
@@ -1131,8 +1045,7 @@ impl Explorer {
     /// incomplete ([`index_incomplete`]) and nothing has been found yet (a search that finished
     /// empty would otherwise read as "no matches").
     pub(crate) fn shows_building_state(&self, cx: &App) -> bool {
-        !self.pc_query.tagged
-            && !self.searches_tags()
+        !self.searches_tags()
             && index_incomplete(cx)
             && self
                 .search
@@ -1144,11 +1057,8 @@ impl Explorer {
     /// Placeholder for "this PC" when there's nothing to list yet (off, no text, still indexing);
     /// `None` once there are results.
     pub(super) fn computer_placeholder(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.pc_query.tagged && !iq::has_content_term(&self.query) {
-            return None;
-        }
         // What has a tag is known without the index.
-        if !self.pc_query.tagged && !Self::computer_enabled(cx) && !self.searches_tags() {
+        if !Self::computer_enabled(cx) && !self.searches_tags() {
             return Some(Self::computer_off_state(cx));
         }
         if iq::has_content_term(&self.query) {
@@ -1310,7 +1220,10 @@ impl Explorer {
         } else {
             (self.scope(), self.search.within.as_deref())
         };
-        if let Some((_, tag)) = &self.pc_query.tag
+        if let Some((_, tag)) = self
+            .tag_view
+            .as_ref()
+            .filter(|(_, term)| *term == self.query)
             && self.search.global
         {
             return Some(tag.clone());

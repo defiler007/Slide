@@ -334,7 +334,6 @@ pub(crate) enum MenuCommand {
     /// Put the targets on the shelf.
     AddToShelf,
     /// Assign one of Slide's tags to every selected file, or remove it if all already have it.
-    ToggleSlideTag(u64),
     EditTags,
     /// The shelf's list: take the targets off the shelf, as Delete does there.
     TakeOffShelf,
@@ -568,8 +567,6 @@ pub(crate) struct MenuItem {
     icon: Option<MenuIcon>,
     /// Arke's own icon (`icon` is the one carried by Windows menu items).
     glyph: Option<Icon>,
-    /// A user-defined tag's emoji and RGB color. Keep the emoji even when checked.
-    slide_tag: Option<(SharedString, u32)>,
     checked: bool,
     /// Default command, drawn bold.
     bold: bool,
@@ -580,8 +577,8 @@ pub(crate) struct MenuItem {
     /// Windows menu items: the canonical verb, which says where it comes from (a registry
     /// command's verb, a packaged app's command's `{CLSID}`; most extensions' items have none).
     verb: Option<String>,
-    /// A tag's row: its color. It keeps its bookmark while checked, and has the check at the end.
-    tag: Option<arke_core::tags::TagColor>,
+    /// A tag's row: its emoji and color. It keeps its look while checked, and has the check at the end.
+    tag: Option<tags::Look>,
 }
 
 #[derive(Clone)]
@@ -625,13 +622,7 @@ impl MenuEntry {
 
     const fn has_mark(&self) -> bool {
         match self {
-            Self::Item(i) => {
-                i.icon.is_some()
-                    || i.glyph.is_some()
-                    || i.checked
-                    || i.tag.is_some()
-                    || i.slide_tag.is_some()
-            }
+            Self::Item(i) => i.icon.is_some() || i.glyph.is_some() || i.checked || i.tag.is_some(),
             Self::Submenu { icon, glyph, .. } => icon.is_some() || glyph.is_some(),
             Self::Actions(_) | Self::Separator => false,
         }
@@ -679,7 +670,6 @@ impl MenuEntry {
                     enabled,
                     icon: icon(i),
                     glyph: None,
-                    slide_tag: None,
                     checked,
                     bold: default,
                     danger: false,
@@ -797,7 +787,6 @@ const fn text_row(
         enabled,
         icon: None,
         glyph: None,
-        slide_tag: None,
         checked: false,
         bold: false,
         danger: false,

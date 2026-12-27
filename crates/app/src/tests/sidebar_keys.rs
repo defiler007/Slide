@@ -169,8 +169,8 @@ fn cursor(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> Option<String> 
     ws.update(cx, |ws, cx| ws.sidebar().read(cx).cursor())
 }
 
-/// F6 goes from the list to the sidebar, the path bar, the pane row's buttons, the search box
-/// and back; Shift+F6 the other way. In the sidebar the cursor starts on the current
+/// F6 goes from the list to the sidebar, the path bar, the pane row's buttons, the search box, the
+/// list of tags and back; Shift+F6 the other way. In the sidebar the cursor starts on the current
 /// folder.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
@@ -187,7 +187,11 @@ fn f6_goes_round_the_window(cx: &mut TestAppContext) {
     key(cx, "f6");
     assert_eq!(region(&ws, cx), "search");
     key(cx, "f6");
+    assert_eq!(region(&ws, cx), "tags");
+    key(cx, "f6");
     assert_eq!(region(&ws, cx), "list");
+    key(cx, "shift-f6");
+    assert_eq!(region(&ws, cx), "tags");
     key(cx, "shift-f6");
     assert_eq!(region(&ws, cx), "search");
     key(cx, "shift-f6");

@@ -176,7 +176,7 @@ pub(in crate::explorer) fn tags_stamp(cx: &App) -> u64 {
         let settings = &settings.read(cx).settings;
         (settings.tags_on, settings.tag_names).hash(&mut hasher);
         for tag in &settings.tags {
-            tag.name.hash(&mut hasher);
+            (&tag.name, &tag.emoji).hash(&mut hasher);
         }
     }
     hasher.finish()
@@ -203,6 +203,7 @@ impl Explorer {
     pub(super) fn sync_tags(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.follow_outside(cx);
         self.sync_tag_list(window, cx);
+        self.follow_tag_name(cx);
         self.follow_tags(cx);
         let tagging = &mut self.tagging;
         if !tagging.pinned.is_empty() || tagging.over.is_some() {
@@ -292,6 +293,13 @@ impl Explorer {
         };
         if self.tagging.over != over {
             self.tagging.over = over;
+            cx.notify();
+        }
+    }
+
+    /// The pointer is on no tag any more.
+    pub(super) fn leave_tags(&mut self, cx: &mut Context<Self>) {
+        if self.tagging.over.take().is_some() {
             cx.notify();
         }
     }

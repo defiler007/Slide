@@ -16,7 +16,7 @@ use rust_i18n::t;
 use super::access::own_access;
 use super::build::{
     add_cloud_items, add_custom_rows, archive_menu, buttons_as_rows, command_entry, file_pin_label,
-    hide_entries, more_options, order_slot, pin_label, remote_menu, tag_submenu,
+    hide_entries, more_options, order_slot, pin_label, remote_menu,
 };
 use super::open_with::open_with_submenu;
 use super::submenus::folded;
@@ -715,7 +715,6 @@ fn file(kind: MenuKind) -> Vec<MenuEntry> {
             ),
         ]);
     }
-    rows.push(tag_submenu(Vec::new()));
     rows.push(open_with_submenu(&[]));
     rows.push(item(file_pin_label(false), None, C::TogglePin));
     closing_rows(&mut rows, !search);
@@ -806,7 +805,6 @@ fn several() -> Vec<MenuEntry> {
             C::OpenInNewWindow,
         ),
     ]);
-    rows.push(tag_submenu(Vec::new()));
     closing_rows(&mut rows, true);
     rows
 }
@@ -1007,11 +1005,7 @@ mod tests {
     /// Every entry of the layout is in some kind of menu Settings shows, so each can be placed.
     #[test]
     fn every_entry_can_be_placed() {
-        let settings = Settings {
-            // Arke's own tags: off in Slide.
-            tags_on: true,
-            ..Settings::default()
-        };
+        let settings = Settings::default();
         for key in ENTRIES {
             let found = MenuKind::ALL.iter().any(|&kind| {
                 owners(kind, &settings).contains(&Some(Owner::Entry(key)))

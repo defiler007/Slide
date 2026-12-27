@@ -299,17 +299,22 @@ impl Workspace {
     }
 
     /// The sidebar opens the same view as a tag query. Leave PDFs and locked tabs intact.
-    pub(crate) fn open_tag(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tag) = crate::slide_tags::all(cx)
-            .into_iter()
-            .find(|tag| tag.id == id)
-        else {
+    pub(crate) fn open_tag(
+        &mut self,
+        id: arke_core::tags::TagId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tag) = crate::tags::tags(cx).into_iter().find(|tag| tag.id == id) else {
             return;
         };
         if self.pdf_open() || self.active_view().read(cx).locked {
             self.open_tab(self.current_dir(cx), self.active + 1, true, window, cx);
         }
-        self.search_computer(crate::slide_tags::term(&tag.name), window, cx);
+        let term = crate::slide_tags::term(&tag.name);
+        self.search_computer(term.clone(), window, cx);
+        self.active_view()
+            .update(cx, |view, _| view.tag_view = Some((id, term)));
         self.focus_active(window, cx);
     }
 

@@ -70,9 +70,9 @@ Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Ser
 - **Projects with checklists.** A Slide project keeps a folder's files, checklists and sign-offs
   together, with roles for who may edit, answer and complete. It stays smooth with thousands of files
   ([more](docs/features.md#projects)).
-- **Tags and Windows icons.** Files can carry Slide tags, and files, folders and tabs can use the
-  Windows file system icons. Settings › About and updates › Program details shows the application,
-  assemblies, copyrights and license.
+- **Tags and Windows icons.** Files and folders can have tags with an emoji and a color, and files,
+  folders and tabs can use the Windows file system icons. Settings › About and updates › Program
+  details shows the application, assemblies, copyrights and license.
 - **It's safe with your system.** Nothing in Windows changes unless you ask for it ([what can change,
   and how it is undone](docs/system-changes.md)). Shell extensions from other programs run in a
   separate process, so a buggy one can't take Slide down.

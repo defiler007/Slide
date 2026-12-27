@@ -47,6 +47,25 @@ pub(in crate::explorer) fn tag_mark(color: TagColor, width: Pixels) -> Svg {
     bookmark(Icon::TagMark, color, width)
 }
 
+/// What stands for a tag where a bookmark `width` wide would: its emoji, or that bookmark.
+pub(crate) fn tag_look(emoji: &str, color: TagColor, width: Pixels) -> Div {
+    let look = div().flex_none();
+    if emoji.is_empty() {
+        look.child(tag_mark(color, width))
+    } else {
+        look.ui_font()
+            .text_size(emoji_size(width))
+            .line_height(gpui::relative(theme::LH_TIGHT))
+            .whitespace_nowrap()
+            .child(SharedString::from(emoji.to_owned()))
+    }
+}
+
+/// The text size of an emoji as tall as a bookmark `width` wide.
+fn emoji_size(width: Pixels) -> Pixels {
+    width * TALL
+}
+
 /// "+2": the tags there is no room for.
 fn more(count: usize) -> Div {
     div()
@@ -58,18 +77,18 @@ fn more(count: usize) -> Div {
 }
 
 /// A tag's name written out, on a wash of its color.
-fn named(name: &str, color: TagColor) -> Div {
+fn named(tag: &Tag) -> Div {
     div()
         .flex_none()
         .max_w(theme::width_for_text(96.))
         .px(theme::s_6())
         .rounded(theme::r_4())
-        .bg(theme::tag_wash(color))
+        .bg(theme::tag_wash(tag.color))
         .ui_font()
         .text_size(theme::fs_11())
         .text_color(theme::text())
         .truncate()
-        .child(SharedString::from(name.to_owned()))
+        .child(SharedString::from(crate::slide_tags::label(tag)))
 }
 
 /// The hollow bookmark of a folder that holds tagged items, and how many.
@@ -101,11 +120,20 @@ pub(in crate::explorer) fn row_tags_width(
     let shown = tags.iter().take(SHOWN);
     let (marks, gap) = if names {
         let cap = theme::width_for_text(96.);
-        let pills = shown.map(|tag| text(&tag.name).min(cap) + theme::s_6() * 2.);
+        let pills =
+            shown.map(|tag| text(&crate::slide_tags::label(tag)).min(cap) + theme::s_6() * 2.);
         (pills.fold(Pixels::ZERO, |sum, w| sum + w), theme::s_4())
     } else {
-        let one = mark_w() + theme::s_2() * 2.;
-        (one * shown.len() as f32, theme::s_2())
+        let marks = shown.map(|tag| {
+            let look = if tag.emoji.is_empty() {
+                mark_w()
+            } else {
+                // `text` measures at the size of the names written out.
+                text(&tag.emoji) * (emoji_size(mark_w()) / theme::fs_11())
+            };
+            look + theme::s_2() * 2.
+        });
+        (marks.fold(Pixels::ZERO, |sum, w| sum + w), theme::s_2())
     };
     let left = tags.len().saturating_sub(SHOWN);
     let more = if left > 0 {
@@ -119,13 +147,15 @@ pub(in crate::explorer) fn row_tags_width(
 
 impl Explorer {
     /// What an item's row shows of tags, after its name. `room`: enough for a folder to name the
-    /// tag it holds items of.
+    /// tag it holds items of. `column`: the row has a cell that names its tags.
     pub(in crate::explorer) fn row_tags(
         decor: &Decoration,
         room: bool,
+        column: bool,
         cx: &Context<Self>,
     ) -> Option<Div> {
         let ItemTags { tags, holds, .. } = decor.tags();
+        let tags = if column { &[] } else { &tags[..] };
         if tags.is_empty() && holds.is_none() {
             return None;
         }
@@ -133,13 +163,13 @@ impl Explorer {
         let marks = tags.iter().take(SHOWN).enumerate().map(|(nth, tag)| {
             let id = tag.id;
             let mark = if names {
-                named(&tag.name, tag.color).into_any_element()
+                named(tag).into_any_element()
             } else {
                 // Wider than the bookmark, so it is easy to rest on.
                 div()
                     .px(theme::s_2())
                     .py(theme::s_4())
-                    .child(tag_mark(tag.color, mark_w()))
+                    .child(tag_look(&tag.emoji, tag.color, mark_w()))
                     .into_any_element()
             };
             div()
@@ -177,7 +207,7 @@ impl Explorer {
                 .flex_none()
                 .flex()
                 .items_center()
-                .child(tag_mark(first.color, width))
+                .child(tag_look(&first.emoji, first.color, width))
                 .when(tags.len() > 1, |d| d.child(more(tags.len() - 1))),
         )
     }

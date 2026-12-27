@@ -32,7 +32,7 @@ use crate::components::{Button, CheckState, Checkbox, Dialog, DialogButtons, Dia
 use crate::settings::backup::{Backup, Section, Selection};
 use crate::settings::{BackupError, SettingsStore};
 use crate::shell::{KnownFolder, PlaceKind};
-use crate::slide_tags::TagStore;
+use crate::slide_tags::Snapshot;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::Workspace;
@@ -91,7 +91,7 @@ impl Workspace {
         };
         let settings = SettingsStore::global(cx).read(cx).settings.clone();
         let tags = if selected.contains(&Section::Tags) {
-            TagStore::global(cx).read(cx).snapshot()
+            Snapshot::now(cx)
         } else {
             None
         };
@@ -157,7 +157,7 @@ impl Workspace {
 fn exchange(backup: &mut Backup, selected: &Selection, cx: &mut App) -> Result<(), BackupError> {
     if selected.contains(&Section::Tags) {
         let tags = backup.tags.as_mut().ok_or(BackupError::InvalidTags)?;
-        if !TagStore::global(cx).update(cx, |store, cx| store.exchange(tags, cx)) {
+        if !tags.exchange(cx) {
             return Err(BackupError::NotReady);
         }
     }

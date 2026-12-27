@@ -1036,15 +1036,18 @@ impl Sidebar {
                         places.extend(drives);
                     }
                 }
-                Item::Tags if !super::sidebar::section_hidden(SidebarSection::Tags, cx) => {
-                    let tags = crate::slide_tags::all(cx);
+                Item::Tags
+                    if crate::tags::on(cx)
+                        && !super::sidebar::section_hidden(SidebarSection::Tags, cx) =>
+                {
+                    let tags = crate::tags::tags(cx);
                     if !places.is_empty() && !tags.is_empty() {
                         places.push(divider());
                     }
                     for tag in tags {
-                        let glyph = Self::tag_glyph(tag.emoji);
+                        let glyph = Self::tag_glyph(&tag);
                         places.push(
-                            rail_button(("rail-tag", tag.id), glyph, &tag.name, false)
+                            rail_button(("rail-tag", tag.id.0), glyph, &tag.name, false)
                                 .on_click(self.tag_click(tag.id))
                                 .into_any_element(),
                         );
