@@ -320,7 +320,10 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   one from Home or from New in the empty-space menu; `.slide` and `.list` files open in Slide.
 - The tree shows folders and files with checklists above them. Its columns can be shown, moved, resized
   and grouped by. Files dragged in from the project, a file list or another program land at the line
-  that is shown.
+  that is shown. Hold a drag near the top or bottom edge to scroll the tree, or a checklist while moving
+  its steps and groups.
+- Projects with thousands of files and checklists with hundreds of steps stay smooth: only what is in
+  view is drawn.
 - Checklists have steps in groups, with written, Yes/No or Yes/No/N/A answers, comments, tags, and rules
   that show or hide steps once another one is complete. Several people can work on the same checklist:
   their edits are merged as they are saved.
