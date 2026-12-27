@@ -14,6 +14,13 @@ use gpui::{ExternalPaths, FileDropEvent};
 use super::*;
 use crate::explorer::Services;
 
+/// The code of the project page.
+const SOURCE: &str = concat!(
+    include_str!("../workspace/project.rs"),
+    include_str!("../workspace/project/rules.rs"),
+    include_str!("../workspace/project/search_panel.rs"),
+);
+
 #[test]
 fn ordinary_files_keep_their_look() {
     let txt = Look::of(kind_for_extension("txt"), "txt");
@@ -66,7 +73,7 @@ fn listing_code_does_not_open_projects() {
 
 #[test]
 fn opening_a_project_does_not_scan_on_the_ui_thread() {
-    let open = include_str!("../workspace/project.rs");
+    let open = SOURCE;
     let start = open
         .find("pub(crate) fn opens_in_place")
         .expect("opens_in_place");
@@ -81,7 +88,7 @@ fn opening_a_project_does_not_scan_on_the_ui_thread() {
 
 #[test]
 fn checklist_history_starts_collapsed_at_the_bottom() {
-    let src = include_str!("../workspace/project.rs");
+    let src = SOURCE;
     assert!(
         src.contains("history_open: false"),
         "a checklist opens with the history log collapsed"
@@ -102,7 +109,7 @@ fn checklist_history_starts_collapsed_at_the_bottom() {
 
 #[test]
 fn project_tab_title_and_open_list_guard_are_wired() {
-    let src = include_str!("../workspace/project.rs");
+    let src = SOURCE;
     assert!(src.contains("project.tab_title"));
     assert!(src.contains("project.open_list_move"));
     assert!(src.contains("project.open_list_copy"));
@@ -113,7 +120,7 @@ fn project_tab_title_and_open_list_guard_are_wired() {
 
 #[test]
 fn project_tree_opens_files_and_closes_the_checklist() {
-    let src = include_str!("../workspace/project.rs");
+    let src = SOURCE;
     assert!(src.contains("fn on_tree_click"));
     assert!(src.contains("clicks >= 2"));
     assert!(src.contains("close_checklist"));
@@ -122,7 +129,6 @@ fn project_tree_opens_files_and_closes_the_checklist() {
     assert!(src.contains("DropPlace::folder"));
     assert!(src.contains("place_step"));
     assert!(src.contains("selected_steps.insert"));
-    assert!(src.contains("search_filters"));
     assert!(src.contains("scan_documents"));
     assert!(src.contains("project.status_altered"));
     assert!(src.contains("rename_token"));
@@ -164,7 +170,7 @@ fn project_tree_opens_files_and_closes_the_checklist() {
     assert!(src.contains("column_resize_handle"));
     assert!(src.contains("project.col_tags"));
     assert!(src.contains("open_tag_dialog"));
-    assert!(src.contains("shown_across"));
+    assert!(src.contains("drop_hidden"));
     assert!(src.contains("present_project_file"));
     assert!(src.contains("project-file-preview"));
     assert!(src.contains("Icon::EyeOff"));
@@ -199,8 +205,7 @@ fn project_tree_opens_files_and_closes_the_checklist() {
     assert!(src.contains("after_listing_change"));
     assert!(src.contains("reload_applied"));
     assert!(!src.contains("project-tree-reset"));
-    assert!(!src.contains("SearchFilter::ChecklistText"));
-    assert!(!src.contains("project.filter_checklist_text"));
+
     let dnd = include_str!("../explorer/dnd.rs");
     assert!(
         dnd.contains("place.decide(&drag, window, cx)"),
@@ -210,7 +215,7 @@ fn project_tree_opens_files_and_closes_the_checklist() {
 
 #[test]
 fn project_tags_groups_and_sign_off_settings_are_wired() {
-    let src = include_str!("../workspace/project.rs");
+    let src = SOURCE;
     assert!(src.contains("tag_editor.more"));
     assert!(src.contains("settings.selection_picker"));
     assert!(src.contains("TagPage::Gallery"));
@@ -1015,7 +1020,7 @@ fn project_tree_children_are_indented_under_their_folder(cx: &mut TestAppContext
 
 #[test]
 fn project_selection_uses_the_file_lists_look() {
-    let src = include_str!("../workspace/project.rs");
+    let src = SOURCE;
     assert!(src.contains("theme::selection_edge(selected"));
     assert!(src.contains("theme::list_selection(focused)"));
     assert!(
@@ -1907,11 +1912,10 @@ fn steps_hidden_by_a_rule_are_listed_when_the_project_says_so(cx: &mut TestAppCo
     let rule = arke_project::StepRule {
         id: String::new(),
         when: arke_project::RuleWhen::Incomplete,
-        action: arke_project::RuleAction::Hide,
         targets: vec![steps[1].id.clone()],
         tags: Vec::new(),
     };
-    arke_project::set_step_rules(&list, &steps[0].id, vec![rule], &project_actor()).unwrap();
+    arke_project::set_step_rules(&list, &steps[0].id, &[], vec![rule], &project_actor()).unwrap();
     set_policies(&project, |policies| policies.hide_skipped = true);
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     open_planning(cx, &steps[0].id);
@@ -2417,11 +2421,10 @@ fn select_all_leaves_out_the_steps_that_are_not_shown(cx: &mut TestAppContext) {
     let rule = arke_project::StepRule {
         id: String::new(),
         when: arke_project::RuleWhen::Incomplete,
-        action: arke_project::RuleAction::Hide,
         targets: vec![steps[1].id.clone()],
         tags: Vec::new(),
     };
-    arke_project::set_step_rules(&list, &steps[0].id, vec![rule], &project_actor()).unwrap();
+    arke_project::set_step_rules(&list, &steps[0].id, &[], vec![rule], &project_actor()).unwrap();
     set_policies(&project, |policies| policies.hide_skipped = true);
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     cx.update(|window, _| window.activate_window());
@@ -2494,7 +2497,7 @@ fn applying_tags_to_several_steps_leaves_untouched_tags_alone(cx: &mut TestAppCo
     for name in ["Cash", "Tax"] {
         arke_project::save_project_tag(&project.root, &who, None, name, "*", 0).unwrap();
     }
-    arke_project::set_step_tags(&list, &steps[0].id, vec![1], &who).unwrap();
+    arke_project::set_step_tags(&list, &[(steps[0].id.clone(), vec![1])], &who).unwrap();
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     cx.update(|window, _| window.activate_window());
     open_planning(cx, &steps[0].id);
@@ -3648,17 +3651,15 @@ fn a_rule_reads_choices_in_the_interface_language_and_names_its_group() {
     let list = arke_project::load_checklist(&path).unwrap();
     let group = &list.groups[0];
     rust_i18n::set_locale("el-GR");
-    let value = crate::workspace::project::choice_value("ναι");
     let rule = arke_project::StepRule {
         id: String::new(),
-        when: arke_project::RuleWhen::Equals(value.clone()),
-        action: arke_project::RuleAction::Hide,
+        when: arke_project::RuleWhen::Equals("yes".to_owned()),
         targets: vec![group.id.clone()],
         tags: Vec::new(),
     };
-    let line = crate::workspace::project::rule_line_with(&rule, &list, Some(&path), &[], &[], &[]);
+    let line =
+        crate::workspace::project::rules::rule_line_with(&rule, &list, Some(&path), &[], &[], &[]);
     rust_i18n::set_locale("en");
-    assert_eq!(value, "yes", "a choice is stored in no language");
     assert!(line.contains("Ναι"), "{line}");
     assert!(line.contains(&group.title), "{line}");
     assert!(!line.contains(&group.id), "{line}");
@@ -3679,12 +3680,11 @@ fn a_folder_closes_after_a_hidden_file_was_searched_for(cx: &mut TestAppContext)
     let list = planning_list(&project);
     let rule = arke_project::StepRule {
         id: String::new(),
-        when: arke_project::RuleWhen::Complete,
-        action: arke_project::RuleAction::Show,
+        when: arke_project::RuleWhen::Incomplete,
         targets: Vec::new(),
         tags: vec![tag],
     };
-    arke_project::set_step_rules(&list, &first_step(&list).id, vec![rule], &me).unwrap();
+    arke_project::set_step_rules(&list, &first_step(&list).id, &[], vec![rule], &me).unwrap();
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     cx.update(|window, _| window.activate_window());
     wait_for_row(cx, "project-row-shown.txt");
@@ -3692,8 +3692,13 @@ fn a_folder_closes_after_a_hidden_file_was_searched_for(cx: &mut TestAppContext)
     cx.simulate_keystrokes("ctrl-f");
     cx.run_until_parked();
     cx.simulate_input("ledger");
-    wait_for_row(cx, "project-hit-0");
-    press_drawn(cx, "project-hit-0".into());
+    wait_for_row(cx, "project-search-state");
+    let_refresh(cx);
+    assert!(
+        cx.debug_bounds("project-hit-0").is_none(),
+        "what a rule hides is not found"
+    );
+    cx.simulate_keystrokes("escape");
     let_refresh(cx);
     press_drawn(cx, "project-row-Fieldwork".into());
     cx.simulate_keystrokes("left");

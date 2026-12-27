@@ -16,9 +16,12 @@
 //! still their own (`explorer/`): the query syntax (filters, content search) and the scopes are
 //! folder things.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::filter::{FieldMatch, filter_fields};
+use arke_core::index_query as iq;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, EventEmitter, Focusable as _, KeyBinding,
     SharedString, Subscription, Task, WeakEntity, Window, actions, div, prelude::*, svg,
@@ -42,7 +45,14 @@ fn rest_max() -> gpui::Pixels {
 const REST_SHARE: f32 = 0.45;
 
 pub(crate) fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("down", SearchBoxDown, Some(CONTEXT))]);
+    cx.bind_keys([
+        KeyBinding::new("down", SearchBoxDown, Some(CONTEXT)),
+        KeyBinding::new(
+            "alt-down",
+            crate::explorer::scope::PanelEnter,
+            Some(CONTEXT),
+        ),
+    ]);
 }
 
 /// What typing in a page's search box does.
@@ -80,6 +90,11 @@ pub(crate) enum SearchBoxEvent {
     /// The keyboard goes back to the page's list: Down (`select_first`), or Esc and × after
     /// clearing the box.
     ToList { select_first: bool },
+    /// The keyboard came into the box, or a press on it.
+    Entered,
+    /// A press on the scope the box names: the page's search options open or close. Only from a
+    /// box with [`SearchBox::with_conditions`].
+    Options,
 }
 
 /// What the box says, as its page answered on this frame.
@@ -112,6 +127,11 @@ pub(crate) struct SearchBox {
     press: Option<gpui::Point<gpui::Pixels>>,
     /// The press became a window move: its release isn't a click into the box.
     moved_window: bool,
+    /// The conditions set, drawn as tokens before the text as in a folder's box; `None` on a page
+    /// whose box takes text only.
+    terms: Option<Vec<String>>,
+    /// How wide the box was drawn, which says whether its tokens fit.
+    width: Rc<Cell<gpui::Pixels>>,
 }
 
 impl EventEmitter<SearchBoxEvent> for SearchBox {}
@@ -160,7 +180,147 @@ impl SearchBox {
             _page: None,
             press: None,
             moved_window: false,
+            terms: None,
+            width: Rc::default(),
         }
+    }
+
+    /// A box that takes conditions too (`type:image`, `dm:thisweek`, `tag:Work`), as a folder's.
+    pub(crate) fn with_conditions(mut self) -> Self {
+        self.terms = Some(Vec::new());
+        self
+    }
+
+    /// Writes the whole query: its conditions become tokens, the rest the text. An empty
+    /// `content:""` gets the caret between its quotes. The page isn't told.
+    pub(crate) fn set_query(&mut self, query: &str, cx: &mut Context<Self>) {
+        let (terms, rest) = iq::take_conditions(query, false);
+        self.terms = Some(terms);
+        self.input.update(cx, |input, cx| {
+            let end = rest.len();
+            let at = if rest.ends_with("\"\"") { end - 1 } else { end };
+            input.replace_text(rest, cx);
+            input.select_range(at..at, cx);
+        });
+        cx.notify();
+    }
+
+    /// Puts `text` after what is typed, as if it was typed too.
+    pub(crate) fn type_on(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| {
+            let typed = format!("{}{text}", input.text());
+            let end = typed.len();
+            input.replace_text(typed, cx);
+            input.select_range(end..end, cx);
+        });
+        cx.emit(SearchBoxEvent::Changed);
+        cx.notify();
+    }
+
+    /// How wide the box was drawn last.
+    pub(crate) fn width(&self) -> gpui::Pixels {
+        self.width.get()
+    }
+
+    /// Whether the box's edit menu is open.
+    pub(crate) fn menu_open(&self, cx: &App) -> bool {
+        self.input.read(cx).menu_open()
+    }
+
+    /// Takes how wide the box is drawn, which its tokens and its options go by.
+    fn measure_width(&self) -> impl IntoElement + use<> {
+        let width = Rc::clone(&self.width);
+        gpui::canvas(
+            move |bounds, window, _| {
+                if width.replace(bounds.size.width) != bounds.size.width {
+                    crate::redraw::after_this_frame(window);
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+    }
+
+    /// Backspace at the start of the text takes the last token.
+    fn backspace(
+        &mut self,
+        _: &crate::text_input::Backspace,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at_start = self.input.read(cx).selection() == (0..0);
+        let count = self.terms.as_ref().map_or(0, Vec::len);
+        if at_start && count > 0 {
+            cx.stop_propagation();
+            self.remove_term(Some(count - 1), cx);
+        }
+    }
+
+    fn has_terms(&self) -> bool {
+        self.terms.as_ref().is_some_and(|terms| !terms.is_empty())
+    }
+
+    /// A condition typed by hand and ended with a space becomes a token.
+    fn take_typed_conditions(&mut self, cx: &mut Context<Self>) {
+        let Some(terms) = &mut self.terms else {
+            return;
+        };
+        let input = self.input.read(cx);
+        let typed = input.committed_text();
+        if typed != input.text() {
+            return;
+        }
+        let (taken, rest) = iq::take_conditions(&typed, true);
+        if taken.is_empty() {
+            return;
+        }
+        terms.extend(taken);
+        self.input
+            .update(cx, |input, cx| input.replace_text(rest, cx));
+    }
+
+    /// Removes token `ix`, or all of them.
+    fn remove_term(&mut self, ix: Option<usize>, cx: &mut Context<Self>) {
+        let Some(terms) = &mut self.terms else {
+            return;
+        };
+        match ix {
+            Some(ix) if ix < terms.len() => {
+                terms.remove(ix);
+            }
+            Some(_) => return,
+            None => terms.clear(),
+        }
+        cx.emit(SearchBoxEvent::Changed);
+        cx.notify();
+    }
+
+    /// The conditions as tokens, or one token counting them where the box is too narrow.
+    fn tokens(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use crate::explorer::search_tokens::{token, token_row, tokens_width};
+        let terms = self.terms.as_ref().filter(|terms| !terms.is_empty())?;
+        let mut labels: Vec<String> = terms
+            .iter()
+            .map(|term| crate::explorer::filters::condition_label(term))
+            .collect();
+        // The magnifier, the × and the scope, and some room to type.
+        let rest = theme::scaled_px(240.);
+        let counted = (tokens_width(&labels, window) + rest > self.width.get())
+            .then(|| SharedString::from(terms.join(" ")));
+        if counted.is_some() {
+            labels = vec![tn!("filter.conditions", terms.len()).into_owned()];
+        }
+        let tokens = labels.into_iter().enumerate().map(|(ix, label)| {
+            let which = counted.is_none().then_some(ix);
+            let this = cx.entity().downgrade();
+            token(ix, label, counted.clone(), move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.remove_term(which, cx));
+            })
+        });
+        Some(token_row(tokens))
     }
 
     /// The pointer moved with a press that began while the box wasn't being typed in, in the
@@ -197,7 +357,11 @@ impl SearchBox {
     /// The text typed (without an IME composition in progress, except a Korean syllable, see
     /// `TextInput::query_text`).
     pub(crate) fn query(&self, cx: &App) -> String {
-        self.input.read(cx).query_text()
+        let typed = self.input.read(cx).query_text();
+        match &self.terms {
+            Some(terms) => iq::join_conditions(terms, &typed),
+            None => typed,
+        }
     }
 
     /// Whether the keyboard is in the box.
@@ -210,13 +374,24 @@ impl SearchBox {
         self.input.update(cx, TextInput::select_all_text);
         let focus = self.input.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
+        cx.emit(SearchBoxEvent::Entered);
+        cx.notify();
+    }
+
+    /// Gives the keyboard back to the box with its text as it is, so typing goes on.
+    pub(crate) fn keep_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.input.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
         cx.notify();
     }
 
     /// Empties the box (the page hears it as a change).
     pub(crate) fn clear(&mut self, cx: &mut Context<Self>) {
-        if self.input.read(cx).text().is_empty() {
+        if self.input.read(cx).text().is_empty() && !self.has_terms() {
             return;
+        }
+        if let Some(terms) = &mut self.terms {
+            terms.clear();
         }
         self.input.update(cx, |input, cx| input.set_text("", cx));
         cx.emit(SearchBoxEvent::Changed);
@@ -231,7 +406,10 @@ impl SearchBox {
         cx: &mut Context<Self>,
     ) {
         match event {
-            InputEvent::Changed => cx.emit(SearchBoxEvent::Changed),
+            InputEvent::Changed => {
+                self.take_typed_conditions(cx);
+                cx.emit(SearchBoxEvent::Changed);
+            }
             InputEvent::Confirm => cx.emit(SearchBoxEvent::Confirm),
             // Esc: the box empties and the keyboard goes back to the list, as in a folder.
             InputEvent::Cancel => {
@@ -246,10 +424,25 @@ impl SearchBox {
 
     /// The scope on the right of the box: always while typing searches elsewhere (This PC), as
     /// the folder's box shows a scope other than "this folder"; otherwise while there is text.
-    fn scope_chip(labels: &Labels) -> AnyElement {
+    /// On a box with conditions it opens the search options, as a folder's does.
+    fn scope_chip(labels: &Labels, options: bool, cx: &mut Context<Self>) -> AnyElement {
+        use crate::a11y::A11yExt as _;
+        use crate::workspace::TooltipBelowExt as _;
         let elsewhere = matches!(labels.target, FilterTarget::Search(_));
         div()
+            .id("page-search-scope")
             .debug_selector(|| "page-search-scope".to_owned())
+            .when(options, |d| {
+                d.a11y_button(t!("scope.chip_tip"))
+                    .tooltip_below(t!("scope.chip_tip"))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::wash_strong()))
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                        // Don't let the box's click select all text again.
+                        cx.stop_propagation();
+                        cx.emit(SearchBoxEvent::Options);
+                    }))
+            })
             .h(theme::s_20())
             .px(theme::s_6())
             .flex()
@@ -316,14 +509,16 @@ impl Render for SearchBox {
             .read(cx)
             .focus_handle(cx)
             .contains_focused(window, cx);
-        let text = !self.input.read(cx).text().is_empty();
+        let text = !self.input.read(cx).text().is_empty() || self.has_terms();
+        let options = self.terms.is_some();
         let elsewhere = labels
             .as_ref()
             .is_some_and(|l| matches!(l.target, FilterTarget::Search(_)));
         let chip = labels
             .as_ref()
-            .filter(|l| !l.scope.is_empty() && (elsewhere || (focused && text)))
-            .map(Self::scope_chip);
+            .filter(|l| !l.scope.is_empty() && (elsewhere || ((focused || options) && text)))
+            .map(|labels| Self::scope_chip(labels, options, cx));
+        let tokens = self.tokens(window, cx);
         crate::components::search_frame(focused, text)
             .id("page-search")
             .debug_selector(|| "page-search".to_owned())
@@ -331,6 +526,8 @@ impl Render for SearchBox {
             .on_action(cx.listener(|_, _: &SearchBoxDown, _, cx| {
                 cx.emit(SearchBoxEvent::ToList { select_first: true });
             }))
+            .capture_action(cx.listener(Self::backspace))
+            .relative()
             .w_full()
             .overflow_hidden()
             .cursor_text()
@@ -342,6 +539,7 @@ impl Render for SearchBox {
                     let typing = this.is_focused(window, cx);
                     this.press = (in_title_row && !typing).then_some(e.position);
                     this.moved_window = false;
+                    cx.emit(SearchBoxEvent::Entered);
                 }
             }))
             .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, window, cx| {
@@ -365,6 +563,7 @@ impl Render for SearchBox {
                     this.focus(window, cx);
                 }
             }))
+            .when(options, |d| d.child(self.measure_width()))
             .child(
                 svg()
                     .path(Icon::Search.path())
@@ -376,6 +575,7 @@ impl Render for SearchBox {
                         theme::text_subtle()
                     }),
             )
+            .children(tokens)
             .child(
                 div()
                     .flex_1()
@@ -466,6 +666,7 @@ impl ItemFilter {
             SearchBoxEvent::ToList { select_first } => {
                 page.filter_to_list(select_first, window, cx);
             }
+            SearchBoxEvent::Entered | SearchBoxEvent::Options => {}
         }
     }
 

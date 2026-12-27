@@ -35,6 +35,7 @@ const EXPLORER_PAGES: &[&str] = &[
     "SettingsPage",
     "RecycleBin",
     "WhatsNewPage",
+    "ProjectPage",
 ];
 /// PDFs use navigation keys, but not folder commands such as Up or Edit path.
 const HISTORY_PAGES: &[&str] = &[

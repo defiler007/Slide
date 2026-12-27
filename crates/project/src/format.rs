@@ -525,8 +525,8 @@ pub struct Group {
     pub title: String,
     /// Steps in display order.
     pub steps: Vec<Step>,
-    /// Rules that show or hide steps from this group's completion.
-    #[serde(default)]
+    /// Rules that hide things from this group's completion.
+    #[serde(default, deserialize_with = "hide_rules")]
     pub rules: Vec<StepRule>,
     /// Project tag ids assigned to this group.
     #[serde(default)]
@@ -551,29 +551,72 @@ pub struct Step {
     /// The answer stored with the step.
     #[serde(default)]
     pub answer: Answer,
-    /// Rules that show or hide steps from this step's answer.
-    #[serde(default)]
+    /// Rules that hide things from this step's answer.
+    #[serde(default, deserialize_with = "hide_rules")]
     pub rules: Vec<StepRule>,
     /// Project tag ids assigned to this step.
     #[serde(default)]
     pub tags: Vec<u64>,
 }
 
-/// One visibility rule on a step.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// One visibility rule on a step or group: it hides its targets while its condition matches.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(into = "StoredRule")]
 pub struct StepRule {
     /// Stable rule id.
     pub id: String,
     /// When this matches the step's answer.
     pub when: RuleWhen,
-    /// Show or hide the targets.
-    pub action: RuleAction,
-    /// Step ids this rule acts on.
-    #[serde(default)]
+    /// Ids of the steps and groups it hides.
     pub targets: Vec<String>,
-    /// Tag ids: hide or show files, checklists and steps that carry any of these tags.
-    #[serde(default)]
+    /// Tag ids: it hides the files, folders, checklists, groups and steps with any of these.
     pub tags: Vec<u64>,
+}
+
+/// A rule as it is in the file. Slide up to 0.15 also had rules that showed their targets.
+#[derive(Serialize, Deserialize)]
+struct StoredRule {
+    id: String,
+    when: RuleWhen,
+    action: StoredAction,
+    #[serde(default)]
+    targets: Vec<String>,
+    #[serde(default)]
+    tags: Vec<u64>,
+}
+
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum StoredAction {
+    Show,
+    Hide,
+}
+
+impl From<StepRule> for StoredRule {
+    fn from(rule: StepRule) -> Self {
+        Self {
+            id: rule.id,
+            when: rule.when,
+            action: StoredAction::Hide,
+            targets: rule.targets,
+            tags: rule.tags,
+        }
+    }
+}
+
+/// Reads rules and leaves out those that show their targets: nothing waits for them any more.
+fn hide_rules<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<StepRule>, D::Error> {
+    let stored = Vec::<StoredRule>::deserialize(from)?;
+    Ok(stored
+        .into_iter()
+        .filter(|rule| rule.action == StoredAction::Hide)
+        .map(|rule| StepRule {
+            id: rule.id,
+            when: rule.when,
+            targets: rule.targets,
+            tags: rule.tags,
+        })
+        .collect())
 }
 
 /// When a rule matches.
@@ -598,16 +641,6 @@ pub enum RuleWhen {
     Equals(String),
     /// The answer contains this text.
     Contains(String),
-}
-
-/// What a matching rule does to its targets.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RuleAction {
-    /// Show the targets while the condition matches.
-    Show,
-    /// Hide the targets while the condition matches.
-    Hide,
 }
 
 /// How a step is answered.

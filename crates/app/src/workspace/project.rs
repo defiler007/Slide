@@ -18,8 +18,8 @@ use arke_core::Fs;
 use arke_core::fs::WatchEvent;
 use arke_project::{
     Actor, AnswerType, AnswerValue, Checklist, ChecklistRight, MemberStatus, OpenProject,
-    ProjectDetails, ProjectPolicies, ProjectTag, Role, RuleAction, RuleWhen, SearchFilter,
-    SearchHit, SignRole, SignRules, StepPatch, StepRef, StepRule, TreeItem,
+    ProjectDetails, ProjectPolicies, ProjectTag, Role, SignRole, SignRules, StepPatch, StepRef,
+    TreeItem,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
@@ -28,6 +28,11 @@ use gpui::{
 };
 use rust_i18n::t;
 
+pub(crate) mod rules;
+mod search_panel;
+
+use self::rules::{Judged, MarkTip, RuleEdit};
+use self::search_panel::ProjectSearch;
 use super::TooltipBelowExt as _;
 use super::Workspace;
 use super::{ColorChange, Spectrum};
@@ -37,7 +42,7 @@ use crate::components::{Button, ButtonSize, ButtonVariant, Checkbox, MenuRow};
 use crate::explorer::drop_policy::Role as DropRole;
 use crate::explorer::{DropPlace, Explorer, ExplorerEvent, TakesDrops as _, ghost_button};
 use crate::keynav::KeyStop as _;
-use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
+use crate::page_filter::{FilterPage, FilterTarget, SearchBox};
 use crate::settings::SettingsStore;
 use crate::shell::{FileOp, OpOutcome, Shell, Undo};
 use crate::splitter::{DragEnd, Look as SplitLook, Splitter};
@@ -174,8 +179,7 @@ pub(crate) struct ProjectPane {
     docs_watch: Option<Box<dyn Send>>,
     root_watch: Option<Box<dyn Send>>,
     search: Option<Entity<SearchBox>>,
-    search_filter: SearchFilter,
-    hits: Vec<SearchHit>,
+    finding: ProjectSearch,
     selected: Option<PathBuf>,
     menu: Option<TreeMenu>,
     renaming: Option<(PathBuf, Entity<TextInput>)>,
@@ -224,7 +228,6 @@ pub(crate) struct ProjectPane {
     pending_scroll: Option<PathBuf>,
     pending_open: Option<PathBuf>,
     rename_starting: bool,
-    search_token: u64,
     undo_steps_last: bool,
     step_codes: HashMap<String, Entity<TextInput>>,
     step_texts: HashMap<String, Entity<TextInput>>,
@@ -295,6 +298,8 @@ pub(crate) struct ProjectPane {
     confirm_no_bin: bool,
     show_all_steps: bool,
     visibility_menu: Option<Point<Pixels>>,
+    /// The list of rules that hide each other in a circle is open.
+    circles_open: bool,
     rule_edit: Option<RuleEdit>,
     tag_dialog: Option<TagDialog>,
     lists: Vec<(PathBuf, Checklist)>,
@@ -340,7 +345,8 @@ pub(crate) struct ProjectPane {
     steps_painted_at: Rc<Cell<Pixels>>,
     step_window: StepWindow,
     /// What the open checklist's rules and answers come to, worked out once for each frame.
-    steps_now: Option<Rc<StepsNow>>,
+    /// What the rules come to, for the frame being drawn.
+    judged: Option<Rc<Judged>>,
     collapsed: HashSet<PathBuf>,
     tree_scroll: ScrollHandle,
     tree_bar: crate::scrollbar::ScrollbarDrag,
@@ -452,17 +458,6 @@ struct DetailInputs {
     purpose: Entity<TextInput>,
 }
 
-struct RuleEdit {
-    step_id: String,
-    group: bool,
-    rules: Vec<StepRule>,
-    when: RuleWhen,
-    action: RuleAction,
-    value: Entity<TextInput>,
-    targets: HashSet<String>,
-    tags: HashSet<u64>,
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SetupTab {
     Details,
@@ -533,33 +528,6 @@ struct StepDraft {
     comment: String,
     complete: bool,
     revision: u64,
-}
-
-/// What the open checklist comes to with its answers as typed so far.
-struct StepsNow {
-    judged: Checklist,
-    /// The project's other checklists.
-    others: Vec<Checklist>,
-    shown: arke_project::Shown,
-    /// Steps and groups that rules name.
-    targets: HashSet<String>,
-    any_complete: bool,
-}
-
-impl StepsNow {
-    fn of(judged: Checklist, others: Vec<Checklist>) -> Self {
-        Self {
-            shown: arke_project::shown_across(&judged, &others),
-            targets: arke_project::rule_targets_across(&judged, &others),
-            any_complete: judged
-                .groups
-                .iter()
-                .flat_map(|group| &group.steps)
-                .any(|step| step.answer.complete),
-            judged,
-            others,
-        }
-    }
 }
 
 /// The interface scale, whether the steps are edited, and whether hidden ones are listed too.
@@ -678,7 +646,13 @@ impl Focusable for ProjectPane {
 impl Render for ProjectPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
         self.open_pending_checklist(window, cx);
-        self.draw(window, cx)
+        self.judged = Some(Rc::new(self.judge()));
+        // The last circle is gone, or nobody may change the rules any more.
+        self.circles_open &= self.authoring(cx) && self.judged().circles > 0;
+        self.leave_hidden_item();
+        let drawn = self.draw(window, cx);
+        self.judged = None;
+        drawn
     }
 }
 
@@ -779,7 +753,7 @@ impl Workspace {
             pane.explorer = Some(pane_view.clone());
             pane.preview = Some(preview);
         });
-        let search = cx.new(|cx| SearchBox::new(pane.downgrade(), window, cx));
+        let search = cx.new(|cx| SearchBox::new(pane.downgrade(), window, cx).with_conditions());
         let sub = pane.update(cx, |_pane, cx| {
             cx.subscribe_in(&search, window, ProjectPane::on_search)
         });
@@ -902,13 +876,12 @@ impl Workspace {
         }
     }
 
-    /// Whether the project title search has the keyboard.
+    /// Whether the project title search has the keyboard, or the options under it.
     pub(super) fn project_search_focused(&self, window: &Window, cx: &App) -> bool {
         self.tabs
             .get(self.active)
             .and_then(|tab| tab.project.as_ref())
-            .and_then(|pane| pane.read(cx).search.as_ref())
-            .is_some_and(|search| search.read(cx).is_focused(window, cx))
+            .is_some_and(|pane| pane.read(cx).searching(window, cx))
     }
 
     /// Ctrl+F on a project: the title search box takes the keyboard.
@@ -932,14 +905,11 @@ impl Workspace {
     /// The project tab's title search.
     pub(super) fn project_search_box(
         &self,
-        _window: &Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let pane = self.tabs.get(self.active)?.project.clone()?;
-        pane.update(cx, |pane, _cx| {
-            let search = pane.search.clone()?;
-            Some(div().relative().child(search).into_any_element())
-        })
+        pane.update(cx, |pane, cx| pane.render_search(window, cx))
     }
 
     /// Draws the active tab's project or checklist.
@@ -1449,8 +1419,7 @@ impl ProjectPane {
             docs_watch: None,
             root_watch: None,
             search: None,
-            search_filter: SearchFilter::All,
-            hits: Vec::new(),
+            finding: ProjectSearch::new(cx),
             selected: None,
             menu: None,
             renaming: None,
@@ -1498,7 +1467,6 @@ impl ProjectPane {
             pending_scroll: None,
             pending_open: None,
             rename_starting: false,
-            search_token: 0,
             undo_steps_last: false,
             step_codes: HashMap::new(),
             step_texts: HashMap::new(),
@@ -1550,6 +1518,7 @@ impl ProjectPane {
             confirm_no_bin: false,
             show_all_steps: false,
             visibility_menu: None,
+            circles_open: false,
             rule_edit: None,
             tag_dialog: None,
             lists: Vec::new(),
@@ -1603,7 +1572,7 @@ impl ProjectPane {
             steps_drawn: HashMap::new(),
             steps_painted_at: Rc::default(),
             step_window: StepWindow::default(),
-            steps_now: None,
+            judged: None,
             collapsed: HashSet::new(),
             tree_scroll: ScrollHandle::new(),
             tree_bar: crate::scrollbar::ScrollbarDrag::default(),
@@ -1854,7 +1823,14 @@ impl ProjectPane {
                 self.role_needed = member.is_none();
                 self.pending = member.is_some_and(|m| m.status != MemberStatus::Approved);
                 self.history = loaded.history;
-                let tree_changed = self.tree != loaded.tree;
+                let tags = |state: &arke_project::ProjectState| {
+                    (state.tags.clone(), state.file_tags.clone())
+                };
+                let found_again = self.tree != loaded.tree
+                    || self.lists != loaded.lists
+                    || self.project.as_ref().map(|held| tags(&held.state))
+                        != Some(tags(&loaded.project.state))
+                    || self.skipped_hidden != Some(loaded.project.state.policies.hide_skipped);
                 self.tree = loaded.tree;
                 self.load_error = None;
                 self.signoffs = loaded.signoffs;
@@ -1901,13 +1877,6 @@ impl ProjectPane {
                     self.show_all_steps = !hide;
                 }
                 self.project = Some(loaded.project);
-                let searching = self
-                    .search
-                    .as_ref()
-                    .is_some_and(|search| !search.read(cx).query(cx).trim().is_empty());
-                if tree_changed && searching {
-                    self.run_search(window, cx);
-                }
                 if loaded.list_gone {
                     self.open_list_gone(cx);
                 } else if let Some(error) = &loaded.list_error {
@@ -1921,6 +1890,9 @@ impl ProjectPane {
                     } else {
                         self.show_checklist(path, list, window, cx);
                     }
+                }
+                if found_again && self.is_searching(cx) {
+                    self.run_search(cx);
                 }
                 if let Some(path) = self.pending_scroll.clone() {
                     self.reveal_tree_path(&path);
@@ -2196,6 +2168,7 @@ impl ProjectPane {
         let same_list = self.checklist_path.as_ref() == Some(&path);
         if !same_list {
             self.save_before_leaving(cx);
+            self.rule_edit = None;
             self.unlock_reason = None;
             self.selected_steps.clear();
             self.step_anchor = None;
@@ -2801,34 +2774,42 @@ impl ProjectPane {
     }
 
     fn save_step(&mut self, step_id: &str, cx: &mut Context<Self>) {
+        self.save_steps(&[step_id.to_owned()], cx);
+    }
+
+    /// Saves what was changed in these steps, all in one go.
+    fn save_steps(&mut self, step_ids: &[String], cx: &mut Context<Self>) {
         self.pull_comments(cx);
         let Some(path) = self.checklist_path.clone() else {
             return;
         };
-        let Some(draft) = self.drafts.get(step_id).cloned() else {
-            return;
+        let edited = |id: &String| {
+            let draft = self.drafts.get(id)?;
+            let step = self.checklist.as_ref().and_then(|list| list.step(id));
+            let same = step.is_some_and(|step| {
+                draft.value == step.answer.value
+                    && draft.comment == step.answer.comment
+                    && draft.complete == step.answer.complete
+            });
+            (!same).then(|| draft.clone().patch(id.clone()))
         };
-        if let Some(list) = &self.checklist
-            && let Some(step) = list.step(step_id)
-            && draft.value == step.answer.value
-            && draft.comment == step.answer.comment
-            && draft.complete == step.answer.complete
-        {
+        let changes: Vec<StepPatch> = step_ids.iter().filter_map(edited).collect();
+        if changes.is_empty() {
             return;
         }
-        if let Some(list) = self.checklist_with_drafts()
-            && arke_project::change_affects_visibility_across(&list, &self.other_lists(), step_id)
-        {
+        if self.drafts_change_what_shows() {
             self.notice = Some(t!("project.rule_change_alert").to_string());
         }
         let actor = actor(cx);
-        let change = draft.patch(step_id.to_owned());
-        let step_id = step_id.to_owned();
+        let ids: Vec<String> = changes
+            .iter()
+            .map(|change| change.step_id.clone())
+            .collect();
         cx.spawn(async move |this, cx| {
-            let saved = cx
+            let results = cx
                 .background_spawn({
                     let path = path.clone();
-                    async move { arke_project::save_answers(&path, &[change], &actor) }
+                    async move { save_all(&path, changes, &actor) }
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
@@ -2836,66 +2817,91 @@ impl ProjectPane {
                     // Left meanwhile: leaving it saved the same answer, and it must not come back.
                     return;
                 }
-                match saved {
-                    Ok(arke_project::SaveOutcome::Saved(list)) if pane.holds_newer(&list) => {}
-                    Ok(arke_project::SaveOutcome::Saved(list)) => {
-                        if let Some(step) = list.step(&step_id)
-                            && let Some(draft) = pane.drafts.get_mut(&step_id)
-                        {
-                            draft.revision = step.answer.revision;
-                            if !step.answer_type.takes(draft.value.as_ref()) {
-                                draft.value.clone_from(&step.answer.value);
-                                draft.comment.clone_from(&step.answer.comment);
-                            }
-                        }
-                        pane.conflict = None;
-                        pane.list_saved_at = pane.reload_token;
-                        pane.refresh_open_checklist(list, cx);
-                        pane.refresh_lists(cx);
-                        if let Some(project) = pane.project.clone() {
-                            let root = project.root;
-                            let cache = Arc::clone(&pane.history_cache);
-                            cx.spawn(async move |this, cx| {
-                                let history = cx
-                                    .background_spawn(async move {
-                                        cache.lock().load(&root).unwrap_or_default()
-                                    })
-                                    .await;
-                                let _ = this.update(cx, |pane, cx| {
-                                    pane.history = history;
-                                    cx.notify();
-                                });
-                            })
-                            .detach();
-                        }
-                    }
-                    Err(arke_project::Error::Conflict { latest, step_id }) => {
-                        pane.conflict = Some(t!("project.conflict").to_string());
-                        if let Some(step) = latest.step(&step_id)
-                            && let Some(draft) = pane.drafts.get_mut(&step_id)
-                        {
-                            draft.revision = step.answer.revision;
-                            if !step.answer_type.takes(draft.value.as_ref()) {
-                                draft.value.clone_from(&step.answer.value);
-                                draft.comment.clone_from(&step.answer.comment);
-                                draft.complete = step.answer.complete;
-                            }
-                        }
-                        pane.refresh_open_checklist(*latest, cx);
-                    }
-                    Err(arke_project::Error::StepComplete) => {
-                        pane.error = Some(t!("project.step_complete").to_string());
-                    }
-                    Err(
-                        error @ (arke_project::Error::AnswerLocked
-                        | arke_project::Error::CompleteLocked),
-                    ) => pane.show_refused(&step_id, &error),
-                    Err(error) => pane.error = Some(error_text(&error)),
+                let clash = results
+                    .iter()
+                    .rev()
+                    .skip(1)
+                    .any(|result| matches!(result, Err(arke_project::Error::Conflict { .. })));
+                for result in results {
+                    pane.steps_saved(result, &ids, cx);
+                }
+                if clash {
+                    pane.conflict = Some(t!("project.conflict").to_string());
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// Takes over what came of saving these steps.
+    fn steps_saved(
+        &mut self,
+        saved: Result<arke_project::SaveOutcome, arke_project::Error>,
+        ids: &[String],
+        cx: &mut Context<Self>,
+    ) {
+        match saved {
+            Ok(arke_project::SaveOutcome::Saved(list)) if self.holds_newer(&list) => {}
+            Ok(arke_project::SaveOutcome::Saved(list)) => {
+                for id in ids {
+                    if let Some(step) = list.step(id)
+                        && let Some(draft) = self.drafts.get_mut(id)
+                    {
+                        draft.revision = step.answer.revision;
+                        if !step.answer_type.takes(draft.value.as_ref()) {
+                            draft.value.clone_from(&step.answer.value);
+                            draft.comment.clone_from(&step.answer.comment);
+                        }
+                    }
+                }
+                self.conflict = None;
+                self.list_saved_at = self.reload_token;
+                self.refresh_open_checklist(list, cx);
+                self.refresh_lists(cx);
+                if let Some(project) = self.project.clone() {
+                    let root = project.root;
+                    let cache = Arc::clone(&self.history_cache);
+                    cx.spawn(async move |this, cx| {
+                        let history = cx
+                            .background_spawn(async move {
+                                cache.lock().load(&root).unwrap_or_default()
+                            })
+                            .await;
+                        let _ = this.update(cx, |pane, cx| {
+                            pane.history = history;
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                }
+            }
+            Err(arke_project::Error::Conflict { latest, step_id }) => {
+                self.conflict = Some(t!("project.conflict").to_string());
+                if let Some(step) = latest.step(&step_id)
+                    && let Some(draft) = self.drafts.get_mut(&step_id)
+                {
+                    draft.revision = step.answer.revision;
+                    if !step.answer_type.takes(draft.value.as_ref()) {
+                        draft.value.clone_from(&step.answer.value);
+                        draft.comment.clone_from(&step.answer.comment);
+                        draft.complete = step.answer.complete;
+                    }
+                }
+                self.refresh_open_checklist(*latest, cx);
+            }
+            Err(arke_project::Error::StepComplete) => {
+                self.error = Some(t!("project.step_complete").to_string());
+            }
+            Err(
+                error @ (arke_project::Error::AnswerLocked | arke_project::Error::CompleteLocked),
+            ) => {
+                for id in ids {
+                    self.show_refused(id, &error);
+                }
+            }
+            Err(error) => self.error = Some(error_text(&error)),
+        }
     }
 
     fn request_role(&mut self, role: Role, window: &mut Window, cx: &mut Context<Self>) {
@@ -3052,7 +3058,7 @@ impl ProjectPane {
             return body.into_any_element();
         }
         if self.setup_needed || self.setup_open {
-            body = body.child(self.menu_bar(window, cx));
+            body = body.child(self.menu_bar(cx));
             body = body.child(self.setup_form(window, cx));
             body = body.children(self.render_confirm_archive(cx));
             return body.into_any_element();
@@ -3092,7 +3098,7 @@ impl ProjectPane {
         let close = self.close_bar(cx);
         let library = self.library_pick.then(|| self.library_picker(cx));
         body =
-            body.child(self.menu_bar(window, cx)).child(
+            body.child(self.menu_bar(cx)).child(
                 div()
                     .id("project-tree-pane")
                     .relative()
@@ -3196,6 +3202,7 @@ impl ProjectPane {
         let visibility_menu = self.render_visibility_menu(cx);
         let confirm = self.render_confirm_delete(cx);
         let rules = self.render_rule_edit(window, cx);
+        let circles = self.render_circles(cx);
         let tags = self.render_tag_dialog(window, cx);
         body.children(library)
             .children(menu)
@@ -3208,6 +3215,7 @@ impl ProjectPane {
             .children(column_group)
             .children(visibility_menu)
             .children(confirm)
+            .children(circles)
             .children(rules)
             .children(tags)
             .into_any_element()
@@ -5317,49 +5325,6 @@ impl ProjectPane {
         column_drop_side_for(moved, target, &self.columns)
     }
 
-    fn search_filters(&self, cx: &mut Context<Self>) -> AnyElement {
-        let filter = self.search_filter;
-        let chip = |id: &'static str, label: String, kind: SearchFilter| {
-            let on = filter == kind;
-            div()
-                .id(id)
-                .px(theme::s_8())
-                .py(theme::s_4())
-                .rounded(theme::r_8())
-                .cursor_pointer()
-                .key_stop()
-                .when(on, |d| d.bg(theme::signal_wash()))
-                .when(!on, |d| d.hover(|s| s.bg(theme::wash())))
-                .child(label)
-                .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
-                    pane.search_filter = kind;
-                    pane.run_search(window, cx);
-                }))
-        };
-        div()
-            .id("project-search-filters")
-            .debug_selector(|| "project-search-filters".to_owned())
-            .flex()
-            .flex_wrap()
-            .gap(theme::s_4())
-            .child(chip(
-                "project-filter-all",
-                t!("project.filter_all").to_string(),
-                SearchFilter::All,
-            ))
-            .child(chip(
-                "project-filter-lists",
-                t!("project.filter_checklists").to_string(),
-                SearchFilter::Checklists,
-            ))
-            .child(chip(
-                "project-filter-files",
-                t!("project.filter_files").to_string(),
-                SearchFilter::Files,
-            ))
-            .into_any_element()
-    }
-
     fn folder_chevron(
         &self,
         path: &Path,
@@ -5482,7 +5447,20 @@ impl ProjectPane {
                                         .flex_none()
                                         .child(icon),
                                 )
-                                .child(label),
+                                .child(label)
+                                .when(self.judged().hides_item(path), |row| {
+                                    let mark = (
+                                        Icon::EyeOff,
+                                        theme::text_muted(),
+                                        Box::new(|_: &App| {
+                                            t!("project.step_hidden").into_owned().into()
+                                        }) as MarkTip,
+                                    );
+                                    row.text_color(theme::text_subtle()).child(step_mark(
+                                        format!("project-hidden-{name}"),
+                                        Some(mark),
+                                    ))
+                                }),
                         )
                         .into_any_element()
                 }
@@ -5671,32 +5649,6 @@ impl ProjectPane {
             .join(", ")
     }
 
-    fn item_hidden_by_tags(&self, path: &Path, hidden: &HashSet<u64>) -> bool {
-        self.file_tags_of(path)
-            .iter()
-            .any(|tag| hidden.contains(&tag.id))
-    }
-
-    fn lists_with_drafts(&self) -> Vec<Checklist> {
-        let mut lists: Vec<Checklist> = self.lists.iter().map(|(_, list)| list.clone()).collect();
-        if let (Some(path), Some(judged)) = (&self.checklist_path, self.checklist_with_drafts()) {
-            if let Some(ix) = self.lists.iter().position(|(held, _)| held == path) {
-                lists[ix] = judged;
-            } else {
-                lists.push(judged);
-            }
-        }
-        lists
-    }
-
-    fn other_lists(&self) -> Vec<Checklist> {
-        self.lists
-            .iter()
-            .filter(|(path, _)| self.checklist_path.as_ref() != Some(path))
-            .map(|(_, list)| list.clone())
-            .collect()
-    }
-
     fn refresh_lists(&mut self, cx: &mut Context<Self>) {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
@@ -5713,10 +5665,14 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
+                let changed = pane.lists != loaded.0;
                 pane.lists = loaded.0;
                 pane.project_steps = loaded.1;
                 if let (Some(project), Some(fresh)) = (&mut pane.project, loaded.2) {
                     project.state = fresh.state;
+                }
+                if changed && pane.is_searching(cx) {
+                    pane.run_search(cx);
                 }
                 cx.notify();
             });
@@ -5743,168 +5699,6 @@ impl ProjectPane {
             }
         }
         Some(row.into_any_element())
-    }
-
-    fn rule_line_text(&self, rule: &StepRule) -> String {
-        let list = self.checklist.as_ref();
-        let tags = self
-            .project
-            .as_ref()
-            .map_or(&[][..], |project| project.state.tags.as_slice());
-        match list {
-            Some(list) => rule_line_with(
-                rule,
-                list,
-                self.checklist_path.as_deref(),
-                &self.project_steps,
-                &self.lists,
-                tags,
-            ),
-            None => String::new(),
-        }
-    }
-
-    fn rule_hover(&self, step: &arke_project::Step) -> String {
-        if step.rules.is_empty() {
-            return t!("project.step_rules").to_string();
-        }
-        step.rules
-            .iter()
-            .map(|rule| self.rule_line_text(rule))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    fn affected_hover(&self, step_id: &str) -> String {
-        let (Some(list), Some(now)) = (self.checklist.as_ref(), self.steps_now.clone()) else {
-            return t!("project.rule_affected").to_string();
-        };
-        let tags = self
-            .project
-            .as_ref()
-            .map_or(&[][..], |project| project.state.tags.as_slice());
-        let lines: Vec<String> = arke_project::rules_affecting_across(list, &now.others, step_id)
-            .into_iter()
-            .map(|(source, rule)| {
-                let (list_name, step_name) = self.source_names(source);
-                format!(
-                    "{list_name} / {step_name}: {}",
-                    rule_line_with(
-                        rule,
-                        list,
-                        self.checklist_path.as_deref(),
-                        &self.project_steps,
-                        &self.lists,
-                        tags,
-                    )
-                )
-            })
-            .collect();
-        if lines.is_empty() {
-            t!("project.rule_affected").to_string()
-        } else {
-            lines.join("\n")
-        }
-    }
-
-    fn hidden_hover(&self, step: &arke_project::Step) -> String {
-        let Some(now) = self.steps_now.clone() else {
-            return t!("project.step_hidden").to_string();
-        };
-        let list = &now.judged;
-        let mut lines = Vec::new();
-        for (source, rule) in arke_project::rules_affecting_across(list, &now.others, &step.id) {
-            if !rule_affects_now(source, rule) {
-                continue;
-            }
-            let (list_name, step_name) = self.source_names(source);
-            let key = if rule.action == arke_project::RuleAction::Hide {
-                "project.step_hidden_by"
-            } else {
-                "project.step_shown_by"
-            };
-            lines.push(t!(key, list = list_name, step = step_name).to_string());
-        }
-        for (path, held) in &self.lists {
-            let judged = if self.checklist_path.as_ref() == Some(path) {
-                list
-            } else {
-                held
-            };
-            for source in judged.groups.iter().flat_map(|group| group.steps.iter()) {
-                for rule in &source.rules {
-                    if !rule.tags.iter().any(|tag| step.tags.contains(tag))
-                        || !rule_affects_now(source, rule)
-                    {
-                        continue;
-                    }
-                    let (list_name, step_name) = self.source_names(source);
-                    let key = if rule.action == arke_project::RuleAction::Hide {
-                        "project.step_hidden_by"
-                    } else {
-                        "project.step_shown_by"
-                    };
-                    let line = t!(key, list = list_name, step = step_name).to_string();
-                    if !lines.contains(&line) {
-                        lines.push(line);
-                    }
-                }
-            }
-        }
-        if lines.is_empty() {
-            t!("project.step_hidden").to_string()
-        } else {
-            lines.join("\n")
-        }
-    }
-
-    fn source_names(&self, source: &arke_project::Step) -> (String, String) {
-        let step_name = if source.code.trim().is_empty() {
-            source.text.clone()
-        } else {
-            source.code.clone()
-        };
-        for (path, list) in &self.lists {
-            if list.step(&source.id).is_some() {
-                return (list_label(path, &list.title), step_name);
-            }
-        }
-        (String::new(), step_name)
-    }
-
-    fn rule_tag_rows(&self, edit: &RuleEdit, this: &gpui::WeakEntity<Self>) -> Vec<AnyElement> {
-        let Some(project) = &self.project else {
-            return Vec::new();
-        };
-        project
-            .state
-            .tags
-            .iter()
-            .map(|tag| {
-                let on = edit.tags.contains(&tag.id);
-                let id = tag.id;
-                let toggle = this.clone();
-                Checkbox::new(
-                    SharedString::from(format!("rule-tag-{id}")),
-                    format!("{} {}", tag.emoji, tag.name),
-                    on,
-                )
-                .key_stop()
-                .on_toggle(move |checked, _, cx| {
-                    let _ = toggle.update(cx, |pane, cx| {
-                        if let Some(edit) = &mut pane.rule_edit {
-                            if checked {
-                                edit.tags.insert(id);
-                            } else {
-                                edit.tags.remove(&id);
-                            }
-                            cx.notify();
-                        }
-                    });
-                })
-                .into_any_element()
-            })
-            .collect()
     }
 
     fn open_tag_dialog(&mut self, target: TagTarget, window: &mut Window, cx: &mut Context<Self>) {
@@ -6430,6 +6224,9 @@ impl ProjectPane {
                             if let Some(project) = &mut pane.project {
                                 project.state = state;
                             }
+                            if pane.is_searching(cx) {
+                                pane.run_search(cx);
+                            }
                             cx.notify();
                         }
                         Err(error) => {
@@ -6442,20 +6239,23 @@ impl ProjectPane {
             }
             TagTarget::Step(step_id) => {
                 self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
-                    arke_project::set_step_tags(path, &step_id, tags, actor)
+                    arke_project::set_step_tags(path, &[(step_id, tags)], actor)
                 });
             }
             TagTarget::Steps(ids) => {
                 self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
                     let list = arke_project::load_checklist(path)?;
-                    for id in &ids {
-                        let held = list.step(id).map_or(&[][..], |step| &step.tags);
-                        let kept = held.iter().filter(|tag| !touched.contains(tag));
-                        let put = tags.iter().filter(|tag| touched.contains(tag));
-                        let tags = kept.chain(put).copied().collect();
-                        arke_project::set_step_tags(path, id, tags, actor)?;
-                    }
-                    arke_project::load_checklist(path)
+                    let steps: Vec<(String, Vec<u64>)> = ids
+                        .into_iter()
+                        .map(|id| {
+                            let held = list.step(&id).map_or(&[][..], |step| &step.tags);
+                            let kept = held.iter().filter(|tag| !touched.contains(tag));
+                            let put = tags.iter().filter(|tag| touched.contains(tag));
+                            let tags = kept.chain(put).copied().collect();
+                            (id, tags)
+                        })
+                        .collect();
+                    arke_project::set_step_tags(path, &steps, actor)
                 });
             }
             TagTarget::Group(group_id) => {
@@ -6516,11 +6316,7 @@ impl ProjectPane {
     }
 
     fn file_preview_open(&self, cx: &App) -> bool {
-        let searching = self
-            .search
-            .as_ref()
-            .is_some_and(|search| !search.read(cx).query(cx).trim().is_empty());
-        !searching
+        !self.is_searching(cx)
             && self.checklist.is_none()
             && self
                 .selected
@@ -6608,14 +6404,14 @@ impl ProjectPane {
                 t!("project.step_up").to_string(),
                 Icon::ArrowUp,
                 ChecklistRight::Reorder,
-                |pane, id, window, cx| pane.move_group_by(id, -1, window, cx),
+                |pane, id, window, cx| pane.move_group_by(id, false, window, cx),
             ))
             .child(row(
                 "group-menu-down",
                 t!("project.step_down").to_string(),
                 Icon::ChevronRight,
                 ChecklistRight::Reorder,
-                |pane, id, window, cx| pane.move_group_by(id, 1, window, cx),
+                |pane, id, window, cx| pane.move_group_by(id, true, window, cx),
             ))
             .child(menu_split())
             .child(row(
@@ -6630,7 +6426,7 @@ impl ProjectPane {
                 t!("project.step_rules").to_string(),
                 Icon::Rule,
                 ChecklistRight::RulesTags,
-                Self::open_group_rule_edit,
+                Self::open_rule_edit,
             ))
             .child(row(
                 "group-menu-tags",
@@ -6642,15 +6438,54 @@ impl ProjectPane {
         Some(deferred(anchored().position(at).child(rows)).into_any_element())
     }
 
+    /// Moves the group past the next one that is listed, and any hidden ones between them.
     fn move_group_by(
         &mut self,
         group_id: String,
-        by: i32,
+        down: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let now = self.judged();
+        let Some(list) = &self.checklist else {
+            return;
+        };
+        let ids: Vec<&str> = list.groups.iter().map(|group| group.id.as_str()).collect();
+        let listed = |id: &str| self.show_all_steps || now.shows_group(id);
+        let Some(at) = place_past(&ids, &group_id, down, listed) else {
+            return;
+        };
+        let before = ids.get(at).map(|id| (*id).to_owned());
         self.edit_checklist(ChecklistRight::Reorder, window, cx, move |path, who| {
-            arke_project::move_group(path, &group_id, by, who)
+            arke_project::place_group(path, &group_id, before.as_deref(), who)
+        });
+    }
+
+    /// Moves the step past the next one of its group that is listed.
+    fn move_step_by(
+        &mut self,
+        step_id: &str,
+        down: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let now = self.judged();
+        let group = self.checklist.as_ref().and_then(|list| {
+            let holds = |group: &&arke_project::Group| group.steps.iter().any(|s| s.id == step_id);
+            list.groups.iter().find(holds)
+        });
+        let Some(group) = group else {
+            return;
+        };
+        let ids: Vec<&str> = group.steps.iter().map(|step| step.id.as_str()).collect();
+        let listed = |id: &str| self.show_all_steps || now.shows_step(id);
+        let Some(at) = place_past(&ids, step_id, down, listed) else {
+            return;
+        };
+        let before = ids.get(at).map(|id| (*id).to_owned());
+        let (step_id, group_id) = (step_id.to_owned(), group.id.clone());
+        self.edit_checklist(ChecklistRight::Reorder, window, cx, move |path, who| {
+            arke_project::place_step(path, &step_id, before.as_deref(), Some(&group_id), who)
         });
     }
 
@@ -7238,11 +7073,7 @@ impl ProjectPane {
     }
 
     fn render_content(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let query = self
-            .search
-            .as_ref()
-            .map_or_default(|search| search.read(cx).query(cx));
-        if !query.trim().is_empty() {
+        if self.is_searching(cx) {
             return self.render_hits(cx);
         }
         if self.checklist.is_some() {
@@ -7397,6 +7228,9 @@ impl ProjectPane {
                 );
             }
             for child in &item.children {
+                if self.out_of_sight(&child.path) {
+                    continue;
+                }
                 let child_path = child.path.clone();
                 let is_dir = child.is_dir;
                 col = col.child(
@@ -7458,19 +7292,25 @@ impl ProjectPane {
     }
 
     fn render_hits(&self, cx: &mut Context<Self>) -> AnyElement {
-        let mut col = div()
-            .flex()
-            .flex_col()
-            .gap(theme::s_8())
-            .child(self.search_filters(cx));
-        if self.hits.is_empty() {
-            col = col.child(
-                div()
-                    .text_color(theme::text_muted())
-                    .child(t!("project.search_none").to_string()),
-            );
-        }
-        for (ix, hit) in self.hits.clone().into_iter().enumerate() {
+        let mut col = div().flex().flex_col().gap(theme::s_8());
+        let found = &self.finding;
+        let line = if found.full {
+            let count = arke_core::format::format_count(found.hits.len());
+            Some(t!("scope.top_hits", count = count))
+        } else if !found.hits.is_empty() {
+            None
+        } else if found.running {
+            Some(t!("list.searching"))
+        } else {
+            Some(t!("project.search_none"))
+        };
+        col = col.children(line.map(|line| {
+            div()
+                .debug_selector(|| "project-search-state".to_owned())
+                .text_color(theme::text_muted())
+                .child(line.into_owned())
+        }));
+        for (ix, hit) in found.hits.clone().into_iter().enumerate() {
             let path = hit.path.clone();
             col = col.child(
                 div()
@@ -7496,9 +7336,7 @@ impl ProjectPane {
                     .on_click(cx.listener(move |pane, event: &ClickEvent, window, cx| {
                         let is_dir = pane.path_is_dir(&path);
                         // The results stand where the item is shown, so they make way for it.
-                        if let Some(search) = &pane.search {
-                            search.update(cx, crate::page_filter::SearchBox::clear);
-                        }
+                        pane.end_search(cx);
                         window.focus(&pane.focus, cx);
                         pane.reveal_tree_path(&path);
                         pane.pending_scroll = Some(path.clone());
@@ -7569,9 +7407,7 @@ impl ProjectPane {
                 ),
         );
         col = col.children(self.unlock_bar(window, cx));
-        let judged = self.checklist_with_drafts().unwrap_or_else(|| list.clone());
-        let now = Rc::new(StepsNow::of(judged, self.other_lists()));
-        self.steps_now = Some(Rc::clone(&now));
+        let now = self.judged();
         // The wheel can go past the end; that is put right only while the frame is laid out.
         let end = self.body_scroll.max_offset().y.max(px(0.));
         let scroll = self.body_scroll.offset().y.clamp(-end, px(0.));
@@ -7579,7 +7415,7 @@ impl ProjectPane {
             .groups
             .iter()
             .flat_map(|group| &group.steps)
-            .filter(|step| self.show_all_steps || now.shown.steps.contains(&step.id))
+            .filter(|step| self.show_all_steps || now.shows_step(&step.id))
             .map(|step| step.id.clone());
         let ends = [listed.next(), listed.next_back()];
         self.step_window = StepWindow {
@@ -7595,10 +7431,10 @@ impl ProjectPane {
         let page = Rc::new(RefCell::new(None));
         col = col.child(self.tab_view(&page, true));
         for group in &list.groups {
-            if !self.show_all_steps && !now.shown.groups.contains(&group.id) {
+            if !self.show_all_steps && !now.shows_group(&group.id) {
                 continue;
             }
-            col = col.child(self.render_group_block(group, &now.shown.steps, window, cx));
+            col = col.child(self.render_group_block(group, &now, window, cx));
         }
         col = col.child(self.tab_view(&page, false));
         col.into_any_element()
@@ -7630,7 +7466,7 @@ impl ProjectPane {
     fn render_group_block(
         &mut self,
         group: &arke_project::Group,
-        visible: &HashSet<String>,
+        now: &Judged,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -7671,7 +7507,7 @@ impl ProjectPane {
         }
         block = block.child(self.render_group(group, window, cx));
         for step in &group.steps {
-            if !self.show_all_steps && !visible.contains(&step.id) {
+            if !self.show_all_steps && !now.shows_step(&step.id) {
                 continue;
             }
             block = block.child(self.render_step(step, window, cx));
@@ -7768,13 +7604,14 @@ impl ProjectPane {
         if let Some(input) = renaming {
             row = row.child(crate::place_names::rename_box(input));
         } else {
-            if !group.rules.is_empty() {
-                row = row.child(
-                    gpui::svg()
-                        .path(Icon::Rule.path())
-                        .size(theme::scaled_px(14.))
-                        .text_color(theme::text_muted()),
-                );
+            let shown = self.judged().shows_group(&group.id);
+            let rule = self.rule_mark(&group.id, !group.rules.is_empty(), cx);
+            if rule.is_some() {
+                row = row.child(step_mark(format!("group-rule-{}", group.id), rule));
+            }
+            let hidden = Self::hidden_mark(&group.id, shown, cx);
+            if hidden.is_some() {
+                row = row.child(step_mark(format!("group-hidden-{}", group.id), hidden));
             }
             row = row.child(group.title.clone());
             for tag in self.tags_named(&group.tags) {
@@ -8048,14 +7885,13 @@ impl ProjectPane {
 
     /// The steps are drawn anew: what is known of the last frame is of other steps.
     fn forget_drawn_steps(&mut self) {
-        self.steps_now = None;
         self.steps_drawn.clear();
         self.step_sizes.borrow_mut().clear();
         self.step_bounds.borrow_mut().clear();
     }
 
     fn any_step_complete(&self) -> bool {
-        self.steps_now.as_ref().is_some_and(|now| now.any_complete)
+        self.judged().any_complete
     }
 
     /// The step's end: whether it is complete, then who completed it and when. The boxes of all
@@ -8155,21 +7991,10 @@ impl ProjectPane {
     ) -> gpui::Div {
         let this = cx.entity().downgrade();
         let step_id = step.id.clone();
-        let now = self.steps_now.as_deref();
-        let shown = now.is_none_or(|now| now.shown.steps.contains(&step.id));
-        let rule = if arke_project::step_has_rules(step) {
-            Some((Icon::Rule, theme::signal(), self.rule_hover(step)))
-        } else if (!self.show_all_steps || shown)
-            && now.is_some_and(|now| now.targets.contains(&step.id))
-        {
-            Some((
-                Icon::RuleTarget,
-                theme::text_muted(),
-                self.affected_hover(&step.id),
-            ))
-        } else {
-            None
-        };
+        let shown = self.judged().shows_step(&step.id);
+        let rule = self
+            .rule_mark(&step.id, !step.rules.is_empty(), cx)
+            .filter(|_| shown || !step.rules.is_empty());
         div()
             .flex()
             .flex_none()
@@ -8198,8 +8023,7 @@ impl ProjectPane {
             )
             .child(step_mark(format!("step-rule-{}", step.id), rule))
             .when(self.show_all_steps, |d| {
-                let hidden =
-                    (!shown).then(|| (Icon::EyeOff, theme::text_muted(), self.hidden_hover(step)));
+                let hidden = Self::hidden_mark(&step.id, shown, cx);
                 d.child(step_mark(format!("step-hidden-{}", step.id), hidden))
             })
     }
@@ -8802,16 +8626,8 @@ impl ProjectPane {
         self.step_menu = None;
         match act {
             StepAct::Complete => self.complete_selected_steps(window, cx),
-            StepAct::Up => {
-                self.edit_checklist(ChecklistRight::Reorder, window, cx, move |path, who| {
-                    arke_project::move_step(path, &step_id, -1, who)
-                });
-            }
-            StepAct::Down => {
-                self.edit_checklist(ChecklistRight::Reorder, window, cx, move |path, who| {
-                    arke_project::move_step(path, &step_id, 1, who)
-                });
-            }
+            StepAct::Up => self.move_step_by(&step_id, false, window, cx),
+            StepAct::Down => self.move_step_by(&step_id, true, window, cx),
             StepAct::Delete => {
                 if !self.selected_steps.contains(&step_id) {
                     self.selected_steps.clear();
@@ -8852,7 +8668,7 @@ impl ProjectPane {
             || self
                 .rule_edit
                 .as_ref()
-                .is_some_and(|edit| focused(&edit.value))
+                .is_some_and(|edit| focused(&edit.value) || focused(&edit.find))
             || self
                 .tag_dialog
                 .as_ref()
@@ -8888,6 +8704,7 @@ impl ProjectPane {
         self.tree_sub_at = None;
         self.confirm_delete = None;
         self.confirm_no_bin = false;
+        self.circles_open = false;
         self.rule_edit = None;
         self.tag_dialog = None;
         self.sign_pick = None;
@@ -8902,9 +8719,7 @@ impl ProjectPane {
         self.confirm_archive = false;
         self.notice = None;
         self.conflict = None;
-        if let Some(search) = &self.search {
-            search.update(cx, crate::page_filter::SearchBox::clear);
-        }
+        self.end_search(cx);
         cx.notify();
     }
 
@@ -8953,6 +8768,7 @@ impl ProjectPane {
             || self.confirm_archive
             || self.confirm_delete.is_some()
             || self.rule_edit.is_some()
+            || self.circles_open
             || self.tag_dialog.is_some();
         if covered || self.step_arrow_key(event, window, cx) || self.editing_text(window, cx) {
             return;
@@ -9040,50 +8856,6 @@ impl ProjectPane {
         }
     }
 
-    fn on_search(
-        &mut self,
-        _: &Entity<SearchBox>,
-        event: &SearchBoxEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        match event {
-            SearchBoxEvent::Changed => self.run_search(window, cx),
-            SearchBoxEvent::Confirm | SearchBoxEvent::ToList { .. } => {
-                window.focus(&self.focus, cx);
-            }
-        }
-    }
-
-    fn run_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(project) = &self.project else {
-            return;
-        };
-        let root = project.root.clone();
-        let query = self
-            .search
-            .as_ref()
-            .map_or_default(|search| search.read(cx).query(cx));
-        let filter = self.search_filter;
-        self.search_token = self.search_token.wrapping_add(1);
-        let token = self.search_token;
-        cx.spawn_in(window, async move |this, cx| {
-            let hits = cx
-                .background_spawn(
-                    async move { arke_project::search_project(&root, &query, filter) },
-                )
-                .await;
-            let _ = this.update(cx, |pane, cx| {
-                if pane.search_token != token {
-                    return;
-                }
-                pane.hits = hits;
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     fn is_admin(&self, cx: &App) -> bool {
         self.project.as_ref().is_some_and(|project| {
             project
@@ -9147,6 +8919,7 @@ impl ProjectPane {
         // A field saves when it loses the focus, so what was typed is kept.
         window.focus(&self.focus, cx);
         self.author_mode = on;
+        self.circles_open = false;
         self.bar_menu = None;
         self.step_menu = None;
         self.step_type_menu = None;
@@ -10464,7 +10237,7 @@ impl ProjectPane {
         clippy::too_many_lines,
         reason = "the project and checklist bars list every command"
     )]
-    fn menu_bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn menu_bar(&self, cx: &mut Context<Self>) -> AnyElement {
         let mut bar = div()
             .w_full()
             .min_w_0()
@@ -10575,42 +10348,8 @@ impl ProjectPane {
                     Self::complete_selected_steps,
                 ))
                 .child(menu_bar_split())
-                .child(
-                    div()
-                        .id("bar-step-visibility")
-                        .debug_selector(|| "bar-step-visibility".into())
-                        .px(theme::s_8())
-                        .py(theme::s_4())
-                        .rounded(theme::r_8())
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::wash()))
-                        .flex()
-                        .items_center()
-                        .gap(theme::s_4())
-                        .child(
-                            gpui::svg()
-                                .path(Icon::EyeOff.path())
-                                .size(theme::scaled_px(14.))
-                                .text_color(theme::text_muted()),
-                        )
-                        .child(format!(
-                            "{}: {}",
-                            t!("project.step_visibility"),
-                            if self.show_all_steps {
-                                t!("project.steps_all")
-                            } else {
-                                t!("project.steps_rules")
-                            }
-                        ))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|pane, event: &MouseDownEvent, _, cx| {
-                                cx.stop_propagation();
-                                pane.visibility_menu = Some(event.position);
-                                cx.notify();
-                            }),
-                        ),
-                );
+                .child(self.visibility_button(cx))
+                .children(self.circle_alert(cx));
         } else {
             let structure = self.may_edit(cx);
             bar = bar
@@ -10654,6 +10393,10 @@ impl ProjectPane {
                     Self::check_library,
                 ))
                 .child(menu_bar_split())
+                .when(self.hides_items(), |bar| {
+                    bar.child(self.visibility_button(cx))
+                        .child(menu_bar_split())
+                })
                 .child(Self::bar_button(
                     "bar-close-project",
                     Icon::Close,
@@ -10662,19 +10405,6 @@ impl ProjectPane {
                     cx,
                     Self::close_project,
                 ));
-        }
-        if super::Workspace::search_on_title_row(cx) {
-            let query = self
-                .search
-                .as_ref()
-                .map_or_default(|search| search.read(cx).query(cx));
-            let focused = self
-                .search
-                .as_ref()
-                .is_some_and(|search| search.read(cx).is_focused(window, cx));
-            if focused || !query.trim().is_empty() {
-                bar = bar.child(self.search_filters(cx));
-            }
         }
         bar.into_any_element()
     }
@@ -10890,9 +10620,17 @@ impl ProjectPane {
         self.unlock_reason = None;
         if let Some(path) = self.checklist_path.clone() {
             Self::release_list_open(&path, cx);
+            // What its answers hide stays hidden until the checklists are read again.
+            if let Some(list) = self.checklist_with_drafts()
+                && let Some((_, held)) = self.lists.iter_mut().find(|(held, _)| *held == path)
+            {
+                *held = list;
+            }
         }
         self.checklist = None;
         self.author_mode = false;
+        self.circles_open = false;
+        self.rule_edit = None;
         self.step_type_menu = None;
         self.checklist_path = None;
         self.title_input = None;
@@ -11101,14 +10839,19 @@ impl ProjectPane {
             })
             .cloned()
             .collect();
-        for id in dirty {
-            self.save_step(&id, cx);
-        }
+        self.save_steps(&dirty, cx);
+        // The last group that is listed: in one that a rule hides, the step would not be seen.
+        let now = self.judged();
+        let group = self.checklist.as_ref().and_then(|list| {
+            let mut groups = list.groups.iter().rev();
+            let seen = groups.find(|group| self.show_all_steps || now.shows_group(&group.id))?;
+            Some(seen.id.clone())
+        });
         let who = actor(cx);
         cx.spawn_in(window, async move |this, cx| {
             let edited = cx
                 .background_spawn(async move {
-                    arke_project::add_step(&path, None, &who).map(|list| (path, list))
+                    arke_project::add_step(&path, group.as_deref(), &who).map(|list| (path, list))
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match edited {
@@ -11154,14 +10897,14 @@ impl ProjectPane {
     /// The steps that are listed, in order. A command on all of them must not reach a step that
     /// nobody can see.
     fn step_order(&self) -> Vec<String> {
-        let Some(list) = self.checklist_with_drafts() else {
+        let Some(list) = &self.checklist else {
             return Vec::new();
         };
-        let shown = arke_project::visible_step_ids_across(&list, &self.other_lists());
+        let now = self.judged();
         list.groups
             .iter()
             .flat_map(|group| &group.steps)
-            .filter(|step| self.show_all_steps || shown.contains(&step.id))
+            .filter(|step| self.show_all_steps || now.shows_step(&step.id))
             .map(|step| step.id.clone())
             .collect()
     }
@@ -11316,7 +11059,7 @@ impl ProjectPane {
     }
 
     fn tag_selected_steps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let ids: Vec<String> = self.selected_steps.iter().cloned().collect();
+        let ids = self.picked_steps();
         if ids.is_empty() {
             self.error = Some(t!("project.pick_steps").to_string());
             cx.notify();
@@ -11335,7 +11078,7 @@ impl ProjectPane {
             cx.notify();
             return;
         }
-        let ids: Vec<String> = self.selected_steps.iter().cloned().collect();
+        let ids = self.picked_steps();
         if ids.is_empty() {
             self.error = Some(t!("project.pick_steps").to_string());
             cx.notify();
@@ -11343,10 +11086,20 @@ impl ProjectPane {
         }
         // Author mode shows no answers, so none is given there unseen.
         let may_answer = !self.authoring(cx) && self.may_in_list(ChecklistRight::Answer, cx);
+        let judge = |pane: &Self| pane.verdict_with(pane.checklist_with_drafts().as_ref());
+        let mut verdict = (!self.show_all_steps).then(|| judge(self));
+        let mut done = Vec::new();
         for id in ids {
-            let Some(step) = self.checklist.as_ref().and_then(|list| list.step(&id)) else {
+            // One of the answers just given may have hidden it.
+            if verdict.as_ref().is_some_and(|now| !now.shows_step(&id)) {
+                continue;
+            }
+            let found = self.checklist.iter().flat_map(|list| &list.groups);
+            let found = found.flat_map(|group| group.steps.iter().map(move |step| (group, step)));
+            let Some((group, step)) = found.into_iter().find(|(_, step)| step.id == id) else {
                 continue;
             };
+            let decides = !step.rules.is_empty() || !group.rules.is_empty();
             let choice = step.answer_type.choices().first();
             let draft = self
                 .drafts
@@ -11361,8 +11114,12 @@ impl ProjectPane {
                 draft.value = Some(AnswerValue::Choice(choice.to_owned()));
             }
             draft.complete = true;
-            self.save_step(&id, cx);
+            done.push(id);
+            if decides && verdict.is_some() {
+                verdict = Some(judge(self));
+            }
         }
+        self.save_steps(&done, cx);
         let _ = window;
         cx.notify();
     }
@@ -11371,7 +11128,7 @@ impl ProjectPane {
         if self.author_refused(ChecklistRight::RemoveSteps, cx) {
             return;
         }
-        let ids: Vec<String> = self.selected_steps.iter().cloned().collect();
+        let ids = self.picked_steps();
         if ids.is_empty() {
             self.error = Some(t!("project.pick_steps").to_string());
             cx.notify();
@@ -11642,9 +11399,9 @@ impl ProjectPane {
     }
 
     fn arranged_tree(&self, mut tree: TreeItem) -> TreeItem {
+        self.drop_hidden(&mut tree);
         if self.tree_group == "folder" {
             self.sort_tree(&mut tree);
-            self.filter_hidden_tags(&mut tree);
             return tree;
         }
         let mut items = Vec::new();
@@ -11689,7 +11446,6 @@ impl ProjectPane {
                 }
             })
             .collect();
-        self.filter_hidden_tags(&mut tree);
         tree
     }
 
@@ -11706,34 +11462,6 @@ impl ProjectPane {
                 }
             })
         });
-    }
-
-    /// Takes out the files whose tags the checklists hide. The hidden tags are worked out once for
-    /// the whole tree: that clones every checklist, and the tree is arranged on every frame.
-    fn filter_hidden_tags(&self, item: &mut TreeItem) {
-        let tagged = |rules: &[arke_project::StepRule]| rules.iter().any(|r| !r.tags.is_empty());
-        let any = self
-            .lists
-            .iter()
-            .map(|(_, list)| list)
-            .chain(&self.checklist)
-            .flat_map(|list| &list.groups)
-            .any(|group| tagged(&group.rules) || group.steps.iter().any(|s| tagged(&s.rules)));
-        if !any {
-            return;
-        }
-        let hidden = arke_project::hidden_tag_ids(&self.lists_with_drafts());
-        if !hidden.is_empty() {
-            self.drop_hidden_items(item, &hidden);
-        }
-    }
-
-    fn drop_hidden_items(&self, item: &mut TreeItem, hidden: &HashSet<u64>) {
-        item.children
-            .retain(|child| child.is_dir || !self.item_hidden_by_tags(&child.path, hidden));
-        for child in &mut item.children {
-            self.drop_hidden_items(child, hidden);
-        }
     }
 
     fn cmp_items(&self, a: &TreeItem, b: &TreeItem) -> std::cmp::Ordering {
@@ -12219,120 +11947,6 @@ impl ProjectPane {
         )
     }
 
-    fn render_visibility_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let at = self.visibility_menu?;
-        let row = |id: &'static str, label: String, icon: Icon, all: bool| {
-            MenuRow::new(id, label)
-                .icon(icon)
-                .bold(self.show_all_steps == all)
-                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                    pane.show_all_steps = all;
-                    pane.visibility_menu = None;
-                    cx.notify();
-                }))
-        };
-        Some(
-            deferred(
-                anchored()
-                    .position(at)
-                    .child(
-                        div()
-                            .id("project-visibility-menu")
-                            .occlude()
-                            .min_w(theme::scaled_px(220.))
-                            .py(theme::s_4())
-                            .rounded(theme::r_12())
-                            .bg(theme::overlay())
-                            .shadow(theme::elev_menu())
-                            .child(row(
-                                "steps-all",
-                                t!("project.steps_all").to_string(),
-                                Icon::ViewList,
-                                true,
-                            ))
-                            .child(row(
-                                "steps-rules",
-                                t!("project.steps_rules").to_string(),
-                                Icon::Rule,
-                                false,
-                            )),
-                    )
-                    .into_any_element(),
-            )
-            .into_any_element(),
-        )
-    }
-
-    fn checklist_with_drafts(&self) -> Option<Checklist> {
-        let mut list = self.checklist.clone()?;
-        for group in &mut list.groups {
-            for step in &mut group.steps {
-                if let Some(draft) = self.drafts.get(&step.id) {
-                    step.answer.value.clone_from(&draft.value);
-                    step.answer.comment.clone_from(&draft.comment);
-                    step.answer.complete = draft.complete;
-                }
-            }
-        }
-        Some(list)
-    }
-
-    fn open_group_rule_edit(
-        &mut self,
-        group_id: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.author_refused(ChecklistRight::RulesTags, cx) {
-            return;
-        }
-        let rules = self
-            .checklist
-            .as_ref()
-            .and_then(|list| list.groups.iter().find(|group| group.id == group_id))
-            .map_or_default(|group| group.rules.clone());
-        let value =
-            cx.new(|cx| TextInput::new(t!("project.rule_value").to_string(), cx).key_stop());
-        window.focus(&value.read(cx).focus_handle(cx), cx);
-        self.rule_edit = Some(RuleEdit {
-            step_id: group_id,
-            group: true,
-            rules,
-            when: RuleWhen::Complete,
-            action: RuleAction::Show,
-            value,
-            targets: HashSet::new(),
-            tags: HashSet::new(),
-        });
-        self.group_menu = None;
-        cx.notify();
-    }
-
-    fn open_rule_edit(&mut self, step_id: String, window: &mut Window, cx: &mut Context<Self>) {
-        if self.author_refused(ChecklistRight::RulesTags, cx) {
-            return;
-        }
-        let rules = self
-            .checklist
-            .as_ref()
-            .and_then(|list| list.step(&step_id))
-            .map_or_default(|step| step.rules.clone());
-        let value =
-            cx.new(|cx| TextInput::new(t!("project.rule_value").to_string(), cx).key_stop());
-        window.focus(&value.read(cx).focus_handle(cx), cx);
-        self.rule_edit = Some(RuleEdit {
-            step_id,
-            group: false,
-            rules,
-            when: RuleWhen::Yes,
-            action: RuleAction::Show,
-            value,
-            targets: HashSet::new(),
-            tags: HashSet::new(),
-        });
-        cx.notify();
-    }
-
     fn fill_sign_inputs(&mut self, rules: &SignRules, cx: &mut Context<Self>) {
         self.sign_names = rules
             .roles
@@ -12442,482 +12056,6 @@ impl ProjectPane {
         .detach();
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the rule dialog draws the saved rules, the condition, the targets and the tags"
-    )]
-    fn render_rule_edit(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let edit = self.rule_edit.as_ref()?;
-        let list = self.checklist.as_ref()?;
-        let focused = edit.value.focus_handle(cx).is_focused(window);
-        let this = cx.entity().downgrade();
-        let save = this.clone();
-        let close = this.clone();
-        let add = this.clone();
-        let mut card = div()
-            .id("project-rule-edit")
-            .occlude()
-            .relative()
-            .w(theme::scaled_px(self.rule_w))
-            .h(theme::scaled_px(self.rule_h))
-            .overflow_y_scroll()
-            .track_scroll(&self.rule_scroll)
-            .p(theme::s_16())
-            .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
-            .flex()
-            .flex_col()
-            .gap(theme::s_8())
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|pane, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    pane.rule_edit = None;
-                    cx.notify();
-                }
-            }))
-            .child(t!("project.step_rules").to_string());
-        for (ix, rule) in edit.rules.iter().enumerate() {
-            let remove = this.clone();
-            card = card.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .child(div().flex_1().min_w_0().child(self.rule_line_text(rule)))
-                    .child(
-                        Button::new(
-                            SharedString::from(format!("rule-remove-{ix}")),
-                            t!("project.rule_remove").to_string(),
-                        )
-                        .key_stop()
-                        .size(ButtonSize::Small)
-                        .on_click(move |_, _, cx| {
-                            let _ = remove.update(cx, |pane, cx| {
-                                if let Some(edit) = &mut pane.rule_edit
-                                    && ix < edit.rules.len()
-                                {
-                                    edit.rules.remove(ix);
-                                    cx.notify();
-                                }
-                            });
-                        }),
-                    ),
-            );
-        }
-        card = card
-            .child(t!("project.rule_when").to_string())
-            .child(Self::rule_when_chips(edit, cx))
-            .child(grown_project_field(
-                &edit.value,
-                focused,
-                240.,
-                420.,
-                window,
-                cx,
-            ))
-            .child(Self::rule_answer_chips(edit, list, cx))
-            .child(t!("project.rule_action").to_string())
-            .child(Self::rule_action_chips(edit, cx))
-            .child(t!("project.rule_targets").to_string());
-        card = Self::rule_target_rows(
-            card,
-            edit,
-            list,
-            self.checklist_path.as_deref(),
-            &self.project_steps,
-            &self.lists,
-            &this,
-        );
-        card = card
-            .child(t!("project.rule_tags").to_string())
-            .children(self.rule_tag_rows(edit, &this));
-        card = card.child(
-            div()
-                .flex()
-                .gap(theme::s_8())
-                .child(
-                    Button::new("rule-add", t!("project.rule_add").to_string())
-                        .key_stop()
-                        .on_click(move |_, _, cx| {
-                            let _ = add.update(cx, Self::add_rule_draft);
-                        }),
-                )
-                .child(
-                    Button::new("rule-save", t!("project.rule_save").to_string())
-                        .key_stop()
-                        .variant(ButtonVariant::Primary)
-                        .on_click(move |_, window, cx| {
-                            let _ = save.update(cx, |pane, cx| pane.save_rule_edit(window, cx));
-                        }),
-                )
-                .child(
-                    Button::new("rule-close", t!("project.cancel").to_string())
-                        .key_stop()
-                        .on_click(move |_, _, cx| {
-                            let _ = close.update(cx, |pane, cx| {
-                                pane.rule_edit = None;
-                                cx.notify();
-                            });
-                        }),
-                ),
-        );
-        card = card
-            .child(crate::scrollbar::scrollbar(
-                self.rule_scroll.clone(),
-                Rc::clone(&self.rule_bar),
-            ))
-            .child(
-                div()
-                    .id("rule-resize")
-                    .absolute()
-                    .right(theme::s_2())
-                    .bottom(theme::s_2())
-                    .w(theme::s_12())
-                    .h(theme::s_12())
-                    .cursor_pointer()
-                    .bg(theme::line_strong())
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|pane, event: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            pane.rule_resize = Some((event.position, pane.rule_w, pane.rule_h));
-                            cx.notify();
-                        }),
-                    ),
-            );
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .on_mouse_move(cx.listener(|pane, event: &MouseMoveEvent, _, cx| {
-                    let Some((from, width, height)) = pane.rule_resize else {
-                        return;
-                    };
-                    let scale = f32::from(theme::scaled_px(1.)).max(0.1);
-                    pane.rule_w =
-                        (width + f32::from(event.position.x - from.x) / scale).clamp(320., 900.);
-                    pane.rule_h =
-                        (height + f32::from(event.position.y - from.y) / scale).clamp(280., 900.);
-                    cx.notify();
-                }))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|pane, _: &MouseUpEvent, _, cx| {
-                        pane.rule_resize = None;
-                        cx.notify();
-                    }),
-                )
-                .child(card)
-                .into_any_element(),
-        )
-    }
-
-    fn rule_target_rows(
-        mut card: gpui::Stateful<gpui::Div>,
-        edit: &RuleEdit,
-        list: &Checklist,
-        list_path: Option<&Path>,
-        steps: &[StepRef],
-        lists: &[(PathBuf, Checklist)],
-        this: &gpui::WeakEntity<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        let mut ordered: Vec<&StepRef> = steps.iter().collect();
-        ordered.sort_by_key(|step| {
-            let current = list_path.is_some_and(|path| path == step.list_path);
-            (!current, step.list_path.clone())
-        });
-        let mut rows: Vec<(String, String)> = Vec::new();
-        if ordered.is_empty() {
-            if let Some(path) = list_path {
-                rows.push((String::new(), list_label(path, &list.title)));
-            }
-            for group in &list.groups {
-                rows.push((group.id.clone(), group.title.clone()));
-                for step in &group.steps {
-                    rows.push((step.id.clone(), format!("{} {}", step.code, step.text)));
-                }
-            }
-        } else {
-            let mut previous: Option<&Path> = None;
-            for step in ordered {
-                if previous != Some(step.list_path.as_path()) {
-                    rows.push((String::new(), list_label(&step.list_path, &step.list_title)));
-                    let groups = lists
-                        .iter()
-                        .find(|(path, _)| path == &step.list_path)
-                        .map(|(_, held)| held.groups.as_slice())
-                        .or_else(|| {
-                            list_path
-                                .is_some_and(|path| path == step.list_path.as_path())
-                                .then_some(list.groups.as_slice())
-                        });
-                    if let Some(groups) = groups {
-                        for group in groups {
-                            rows.push((group.id.clone(), group.title.clone()));
-                        }
-                    }
-                    previous = Some(step.list_path.as_path());
-                }
-                rows.push((step.step_id.clone(), format!("{} {}", step.code, step.text)));
-            }
-        }
-        for (step_id, label) in rows {
-            if step_id.is_empty() {
-                card = card.child(
-                    div()
-                        .pt(theme::s_8())
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_muted())
-                        .child(label),
-                );
-                continue;
-            }
-            if step_id == edit.step_id {
-                continue;
-            }
-            let on = edit.targets.contains(&step_id);
-            let id = step_id.clone();
-            let toggle = this.clone();
-            card = card.child(
-                Checkbox::new(
-                    SharedString::from(format!("rule-target-{step_id}")),
-                    label,
-                    on,
-                )
-                .key_stop()
-                .on_toggle(move |checked, _, cx| {
-                    let id = id.clone();
-                    let _ = toggle.update(cx, |pane, cx| {
-                        if let Some(edit) = &mut pane.rule_edit {
-                            if checked {
-                                edit.targets.insert(id);
-                            } else {
-                                edit.targets.remove(&id);
-                            }
-                            cx.notify();
-                        }
-                    });
-                }),
-            );
-        }
-        card
-    }
-
-    fn rule_answer_chips(edit: &RuleEdit, list: &Checklist, cx: &mut Context<Self>) -> AnyElement {
-        let mut answers = vec![
-            t!("project.yes").to_string(),
-            t!("project.no").to_string(),
-            t!("project.na").to_string(),
-        ];
-        let steps = || list.groups.iter().flat_map(|group| &group.steps);
-        if steps().any(|step| step.answer_type == AnswerType::Completion) {
-            answers.push(choice_label(arke_project::NO_EXCEPTIONS));
-            answers.push(choice_label(arke_project::SEE_COMMENT));
-        }
-        for group in &list.groups {
-            for step in &group.steps {
-                let text = match &step.answer.value {
-                    Some(AnswerValue::Choice(value)) => choice_label(value.trim()),
-                    Some(AnswerValue::Text(value)) => value.trim().to_owned(),
-                    None => String::new(),
-                };
-                let known = |held: &String| held.to_lowercase() == text.to_lowercase();
-                if !text.is_empty() && !answers.iter().any(known) {
-                    answers.push(text);
-                }
-            }
-        }
-        let current = edit.value.read(cx).text().to_owned();
-        let mut row = div().flex().flex_wrap().gap(theme::s_4());
-        for (ix, answer) in answers.into_iter().enumerate() {
-            let on = current.trim().to_lowercase() == answer.to_lowercase();
-            let pick = answer.clone();
-            row = row.child(
-                div()
-                    .id(SharedString::from(format!("rule-answer-{ix}")))
-                    .px(theme::s_8())
-                    .py(theme::s_4())
-                    .rounded(theme::r_8())
-                    .cursor_pointer()
-                    .when(on, |d| d.bg(theme::signal_wash()))
-                    .child(answer)
-                    .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                        if let Some(edit) = &pane.rule_edit {
-                            edit.value.update(cx, |input, cx| {
-                                input.set_text(pick.clone(), cx);
-                            });
-                            cx.notify();
-                        }
-                    })),
-            );
-        }
-        row.into_any_element()
-    }
-
-    fn rule_when_chips(edit: &RuleEdit, cx: &mut Context<Self>) -> AnyElement {
-        let options = [
-            ("yes", t!("project.yes").to_string(), RuleWhen::Yes),
-            ("no", t!("project.no").to_string(), RuleWhen::No),
-            ("na", t!("project.na").to_string(), RuleWhen::Na),
-            (
-                "complete",
-                t!("project.complete").to_string(),
-                RuleWhen::Complete,
-            ),
-            (
-                "incomplete",
-                t!("project.rule_incomplete").to_string(),
-                RuleWhen::Incomplete,
-            ),
-            (
-                "empty",
-                t!("project.rule_empty").to_string(),
-                RuleWhen::Empty,
-            ),
-            (
-                "filled",
-                t!("project.rule_filled").to_string(),
-                RuleWhen::Filled,
-            ),
-            (
-                "equals",
-                t!("project.rule_equals").to_string(),
-                RuleWhen::Equals(String::new()),
-            ),
-            (
-                "contains",
-                t!("project.rule_contains").to_string(),
-                RuleWhen::Contains(String::new()),
-            ),
-        ];
-        let mut row = div().flex().flex_wrap().gap(theme::s_4());
-        for (id, label, when) in options {
-            let on = same_when(&edit.when, &when);
-            row = row.child(
-                div()
-                    .id(SharedString::from(format!("rule-when-{id}")))
-                    .px(theme::s_8())
-                    .py(theme::s_4())
-                    .rounded(theme::r_8())
-                    .cursor_pointer()
-                    .when(on, |d| d.bg(theme::signal_wash()))
-                    .child(label)
-                    .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                        if let Some(edit) = &mut pane.rule_edit {
-                            edit.when = when.clone();
-                            cx.notify();
-                        }
-                    })),
-            );
-        }
-        row.into_any_element()
-    }
-
-    fn rule_action_chips(edit: &RuleEdit, cx: &mut Context<Self>) -> AnyElement {
-        let chip = |id: &'static str, label: String, action: RuleAction| {
-            let on = edit.action == action;
-            div()
-                .id(id)
-                .px(theme::s_8())
-                .py(theme::s_4())
-                .rounded(theme::r_8())
-                .cursor_pointer()
-                .when(on, |d| d.bg(theme::signal_wash()))
-                .child(label)
-                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                    if let Some(edit) = &mut pane.rule_edit {
-                        edit.action = action;
-                        cx.notify();
-                    }
-                }))
-        };
-        div()
-            .flex()
-            .gap(theme::s_4())
-            .child(chip(
-                "rule-show",
-                t!("project.rule_show").to_string(),
-                RuleAction::Show,
-            ))
-            .child(chip(
-                "rule-hide",
-                t!("project.rule_hide").to_string(),
-                RuleAction::Hide,
-            ))
-            .into_any_element()
-    }
-
-    fn add_rule_draft(&mut self, cx: &mut Context<Self>) {
-        let Some(edit) = &mut self.rule_edit else {
-            return;
-        };
-        if edit.targets.is_empty() && edit.tags.is_empty() {
-            self.notice = Some(t!("project.rule_need_target").to_string());
-            cx.notify();
-            return;
-        }
-        let value = edit.value.read(cx).text().trim().to_owned();
-        // A written answer is compared as it is written; a choice is stored as one.
-        let written = self
-            .checklist
-            .as_ref()
-            .and_then(|list| list.step(&edit.step_id))
-            .is_some_and(|step| step.answer_type == AnswerType::Text);
-        let when = match &edit.when {
-            RuleWhen::Equals(_) if !written => RuleWhen::Equals(choice_value(&value)),
-            RuleWhen::Equals(_) => RuleWhen::Equals(value),
-            RuleWhen::Contains(_) => RuleWhen::Contains(value),
-            other => other.clone(),
-        };
-        edit.rules.push(StepRule {
-            id: format!("rule-{}", edit.rules.len() + 1),
-            when,
-            action: edit.action,
-            targets: edit.targets.iter().cloned().collect(),
-            tags: edit.tags.iter().copied().collect(),
-        });
-        edit.targets.clear();
-        edit.tags.clear();
-        cx.notify();
-    }
-
-    fn save_rule_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A rule that is filled in but was not added to the list yet is meant to be saved too.
-        if self
-            .rule_edit
-            .as_ref()
-            .is_some_and(|edit| !edit.targets.is_empty() || !edit.tags.is_empty())
-        {
-            self.add_rule_draft(cx);
-        }
-        let Some(edit) = self.rule_edit.take() else {
-            return;
-        };
-        if self.checklist_path.is_none() {
-            return;
-        }
-        if let Some(list) = &self.checklist
-            && arke_project::step_is_affected_across(list, &self.other_lists(), &edit.step_id)
-        {
-            self.notice = Some(t!("project.rule_change_alert").to_string());
-        }
-        let step_id = edit.step_id;
-        let rules = edit.rules;
-        let group = edit.group;
-        self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
-            if group {
-                arke_project::set_group_rules(path, &step_id, rules, actor)
-            } else {
-                arke_project::set_step_rules(path, &step_id, rules, actor)
-            }
-        });
-    }
-
     fn ensure_detail_inputs(&mut self, cx: &mut Context<Self>) {
         if self.detail_inputs.is_some() {
             return;
@@ -12986,11 +12124,11 @@ impl FilterPage for ProjectPane {
     }
 
     fn search_scope(&self) -> (Icon, SharedString) {
-        (Icon::Search, SharedString::default())
+        self.finding_place()
     }
 
-    fn search_placeholder(&self, _: &App) -> SharedString {
-        t!("project.search").into_owned().into()
+    fn search_placeholder(&self, cx: &App) -> SharedString {
+        self.finding_placeholder(cx)
     }
 
     fn search_box(&self) -> Option<Entity<SearchBox>> {
@@ -13079,9 +12217,22 @@ fn list_preview_markdown(path: &Path) -> Option<String> {
     use std::fmt::Write as _;
     let list = arke_project::load_checklist(path).ok()?;
     let mut out = format!("# {}\n\n", shown_title(path, &list));
+    let shown = rules::shown_on_disk(path, &list);
     for group in &list.groups {
+        if shown
+            .as_ref()
+            .is_some_and(|shown| !shown.groups.contains(&group.id))
+        {
+            continue;
+        }
         let _ = write!(out, "## {}\n\n", group.title);
         for step in &group.steps {
+            if shown
+                .as_ref()
+                .is_some_and(|shown| !shown.steps.contains(&step.id))
+            {
+                continue;
+            }
             let answer = match &step.answer.value {
                 Some(AnswerValue::Choice(v)) => choice_label(v),
                 Some(AnswerValue::Text(v)) => v.clone(),
@@ -13309,6 +12460,41 @@ fn item_key(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
+/// Saves `changes` in one go. Where someone else changed or deleted a step meanwhile, the others are
+/// saved all the same, and each such error comes before what the save came to.
+fn save_all(
+    path: &Path,
+    mut changes: Vec<StepPatch>,
+    actor: &Actor,
+) -> Vec<Result<arke_project::SaveOutcome, arke_project::Error>> {
+    let mut out = Vec::new();
+    loop {
+        let saved = arke_project::save_answers(path, &changes, actor);
+        if let Err(
+            arke_project::Error::Conflict { step_id, .. } | arke_project::Error::StepGone(step_id),
+        ) = &saved
+            && changes.len() > 1
+        {
+            changes.retain(|change| change.step_id != *step_id);
+            out.push(saved);
+            continue;
+        }
+        out.push(saved);
+        return out;
+    }
+}
+
+/// Where `id` goes to come past its next neighbour that is `listed`: before the one at the place
+/// given, or at the end if there is none. `None` if there is no such neighbour.
+fn place_past(ids: &[&str], id: &str, down: bool, listed: impl Fn(&str) -> bool) -> Option<usize> {
+    let at = ids.iter().position(|held| *held == id)?;
+    let is = |ix: &usize| listed(ids[*ix]);
+    if down {
+        return (at + 1..ids.len()).find(is).map(|next| next + 1);
+    }
+    (0..at).rev().find(is)
+}
+
 /// An error in the interface language, where it is about what the person did.
 fn error_text(error: &arke_project::Error) -> String {
     use arke_project::Error;
@@ -13319,6 +12505,8 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::ReasonRequired => t!("project.unlock_reason_needed").to_string(),
         Error::SamePerson => t!("project.same_person").to_string(),
         Error::PreparerFirst => t!("project.preparer_first").to_string(),
+        Error::TagExists => t!("project.tag_exists").to_string(),
+        Error::StepGone(_) => t!("project.step_gone").to_string(),
         Error::EmptyLibrary(path) => {
             t!("project.library_empty", name = item_name(path)).into_owned()
         }
@@ -13749,21 +12937,6 @@ fn tree_band(item: &TreeItem) -> u8 {
     }
 }
 
-fn same_when(a: &RuleWhen, b: &RuleWhen) -> bool {
-    matches!(
-        (a, b),
-        (RuleWhen::Yes, RuleWhen::Yes)
-            | (RuleWhen::No, RuleWhen::No)
-            | (RuleWhen::Na, RuleWhen::Na)
-            | (RuleWhen::Complete, RuleWhen::Complete)
-            | (RuleWhen::Incomplete, RuleWhen::Incomplete)
-            | (RuleWhen::Empty, RuleWhen::Empty)
-            | (RuleWhen::Filled, RuleWhen::Filled)
-            | (RuleWhen::Equals(_), RuleWhen::Equals(_))
-            | (RuleWhen::Contains(_), RuleWhen::Contains(_))
-    )
-}
-
 /// A stored choice as the interface says it. Any other answer is what somebody wrote.
 fn choice_label(value: &str) -> String {
     match value {
@@ -13774,96 +12947,6 @@ fn choice_label(value: &str) -> String {
         arke_project::SEE_COMMENT => t!("project.see_comment").into_owned(),
         _ => value.to_owned(),
     }
-}
-
-/// What a rule compares a choice with: the name of one in the interface language means that choice.
-pub(crate) fn choice_value(shown: &str) -> String {
-    let said = shown.trim().to_lowercase();
-    [
-        "yes",
-        "no",
-        "na",
-        arke_project::NO_EXCEPTIONS,
-        arke_project::SEE_COMMENT,
-    ]
-    .into_iter()
-    .find(|choice| choice_label(choice).to_lowercase() == said)
-    .map_or_else(|| shown.trim().to_owned(), str::to_owned)
-}
-
-pub(crate) fn rule_line_with(
-    rule: &StepRule,
-    list: &Checklist,
-    list_path: Option<&Path>,
-    steps: &[StepRef],
-    lists: &[(PathBuf, Checklist)],
-    tags: &[ProjectTag],
-) -> String {
-    let group_name = |id: &str| {
-        let open = list_path.map(|path| (path, list));
-        let held = lists.iter().map(|(path, list)| (path.as_path(), list));
-        open.into_iter().chain(held).find_map(|(path, list)| {
-            let group = list.groups.iter().find(|group| group.id == id)?;
-            Some(format!(
-                "{} · {}",
-                list_label(path, &list.title),
-                group.title
-            ))
-        })
-    };
-    let when = match &rule.when {
-        RuleWhen::Yes => t!("project.yes").to_string(),
-        RuleWhen::No => t!("project.no").to_string(),
-        RuleWhen::Na => t!("project.na").to_string(),
-        RuleWhen::Complete => t!("project.complete").to_string(),
-        RuleWhen::Incomplete => t!("project.rule_incomplete").to_string(),
-        RuleWhen::Empty => t!("project.rule_empty").to_string(),
-        RuleWhen::Filled => t!("project.rule_filled").to_string(),
-        RuleWhen::Equals(value) => {
-            format!("{} {}", t!("project.rule_equals"), choice_label(value))
-        }
-        RuleWhen::Contains(value) => format!("{} {value}", t!("project.rule_contains")),
-    };
-    let action = match rule.action {
-        RuleAction::Show => t!("project.rule_show").to_string(),
-        RuleAction::Hide => t!("project.rule_hide").to_string(),
-    };
-    let mut parts: Vec<String> = rule
-        .targets
-        .iter()
-        .map(|id| {
-            steps
-                .iter()
-                .find(|step| step.step_id == *id)
-                .map(|step| {
-                    format!(
-                        "{} · {} {}",
-                        list_label(&step.list_path, &step.list_title),
-                        step.code,
-                        step.text
-                    )
-                })
-                .or_else(|| {
-                    list.step(id).map(|step| {
-                        let name = list_path.map_or_else(
-                            || list.title.clone(),
-                            |path| list_label(path, &list.title),
-                        );
-                        format!("{name} · {} {}", step.code, step.text)
-                    })
-                })
-                .or_else(|| group_name(id))
-                .unwrap_or_else(|| id.clone())
-        })
-        .collect();
-    for tag in &rule.tags {
-        parts.push(
-            tags.iter()
-                .find(|held| held.id == *tag)
-                .map_or_else(|| tag.to_string(), |held| held.name.clone()),
-        );
-    }
-    format!("{when} → {action}: {}", parts.join(", "))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -13896,14 +12979,6 @@ fn list_label(path: &Path, title: &str) -> String {
         file
     } else {
         format!("{file} ({title})")
-    }
-}
-
-fn rule_affects_now(source: &arke_project::Step, rule: &arke_project::StepRule) -> bool {
-    let matched = arke_project::rule_matches(source, &rule.when);
-    match rule.action {
-        arke_project::RuleAction::Hide => matched,
-        arke_project::RuleAction::Show => !matched,
     }
 }
 
@@ -14181,18 +13256,21 @@ fn step_control(id: String) -> gpui::Stateful<gpui::Div> {
 }
 
 /// A status icon's place on a step, kept empty without `mark` (its icon, color and tooltip).
-fn step_mark(id: String, mark: Option<(Icon, gpui::Rgba, String)>) -> gpui::Stateful<gpui::Div> {
+fn step_mark(id: String, mark: Option<(Icon, gpui::Rgba, MarkTip)>) -> gpui::Stateful<gpui::Div> {
     let place = div()
         .id(SharedString::from(id.clone()))
         .flex_none()
         .size(theme::icon());
     match mark {
-        Some((icon, color, tip)) => place.debug_selector(move || id).tooltip_below(tip).child(
-            gpui::svg()
-                .path(icon.path())
-                .size(theme::icon())
-                .text_color(color),
-        ),
+        Some((icon, color, tip)) => place
+            .debug_selector(move || id)
+            .tooltip_below_with(tip)
+            .child(
+                gpui::svg()
+                    .path(icon.path())
+                    .size(theme::icon())
+                    .text_color(color),
+            ),
         None => place,
     }
 }

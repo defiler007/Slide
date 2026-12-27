@@ -412,15 +412,18 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/tabstrip.rs strip_scroll_button",
     // The bubble every tooltip draws in: a tooltip, not a control.
     "workspace/tooltips.rs tooltip_card",
-    // Project search and step-rule choices: chips filled with the accent, like the search
-    // filters already drawn in the project pane. No component has that look.
-    "workspace/project.rs rule_answer_chips",
-    "workspace/project.rs rule_when_chips",
-    "workspace/project.rs rule_action_chips",
+    // The choices of a project's rule: chips filled with the accent. No component has that look.
+    "workspace/project/rules.rs rule_chip",
+    "workspace/project/rules.rs rule_when_chips",
+    // The bar's text with its state, which opens a menu where it was pressed.
+    "workspace/project/rules.rs visibility_button",
     "explorer/hover_info.rs card",
 ];
 /// What drawing through a component looks like in a function's body.
 const COMPONENTS: &[&str] = &[
+    // The search panel's parts, which a folder and a project share.
+    "facet_face(",
+    "segment_face(",
     "components::",
     "Button::new",
     "IconButton::new",

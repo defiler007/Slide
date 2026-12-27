@@ -25,7 +25,6 @@ use super::top_bar::text_width;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
-use crate::workspace::TooltipBelowExt as _;
 
 /// Room the box keeps for typing beside its tokens before they are counted instead.
 fn typing_room() -> Pixels {
@@ -36,6 +35,91 @@ fn typing_room() -> Pixels {
 fn token_width(label: &str, window: &Window) -> Pixels {
     let text = text_width(label, theme::fs_12(), gpui::FontWeight::NORMAL, window).ceil();
     theme::s_6() + text + theme::s_2() + theme::s_16() + theme::s_2()
+}
+
+/// Room tokens saying `labels` take, with the gap after them.
+pub(crate) fn tokens_width(labels: &[String], window: &Window) -> Pixels {
+    let gaps = theme::s_4() * labels.len().saturating_sub(1) as f32;
+    labels.iter().fold(gaps + theme::s_6(), |w, label| {
+        w + token_width(label, window)
+    })
+}
+
+/// One token saying `label`, with its ×. `counted`: it stands for all the conditions, which `all`
+/// spells out.
+pub(crate) fn token(
+    ix: usize,
+    label: String,
+    counted: Option<SharedString>,
+    remove: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let one = counted.is_none();
+    let label = SharedString::from(label);
+    div()
+        .id(("filter-token", ix))
+        .debug_selector(move || {
+            if one {
+                format!("filter-token-{ix}")
+            } else {
+                "filter-token-count".to_owned()
+            }
+        })
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_2())
+        .h(theme::s_20())
+        .pl(theme::s_6())
+        .pr(theme::s_2())
+        .rounded(theme::r_4())
+        .bg(theme::wash_strong())
+        .text_size(theme::fs_12())
+        .text_color(theme::text())
+        .when_some(counted, crate::workspace::TooltipBelowExt::tooltip_below)
+        .child(div().whitespace_nowrap().child(label.clone()))
+        .child(
+            div()
+                .id(("filter-token-remove", ix))
+                .debug_selector(move || {
+                    if one {
+                        format!("filter-token-remove-{ix}")
+                    } else {
+                        "filter-token-count-remove".to_owned()
+                    }
+                })
+                .a11y_button(t!("filter.remove_named", name = label.to_string()))
+                .size(theme::s_16())
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded(theme::r_4())
+                .cursor_pointer()
+                .hover(|s| s.bg(theme::wash()))
+                .child(
+                    svg()
+                        .path(Icon::Close.path())
+                        .size(theme::icon_sm())
+                        .text_color(theme::text_muted()),
+                )
+                .on_click(move |_: &ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    remove(window, cx);
+                }),
+        )
+        .into_any_element()
+}
+
+/// The tokens in a search box, before its text.
+pub(crate) fn token_row(tokens: impl IntoIterator<Item = AnyElement>) -> AnyElement {
+    div()
+        .debug_selector(|| "filter-tokens".to_owned())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(theme::s_4())
+        .children(tokens)
+        .into_any_element()
 }
 
 impl Explorer {
@@ -114,11 +198,7 @@ impl Explorer {
         if self.filter_terms.is_empty() {
             return Pixels::ZERO;
         }
-        let labels = self.token_labels(counted);
-        let gaps = theme::s_4() * (labels.len() - 1) as f32;
-        labels.iter().fold(gaps + theme::s_6(), |w, label| {
-            w + token_width(label, window)
-        })
+        tokens_width(&self.token_labels(counted), window)
     }
 
     /// Whether the box at `width` shows each token, with some room left to type (`chrome`: the
@@ -144,73 +224,18 @@ impl Explorer {
         if self.filter_terms.is_empty() {
             return None;
         }
-        let labels = self.token_labels(counted);
-        let all = SharedString::from(self.filter_terms.join(" "));
-        let tokens = labels.into_iter().enumerate().map(|(ix, label)| {
-            let which = (!counted).then_some(ix);
-            let label = SharedString::from(label);
-            div()
-                .id(("filter-token", ix))
-                .debug_selector(move || {
-                    if counted {
-                        "filter-token-count".to_owned()
-                    } else {
-                        format!("filter-token-{ix}")
-                    }
+        let all = counted.then(|| SharedString::from(self.filter_terms.join(" ")));
+        let tokens = self
+            .token_labels(counted)
+            .into_iter()
+            .enumerate()
+            .map(|(ix, label)| {
+                let which = (!counted).then_some(ix);
+                let this = cx.entity().downgrade();
+                token(ix, label, all.clone(), move |_, cx| {
+                    let _ = this.update(cx, |this, cx| this.remove_condition(which, cx));
                 })
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(theme::s_2())
-                .h(theme::s_20())
-                .pl(theme::s_6())
-                .pr(theme::s_2())
-                .rounded(theme::r_4())
-                .bg(theme::wash_strong())
-                .text_size(theme::fs_12())
-                .text_color(theme::text())
-                .when(counted, |d| d.tooltip_below(all.clone()))
-                .child(div().whitespace_nowrap().child(label.clone()))
-                .child(
-                    div()
-                        .id(("filter-token-remove", ix))
-                        .debug_selector(move || {
-                            if counted {
-                                "filter-token-count-remove".to_owned()
-                            } else {
-                                format!("filter-token-remove-{ix}")
-                            }
-                        })
-                        .a11y_button(t!("filter.remove_named", name = label.to_string()))
-                        .size(theme::s_16())
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .rounded(theme::r_4())
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::wash()))
-                        .child(
-                            svg()
-                                .path(Icon::Close.path())
-                                .size(theme::icon_sm())
-                                .text_color(theme::text_muted()),
-                        )
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.remove_condition(which, cx);
-                        })),
-                )
-        });
-        Some(
-            div()
-                .debug_selector(|| "filter-tokens".to_owned())
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(theme::s_4())
-                .children(tokens)
-                .into_any_element(),
-        )
+            });
+        Some(token_row(tokens))
     }
 }

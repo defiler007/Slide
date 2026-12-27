@@ -20,6 +20,7 @@ use super::{
     Workspace, drag_area, sidebar, strip_drag_area, tabmove, tabstrip,
 };
 use crate::a11y::A11yExt as _;
+use crate::explorer::scope::Scope;
 use crate::settings::SettingsStore;
 use crate::theme::{self, UiFont as _};
 use crate::workspace::TooltipBelowExt as _;
@@ -257,14 +258,26 @@ impl Render for Workspace {
             }))
             .on_key_down(cx.listener(Self::on_key_down))
             .on_action(cx.listener(|this, a: &crate::explorer::FocusComputerSearch, window, cx| {
+                if this.focus_project_scope(Scope::Computer, window, cx) {
+                    return;
+                }
                 this.page_key(window, cx, |e, window, cx| e.focus_computer_search(a, window, cx));
             }))
             .on_action(cx.listener(|this, a: &crate::explorer::FocusSearch, window, cx| {
+                if this.focus_project_scope(Scope::Subfolders, window, cx) {
+                    return;
+                }
                 this.page_key(window, cx, |e, window, cx| e.focus_search(a, window, cx));
             }))
             .on_action(cx.listener(|this, a: &crate::explorer::FocusFilter, window, cx| {
                 // A page with a search box of its own (the Recycle Bin, Home) keeps the key
                 // (#559); otherwise the page steps aside for the folder under it (#77).
+                if this.project_open() {
+                    if !this.pdf_find_key(window, cx) {
+                        this.focus_project_scope(Scope::Here, window, cx);
+                    }
+                    return;
+                }
                 // The box is not in the tree while the tabs have taken the row: draw it first,
                 // then put the keyboard in it on the next turn.
                 if this.title_search_hidden(window, cx) {
@@ -272,7 +285,7 @@ impl Render for Workspace {
                     this.title_search_reveal = TitleSearchReveal::Focus;
                     return;
                 }
-                if this.pdf_find_key(window, cx) || this.focus_project_search(window, cx) {
+                if this.pdf_find_key(window, cx) {
                     return;
                 }
                 if !this.focus_page_search(window, cx) {

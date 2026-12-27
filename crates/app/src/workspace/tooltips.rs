@@ -106,6 +106,12 @@ pub(crate) trait TooltipBelowExt:
     #[must_use]
     fn tooltip_below(self, text: impl Into<SharedString>) -> Self {
         let text: SharedString = text.into();
+        self.tooltip_below_with(move |_| text.clone())
+    }
+
+    /// [`Self::tooltip_below`] with a text that is put together only when it is shown.
+    #[must_use]
+    fn tooltip_below_with(self, text: impl Fn(&App) -> SharedString + 'static) -> Self {
         let anchor: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>> =
             std::rc::Rc::default();
         let probe = Rc::clone(&anchor);
@@ -127,7 +133,7 @@ pub(crate) trait TooltipBelowExt:
             let pad = anchor.get().map_or(px(0.), |b| {
                 (b.bottom() + theme::tooltip_gap() - top).max(px(0.))
             });
-            let (text, quiet) = (text.clone(), rests_after_drop(window));
+            let (text, quiet) = (text(cx), rests_after_drop(window));
             cx.new(|_| TooltipBelow { text, pad, quiet }).into()
         })
     }

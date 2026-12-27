@@ -993,6 +993,7 @@ impl Workspace {
                 }
                 window.focus(&focus, cx);
             }
+            SearchBoxEvent::Entered | SearchBoxEvent::Options => {}
         }
         cx.notify();
     }

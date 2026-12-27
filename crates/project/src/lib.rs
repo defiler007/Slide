@@ -22,14 +22,11 @@ pub use error::Error;
 pub use format::{
     Answer, AnswerType, AnswerValue, Archived, Checklist, ChecklistRight, ChecklistRights,
     FORMAT_VERSION, Group, Member, MemberStatus, NO_EXCEPTIONS, ProjectDetails, ProjectFile,
-    ProjectPolicies, ProjectState, ProjectTag, Role, RuleAction, RuleWhen, SEE_COMMENT, SignOff,
-    SignRole, SignRules, Step, StepRule,
+    ProjectPolicies, ProjectState, ProjectTag, Role, RuleWhen, SEE_COMMENT, SignOff, SignRole,
+    SignRules, Step, StepRule,
 };
 pub use rules::{
-    Shown, change_affects_visibility, change_affects_visibility_across, group_is_visible_across,
-    group_when_matches, hidden_tag_ids, rule_matches, rule_targets_across, rules_affecting,
-    rules_affecting_across, shown_across, step_has_rules, step_is_affected,
-    step_is_affected_across, step_is_visible, visible_step_ids, visible_step_ids_across,
+    CircleLink, Placed, Reason, Shown, Verdict, circles, for_groups, reasons, rule_matches, ruled,
 };
 pub use store::ItemSignOff;
 pub use store::StepRef;
@@ -46,14 +43,11 @@ pub use store::{
     place_group, place_item, place_step, project_steps, rename_group, rename_item, request_role,
     reseal_project_open, reseal_project_opens, restore_deleted, restore_steps, save_answers,
     save_details, save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
-    scan_integrity_counted, scan_integrity_progress, search_project, set_checklist_title,
-    set_file_tags, set_group_rules, set_group_tags, set_member_initials, set_sign_mark,
-    set_signoff, set_step_rules, set_step_tags, stamp_new_files, steps_in, update_step,
+    scan_integrity_counted, scan_integrity_progress, set_checklist_title, set_file_tags,
+    set_group_rules, set_group_tags, set_member_initials, set_sign_mark, set_signoff,
+    set_step_rules, set_step_tags, stamp_new_files, steps_in, update_step,
 };
-pub use store::{
-    DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, SearchFilter, SearchHit,
-    TreeItem,
-};
+pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
 pub use store::{
     HistoryEvent, ProjectSummary, archive_project, checks_lost, forget_missing, list_is_locked,
     locked_lists, may_archive, may_unlock, missing_files, project_summary, rebuild_checks,
