@@ -253,7 +253,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if new_tab || self.active_pinned_elsewhere(&path, cx) {
+        // A PDF or a project stays open, and would cover the folder.
+        let covered = self.shows_document();
+        if new_tab || covered || self.active_pinned_elsewhere(&path, cx) {
             let at = self.end_of_tabs();
             // A new tab, or with a pinned one in front (which keeps its folder) one beside it:
             // the tab already on the folder comes forward instead with one tab per folder.
@@ -308,7 +310,7 @@ impl Workspace {
         let Some(tag) = crate::tags::tags(cx).into_iter().find(|tag| tag.id == id) else {
             return;
         };
-        if self.pdf_open() || self.active_view().read(cx).locked {
+        if self.shows_document() || self.active_view().read(cx).locked {
             self.open_tab(self.current_dir(cx), self.active + 1, true, window, cx);
         }
         let term = crate::slide_tags::term(&tag.name);
@@ -333,7 +335,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.search_asked();
-        self.drop_shown_page();
+        self.uncover_for_search(window, cx);
         let view = self.active_view().clone();
         view.update(cx, |e, cx| e.search_computer(text, window, cx));
         cx.notify();
@@ -343,7 +345,7 @@ impl Workspace {
     /// text it has.
     pub(crate) fn focus_computer_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.search_asked();
-        self.drop_shown_page();
+        self.uncover_for_search(window, cx);
         let view = self.active_view().clone();
         view.update(cx, |e, cx| {
             e.focus_computer_search(&crate::explorer::FocusComputerSearch, window, cx);

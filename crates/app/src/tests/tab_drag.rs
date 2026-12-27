@@ -21,7 +21,7 @@ fn in_f(name: &str) -> PathBuf {
     Path::new(r"C:\f").join(name)
 }
 
-fn workspaces(cx: &VisualTestContext) -> Vec<gpui::WindowHandle<Workspace>> {
+pub(super) fn workspaces(cx: &VisualTestContext) -> Vec<gpui::WindowHandle<Workspace>> {
     cx.windows()
         .into_iter()
         .filter_map(|w| w.downcast::<Workspace>())
@@ -71,7 +71,7 @@ fn start_drag_at(cx: &mut VisualTestContext, at: Point<gpui::Pixels>) {
     cx.update(|_, cx| assert!(cx.has_active_drag(), "the drag should have started"));
 }
 
-fn start_tab_drag(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn start_tab_drag(cx: &mut VisualTestContext, selector: &'static str) {
     let at = cx
         .debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} should be drawn"))

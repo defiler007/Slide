@@ -28,7 +28,7 @@ use gpui::{
 
 use super::Workspace;
 use super::sides::Slot;
-use super::tabs::KeptPane;
+use super::tabs::{KeptDocument, KeptPane};
 use crate::explorer::Explorer;
 
 /// A tab on its way to another window: each pane's folder and history, and how the tab was set up.
@@ -40,6 +40,7 @@ pub(crate) struct MovedTab {
     /// The name a pinned tab was given.
     name: Option<String>,
     synced: bool,
+    document: KeptDocument,
 }
 
 impl MovedTab {
@@ -417,6 +418,7 @@ impl Workspace {
             pinned: tab.pinned,
             name: tab.name.clone().filter(|_| tab.pinned),
             synced: tab.pair.synced && panes.len() > 1,
+            document: KeptDocument::of(tab, cx),
             panes,
         })
     }
@@ -485,6 +487,7 @@ impl Workspace {
         self.active = ix;
         self.restore_panes(ix, moved.panes, true, window, cx);
         self.activate_pane(ix, side, window, cx);
+        self.attach_kept(ix, moved.document, window, cx);
         self.note_kept_histories(&[id], cx);
         cx.notify();
     }

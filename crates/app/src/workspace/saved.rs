@@ -501,12 +501,12 @@ impl Workspace {
         // Closed before the new ones' pages open: Settings and the Recycle Bin are open once.
         match left {
             Left::Kept(name) => {
-                let tabs = self.put_away(&replaced, cx);
+                let tabs = self.put_away(&replaced, window, cx);
                 self.saved.away.retain(|a| a.name != name);
                 self.saved.away.push(Away { name, tabs });
             }
             Left::Closed => self.close_replaced(&replaced, window, cx),
-            Left::Start => drop(self.put_away(&replaced, cx)),
+            Left::Start => drop(self.put_away(&replaced, window, cx)),
         }
         // Back and Forward go where they did when this window left these tabs.
         let mut with_steps = Vec::new();

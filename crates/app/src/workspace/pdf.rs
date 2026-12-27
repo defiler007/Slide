@@ -1188,9 +1188,10 @@ impl Workspace {
                 if failed || locked {
                     return;
                 }
-                if let Some(doc) = doc
-                    && pages > 0
-                {
+                if let Some(doc) = doc {
+                    if pages == 0 {
+                        return;
+                    }
                     break doc;
                 }
                 cx.background_executor()
@@ -1237,7 +1238,7 @@ impl Workspace {
         self.start_pdf_ocr(cx);
     }
 
-    fn start_pdf_ocr(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn start_pdf_ocr(&mut self, cx: &mut Context<Self>) {
         let Some(pdf) = self.tabs.get(self.active).and_then(|tab| tab.pdf.as_ref()) else {
             return;
         };

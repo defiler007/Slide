@@ -299,8 +299,7 @@ struct Tab {
     pdf: Option<pdf::PdfPane>,
     /// A project or checklist opened from a `.slide` or `.list`: this tab shows [`project::ProjectPane`].
     project: Option<gpui::Entity<project::ProjectPane>>,
-    /// Checklist open in the project pane, so leaving can clear its marker without reading the pane.
-    project_list: Option<PathBuf>,
+
     /// Project tab this PDF or archive tab was opened from. Closing it returns there.
     opened_from: Option<u64>,
 }
@@ -340,7 +339,7 @@ impl Tab {
             merged: None,
             pdf: None,
             project: None,
-            project_list: None,
+
             opened_from: None,
         }
     }
@@ -905,9 +904,12 @@ impl Workspace {
         // The first switch to another tab is a step back to this one.
         this.note_active(cx);
         // GPU textures of a PdfView leak unless `release` runs while the window still exists.
-        let pdf_close = cx.entity().downgrade();
+        let closing = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
-            let _ = pdf_close.update(cx, |this, cx| this.release_all_pdfs(window, cx));
+            let _ = closing.update(cx, |this, cx| {
+                this.settle_project_opens(cx);
+                this.release_all_pdfs(window, cx);
+            });
             true
         });
         this
