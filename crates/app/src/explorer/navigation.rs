@@ -1029,6 +1029,11 @@ impl Explorer {
         self.cover = page.map(Location::Page);
     }
 
+    /// As [`Self::set_page`], for a PDF or a project.
+    pub(crate) fn set_document(&mut self, document: Location) {
+        self.cover = Some(document);
+    }
+
     /// `page` can't be shown any more: a pane on it is on the folder under it, and no step of the
     /// history leads to it.
     pub(crate) fn forget_page(&mut self, page: NavPage) {

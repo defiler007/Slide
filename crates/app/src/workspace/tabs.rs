@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use arke_core::{History, NavKind, NavPage};
+use arke_core::{History, Location, NavKind, NavPage};
 use gpui::{App, AppContext as _, Context, Entity, Focusable, KeyDownEvent, Window};
 
 use super::sides::{Pair, Slot};
@@ -45,6 +45,32 @@ impl KeptPane {
     }
 }
 
+/// The PDF or the project a tab shows, which goes where the tab goes.
+#[derive(Default)]
+pub(super) struct KeptDocument {
+    pdf: Option<PathBuf>,
+    project: Option<PathBuf>,
+    /// The checklist open in the project.
+    checklist: Option<PathBuf>,
+}
+
+impl KeptDocument {
+    pub(super) fn of(tab: &Tab, cx: &App) -> Self {
+        let project = tab.project.as_ref().map(|pane| pane.read(cx));
+        Self {
+            pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
+            checklist: project.and_then(|pane| pane.checklist_path().map(Path::to_path_buf)),
+            project: project.map(|pane| pane.path.clone()),
+        }
+    }
+
+    /// Where its pane is, as the history has it.
+    fn location(&self) -> Option<Location> {
+        let project = || self.project.clone().map(Location::Project);
+        self.pdf.clone().map(Location::Pdf).or_else(project)
+    }
+}
+
 /// A closed tab: its panes, its index, and which pane was active.
 pub(super) struct ClosedTab {
     panes: Vec<KeptPane>,
@@ -59,10 +85,8 @@ pub(super) struct ClosedTab {
     right: bool,
     /// The page the tab showed, which it comes back showing (#660).
     page: Option<ClosedPage>,
-    /// The PDF the tab showed, which it comes back showing.
-    pdf: Option<PathBuf>,
-    /// The project or checklist the tab showed, which it comes back showing.
-    project: Option<PathBuf>,
+    /// The PDF or the project the tab showed, which it comes back showing.
+    document: KeptDocument,
     together: Together,
     /// It was the tab shown.
     shown: bool,
@@ -526,6 +550,7 @@ impl Workspace {
                     if let Some(tab) = self.tabs.get_mut(ix) {
                         tab.pdf = None;
                     }
+                    self.dismiss_project(ix, window, cx);
                     self.open_home_fresh(false, true, window, cx);
                 }
                 return;
@@ -573,7 +598,7 @@ impl Workspace {
     }
 
     /// Updates hashes of unsigned project files opened from a project that is closing.
-    fn settle_project_opens(&mut self, cx: &App) {
+    pub(super) fn settle_project_opens(&mut self, cx: &App) {
         for ix in 0..self.tabs.len() {
             self.settle_tab_opens(ix, cx);
         }
@@ -636,8 +661,7 @@ impl Workspace {
         };
         Some(ClosedTab {
             page,
-            pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
-            project: tab.project.as_ref().map(|pane| pane.read(cx).path.clone()),
+            document: KeptDocument::of(tab, cx),
             active_pane: tab.active_pane.min(panes.len() - 1),
             pair: Pair {
                 ratio: tab.pair.ratio,
@@ -683,6 +707,7 @@ impl Workspace {
             if !ids.contains(&id) {
                 continue;
             }
+            self.settle_tab_opens(ix, cx);
             self.release_pdf_at(ix, window, cx);
             if let Some(closed) = self.closed_tab(ix, cx) {
                 self.push_closed(ClosedTab {
@@ -698,10 +723,17 @@ impl Workspace {
 
     /// Closes the tabs `ids`, which their workspace keeps: they come back with it, not with
     /// Ctrl+Shift+T. Returns them, for where Back and Forward went in each.
-    pub(super) fn put_away(&mut self, ids: &[u64], cx: &mut Context<Self>) -> Vec<ClosedTab> {
+    pub(super) fn put_away(
+        &mut self,
+        ids: &[u64],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<ClosedTab> {
         let mut away = Vec::with_capacity(ids.len());
         for ix in (0..self.tabs.len()).rev() {
             if ids.contains(&self.tabs[ix].id) {
+                self.settle_tab_opens(ix, cx);
+                self.release_pdf_at(ix, window, cx);
                 away.extend(self.closed_tab(ix, cx));
                 self.take_tab(ix, cx);
             }
@@ -735,6 +767,32 @@ impl Workspace {
         }
         // After the switches to them, so that Back goes through their folders first.
         self.note_kept_histories(&reopened, cx);
+    }
+
+    /// Shows `document` on tab `ix`, whose panes have their kept histories back: those have the
+    /// steps to it already.
+    pub(super) fn attach_kept(
+        &mut self,
+        ix: usize,
+        document: KeptDocument,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(at), Some(tab)) = (document.location(), self.tabs.get(ix)) else {
+            return;
+        };
+        tab.view().clone().update(cx, |e, _| e.set_document(at));
+        if let Some(pdf) = document.pdf {
+            self.attach_pdf(ix, pdf, window, cx);
+        }
+        if let Some(project) = document.project {
+            self.attach_project(ix, project, window, cx);
+            if let Some(list) = document.checklist
+                && let Some(pane) = self.tabs.get(ix).and_then(|tab| tab.project.clone())
+            {
+                pane.update(cx, |pane, _| pane.restore_open_checklist(list));
+            }
+        }
     }
 
     /// Gives the panes of tab `ix` what `panes` kept, and with `show_homes` draws Home again
@@ -771,6 +829,10 @@ impl Workspace {
                 }
                 cx.notify();
             });
+        }
+        // One that shows a PDF or a project already is on that, over its folder.
+        if let Some(at) = KeptDocument::of(tab, cx).location() {
+            tab.view().clone().update(cx, |e, _| e.set_document(at));
         }
         if show_homes {
             for side in homes {
@@ -851,12 +913,7 @@ impl Workspace {
         self.restore_panes(at, closed.panes, closed.page.is_some(), window, cx);
         self.activate_pane(at, closed.active_pane, window, cx);
         // After the panes' own folders: going to one takes a file off the tab.
-        if let Some(pdf) = closed.pdf {
-            self.attach_pdf(at, pdf, window, cx);
-        }
-        if let Some(project) = closed.project {
-            self.attach_project(at, project, window, cx);
-        }
+        self.attach_kept(at, closed.document, window, cx);
         match closed.page {
             // Unless a pane said so itself, and has it back already.
             Some(ClosedPage::Home) if !had_home => self.open_home_fresh(false, false, window, cx),
@@ -1198,8 +1255,7 @@ impl Workspace {
                 name: None,
                 right: false,
                 page: None,
-                pdf: None,
-                project: None,
+                document: KeptDocument::default(),
                 together: Together::Last,
                 shown: false,
             });
@@ -1299,10 +1355,24 @@ impl Workspace {
     }
 
     /// Whether a place (a page such as Home or the Recycle Bin) opens in a tab of its own: asked
-    /// for, or because the active tab is pinned (#1558) or showing a PDF. Keep the viewer and
-    /// its underlying pane intact, including when the PDF opened in place.
+    /// for, or because the active tab is pinned (#1558) or showing a PDF or a project. Keep the
+    /// viewer and its underlying pane intact, including when the PDF opened in place.
     pub(super) fn needs_own_tab(&self, asked: bool, cx: &App) -> bool {
-        asked || self.pdf_open() || self.active_keeps_folder(cx)
+        asked || self.shows_document() || self.active_keeps_folder(cx)
+    }
+
+    /// The active tab shows a PDF or a project instead of its list.
+    pub(super) fn shows_document(&self) -> bool {
+        self.tabs.get(self.active).is_some_and(Tab::covers)
+    }
+
+    /// A search shows its results in the list: with a PDF or a project over that, in a tab beside
+    /// it.
+    pub(super) fn uncover_for_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.drop_shown_page();
+        if self.shows_document() {
+            self.open_tab(self.current_dir(cx), self.active + 1, true, window, cx);
+        }
     }
 
     /// The active side shows a page (Home, the Recycle Bin, Settings...) over its folder.

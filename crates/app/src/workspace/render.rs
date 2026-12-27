@@ -392,7 +392,7 @@ impl Render for Workspace {
                     this.go_in_history(true, window, cx);
                     return;
                 }
-                if this.pdf_open() || Self::across_tabs(cx) {
+                if this.shows_document() || Self::across_tabs(cx) {
                     cx.stop_propagation();
                     this.go_in_history(back, window, cx);
                 }

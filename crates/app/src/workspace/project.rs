@@ -800,7 +800,6 @@ impl Workspace {
         });
         if let Some(tab) = self.tabs.get_mut(ix) {
             tab.project = Some(pane.clone());
-            tab.project_list = None;
         }
         if ix == self.active {
             let focus = pane.read(cx).focus();
@@ -847,15 +846,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         if self.tabs.get(ix).is_some_and(super::Tab::is_project) {
-            if let Some(path) = self.tabs.get(ix).and_then(|tab| tab.project_list.clone()) {
-                let who = actor(cx);
-                crate::explorer::spawn_thread("project-list-close", move || {
-                    arke_project::clear_list_open(&path, &who);
-                });
-            }
             if let Some(tab) = self.tabs.get_mut(ix) {
                 tab.project = None;
-                tab.project_list = None;
             }
             if let Some(tab) = self.tabs.get(ix) {
                 let view = tab.view().clone();
@@ -1580,9 +1572,18 @@ impl ProjectPane {
             tree_bar: crate::scrollbar::ScrollbarDrag::default(),
             tree_hbar: crate::scrollbar::ScrollbarDrag::default(),
             _closing: [
-                cx.on_release(|pane, cx| pane.save_before_closing(cx)),
+                cx.on_release(|pane, cx| {
+                    pane.save_before_closing(cx);
+                    // For everyone else it is closed now, too.
+                    if let Some(path) = pane.checklist_path.take() {
+                        Self::release_list_open(&path, cx);
+                    }
+                }),
                 cx.on_app_quit(|pane, cx| {
                     pane.save_before_closing(cx);
+                    if let Some(path) = pane.checklist_path.take() {
+                        arke_project::clear_list_open(&path, &actor(cx));
+                    }
                     async {}
                 }),
             ],
@@ -1922,7 +1923,7 @@ impl ProjectPane {
             .find(|(_, list)| Some(&list.id) == id.as_ref())
             .map(|(path, _)| path.clone());
         if let Some(next) = moved {
-            self.follow_moved(&path, &next, cx);
+            self.follow_moved(&path, &next);
             return;
         }
         // There is no file left to save into.
@@ -2260,7 +2261,6 @@ impl ProjectPane {
         if let Some(field) = field {
             self.refocus_field(&field, window, cx);
         }
-        self.note_open_list(Some(path), cx);
         self.conflict = None;
         self.keep_list_open(cx);
         self.refresh_lists(cx);
@@ -2430,21 +2430,6 @@ impl ProjectPane {
             });
         })
         .detach();
-    }
-
-    fn note_open_list(&self, path: Option<PathBuf>, cx: &mut Context<Self>) {
-        let id = cx.entity_id();
-        let _ = self.workspace.update(cx, |ws, _| {
-            for tab in &mut ws.tabs {
-                if tab
-                    .project
-                    .as_ref()
-                    .is_some_and(|pane| pane.entity_id() == id)
-                {
-                    tab.project_list.clone_from(&path);
-                }
-            }
-        });
     }
 
     fn bind_step_def(
@@ -9641,7 +9626,7 @@ impl ProjectPane {
             let _ = this.update_in(cx, |pane, window, cx| match moved {
                 Ok(next) => {
                     if moving {
-                        pane.follow_moved(&from_moved, &next, cx);
+                        pane.follow_moved(&from_moved, &next);
                     }
                     pane.selected = Some(next);
                     pane.reload_and_check(window, cx);
@@ -9669,7 +9654,7 @@ impl ProjectPane {
         })
     }
 
-    fn follow_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
+    fn follow_moved(&mut self, from: &Path, to: &Path) {
         let Some(open) = self.checklist_path.clone() else {
             return;
         };
@@ -9686,9 +9671,8 @@ impl ProjectPane {
         };
         self.checklist_path = Some(next.clone());
         if self.selected.as_ref() == Some(&open) {
-            self.selected = Some(next.clone());
+            self.selected = Some(next);
         }
-        self.note_open_list(Some(next), cx);
     }
 
     #[expect(
@@ -10812,7 +10796,7 @@ impl ProjectPane {
         self.checklist_path = None;
         self.title_input = None;
         self.title_sub = None;
-        self.note_open_list(None, cx);
+
         self.drafts.clear();
         self.comments.clear();
         self.answers.clear();
@@ -10958,7 +10942,7 @@ impl ProjectPane {
                         *project_clip().lock() = None;
                         for from in &cut_from {
                             let name = from.file_name().unwrap_or_default();
-                            pane.follow_moved(from, &paste_dest.join(name), cx);
+                            pane.follow_moved(from, &paste_dest.join(name));
                         }
                     }
                     pane.selected = Some(next);

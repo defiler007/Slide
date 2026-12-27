@@ -344,12 +344,8 @@ impl Workspace {
             });
             return;
         }
-        if Self::across_tabs(cx) && self.next_step(back, cx).is_some() {
-            self.step_timeline(back, window, cx);
-            return;
-        }
+        // The project's settings close first, wherever back would go from the project.
         if back
-            && self.project_open()
             && let Some(pane) = self
                 .tabs
                 .get(self.active)
@@ -357,6 +353,10 @@ impl Workspace {
             && pane.read(cx).settings_showing()
         {
             pane.update(cx, super::project::ProjectPane::close_settings);
+            return;
+        }
+        if Self::across_tabs(cx) && self.next_step(back, cx).is_some() {
+            self.step_timeline(back, window, cx);
             return;
         }
         let view = self.active_view().clone();

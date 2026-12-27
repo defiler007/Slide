@@ -1053,7 +1053,7 @@ pub(super) fn become_role(project: &arke_project::OpenProject, role: arke_projec
     .unwrap();
 }
 
-fn open_planning(cx: &mut VisualTestContext, step: &str) {
+pub(super) fn open_planning(cx: &mut VisualTestContext, step: &str) {
     wait_for_row(cx, "project-row-Planning.list");
     let at = cx
         .debug_bounds("project-row-Planning.list")
