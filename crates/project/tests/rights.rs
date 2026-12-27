@@ -9,10 +9,10 @@
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, AnswerType, AnswerValue, ChecklistRight, Error, ProjectPolicies, Role, RuleAction,
-    RuleWhen, SaveOutcome, StepPatch, StepRule, add_step, approve_member, create_project,
-    delete_steps, docs_dir, load_checklist, load_project, move_step, request_role, save_answers,
-    save_setup, set_step_rules, update_step,
+    Actor, AnswerType, AnswerValue, ChecklistRight, Error, ProjectPolicies, Role, RuleWhen,
+    SaveOutcome, StepPatch, StepRule, add_step, approve_member, create_project, delete_steps,
+    docs_dir, load_checklist, load_project, move_step, request_role, save_answers, save_setup,
+    set_step_rules, update_step,
 };
 
 fn actor(account: &str, initials: &str) -> Actor {
@@ -128,7 +128,6 @@ fn each_editing_right_is_enforced_on_its_own() {
         let rule = StepRule {
             id: "rule".into(),
             when: RuleWhen::Yes,
-            action: RuleAction::Hide,
             targets: vec![],
             tags: vec![],
         };
@@ -141,7 +140,7 @@ fn each_editing_right_is_enforced_on_its_own() {
             (ChecklistRight::Reorder, move_step(list, &step, 1, who)),
             (
                 ChecklistRight::RulesTags,
-                set_step_rules(list, &step, vec![rule], who),
+                set_step_rules(list, &step, &[], vec![rule], who),
             ),
             (
                 ChecklistRight::RemoveSteps,

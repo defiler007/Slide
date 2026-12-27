@@ -942,9 +942,14 @@ fn a_previewed_folder_keeps_its_rows_while_it_is_listed_again(cx: &mut TestAppCo
     }
     std::thread::sleep(Duration::from_millis(30));
     put(busy.join("two.txt"), "2");
-    // Windows may tell of it late; what matters is the entry that then comes with another date.
-    cx.simulate_keystrokes("f5");
+    // Windows may tell of it late, and give the folder its new date late: it is refreshed again
+    // until the entry comes with another date.
+    let mut refreshed: Option<Instant> = None;
     loop {
+        if refreshed.is_none_or(|at| at.elapsed() > Duration::from_millis(500)) {
+            cx.simulate_keystrokes("f5");
+            refreshed = Some(Instant::now());
+        }
         let now = rows(cx).expect("its rows stay");
         if now == 2 {
             break;
@@ -1069,9 +1074,10 @@ fn a_project_beside_sidebar_tabs_has_the_title_row_of_a_folder(cx: &mut TestAppC
         assert_eq!(cx.debug_bounds("project-caption").is_some(), own_row);
 
         cx.simulate_click(shown.center(), Modifiers::none());
+        wait_for_row(cx, "search-panel");
         cx.simulate_input("budget");
         wait_for_row(cx, "project-hit-0");
-        assert!(cx.debug_bounds("project-search-filters").is_some());
+        assert!(cx.debug_bounds("search-panel").is_none());
     }
 }
 

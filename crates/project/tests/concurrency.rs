@@ -13,15 +13,14 @@
 use std::fs;
 
 use arke_project::{
-    Actor, AnswerType, AnswerValue, ItemIntegrity, ProjectDetails, ProjectPolicies, Role,
-    RuleAction, RuleWhen, SearchFilter, StepPatch, StepRule, add_group, add_step, approve_member,
-    copy_checklist, copy_item, create_folder, create_project, delete_steps, item_is_busy,
-    list_is_open, list_tree, load_checklist, load_history, load_project, load_signoffs,
-    mark_list_open, move_group, move_item, move_step, note_project_open, open_project, place_group,
-    place_item, place_step, project_summary, rename_item, request_role, reseal_project_opens,
-    restore_steps, save_answers, save_details, save_setup, scan_integrity, scan_integrity_counted,
-    search_project, set_checklist_title, set_sign_mark, set_signoff, set_step_rules,
-    stamp_new_files, unlock_checklist, update_step,
+    Actor, AnswerType, AnswerValue, ItemIntegrity, ProjectDetails, ProjectPolicies, Role, RuleWhen,
+    StepPatch, StepRule, add_group, add_step, approve_member, copy_checklist, copy_item,
+    create_folder, create_project, delete_steps, item_is_busy, list_is_open, list_tree,
+    load_checklist, load_history, load_project, load_signoffs, mark_list_open, move_group,
+    move_item, move_step, note_project_open, open_project, place_group, place_item, place_step,
+    project_summary, rename_item, request_role, reseal_project_opens, restore_steps, save_answers,
+    save_details, save_setup, scan_integrity, scan_integrity_counted, set_checklist_title,
+    set_sign_mark, set_signoff, set_step_rules, stamp_new_files, unlock_checklist, update_step,
 };
 
 fn actor(account: &str, name: &str, initials: &str) -> Actor {
@@ -325,24 +324,6 @@ fn dragged_checklists_stay_above_files() {
         .map(|(ix, _)| ix)
         .collect();
     assert!(lists.iter().all(|ix| *ix < notes_at), "{names:?}");
-}
-
-#[test]
-fn search_finds_files_and_text_inside_checklists() {
-    let dir = tempfile::tempdir().unwrap();
-    let admin = actor("OFFICE\\maria", "Maria", "MA");
-    let project = create_project(dir.path(), "Client K", &admin).unwrap();
-    fs::write(docs(&project).join("Fieldwork").join("memo.txt"), b"memo").unwrap();
-    let steps = search_project(&project.root, "engagement risks", SearchFilter::All);
-    assert!(
-        steps
-            .iter()
-            .any(|hit| hit.checklist && hit.title.contains("PLN-001"))
-    );
-    let files = search_project(&project.root, "memo", SearchFilter::Files);
-    assert!(files.iter().any(|hit| hit.title == "memo.txt"));
-    let only_lists = search_project(&project.root, "memo", SearchFilter::Checklists);
-    assert!(only_lists.is_empty());
 }
 
 #[test]
@@ -1025,10 +1006,10 @@ fn project_details_summary_and_step_rules_round_trip() {
     set_step_rules(
         &list,
         &source,
+        &[],
         vec![StepRule {
             id: "r1".into(),
-            when: RuleWhen::Yes,
-            action: RuleAction::Show,
+            when: RuleWhen::Incomplete,
             targets: vec![target.clone()],
             tags: Vec::new(),
         }],
@@ -1037,7 +1018,9 @@ fn project_details_summary_and_step_rules_round_trip() {
     .unwrap();
     let saved = load_checklist(&list).unwrap();
     assert_eq!(saved.step(&source).unwrap().rules.len(), 1);
-    assert!(!arke_project::step_is_visible(&saved, &target));
+    assert!(
+        !arke_project::Verdict::of(&[arke_project::Placed::untagged(&saved)]).shows_step(&target)
+    );
 }
 
 #[test]

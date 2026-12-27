@@ -66,7 +66,7 @@ actions!(
 );
 
 /// Key context of the search panel.
-const PANEL_CONTEXT: &str = "SearchPanel";
+pub(crate) const PANEL_CONTEXT: &str = "SearchPanel";
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let filter = Some("FilterBar");
@@ -110,32 +110,32 @@ pub(crate) enum PanelItem {
 
 /// The search panel's own state: the filter menu open in it and its highlighted row, the
 /// keyboard position, where it was drawn, and whether it is open or was dismissed.
-pub(super) struct SearchPanel {
+pub(crate) struct SearchPanel {
     /// Filter whose menu is open in the panel.
-    pub(super) menu: Option<Facet>,
+    pub(crate) menu: Option<Facet>,
     /// Highlighted row of that menu.
-    pub(super) menu_cursor: usize,
+    pub(crate) menu_cursor: usize,
     /// Keeps the selected option in view even in a long tag list.
-    pub(super) menu_scroll: gpui::ScrollHandle,
+    pub(crate) menu_scroll: gpui::ScrollHandle,
     /// Whether that row is lit: only once a key moved it or the menu was opened with the keys.
     /// Opened with the mouse, the row under the pointer is the only one lit.
-    pub(super) menu_keys: bool,
+    pub(crate) menu_keys: bool,
     /// Keyboard focus inside the panel (Alt+Down from the box). Mouse use keeps focus in the box so
     /// typing goes on there.
-    pub(super) focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     /// Keyboard position in the panel.
-    pub(super) cursor: PanelItem,
+    pub(crate) cursor: PanelItem,
     /// Where the panel and its filter buttons were drawn (to place a filter's menu).
-    pub(super) geometry: Rc<RefCell<PanelGeometry>>,
+    pub(crate) geometry: Rc<RefCell<PanelGeometry>>,
     /// Esc closed the panel; it stays closed until the box is focused again or Alt+Down.
-    pub(super) dismissed: bool,
+    pub(crate) dismissed: bool,
     /// The scope strip collapses once typing starts so it doesn't cover the list. Alt+Down or
     /// the scope chip reopens it.
-    pub(super) strip_open: bool,
+    pub(crate) strip_open: bool,
 }
 
 impl SearchPanel {
-    pub(super) fn new(focus: FocusHandle) -> Self {
+    pub(crate) fn new(focus: FocusHandle) -> Self {
         Self {
             menu: None,
             menu_cursor: 0,
@@ -149,14 +149,14 @@ impl SearchPanel {
         }
     }
 
-    pub(super) fn reveal_menu_cursor(&self) {
+    pub(crate) fn reveal_menu_cursor(&self) {
         // The divider after the first option is a child too.
         self.menu_scroll
             .scroll_to_item(self.menu_cursor + usize::from(self.menu_cursor > 0));
     }
 
     /// Opens the panel with the keyboard at `at` and no menu open.
-    fn open_at(&mut self, at: PanelItem) {
+    pub(crate) fn open_at(&mut self, at: PanelItem) {
         self.dismissed = false;
         self.strip_open = true;
         self.menu = None;
@@ -164,7 +164,7 @@ impl SearchPanel {
     }
 
     /// Esc: closed until the box is focused again or Alt+Down.
-    const fn dismiss(&mut self) {
+    pub(crate) const fn dismiss(&mut self) {
         self.dismissed = true;
         self.strip_open = false;
     }
@@ -208,7 +208,7 @@ pub(crate) fn step(rows: &[Vec<PanelItem>], at: PanelItem, mv: Move) -> Option<P
 }
 
 /// Section heading in the panel, with an optional control on the right.
-pub(super) fn panel_heading(
+pub(crate) fn panel_heading(
     label: impl Into<SharedString>,
     trailing: Option<AnyElement>,
 ) -> impl IntoElement {
@@ -243,7 +243,7 @@ pub(crate) enum Scope {
 }
 
 impl Scope {
-    const ALL: [Self; 3] = [Self::Here, Self::Subfolders, Self::Computer];
+    pub(crate) const ALL: [Self; 3] = [Self::Here, Self::Subfolders, Self::Computer];
 
     pub(crate) fn label(self) -> Cow<'static, str> {
         match self {
@@ -1393,51 +1393,7 @@ impl Explorer {
         key: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        div()
-            .id(match scope {
-                Scope::Here => "scope-here",
-                Scope::Subfolders => "scope-subfolders",
-                Scope::Computer => "scope-computer",
-            })
-            .a11y_lazy(gpui::Role::RadioButton, || scope.label().to_string())
-            .aria_toggled(crate::a11y::toggled(on))
-            .when_some(key, gpui::StatefulInteractiveElement::aria_keyshortcuts)
-            .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
-            .flex_1()
-            .min_w_0()
-            .h(theme::h_ctl_md())
-            .px(theme::s_8())
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(theme::s_6())
-            .cursor_pointer()
-            .text_size(theme::fs_12())
-            .whitespace_nowrap()
-            // The shared segmented control: a rounded raised segment inset in the track, in the
-            // regular weight as every segmented control's chosen segment.
-            .map(|d| crate::components::segment(d, on, theme::text_muted()))
-            // The panel's keyboard cursor: the ring of a focused control, over the lift of the
-            // chosen segment.
-            .when(at, |d| {
-                d.shadow(if on {
-                    [theme::elev_thumb(), theme::focus_ring()].concat()
-                } else {
-                    theme::focus_ring()
-                })
-            })
-            .child(
-                svg()
-                    .path(scope.icon().path())
-                    .flex_none()
-                    .size(theme::icon_sm())
-                    .text_color(if on {
-                        theme::signal()
-                    } else {
-                        theme::text_muted()
-                    }),
-            )
-            .child(div().min_w_0().truncate().child(scope.label().to_string()))
+        segment_face(scope, (scope.icon(), scope.label()), on, at, key)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.set_scope(scope, cx);
                 this.panel.cursor = PanelItem::Scope(scope);
@@ -1450,7 +1406,7 @@ impl Explorer {
 
     /// The keys that choose each scope, in the order of [`Scope::ALL`], as set in Settings
     /// (`None`: cleared).
-    fn scope_keys(cx: &App) -> [Option<String>; 3] {
+    pub(crate) fn scope_keys(cx: &App) -> [Option<String>; 3] {
         let overrides = crate::settings::SettingsStore::try_global(cx)
             .map_or_else(Default::default, |s| s.read(cx).settings.shortcuts.clone());
         ["focus_filter", "focus_search", "focus_computer_search"].map(|id| {
@@ -1462,7 +1418,7 @@ impl Explorer {
     /// The keys that choose each scope, under its segment, as they are set in Settings (#1033): a
     /// segment is too narrow to hold its name and "Ctrl+Shift+F" side by side. A scope whose key
     /// was cleared leaves its place empty, so the others stay under their segments.
-    fn scope_keys_row(keys: [Option<String>; 3]) -> AnyElement {
+    pub(crate) fn scope_keys_row(keys: [Option<String>; 3]) -> AnyElement {
         let cells = keys.into_iter().enumerate().map(|(ix, key)| {
             div().flex_1().min_w_0().flex().justify_center().children(
                 key.map(|key| crate::components::Keycap::new(key).readable(("scope-key", ix))),
@@ -1479,7 +1435,7 @@ impl Explorer {
     }
 
     /// How to go on with the keyboard, at the panel's end.
-    fn scope_footer(keyboard: bool) -> gpui::Div {
+    pub(crate) fn scope_footer(keyboard: bool) -> gpui::Div {
         div()
             .flex()
             .justify_end()
@@ -1529,68 +1485,12 @@ impl Explorer {
                 index_status_text(cx).unwrap_or_else(|| t!("scope.computer_off").into_owned())
             }
         };
-        let status = div()
-            .min_h(theme::s_24())
-            .flex()
-            .items_center()
-            .gap(theme::s_8())
-            .text_size(theme::fs_12())
-            .text_color(theme::text_subtle())
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(crate::a11y::readable("scope-hint", hint)),
-            )
-            .when(current == Scope::Computer, |d| {
-                d.children(index_controls(cursor, cx))
-            });
-
-        // Keep the trailing filters reachable when the window is narrower than the usual
-        // panel. The filter group wraps at this width.
-        let width = box_width
-            .max(theme::search_panel_w())
-            .min((window.viewport_size().width - theme::s_8() * 2.).max(Pixels::ZERO));
-        let panel = div()
-            .id("search-panel")
-            .key_context(PANEL_CONTEXT)
-            .track_focus(&self.panel.focus)
-            .a11y(gpui::Role::Group, t!("search.panel"))
-            .relative()
-            .w(width)
-            .p(theme::s_16())
-            .flex()
-            .flex_col()
-            // Sections apart, their parts close: everything on one left edge.
-            .gap(theme::s_16())
-            // No border: GPUI draws it over the children, through an open filter menu.
-            .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
-            .ui_font()
-            .occlude()
-            // Clicks on the panel must not start a marquee in the list below or move focus.
-            .on_mouse_down(MouseButton::Left, |_: &MouseDownEvent, _, cx| {
-                cx.stop_propagation();
-            })
-            .child(super::filters::panel_measure(&self.panel.geometry))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(theme::s_8())
-                    .child(panel_heading(t!("scope.section"), None))
-                    .child(
-                        crate::components::Segmented::new()
-                            .into_div()
-                            .id("scope-group")
-                            .debug_selector(|| "scope-group".to_owned())
-                            .a11y(gpui::Role::RadioGroup, t!("scope.section"))
-                            .children(segments),
-                    )
-                    .child(Self::scope_keys_row(keys))
-                    .child(status),
-            )
+        let status = scope_status(hint).when(current == Scope::Computer, |d| {
+            d.children(index_controls(cursor, cx))
+        });
+        let width = panel_width(box_width, window);
+        let panel = panel_face(&self.panel, width)
+            .child(scope_section(segments, keys, status))
             .child(self.render_filter_section(cursor, cx))
             .child(Self::scope_footer(keyboard))
             // Last, so it covers what is below its button.
@@ -1602,6 +1502,138 @@ impl Explorer {
             crate::motion::appear(panel, "search-panel-appear", 0., -crate::motion::NUDGE),
         )
     }
+}
+
+/// How one segment of the scope row looks, with its icon and name. `at`: the keyboard is on it.
+pub(crate) fn segment_face(
+    scope: Scope,
+    (icon, label): (Icon, Cow<'static, str>),
+    on: bool,
+    at: bool,
+    key: Option<String>,
+) -> gpui::Stateful<gpui::Div> {
+    let spoken = label.to_string();
+    div()
+        .id(match scope {
+            Scope::Here => "scope-here",
+            Scope::Subfolders => "scope-subfolders",
+            Scope::Computer => "scope-computer",
+        })
+        .a11y_lazy(gpui::Role::RadioButton, || spoken)
+        .aria_toggled(crate::a11y::toggled(on))
+        .when_some(key, gpui::StatefulInteractiveElement::aria_keyshortcuts)
+        .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
+        .flex_1()
+        .min_w_0()
+        .h(theme::h_ctl_md())
+        .px(theme::s_8())
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(theme::s_6())
+        .cursor_pointer()
+        .text_size(theme::fs_12())
+        .whitespace_nowrap()
+        // The shared segmented control: a rounded raised segment inset in the track, in the
+        // regular weight as every segmented control's chosen segment.
+        .map(|d| crate::components::segment(d, on, theme::text_muted()))
+        // The panel's keyboard cursor: the ring of a focused control, over the lift of the
+        // chosen segment.
+        .when(at, |d| {
+            d.shadow(if on {
+                [theme::elev_thumb(), theme::focus_ring()].concat()
+            } else {
+                theme::focus_ring()
+            })
+        })
+        .child(
+            svg()
+                .path(icon.path())
+                .flex_none()
+                .size(theme::icon_sm())
+                .text_color(if on {
+                    theme::signal()
+                } else {
+                    theme::text_muted()
+                }),
+        )
+        .child(div().min_w_0().truncate().child(label.to_string()))
+}
+
+/// The line under the scopes: what the chosen one does.
+pub(crate) fn scope_status(hint: String) -> gpui::Div {
+    div()
+        .min_h(theme::s_24())
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(crate::a11y::readable("scope-hint", hint)),
+        )
+}
+
+/// The panel's first section: where to search, the keys for it and what the choice does.
+pub(crate) fn scope_section(
+    segments: [AnyElement; 3],
+    keys: [Option<String>; 3],
+    status: gpui::Div,
+) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .child(panel_heading(t!("scope.section"), None))
+        .child(
+            crate::components::Segmented::new()
+                .into_div()
+                .id("scope-group")
+                .debug_selector(|| "scope-group".to_owned())
+                .a11y(gpui::Role::RadioGroup, t!("scope.section"))
+                .children(segments),
+        )
+        .child(Explorer::scope_keys_row(keys))
+        .child(status)
+}
+
+/// How wide the panel under a box `box_width` wide is. The trailing filters stay reachable when
+/// the window is narrower than the usual panel: the filter group wraps at this width.
+pub(crate) fn panel_width(box_width: Pixels, window: &Window) -> Pixels {
+    box_width
+        .max(theme::search_panel_w())
+        .min((window.viewport_size().width - theme::s_8() * 2.).max(Pixels::ZERO))
+}
+
+/// The search panel without what is in it.
+pub(crate) fn panel_face(state: &SearchPanel, width: Pixels) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("search-panel")
+        .debug_selector(|| "search-panel".to_owned())
+        .key_context(PANEL_CONTEXT)
+        .track_focus(&state.focus)
+        .a11y(gpui::Role::Group, t!("search.panel"))
+        .relative()
+        .w(width)
+        .p(theme::s_16())
+        .flex()
+        .flex_col()
+        // Sections apart, their parts close: everything on one left edge.
+        .gap(theme::s_16())
+        // No border: GPUI draws it over the children, through an open filter menu.
+        .rounded(theme::r_12())
+        .bg(theme::overlay())
+        .shadow(theme::elev_3())
+        .ui_font()
+        .occlude()
+        // Clicks on the panel must not start a marquee in the list below or move focus.
+        .on_mouse_down(MouseButton::Left, |_: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+        })
+        .child(super::filters::panel_measure(&state.geometry))
 }
 
 /// The folder list and its search results, as the search box's interface sees them
@@ -1628,7 +1660,7 @@ impl crate::page_filter::FilterPage for Explorer {
 
 /// The search panel's place: under the box `box_width` wide, centered on it (lined up with it
 /// when the box is as wide), kept inside the window.
-fn float_under_box(box_width: Pixels, width: Pixels, panel: AnyElement) -> AnyElement {
+pub(crate) fn float_under_box(box_width: Pixels, width: Pixels, panel: AnyElement) -> AnyElement {
     div()
         .absolute()
         .top(theme::h_ctl() + theme::s_4())

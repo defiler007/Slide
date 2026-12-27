@@ -16,11 +16,12 @@ use serde::{Deserialize, Serialize};
 use crate::changed::{FileFacts, file_facts};
 use crate::format::{
     AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, Member, MemberStatus,
-    ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role, SignRules, Step,
-    StepRule,
+    ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role, RuleWhen,
+    SignRules, Step, StepRule,
 };
 use crate::ids::new_id;
 use crate::lock::FileLock;
+use crate::rules::for_groups;
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -642,10 +643,9 @@ pub fn save_answers(
     let _lock = lock_checklist(path, &root)?;
     let mut latest = load_checklist(path)?;
     for patch in patches {
-        let step = latest.step(&patch.step_id).ok_or_else(|| Error::Format {
-            path: path.to_path_buf(),
-            message: format!("no step {}", patch.step_id),
-        })?;
+        let step = latest
+            .step(&patch.step_id)
+            .ok_or_else(|| Error::StepGone(patch.step_id.clone()))?;
         if step.answer.revision != patch.expected_revision {
             return Err(Error::Conflict {
                 step_id: patch.step_id.clone(),
@@ -1050,30 +1050,6 @@ pub fn landing_index(siblings: &[TreeItem], item: &TreeItem, before: Option<&Pat
     before
         .and_then(|target| siblings.iter().position(|held| held.path == target))
         .map_or(end, |at| at.clamp(start, end))
-}
-
-/// What a project search looks at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchFilter {
-    /// Files, folders, checklists, and the text inside checklists.
-    All,
-    /// Checklists and the text inside them.
-    Checklists,
-    /// Ordinary files and folders.
-    Files,
-}
-
-/// One match in a project search.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchHit {
-    /// File or folder that matched. A step match points at its `.list` file.
-    pub path: PathBuf,
-    /// Name shown in the result.
-    pub title: String,
-    /// Extra text, such as a step code or a matching sentence.
-    pub detail: String,
-    /// The hit is a checklist or a step inside one.
-    pub checklist: bool,
 }
 
 /// Whether `actor` may add, rename, move, or delete items in the project tree.
@@ -3498,39 +3474,27 @@ pub fn move_group(
 
 /// Replaces the visibility rules on one step.
 ///
+/// `was` is what the rules were when they were read: what others changed since then stays.
+///
 /// # Errors
 ///
 /// Fails when the role cannot edit the checklist or the step is missing.
 pub fn set_step_rules(
     path: &Path,
     step_id: &str,
+    was: &[StepRule],
     rules: Vec<StepRule>,
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
     let _lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
-    let known = project_target_ids(&root);
-    let tags: std::collections::HashSet<u64> = load_project(&root)
-        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
     let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
         path: path.to_path_buf(),
         message: format!("no step {step_id}"),
     })?;
-    let mut cleaned = Vec::new();
-    for mut rule in rules {
-        rule.targets
-            .retain(|target| known.contains(target) && target != step_id);
-        rule.tags.retain(|tag| tags.contains(tag));
-        if rule.targets.is_empty() && rule.tags.is_empty() {
-            continue;
-        }
-        if rule.id.trim().is_empty() {
-            rule.id = new_id();
-        }
-        cleaned.push(rule);
-    }
-    step.rules = cleaned;
+    let rules = merge_rules(&step.rules, was, rules);
+    step.rules = clean_rules(&root, step_id, &step.rules, rules);
     list.revision = list.revision.saturating_add(1);
     write_json(path, &list)?;
     stamp_path(&root, path, actor);
@@ -3620,19 +3584,54 @@ fn project_target_ids(root: &Path) -> std::collections::HashSet<String> {
     ids
 }
 
-fn clean_rules(root: &Path, source_id: &str, rules: Vec<StepRule>) -> Vec<StepRule> {
-    let known = project_target_ids(root);
-    let tags: std::collections::HashSet<u64> = load_project(root)
+/// `rules`, made from what the rules `was` before, with what `held`, those on disk, has besides: a
+/// rule that someone else added or changed meanwhile stays unless it was changed here too.
+fn merge_rules(held: &[StepRule], was: &[StepRule], mut rules: Vec<StepRule>) -> Vec<StepRule> {
+    for now in held {
+        let before = was.iter().find(|rule| rule.id == now.id);
+        if before == Some(now) {
+            continue;
+        }
+        let here = rules.iter_mut().find(|rule| rule.id == now.id);
+        match (here, before) {
+            (Some(here), Some(before)) if here == before => here.clone_from(now),
+            (None, None) => rules.push(now.clone()),
+            _ => {}
+        }
+    }
+    // One that is gone from disk and was not changed here was removed by someone else.
+    rules.retain(|rule| !was.contains(rule) || held.iter().any(|now| now.id == rule.id));
+    rules
+}
+
+/// Leaves out of `rules` what they cannot act on: the step or group they belong to, targets and
+/// tags that are not in the project, and conditions without the text they look for. A target that
+/// `held`, the rules so far, had already stays: its checklist may only be unreadable just now.
+fn clean_rules(
+    root: &Path,
+    source_id: &str,
+    held: &[StepRule],
+    rules: Vec<StepRule>,
+) -> Vec<StepRule> {
+    let mut known = project_target_ids(root);
+    known.extend(held.iter().flat_map(|rule| rule.targets.iter().cloned()));
+    let mut tags: std::collections::HashSet<u64> = load_project(root)
         .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
+    tags.extend(held.iter().flat_map(|rule| &rule.tags));
+    let mut ids = std::collections::HashSet::new();
     let mut cleaned = Vec::new();
     for mut rule in rules {
         rule.targets
             .retain(|target| known.contains(target) && target != source_id);
         rule.tags.retain(|tag| tags.contains(tag));
-        if rule.targets.is_empty() && rule.tags.is_empty() {
+        let says_nothing = matches!(
+            &rule.when,
+            RuleWhen::Equals(text) | RuleWhen::Contains(text) if text.trim().is_empty()
+        );
+        if says_nothing || (rule.targets.is_empty() && rule.tags.is_empty()) {
             continue;
         }
-        if rule.id.trim().is_empty() {
+        if rule.id.trim().is_empty() || !ids.insert(rule.id.clone()) {
             rule.id = new_id();
         }
         cleaned.push(rule);
@@ -3642,19 +3641,21 @@ fn clean_rules(root: &Path, source_id: &str, rules: Vec<StepRule>) -> Vec<StepRu
 
 /// Replaces the visibility rules on one group.
 ///
+/// `was` is what the rules were when they were read: what others changed since then stays.
+///
 /// # Errors
 ///
 /// Fails when the role cannot edit the checklist or the group is missing.
 pub fn set_group_rules(
     path: &Path,
     group_id: &str,
+    was: &[StepRule],
     rules: Vec<StepRule>,
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
     let _lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
-    let cleaned = clean_rules(&root, group_id, rules);
     let group = list
         .groups
         .iter_mut()
@@ -3663,7 +3664,9 @@ pub fn set_group_rules(
             path: path.to_path_buf(),
             message: format!("no group {group_id}"),
         })?;
-    group.rules = cleaned;
+    let rules = merge_rules(&group.rules, was, rules);
+    group.rules = clean_rules(&root, group_id, &group.rules, rules);
+    group.rules.retain(|rule| for_groups(&rule.when));
     list.revision = list.revision.saturating_add(1);
     write_json(path, &list)?;
     stamp_path(&root, path, actor);
@@ -3751,6 +3754,12 @@ pub fn save_project_tag(
     let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
     let _lock = FileLock::acquire(&lock_path)?;
     let mut project = load_writable(root)?;
+    // Two tags with one name could not be told apart, and a rule on one would leave the other.
+    let said = name.to_lowercase();
+    let namesake = |tag: &ProjectTag| Some(tag.id) != id && tag.name.to_lowercase() == said;
+    if project.state.tags.iter().any(namesake) {
+        return Err(Error::TagExists);
+    }
     if let Some(id) = id {
         let tag = project
             .state
@@ -3829,15 +3838,14 @@ pub fn set_file_tags(
     Ok(project.state)
 }
 
-/// Sets the tags on a step.
+/// Sets the tags on steps of one checklist, each step's own.
 ///
 /// # Errors
 ///
-/// Fails when the role cannot edit the checklist or the file cannot be written.
+/// Fails when the role cannot edit the checklist, a step is missing or the file cannot be written.
 pub fn set_step_tags(
     path: &Path,
-    step_id: &str,
-    tags: Vec<u64>,
+    steps: &[(String, Vec<u64>)],
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
@@ -3845,19 +3853,25 @@ pub fn set_step_tags(
         .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
     let _lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
-    let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
-        path: path.to_path_buf(),
-        message: format!("no step {step_id}"),
-    })?;
-    let mut tags = tags;
-    tags.retain(|tag| known.contains(tag));
-    tags.sort_unstable();
-    tags.dedup();
-    step.tags = tags;
+    for (step_id, tags) in steps {
+        let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
+            path: path.to_path_buf(),
+            message: format!("no step {step_id}"),
+        })?;
+        step.tags = tags
+            .iter()
+            .copied()
+            .filter(|tag| known.contains(tag))
+            .collect();
+        step.tags.sort_unstable();
+        step.tags.dedup();
+    }
     list.revision = list.revision.saturating_add(1);
     write_json(path, &list)?;
     stamp_path(&root, path, actor);
-    append_history(&root, actor, "set_step_tags", step_id, "tagged a step")?;
+    for (step_id, _) in steps {
+        append_history(&root, actor, "set_step_tags", step_id, "tagged a step")?;
+    }
     Ok(list)
 }
 
@@ -4472,78 +4486,6 @@ pub fn check_library_updates(root: &Path, libraries: &Path) -> Vec<LibraryDelta>
         }
     }
     deltas
-}
-
-/// Searches file names, checklist names, and the text inside checklists.
-#[must_use]
-pub fn search_project(root: &Path, query: &str, filter: SearchFilter) -> Vec<SearchHit> {
-    let query = query.trim().to_lowercase();
-    if query.is_empty() {
-        return Vec::new();
-    }
-    let Ok(tree) = list_tree(root) else {
-        return Vec::new();
-    };
-    let mut hits = Vec::new();
-    for child in &tree.children {
-        collect_hits(child, &query, filter, &mut hits);
-    }
-    hits
-}
-
-fn collect_hits(item: &TreeItem, query: &str, filter: SearchFilter, hits: &mut Vec<SearchHit>) {
-    let checklist = is_list_path(&item.path);
-    let name_hit = item.name.to_lowercase().contains(query);
-    let want = match filter {
-        SearchFilter::All => true,
-        SearchFilter::Checklists => checklist,
-        SearchFilter::Files => !checklist,
-    };
-    if want && name_hit {
-        hits.push(SearchHit {
-            path: item.path.clone(),
-            title: item.name.clone(),
-            detail: String::new(),
-            checklist,
-        });
-    }
-    if checklist
-        && matches!(filter, SearchFilter::All | SearchFilter::Checklists)
-        && let Ok(list) = load_checklist(&item.path)
-    {
-        if list.title.to_lowercase().contains(query) && !name_hit {
-            hits.push(SearchHit {
-                path: item.path.clone(),
-                title: list.title.clone(),
-                detail: item.name.clone(),
-                checklist: true,
-            });
-        }
-        for group in &list.groups {
-            for step in &group.steps {
-                let answer = match &step.answer.value {
-                    Some(crate::AnswerValue::Choice(v) | crate::AnswerValue::Text(v)) => v.as_str(),
-                    None => "",
-                };
-                let hay = format!(
-                    "{} {} {} {}",
-                    step.code, step.text, step.answer.comment, answer
-                )
-                .to_lowercase();
-                if hay.contains(query) {
-                    hits.push(SearchHit {
-                        path: item.path.clone(),
-                        title: format!("{} {}", step.code, step.text),
-                        detail: list.title.clone(),
-                        checklist: true,
-                    });
-                }
-            }
-        }
-    }
-    for child in &item.children {
-        collect_hits(child, query, filter, hits);
-    }
 }
 
 fn require_identity(actor: &Actor) -> Result<(), Error> {

@@ -43,9 +43,15 @@ pub enum Error {
         /// Checklist as it is on disk now.
         latest: Box<crate::Checklist>,
     },
+    /// The step was deleted since it was read.
+    #[error("the step was deleted by someone else")]
+    StepGone(String),
     /// Initials are empty or already used in this project.
     #[error("initials must be unique in the project")]
     InitialsTaken,
+    /// Another tag of the project has this name.
+    #[error("the project already has a tag with this name")]
+    TagExists,
     /// Name or initials are missing.
     #[error("set your name and initials before opening a project")]
     IdentityRequired,

@@ -804,6 +804,8 @@ impl HomePage {
                 window.focus(&self.focus, cx);
                 cx.notify();
             }
+            // Home's box has no options.
+            SearchBoxEvent::Entered | SearchBoxEvent::Options => {}
         }
     }
 

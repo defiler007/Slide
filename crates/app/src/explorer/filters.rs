@@ -15,6 +15,7 @@
 //! matches into the filtered list; "subfolders" does it in the search service. "This PC" can't
 //! (the index has names only), which the Contents switch and the result area say.
 
+use arke_core::tags::Tag;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -36,7 +37,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::scope::{PanelItem, Scope};
+use super::scope::{PanelItem, Scope, SearchPanel};
 use super::similar::SimilarRow;
 use super::tagging::Among;
 use super::{Explorer, spawn_thread};
@@ -52,7 +53,7 @@ const NET_READERS: usize = 8;
 
 /// Why the files in `dir` aren't read for their contents: on a server every one would be
 /// downloaded, in an archive every one unpacked. `None` where they are.
-fn no_contents(dir: &Path) -> Option<Cow<'static, str>> {
+pub(crate) fn no_contents(dir: &Path) -> Option<Cow<'static, str>> {
     match site_of(dir) {
         Site::Disk => None,
         Site::Archive(_) => Some(arke_core::archive_fs::not_available().into()),
@@ -62,6 +63,9 @@ fn no_contents(dir: &Path) -> Option<Cow<'static, str>> {
 
 /// The dropdown filters, in panel order.
 pub(crate) const FACETS: [Facet; 4] = [Facet::Type, Facet::Size, Facet::Date, Facet::Tag];
+
+/// The term for a Slide project's checklists.
+pub(crate) const CHECKLISTS: &str = "ext:list";
 
 /// Inputs a filter result depends on: directory, content version, sort, query, and whether the
 /// names similar to it are listed too; when it asks for tags, the state of the list of those too.
@@ -316,13 +320,16 @@ fn state_label<T: Copy>(
     match state {
         FacetState::Off => None,
         FacetState::Preset(p) => Some(label(*p).into_owned()),
+        FacetState::Custom(raw) if raw == CHECKLISTS => {
+            Some(t!("project.filter_checklists").into_owned())
+        }
         FacetState::Custom(raw) => Some(raw.clone()),
     }
 }
 
 /// What a condition token in the search box says (`search_tokens.rs`): the preset's name
 /// ("Images", "This week"), or the term as typed.
-pub(super) fn condition_label(term: &str) -> String {
+pub(crate) fn condition_label(term: &str) -> String {
     if iq::tag_state(term) == FacetState::Preset(iq::ANY_TAG) {
         return t!("filter.tagged").into_owned();
     }
@@ -379,8 +386,7 @@ fn choices<T: Copy + PartialEq, S: Into<String>>(
 }
 
 /// The row for any tagged item comes after the first, which removes the filter.
-fn tag_choices(text: &str, cx: &App) -> Vec<MenuChoice> {
-    let tags = crate::tags::tags(cx);
+fn tag_choices(text: &str, tags: &[Tag]) -> Vec<MenuChoice> {
     let state = match iq::tag_state(text) {
         FacetState::Off => FacetState::Off,
         FacetState::Custom(raw) => FacetState::Custom(raw),
@@ -404,6 +410,344 @@ fn tag_choices(text: &str, cx: &App) -> Vec<MenuChoice> {
         },
         |tag| crate::slide_tags::term(tag.map_or(iq::ANY_TAG, |t| t.name.as_str())),
     )
+}
+
+/// The value `facet` shows for the box text; `None` when off.
+pub(crate) fn facet_value(text: &str, facet: Facet) -> Option<String> {
+    match facet {
+        Facet::Type => state_label(&iq::type_state(text), type_label),
+        Facet::Size => state_label(&iq::size_state(text), size_label),
+        Facet::Date => state_label(
+            &iq::date_state(text, crate::platform::sys::clock()),
+            date_label,
+        ),
+        Facet::Tag => state_label(&iq::tag_state(text), tag_label),
+        Facet::Content => iq::has_content_term(text).then(|| facet_name(facet).into_owned()),
+    }
+}
+
+/// Rows of `facet`'s menu for the box text, the tags among those of `tags`.
+pub(crate) fn facet_choices(text: &str, facet: Facet, tags: &[Tag]) -> Vec<MenuChoice> {
+    match facet {
+        Facet::Type => choices(
+            facet,
+            &iq::type_state(text),
+            &TypeFilter::ALL,
+            type_label,
+            type_term,
+        ),
+        Facet::Size => choices(
+            facet,
+            &iq::size_state(text),
+            &SizePreset::ALL,
+            size_label,
+            SizePreset::term,
+        ),
+        Facet::Date => choices(
+            facet,
+            &iq::date_state(text, crate::platform::sys::clock()),
+            &DatePreset::ALL,
+            date_label,
+            DatePreset::term,
+        ),
+        Facet::Tag => tag_choices(text, tags),
+        Facet::Content => Vec::new(),
+    }
+}
+
+/// The box text without any filter (the name text stays; content text becomes name text again).
+pub(crate) fn unfiltered(text: &str) -> String {
+    FACETS
+        .into_iter()
+        .fold(iq::set_content_search(text, false), |text, facet| {
+            iq::set_facet(&text, facet, None)
+        })
+}
+
+/// The × of a set filter's button.
+pub(crate) fn facet_clear(facet: Facet, value: &str) -> gpui::Stateful<gpui::Div> {
+    use crate::workspace::TooltipBelowExt as _;
+    let name = facet_name(facet);
+    let label = t!("filter.remove_named", name = format!("{name}: {value}")).into_owned();
+    crate::components::IconButton::new(
+        match facet {
+            Facet::Type => "filter-type-clear",
+            Facet::Size => "filter-size-clear",
+            Facet::Tag => "filter-tags-clear",
+            Facet::Date | Facet::Content => "filter-date-clear",
+        },
+        Icon::Close,
+        label,
+    )
+    .size(crate::components::IconButtonSize::Small)
+    .into_div()
+    // A button in the panel's row of filters: its tooltip below it.
+    .tooltip_below(t!("filter.remove").into_owned())
+}
+
+/// How a filter dropdown looks: "Type ⌄" when off; when set, a token "Type: Images" with `remove`.
+/// `at`: the keyboard is on it.
+pub(crate) fn facet_face(
+    facet: Facet,
+    value: Option<String>,
+    remove: Option<AnyElement>,
+    at: bool,
+    open: bool,
+    geometry: &Rc<RefCell<PanelGeometry>>,
+) -> gpui::Stateful<gpui::Div> {
+    let set = value.is_some();
+    let name = facet_name(facet).into_owned();
+    let spoken = value
+        .clone()
+        .unwrap_or_else(|| any_label(facet).into_owned());
+    div()
+        .id(facet_id(facet))
+        .a11y_combo_named(name.clone(), spoken, open)
+        .when(set, |d| d.aria_keyshortcuts("Delete"))
+        .when(
+            at && !open,
+            gpui::StatefulInteractiveElement::aria_active_descendant,
+        )
+        .relative()
+        .flex_none()
+        .max_w_full()
+        .h(theme::h_ctl_md())
+        .pl(theme::s_12())
+        // The ×'s center sits 14 px from the edge.
+        .pr(if set { theme::s_4() } else { theme::s_8() })
+        .flex()
+        .items_center()
+        .gap(theme::s_6())
+        .rounded(theme::r_8())
+        .border_1()
+        .cursor_pointer()
+        .text_size(theme::fs_12())
+        .text_color(theme::text())
+        .whitespace_nowrap()
+        .border_color(if set {
+            theme::clear()
+        } else {
+            theme::line_strong()
+        })
+        .when(at, |d| d.shadow(theme::focus_ring()))
+        .when(set, |d| d.bg(theme::signal_wash()))
+        .when(!set, |d| {
+            d.bg(if open {
+                theme::wash_strong()
+            } else {
+                theme::wash()
+            })
+            .hover(|s| s.bg(theme::wash_strong()))
+        })
+        .child(measure(geometry, Measured::Button(facet_slot(facet))))
+        .child(div().child(if set { format!("{name}:") } else { name }))
+        .when_some(value, |d, v| {
+            d.child(
+                div()
+                    .min_w_0()
+                    .max_w(theme::filter_value_max_w())
+                    .truncate()
+                    .font_weight(theme::FW_STRONG)
+                    .child(v),
+            )
+        })
+        .when(!set, |d| d.child(chevron()))
+        .children(remove)
+}
+
+/// Row `ix` of `facet`'s menu (`count` rows): a check on the current choice, `at` the
+/// keyboard row (`focused`: reported as focused).
+fn menu_option(
+    facet: Facet,
+    ix: usize,
+    count: usize,
+    choice: MenuChoice,
+    focused: bool,
+    at: bool,
+) -> crate::components::DropdownOption {
+    crate::components::DropdownOption::new((facet_id(facet), ix), choice.label)
+        .selected(choice.selected)
+        .highlighted(at)
+        .focused(focused)
+        .position(ix, count)
+}
+
+/// The filter menu open in `state`'s panel, placed under its button. Drawn last inside the panel
+/// so it covers what is below; `keyboard`: the panel has focus (the cursor row is reported as
+/// focused). `pick` takes the number of the row chosen; `close` a press outside the menu.
+pub(crate) fn filter_menu(
+    state: &SearchPanel,
+    choices: Vec<MenuChoice>,
+    keyboard: bool,
+    window: &Window,
+    pick: impl Fn(usize, &mut Window, &mut App) + Clone + 'static,
+    close: impl Fn(&mut Window, &mut App) + 'static,
+) -> Option<AnyElement> {
+    let facet = state.menu?;
+    let (panel, button) = {
+        let g = state.geometry.borrow();
+        (g.panel?, g.buttons[facet_slot(facet)]?)
+    };
+    let count = choices.len();
+    // The last button may wrap, and custom tags can make the menu arbitrarily long.
+    let width = theme::filter_menu_w().min(panel.size.width);
+    let left = (button.left() - panel.left()).min(panel.size.width - width);
+    let gap = theme::s_4();
+    let below = window.viewport_size().height - button.bottom() - gap - theme::s_8();
+    let above = button.top() - gap - theme::s_8();
+    let max_h = crate::components::dropdown::max_h();
+    let open_up = below < max_h && above > below;
+    let height = max_h.min(above.max(below)).max(theme::h_ctl_md());
+    let mut rows: Vec<AnyElement> = Vec::with_capacity(count + 1);
+    for (ix, choice) in choices.into_iter().enumerate() {
+        let at = ix == state.menu_cursor;
+        let pick = pick.clone();
+        rows.push(
+            menu_option(
+                facet,
+                ix,
+                count,
+                choice,
+                keyboard && at,
+                state.menu_keys && at,
+            )
+            .on_click(move |_: &ClickEvent, window, cx| pick(ix, window, cx))
+            .into_any_element(),
+        );
+        // "Any …" stands apart from the choices.
+        if ix == 0 {
+            rows.push(crate::components::dropdown_divider().into_any_element());
+        }
+    }
+    let geometry = Rc::clone(&state.geometry);
+    Some(
+        div()
+            .absolute()
+            .left(left)
+            .when(open_up, |d| d.bottom(panel.bottom() - button.top() + gap))
+            .when(!open_up, |d| d.top(button.bottom() - panel.top() + gap))
+            .child(
+                crate::components::Dropdown::new(("filter-menu", facet_slot(facet)), count)
+                    .label(facet_name(facet).into_owned())
+                    .w(width)
+                    .max_h(height)
+                    .scrolls(true)
+                    .children(rows)
+                    .into_div()
+                    .track_scroll(&state.menu_scroll)
+                    .on_mouse_down(MouseButton::Left, |_: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                    })
+                    // A press anywhere else closes it, like any menu. Its own button is left
+                    // to the button's click, which closes it (closing here would reopen it).
+                    .on_mouse_down_out(move |e: &MouseDownEvent, window, cx| {
+                        let on_button = geometry.borrow().buttons[facet_slot(facet)]
+                            .is_some_and(|b| b.contains(&e.position));
+                        if !on_button {
+                            close(window, cx);
+                        }
+                    })
+                    // A dropdown's list appears as a menu does: a short fade in place.
+                    .with_animation(
+                        ("filter-menu-appear", facet_slot(facet)),
+                        crate::motion::menu_enter(),
+                        crate::motion::fade_in,
+                    ),
+            )
+            .into_any_element(),
+    )
+}
+
+/// How the "Search file contents" switch looks, with what it does or why it can't be used here.
+pub(crate) fn contents_face(
+    on: bool,
+    usable: bool,
+    at: bool,
+    detail: String,
+) -> gpui::Stateful<gpui::Div> {
+    let label = t!("filter.contents_tip").into_owned();
+    div()
+        .id("filter-contents")
+        .a11y(gpui::Role::Switch, label.clone())
+        .aria_toggled(crate::a11y::toggled(on))
+        .aria_description(detail.clone())
+        .a11y_disabled(!usable)
+        .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
+        .min_h(theme::h_ctl())
+        // The text lines up with the rest of the panel; hover and focus reach past it.
+        .mx(-theme::s_8())
+        .px(theme::s_8())
+        .py(theme::s_4())
+        .flex()
+        .items_center()
+        .gap(theme::s_12())
+        .rounded(theme::r_8())
+        .when(at, |d| d.shadow(theme::focus_ring()))
+        .when(usable, |d| {
+            d.cursor_pointer().hover(|s| s.bg(theme::wash()))
+        })
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(theme::fs_13())
+                        .text_color(if usable {
+                            theme::text()
+                        } else {
+                            theme::text_muted()
+                        })
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_subtle())
+                        .child(detail),
+                ),
+        )
+        // The row takes the click and tells screen readers about the switch.
+        .child(crate::components::Switch::look(on, usable))
+}
+
+/// The "Clear filters" button; `at`: the keyboard is on it.
+pub(crate) fn clear_face(at: bool) -> gpui::Stateful<gpui::Div> {
+    crate::components::Button::new("filter-clear-all", t!("filter.clear_all").into_owned())
+        .variant(crate::components::ButtonVariant::Subtle)
+        .into_div()
+        // The panel's keyboard cursor: the ring of a focused control (the panel keeps the
+        // real focus in its search box).
+        .when(at, |d| {
+            d.aria_active_descendant().shadow(theme::focus_ring())
+        })
+}
+
+/// The Filters section of the panel: heading (with Clear filters), the dropdowns and the
+/// Contents switch.
+pub(crate) fn filter_section(
+    clear: Option<AnyElement>,
+    buttons: [AnyElement; FACETS.len()],
+    contents: AnyElement,
+) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .child(super::scope::panel_heading(t!("filter.section"), clear))
+        .child(
+            div()
+                .id("filter-group")
+                .a11y(gpui::Role::Group, t!("filter.section"))
+                .flex()
+                .flex_wrap()
+                .gap(theme::s_8())
+                .children(buttons),
+        )
+        .child(contents)
+        .into_any_element()
 }
 
 impl Explorer {
@@ -474,10 +818,7 @@ impl Explorer {
 
     /// Removes every filter (the name text stays; content text becomes name text again).
     pub(crate) fn clear_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut text = iq::set_content_search(&self.query, false);
-        for facet in FACETS.into_iter().chain([Facet::Tag]) {
-            text = iq::set_facet(&text, facet, None);
-        }
+        let text = unfiltered(&self.query);
         self.panel.menu = None;
         self.write_query(text, None, false, window, cx);
     }
@@ -499,17 +840,7 @@ impl Explorer {
 
     /// The value a filter shows; `None` when off.
     pub(crate) fn facet_value(&self, facet: Facet) -> Option<String> {
-        let text = self.query.as_str();
-        match facet {
-            Facet::Type => state_label(&iq::type_state(text), type_label),
-            Facet::Size => state_label(&iq::size_state(text), size_label),
-            Facet::Date => state_label(
-                &iq::date_state(text, crate::platform::sys::clock()),
-                date_label,
-            ),
-            Facet::Tag => state_label(&iq::tag_state(text), tag_label),
-            Facet::Content => iq::has_content_term(text).then(|| facet_name(facet).into_owned()),
-        }
+        facet_value(&self.query, facet)
     }
 
     /// Some filter is set (Clear filters shows).
@@ -522,32 +853,7 @@ impl Explorer {
 
     /// Rows of `facet`'s menu for the current text.
     pub(crate) fn menu_choices(&self, facet: Facet, cx: &App) -> Vec<MenuChoice> {
-        let text = self.query.as_str();
-        match facet {
-            Facet::Type => choices(
-                facet,
-                &iq::type_state(text),
-                &TypeFilter::ALL,
-                type_label,
-                type_term,
-            ),
-            Facet::Size => choices(
-                facet,
-                &iq::size_state(text),
-                &SizePreset::ALL,
-                size_label,
-                SizePreset::term,
-            ),
-            Facet::Date => choices(
-                facet,
-                &iq::date_state(text, crate::platform::sys::clock()),
-                &DatePreset::ALL,
-                date_label,
-                DatePreset::term,
-            ),
-            Facet::Tag => tag_choices(text, cx),
-            Facet::Content => Vec::new(),
-        }
+        facet_choices(&self.query, facet, &crate::tags::tags(cx))
     }
 
     /// Opens `facet`'s menu (or closes it when open) with the cursor on the current choice, shown
@@ -602,15 +908,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let clear = self.any_filter().then(|| {
-            let at = cursor == Some(PanelItem::ClearFilters);
-            crate::components::Button::new("filter-clear-all", t!("filter.clear_all").into_owned())
-                .variant(crate::components::ButtonVariant::Subtle)
-                .into_div()
-                // The panel's keyboard cursor: the ring of a focused control (the panel keeps the
-                // real focus in its search box).
-                .when(at, |d| {
-                    d.aria_active_descendant().shadow(theme::focus_ring())
-                })
+            clear_face(cursor == Some(PanelItem::ClearFilters))
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.clear_filters(window, cx);
                 }))
@@ -620,144 +918,33 @@ impl Explorer {
             let at = cursor == Some(PanelItem::Filter(facet));
             self.filter_button(facet, at, cx)
         });
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::s_8())
-            .child(super::scope::panel_heading(t!("filter.section"), clear))
-            .child(
-                div()
-                    .id("filter-group")
-                    .a11y(gpui::Role::Group, t!("filter.section"))
-                    .flex()
-                    .flex_wrap()
-                    .gap(theme::s_8())
-                    .children(buttons),
-            )
-            .child(self.contents_row(cursor == Some(PanelItem::Contents), cx))
-            .into_any_element()
+        let contents = self.contents_row(cursor == Some(PanelItem::Contents), cx);
+        filter_section(clear, buttons, contents)
     }
 
     /// A filter dropdown: "Type ⌄" when off; when set, a token "Type: Images ×".
     fn filter_button(&self, facet: Facet, at: bool, cx: &mut Context<Self>) -> AnyElement {
-        use crate::workspace::TooltipBelowExt as _;
         let value = self.facet_value(facet);
-        let set = value.is_some();
         let open = self.panel.menu == Some(facet);
-        let name = facet_name(facet).into_owned();
-        let spoken = value
-            .clone()
-            .unwrap_or_else(|| any_label(facet).into_owned());
         let remove = value.as_ref().map(|v| {
-            let label = t!("filter.remove_named", name = format!("{name}: {v}")).into_owned();
-            crate::components::IconButton::new(
-                match facet {
-                    Facet::Type => "filter-type-clear",
-                    Facet::Size => "filter-size-clear",
-                    Facet::Tag => "filter-tags-clear",
-                    Facet::Date | Facet::Content => "filter-date-clear",
-                },
-                Icon::Close,
-                label,
-            )
-            .size(crate::components::IconButtonSize::Small)
-            .into_div()
-            // A button in the panel's row of filters: its tooltip below it.
-            .tooltip_below(t!("filter.remove").into_owned())
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                this.set_facet(facet, None, window, cx);
-            }))
+            facet_clear(facet, v)
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.set_facet(facet, None, window, cx);
+                }))
+                .into_any_element()
         });
-        div()
-            .id(facet_id(facet))
-            .a11y_combo_named(name.clone(), spoken, open)
+        facet_face(facet, value, remove, at, open, &self.panel.geometry)
             .a11y_open_close(open, cx.entity().downgrade(), move |this, window, cx| {
                 this.toggle_filter_menu(facet, true, window, cx);
             })
-            .when(set, |d| d.aria_keyshortcuts("Delete"))
-            .when(
-                at && !open,
-                gpui::StatefulInteractiveElement::aria_active_descendant,
-            )
-            .relative()
-            .flex_none()
-            .max_w_full()
-            .h(theme::h_ctl_md())
-            .pl(theme::s_12())
-            // The ×'s center sits 14 px from the edge.
-            .pr(if set { theme::s_4() } else { theme::s_8() })
-            .flex()
-            .items_center()
-            .gap(theme::s_6())
-            .rounded(theme::r_8())
-            .border_1()
-            .cursor_pointer()
-            .text_size(theme::fs_12())
-            .text_color(theme::text())
-            .whitespace_nowrap()
-            .border_color(if set {
-                theme::clear()
-            } else {
-                theme::line_strong()
-            })
-            .when(at, |d| d.shadow(theme::focus_ring()))
-            .when(set, |d| d.bg(theme::signal_wash()))
-            .when(!set, |d| {
-                d.bg(if open {
-                    theme::wash_strong()
-                } else {
-                    theme::wash()
-                })
-                .hover(|s| s.bg(theme::wash_strong()))
-            })
-            .child(measure(
-                &self.panel.geometry,
-                Measured::Button(facet_slot(facet)),
-            ))
-            .child(div().child(if set { format!("{name}:") } else { name }))
-            .when_some(value, |d, v| {
-                d.child(
-                    div()
-                        .min_w_0()
-                        .max_w(theme::filter_value_max_w())
-                        .truncate()
-                        .font_weight(theme::FW_STRONG)
-                        .child(v),
-                )
-            })
-            .when(!set, |d| d.child(chevron()))
-            .children(remove)
             .on_click(cx.listener(move |this, e: &ClickEvent, window, cx| {
                 this.toggle_filter_menu(facet, e.is_keyboard(), window, cx);
             }))
             .into_any_element()
     }
 
-    /// Row `ix` of `facet`'s menu (`count` rows): a check on the current choice, `at` the
-    /// keyboard row (`focused`: reported as focused).
-    fn menu_option(
-        facet: Facet,
-        ix: usize,
-        count: usize,
-        choice: MenuChoice,
-        focused: bool,
-        at: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        crate::components::DropdownOption::new((facet_id(facet), ix), choice.label)
-            .selected(choice.selected)
-            .highlighted(at)
-            .focused(focused)
-            .position(ix, count)
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.pick_menu_choice(facet, ix, window, cx);
-            }))
-            .into_any_element()
-    }
-
-    /// The open filter's menu, placed under its button. Drawn last inside the panel so it covers
-    /// what is below; `keyboard`: the panel has focus (the cursor row is reported as focused).
+    /// The open filter's menu ([`filter_menu`]).
     pub(super) fn render_filter_menu(
         &self,
         keyboard: bool,
@@ -765,134 +952,36 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let facet = self.panel.menu?;
-        let (panel, button) = {
-            let g = self.panel.geometry.borrow();
-            (g.panel?, g.buttons[facet_slot(facet)]?)
-        };
-        let choices = self.menu_choices(facet, cx);
-        let count = choices.len();
-        // The last button may wrap, and custom tags can make the menu arbitrarily long.
-        let width = theme::filter_menu_w().min(panel.size.width);
-        let left = (button.left() - panel.left()).min(panel.size.width - width);
-        let gap = theme::s_4();
-        let below = window.viewport_size().height - button.bottom() - gap - theme::s_8();
-        let above = button.top() - gap - theme::s_8();
-        let max_h = crate::components::dropdown::max_h();
-        let open_up = below < max_h && above > below;
-        let height = max_h.min(above.max(below)).max(theme::h_ctl_md());
-        let mut rows: Vec<AnyElement> = Vec::with_capacity(count + 1);
-        for (ix, choice) in choices.into_iter().enumerate() {
-            let at = ix == self.panel.menu_cursor;
-            rows.push(Self::menu_option(
-                facet,
-                ix,
-                count,
-                choice,
-                keyboard && at,
-                self.panel.menu_keys && at,
-                cx,
-            ));
-            // "Any …" stands apart from the choices.
-            if ix == 0 {
-                rows.push(crate::components::dropdown_divider().into_any_element());
-            }
-        }
-        Some(
-            div()
-                .absolute()
-                .left(left)
-                .when(open_up, |d| d.bottom(panel.bottom() - button.top() + gap))
-                .when(!open_up, |d| d.top(button.bottom() - panel.top() + gap))
-                .child(
-                    crate::components::Dropdown::new(("filter-menu", facet_slot(facet)), count)
-                        .label(facet_name(facet).into_owned())
-                        .w(width)
-                        .max_h(height)
-                        .scrolls(true)
-                        .children(rows)
-                        .into_div()
-                        .track_scroll(&self.panel.menu_scroll)
-                        .on_mouse_down(MouseButton::Left, |_: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                        })
-                        // A press anywhere else closes it, like any menu. Its own button is left
-                        // to the button's click, which closes it (closing here would reopen it).
-                        .on_mouse_down_out({
-                            let geometry = Rc::clone(&self.panel.geometry);
-                            cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                                let on_button = geometry.borrow().buttons[facet_slot(facet)]
-                                    .is_some_and(|b| b.contains(&e.position));
-                                if !on_button && this.panel.menu == Some(facet) {
-                                    this.panel.menu = None;
-                                    cx.notify();
-                                }
-                            })
-                        })
-                        // A dropdown's list appears as a menu does: a short fade in place.
-                        .with_animation(
-                            ("filter-menu-appear", facet_slot(facet)),
-                            crate::motion::menu_enter(),
-                            crate::motion::fade_in,
-                        ),
-                )
-                .into_any_element(),
+        let (picks, closes) = (cx.entity().downgrade(), cx.entity().downgrade());
+        filter_menu(
+            &self.panel,
+            self.menu_choices(facet, cx),
+            keyboard,
+            window,
+            move |ix, window, cx| {
+                let _ = picks.update(cx, |this, cx| {
+                    this.pick_menu_choice(facet, ix, window, cx);
+                });
+            },
+            move |_, cx| {
+                let _ = closes.update(cx, |this, cx| {
+                    if this.panel.menu == Some(facet) {
+                        this.panel.menu = None;
+                        cx.notify();
+                    }
+                });
+            },
         )
     }
 
     /// "Search file contents" switch, with what it does or why it can't be used here.
     fn contents_row(&self, at: bool, cx: &mut Context<Self>) -> AnyElement {
-        let on = iq::has_content_term(&self.query);
-        let usable = self.contents_usable();
-        let label = t!("filter.contents_tip").into_owned();
         let detail = self
             .contents_unavailable()
             .unwrap_or_else(|| t!("filter.contents_desc"))
             .into_owned();
-        div()
-            .id("filter-contents")
-            .a11y(gpui::Role::Switch, label.clone())
-            .aria_toggled(crate::a11y::toggled(on))
-            .aria_description(detail.clone())
-            .a11y_disabled(!usable)
-            .when(at, gpui::StatefulInteractiveElement::aria_active_descendant)
-            .min_h(theme::h_ctl())
-            // The text lines up with the rest of the panel; hover and focus reach past it.
-            .mx(-theme::s_8())
-            .px(theme::s_8())
-            .py(theme::s_4())
-            .flex()
-            .items_center()
-            .gap(theme::s_12())
-            .rounded(theme::r_8())
-            .when(at, |d| d.shadow(theme::focus_ring()))
-            .when(usable, |d| {
-                d.cursor_pointer().hover(|s| s.bg(theme::wash()))
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(theme::fs_13())
-                            .text_color(if usable {
-                                theme::text()
-                            } else {
-                                theme::text_muted()
-                            })
-                            .child(label),
-                    )
-                    .child(
-                        div()
-                            .text_size(theme::fs_12())
-                            .text_color(theme::text_subtle())
-                            .child(detail),
-                    ),
-            )
-            // The row takes the click and tells screen readers about the switch.
-            .child(crate::components::Switch::look(on, usable))
+        let on = iq::has_content_term(&self.query);
+        contents_face(on, self.contents_usable(), at, detail)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 if this.contents_usable() {
                     this.panel.cursor = PanelItem::Contents;

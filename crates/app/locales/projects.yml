@@ -1395,23 +1395,6 @@ project.search:
   pl: Szukaj plików i list
   uk: Шукати файли й списки
   el-GR: Αναζήτηση αρχείων και λιστών
-project.filter_all:
-  en: All
-  zh-TW: 全部
-  zh-CN: 全部
-  de: Alle
-  es: Todo
-  pt-BR: Tudo
-  ja: すべて
-  ru: Все
-  fr: Tout
-  ko: 모두
-  th: ทั้งหมด
-  vi: Tất cả
-  it: Tutto
-  pl: Wszystko
-  uk: Усе
-  el-GR: Όλα
 project.filter_checklists:
   en: Checklists
   zh-TW: 檢查清單
@@ -1429,23 +1412,6 @@ project.filter_checklists:
   pl: Listy
   uk: Списки
   el-GR: Λίστες
-project.filter_files:
-  en: Files
-  zh-TW: 檔案
-  zh-CN: 文件
-  de: Dateien
-  es: Archivos
-  pt-BR: Arquivos
-  ja: ファイル
-  ru: Файлы
-  fr: Fichiers
-  ko: 파일
-  th: ไฟล์
-  vi: Tệp
-  it: File
-  pl: Pliki
-  uk: Файли
-  el-GR: Αρχεία
 project.search_none:
   en: Nothing matches
   zh-TW: 沒有相符的項目
@@ -1555,7 +1521,7 @@ project.step_complete:
   de: "Dieser Schritt ist abgeschlossen. Heben Sie die Markierung auf, bevor Sie ihn ändern."
   es: "Este paso está completo. Desmárquelo antes de cambiarlo."
   pt-BR: "Esta etapa está concluída. Desmarque-a antes de alterá-la."
-  ja: "このステップは完了しています。変更する前に完了を外してください。"
+  ja: "この手順は完了しています。変更する前に完了を外してください。"
   ru: "Этот шаг завершён. Снимите отметку, прежде чем изменять его."
   fr: "Cette étape est terminée. Décochez-la avant de la modifier."
   ko: "이 단계가 완료되었습니다. 변경하기 전에 완료를 해제하세요."
@@ -3216,39 +3182,39 @@ project.delete_yes:
   uk: У кошик
   el-GR: Στον Κάδο
 project.steps_all:
-  en: All steps
-  zh-TW: 全部步驟
-  zh-CN: 全部步骤
-  de: Alle Schritte
-  es: Todos los pasos
-  pt-BR: Todas as etapas
-  ja: すべての手順
-  ru: Все шаги
-  fr: Toutes les étapes
-  ko: 모든 단계
-  th: ขั้นตอนทั้งหมด
-  vi: Tất cả các bước
-  it: Tutti i passaggi
-  pl: Wszystkie kroki
-  uk: Усі кроки
-  el-GR: Όλα τα βήματα
+  en: "Everything, hidden items too"
+  zh-TW: "全部，包含隱藏的項目"
+  zh-CN: "全部，包括隐藏的项目"
+  de: "Alles, auch Ausgeblendetes"
+  es: "Todo, también lo oculto"
+  pt-BR: "Tudo, também o que está oculto"
+  ja: "すべて（非表示の項目も含む）"
+  ru: "Всё, включая скрытое"
+  fr: "Tout, même les éléments masqués"
+  ko: "숨긴 항목을 포함한 모든 항목"
+  th: "ทั้งหมด รวมรายการที่ซ่อน"
+  vi: "Tất cả, gồm cả mục đã ẩn"
+  it: "Tutto, anche gli elementi nascosti"
+  pl: "Wszystko, także ukryte"
+  uk: "Усе, зокрема приховане"
+  el-GR: "Όλα, και τα κρυφά"
 project.steps_rules:
-  en: Steps that apply now
-  zh-TW: 目前應顯示的步驟
-  zh-CN: 当前应显示的步骤
-  de: Schritte, die jetzt gelten
-  es: Pasos que aplican ahora
-  pt-BR: Etapas que se aplicam agora
-  ja: 現在表示すべき手順
-  ru: Шаги по текущим правилам
-  fr: Étapes applicables maintenant
-  ko: 지금 표시할 단계
-  th: ขั้นตอนที่ควรแสดงตอนนี้
-  vi: Các bước đang áp dụng
-  it: Passaggi da mostrare ora
-  pl: Kroki obowiązujące teraz
-  uk: Кроки за поточними правилами
-  el-GR: Βήματα που ισχύουν τώρα
+  en: "What applies now"
+  zh-TW: "目前適用的項目"
+  zh-CN: "当前适用的项目"
+  de: "Was jetzt zutrifft"
+  es: "Lo que se aplica ahora"
+  pt-BR: "O que se aplica agora"
+  ja: "現在該当する項目"
+  ru: "То, что применимо сейчас"
+  fr: "Ce qui s’applique maintenant"
+  ko: "지금 해당하는 항목"
+  th: "รายการที่ใช้ในตอนนี้"
+  vi: "Mục đang áp dụng"
+  it: "Ciò che si applica ora"
+  pl: "To, co ma teraz zastosowanie"
+  uk: "Те, що застосовується зараз"
+  el-GR: "Ό,τι ισχύει τώρα"
 project.step_rules:
   en: Rules
   zh-TW: 規則
@@ -3335,22 +3301,22 @@ project.rule_action:
   uk: Тоді
   el-GR: Τότε
 project.rule_targets:
-  en: Steps
-  zh-TW: 步驟
-  zh-CN: 步骤
-  de: Schritte
-  es: Pasos
-  pt-BR: Etapas
-  ja: 手順
-  ru: Шаги
-  fr: Étapes
-  ko: 단계
-  th: ขั้นตอน
-  vi: Các bước
-  it: Passaggi
-  pl: Kroki
-  uk: Кроки
-  el-GR: Βήματα
+  en: "Steps and groups"
+  zh-TW: "步驟與群組"
+  zh-CN: "步骤和组"
+  de: "Schritte und Gruppen"
+  es: "Pasos y grupos"
+  pt-BR: "Etapas e grupos"
+  ja: "手順とグループ"
+  ru: "Шаги и группы"
+  fr: "Étapes et groupes"
+  ko: "단계 및 그룹"
+  th: "ขั้นตอนและกลุ่ม"
+  vi: "Bước và nhóm"
+  it: "Passaggi e gruppi"
+  pl: "Kroki i grupy"
+  uk: "Кроки та групи"
+  el-GR: "Βήματα και ομάδες"
 project.rule_add:
   en: Add rule
   zh-TW: 新增規則
@@ -3470,23 +3436,6 @@ project.rule_contains:
   pl: Zawiera
   uk: Містить
   el-GR: Περιέχει
-project.rule_show:
-  en: Show
-  zh-TW: 顯示
-  zh-CN: 显示
-  de: Anzeigen
-  es: Mostrar
-  pt-BR: Mostrar
-  ja: 表示
-  ru: Показать
-  fr: Afficher
-  ko: 표시
-  th: แสดง
-  vi: Hiện
-  it: Mostra
-  pl: Pokaż
-  uk: Показати
-  el-GR: Εμφάνιση
 project.rule_hide:
   en: Hide
   zh-TW: 隱藏
@@ -3505,73 +3454,73 @@ project.rule_hide:
   uk: Сховати
   el-GR: Απόκρυψη
 project.rule_need_target:
-  en: Choose at least one step or tag for the rule.
-  zh-TW: 請至少選擇一個步驟或標籤。
-  zh-CN: 请至少选择一个步骤或标签。
-  de: Wählen Sie mindestens einen Schritt oder ein Tag für die Regel.
-  es: Elija al menos un paso o una etiqueta para la regla.
-  pt-BR: Escolha pelo menos uma etapa ou marca para a regra.
-  ja: ルールの対象となる手順またはタグを1つ以上選んでください。
-  ru: Выберите хотя бы один шаг или метку для правила.
-  fr: Choisissez au moins une étape ou une étiquette pour la règle.
-  ko: 규칙에 적용할 단계 또는 태그를 하나 이상 선택하세요.
-  th: เลือกอย่างน้อยหนึ่งขั้นตอนหรือแท็กสำหรับกฎ
-  vi: Chọn ít nhất một bước hoặc thẻ cho quy tắc.
-  it: Scegli almeno un passaggio o un tag per la regola.
-  pl: Wybierz co najmniej jeden krok lub tag dla reguły.
-  uk: Виберіть принаймні один крок або мітку для правила.
-  el-GR: Επιλέξτε τουλάχιστον ένα βήμα ή μια ετικέτα για τον κανόνα.
+  en: "Choose at least one step, group or tag for the rule."
+  zh-TW: "請為規則選擇至少一個步驟、群組或標籤。"
+  zh-CN: "请为规则选择至少一个步骤、组或标签。"
+  de: "Wählen Sie mindestens einen Schritt, eine Gruppe oder ein Tag für die Regel."
+  es: "Elija al menos un paso, grupo o etiqueta para la regla."
+  pt-BR: "Escolha pelo menos uma etapa, um grupo ou uma marca para a regra."
+  ja: "ルールの対象となる手順、グループ、タグを 1 つ以上選んでください。"
+  ru: "Выберите для правила хотя бы один шаг, группу или метку."
+  fr: "Choisissez au moins une étape, un groupe ou une étiquette pour la règle."
+  ko: "규칙에 단계, 그룹 또는 태그를 하나 이상 선택하세요."
+  th: "เลือกขั้นตอน กลุ่ม หรือแท็กอย่างน้อยหนึ่งรายการสำหรับกฎ"
+  vi: "Chọn ít nhất một bước, nhóm hoặc thẻ cho quy tắc."
+  it: "Scegli almeno un passaggio, un gruppo o un tag per la regola."
+  pl: "Wybierz co najmniej jeden krok, grupę lub tag dla reguły."
+  uk: "Виберіть для правила принаймні один крок, групу або мітку."
+  el-GR: "Επιλέξτε τουλάχιστον ένα βήμα, ομάδα ή ετικέτα για τον κανόνα."
 project.rule_change_alert:
-  en: This step is tied to visibility rules. Changing it can hide or show other steps.
-  zh-TW: 此步驟與顯示規則相關。變更它可能隱藏或顯示其他步驟。
-  zh-CN: 此步骤与显示规则相关。更改它可能会隐藏或显示其他步骤。
-  de: Dieser Schritt hängt mit Sichtbarkeitsregeln zusammen. Eine Änderung kann andere Schritte aus- oder einblenden.
-  es: Este paso está ligado a reglas de visibilidad. Cambiarlo puede ocultar o mostrar otros pasos.
-  pt-BR: Esta etapa está ligada a regras de visibilidade. Alterá-la pode ocultar ou mostrar outras etapas.
-  ja: この手順は表示ルールに関係しています。変更すると他の手順の表示が変わることがあります。
-  ru: Этот шаг связан с правилами видимости. Изменение может скрыть или показать другие шаги.
-  fr: Cette étape est liée à des règles d'affichage. La modifier peut masquer ou afficher d'autres étapes.
-  ko: 이 단계는 표시 규칙과 연결되어 있습니다. 변경하면 다른 단계가 숨겨지거나 표시될 수 있습니다.
-  th: ขั้นตอนนี้ผูกกับกฎการแสดงผล การเปลี่ยนอาจซ่อนหรือแสดงขั้นตอนอื่น
-  vi: Bước này gắn với quy tắc hiển thị. Thay đổi có thể ẩn hoặc hiện bước khác.
-  it: Questo passaggio è legato a regole di visibilità. Modificarlo può nascondere o mostrare altri passaggi.
-  pl: Ten krok jest powiązany z regułami widoczności. Zmiana może ukryć lub pokazać inne kroki.
-  uk: Цей крок пов’язаний із правилами видимості. Зміна може сховати або показати інші кроки.
-  el-GR: Αυτό το βήμα συνδέεται με κανόνες εμφάνισης. Η αλλαγή μπορεί να κρύψει ή να εμφανίσει άλλα βήματα.
+  en: "This answer changed what is shown in the project."
+  zh-TW: "此答案已變更專案中顯示的項目。"
+  zh-CN: "此答案已更改项目中显示的内容。"
+  de: "Diese Antwort hat geändert, was im Projekt angezeigt wird."
+  es: "Esta respuesta cambió lo que se muestra en el proyecto."
+  pt-BR: "Esta resposta mudou o que é exibido no projeto."
+  ja: "この回答により、プロジェクトの表示内容が変わりました。"
+  ru: "Этот ответ изменил то, что показано в проекте."
+  fr: "Cette réponse a changé ce qui est affiché dans le projet."
+  ko: "이 답변으로 프로젝트에 표시되는 항목이 바뀌었습니다."
+  th: "คำตอบนี้เปลี่ยนสิ่งที่แสดงในโปรเจกต์"
+  vi: "Câu trả lời này đã thay đổi những gì hiển thị trong dự án."
+  it: "Questa risposta ha cambiato ciò che è mostrato nel progetto."
+  pl: "Ta odpowiedź zmieniła to, co widać w projekcie."
+  uk: "Ця відповідь змінила те, що показано в проєкті."
+  el-GR: "Αυτή η απάντηση άλλαξε το τι εμφανίζεται στο έργο."
 project.rule_affected:
-  en: Other steps control whether this step is shown.
-  zh-TW: 其他步驟決定此步驟是否顯示。
-  zh-CN: 其他步骤决定此步骤是否显示。
-  de: Andere Schritte steuern, ob dieser Schritt angezeigt wird.
-  es: Otros pasos controlan si se muestra este paso.
-  pt-BR: Outras etapas controlam se esta etapa é mostrada.
-  ja: 他の手順がこの手順の表示を制御しています。
-  ru: Другие шаги управляют показом этого шага.
-  fr: D'autres étapes contrôlent l'affichage de celle-ci.
-  ko: 다른 단계가 이 단계의 표시를 제어합니다.
-  th: ขั้นตอนอื่นควบคุมว่าจะแสดงขั้นตอนนี้หรือไม่
-  vi: Các bước khác quyết định bước này có hiện hay không.
-  it: Altri passaggi controllano se questo viene mostrato.
-  pl: Inne kroki sterują tym, czy ten krok jest widoczny.
-  uk: Інші кроки керують показом цього кроку.
-  el-GR: Άλλα βήματα ελέγχουν αν εμφανίζεται αυτό το βήμα.
+  en: "Rules decide whether this is shown."
+  zh-TW: "規則會決定是否顯示此項目。"
+  zh-CN: "规则会决定是否显示此项目。"
+  de: "Regeln entscheiden, ob dies angezeigt wird."
+  es: "Las reglas deciden si esto se muestra."
+  pt-BR: "As regras decidem se isto é exibido."
+  ja: "表示するかどうかはルールで決まります。"
+  ru: "Правила решают, показывать ли это."
+  fr: "Des règles décident si ceci est affiché."
+  ko: "표시 여부는 규칙에 따라 정해집니다."
+  th: "กฎเป็นตัวกำหนดว่าจะแสดงรายการนี้หรือไม่"
+  vi: "Quy tắc quyết định mục này có hiện hay không."
+  it: "Le regole decidono se mostrarlo."
+  pl: "O wyświetlaniu decydują reguły."
+  uk: "Правила визначають, чи це показувати."
+  el-GR: "Οι κανόνες καθορίζουν αν εμφανίζεται."
 project.step_hidden:
-  en: This step is hidden by a rule.
-  zh-TW: 此步驟因規則而隱藏。
-  zh-CN: 此步骤因规则而隐藏。
-  de: Dieser Schritt ist durch eine Regel ausgeblendet.
-  es: Este paso está oculto por una regla.
-  pt-BR: Esta etapa está oculta por uma regra.
-  ja: この手順はルールにより非表示です。
-  ru: Этот шаг скрыт правилом.
-  fr: Cette étape est masquée par une règle.
-  ko: 이 단계는 규칙에 의해 숨겨져 있습니다.
-  th: ขั้นตอนนี้ถูกซ่อนโดยกฎ
-  vi: Bước này bị ẩn bởi một quy tắc.
-  it: Questo passaggio è nascosto da una regola.
-  pl: Ten krok jest ukryty przez regułę.
-  uk: Цей крок приховано правилом.
-  el-GR: Αυτό το βήμα είναι κρυφό από έναν κανόνα.
+  en: "Hidden by a rule."
+  zh-TW: "已由規則隱藏。"
+  zh-CN: "已由规则隐藏。"
+  de: "Durch eine Regel ausgeblendet."
+  es: "Oculto por una regla."
+  pt-BR: "Oculto por uma regra."
+  ja: "ルールにより非表示です。"
+  ru: "Скрыто правилом."
+  fr: "Masqué par une règle."
+  ko: "규칙에 의해 숨겨졌습니다."
+  th: "ซ่อนโดยกฎ"
+  vi: "Bị ẩn bởi một quy tắc."
+  it: "Nascosto da una regola."
+  pl: "Ukryte przez regułę."
+  uk: "Приховано правилом."
+  el-GR: "Κρυφό λόγω κανόνα."
 project.step_hidden_by:
   en: "Hidden by %{list} / %{step}"
   zh-TW: "由 %{list} / %{step} 隱藏"
@@ -3589,23 +3538,6 @@ project.step_hidden_by:
   pl: "Ukryte przez %{list} / %{step}"
   uk: "Приховано кроком %{list} / %{step}"
   el-GR: "Κρυφό από %{list} / %{step}"
-project.step_shown_by:
-  en: "Shown by %{list} / %{step}"
-  zh-TW: "由 %{list} / %{step} 顯示"
-  zh-CN: "由 %{list} / %{step} 显示"
-  de: "Eingeblendet von %{list} / %{step}"
-  es: "Mostrado por %{list} / %{step}"
-  pt-BR: "Mostrada por %{list} / %{step}"
-  ja: "%{list} / %{step} により表示"
-  ru: "Показано шагом %{list} / %{step}"
-  fr: "Affichée par %{list} / %{step}"
-  ko: "%{list} / %{step}에 의해 표시"
-  th: "แสดงโดย %{list} / %{step}"
-  vi: "Hiện bởi %{list} / %{step}"
-  it: "Mostrato da %{list} / %{step}"
-  pl: "Pokazane przez %{list} / %{step}"
-  uk: "Показано кроком %{list} / %{step}"
-  el-GR: "Εμφανές από %{list} / %{step}"
 project.group_signed:
   en: Signed off
   zh-TW: 已簽核
@@ -3879,22 +3811,22 @@ settings.project_group_status:
   uk: Стан
   el-GR: Κατάσταση
 project.step_visibility:
-  en: Step visibility
-  zh-TW: 步驟顯示
-  zh-CN: 步骤显示
-  de: Schrittsichtbarkeit
-  es: Visibilidad de pasos
-  pt-BR: Visibilidade das etapas
-  ja: 手順の表示
-  ru: Видимость шагов
-  fr: Visibilité des étapes
-  ko: 단계 표시
-  th: การแสดงขั้นตอน
-  vi: Hiển thị bước
-  it: Visibilità dei passaggi
-  pl: Widoczność kroków
-  uk: Видимість кроків
-  el-GR: Εμφάνιση βημάτων
+  en: "Visibility"
+  zh-TW: "顯示範圍"
+  zh-CN: "显示范围"
+  de: "Sichtbarkeit"
+  es: "Visibilidad"
+  pt-BR: "Visibilidade"
+  ja: "表示範囲"
+  ru: "Видимость"
+  fr: "Visibilité"
+  ko: "표시 범위"
+  th: "การแสดงผล"
+  vi: "Hiển thị"
+  it: "Visibilità"
+  pl: "Widoczność"
+  uk: "Видимість"
+  el-GR: "Προβολή"
 project.delete_no_bin:
   en: "%{name} cannot go to the Recycle Bin. Delete it permanently?"
   zh-TW: "%{name} 無法移到資源回收筒。要永久刪除嗎？"
@@ -5096,3 +5028,258 @@ project.checks_accept:
   pl: Zaakceptuj pliki w obecnej postaci
   uk: Прийняти файли як є
   el-GR: Αποδοχή των αρχείων όπως είναι
+project.rule_need_value:
+  en: "Write the text the rule looks for."
+  zh-TW: "請輸入規則要尋找的文字。"
+  zh-CN: "请输入规则要查找的文字。"
+  de: "Geben Sie den Text ein, nach dem die Regel sucht."
+  es: "Escriba el texto que busca la regla."
+  pt-BR: "Escreva o texto que a regra procura."
+  ja: "ルールが探す文字を入力してください。"
+  ru: "Введите текст, который ищет правило."
+  fr: "Saisissez le texte que la règle recherche."
+  ko: "규칙이 찾을 텍스트를 입력하세요."
+  th: "พิมพ์ข้อความที่กฎจะค้นหา"
+  vi: "Nhập văn bản mà quy tắc tìm."
+  it: "Scrivi il testo che la regola cerca."
+  pl: "Wpisz tekst, którego szuka reguła."
+  uk: "Введіть текст, який шукає правило."
+  el-GR: "Γράψτε το κείμενο που αναζητά ο κανόνας."
+project.rule_find:
+  en: "Find a step, group or checklist"
+  zh-TW: "尋找步驟、群組或檢查清單"
+  zh-CN: "查找步骤、组或清单"
+  de: "Schritt, Gruppe oder Checkliste suchen"
+  es: "Buscar un paso, grupo o lista"
+  pt-BR: "Localizar etapa, grupo ou lista"
+  ja: "手順、グループ、チェックリストを検索"
+  ru: "Найти шаг, группу или список"
+  fr: "Rechercher une étape, un groupe ou une liste"
+  ko: "단계, 그룹 또는 체크리스트 찾기"
+  th: "ค้นหาขั้นตอน กลุ่ม หรือรายการตรวจสอบ"
+  vi: "Tìm bước, nhóm hoặc danh sách"
+  it: "Trova un passaggio, un gruppo o una lista"
+  pl: "Znajdź krok, grupę lub listę"
+  uk: "Знайти крок, групу або список"
+  el-GR: "Εύρεση βήματος, ομάδας ή λίστας"
+project.rule_more:
+  en: "%{count} more. Search above to find them."
+  zh-TW: "還有 %{count} 個，請在上方搜尋。"
+  zh-CN: "还有 %{count} 个，请在上方搜索。"
+  de: "%{count} weitere. Suchen Sie oben danach."
+  es: "%{count} más. Búsquelos arriba."
+  pt-BR: "Mais %{count}. Pesquise acima para encontrá-los."
+  ja: "ほか %{count} 件。上で検索してください。"
+  ru: "Ещё %{count}. Найдите их поиском выше."
+  fr: "%{count} de plus. Recherchez-les ci-dessus."
+  ko: "%{count}개 더 있습니다. 위에서 검색하세요."
+  th: "อีก %{count} รายการ ค้นหาได้จากช่องด้านบน"
+  vi: "Còn %{count} mục. Tìm ở trên."
+  it: "Altri %{count}. Cercali qui sopra."
+  pl: "Jeszcze %{count}. Wyszukaj je powyżej."
+  uk: "Ще %{count}. Знайдіть їх пошуком вище."
+  el-GR: "%{count} ακόμη. Βρείτε τα με αναζήτηση παραπάνω."
+project.rule_change:
+  en: "Edit"
+  zh-TW: "編輯"
+  zh-CN: "编辑"
+  de: "Bearbeiten"
+  es: "Editar"
+  pt-BR: "Editar"
+  ja: "編集"
+  ru: "Изменить"
+  fr: "Modifier"
+  ko: "편집"
+  th: "แก้ไข"
+  vi: "Sửa"
+  it: "Modifica"
+  pl: "Edytuj"
+  uk: "Змінити"
+  el-GR: "Επεξεργασία"
+project.rule_gone:
+  en: "(deleted)"
+  zh-TW: "（已刪除）"
+  zh-CN: "（已删除）"
+  de: "(gelöscht)"
+  es: "(eliminado)"
+  pt-BR: "(excluído)"
+  ja: "(削除済み)"
+  ru: "(удалено)"
+  fr: "(supprimé)"
+  ko: "(삭제됨)"
+  th: "(ลบแล้ว)"
+  vi: "(đã xóa)"
+  it: "(eliminato)"
+  pl: "(usunięto)"
+  uk: "(видалено)"
+  el-GR: "(διαγραμμένο)"
+project.tag_exists:
+  en: "The project already has a tag with this name."
+  zh-TW: "專案中已有同名的標籤。"
+  zh-CN: "项目中已有同名的标签。"
+  de: "Im Projekt gibt es bereits ein Tag mit diesem Namen."
+  es: "El proyecto ya tiene una etiqueta con este nombre."
+  pt-BR: "O projeto já tem uma marca com este nome."
+  ja: "この名前のタグはすでにプロジェクトにあります。"
+  ru: "В проекте уже есть метка с таким именем."
+  fr: "Le projet a déjà une étiquette de ce nom."
+  ko: "프로젝트에 이 이름의 태그가 이미 있습니다."
+  th: "โปรเจกต์มีแท็กชื่อนี้อยู่แล้ว"
+  vi: "Dự án đã có thẻ với tên này."
+  it: "Il progetto ha già un tag con questo nome."
+  pl: "Projekt ma już tag o tej nazwie."
+  uk: "У проєкті вже є мітка з такою назвою."
+  el-GR: "Το έργο έχει ήδη ετικέτα με αυτό το όνομα."
+project.scope_all:
+  en: "Whole project"
+  zh-TW: "整個專案"
+  zh-CN: "整个项目"
+  de: "Ganzes Projekt"
+  es: "Todo el proyecto"
+  pt-BR: "Projeto inteiro"
+  ja: "プロジェクト全体"
+  ru: "Весь проект"
+  fr: "Tout le projet"
+  ko: "프로젝트 전체"
+  th: "ทั้งโปรเจกต์"
+  vi: "Toàn bộ dự án"
+  it: "Intero progetto"
+  pl: "Cały projekt"
+  uk: "Увесь проєкт"
+  el-GR: "Όλο το έργο"
+project.scope_all_hint:
+  en: "All files, checklists and their steps"
+  zh-TW: "所有檔案、檢查清單及其步驟"
+  zh-CN: "所有文件、检查清单及其步骤"
+  de: "Alle Dateien, Checklisten und ihre Schritte"
+  es: "Todos los archivos, listas y sus pasos"
+  pt-BR: "Todos os arquivos, listas e suas etapas"
+  ja: "すべてのファイル、チェックリストとその手順"
+  ru: "Все файлы, списки и их шаги"
+  fr: "Tous les fichiers, les listes et leurs étapes"
+  ko: "모든 파일, 체크리스트 및 단계"
+  th: "ไฟล์ เช็คลิสต์ และขั้นตอนทั้งหมด"
+  vi: "Mọi tệp, danh sách kiểm tra và các bước"
+  it: "Tutti i file, le checklist e i loro passaggi"
+  pl: "Wszystkie pliki, listy i ich kroki"
+  uk: "Усі файли, списки та їхні кроки"
+  el-GR: "Όλα τα αρχεία, οι λίστες και τα βήματά τους"
+project.scope_pc_hint:
+  en: "Opens the search in a new tab"
+  zh-TW: "在新分頁中開啟搜尋"
+  zh-CN: "在新标签页中打开搜索"
+  de: "Öffnet die Suche in einem neuen Tab"
+  es: "Abre la búsqueda en una pestaña nueva"
+  pt-BR: "Abre a pesquisa em uma nova aba"
+  ja: "新しいタブで検索を開きます"
+  ru: "Открывает поиск в новой вкладке"
+  fr: "Ouvre la recherche dans un nouvel onglet"
+  ko: "새 탭에서 검색을 엽니다"
+  th: "เปิดการค้นหาในแท็บใหม่"
+  vi: "Mở tìm kiếm trong thẻ mới"
+  it: "Apre la ricerca in una nuova scheda"
+  pl: "Otwiera wyszukiwanie w nowej karcie"
+  uk: "Відкриває пошук у новій вкладці"
+  el-GR: "Ανοίγει την αναζήτηση σε νέα καρτέλα"
+project.rule_circle:
+  en: "These rules hide each other in a circle:"
+  zh-TW: "這些規則彼此循環隱藏："
+  zh-CN: "这些规则彼此循环隐藏："
+  de: "Diese Regeln blenden sich gegenseitig im Kreis aus:"
+  es: "Estas reglas se ocultan unas a otras en círculo:"
+  pt-BR: "Estas regras ocultam umas às outras em círculo:"
+  ja: "これらのルールは互いに循環して非表示にし合います："
+  ru: "Эти правила скрывают друг друга по кругу:"
+  fr: "Ces règles se masquent les unes les autres en boucle :"
+  ko: "이 규칙들은 서로를 순환하며 숨깁니다:"
+  th: "กฎเหล่านี้ซ่อนกันเองเป็นวงกลม:"
+  vi: "Các quy tắc này ẩn lẫn nhau theo vòng tròn:"
+  it: "Queste regole si nascondono a vicenda in cerchio:"
+  pl: "Te reguły ukrywają się nawzajem w kółko:"
+  uk: "Ці правила приховують одне одного по колу:"
+  el-GR: "Αυτοί οι κανόνες κρύβουν ο ένας τον άλλον κυκλικά:"
+project.rule_circle_line:
+  en: "%{from} hides %{to} by its rule %{rule}"
+  zh-TW: "%{from} 透過其規則隱藏 %{to}：%{rule}"
+  zh-CN: "%{from} 通过其规则隐藏 %{to}：%{rule}"
+  de: "%{from} blendet %{to} aus, durch die Regel %{rule}"
+  es: "%{from} oculta %{to} con su regla %{rule}"
+  pt-BR: "%{from} oculta %{to} pela regra %{rule}"
+  ja: "%{from} はルール「%{rule}」で %{to} を非表示にします"
+  ru: "%{from} скрывает %{to} по правилу %{rule}"
+  fr: "%{from} masque %{to} par sa règle %{rule}"
+  ko: "%{from}이(가) 규칙 %{rule}(으)로 %{to}을(를) 숨깁니다"
+  th: "%{from} ซ่อน %{to} ด้วยกฎ %{rule}"
+  vi: "%{from} ẩn %{to} theo quy tắc %{rule}"
+  it: "%{from} nasconde %{to} con la regola %{rule}"
+  pl: "%{from} ukrywa %{to} przez regułę %{rule}"
+  uk: "%{from} приховує %{to} за правилом %{rule}"
+  el-GR: "%{from} κρύβει το %{to} με τον κανόνα %{rule}"
+project.rule_circle_effect:
+  en: "When all rules of a circle apply, the steps and groups in it stay visible. To break the circle, change or remove one of its rules."
+  zh-TW: "當循環中的所有規則都成立時，其中的步驟和群組會保持顯示。若要打破循環，請變更或移除其中一條規則。"
+  zh-CN: "当循环中的所有规则都成立时，其中的步骤和组会保持显示。要打破循环，请更改或移除其中一条规则。"
+  de: "Wenn alle Regeln eines Kreises zutreffen, bleiben seine Schritte und Gruppen sichtbar. Um den Kreis aufzulösen, ändern oder entfernen Sie eine seiner Regeln."
+  es: "Cuando se cumplen todas las reglas de un círculo, sus pasos y grupos siguen visibles. Para romper el círculo, cambie o quite una de sus reglas."
+  pt-BR: "Quando todas as regras de um círculo se aplicam, suas etapas e grupos continuam visíveis. Para quebrar o círculo, altere ou remova uma das regras."
+  ja: "循環内のすべてのルールが成立すると、その手順とグループは表示されたままになります。循環を解消するには、いずれかのルールを変更または削除してください。"
+  ru: "Когда выполняются все правила круга, его шаги и группы остаются видимыми. Чтобы разорвать круг, измените или удалите одно из правил."
+  fr: "Quand toutes les règles d’une boucle s’appliquent, ses étapes et groupes restent visibles. Pour rompre la boucle, modifiez ou supprimez une de ses règles."
+  ko: "순환의 모든 규칙이 적용되면 그 안의 단계와 그룹은 계속 표시됩니다. 순환을 끊으려면 규칙 하나를 변경하거나 제거하세요."
+  th: "เมื่อกฎทั้งหมดในวงเป็นจริง ขั้นตอนและกลุ่มในวงจะยังแสดงอยู่ หากต้องการตัดวง ให้เปลี่ยนหรือลบกฎข้อหนึ่ง"
+  vi: "Khi mọi quy tắc trong vòng đều được áp dụng, các bước và nhóm trong đó vẫn hiển thị. Để phá vòng, hãy thay đổi hoặc xóa một quy tắc."
+  it: "Quando si applicano tutte le regole di un cerchio, i suoi passaggi e gruppi restano visibili. Per interrompere il cerchio, modifica o rimuovi una delle regole."
+  pl: "Gdy działają wszystkie reguły z koła, jego kroki i grupy pozostają widoczne. Aby przerwać koło, zmień lub usuń jedną z reguł."
+  uk: "Коли діють усі правила кола, його кроки та групи лишаються видимими. Щоб розірвати коло, змініть або видаліть одне з правил."
+  el-GR: "Όταν ισχύουν όλοι οι κανόνες ενός κύκλου, τα βήματα και οι ομάδες του μένουν ορατά. Για να σπάσει ο κύκλος, αλλάξτε ή αφαιρέστε έναν από τους κανόνες του."
+project.rule_circles:
+  en: "Rules in a circle: %{count}"
+  zh-TW: "循環規則：%{count}"
+  zh-CN: "循环规则：%{count}"
+  de: "Regeln im Kreis: %{count}"
+  es: "Reglas en círculo: %{count}"
+  pt-BR: "Regras em círculo: %{count}"
+  ja: "循環するルール：%{count}"
+  ru: "Правила по кругу: %{count}"
+  fr: "Règles en boucle : %{count}"
+  ko: "순환하는 규칙: %{count}"
+  th: "กฎที่วนเป็นวง: %{count}"
+  vi: "Quy tắc vòng tròn: %{count}"
+  it: "Regole in cerchio: %{count}"
+  pl: "Reguły w kole: %{count}"
+  uk: "Правила по колу: %{count}"
+  el-GR: "Κυκλικοί κανόνες: %{count}"
+project.rule_save_anyway:
+  en: "Save anyway"
+  zh-TW: "仍要儲存"
+  zh-CN: "仍然保存"
+  de: "Trotzdem speichern"
+  es: "Guardar de todos modos"
+  pt-BR: "Salvar mesmo assim"
+  ja: "このまま保存"
+  ru: "Всё равно сохранить"
+  fr: "Enregistrer quand même"
+  ko: "그래도 저장"
+  th: "บันทึกต่อไป"
+  vi: "Vẫn lưu"
+  it: "Salva comunque"
+  pl: "Zapisz mimo to"
+  uk: "Усе одно зберегти"
+  el-GR: "Αποθήκευση ούτως ή άλλως"
+project.step_gone:
+  en: "Someone else deleted this step."
+  zh-TW: "此步驟已被其他人刪除。"
+  zh-CN: "此步骤已被其他人删除。"
+  de: "Dieser Schritt wurde von jemand anderem gelöscht."
+  es: "Otra persona eliminó este paso."
+  pt-BR: "Outra pessoa excluiu esta etapa."
+  ja: "この手順は他のユーザーによって削除されました。"
+  ru: "Этот шаг удалён другим пользователем."
+  fr: "Cette étape a été supprimée par quelqu’un d’autre."
+  ko: "다른 사람이 이 단계를 삭제했습니다."
+  th: "มีผู้อื่นลบขั้นตอนนี้แล้ว"
+  vi: "Người khác đã xóa bước này."
+  it: "Un altro utente ha eliminato questo passaggio."
+  pl: "Ktoś inny usunął ten krok."
+  uk: "Хтось інший видалив цей крок."
+  el-GR: "Κάποιος άλλος διέγραψε αυτό το βήμα."

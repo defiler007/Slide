@@ -96,7 +96,7 @@ pub(super) fn matching_tags(from: &[ProjectTag], to: &[ProjectTag]) -> HashMap<u
     from.iter()
         .filter_map(|tag| {
             to.iter()
-                .find(|held| held.name.eq_ignore_ascii_case(&tag.name))
+                .find(|held| held.name.to_lowercase() == tag.name.to_lowercase())
                 .map(|held| (tag.id, held.id))
         })
         .collect()
@@ -190,7 +190,7 @@ pub(super) fn outline(list: &Checklist) -> String {
                     .iter()
                     .filter_map(|target| places.get(target.as_str()).map(String::as_str))
                     .collect();
-                format!("{:?} {:?} {targets:?}", rule.when, rule.action)
+                format!("{:?} {targets:?}", rule.when)
             })
             .collect::<Vec<_>>()
     };

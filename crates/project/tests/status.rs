@@ -11,15 +11,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, Role, RuleAction, RuleWhen, StepPatch,
-    StepRule, add_group, add_step, adopt_dropped_lists, append_library_checklist, approve_member,
+    Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, Role, RuleWhen, StepPatch, StepRule,
+    add_group, add_step, adopt_dropped_lists, append_library_checklist, approve_member,
     archive_project, check_library_updates, checks_lost, copy_item, create_checklist,
-    create_project, docs_dir, forget_missing, group_is_visible_across, import_library,
-    list_is_locked, list_libraries, list_tree, load_checklist, load_history, load_project,
-    load_signoffs, missing_files, move_item, note_project_open, open_project, place_item,
-    place_step, project_summary, rebuild_checks, rename_item, request_role, reseal_project_opens,
-    save_answers, save_setup, scan_integrity, set_checklist_title, set_group_rules, set_sign_mark,
-    set_step_rules, set_step_tags, unlock_checklist,
+    create_project, docs_dir, forget_missing, import_library, list_is_locked, list_libraries,
+    list_tree, load_checklist, load_history, load_project, load_signoffs, missing_files, move_item,
+    note_project_open, open_project, place_item, place_step, project_summary, rebuild_checks,
+    rename_item, request_role, reseal_project_opens, save_answers, save_setup, scan_integrity,
+    set_checklist_title, set_group_rules, set_sign_mark, set_step_rules, set_step_tags,
+    unlock_checklist,
 };
 
 struct Held {
@@ -58,6 +58,10 @@ fn held_with(change: impl FnOnce(&mut ProjectPolicies)) -> Held {
         me,
         other,
     }
+}
+
+fn shown(list: &arke_project::Checklist) -> arke_project::Shown {
+    arke_project::Verdict::of(&[arke_project::Placed::untagged(list)]).shown(list)
 }
 
 fn held() -> Held {
@@ -113,7 +117,6 @@ fn hide(target: &str) -> StepRule {
     StepRule {
         id: String::new(),
         when: RuleWhen::Yes,
-        action: RuleAction::Hide,
         targets: vec![target.into()],
         tags: Vec::new(),
     }
@@ -452,6 +455,7 @@ fn rules_in_a_copy_act_on_the_copy() {
     set_step_rules(
         &held.list,
         &steps[0].id,
+        &[],
         vec![hide(&steps[1].id), hide(&outside)],
         &held.me,
     )
@@ -477,9 +481,21 @@ fn rules_in_a_copy_act_on_the_copy() {
 fn a_library_checklist_brings_its_rules_and_not_its_tags() {
     let held = held();
     let steps = load_checklist(&held.list).unwrap().groups[0].steps.clone();
-    set_step_rules(&held.list, &steps[0].id, vec![hide(&steps[1].id)], &held.me).unwrap();
+    set_step_rules(
+        &held.list,
+        &steps[0].id,
+        &[],
+        vec![hide(&steps[1].id)],
+        &held.me,
+    )
+    .unwrap();
     let state = arke_project::save_project_tag(&held.root, &held.me, None, "Tax", "", 1).unwrap();
-    set_step_tags(&held.list, &steps[0].id, vec![state.tags[0].id], &held.me).unwrap();
+    set_step_tags(
+        &held.list,
+        &[(steps[0].id.clone(), vec![state.tags[0].id])],
+        &held.me,
+    )
+    .unwrap();
     let library = held.dir.path().join("Library.list");
     fs::copy(&held.list, &library).unwrap();
     let list = append_library_checklist(&held.list, &library, &held.me).unwrap();
@@ -517,12 +533,13 @@ fn a_heading_goes_with_its_last_visible_step() {
     let list = set_group_rules(
         &held.list,
         &group.id,
+        &[],
         vec![rule(&second.steps[0].id)],
         &held.me,
     )
     .unwrap();
-    assert!(!group_is_visible_across(&list, &[], &second.id));
-    assert!(group_is_visible_across(&list, &[], &group.id));
+    assert!(!shown(&list).groups.contains(&second.id));
+    assert!(shown(&list).groups.contains(&group.id));
 }
 
 // Names, order, library, history
@@ -897,19 +914,50 @@ fn an_imported_library_checklist_starts_unanswered() {
 }
 
 #[test]
-fn a_hide_rule_on_a_group_wins_over_a_later_show_rule() {
+fn a_rule_that_showed_its_targets_is_read_away() {
     let held = held();
-    let mut list = add_group(&held.list, "Second", &held.me).unwrap();
-    let target = list.groups[1].id.clone();
-    list.groups[1].steps.clear();
-    let rule = |action| StepRule {
-        when: RuleWhen::Incomplete,
-        action,
-        ..hide(&target)
+    let steps = load_checklist(&held.list).unwrap().groups[0].steps.clone();
+    let rules = vec![hide(&steps[1].id)];
+    set_step_rules(&held.list, &steps[0].id, &[], rules, &held.me).unwrap();
+    let text = fs::read_to_string(&held.list).unwrap();
+    let old = text.replacen("\"hide\"", "\"show\"", 1);
+    assert_ne!(
+        old, text,
+        "the file still says what a rule does, for older versions"
+    );
+    fs::write(&held.list, old).unwrap();
+    let list = load_checklist(&held.list).unwrap();
+    assert!(list.groups[0].steps[0].rules.is_empty());
+    assert!(shown(&list).steps.contains(&steps[1].id));
+}
+
+#[test]
+fn rules_others_wrote_meanwhile_stay() {
+    let held = held();
+    let steps = load_checklist(&held.list).unwrap().groups[0].steps.clone();
+    let (id, to) = (steps[0].id.as_str(), steps[1].id.as_str());
+    let on = |when| StepRule { when, ..hide(to) };
+    let save = |was: &[StepRule], rules| {
+        let list = set_step_rules(&held.list, id, was, rules, &held.me).unwrap();
+        list.step(id).unwrap().rules.clone()
     };
-    list.groups[0].steps[0].rules = vec![rule(RuleAction::Hide)];
-    list.groups[0].steps[1].rules = vec![rule(RuleAction::Show)];
-    assert!(!group_is_visible_across(&list, &[], &target));
+    let conditions = |rules: &[StepRule]| -> Vec<RuleWhen> {
+        rules.iter().map(|rule| rule.when.clone()).collect()
+    };
+    let first = save(&[], vec![on(RuleWhen::Yes), on(RuleWhen::No)]);
+    // Someone else changes the first, removes the second and adds a third.
+    let mut theirs = vec![first[0].clone(), on(RuleWhen::Na)];
+    theirs[0].when = RuleWhen::Complete;
+    save(&first, theirs);
+    let mut mine = first.clone();
+    mine.push(on(RuleWhen::Filled));
+    let both = save(&first, mine);
+    assert_eq!(
+        conditions(&both),
+        [RuleWhen::Complete, RuleWhen::Filled, RuleWhen::Na]
+    );
+    // What was removed here goes.
+    assert!(save(&both, Vec::new()).is_empty());
 }
 
 // A last look

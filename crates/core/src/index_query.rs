@@ -506,10 +506,12 @@ pub fn tag_term<'a>(word: &str, names: impl IntoIterator<Item = &'a str>) -> Str
     let names: Vec<String> = names
         .into_iter()
         .map(|name| {
-            if name.contains(|c: char| c.is_whitespace() || c == '，') {
+            // A quote ends the name in a term, and a comma parts it from the next one.
+            let name = name.replace('"', "");
+            if name.contains(|c: char| c.is_whitespace() || matches!(c, ',' | '，')) {
                 format!("\"{name}\"")
             } else {
-                name.to_owned()
+                name
             }
         })
         .collect();
