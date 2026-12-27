@@ -3463,3 +3463,177 @@ fn a_group_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext)
         groups.len() == count && groups.last().unwrap().id == moved
     });
 }
+
+#[gpui::test]
+fn search_results_follow_what_happens_to_the_files(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Fresh Hits");
+    let file = arke_project::docs_dir(&project.root).join("ledger.txt");
+    std::fs::write(&file, b"ledger").unwrap();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_keystrokes("ctrl-f");
+    cx.run_until_parked();
+    cx.simulate_input("ledger");
+    wait_for_row(cx, "project-hit-0");
+    std::fs::remove_file(&file).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while cx.debug_bounds("project-hit-0").is_some() {
+        assert!(
+            Instant::now() < deadline,
+            "a file that is gone leaves the results"
+        );
+        let_refresh(cx);
+    }
+}
+
+#[gpui::test]
+fn ctrl_z_brings_a_file_back_after_a_closed_checklist_lost_a_step(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Undo Both");
+    let file = arke_project::docs_dir(&project.root).join("signed.txt");
+    std::fs::write(&file, b"signed").unwrap();
+    arke_project::set_sign_mark(&project.root, &file, &project_actor(), "preparer", true).unwrap();
+    let list = planning_list(&project);
+    let step = first_step(&list).id;
+    let (_ws, _view, shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    *shell.on_op.lock() = Some(Box::new(|op| {
+        if let FileOp::Delete { paths, .. } = op {
+            for path in paths {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }));
+    wait_for_row(cx, "project-row-signed.txt");
+    press_drawn(cx, "project-row-signed.txt".into());
+    cx.simulate_keystrokes("delete");
+    wait_for(cx, "the file is deleted", || {
+        arke_project::load_signoffs(&project.root).is_empty()
+    });
+    let_refresh(cx);
+    open_planning(cx, &step);
+    press_drawn(cx, "bar-author-mode".into());
+    let row = cx
+        .debug_bounds(drawn(format!("project-step-{step}")))
+        .unwrap();
+    cx.simulate_click(
+        row.origin + gpui::point(gpui::px(3.), gpui::px(3.)),
+        gpui::Modifiers::none(),
+    );
+    cx.simulate_keystrokes("delete");
+    wait_for(cx, "the step is deleted", || {
+        let list = arke_project::load_checklist(&list).unwrap();
+        list.step(&step).is_none()
+    });
+    let_refresh(cx);
+    // Another item closes the checklist: its steps can't come back now, but the file can.
+    press_drawn(cx, "project-row-Fieldwork".into());
+    let_refresh(cx);
+    std::fs::write(&file, b"signed").unwrap();
+    cx.simulate_keystrokes("ctrl-z");
+    wait_for(cx, "the sign-off of the file is back", || {
+        !arke_project::load_signoffs(&project.root).is_empty()
+    });
+}
+
+#[gpui::test]
+fn deleted_steps_come_back_to_a_checklist_that_was_renamed_since(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Undo Renamed");
+    let list = planning_list(&project);
+    let step = first_step(&list).id;
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &step);
+    press_drawn(cx, "bar-author-mode".into());
+    let row = cx
+        .debug_bounds(drawn(format!("project-step-{step}")))
+        .unwrap();
+    cx.simulate_click(
+        row.origin + gpui::point(gpui::px(3.), gpui::px(3.)),
+        gpui::Modifiers::none(),
+    );
+    cx.simulate_keystrokes("delete");
+    wait_for(cx, "the step is deleted", || {
+        let list = arke_project::load_checklist(&list).unwrap();
+        list.step(&step).is_none()
+    });
+    let_refresh(cx);
+    // Moved elsewhere while it is open: the page follows the file.
+    let moved = arke_project::docs_dir(&project.root).join("Planning.list");
+    std::fs::rename(&list, &moved).unwrap();
+    wait_for_refresh(cx, "project-row-Planning.list");
+    for _ in 0..5 {
+        let_refresh(cx);
+    }
+    cx.simulate_keystrokes("ctrl-z");
+    wait_for(cx, "the step is back", || {
+        let list = arke_project::load_checklist(&moved).unwrap();
+        list.step(&step).is_some()
+    });
+}
+
+#[test]
+fn a_rule_reads_choices_in_the_interface_language_and_names_its_group() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Rule Words");
+    let path = planning_list(&project);
+    let list = arke_project::load_checklist(&path).unwrap();
+    let group = &list.groups[0];
+    rust_i18n::set_locale("el-GR");
+    let value = crate::workspace::project::choice_value("ναι");
+    let rule = arke_project::StepRule {
+        id: String::new(),
+        when: arke_project::RuleWhen::Equals(value.clone()),
+        action: arke_project::RuleAction::Hide,
+        targets: vec![group.id.clone()],
+        tags: Vec::new(),
+    };
+    let line = crate::workspace::project::rule_line_with(&rule, &list, Some(&path), &[], &[], &[]);
+    rust_i18n::set_locale("en");
+    assert_eq!(value, "yes", "a choice is stored in no language");
+    assert!(line.contains("Ναι"), "{line}");
+    assert!(line.contains(&group.title), "{line}");
+    assert!(!line.contains(&group.id), "{line}");
+}
+
+#[gpui::test]
+fn a_folder_closes_after_a_hidden_file_was_searched_for(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Hidden Hit");
+    let me = project_actor();
+    let folder = arke_project::docs_dir(&project.root).join("Fieldwork");
+    let file = folder.join("ledger.txt");
+    std::fs::write(&file, b"ledger").unwrap();
+    std::fs::write(folder.join("shown.txt"), b"shown").unwrap();
+    let state = arke_project::save_project_tag(&project.root, &me, None, "Later", "🏷️", 0).unwrap();
+    let tag = state.tags.last().unwrap().id;
+    arke_project::set_file_tags(&project.root, &file, vec![tag], &me).unwrap();
+    let list = planning_list(&project);
+    let rule = arke_project::StepRule {
+        id: String::new(),
+        when: arke_project::RuleWhen::Complete,
+        action: arke_project::RuleAction::Show,
+        targets: Vec::new(),
+        tags: vec![tag],
+    };
+    arke_project::set_step_rules(&list, &first_step(&list).id, vec![rule], &me).unwrap();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    wait_for_row(cx, "project-row-shown.txt");
+    assert!(cx.debug_bounds("project-row-ledger.txt").is_none());
+    cx.simulate_keystrokes("ctrl-f");
+    cx.run_until_parked();
+    cx.simulate_input("ledger");
+    wait_for_row(cx, "project-hit-0");
+    press_drawn(cx, "project-hit-0".into());
+    let_refresh(cx);
+    press_drawn(cx, "project-row-Fieldwork".into());
+    cx.simulate_keystrokes("left");
+    let_refresh(cx);
+    assert!(
+        cx.debug_bounds("project-row-shown.txt").is_none(),
+        "the folder stays closed"
+    );
+}

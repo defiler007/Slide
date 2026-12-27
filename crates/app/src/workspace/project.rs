@@ -289,7 +289,8 @@ pub(crate) struct ProjectPane {
     column_resize: Option<(String, Pixels, f32)>,
     resize_content: Option<Pixels>,
     last_undo: Option<DeletedItem>,
-    last_steps_undo: Option<(PathBuf, Vec<arke_project::DeletedStep>)>,
+    /// The steps deleted last, with the id of their checklist: its file can be moved meanwhile.
+    last_steps_undo: Option<(String, Vec<arke_project::DeletedStep>)>,
     confirm_delete: Option<PathBuf>,
     confirm_no_bin: bool,
     show_all_steps: bool,
@@ -1811,21 +1812,11 @@ impl ProjectPane {
         self.loading = false;
         match loaded {
             Ok(loaded) => {
-                match loaded.project.state.member(&actor.account) {
-                    Some(member) if member.status == MemberStatus::Approved => {
-                        self.role_needed = false;
-                        self.pending = false;
-                    }
-                    Some(_) => {
-                        self.role_needed = false;
-                        self.pending = true;
-                    }
-                    None => {
-                        self.role_needed = true;
-                        self.pending = false;
-                    }
-                }
+                let member = loaded.project.state.member(&actor.account);
+                self.role_needed = member.is_none();
+                self.pending = member.is_some_and(|m| m.status != MemberStatus::Approved);
                 self.history = loaded.history;
+                let tree_changed = self.tree != loaded.tree;
                 self.tree = loaded.tree;
                 self.load_error = None;
                 self.signoffs = loaded.signoffs;
@@ -1872,6 +1863,13 @@ impl ProjectPane {
                     self.show_all_steps = !hide;
                 }
                 self.project = Some(loaded.project);
+                let searching = self
+                    .search
+                    .as_ref()
+                    .is_some_and(|search| !search.read(cx).query(cx).trim().is_empty());
+                if tree_changed && searching {
+                    self.run_search(window, cx);
+                }
                 if loaded.list_gone {
                     self.open_list_gone(cx);
                 } else if let Some(error) = &loaded.list_error {
@@ -2930,7 +2928,14 @@ impl ProjectPane {
         {
             self.reveal_tree_path(&path);
             self.scroll_tree_to(&path);
-            if self.tree_row_shown(&path) {
+            // One that the tree doesn't list, once it is read, never comes into view. Waiting for
+            // it would open its folder again each time it is closed.
+            let listed = self.loading
+                || self
+                    .visible_tree_rows()
+                    .iter()
+                    .any(|(row, _, _)| arke_core::path::same(row, &path));
+            if !listed || self.tree_row_shown(&path) {
                 self.pending_scroll = None;
             }
         }
@@ -5716,6 +5721,7 @@ impl ProjectPane {
                 list,
                 self.checklist_path.as_deref(),
                 &self.project_steps,
+                &self.lists,
                 tags,
             ),
             None => String::new(),
@@ -5752,6 +5758,7 @@ impl ProjectPane {
                         list,
                         self.checklist_path.as_deref(),
                         &self.project_steps,
+                        &self.lists,
                         tags,
                     )
                 )
@@ -8886,7 +8893,11 @@ impl ProjectPane {
             return;
         }
         if mods.control && !mods.shift && !mods.alt && key.eq_ignore_ascii_case("z") {
-            if self.undo_steps_last && self.last_steps_undo.is_some() {
+            // Steps only come back to their own checklist: with that closed, the file is next.
+            let open = self.checklist.as_ref().map(|list| &list.id);
+            let steps = self.last_steps_undo.as_ref();
+            let steps_here = steps.is_some_and(|(id, _)| Some(id) == open);
+            if self.undo_steps_last && steps_here {
                 self.undo_steps(window, cx);
                 return;
             }
@@ -8894,7 +8905,7 @@ impl ProjectPane {
                 self.undo_delete(window, cx);
                 return;
             }
-            if self.last_steps_undo.is_some() {
+            if steps_here {
                 self.undo_steps(window, cx);
                 return;
             }
@@ -11293,7 +11304,7 @@ impl ProjectPane {
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match edited {
                 Ok((path, list)) => {
-                    pane.last_steps_undo = Some((path.clone(), snapshot));
+                    pane.last_steps_undo = Some((list.id.clone(), snapshot));
                     pane.undo_steps_last = true;
                     pane.show_edited(path, list, window, cx);
                     cx.notify();
@@ -11417,7 +11428,14 @@ impl ProjectPane {
                 } else {
                     let names = deltas
                         .iter()
-                        .map(|delta| format!("{} ({})", delta.name, delta.kind))
+                        .map(|delta| {
+                            let how = if delta.kind == "missing" {
+                                t!("project.library_missing")
+                            } else {
+                                t!("project.library_changed")
+                            };
+                            format!("{} ({how})", delta.name)
+                        })
                         .collect::<Vec<_>>()
                         .join(", ");
                     t!("project.library_updates", names = names).into_owned()
@@ -11956,15 +11974,14 @@ impl ProjectPane {
         if self.author_refused(ChecklistRight::RemoveSteps, cx) {
             return;
         }
-        let Some((path, deleted)) = self.last_steps_undo.take() else {
+        let Some(path) = self.checklist_path.clone() else {
             return;
         };
-        if self.checklist_path.as_ref() != Some(&path) {
-            self.last_steps_undo = Some((path, deleted));
+        let Some(kept) = self.last_steps_undo.take() else {
             return;
-        }
+        };
         let who = actor(cx);
-        let kept = (path.clone(), deleted.clone());
+        let deleted = kept.1.clone();
         cx.spawn_in(window, async move |this, cx| {
             let restored = cx
                 .background_spawn(async move {
@@ -12317,7 +12334,7 @@ impl ProjectPane {
             };
             let loaded = std::fs::read(&path)
                 .ok()
-                .and_then(|bytes| serde_json::from_slice::<SignRules>(&bytes).ok());
+                .and_then(|bytes| SignRules::from_export(&bytes));
             let _ = this.update(cx, |pane, cx| {
                 if let Some(rules) = loaded {
                     pane.fill_sign_inputs(&rules, cx);
@@ -12609,18 +12626,20 @@ impl ProjectPane {
         for group in &list.groups {
             for step in &group.steps {
                 let text = match &step.answer.value {
-                    Some(AnswerValue::Choice(value) | AnswerValue::Text(value)) => value.trim(),
-                    None => "",
+                    Some(AnswerValue::Choice(value)) => choice_label(value.trim()),
+                    Some(AnswerValue::Text(value)) => value.trim().to_owned(),
+                    None => String::new(),
                 };
-                if !text.is_empty() && !answers.iter().any(|held| held.eq_ignore_ascii_case(text)) {
-                    answers.push(text.to_owned());
+                let known = |held: &String| held.to_lowercase() == text.to_lowercase();
+                if !text.is_empty() && !answers.iter().any(known) {
+                    answers.push(text);
                 }
             }
         }
         let current = edit.value.read(cx).text().to_owned();
         let mut row = div().flex().flex_wrap().gap(theme::s_4());
         for (ix, answer) in answers.into_iter().enumerate() {
-            let on = current.eq_ignore_ascii_case(&answer);
+            let on = current.trim().to_lowercase() == answer.to_lowercase();
             let pick = answer.clone();
             row = row.child(
                 div()
@@ -12747,7 +12766,14 @@ impl ProjectPane {
             return;
         }
         let value = edit.value.read(cx).text().trim().to_owned();
+        // A written answer is compared as it is written; a choice is stored as one.
+        let written = self
+            .checklist
+            .as_ref()
+            .and_then(|list| list.step(&edit.step_id))
+            .is_some_and(|step| step.answer_type == AnswerType::Text);
         let when = match &edit.when {
+            RuleWhen::Equals(_) if !written => RuleWhen::Equals(choice_value(&value)),
             RuleWhen::Equals(_) => RuleWhen::Equals(value),
             RuleWhen::Contains(_) => RuleWhen::Contains(value),
             other => other.clone(),
@@ -12961,12 +12987,7 @@ fn list_preview_markdown(path: &Path) -> Option<String> {
         let _ = write!(out, "## {}\n\n", group.title);
         for step in &group.steps {
             let answer = match &step.answer.value {
-                Some(AnswerValue::Choice(v)) => match v.as_str() {
-                    "yes" => t!("project.yes").into_owned(),
-                    "no" => t!("project.no").into_owned(),
-                    "na" => t!("project.na").into_owned(),
-                    _ => v.clone(),
-                },
+                Some(AnswerValue::Choice(v)) => choice_label(v),
                 Some(AnswerValue::Text(v)) => v.clone(),
                 None => String::new(),
             };
@@ -13647,13 +13668,45 @@ fn same_when(a: &RuleWhen, b: &RuleWhen) -> bool {
     )
 }
 
-fn rule_line_with(
+/// A stored choice as the interface says it. Any other answer is what somebody wrote.
+fn choice_label(value: &str) -> String {
+    match value {
+        "yes" => t!("project.yes").into_owned(),
+        "no" => t!("project.no").into_owned(),
+        "na" => t!("project.na").into_owned(),
+        _ => value.to_owned(),
+    }
+}
+
+/// What a rule compares a choice with: the name of one in the interface language means that choice.
+pub(crate) fn choice_value(shown: &str) -> String {
+    let said = shown.trim().to_lowercase();
+    ["yes", "no", "na"]
+        .into_iter()
+        .find(|choice| choice_label(choice).to_lowercase() == said)
+        .map_or_else(|| shown.trim().to_owned(), str::to_owned)
+}
+
+pub(crate) fn rule_line_with(
     rule: &StepRule,
     list: &Checklist,
     list_path: Option<&Path>,
     steps: &[StepRef],
+    lists: &[(PathBuf, Checklist)],
     tags: &[ProjectTag],
 ) -> String {
+    let group_name = |id: &str| {
+        let open = list_path.map(|path| (path, list));
+        let held = lists.iter().map(|(path, list)| (path.as_path(), list));
+        open.into_iter().chain(held).find_map(|(path, list)| {
+            let group = list.groups.iter().find(|group| group.id == id)?;
+            Some(format!(
+                "{} · {}",
+                list_label(path, &list.title),
+                group.title
+            ))
+        })
+    };
     let when = match &rule.when {
         RuleWhen::Yes => t!("project.yes").to_string(),
         RuleWhen::No => t!("project.no").to_string(),
@@ -13662,7 +13715,9 @@ fn rule_line_with(
         RuleWhen::Incomplete => t!("project.rule_incomplete").to_string(),
         RuleWhen::Empty => t!("project.rule_empty").to_string(),
         RuleWhen::Filled => t!("project.rule_filled").to_string(),
-        RuleWhen::Equals(value) => format!("{} {value}", t!("project.rule_equals")),
+        RuleWhen::Equals(value) => {
+            format!("{} {}", t!("project.rule_equals"), choice_label(value))
+        }
         RuleWhen::Contains(value) => format!("{} {value}", t!("project.rule_contains")),
     };
     let action = match rule.action {
@@ -13693,6 +13748,7 @@ fn rule_line_with(
                         format!("{name} · {} {}", step.code, step.text)
                     })
                 })
+                .or_else(|| group_name(id))
                 .unwrap_or_else(|| id.clone())
         })
         .collect();

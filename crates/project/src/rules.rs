@@ -302,7 +302,9 @@ fn when_matches(step: &Step, when: &RuleWhen) -> bool {
         RuleWhen::Na => answer_text(step).eq_ignore_ascii_case("na"),
         RuleWhen::Empty => answer_text(step).trim().is_empty(),
         RuleWhen::Filled => !answer_text(step).trim().is_empty(),
-        RuleWhen::Equals(want) => answer_text(step).eq_ignore_ascii_case(want.trim()),
+        RuleWhen::Equals(want) => {
+            answer_text(step).trim().to_lowercase() == want.trim().to_lowercase()
+        }
         RuleWhen::Contains(want) => {
             let want = want.trim().to_lowercase();
             let text = answer_text(step);
@@ -376,6 +378,15 @@ mod tests {
         assert!(step_is_visible(&checklist, "b"));
         assert!(step_is_affected(&checklist, "b"));
         assert!(change_affects_visibility(&checklist, "a"));
+    }
+
+    #[test]
+    fn a_written_answer_matches_in_any_case_of_any_alphabet() {
+        let mut source = step("a", Vec::new());
+        source.answer.value = Some(AnswerValue::Text("Ολή ".into()));
+        source.answer.complete = true;
+        let want = "ολή".to_owned();
+        assert!(rule_matches(&source, &RuleWhen::Equals(want)));
     }
 
     #[test]
