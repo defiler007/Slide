@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Saves the text OCR found into the PDF it was found in, or into a copy beside it.
 //! Everything here reads and writes files: background threads only.
 

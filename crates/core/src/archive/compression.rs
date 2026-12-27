@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The choices offered by the archive writers. Reading a format need not mean we can write it.
 
 /// Containers Slide can create.
@@ -65,6 +69,7 @@ impl Method {
 }
 
 /// Settings for a single archive job. The password is not logged or persisted.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Compression {
     /// Selected archive format.
     pub container: Container,
@@ -82,6 +87,22 @@ pub struct Compression {
     pub solid: bool,
     /// Override the LZMA/LZMA2 preset's dictionary.
     pub dictionary_mib: Option<u32>,
+}
+
+impl std::fmt::Debug for Compression {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Not the password: whoever prints this may write it to a log.
+        f.debug_struct("Compression")
+            .field("container", &self.container)
+            .field("method", &self.method)
+            .field("level", &self.level)
+            .field("threads", &self.threads)
+            .field("encrypted", &!self.password.is_empty())
+            .field("encrypt_names", &self.encrypt_names)
+            .field("solid", &self.solid)
+            .field("dictionary_mib", &self.dictionary_mib)
+            .finish()
+    }
 }
 
 impl Compression {

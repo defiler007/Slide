@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Settings > General > Settings data > Backup: export settings to `.json` for another machine, or
 //! import a backup.
 //!
@@ -28,7 +32,7 @@ use crate::components::{Button, CheckState, Checkbox, Dialog, DialogButtons, Dia
 use crate::settings::backup::{Backup, Section, Selection};
 use crate::settings::{BackupError, SettingsStore};
 use crate::shell::{KnownFolder, PlaceKind};
-use crate::tags::TagStore;
+use crate::slide_tags::TagStore;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::Workspace;
@@ -36,7 +40,8 @@ use crate::workspace::Workspace;
 /// What the last backup action did, shown in the card.
 pub(super) enum BackupNote {
     Exported(PathBuf),
-    /// Imported file name and the settings from before the import, for undo.
+    /// Imported file name, the settings from before the import, for undo, and what the file would
+    /// have Arke run that isn't here: only shown until the user adds it.
     Imported {
         name: String,
         before: Box<Backup>,

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The PDF reader on real files: pages, zoom, selection, passwords and the keyboard.
 
 use std::path::{Path, PathBuf};

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Backups keep the flat settings format. Presence, not a second manifest or a value's
 //! difference from its default, tells us what a file can restore.
 
@@ -7,10 +11,10 @@ use std::mem::swap;
 use serde_json::{Map, Value};
 
 use super::{
-    BackupError, EXPORT_MARK, OLD_TAB_SWITCH, OLD_THIS_PC_COLLAPSED, Settings, decode,
+    BackupError, EXPORT_MARK, OLD_TAB_SWITCH, OLD_THIS_PC_COLLAPSED, Settings, decode_noting,
     downgrade_material,
 };
-use crate::tags;
+use crate::slide_tags as tags;
 
 pub(super) const TAGS_KEY: &str = "slide_file_tags";
 pub(crate) type Selection = BTreeSet<Section>;
@@ -63,13 +67,14 @@ macro_rules! sections {
             /// field of a selected section in a sparse or older backup, stays untouched.
             pub(crate) fn exchange_settings(&mut self, current: &mut Settings, selected: &Selection) {
                 let Settings {
-                    version: _, other: _, $($($key: _,)*)* $($local: _,)*
+                    version: _, other: _, kept: _, $($($key: _,)*)* $($local: _,)*
                 } = current;
                 $(
                     if selected.contains(&Section::$section) {
                         $(
                             if self.present.contains(stringify!($key)) {
                                 swap(&mut current.$key, &mut self.settings.$key);
+                                swap_kept(stringify!($key), &mut current.kept, &mut self.settings.kept);
                             }
                         )*
                     }
@@ -97,20 +102,38 @@ macro_rules! sections {
                     )*
                 }
             )*
+            // The entries of the lists that this version can't read, as in the settings file.
+            for (key, kept) in &settings.kept {
+                if let Some(Value::Array(list)) = object.get_mut(key) {
+                    for (at, entry) in kept {
+                        list.insert((*at).min(list.len()), entry.clone());
+                    }
+                }
+            }
             Ok(object)
         }
     };
 }
 
+/// List entries kept unread, as in [`Settings::kept`].
+type Kept = std::collections::BTreeMap<String, Vec<(usize, Value)>>;
+
+/// The unread entries of the list `key` go with the list.
+fn swap_kept(key: &str, a: &mut Kept, b: &mut Kept) {
+    let (of_a, of_b) = (a.remove(key), b.remove(key));
+    a.extend(of_b.map(|kept| (key.to_owned(), kept)));
+    b.extend(of_a.map(|kept| (key.to_owned(), kept)));
+}
+
 sections! {
-    General: [language start_location keep_running tray_icon update_channel_choice update_auto
+    General: [language start_location start_folder start_workspace keep_running tray_icon update_channel_choice update_auto
         whats_new_auto remember_folders remember_commands],
     Appearance: [theme dark_shade density accent tint selection_tint selection_tint_color
-        selection_outline selection_outline_width selection_outline_color material font
-        background_image background_opacity ui_scale pane_bar_order pane_bar_hidden
+        selection_outline selection_outline_width selection_outline_color material font font_weight text_size
+        background_image background_opacity file_icons ui_scale pane_bar_order pane_bar_hidden
         nav_hidden nav_sidebar_top nav_pane_bar],
     Browsing: [preview_pane nav_scope swipe_nav show_hidden show_extensions show_thumbnails
-        system_icons system_icons_tabs network_thumbnails sort_by sort_descending folders default_view default_icon_size
+        system_icons_tabs network_thumbnails status_marks sort_by sort_descending folders default_view default_icon_size
         remember_folder_views double_click_up folder_sizes hide_dotfiles show_protected
         single_click pdf_in_app archives_as_folders point_to_select show_checkboxes status_chip
         project_user_name project_initials project_libraries project_open_here
@@ -121,28 +144,30 @@ sections! {
         group_rows group_by group_folders_own details_tree full_dates show_modified show_created
         column_widths preview_width preview_room preview_split preview_info_hidden look_width
         look_height video_volume video_muted column_view_widths show_type show_size show_tags
-        show_extension show_attributes show_link_target show_dimensions show_length column_order
+        show_extension show_attributes show_link_target show_dimensions show_length show_bitrate column_order
         decimal_sizes kb_sizes],
-    Tabs: [tab_layout tab_strip_place one_tab_per_folder double_click_closes_tab new_tab last_tab
+    Tabs: [tab_layout tab_strip_place one_tab_per_folder double_click_closes_tab new_tab new_tab_folder last_tab
         single_window],
-    Sidebar: [home_recent_files home_hidden sidebar_collapsed sidebar_peek sidebar_follow
-        collapsed_sections hidden_sections hidden_places sidebar_order sidebar_width sidebar_split],
+    Sidebar: [home_recent_files home_hidden home_folded sidebar_collapsed sidebar_peek sidebar_follow
+        collapsed_sections hidden_sections hidden_places place_order sidebar_order sidebar_foot sidebar_width sidebar_split],
     Operations: [fast_recycle fast_copy drag_default confirm_recycle warn_extension_change
         queue_same_drive verify_copies],
     Search: [search_default global_search search_skip_build_dirs search_history search_network
         search_network_auto search_network_excluded search_skipped_drives search_excluded
         search_defaults_added_back],
-    Menus: [menu_hidden menu_order menu_layout menu_pinned menu_pin_owners menu_pin_types
+    Menus: [menu_hidden menu_order menu_layout menu_pinned menu_pin_owners menu_pin_verbs menu_pin_types
         menu_pin_seen expand_more_options copy_path_style],
     Shortcuts: [shortcuts],
-    Favorites: [pinned favorite_files favorites recycle_pinned favorite_names],
+    Favorites: [pinned favorite_files favorites recycle_pinned favorite_names
+        favorite_groups favorite_icons],
     Network: [remote_places place_names],
-    Programs: [external_preview external_preview_switch external_copy open_with_extra],
+    Programs: [external_preview external_preview_switch external_copy open_with_extra commands],
     Integration: [open_folders_in_arke win_e_opens_arke autostart start_menu],
     ; local: (recent_commands quick_access_seen net_places_removed insecure_http dav_redirects
         update_route redirection_guard_by_policy taskbar_pins_id mft_list more_options_rows
         layout_tip_seen pin_hint_seen update_checked update_dismissed whats_new_seen
-        whats_new_previewed start_menu_offered onboarding_done onboarding_offered)
+        whats_new_previewed start_menu_offered onboarding_done onboarding_offered
+        tags tags_on tag_names)
 }
 
 pub(crate) fn export_json(
@@ -207,7 +232,11 @@ impl Backup {
         if version < 3 && present.contains("menu_order") {
             present.insert("menu_layout".into());
         }
-        let settings = decode(bytes).map_err(BackupError::Broken)?;
+        let (settings, unread) = decode_noting(bytes).map_err(BackupError::Broken)?;
+        // What can't be read has its default there, which nobody chose.
+        for key in &unread {
+            present.remove(key);
+        }
         let backup = Self {
             settings,
             present,
@@ -280,6 +309,35 @@ mod tests {
         backup.exchange_settings(&mut current, &selected);
         assert_eq!(current.density, Density::Comfortable);
         assert!(current.show_hidden);
+    }
+
+    /// What runs programs, the user's own commands too, comes with its own section only.
+    #[test]
+    fn commands_are_taken_over_only_with_their_section() {
+        let theirs = Settings {
+            commands: vec![crate::custom_commands::CustomCommand {
+                name: "Theirs".into(),
+                run: "b {file}".into(),
+                ..Default::default()
+            }],
+            external_copy: "copy.exe {sources}".into(),
+            show_hidden: true,
+            ..Settings::default()
+        };
+        let mut all = Section::for_export(&theirs);
+        all.remove(&Section::Tags);
+        let mut backup = Backup::parse(&export_json(&theirs, &all, None).unwrap()).unwrap();
+        let mut current = Settings::default();
+        let mut without = all.clone();
+        without.remove(&Section::Programs);
+        backup.exchange_settings(&mut current, &without);
+        assert!(current.show_hidden && current.commands.is_empty());
+        assert!(current.external_copy.is_empty());
+        backup.exchange_settings(&mut current, &Selection::from([Section::Programs]));
+        // It is given an id as it is read.
+        assert_eq!(current.commands[0].name, "Theirs");
+        assert_eq!(current.commands[0].run, "b {file}");
+        assert_eq!(current.external_copy, theirs.external_copy);
     }
 
     #[test]

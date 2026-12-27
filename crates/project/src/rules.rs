@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Visibility rules on checklist steps.
 //!
 //! A step with no Show rule pointing at it starts visible. A Show rule hides its targets until

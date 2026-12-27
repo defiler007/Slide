@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Type-specific facts for one file. Readers run on the Properties loading thread, after
 //! the window has received the ordinary file facts.
 

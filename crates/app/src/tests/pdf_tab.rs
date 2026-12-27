@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A PDF tab keeps the window chrome: the tab strip, the title row with the close button, and
 //! Ctrl+P to print.
 
@@ -370,7 +374,7 @@ fn a_pdf_tab_keeps_the_tab_strip_and_the_close_button(cx: &mut TestAppContext) {
         "the PDF tab has the title search box"
     );
     assert!(
-        drawn(cx, "open-workspaces"),
+        drawn(cx, "foot-save-workspace"),
         "the Workspaces button stays on a PDF tab"
     );
 

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! MS-XLS (BIFF8). Read the globals and seek directly to the selected worksheet. Neither the
 //! sheet dimensions nor a string count determines an allocation. Formulas are cached values only.
 

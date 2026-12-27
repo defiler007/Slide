@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Read only the main story of a Word 97–2003 file or one BIFF8 worksheet. The compound
 //! file reader handles sector chains; no embedded object, macro or external reference is opened.
 

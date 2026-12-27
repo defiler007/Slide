@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! A PDF can own a new tab or cover the current tab until Back. Leaving the viewer calls
 //! [`PdfView::release`] so the viewer's GPU textures are freed.
 
@@ -236,9 +240,7 @@ impl Workspace {
             .map_or_else(home, Path::to_path_buf);
         let child = self.make_pane(folder, None, std::time::Instant::now(), window, cx);
         child.view.update(cx, |e, _| e.set_page(page));
-        self.release_tab_widths();
-        let at = at.clamp(self.pinned_count(), self.tabs.len());
-        self.tabs.insert(at, Tab::new(child));
+        let at = self.put_tab(Tab::new(child), self.slot_at(at));
         self.attach_pdf(at, path.clone(), window, cx);
         if let Some(pdf) = self.tabs.get_mut(at).and_then(|tab| tab.pdf.as_mut()) {
             pdf.own_tab = true;
@@ -726,7 +728,7 @@ impl Workspace {
                 .pr(theme::s_8())
                 .children(Self::page_lead(cx))
                 .children(middle)
-                .children(Self::page_caption(window, cx).map(|caption| {
+                .children(self.page_caption(window, cx).into_iter().map(|caption| {
                     div()
                         .debug_selector(|| "pdf-caption".to_owned())
                         .child(caption)

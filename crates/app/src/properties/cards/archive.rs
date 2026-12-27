@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Compression details for a single archive file, not a selection of its members.
 
 use arke_core::archive::ArchiveProperties;

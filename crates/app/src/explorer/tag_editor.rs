@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The tag catalogue is edited one tag at a time. Picking a different tag only changes the
 //! draft; Save and the confirmed Delete are the only writes to the shared store.
 
@@ -14,7 +18,7 @@ use crate::components::{Button, ButtonVariant, Dialog, DialogButtons, DialogWidt
 use crate::keynav::KeyStop as _;
 use crate::net_dialog::{field, label};
 use crate::settings::Accent;
-use crate::tags::{self, Tag};
+use crate::slide_tags::{self as tags, Tag};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::{ColorChange, Spectrum};

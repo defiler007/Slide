@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Only the current form declares active fields. Old revisions may leave
 //! unrelated signature dictionaries in the document's object table.
 

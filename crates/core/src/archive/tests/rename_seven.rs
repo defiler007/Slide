@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Renaming what is in a 7z (`rename_in_seven_zip`): the names asked for change, every block of
 //! data stays byte for byte, and the original is as it was whenever something goes wrong.
 //!

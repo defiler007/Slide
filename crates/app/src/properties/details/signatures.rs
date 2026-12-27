@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Keep each signature's identity, status and supporting details together. Document
 //! declarations never go through the Windows code-signing trust policy.
 

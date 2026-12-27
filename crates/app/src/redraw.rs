@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Views redraw when the shared state they draw from changes.
 //!
 //! GPUI can keep a view's last frame and draw it again until the view is notified
@@ -58,8 +62,13 @@ impl Stores {
     pub(crate) const ADMIN_PROGRAMS: Self = Self(1 << 13);
     /// Folder sizes shown that went out of date (`SizesOutdated`, #1349).
     pub(crate) const SIZES: Self = Self(1 << 14);
-    /// File tag names, colors and assignments shared by all windows.
-    pub(crate) const TAGS: Self = Self(1 << 15);
+    /// Whether the Recycle Bin holds anything (`BinHeld`, #2213).
+    pub(crate) const BIN: Self = Self(1 << 15);
+    /// What kind of drive each is, its own icon and whether it is locked (`DriveLooks`, #2421).
+    pub(crate) const DRIVES: Self = Self(1 << 16);
+
+    /// What has which tags, and the tag being put on items (`TagStore`, #312, and Slide's `slide_tags.rs`).
+    pub(crate) const TAGS: Self = Self(1 << 17);
 
     const fn has(self, part: Self) -> bool {
         self.0 & part.0 == part.0
@@ -93,12 +102,16 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
         watch.push(cx.observe(&shelf, |_, _, cx| cx.notify()));
     }
     if stores.has(Stores::TAGS) {
-        let tags = crate::tags::TagStore::global(cx);
+        let tags = crate::slide_tags::TagStore::global(cx);
         watch.push(cx.observe(&tags, |_, _, cx| cx.notify()));
     }
     if stores.has(Stores::WORKSPACES) {
         let saved = crate::saved_workspaces::WorkspaceStore::global(cx);
         watch.push(cx.observe(&saved, |_, _, cx| cx.notify()));
+    }
+    if stores.has(Stores::TAGS) {
+        let tags = crate::tags::TagStore::global(cx);
+        watch.push(cx.observe(&tags, |_, _, cx| cx.notify()));
     }
     if stores.has(Stores::FOLDER_VIEWS) {
         let views = crate::folder_views::FolderViewStore::global(cx);
@@ -127,6 +140,12 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
     }
     if stores.has(Stores::SIZES) {
         watch.push(cx.observe_global::<crate::explorer::sizes::SizesOutdated>(|_, cx| cx.notify()));
+    }
+    if stores.has(Stores::BIN) {
+        watch.push(cx.observe_global::<crate::recycle_bin::BinHeld>(|_, cx| cx.notify()));
+    }
+    if stores.has(Stores::DRIVES) {
+        watch.push(cx.observe_global::<crate::drive_looks::DriveLooks>(|_, cx| cx.notify()));
     }
     if stores.has(Stores::UPDATE) {
         watch.push(cx.observe_global::<crate::update::UpdateState>(|_, cx| cx.notify()));

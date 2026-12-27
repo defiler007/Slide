@@ -16,6 +16,8 @@ sidebar.tags:
   it: Tag
   pl: Tagi
   uk: Теги
+  sk: "Štítky"
+  cs: "Štítky"
   el-GR: Ετικέτες
 sidebar.manage_tags:
   en: Manage tags
@@ -33,6 +35,8 @@ sidebar.manage_tags:
   it: Gestisci tag
   pl: Zarządzaj tagami
   uk: Керування тегами
+  sk: "Spravovať štítky"
+  cs: "Spravovat štítky"
   el-GR: Διαχείριση ετικετών
 settings.sidebar_tags:
   en: Show tags in the sidebar

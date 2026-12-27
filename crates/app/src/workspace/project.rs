@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Slide projects: a folder opened from its `.slide` file, with a tree of documents and
 //! checklists. A `.list` is one JSON document of text steps; answers live in the same file.
 
@@ -711,9 +715,7 @@ impl Workspace {
             .parent()
             .map_or_else(|| path.clone(), Path::to_path_buf);
         let child = self.make_pane(folder, None, std::time::Instant::now(), window, cx);
-        self.release_tab_widths();
-        let at = at.clamp(self.pinned_count(), self.tabs.len());
-        self.tabs.insert(at, super::Tab::new(child));
+        let at = self.put_tab(super::Tab::new(child), self.slot_at(at));
         self.attach_project(at, path, window, cx);
         self.activate(at, window, cx);
         cx.notify();
@@ -4417,7 +4419,7 @@ impl ProjectPane {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if !system_icons_on(cx) {
+        if !system_icons_on() {
             return;
         }
         let Some(media) = crate::media::MediaStore::existing(cx) else {
@@ -4446,7 +4448,7 @@ impl ProjectPane {
     ) -> AnyElement {
         let side = theme::scaled_px(16.);
         let folder = look.is_none() && (is_dir || is_group_path(path));
-        if system_icons_on(cx)
+        if system_icons_on()
             && let Some(key) = tree_icon_key(path, is_dir, look, scale)
             && let Some(media) = crate::media::MediaStore::existing(cx)
             && let Some(image) = media.read(cx).get(&key)
@@ -9307,6 +9309,7 @@ impl ProjectPane {
             return;
         };
         let request = crate::shell::PickRequest {
+            folders: false,
             title: t!("project.add_file").to_string(),
             filter_name: t!("project.add_file").to_string(),
             patterns: "*.*".into(),
@@ -12295,6 +12298,7 @@ impl ProjectPane {
             return;
         };
         let request = crate::shell::PickRequest {
+            folders: false,
             title: t!("project.sign_rules_import").to_string(),
             filter_name: t!("project.sign_rules").to_string(),
             patterns: "*.json".into(),
@@ -13498,8 +13502,8 @@ fn detail_ask_rows(ask: &ProjectAsk, window: &Window, cx: &mut App) -> Vec<AnyEl
     .collect()
 }
 
-fn system_icons_on(cx: &App) -> bool {
-    SettingsStore::try_global(cx).is_some_and(|store| store.read(cx).settings.system_icons)
+fn system_icons_on() -> bool {
+    crate::system_look::is_on()
 }
 
 fn tree_media_key(item: &TreeItem, px: u32) -> Option<crate::media::MediaKey> {

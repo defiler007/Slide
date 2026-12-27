@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Going into archives (#515). Double-click and Enter go into an archive when Settings says so
 //! (`archives_as_folders`), or when Slide itself is the program for the type; otherwise the
 //! default archiving program gets the file. The menu's "Open" reverses the configured preference.

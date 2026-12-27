@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! OPC signature parts only. Never follow relationships, XML references or key URLs.
 
 use std::io::{Read, Seek};

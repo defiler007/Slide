@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The Tags heading and the saved tags that open their matching files.
 
 use std::rc::Rc;
@@ -11,7 +15,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
 use crate::settings::SidebarSection;
-use crate::tags::{self, Tag};
+use crate::slide_tags::{self as tags, Tag};
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 use crate::workspace::sidebar_keys::NavRow;

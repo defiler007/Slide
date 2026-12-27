@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! When a file's data or attributes last changed, as the file system keeps it.
 //!
 //! Programs can set a file's modification time back; they do not set this one, so an edit that

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Home, Settings and Recycle Bin are pages owned by a single tab, so they can sit beside folder tabs
 //! as in Files. A page survives tab switches and closes only when its tab navigates away or is closed.
 
@@ -41,6 +45,8 @@ pub(super) struct Pages {
     )>,
     /// Open Home pages, one per tab at most.
     pub(super) homes: Vec<super::home_page::HomeView>,
+    /// The favorite last moved on Home, while they are in groups.
+    pub(super) home_move: Option<super::home_page::HomeMove>,
     /// Home was off when this window was last drawn (`Settings::home_on`).
     pub(super) home_off: bool,
     /// Open What's new page.
@@ -565,7 +571,7 @@ impl Workspace {
     /// Opens a tab for a page, at the current folder, at the end of the tabs.
     pub(super) fn open_page_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let path = self.current_dir(cx);
-        let at = self.tabs.len();
+        let at = self.end_of_tabs();
         self.pages.opener = Some(self.active_view().entity_id());
         self.open_tab(path, at, true, window, cx);
     }
@@ -626,9 +632,10 @@ impl Workspace {
             return format!("{} - Slide", project.read(cx).title());
         }
         let explorer = view.read(cx);
-        match explorer.display_path() {
-            Some(_) => format!("{} - Slide", explorer.tab_title()),
-            None => "Slide".into(),
+        if explorer.display_path().is_some() || explorer.shows_shelf() {
+            format!("{} - Slide", explorer.tab_title())
+        } else {
+            "Slide".into()
         }
     }
 

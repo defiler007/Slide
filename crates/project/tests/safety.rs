@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Work already on disk survives copies, new projects, deletes and people saving at once.
 
 #![expect(clippy::unwrap_used, reason = "a failing test should stop right there")]

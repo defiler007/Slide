@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Arke's own Properties window (Alt+Enter, "Properties" in the menus).
 //!
 //! One scrolling page in a window of its own (several can be open), built like the main window:
@@ -67,9 +71,10 @@ actions!(
 
 const CONTEXT: &str = "Properties";
 
-/// One of the window's sizes (`window.rs`, `view.rs`) at the interface scale.
+/// One of the window's sizes (`window.rs`, `view.rs`) at the interface scale and the text size: it
+/// is nearly all text.
 fn sc(base: f32) -> f32 {
-    f32::from(theme::scaled_px(base))
+    f32::from(theme::width_for_text(base))
 }
 /// Estimated heights, to size the window to its content.
 const EST_TITLE: f32 = 44.;
@@ -133,6 +138,8 @@ struct Loaded {
     signatures: signatures::Signatures,
     /// The file came from the internet (`Zone.Identifier`).
     blocked: bool,
+    /// A folder here that can be shared on the network: whether it is (#2141).
+    shared: Option<bool>,
     places: Vec<Place>,
     /// They are in an archive, which says this of them.
     archived: Option<archived::Archived>,
@@ -182,6 +189,8 @@ enum Msg {
     },
     App(Result<Option<String>, String>),
     Native(Result<(), String>),
+    /// The sharing window closed: whether the folder is shared now, or why it failed.
+    Shared(Result<Option<bool>, String>),
     Hash(HashState),
     Unblocked(Result<(), String>),
     /// Reading this drive's file table took this long (ms): remembered for the next count.
@@ -220,6 +229,7 @@ pub(crate) struct Properties {
     name_error: Option<String>,
     attr_error: Option<String>,
     app_error: Option<String>,
+    share_error: Option<String>,
     native_error: Option<String>,
     action_error: Option<String>,
     unblock_error: Option<String>,
@@ -353,6 +363,7 @@ impl Properties {
             name_error: None,
             attr_error: None,
             app_error: None,
+            share_error: None,
             native_error: None,
             action_error: None,
             unblock_error: None,
@@ -523,6 +534,15 @@ impl Properties {
                 Err(error) => self.app_error = Some(error),
             },
             Msg::Native(result) => self.native_error = result.err(),
+            Msg::Shared(result) => match result {
+                Ok(shared) => {
+                    self.share_error = None;
+                    if let Some(loaded) = self.loaded.as_mut() {
+                        loaded.shared = shared;
+                    }
+                }
+                Err(error) => self.share_error = Some(error),
+            },
             Msg::Hash(state) => {
                 // Cancelled meanwhile: what arrives late is dropped.
                 if matches!(self.hash, HashState::Running(_)) {
