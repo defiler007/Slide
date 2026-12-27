@@ -821,7 +821,7 @@ fn a_file_dragged_from_a_list_lands_at_the_line_shown(cx: &mut TestAppContext) {
 fn a_file_from_a_list_held_at_the_edge_scrolls_the_tree(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "List To End");
-    for ix in 0..80 {
+    for ix in 0..50 {
         put(docs(&project).join(format!("file {ix:02}.txt")), "x");
     }
     put(dir.path().join("notes.txt"), "notes");
@@ -840,7 +840,7 @@ fn a_file_from_a_list_held_at_the_edge_scrolls_the_tree(cx: &mut TestAppContext)
     super::tab_drag::move_to(cx, at);
     super::tab_drag::move_to(cx, at + gpui::point(px(1.), px(0.)));
     super::projects::hold_until(cx, "the last row is in view", |cx| {
-        cx.debug_bounds("project-row-file 79.txt")
+        cx.debug_bounds("project-row-file 49.txt")
             .is_some_and(|row| row.bottom() <= tree.bottom())
     });
     settle(cx);

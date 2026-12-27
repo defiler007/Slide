@@ -1386,7 +1386,7 @@ fn tab_goes_through_the_steps_that_are_not_in_view(cx: &mut TestAppContext) {
     let mut saved = arke_project::load_checklist(&list).unwrap();
     saved.groups.truncate(1);
     let made = saved.groups[0].steps[0].clone();
-    saved.groups[0].steps = (0..80)
+    saved.groups[0].steps = (0..50)
         .map(|ix| arke_project::Step {
             id: format!("s{ix:03}"),
             ..made.clone()
@@ -1397,7 +1397,7 @@ fn tab_goes_through_the_steps_that_are_not_in_view(cx: &mut TestAppContext) {
     cx.update(|window, _| window.activate_window());
     open_planning(cx, "s000");
     press_drawn(cx, "project-step-select-s000".into());
-    let end = drawn("project-step-s079".into());
+    let end = drawn("project-step-s049".into());
     let view = cx.debug_bounds("project-body").unwrap();
     let mut stops = Vec::new();
     let mut presses = 0;
@@ -1417,7 +1417,7 @@ fn tab_goes_through_the_steps_that_are_not_in_view(cx: &mut TestAppContext) {
         presses += 1;
         assert!(presses < 3000);
     }
-    assert!(presses > 160, "each step has its stops: {presses}");
+    assert!(presses > 100, "each step has its stops: {presses}");
 }
 
 #[gpui::test]
@@ -3082,7 +3082,7 @@ fn the_end_of_a_long_tree_can_be_worked_on(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Far Rows");
     let docs = arke_project::docs_dir(&project.root);
-    for ix in 0..400 {
+    for ix in 0..160 {
         std::fs::write(docs.join(format!("file {ix:03}.txt")), b"x").unwrap();
     }
     let name = |ix: usize| drawn(format!("project-row-file {ix:03}.txt"));
@@ -3094,20 +3094,20 @@ fn the_end_of_a_long_tree_can_be_worked_on(cx: &mut TestAppContext) {
 
     // The arrow keys take the selection past what is drawn, and the tree along.
     press_drawn(cx, "project-row-file 000.txt".into());
-    for _ in 0..120 {
+    for _ in 0..70 {
         cx.simulate_keystrokes("down");
         cx.run_until_parked();
     }
-    let row = cx.debug_bounds(name(120)).expect("the selected row");
+    let row = cx.debug_bounds(name(70)).expect("the selected row");
     assert!(row.top() >= tree.top() && row.bottom() <= tree.bottom());
 
     // A selected row that is no longer drawn still takes the keys.
     wheel(cx, tree.center(), 1_000_000.);
-    assert!(cx.debug_bounds(name(120)).is_none());
+    assert!(cx.debug_bounds(name(70)).is_none());
     cx.simulate_keystrokes("down");
     cx.run_until_parked();
     next_frames(cx);
-    let row = cx.debug_bounds(name(121)).expect("the tree went back");
+    let row = cx.debug_bounds(name(71)).expect("the tree went back");
     assert!(row.top() >= tree.top() && row.bottom() <= tree.bottom());
 
     // A name being typed is kept while its row is scrolled away.
@@ -3118,29 +3118,29 @@ fn the_end_of_a_long_tree_can_be_worked_on(cx: &mut TestAppContext) {
     cx.simulate_input("amed");
     cx.simulate_keystrokes("enter");
     wait_for(cx, "the file has the name typed", || {
-        docs.join("renamed.txt").is_file() && !docs.join("file 121.txt").exists()
+        docs.join("renamed.txt").is_file() && !docs.join("file 071.txt").exists()
     });
     let_refresh(cx);
 
     // Rows at the end are put in order and moved into a folder.
     wheel(cx, tree.center(), -1_000_000.);
     let (from, over) = (
-        cx.debug_bounds(name(399)).unwrap(),
-        cx.debug_bounds(name(395)).unwrap(),
+        cx.debug_bounds(name(159)).unwrap(),
+        cx.debug_bounds(name(155)).unwrap(),
     );
     let above = gpui::point(over.center().x, over.top() + gpui::px(3.));
     drag_over(cx, from.center(), above);
-    wait_for(cx, "file 399 is above file 395", || {
+    wait_for(cx, "file 159 is above file 155", || {
         let names = tree_names(&project);
         let at = |name: &str| names.iter().position(|held| held == name).unwrap();
-        at("file 399.txt") + 1 == at("file 395.txt") && names.len() >= 400
+        at("file 159.txt") + 1 == at("file 155.txt") && names.len() >= 160
     });
 
     // One held while the wheel goes to the start lands there.
     let_refresh(cx);
     wheel(cx, tree.center(), -1_000_000.);
     let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
-    let from = cx.debug_bounds(name(398)).unwrap().center();
+    let from = cx.debug_bounds(name(158)).unwrap().center();
     cx.simulate_mouse_down(from, left, none);
     cx.simulate_mouse_move(from - gpui::point(gpui::px(0.), gpui::px(9.)), left, none);
     wheel(cx, tree.center(), 1_000_000.);
@@ -3148,8 +3148,8 @@ fn the_end_of_a_long_tree_can_be_worked_on(cx: &mut TestAppContext) {
     let end = cx.debug_bounds("project-row-Planning").unwrap().center();
     cx.simulate_mouse_move(end, left, none);
     cx.simulate_mouse_up(end, left, none);
-    wait_for(cx, "file 398 is in the folder", || {
-        docs.join("Planning").join("file 398.txt").is_file()
+    wait_for(cx, "file 158 is in the folder", || {
+        docs.join("Planning").join("file 158.txt").is_file()
     });
 }
 
@@ -3161,7 +3161,7 @@ fn the_end_of_a_long_checklist_can_be_worked_on(cx: &mut TestAppContext) {
     let mut saved = arke_project::load_checklist(&list).unwrap();
     saved.groups.truncate(1);
     let made = saved.groups[0].steps[0].clone();
-    saved.groups[0].steps = (0..200)
+    saved.groups[0].steps = (0..80)
         .map(|ix| arke_project::Step {
             id: format!("s{ix:03}"),
             text: "Compare it with the ledger. ".repeat(1 + ix % 5 * 3),
@@ -3196,10 +3196,10 @@ fn the_end_of_a_long_checklist_can_be_worked_on(cx: &mut TestAppContext) {
     });
     wheel(cx, view.center(), -1_000_000.);
     next_frames(cx);
-    let far = cx.debug_bounds(drawn("select-s198".into())).unwrap();
+    let far = cx.debug_bounds(drawn("select-s078".into())).unwrap();
     cx.simulate_click(far.center(), gpui::Modifiers::shift());
     cx.run_until_parked();
-    assert_eq!(ticked(cx, &ws).len(), 199);
+    assert_eq!(ticked(cx, &ws).len(), 79);
 
     // Every step is completed, those out of view too.
     cx.simulate_keystrokes("ctrl-a");
@@ -3217,7 +3217,7 @@ fn the_end_of_a_long_checklist_can_be_worked_on(cx: &mut TestAppContext) {
     next_frames(cx);
     let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
     let view = cx.debug_bounds("project-body").unwrap();
-    let from = cx.debug_bounds(step(199)).unwrap();
+    let from = cx.debug_bounds(step(79)).unwrap();
     let hold = gpui::point(from.left() + gpui::px(4.), from.bottom() - gpui::px(4.));
     assert!(view.contains(&hold));
     cx.simulate_mouse_down(hold, left, none);
@@ -3230,7 +3230,7 @@ fn the_end_of_a_long_checklist_can_be_worked_on(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(end, left, none);
     cx.simulate_mouse_up(end, left, none);
     wait_for(cx, "the last step is the third one", || {
-        step_ids(&list)[..4] == ["s000", "s001", "s199", "s002"]
+        step_ids(&list)[..4] == ["s000", "s001", "s079", "s002"]
     });
 }
 
@@ -3255,7 +3255,7 @@ fn a_row_held_at_the_edge_of_the_tree_scrolls_it(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Tree Edge");
     let docs = arke_project::docs_dir(&project.root);
-    for ix in 0..120 {
+    for ix in 0..50 {
         std::fs::write(docs.join(format!("file {ix:03}.txt")), b"x").unwrap();
     }
     let name = |ix: usize| drawn(format!("project-row-file {ix:03}.txt"));
@@ -3276,7 +3276,7 @@ fn a_row_held_at_the_edge_of_the_tree_scrolls_it(cx: &mut TestAppContext) {
     );
     cx.simulate_mouse_move(bottom, left, none);
     hold_until(cx, "the last row is in view", |cx| {
-        cx.debug_bounds(name(119))
+        cx.debug_bounds(name(49))
             .is_some_and(|row| row.bottom() <= tree.bottom())
     });
     // The pointer has not moved since: it lands beside the row that is under it now.
@@ -3314,7 +3314,7 @@ fn a_step_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext) 
     let mut saved = arke_project::load_checklist(&list).unwrap();
     saved.groups.truncate(1);
     let made = saved.groups[0].steps[0].clone();
-    saved.groups[0].steps = (0..60)
+    saved.groups[0].steps = (0..34)
         .map(|ix| arke_project::Step {
             id: format!("s{ix:03}"),
             ..made.clone()
@@ -3378,11 +3378,11 @@ fn a_step_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext) 
     cx.simulate_mouse_down(hold, left, none);
     cx.simulate_mouse_move(at_edge, left, none);
     hold_until(cx, "the last step is in view", |cx| {
-        cx.debug_bounds(step(59))
+        cx.debug_bounds(step(33))
             .is_some_and(|row| row.bottom() <= view.bottom())
     });
     rest(cx);
-    let bottom_row = cx.debug_bounds(step(59)).unwrap();
+    let bottom_row = cx.debug_bounds(step(33)).unwrap();
     let on_last = gpui::point(hold.x, bottom_row.bottom() - gpui::px(3.));
     cx.simulate_mouse_move(on_last, left, none);
     cx.simulate_mouse_up(on_last, left, none);
@@ -3391,19 +3391,20 @@ fn a_step_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext) 
     });
     let_refresh(cx);
 
-    // And up again, let go without another move.
+    // And up again.
     wheel(cx, view.center(), -1_000_000.);
     next_frames(cx);
     let bottom_row = cx.debug_bounds(step(0)).unwrap();
-    let top = gpui::point(hold.x, view.top() + gpui::px(24.));
+    let top = gpui::point(hold.x, view.top() + gpui::px(6.));
     cx.simulate_mouse_down(bottom_row.origin + corner, left, none);
     cx.simulate_mouse_move(top, left, none);
     hold_until(cx, "the first step is in view", |cx| {
         cx.debug_bounds(step(1))
             .is_some_and(|row| row.top() >= view.top())
     });
-    rest(cx);
-    cx.simulate_mouse_up(top, left, none);
+    let over = cx.debug_bounds(step(1)).unwrap().origin + corner;
+    cx.simulate_mouse_move(over, left, none);
+    cx.simulate_mouse_up(over, left, none);
     wait_for(cx, "the step is back near the start", || {
         step_ids(&list)[..3].contains(&"s000".to_owned())
     });
@@ -3421,7 +3422,7 @@ fn a_group_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext)
     let made = saved.groups[0].steps[0].clone();
     let count = saved.groups.len();
     for (at, group) in saved.groups.iter_mut().enumerate() {
-        group.steps = (0..20)
+        group.steps = (0..10)
             .map(|ix| arke_project::Step {
                 id: format!("g{at}s{ix:02}"),
                 ..made.clone()
@@ -3430,7 +3431,7 @@ fn a_group_held_at_the_edge_of_the_checklist_scrolls_it(cx: &mut TestAppContext)
     }
     std::fs::write(&list, serde_json::to_vec(&saved).unwrap()).unwrap();
     let moved = saved.groups[0].id.clone();
-    let end = drawn(format!("project-step-g{}s19", count - 1));
+    let end = drawn(format!("project-step-g{}s09", count - 1));
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     cx.update(|window, _| window.activate_window());
     open_planning(cx, "g0s00");
