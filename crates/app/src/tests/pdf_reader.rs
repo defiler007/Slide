@@ -305,11 +305,13 @@ fn going_back_to_a_pdf_does_not_put_it_first_in_recents(cx: &mut TestAppContext)
     let (ws, cx) = super::pdf_tab::open_pdf_tab(cx);
     ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
     open_here(&ws, path.clone(), cx);
+    wait_pdf(cx, "the PDF is the last thing opened", |cx| {
+        shown_pdf(&ws, cx) && cx.update(|_, cx| recents(cx)).first() == Some(&path)
+    });
     settle(cx);
-    assert_eq!(cx.update(|_, cx| recents(cx))[0], path);
     cx.simulate_keystrokes("alt-left");
+    wait_pdf(cx, "the folder is shown again", |cx| !shown_pdf(&ws, cx));
     settle(cx);
-    assert!(!shown_pdf(&ws, cx));
     cx.update(|_, cx| {
         SettingsStore::global(cx)
             .read(cx)
@@ -317,8 +319,8 @@ fn going_back_to_a_pdf_does_not_put_it_first_in_recents(cx: &mut TestAppContext)
             .remember(Path::new(r"C:\later"), true);
     });
     cx.simulate_keystrokes("alt-right");
+    wait_pdf(cx, "the PDF is shown again", |cx| shown_pdf(&ws, cx));
     settle(cx);
-    assert!(shown_pdf(&ws, cx));
     let after = cx.update(|_, cx| recents(cx));
     assert_eq!(after[0], PathBuf::from(r"C:\later"), "{after:?}");
 }
