@@ -35,7 +35,7 @@ mod signing;
 
 use checks::{Record, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
-use copies::{outline, reidentify_lists, renew_alone, retag};
+use copies::{outline, renew_alone, retag};
 pub use history::{HistoryCache, load_history};
 use signing::{
     Unlock, check_sign_policies, folder_digest, is_archived, read_folder_digest, sign_role_of,
@@ -315,6 +315,7 @@ fn sample_checklist() -> Checklist {
             ],
         }],
         sign_off: None,
+        tag_source: None,
     }
 }
 
@@ -421,6 +422,8 @@ pub fn import_library(root: &Path, libraries: &Path, name: &str) -> Result<(), E
             for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
                 step.answer = crate::Answer::default();
             }
+            // The tags stay behind.
+            retag(&mut list, &std::collections::HashMap::new());
             write_json(&to, &list)?;
         } else {
             fs::copy(&from, &to).map_err(|e| Error::io(&to, e))?;
@@ -697,7 +700,7 @@ pub fn save_answers(
         }
     }
     latest.revision = latest.revision.saturating_add(1);
-    write_json(path, &latest)?;
+    write_list(&root, path, &mut latest)?;
     stamp_path(&root, path, actor);
     let detail = patches
         .iter()
@@ -1174,6 +1177,8 @@ const SIGNOFF_LOCK: &str = "signoff.lock";
 const CHECKSUM_LOCK: &str = "checksums.lock";
 const ORDER_LOCK: &str = "order.lock";
 const OPENED_LOCK: &str = "opened.lock";
+/// Held while checklists that were copied get ids of their own: two who do it at once would mix them.
+const ADOPT_LOCK: &str = "adopt.lock";
 
 fn require_library(root: &Path, actor: &Actor) -> Result<(), Error> {
     require_identity(actor)?;
@@ -1338,6 +1343,7 @@ pub fn create_checklist(
             }],
         }],
         sign_off: None,
+        tag_source: None,
     };
     write_json(&path, &list)?;
     stamp_path(root, &path, actor);
@@ -1461,7 +1467,7 @@ pub fn set_checklist_title(path: &Path, title: &str, actor: &Actor) -> Result<()
     let mut list = load_checklist(path)?;
     title.trim().clone_into(&mut list.title);
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(
         &root,
@@ -1737,7 +1743,62 @@ pub fn copy_item(
     dest_dir: &Path,
     actor: &Actor,
 ) -> Result<PathBuf, Error> {
+    let (mut made, failed) = copy_items(dest_root, &[(source, dest_dir)], actor, || ())?;
+    match (failed, made.pop()) {
+        (None, Some(dest)) => Ok(dest),
+        (failed, _) => Err(failed.unwrap_or_else(|| Error::Format {
+            path: source.to_path_buf(),
+            message: "nothing was copied".into(),
+        })),
+    }
+}
+
+/// Copies each item into the folder beside it, as [`copy_item`] does. Rules between checklists that
+/// are copied together act on the copies. `copied` is called after each item. Returns the copies, in
+/// order, and why the next one could not be made if not all were.
+///
+/// # Errors
+///
+/// Fails when the destination role cannot change the structure or the copies cannot be finished.
+pub fn copy_items(
+    dest_root: &Path,
+    items: &[(&Path, &Path)],
+    actor: &Actor,
+    mut copied: impl FnMut(),
+) -> Result<(Vec<PathBuf>, Option<Error>), Error> {
     require_structure(dest_root, actor)?;
+    // Whoever watches the folder must not take the checklists up before they are finished.
+    let _lock = lock_shared(dest_root, ADOPT_LOCK).ok();
+    let mut out = Vec::new();
+    let mut failed = None;
+    // The checklists by the project they come from: that is where their tags have names.
+    let mut lists: BTreeMap<Option<PathBuf>, Vec<PathBuf>> = BTreeMap::new();
+    for (source, dest_dir) in items {
+        match copy_one(dest_root, source, dest_dir) {
+            Ok(dest) => {
+                collect_list_paths(&dest, lists.entry(find_project_root(source)).or_default());
+                out.push((source, dest));
+                copied();
+            }
+            Err(error) => {
+                failed = Some(error);
+                break;
+            }
+        }
+    }
+    for (source_root, paths) in lists {
+        copies::reidentify_all(dest_root, paths, source_root.as_deref(), Some(actor))?;
+    }
+    for (source, dest) in &out {
+        copy_file_tags(dest_root, source, dest);
+        stamp_path(dest_root, dest, actor);
+        append_history(dest_root, actor, "copy", &key_name(dest), "copied an item")?;
+    }
+    Ok((out.into_iter().map(|(_, dest)| dest).collect(), failed))
+}
+
+/// Copies the files of one item for [`copy_items`].
+fn copy_one(dest_root: &Path, source: &Path, dest_dir: &Path) -> Result<PathBuf, Error> {
     let dest_dir = parent_dir(dest_root, dest_dir)?;
     if is_slide_path(source) || source.ends_with(DATA_DIR) || source.ends_with(DOCS_DIR) {
         return Err(Error::Format {
@@ -1768,19 +1829,6 @@ pub fn copy_item(
     };
     forget_former(dest_root, &dest);
     copy_tree(source, &dest)?;
-    let source_root = find_project_root(source);
-    reidentify_lists(dest_root, &dest, source_root.as_deref(), Some(actor))?;
-    copy_file_tags(dest_root, source, &dest);
-    stamp_path(dest_root, &dest, actor);
-    append_history(
-        dest_root,
-        actor,
-        "copy",
-        &dest
-            .file_name()
-            .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
-        "copied an item",
-    )?;
     Ok(dest)
 }
 
@@ -1854,7 +1902,7 @@ pub fn add_step(path: &Path, group_id: Option<&str>, actor: &Actor) -> Result<Ch
         tags: Vec::new(),
     });
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "add_step", &list.id, "added a step")?;
     Ok(list)
@@ -1888,7 +1936,7 @@ pub fn add_group(path: &Path, title: &str, actor: &Actor) -> Result<Checklist, E
         }],
     });
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "add_group", &title, "added a group")?;
     Ok(list)
@@ -1919,7 +1967,7 @@ pub fn rename_group(
         })?;
     group.title.clone_from(&title);
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "rename_group", &title, "renamed a group")?;
     Ok(list)
@@ -3176,7 +3224,7 @@ pub fn delete_steps(path: &Path, ids: &[String], actor: &Actor) -> Result<Checkl
             .retain(|step| !ids.iter().any(|id| id == &step.id));
     }
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "delete_steps", &list.id, "deleted steps")?;
     Ok(list)
@@ -3223,7 +3271,7 @@ pub fn restore_steps(
         group.steps.insert(at, item.step);
     }
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "restore_steps", &list.id, "restored steps")?;
     Ok(list)
@@ -3284,7 +3332,7 @@ pub fn update_step(
         step.answer.revision = step.answer.revision.saturating_add(1);
     }
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "update_step", step_id, "edited a step")?;
     Ok(list)
@@ -3328,7 +3376,7 @@ pub fn move_step(
     if next != ix {
         group.steps.swap(ix, next);
         list.revision = list.revision.saturating_add(1);
-        write_json(path, &list)?;
+        write_list(&root, path, &mut list)?;
         stamp_path(&root, path, actor);
         append_history(&root, actor, "move_step", step_id, "moved a step")?;
     }
@@ -3392,7 +3440,7 @@ pub fn place_step(
         group.steps.insert(ix, step);
     }
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "move_step", step_id, "moved a step")?;
     Ok(list)
@@ -3432,7 +3480,7 @@ pub fn place_group(
         list.groups.push(group);
     }
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "move_group", group_id, "moved a group")?;
     Ok(list)
@@ -3496,7 +3544,7 @@ pub fn set_step_rules(
     let rules = merge_rules(&step.rules, was, rules);
     step.rules = clean_rules(&root, step_id, &step.rules, rules);
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "set_step_rules", step_id, "edited step rules")?;
     Ok(list)
@@ -3668,7 +3716,7 @@ pub fn set_group_rules(
     group.rules = clean_rules(&root, group_id, &group.rules, rules);
     group.rules.retain(|rule| for_groups(&rule.when));
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(
         &root,
@@ -3688,7 +3736,8 @@ pub fn set_group_rules(
 pub fn set_group_tags(
     path: &Path,
     group_id: &str,
-    tags: Vec<u64>,
+    tags: &[u64],
+    touched: Option<&[u64]>,
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
@@ -3704,16 +3753,32 @@ pub fn set_group_tags(
             path: path.to_path_buf(),
             message: format!("no group {group_id}"),
         })?;
-    let mut tags = tags;
-    tags.retain(|tag| known.contains(tag));
-    tags.sort_unstable();
-    tags.dedup();
-    group.tags = tags;
+    group.tags = merge_tags(&group.tags, tags, touched, &known);
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "set_group_tags", group_id, "tagged a group")?;
     Ok(list)
+}
+
+/// The tags `held` has on disk after they were set to `tags`. With `touched`, only those tags change
+/// and the others stay: someone else can have put them there meanwhile.
+fn merge_tags(
+    held: &[u64],
+    tags: &[u64],
+    touched: Option<&[u64]>,
+    known: &std::collections::HashSet<u64>,
+) -> Vec<u64> {
+    let changes = |tag: &&u64| touched.is_none_or(|touched| touched.contains(tag));
+    let kept = held.iter().filter(|tag| !changes(tag));
+    let mut out: Vec<u64> = kept
+        .chain(tags.iter().filter(changes))
+        .copied()
+        .filter(|tag| known.contains(tag))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 fn require_project_edit(root: &Path, actor: &Actor) -> Result<(), Error> {
@@ -3794,7 +3859,7 @@ pub fn save_project_tag(
     Ok(project.state)
 }
 
-/// Sets the tags on a file or checklist.
+/// Sets the tags on a file or checklist. With `touched`, only those of them change.
 ///
 /// # Errors
 ///
@@ -3802,7 +3867,8 @@ pub fn save_project_tag(
 pub fn set_file_tags(
     root: &Path,
     path: &Path,
-    tags: Vec<u64>,
+    tags: &[u64],
+    touched: Option<&[u64]>,
     actor: &Actor,
 ) -> Result<ProjectState, Error> {
     require_project_edit(root, actor)?;
@@ -3817,11 +3883,9 @@ pub fn set_file_tags(
     let mut project = load_writable(root)?;
     let known: std::collections::HashSet<u64> =
         project.state.tags.iter().map(|tag| tag.id).collect();
-    let mut tags = tags;
-    tags.retain(|tag| known.contains(tag));
-    tags.sort_unstable();
-    tags.dedup();
     let key = signoff_key(root, path);
+    let held = project.state.file_tags.get(&key);
+    let tags = merge_tags(held.map_or(&[], Vec::as_slice), tags, touched, &known);
     if tags.is_empty() {
         project.state.file_tags.remove(&key);
     } else {
@@ -3838,7 +3902,8 @@ pub fn set_file_tags(
     Ok(project.state)
 }
 
-/// Sets the tags on steps of one checklist, each step's own.
+/// Sets the tags on steps of one checklist, each step's own. With `touched`, only those of them
+/// change.
 ///
 /// # Errors
 ///
@@ -3846,6 +3911,7 @@ pub fn set_file_tags(
 pub fn set_step_tags(
     path: &Path,
     steps: &[(String, Vec<u64>)],
+    touched: Option<&[u64]>,
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
@@ -3858,16 +3924,10 @@ pub fn set_step_tags(
             path: path.to_path_buf(),
             message: format!("no step {step_id}"),
         })?;
-        step.tags = tags
-            .iter()
-            .copied()
-            .filter(|tag| known.contains(tag))
-            .collect();
-        step.tags.sort_unstable();
-        step.tags.dedup();
+        step.tags = merge_tags(&step.tags, tags, touched, &known);
     }
     list.revision = list.revision.saturating_add(1);
-    write_json(path, &list)?;
+    write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     for (step_id, _) in steps {
         append_history(&root, actor, "set_step_tags", step_id, "tagged a step")?;
@@ -3900,28 +3960,42 @@ fn copy_file_tags(dest_root: &Path, source: &Path, dest: &Path) {
     let Some(source_root) = find_project_root(source) else {
         return;
     };
-    if source_root != dest_root {
-        return;
-    }
     let Ok(_lock) = lock_shared(dest_root, PROJECT_LOCK) else {
         return;
     };
     let Ok(mut project) = load_project(dest_root) else {
         return;
     };
-    if project.state.file_tags.is_empty() {
-        return;
-    }
-    let from_key = signoff_key(dest_root, source);
+    // Another project has its own ids for tags of the same name.
+    let there = if source_root == dest_root {
+        None
+    } else {
+        let Ok(there) = load_project(&source_root) else {
+            return;
+        };
+        let ids = copies::matching_tags(&there.state.tags, &project.state.tags);
+        Some((there.state.file_tags, ids))
+    };
+    let held = there
+        .as_ref()
+        .map_or(&project.state.file_tags, |(held, _)| held);
+    let from_key = signoff_key(&source_root, source);
     let prefix = format!("{from_key}/");
     let mut added = Vec::new();
-    for (key, value) in &project.state.file_tags {
+    for (key, value) in held {
         if key == &from_key || key.starts_with(&prefix) {
             let rest = key.strip_prefix(&from_key).unwrap_or("");
-            added.push((
-                format!("{}{rest}", signoff_key(dest_root, dest)),
-                value.clone(),
-            ));
+            let mut tags = value.clone();
+            if let Some((_, ids)) = &there {
+                tags = tags
+                    .iter()
+                    .filter_map(|tag| ids.get(tag).copied())
+                    .collect();
+                tags.sort_unstable();
+            }
+            if !tags.is_empty() {
+                added.push((format!("{}{rest}", signoff_key(dest_root, dest)), tags));
+            }
         }
     }
     if added.is_empty() {
@@ -4247,7 +4321,8 @@ pub fn stamp_new_files(root: &Path, actor: &Actor) {
     }
 }
 
-/// Gives a new id to any checklist in `root` whose id is already used by another list.
+/// Gives a new id to any checklist in `root` whose id is already used by another list, and the tags
+/// of this project to one that came from another.
 ///
 /// # Errors
 ///
@@ -4259,28 +4334,74 @@ pub fn adopt_dropped_lists(root: &Path) -> Result<(), Error> {
         return Ok(());
     }
     ensure_docs(root)?;
+    let _lock = match lock_shared(root, ADOPT_LOCK) {
+        Ok(lock) => lock,
+        // Someone else is at it, or still copying: what they write is looked at after.
+        Err(Error::Busy) => return Ok(()),
+        Err(error) => return Err(error),
+    };
     collect_list_paths(&docs_dir(root), &mut lists);
     // The one Slide already knows is the original, or else the one that was here first. A name says
     // nothing: "Planning - Copy.list" sorts before "Planning.list".
     let (stamps, _) = read_checksums(root);
+    let known = |path: &Path| stamps.items.contains_key(&signoff_key(root, path));
     lists.sort_by_cached_key(|path| {
-        let known = stamps.items.contains_key(&signoff_key(root, path));
         let created = fs::metadata(path)
             .and_then(|meta| meta.created())
             .unwrap_or(SystemTime::UNIX_EPOCH);
-        (!known, created, path.clone())
+        (!known(path), created, path.clone())
     });
+    // One that cannot be written, such as a read-only file, does not keep the others back.
+    let mut failed = None;
+    let state = load_project(root).map(|project| project.state);
+    // Those copied together get new ids together, so that rules between them act on the copies.
+    let mut together: BTreeMap<(PathBuf, usize), Vec<PathBuf>> = BTreeMap::new();
+    let mut times = std::collections::HashMap::<(PathBuf, String), usize>::new();
     for path in lists {
-        let Ok(list) = load_checklist(&path) else {
+        let Ok(mut list) = load_checklist(&path) else {
             continue;
         };
-        if let std::collections::hash_map::Entry::Vacant(entry) = seen.entry(list.id) {
-            entry.insert(path);
-        } else {
-            reidentify_lists(root, &path, Some(root), None)?;
+        if let Ok(state) = &state
+            && copies::take_tags(&mut list, state, !known(&path))
+            && let Err(error) = write_list(root, &path, &mut list)
+        {
+            failed.get_or_insert(error);
+        }
+        match seen.entry(list.id.clone()) {
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                entry.insert(path);
+            }
+            std::collections::hash_map::Entry::Occupied(first) => {
+                let folder = copied_folder(first.get(), &path);
+                // The same one twice is two copies, not one of them both.
+                let nth = times.entry((folder.clone(), list.id)).or_default();
+                together.entry((folder, *nth)).or_default().push(path);
+                *nth += 1;
+            }
         }
     }
-    Ok(())
+    for paths in together.into_values() {
+        if let Err(error) = copies::reidentify_all(root, paths, Some(root), None) {
+            failed.get_or_insert(error);
+        }
+    }
+    failed.map_or(Ok(()), Err)
+}
+
+/// The folder that was copied when `copy` came of `first`: without what both paths end in.
+fn copied_folder(first: &Path, copy: &Path) -> PathBuf {
+    let mut folder = copy;
+    let mut from = first;
+    while folder.file_name() == from.file_name()
+        && let (Some(above), Some(from_above)) = (folder.parent(), from.parent())
+    {
+        folder = above;
+        from = from_above;
+    }
+    if folder == copy {
+        folder = copy.parent().unwrap_or(copy);
+    }
+    folder.to_path_buf()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -4403,7 +4524,7 @@ pub fn append_library_checklist(
         list.groups.push(group);
     }
     list.revision = list.revision.saturating_add(1);
-    write_json(dest, &list)?;
+    write_list(&root, dest, &mut list)?;
     stamp_path(&root, dest, actor);
     append_history(
         &root,
@@ -4508,6 +4629,12 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
         path: path.to_path_buf(),
         message: e.to_string(),
     })
+}
+
+/// Writes a checklist of the project at `root`, with the names of the tags in it.
+fn write_list(root: &Path, path: &Path, list: &mut Checklist) -> Result<(), Error> {
+    copies::name_tags(root, list);
+    write_json(path, list)
 }
 
 fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Error> {

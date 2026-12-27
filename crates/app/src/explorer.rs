@@ -1400,6 +1400,8 @@ pub(crate) struct Explorer {
     pub(crate) preview: Entity<preview::PreviewPane>,
     /// Counts the files a project over this pane asked a preview of: only the last one shows.
     project_preview: u64,
+    /// The previewed project file that is to be read again although it is unchanged.
+    project_preview_again: Option<PathBuf>,
     /// The preview pane's edge, which this pane drags (`preview.rs` keeps it).
     preview_edge: preview::PaneEdge,
     /// Cloud sync states of the current folder (`explorer/cloud.rs`).
@@ -1827,6 +1829,7 @@ impl Explorer {
             sel_totals: selection_totals::TotalsCache::default(),
             preview,
             project_preview: 0,
+            project_preview_again: None,
             preview_edge: preview::PaneEdge::default(),
             cloud: cloud::CloudStates::default(),
             version_marks: version_marks::VersionMarks::default(),

@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use arke_project::{
     AnswerType, Checklist, ChecklistRight, CircleLink, Group, Placed, ProjectTag, Reason, RuleWhen,
@@ -17,6 +18,7 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, Window, anchored, deferred, div,
     prelude::*,
 };
+use parking_lot::Mutex;
 use rust_i18n::t;
 
 use super::{
@@ -109,7 +111,20 @@ impl RuleEdit {
 
     /// Puts `rule` in the fields, or clears them for a new one.
     fn fill(&mut self, rule: Option<&StepRule>, cx: &mut App) {
-        let text = match rule.map(|rule| &rule.when) {
+        let when = rule.map(|rule| match &rule.when {
+            RuleWhen::Equals(choice) if self.answer != Some(AnswerType::Text) => {
+                choice_when(&choice.trim().to_lowercase())
+            }
+            // From when the step was answered with a choice.
+            when if self.answer == Some(AnswerType::Text) => match when {
+                RuleWhen::Yes => RuleWhen::Equals("yes".into()),
+                RuleWhen::No => RuleWhen::Equals("no".into()),
+                RuleWhen::Na => RuleWhen::Equals("na".into()),
+                when => when.clone(),
+            },
+            when => when.clone(),
+        });
+        let text = match &when {
             Some(RuleWhen::Equals(text) | RuleWhen::Contains(text)) => text.clone(),
             _ => String::new(),
         };
@@ -117,13 +132,8 @@ impl RuleEdit {
         self.targets = rule.map_or_default(|rule| rule.targets.iter().cloned().collect());
         self.tags = rule.map_or_default(|rule| rule.tags.iter().copied().collect());
         self.problem = None;
-        if let Some(rule) = rule {
-            self.when = match &rule.when {
-                RuleWhen::Equals(choice) if self.answer != Some(AnswerType::Text) => {
-                    choice_when(choice)
-                }
-                when => when.clone(),
-            };
+        if let Some(when) = when {
+            self.when = when;
         }
         // An old rule can have a condition that is not to be met any more.
         let conditions = self.conditions();
@@ -131,7 +141,16 @@ impl RuleEdit {
             && let Some((_, _, first)) = conditions.into_iter().next()
         {
             self.when = first;
+            if rule.is_some() {
+                self.problem = Some(t!("project.rule_never").into_owned());
+            }
         }
+    }
+
+    /// Whether the condition of `rule` can no longer be met: the step has other answers now.
+    fn never(&self, rule: &StepRule) -> bool {
+        self.answer
+            .is_some_and(|answer| !arke_project::for_answer(answer, &rule.when))
     }
 
     /// Whether a rule is being written that is not among the others yet.
@@ -271,12 +290,26 @@ fn tags_over(root: &Path, held: &BTreeMap<String, Vec<u64>>, path: &Path) -> Vec
         .collect()
 }
 
+/// The projects open now, with whether hidden items are listed all the same. The preview, which
+/// knows only its file, asks here.
+fn shows_all() -> &'static Mutex<HashMap<PathBuf, bool>> {
+    static SHOWS: OnceLock<Mutex<HashMap<PathBuf, bool>>> = OnceLock::new();
+    SHOWS.get_or_init(Mutex::default)
+}
+
+/// The project at `root` was left: its setting counts again.
+pub(super) fn forget_shows_all(root: &Path) {
+    shows_all().lock().remove(root);
+}
+
 /// What the checklist at `path` shows, judged with the others in its project as they are on disk.
 /// `None` if nothing is to be left out. Disk I/O: call off the UI thread.
 pub(super) fn shown_on_disk(path: &Path, list: &Checklist) -> Option<Shown> {
     let root = arke_project::find_project_root(path)?;
     let state = arke_project::load_project(&root).ok()?.state;
-    if !state.policies.hide_skipped {
+    // What was chosen on the project's page goes before the setting it starts from.
+    let chosen = shows_all().lock().get(&root).copied();
+    if chosen.unwrap_or(!state.policies.hide_skipped) {
         return None;
     }
     let lists = arke_project::list_checklists(&root);
@@ -428,6 +461,43 @@ impl ProjectPane {
         }
     }
 
+    /// Lists what the rules hide too, or leaves it out.
+    pub(super) fn show_all(&mut self, all: bool) {
+        self.show_all_steps = all;
+        self.preview_again = true;
+    }
+
+    /// Says what this page leaves out, before the preview reads a file for it: another
+    /// tab of the project may list more, or less.
+    pub(super) fn tell_preview(&self) {
+        if let Some(root) = self.project_folder() {
+            shows_all().lock().insert(root, self.show_all_steps);
+        }
+    }
+
+    /// How many items in the folder at `path` the rules keep out of sight now.
+    pub(super) fn hidden_inside(&self, path: &Path) -> usize {
+        if self.show_all_steps {
+            return 0;
+        }
+        let judged = self.judged();
+        let inside = |item: &&PathBuf| item.as_path() != path && item.starts_with(path);
+        judged.items.iter().filter(inside).count()
+    }
+
+    /// The same in words, if there are any.
+    pub(super) fn hidden_inside_line(&self, path: &Path) -> Option<AnyElement> {
+        let count = self.hidden_inside(path);
+        (count > 0).then(|| {
+            div()
+                .debug_selector(|| "hidden-inside".to_owned())
+                .child(small_line(
+                    t!("project.hidden_inside", count = count).into_owned(),
+                ))
+                .into_any_element()
+        })
+    }
+
     /// Whether the rules keep `path` out of sight now.
     pub(super) fn out_of_sight(&self, path: &Path) -> bool {
         !self.show_all_steps && self.judged().hides_item(path)
@@ -500,8 +570,15 @@ impl ProjectPane {
                 Some(&step.rules)
             })
         });
-        let lines = rules.into_iter().flatten().map(|rule| self.rule_line(rule));
-        lines.collect::<Vec<_>>().join("\n")
+        let step = self.checklist.as_ref().and_then(|list| list.step(id));
+        let mut lines = Vec::new();
+        for rule in rules.into_iter().flatten() {
+            lines.push(self.rule_line(rule));
+            if step.is_some_and(|step| !arke_project::for_answer(step.answer_type, &rule.when)) {
+                lines.push(t!("project.rule_never").into_owned());
+            }
+        }
+        lines.join("\n")
     }
 
     fn acting_rules_text(&self, id: &str) -> String {
@@ -762,7 +839,7 @@ impl ProjectPane {
                 .icon(icon)
                 .bold(self.show_all_steps == all)
                 .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                    pane.show_all_steps = all;
+                    pane.show_all(all);
                     pane.run_search(cx);
                     pane.visibility_menu = None;
                     cx.notify();
@@ -1086,7 +1163,19 @@ impl ProjectPane {
                 .px(theme::s_4())
                 .rounded(theme::r_8())
                 .when(edit.editing == Some(ix), |d| d.bg(theme::signal_wash()))
-                .child(div().flex_1().min_w_0().child(self.rule_line(rule)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(self.rule_line(rule))
+                        .children(edit.never(rule).then(|| {
+                            div()
+                                .debug_selector(move || format!("rule-never-{ix}"))
+                                .text_size(theme::fs_12())
+                                .text_color(theme::danger())
+                                .child(t!("project.rule_never").into_owned())
+                        })),
+                )
                 .child(button(
                     ix,
                     "rule-change",
@@ -1439,7 +1528,14 @@ pub(crate) fn rule_line_with(
         RuleWhen::Empty => t!("project.rule_empty").to_string(),
         RuleWhen::Filled => t!("project.rule_filled").to_string(),
         RuleWhen::Equals(value) => {
-            format!("{} {}", t!("project.rule_equals"), choice_label(value))
+            // Text that was typed stays as it is, even "no".
+            let choice = [arke_project::NO_EXCEPTIONS, arke_project::SEE_COMMENT];
+            let value = if choice.contains(&value.as_str()) {
+                choice_label(value)
+            } else {
+                value.clone()
+            };
+            format!("{} {value}", t!("project.rule_equals"))
         }
         RuleWhen::Contains(value) => format!("{} {value}", t!("project.rule_contains")),
     };

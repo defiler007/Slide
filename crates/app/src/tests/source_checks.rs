@@ -1764,6 +1764,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "pdf_ocr.rs OCR_WORKERS",
         "OCR workers still running, so a closed tab can be seen to stop them; never drawn",
     ),
+    (
+        "workspace/project/rules.rs SHOWS",
+        "whether an open project lists hidden items; read off the UI thread as a preview is loaded, \
+         and the project page has its preview read again when it changes; never drawn from",
+    ),
 ];
 
 /// Every static in the app's code outside tests that can change at run time (interior

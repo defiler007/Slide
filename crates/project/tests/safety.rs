@@ -234,7 +234,7 @@ fn tags_survive_renames_at_the_same_time() {
     let mut file = held.docs.join("file.txt");
     fs::write(&file, b"x").unwrap();
     let state = save_project_tag(&held.root, &held.me, None, "First", "", 1).unwrap();
-    set_file_tags(&held.root, &file, vec![state.tags[0].id], &held.me).unwrap();
+    set_file_tags(&held.root, &file, &[state.tags[0].id], None, &held.me).unwrap();
     thread::scope(|scope| {
         let renames = scope.spawn(|| {
             for n in 0..20 {
@@ -277,7 +277,7 @@ fn undoing_a_delete_brings_back_sign_offs_and_tags() {
     let held = held();
     let folder = held.docs.join("Planning");
     let state = save_project_tag(&held.root, &held.me, None, "First", "", 1).unwrap();
-    set_file_tags(&held.root, &held.list, vec![state.tags[0].id], &held.me).unwrap();
+    set_file_tags(&held.root, &held.list, &[state.tags[0].id], None, &held.me).unwrap();
     set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
     let (signed, tagged) = (
         load_signoffs(&held.root),

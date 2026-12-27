@@ -151,12 +151,12 @@ fn tags_find_their_items_and_hidden_ones_stay_out(cx: &mut TestAppContext) {
     let root = &papers.project.root;
     let state = arke_project::save_project_tag(root, &me, None, "Later", "🏷️", 0).unwrap();
     let tag = state.tags.last().unwrap().id;
-    arke_project::set_file_tags(root, &papers.docs.join("ledger.txt"), vec![tag], &me).unwrap();
+    arke_project::set_file_tags(root, &papers.docs.join("ledger.txt"), &[tag], None, &me).unwrap();
     let list = planning_list(&papers.project);
     let steps = arke_project::load_checklist(&list).unwrap().groups[0]
         .steps
         .clone();
-    arke_project::set_step_tags(&list, &[(steps[1].id.clone(), vec![tag])], &me).unwrap();
+    arke_project::set_step_tags(&list, &[(steps[1].id.clone(), vec![tag])], None, &me).unwrap();
     let (_ws, _view, _shell, cx) = open(cx, &papers);
     cx.simulate_keystrokes("ctrl-f");
     cx.simulate_input("tag:later ");
@@ -221,7 +221,7 @@ fn results_follow_the_tags(cx: &mut TestAppContext) {
     cx.simulate_input("tag:\"VAT,2024\" ");
     assert_eq!(hits(cx), 0);
     for (tags, count) in [(vec![tag], 1), (Vec::new(), 0)] {
-        arke_project::set_file_tags(root, &file, tags, &me).unwrap();
+        arke_project::set_file_tags(root, &file, &tags, None, &me).unwrap();
         let deadline = Instant::now() + Duration::from_secs(20);
         while hits(cx) != count {
             assert!(Instant::now() < deadline, "still not {count}");

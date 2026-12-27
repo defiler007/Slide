@@ -5,10 +5,11 @@
 //! New ids for copied checklists, with their rules following the copies.
 
 use super::{
-    Actor, BTreeMap, Checklist, Error, Path, PathBuf, ProjectTag, StepRule, collect_list_paths,
-    load_checklist, load_project, new_id, project_target_ids, stamp_path, write_json,
+    Actor, BTreeMap, Checklist, Error, Path, PathBuf, ProjectState, ProjectTag, StepRule,
+    load_checklist, load_project, new_id, project_target_ids, stamp_path, write_list,
 };
-use std::collections::{HashMap, HashSet};
+use crate::format::TagSource;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The ids of a set of copied checklists, old to new.
 #[derive(Default)]
@@ -72,6 +73,7 @@ pub(super) fn renew_alone(list: &mut Checklist, known: &HashSet<String>) {
 /// Keeps the tags `keep` has a new id for, and drops the rest. Tag ids mean something only in the
 /// project they were made in.
 pub(super) fn retag(list: &mut Checklist, keep: &HashMap<u64, u64>) {
+    list.tag_source = None;
     let retag = |tags: &mut Vec<u64>| {
         *tags = tags
             .iter()
@@ -102,20 +104,79 @@ pub(super) fn matching_tags(from: &[ProjectTag], to: &[ProjectTag]) -> HashMap<u
         .collect()
 }
 
-/// Makes the checklists in `path` (one, or a folder of them) their own: new ids, no completion
-/// marks, and rules that act on the copies. `source_root` is the project they came from, if any.
-pub(super) fn reidentify_lists(
-    root: &Path,
-    path: &Path,
-    source_root: Option<&Path>,
-    actor: Option<&Actor>,
-) -> Result<(), Error> {
-    let mut paths = Vec::new();
-    collect_list_paths(path, &mut paths);
-    reidentify_all(root, paths, source_root, actor)
+/// The ids of the tags on `list` and in its rules.
+fn used_tags(list: &Checklist) -> BTreeSet<u64> {
+    let of_rules = |rules: &[StepRule]| -> Vec<u64> {
+        rules.iter().flat_map(|rule| &rule.tags).copied().collect()
+    };
+    let mut out = BTreeSet::new();
+    for group in &list.groups {
+        out.extend(&group.tags);
+        out.extend(of_rules(&group.rules));
+        for step in &group.steps {
+            out.extend(&step.tags);
+            out.extend(of_rules(&step.rules));
+        }
+    }
+    out
 }
 
-/// [`reidentify_lists`] for these checklists, which may have rules about each other.
+/// Writes into `list` what its tags are called in the project at `root`, for the day its file is
+/// put into another one.
+pub(super) fn name_tags(root: &Path, list: &mut Checklist) {
+    let used = used_tags(list);
+    if used.is_empty() {
+        list.tag_source = None;
+    } else if let Ok(project) = load_project(root) {
+        let tags = project.state.tags.into_iter();
+        list.tag_source = Some(TagSource {
+            project: project.state.id,
+            names: tags
+                .filter(|tag| used.contains(&tag.id))
+                .map(|tag| (tag.id, tag.name))
+                .collect(),
+        });
+    }
+}
+
+/// Gives `list` the tags of the project with this `state` in place of those of another project that
+/// it came from. `false` if nothing is to change, or it does not say. A project folder that was
+/// copied has the same id and can have other tags by now: so the names count for a file that is
+/// `new_here`, but not for the project's own, whose tags may have been renamed since.
+pub(super) fn take_tags(list: &mut Checklist, state: &ProjectState, new_here: bool) -> bool {
+    let used = used_tags(list);
+    let Some(source) = &list.tag_source else {
+        return false;
+    };
+    let ours = source.project == state.id;
+    if ours && !new_here {
+        return false;
+    }
+    let ids: HashMap<u64, u64> = used
+        .iter()
+        .filter_map(|&id| {
+            let name = source.names.get(&id).map(|name| name.to_lowercase());
+            let same = |tag: &&ProjectTag| Some(tag.name.to_lowercase()) == name;
+            let held = state.tags.iter().find(same).map(|tag| tag.id);
+            Some((id, held.or_else(|| ours.then_some(id))?))
+        })
+        .collect();
+    if ours && ids.iter().all(|(from, to)| from == to) {
+        return false;
+    }
+    retag(list, &ids);
+    let empty = |rule: &StepRule| rule.targets.is_empty() && rule.tags.is_empty();
+    for group in &mut list.groups {
+        group.rules.retain(|rule| !empty(rule));
+        for step in &mut group.steps {
+            step.rules.retain(|rule| !empty(rule));
+        }
+    }
+    true
+}
+
+/// Makes these checklists, which may have rules about each other, their own: new ids, no completion
+/// marks, and rules that act on the copies. `source_root` is the project they came from, if any.
 pub(super) fn reidentify_all(
     root: &Path,
     paths: Vec<PathBuf>,
@@ -131,16 +192,11 @@ pub(super) fn reidentify_all(
         return Ok(());
     }
     let known = project_target_ids(root);
-    let tags = match source_root {
-        Some(source) if source == root => None,
-        source => {
-            let here = load_project(root).map_or_default(|project| project.state.tags);
-            let there = source
-                .and_then(|source| load_project(source).ok())
-                .map_or_default(|project| project.state.tags);
-            Some(matching_tags(&there, &here))
-        }
-    };
+    let here = load_project(root).map(|project| project.state).ok();
+    let there = source_root
+        .filter(|source| *source != root)
+        .and_then(|source| load_project(source).ok())
+        .map(|project| project.state);
     let mut ids = NewIds::default();
     let owns: Vec<_> = lists.iter_mut().map(|(_, list)| ids.renew(list)).collect();
     for ((path, list), own) in lists.iter_mut().zip(&owns) {
@@ -154,18 +210,41 @@ pub(super) fn reidentify_all(
             step.answer.completed_at = None;
             step.answer.revision = 0;
         }
-        if let Some(tags) = &tags {
-            retag(list, tags);
+        if source_root != Some(root) {
+            translate_tags(list, here.as_ref(), there.as_ref());
         }
         ids.aim(list, own, &known);
-        write_json(path, list)?;
+        write_list(root, path, list)?;
         stamp_path(root, path, actor.unwrap_or(&Actor::nobody()));
     }
     Ok(())
 }
 
+/// Gives a copy the tags of the project `here` that are called as its own are in the project
+/// `there`, or as it says itself if that one cannot be asked.
+fn translate_tags(list: &mut Checklist, here: Option<&ProjectState>, there: Option<&ProjectState>) {
+    let Some(here) = here else {
+        return retag(list, &HashMap::new());
+    };
+    let Some(there) = there else {
+        let says = list.tag_source.is_some();
+        take_tags(list, here, true);
+        if !says {
+            retag(list, &HashMap::new());
+        }
+        return;
+    };
+    let from = list.tag_source.as_ref().map(|source| &source.project);
+    // Taken up by someone who watches the folder before the copy was finished.
+    let taken = here.id != there.id && from == Some(&here.id);
+    if !taken {
+        retag(list, &matching_tags(&there.tags, &here.tags));
+    }
+}
+
 /// What a checklist asks, without ids, answers or tags: two copies of one library checklist are
-/// the same however much of either has been filled in.
+/// the same however much of either has been filled in. A rule about nothing in the checklist itself
+/// is left out, as an import does.
 pub(super) fn outline(list: &Checklist) -> String {
     let places: BTreeMap<&str, String> = list
         .groups
@@ -184,13 +263,13 @@ pub(super) fn outline(list: &Checklist) -> String {
     let rules = |rules: &[StepRule]| {
         rules
             .iter()
-            .map(|rule| {
+            .filter_map(|rule| {
                 let targets: Vec<&str> = rule
                     .targets
                     .iter()
                     .filter_map(|target| places.get(target.as_str()).map(String::as_str))
                     .collect();
-                format!("{:?} {targets:?}", rule.when)
+                (!targets.is_empty()).then(|| format!("{:?} {targets:?}", rule.when))
             })
             .collect::<Vec<_>>()
     };
