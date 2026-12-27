@@ -312,7 +312,7 @@ pub(super) fn shown_on_disk(path: &Path, list: &Checklist) -> Option<Shown> {
     if chosen.unwrap_or(!state.policies.hide_skipped) {
         return None;
     }
-    let lists = arke_project::list_checklists(&root);
+    let lists = super::library::with_trials(arke_project::list_checklists(&root));
     let tags: Vec<Vec<u64>> = lists
         .iter()
         .map(|(path, _)| tags_over(&root, &state.file_tags, path))
@@ -400,7 +400,7 @@ impl ProjectPane {
     pub(super) fn judge(&self) -> Judged {
         let open = self.checklist_with_drafts();
         let (verdict, ruled, circles) = self.with_placed(open.as_ref(), |lists| {
-            let circles = if self.author_mode {
+            let circles = if self.in_author_mode() {
                 arke_project::circles(lists, None).len()
             } else {
                 0

@@ -9,7 +9,8 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use arke_formats::library_mark::{LibraryMark, MarkError};
+use lopdf::{Dictionary, Document, IncrementalDocument, LoadOptions, Object, ObjectId};
 use quick_xml::events::Event;
 use quick_xml::name::{LocalName, ResolveResult};
 use quick_xml::{NsReader, XmlVersion};
@@ -50,6 +51,8 @@ pub struct PdfProperties {
     pub encrypted: bool,
     /// Populated signature fields in the current form, without verification.
     pub signatures: Vec<arke_formats::signature::DocumentSignature>,
+    /// The version of a Slide library's document it is.
+    pub library: Option<arke_formats::library_mark::LibraryMark>,
 }
 
 /// Unreadable, oversized or invalid files contribute no rows. Password-locked PDFs
@@ -142,7 +145,56 @@ fn parse(bytes: &[u8]) -> Option<PdfProperties> {
         producer: field("Producer"),
         encrypted: doc.encryption_state.is_some(),
         signatures: signatures::read(&doc, catalog),
+        library: LibraryMark::from_values(|key| text(&doc, info?, key.as_bytes())),
     })
+}
+
+/// The PDF in `bytes` with `mark` in its information, in place of the one it had. Its own bytes stay
+/// as they are and the change follows them.
+///
+/// # Errors
+///
+/// Fails when the PDF is signed, encrypted, too large or damaged.
+pub fn mark(bytes: Vec<u8>, mark: &LibraryMark) -> Result<Vec<u8>, MarkError> {
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(MarkError::Unsupported("it is too large".into()));
+    }
+    let options = LoadOptions {
+        max_decompressed_size: Some(MAX_STREAM),
+        ..LoadOptions::default()
+    };
+    let doc = Document::load_mem_with_options(&bytes, options).map_err(MarkError::unsupported)?;
+    if doc.trailer.has(b"Encrypt") || doc.encryption_state.is_some() {
+        return Err(MarkError::Unsupported("it is encrypted".into()));
+    }
+    // A signature says which bytes it covers, also one that is not in a form field.
+    let covered = b"/ByteRange";
+    let catalog = doc.catalog().map_err(MarkError::unsupported)?;
+    if !signatures::read(&doc, catalog).is_empty()
+        || bytes.windows(covered.len()).any(|at| at == covered)
+    {
+        return Err(MarkError::Signed);
+    }
+    // Its table of contents was lost and rebuilt by searching: there is nothing to add on to.
+    if doc.xref_start == 0 {
+        return Err(MarkError::Unsupported("its object table is damaged".into()));
+    }
+    let id = doc.trailer.get(b"Info").and_then(Object::as_reference).ok();
+    let held = doc.trailer.get_deref(b"Info", &doc);
+    let mut info = held.and_then(Object::as_dict).cloned().unwrap_or_default();
+    for (key, value) in LibraryMark::KEYS.into_iter().zip(mark.values()) {
+        info.set(key, lopdf::text_string(value));
+    }
+    let mut changed = IncrementalDocument::create_from(bytes, doc);
+    if let Some(id) = id {
+        changed.new_document.set_object(id, info);
+    } else {
+        let id = changed.new_document.add_object(info);
+        changed.new_document.trailer.set("Info", id);
+    }
+    let mut out = Vec::new();
+    changed.save_to(&mut out).map_err(MarkError::unsupported)?;
+    Ok(out)
 }
 
 fn text(doc: &Document, dict: &Dictionary, key: &[u8]) -> Option<String> {
@@ -360,6 +412,7 @@ mod tests {
     use lopdf::{EncryptionState, EncryptionVersion, Permissions, Stream, dictionary, text_string};
     use tempfile::NamedTempFile;
 
+    mod library;
     mod signatures;
 
     fn fixture() -> Document {

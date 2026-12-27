@@ -870,6 +870,7 @@ mod tests {
             groups,
             sign_off: None,
             tag_source: None,
+            library: None,
         }
     }
 

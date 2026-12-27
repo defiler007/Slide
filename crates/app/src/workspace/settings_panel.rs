@@ -147,6 +147,8 @@ pub(super) enum SettingsEvent {
     /// Appearance › Layout › "Edit layout": leave the page, so a folder's panes and bars are
     /// drawn, and open the layout editor over them.
     EditLayout,
+    /// Slide Projects › "Library design": the list of libraries, over the page.
+    LibraryDesign,
 }
 
 impl gpui::EventEmitter<SettingsEvent> for SettingsPanel {}
@@ -642,6 +644,7 @@ impl Workspace {
             SettingsEvent::WhatsNew(mode) => self.open_whats_new(mode.clone(), window, cx),
             SettingsEvent::Export(selected) => self.export_settings(selected.clone(), cx),
             SettingsEvent::Report(action) => self.report(*action, cx),
+            SettingsEvent::LibraryDesign => self.open_library_design(window, cx),
             SettingsEvent::EditLayout => {
                 // Left as Esc leaves it; the editor needs the pane bar drawn to find its places.
                 if let Some(page) = self.pages.settings.take() {

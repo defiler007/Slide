@@ -203,6 +203,7 @@ pub(super) fn reidentify_all(
         list.id = new_id();
         list.revision = 1;
         list.sign_off = None;
+        list.library = None;
         for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
             step.answer.complete = false;
             step.answer.initials = None;

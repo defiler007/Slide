@@ -31,18 +31,27 @@ use crate::{
 mod checks;
 mod copies;
 mod history;
+mod library;
 mod signing;
+mod trial;
 
 use checks::{Record, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
 use copies::{outline, renew_alone, retag};
 pub use history::{HistoryCache, load_history};
+pub use library::{
+    ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, Published,
+    create_library, duplicate_library, item_version, join_library, libraries, library_changes,
+    publish_library, rename_library, save_library_info, set_up_library,
+};
 use signing::{
     Unlock, check_sign_policies, folder_digest, is_archived, read_folder_digest, sign_role_of,
 };
 pub use signing::{
     archive_project, list_is_locked, locked_lists, may_archive, may_unlock, unlock_checklist,
 };
+
+pub use trial::{forget_trial, show_trial};
 
 /// Who is saving: Windows account plus the name and initials from settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -269,6 +278,7 @@ pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenPr
         archived: None,
         checks_kept: false,
         file_tags: std::collections::BTreeMap::new(),
+        library: None,
     };
     write_json(&root.join(format!("{name}.slide")), &slide)?;
     write_json(&data.join(PROJECT_STATE), &state)?;
@@ -316,6 +326,7 @@ fn sample_checklist() -> Checklist {
         }],
         sign_off: None,
         tag_source: None,
+        library: None,
     }
 }
 
@@ -643,8 +654,12 @@ pub fn save_answers(
     if !may_answer && !may_complete {
         return Err(Error::AnswerLocked);
     }
+    let library = project.state.library.is_some();
     let _lock = lock_checklist(path, &root)?;
     let mut latest = load_checklist(path)?;
+    if library {
+        trial::show(&root, &mut latest);
+    }
     for patch in patches {
         let step = latest
             .step(&patch.step_id)
@@ -699,6 +714,10 @@ pub fn save_answers(
             step.answer.completed_at = None;
         }
     }
+    if library {
+        trial::keep(&root, &latest);
+        return Ok(SaveOutcome::Saved(latest));
+    }
     latest.revision = latest.revision.saturating_add(1);
     write_list(&root, path, &mut latest)?;
     stamp_path(&root, path, actor);
@@ -722,6 +741,7 @@ pub fn copy_checklist(source: &Path, dest: &Path, actor: &Actor) -> Result<Check
     list.id = new_id();
     list.revision = 1;
     list.sign_off = None;
+    list.library = None;
     let known = find_project_root(dest).map_or_default(|root| project_target_ids(&root));
     renew_alone(&mut list, &known);
     for group in &mut list.groups {
@@ -762,6 +782,10 @@ fn tree_order_path(root: &Path) -> PathBuf {
 
 fn load_tree_order(root: &Path) -> TreeOrder {
     read_json(&tree_order_path(root)).unwrap_or_default()
+}
+
+fn copy_tree_order(from: &Path, to: &Path) {
+    let _ = write_json(&tree_order_path(to), &load_tree_order(from));
 }
 
 fn folder_order_key(docs: &Path, folder: &Path) -> String {
@@ -1344,6 +1368,7 @@ pub fn create_checklist(
         }],
         sign_off: None,
         tag_source: None,
+        library: None,
     };
     write_json(&path, &list)?;
     stamp_path(root, &path, actor);
@@ -1439,6 +1464,7 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
     relocate_signoffs(root, path, Some(&dest));
     relocate_stamps(root, path, Some(&dest));
     relocate_file_tags(root, path, Some(&dest));
+    library::relocate_items(root, path, Some(&dest));
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
     stamp_unknown(root, &dest, actor);
@@ -1716,6 +1742,7 @@ pub fn move_item(
     relocate_signoffs(root, path, Some(&dest));
     relocate_stamps(root, path, Some(&dest));
     relocate_file_tags(root, path, Some(&dest));
+    library::relocate_items(root, path, Some(&dest));
     relocate_open_marks(root, path, &dest);
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
@@ -2724,6 +2751,7 @@ fn forget_former(root: &Path, path: &Path) {
         relocate_signoffs(root, path, None);
         relocate_stamps(root, path, None);
         relocate_file_tags(root, path, None);
+        library::relocate_items(root, path, None);
     }
 }
 
@@ -4562,7 +4590,8 @@ fn collect_lists(folder: &Path, found: &mut Vec<(String, PathBuf)>) {
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
+        // A library keeps its checklists where a project does.
+        if name.starts_with('.') && name != DOCS_DIR {
             continue;
         }
         if path.is_dir() {

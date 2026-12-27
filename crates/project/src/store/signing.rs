@@ -205,6 +205,7 @@ pub(super) fn read_folder_digest(root: &Path, path: &Path) -> Result<String, Err
 #[must_use]
 pub fn may_archive(state: &ProjectState, actor: &Actor) -> bool {
     state.archived.is_none()
+        && state.library.is_none()
         && state.member(&actor.account).is_some_and(|member| {
             member.status == MemberStatus::Approved
                 && (member.role == Role::Admin

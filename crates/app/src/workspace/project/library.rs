@@ -1,0 +1,1247 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Libraries: the box that lists them, their details and publishing, and an item's properties.
+
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+
+use arke_core::library_mark::{self, LibraryMark, MarkError};
+use arke_project::{
+    ChangeKind, Checklist, ItemVersion, LibraryChange, LibraryInfo, LibrarySummary,
+};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
+    MouseButton, ScrollHandle, SharedString, Subscription, Window, div, prelude::*,
+};
+use rust_i18n::t;
+
+use super::{
+    ProjectPane, actor, error_text, format_unix, grown_project_field, item_key, item_name,
+};
+
+use crate::components::{Button, ButtonSize, ButtonVariant};
+use crate::settings::SettingsStore;
+use crate::shell::{FileOp, OpProgress};
+use crate::text_input::{InputEvent, TextInput};
+use crate::theme;
+use crate::workspace::Workspace;
+
+/// What the name typed under the list of libraries is for.
+#[derive(Clone, PartialEq, Eq)]
+enum Naming {
+    New,
+    Rename(PathBuf),
+    Duplicate(PathBuf),
+}
+
+/// The box that lists the libraries, over the window.
+pub(crate) struct LibraryDesk {
+    folder: PathBuf,
+    /// `None` until the folder was read.
+    held: Option<Vec<LibrarySummary>>,
+    naming: Option<Naming>,
+    name: Entity<TextInput>,
+    _enter: Subscription,
+    /// The library that is to be deleted, once that is confirmed.
+    deleting: Option<PathBuf>,
+    busy: bool,
+    error: Option<String>,
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+    bar: crate::scrollbar::ScrollbarDrag,
+}
+
+fn libraries_folder(cx: &App) -> String {
+    SettingsStore::try_global(cx).map_or_default(|store| {
+        let folder = &store.read(cx).settings.project_libraries;
+        folder.trim().to_owned()
+    })
+}
+
+fn version_text(info: &LibraryInfo) -> String {
+    if info.version == 0 {
+        t!("library.unpublished").into_owned()
+    } else {
+        t!("library.version", version = info.version).into_owned()
+    }
+}
+
+/// A box in the middle of what it is over, with `below` always in sight under its scrolling `body`.
+/// Clicking beside it does what `close` says.
+fn boxed(
+    id: &'static str,
+    width: f32,
+    scroll: &ScrollHandle,
+    bar: &crate::scrollbar::ScrollbarDrag,
+    close: impl Fn(&mut Window, &mut App) + 'static,
+    body: Vec<AnyElement>,
+    below: Vec<AnyElement>,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| close(window, cx))
+        .child(
+            div()
+                .occlude()
+                .w(theme::scaled_px(width))
+                .max_w_full()
+                .max_h(gpui::relative(0.9))
+                .rounded(theme::r_8())
+                .bg(theme::overlay())
+                .shadow(theme::elev_3())
+                .text_color(theme::text())
+                .flex()
+                .flex_col()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    div()
+                        .relative()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .id("library-box-body")
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .track_scroll(scroll)
+                                .p(theme::s_16())
+                                .flex()
+                                .flex_col()
+                                .gap(theme::s_8())
+                                .children(body),
+                        )
+                        .child(crate::scrollbar::scrollbar(scroll.clone(), Rc::clone(bar))),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .p(theme::s_16())
+                        .flex()
+                        .flex_col()
+                        .gap(theme::s_8())
+                        .children(below),
+                ),
+        )
+}
+
+fn heading(text: String) -> AnyElement {
+    div()
+        .text_size(theme::fs_14())
+        .child(text)
+        .into_any_element()
+}
+
+fn muted(text: String) -> AnyElement {
+    div()
+        .text_color(theme::text_muted())
+        .child(text)
+        .into_any_element()
+}
+
+fn failed(error: &str) -> AnyElement {
+    div()
+        .debug_selector(|| "library-error".to_owned())
+        .text_color(theme::danger())
+        .child(error.to_owned())
+        .into_any_element()
+}
+
+fn row_of(children: Vec<Button>) -> AnyElement {
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(theme::s_8())
+        .children(children)
+        .into_any_element()
+}
+
+impl Workspace {
+    /// Opens the box that lists the libraries.
+    pub(crate) fn open_library_design(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = cx.new(|cx| TextInput::new(t!("project.col_name").to_string(), cx).key_stop());
+        let enter =
+            cx.subscribe_in(
+                &name,
+                window,
+                |this, _, event: &InputEvent, window, cx| match event {
+                    InputEvent::Confirm => this.finish_naming(window, cx),
+                    InputEvent::Cancel => this.name_library(None, String::new(), window, cx),
+                    InputEvent::Changed => {}
+                },
+            );
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        self.library_desk = Some(LibraryDesk {
+            folder: PathBuf::from(libraries_folder(cx)),
+            held: None,
+            naming: None,
+            name,
+            _enter: enter,
+            deleting: None,
+            busy: false,
+            error: None,
+            focus,
+            scroll: ScrollHandle::new(),
+            bar: crate::scrollbar::ScrollbarDrag::default(),
+        });
+        self.list_libraries(cx);
+    }
+
+    fn list_libraries(&self, cx: &mut Context<Self>) {
+        let Some(desk) = &self.library_desk else {
+            return;
+        };
+        let folder = desk.folder.clone();
+        cx.spawn(async move |this, cx| {
+            let held = cx
+                .background_spawn({
+                    let folder = folder.clone();
+                    async move { arke_project::libraries(&folder) }
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(desk) = this.library_desk.as_mut()
+                    && desk.folder == folder
+                {
+                    desk.held = Some(held);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn close_library_design(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.library_desk = None;
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+
+    /// Runs `change` away from the window. A library it gives opens; the list is read again.
+    fn change_libraries(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce() -> Result<Option<PathBuf>, String> + Send + 'static,
+    ) {
+        let Some(desk) = self.library_desk.as_mut().filter(|desk| !desk.busy) else {
+            return;
+        };
+        desk.busy = true;
+        desk.error = None;
+        let (tx, rx) = flume::bounded(1);
+        // A thread of its own: the Recycle Bin needs one.
+        crate::explorer::spawn_thread("project-library", move || {
+            let _ = tx.send(change());
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let done = rx.recv_async().await.unwrap_or(Ok(None));
+            let _ = this.update_in(cx, |this, window, cx| {
+                if let Some(desk) = this.library_desk.as_mut() {
+                    desk.busy = false;
+                }
+                match done {
+                    Ok(Some(root)) => this.open_library(&root, window, cx),
+                    Ok(None) => {
+                        if let Some(desk) = this.library_desk.as_mut() {
+                            desk.naming = None;
+                            desk.deleting = None;
+                        }
+                    }
+                    Err(error) => {
+                        if let Some(desk) = this.library_desk.as_mut() {
+                            desk.error = Some(error);
+                        }
+                    }
+                }
+                this.list_libraries(cx);
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn open_library(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        self.library_desk = None;
+        let slide = root.join(format!("{}.slide", item_name(root)));
+        self.open_project_tab(self.active, slide, window, cx);
+        cx.notify();
+    }
+
+    fn name_library(
+        &mut self,
+        naming: Option<Naming>,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(desk) = self.library_desk.as_mut() else {
+            return;
+        };
+        desk.error = None;
+        desk.deleting = None;
+        let focus = if naming.is_some() {
+            desk.name.update(cx, |input, cx| input.set_text(name, cx));
+            desk.name.read(cx).focus_handle(cx)
+        } else {
+            desk.focus.clone()
+        };
+        desk.naming = naming;
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Closes the library's tabs: Windows neither renames nor deletes a folder while something in
+    /// it is watched. Whether there were any.
+    fn leave_library(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mut any = false;
+        for ix in (0..self.tabs.len()).rev() {
+            let shows = self.tabs[ix].project.as_ref().is_some_and(|pane| {
+                let folder = pane.read(cx).project_folder();
+                folder.is_some_and(|folder| arke_core::path::same(&folder, root))
+            });
+            if !shows {
+                continue;
+            }
+            any = true;
+            if self.tabs.len() > 1 {
+                self.close_tab(ix, window, cx);
+                continue;
+            }
+            self.dismiss_project(ix, window, cx);
+            let view = self.active_view().clone();
+            let parent = root.parent().map(Path::to_path_buf);
+            view.update(cx, |view, cx| {
+                view.leave_project_cover();
+                if let Some(parent) = parent {
+                    view.navigate_selecting(parent, arke_core::NavKind::New, None, cx);
+                }
+            });
+        }
+        if let Some(desk) = self.library_desk.as_ref().filter(|_| any) {
+            window.focus(&desk.focus, cx);
+        }
+        any
+    }
+
+    fn finish_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(desk) = &self.library_desk else {
+            return;
+        };
+        let Some(naming) = desk.naming.clone() else {
+            return;
+        };
+        let name = desk.name.read(cx).text().trim().to_owned();
+        let folder = desk.folder.clone();
+        let who = actor(cx);
+        let was_open = match &naming {
+            Naming::Rename(root) if !name.is_empty() => self.leave_library(root, window, cx),
+            _ => false,
+        };
+        self.change_libraries(window, cx, move || {
+            match naming {
+                Naming::New => arke_project::create_library(&folder, &name, &who).map(Some),
+                Naming::Duplicate(root) => {
+                    arke_project::duplicate_library(&root, &name, &who).map(Some)
+                }
+                Naming::Rename(root) => arke_project::rename_library(&root, &name, &who)
+                    .map(|root| was_open.then_some(root)),
+            }
+            .map_err(|error| error_text(&error))
+        });
+    }
+
+    fn delete_library(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let shell = Arc::clone(&self.services.shell);
+        let owner = crate::shell::window_ref(window);
+        let was_open = self.leave_library(&root, window, cx);
+        self.change_libraries(window, cx, move || {
+            if was_open {
+                // Its watches end on threads of their own.
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            let op = FileOp::Delete {
+                recycle: shell.has_recycle_bin(&root),
+                paths: vec![root],
+            };
+            let (done, _) = shell.file_op_tracked(&op, owner, &Arc::new(OpProgress::default()));
+            done.map(|_| None).map_err(|error| error.to_string())
+        });
+    }
+
+    /// Draws the box that lists the libraries over the window.
+    pub(in crate::workspace) fn render_library_design(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let desk = self.library_desk.as_ref()?;
+        let this = cx.entity().downgrade();
+        let mut body = vec![heading(t!("library.design").to_string())];
+        if desk.folder.as_os_str().is_empty() {
+            body.push(muted(t!("project.library_unset").to_string()));
+        } else {
+            body.push(muted(desk.folder.display().to_string()));
+            if desk.held.as_ref().is_some_and(Vec::is_empty) {
+                body.push(muted(t!("library.none").to_string()));
+            }
+            for (ix, library) in desk.held.iter().flatten().enumerate() {
+                body.push(Self::library_row(ix, library, desk, cx));
+            }
+            body.extend(Self::library_naming(desk, window, cx));
+        }
+
+        let mut below = Vec::new();
+        if desk.naming.is_none() && !desk.folder.as_os_str().is_empty() {
+            below.push(
+                Button::new("library-new", t!("library.new").to_string())
+                    .key_stop()
+                    .variant(ButtonVariant::Primary)
+                    .disabled(desk.busy)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        let who = actor(cx);
+                        if who.name.trim().is_empty() || who.initials.trim().is_empty() {
+                            this.library_desk = None;
+                            this.open_settings_for_projects(window, cx);
+                            return;
+                        }
+                        this.name_library(Some(Naming::New), String::new(), window, cx);
+                    })),
+            );
+        }
+        below.push(
+            Button::new("library-close", t!("project.close_setup").to_string())
+                .key_stop()
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.close_library_design(window, cx);
+                })),
+        );
+        let error = desk.error.as_deref().map(failed);
+        let below = error.into_iter().chain([row_of(below)]).collect();
+        let close = move |window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.close_library_design(window, cx));
+        };
+        Some(
+            boxed(
+                "library-design",
+                560.,
+                &desk.scroll,
+                &desk.bar,
+                close,
+                body,
+                below,
+            )
+            .track_focus(&desk.focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.close_library_design(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .into_any_element(),
+        )
+    }
+
+    fn library_row(
+        ix: usize,
+        library: &LibrarySummary,
+        desk: &LibraryDesk,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let root = library.root.clone();
+        let name = library.name.clone();
+        let quiet = |id: &str, label: String| {
+            Button::new(SharedString::from(format!("{id}-{ix}")), label)
+                .key_stop()
+                .size(ButtonSize::Small)
+                .disabled(desk.busy)
+        };
+        let count = t!("library.lists", count = library.lists);
+        let facts = if library.is_set_up() {
+            format!("{} · {count}", version_text(&library.info))
+        } else {
+            count.into_owned()
+        };
+        let acts = if library.is_set_up() {
+            let (open, rename, copy, delete) =
+                (root.clone(), root.clone(), root.clone(), root.clone());
+            let copied = name.clone();
+            let held = name.clone();
+            vec![
+                quiet("library-open", t!("project.menu_open").to_string()).on_click(cx.listener(
+                    move |this, _: &ClickEvent, window, cx| this.open_library(&open, window, cx),
+                )),
+                quiet("library-rename", t!("project.menu_rename").to_string()).on_click(
+                    cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        let naming = Naming::Rename(rename.clone());
+                        this.name_library(Some(naming), held.clone(), window, cx);
+                    }),
+                ),
+                quiet("library-duplicate", t!("library.duplicate").to_string()).on_click(
+                    cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        let naming = Naming::Duplicate(copy.clone());
+                        this.name_library(Some(naming), format!("{copied} 2"), window, cx);
+                    }),
+                ),
+                quiet("library-delete", t!("project.menu_delete").to_string()).on_click(
+                    cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.name_library(None, String::new(), window, cx);
+                        if let Some(desk) = this.library_desk.as_mut() {
+                            desk.deleting = Some(delete.clone());
+                        }
+                    }),
+                ),
+            ]
+        } else {
+            let plain = root.clone();
+            vec![
+                quiet("library-set-up", t!("library.set_up").to_string()).on_click(cx.listener(
+                    move |this, _: &ClickEvent, window, cx| {
+                        let root = plain.clone();
+                        let who = actor(cx);
+                        this.change_libraries(window, cx, move || {
+                            arke_project::set_up_library(&root, &who)
+                                .map(|()| None)
+                                .map_err(|error| error_text(&error))
+                        });
+                    },
+                )),
+            ]
+        };
+        let said = if library.is_set_up() {
+            library.info.description.clone()
+        } else {
+            t!("library.set_up_desc").into_owned()
+        };
+        let mut row = div()
+            .debug_selector(move || format!("library-row-{ix}"))
+            .flex()
+            .flex_col()
+            .gap(theme::s_4())
+            .py(theme::s_8())
+            .border_b_1()
+            .border_color(theme::line())
+            .child(name.clone())
+            .child(muted(facts))
+            .children((!said.is_empty()).then(|| muted(said)))
+            .child(row_of(acts));
+        if desk.deleting.as_ref() == Some(&root) {
+            row = row
+                .child(t!("library.delete_ask", name = name).into_owned())
+                .child(row_of(vec![
+                    Button::new("library-delete-yes", t!("project.menu_delete").to_string())
+                        .key_stop()
+                        .variant(ButtonVariant::Primary)
+                        .disabled(desk.busy)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.delete_library(root.clone(), window, cx);
+                        })),
+                    Button::new("library-delete-no", t!("project.cancel").to_string())
+                        .key_stop()
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            if let Some(desk) = this.library_desk.as_mut() {
+                                desk.deleting = None;
+                            }
+                            cx.notify();
+                        })),
+                ]));
+        }
+        row.into_any_element()
+    }
+
+    /// The field for a library's name, and what is done with it.
+    fn library_naming(
+        desk: &LibraryDesk,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let Some(naming) = &desk.naming else {
+            return Vec::new();
+        };
+        let (title, run) = match naming {
+            Naming::New => (t!("library.new"), t!("project.create")),
+            Naming::Rename(root) => {
+                let title = format!("{}: {}", t!("project.menu_rename"), item_name(root));
+                (title.into(), t!("project.menu_rename"))
+            }
+            Naming::Duplicate(root) => {
+                let title = format!("{}: {}", t!("library.duplicate"), item_name(root));
+                (title.into(), t!("library.duplicate"))
+            }
+        };
+        let focused = desk.name.focus_handle(cx).is_focused(window);
+        vec![
+            muted(title.into_owned()),
+            grown_project_field(&desk.name, focused, 280., 500., window, cx).into_any_element(),
+            row_of(vec![
+                Button::new("library-name-ok", run.into_owned())
+                    .key_stop()
+                    .variant(ButtonVariant::Primary)
+                    .disabled(desk.busy)
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.finish_naming(window, cx);
+                    })),
+                Button::new("library-name-cancel", t!("project.cancel").to_string())
+                    .key_stop()
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.name_library(None, String::new(), window, cx);
+                    })),
+            ]),
+        ]
+    }
+}
+
+/// The fields of a library's details, in the order they are listed.
+const FIELDS: usize = 9;
+
+fn field_label(ix: usize) -> String {
+    match ix {
+        0 => t!("library.f_description"),
+        1 => t!("library.f_author"),
+        2 => t!("library.f_organisation"),
+        3 => t!("library.f_framework"),
+        4 => t!("library.f_country"),
+        5 => t!("library.f_language"),
+        6 => t!("library.f_effective"),
+        7 => t!("library.f_contact"),
+        _ => t!("library.f_notes"),
+    }
+    .into_owned()
+}
+
+fn field_values(info: &mut LibraryInfo) -> [&mut String; FIELDS] {
+    [
+        &mut info.description,
+        &mut info.author,
+        &mut info.organisation,
+        &mut info.framework,
+        &mut info.country,
+        &mut info.language,
+        &mut info.effective,
+        &mut info.contact,
+        &mut info.notes,
+    ]
+}
+
+/// What a library page has open over it.
+pub(super) enum LibraryBox {
+    /// The library's details.
+    Info(Vec<Entity<TextInput>>),
+    /// What the next version would change. `None` until it is known.
+    Publish {
+        changes: Option<Result<Vec<LibraryChange>, String>>,
+        note: Entity<TextInput>,
+    },
+    /// An item's properties.
+    Item(Box<ItemFacts>),
+}
+
+/// What is shown of an item.
+pub(super) struct ItemFacts {
+    name: String,
+    place: String,
+    is: Option<ItemVersion>,
+    list: Option<Checklist>,
+}
+
+/// The box open over the page.
+pub(super) struct OpenBox {
+    shows: LibraryBox,
+    /// Escape in one of its fields closes it.
+    _fields: Vec<Subscription>,
+    busy: bool,
+    error: Option<String>,
+    scroll: ScrollHandle,
+    bar: crate::scrollbar::ScrollbarDrag,
+}
+
+impl OpenBox {
+    fn new(shows: LibraryBox, window: &Window, cx: &mut Context<ProjectPane>) -> Self {
+        let fields = match &shows {
+            LibraryBox::Info(inputs) => &inputs[..],
+            LibraryBox::Publish { note, .. } => std::slice::from_ref(note),
+            LibraryBox::Item(_) => &[],
+        };
+        let fields = fields
+            .iter()
+            .map(|input| {
+                cx.subscribe_in(input, window, |pane, _, event: &InputEvent, window, cx| {
+                    if matches!(event, InputEvent::Cancel) {
+                        pane.close_library_box(window, cx);
+                    }
+                })
+            })
+            .collect();
+        Self {
+            shows,
+            _fields: fields,
+            busy: false,
+            error: None,
+            scroll: ScrollHandle::new(),
+            bar: crate::scrollbar::ScrollbarDrag::default(),
+        }
+    }
+}
+
+/// The bytes of the file at `path` with its version in them, if its type has a place for it.
+fn marked(path: &Path, is: &ItemVersion) -> Result<Option<Vec<u8>>, String> {
+    let extension = path
+        .extension()
+        .map_or_default(|ext| ext.to_string_lossy().to_lowercase());
+    let write: fn(Vec<u8>, &LibraryMark) -> Result<Vec<u8>, MarkError> = if extension == "pdf" {
+        arke_core::pdf_properties::mark
+    } else if library_mark::is_markable_office(&extension) {
+        |bytes, mark| library_mark::mark_office(&bytes, mark)
+    } else {
+        return Ok(None);
+    };
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let mark = LibraryMark {
+        name: is.library_name.clone(),
+        library: is.library.clone(),
+        item: is.id.clone(),
+        version: is.version.to_string(),
+    };
+    write(bytes, &mark)
+        .map(Some)
+        .map_err(|error| error.to_string())
+}
+
+/// The version an item says it is of itself, wherever it is.
+fn version_inside(path: &Path, list: Option<&Checklist>) -> Option<ItemVersion> {
+    if let Some(is) = list.and_then(|list| list.library.as_ref()) {
+        return Some(ItemVersion {
+            library_name: String::new(),
+            library: is.library.clone(),
+            id: is.id.clone(),
+            version: is.version,
+            at: is.at,
+        });
+    }
+    let is_pdf = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
+    let mark = if is_pdf {
+        arke_core::pdf_properties::read(path)?.library
+    } else {
+        let file = std::fs::File::open(path).ok()?;
+        arke_core::office_properties::read(std::io::BufReader::new(file))?.library
+    }?;
+    Some(ItemVersion {
+        library_name: mark.name,
+        library: mark.library,
+        id: mark.item,
+        version: mark.version.parse().ok()?,
+        at: 0,
+    })
+}
+
+/// The checklist at `path`, with the answers tried out in it if it is a library's.
+pub(super) fn read_list(path: &Path) -> Result<Checklist, arke_project::Error> {
+    let mut list = arke_project::load_checklist(path)?;
+    arke_project::show_trial(path, &mut list);
+    Ok(list)
+}
+
+/// As [`read_list`], for checklists that were read already.
+pub(super) fn with_trials(mut lists: Vec<(PathBuf, Checklist)>) -> Vec<(PathBuf, Checklist)> {
+    for (path, list) in &mut lists {
+        arke_project::show_trial(path, list);
+    }
+    lists
+}
+
+/// Which version of a library's checklist the file at `path` is.
+pub(crate) fn list_mark(path: &Path) -> Option<LibraryMark> {
+    let is = arke_project::item_version(path).or_else(|| {
+        let list = arke_project::load_checklist(path).ok()?;
+        version_inside(path, Some(&list))
+    })?;
+    Some(LibraryMark {
+        name: is.library_name,
+        library: is.library,
+        item: is.id,
+        version: is.version.to_string(),
+    })
+}
+
+/// The line that says which version a checklist is, in its preview.
+pub(super) fn version_line(path: &Path, list: &Checklist) -> Option<String> {
+    let is = arke_project::item_version(path).or_else(|| version_inside(path, Some(list)))?;
+    let version = t!("library.version", version = is.version);
+    Some(if is.library_name.is_empty() {
+        version.into_owned()
+    } else {
+        format!("{} · {version}", is.library_name)
+    })
+}
+
+impl ProjectPane {
+    /// Whether the checklist's wording and rules are being edited.
+    pub(super) fn in_author_mode(&self) -> bool {
+        self.author_mode || self.is_library()
+    }
+
+    /// Whether the page shows a library, which is always edited as in author mode.
+    pub(super) fn is_library(&self) -> bool {
+        self.library_info().is_some()
+    }
+
+    fn library_info(&self) -> Option<&LibraryInfo> {
+        self.project.as_ref()?.state.library.as_ref()
+    }
+
+    pub(super) fn open_library_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut info) = self.library_info().cloned() else {
+            return;
+        };
+        let inputs: Vec<_> = field_values(&mut info)
+            .into_iter()
+            .enumerate()
+            .map(|(ix, value)| {
+                let value = std::mem::take(value);
+                cx.new(|cx| {
+                    let mut input = TextInput::new(field_label(ix), cx).key_stop();
+                    input.set_text(value, cx);
+                    input
+                })
+            })
+            .collect();
+        if let Some(first) = inputs.first() {
+            window.focus(&first.read(cx).focus_handle(cx), cx);
+        }
+        self.library_box = Some(OpenBox::new(LibraryBox::Info(inputs), window, cx));
+        cx.notify();
+    }
+
+    pub(super) fn open_publish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(root) = self.project_folder() else {
+            return;
+        };
+        // A field saves when it loses the focus.
+        window.focus(&self.focus, cx);
+        let note =
+            cx.new(|cx| TextInput::new(t!("library.publish_note").to_string(), cx).key_stop());
+        let shows = LibraryBox::Publish {
+            changes: None,
+            note,
+        };
+        self.library_box = Some(OpenBox::new(shows, window, cx));
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(async move {
+                    arke_project::library_changes(&root).map_err(|error| error_text(&error))
+                })
+                .await;
+            let _ = this.update(cx, |pane, cx| {
+                if let Some(LibraryBox::Publish { changes, .. }) =
+                    pane.library_box.as_mut().map(|open| &mut open.shows)
+                {
+                    *changes = Some(found);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(super) fn open_item_facts(&self, path: PathBuf, window: &Window, cx: &mut Context<Self>) {
+        let Some(root) = self.project_folder() else {
+            return;
+        };
+        cx.spawn_in(window, async move |this, cx| {
+            let facts = cx
+                .background_spawn(async move {
+                    let list = arke_project::load_checklist(&path)
+                        .ok()
+                        .filter(|_| arke_project::is_list_path(&path));
+                    let key = item_key(&root, &path);
+                    let docs = format!("{}/", arke_project::DOCS_DIR);
+                    ItemFacts {
+                        name: item_name(&path),
+                        place: key.strip_prefix(&docs).unwrap_or(&key).to_owned(),
+                        is: arke_project::item_version(&path)
+                            .or_else(|| version_inside(&path, list.as_ref())),
+                        list,
+                    }
+                })
+                .await;
+            let _ = this.update_in(cx, |pane, window, cx| {
+                let shows = LibraryBox::Item(Box::new(facts));
+                pane.library_box = Some(OpenBox::new(shows, window, cx));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn close_library_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.library_box = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn save_library_info(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(root) = self.project_folder() else {
+            return;
+        };
+        let Some(open) = self.library_box.as_mut().filter(|open| !open.busy) else {
+            return;
+        };
+        let LibraryBox::Info(inputs) = &open.shows else {
+            return;
+        };
+        let mut info = LibraryInfo::default();
+        for (value, input) in field_values(&mut info).into_iter().zip(inputs) {
+            input.read(cx).text().trim().clone_into(value);
+        }
+        open.busy = true;
+        let who = actor(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let saved = cx
+                .background_spawn(async move {
+                    arke_project::save_library_info(&root, info, &who).map(|_| ())
+                })
+                .await;
+            let _ = this.update_in(cx, |pane, window, cx| pane.box_done(saved, window, cx));
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn box_done(
+        &mut self,
+        done: Result<(), arke_project::Error>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match done {
+            Ok(()) => {
+                self.close_library_box(window, cx);
+                self.reload_and_check(window, cx);
+            }
+            Err(error) => {
+                if let Some(open) = self.library_box.as_mut() {
+                    open.busy = false;
+                    open.error = Some(error_text(&error));
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    fn publish(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(root) = self.project_folder() else {
+            return;
+        };
+        let Some(open) = self.library_box.as_mut().filter(|open| !open.busy) else {
+            return;
+        };
+        let LibraryBox::Publish { note, .. } = &open.shows else {
+            return;
+        };
+        let note = note.read(cx).text().to_owned();
+        open.busy = true;
+        open.error = None;
+        let who = actor(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_spawn(async move {
+                    arke_project::publish_library(&root, &note, &who, &marked)
+                })
+                .await;
+            let _ = this.update_in(cx, |pane, window, cx| {
+                let done = done.map(|made| {
+                    let mut said = t!("library.published", version = made.version).into_owned();
+                    if !made.unmarked.is_empty() {
+                        let names: Vec<String> =
+                            made.unmarked.iter().map(|path| item_name(path)).collect();
+                        said.push(' ');
+                        said.push_str(&t!("library.unmarked", names = names.join(", ")));
+                    }
+                    pane.notice = Some(said);
+                });
+                pane.box_done(done, window, cx);
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// The box that is open over the page.
+    pub(super) fn render_library_box(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let open = self.library_box.as_ref()?;
+        let this = cx.entity().downgrade();
+        let (id, title, mut body, act) = match &open.shows {
+            LibraryBox::Info(inputs) => (
+                "library-info",
+                t!("library.info"),
+                self.info_rows(inputs, window, cx),
+                Some(
+                    Button::new("library-info-save", t!("workspaces.save").to_string())
+                        .disabled(open.busy)
+                        .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                            pane.save_library_info(window, cx);
+                        })),
+                ),
+            ),
+            LibraryBox::Publish { changes, note } => {
+                let any = matches!(changes, Some(Ok(changes)) if !changes.is_empty());
+                (
+                    "library-publish",
+                    t!("library.publish"),
+                    self.publish_rows(changes.as_ref(), note, window, cx),
+                    any.then(|| {
+                        Button::new("library-publish-now", t!("library.publish").to_string())
+                            .disabled(open.busy)
+                            .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                                pane.publish(window, cx);
+                            }))
+                    }),
+                )
+            }
+            LibraryBox::Item(facts) => (
+                "item-properties",
+                t!("menu.properties"),
+                self.fact_rows(facts),
+                None,
+            ),
+        };
+        body.insert(0, heading(title.into_owned()));
+        let mut below: Vec<AnyElement> = open.error.as_deref().map(failed).into_iter().collect();
+        below.push(row_of(
+            act.map(|act| act.key_stop().variant(ButtonVariant::Primary))
+                .into_iter()
+                .chain([
+                    Button::new("library-box-close", t!("project.close_setup").to_string())
+                        .key_stop()
+                        .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                            pane.close_library_box(window, cx);
+                        })),
+                ])
+                .collect(),
+        ));
+        let close = move |window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |pane, cx| pane.close_library_box(window, cx));
+        };
+        Some(
+            boxed(id, 520., &open.scroll, &open.bar, close, body, below)
+                .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        pane.close_library_box(window, cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .into_any_element(),
+        )
+    }
+
+    fn info_rows(
+        &self,
+        inputs: &[Entity<TextInput>],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        if let Some(project) = &self.project {
+            rows.push(fact("library-id", t!("library.guid"), &project.state.id));
+        }
+        for (ix, input) in inputs.iter().enumerate() {
+            let focused = input.focus_handle(cx).is_focused(window);
+            rows.push(muted(field_label(ix)));
+            rows.push(
+                grown_project_field(input, focused, 280., 480., window, cx).into_any_element(),
+            );
+        }
+        let releases = self.library_info().map_or(&[][..], |info| &info.releases);
+        if !releases.is_empty() {
+            rows.push(heading(t!("library.releases").to_string()));
+        }
+        for release in releases.iter().rev() {
+            let when = format_unix(&*self.shell, release.at);
+            let version = t!("library.version", version = release.version);
+            rows.push(
+                div()
+                    .child(format!("{version} · {when} · {}", release.by))
+                    .children((!release.note.is_empty()).then(|| muted(release.note.clone())))
+                    .into_any_element(),
+            );
+        }
+        rows
+    }
+
+    fn publish_rows(
+        &self,
+        changes: Option<&Result<Vec<LibraryChange>, String>>,
+        note: &Entity<TextInput>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let changes = match changes {
+            None => return vec![muted(t!("info.loading").to_string())],
+            Some(Err(error)) => return vec![failed(error)],
+            Some(Ok(changes)) if changes.is_empty() => {
+                return vec![muted(t!("library.publish_none").to_string())];
+            }
+            Some(Ok(changes)) => changes,
+        };
+        let next = self.library_info().map_or(0, |info| info.version) + 1;
+        let mut rows = vec![muted(
+            t!("library.publish_items", version = next).into_owned(),
+        )];
+        for (ix, change) in changes.iter().enumerate() {
+            let how = match change.change {
+                ChangeKind::New => t!("library.is_new"),
+                ChangeKind::Changed => t!("library.is_changed"),
+                ChangeKind::Removed => t!("library.is_removed"),
+            };
+
+            rows.push(
+                div()
+                    .debug_selector(move || format!("library-change-{ix}"))
+                    .flex()
+                    .gap(theme::s_8())
+                    .child(div().flex_1().min_w_0().child(change.path.clone()))
+                    .child(muted(how.into_owned()))
+                    .into_any_element(),
+            );
+        }
+        let focused = note.focus_handle(cx).is_focused(window);
+        rows.push(muted(t!("library.publish_note").to_string()));
+        rows.push(grown_project_field(note, focused, 280., 480., window, cx).into_any_element());
+        rows
+    }
+
+    fn fact_rows(&self, facts: &ItemFacts) -> Vec<AnyElement> {
+        let mut rows = vec![
+            fact("item-name", t!("project.col_name"), &facts.name),
+            fact("item-place", t!("project.col_path"), &facts.place),
+        ];
+        if let Some(is) = &facts.is {
+            let version = is.version.to_string();
+            rows.push(fact("item-version", t!("library.version_label"), &version));
+            if is.at > 0 {
+                let when = format_unix(&*self.shell, is.at);
+                rows.push(fact("item-published", t!("library.published_on"), &when));
+            }
+            if !is.library_name.is_empty() {
+                rows.push(fact(
+                    "item-library",
+                    t!("library.library"),
+                    &is.library_name,
+                ));
+            }
+            rows.push(fact("item-guid", t!("library.guid"), &is.id));
+        } else {
+            if self.is_library() {
+                let none = t!("library.unpublished");
+                rows.push(fact("item-version", t!("library.version_label"), &none));
+            }
+            if let Some(list) = &facts.list {
+                rows.push(fact("item-guid", t!("library.guid"), &list.id));
+            }
+        }
+        let Some(list) = &facts.list else {
+            return rows;
+        };
+        rows.push(heading(t!("library.steps").to_string()));
+        let part = |id: &str| {
+            let part = list.library.as_ref()?.parts.get(id)?;
+            Some(t!("library.version", version = part.version).into_owned())
+        };
+        for group in &list.groups {
+            rows.push(part_row(&group.title, part(&group.id), false));
+            for step in &group.steps {
+                let text = format!("{} {}", step.code, step.text);
+                rows.push(part_row(text.trim(), part(&step.id), true));
+            }
+        }
+        rows
+    }
+
+    /// Says that answers in a library only try out its rules.
+    pub(super) fn trial_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        (self.is_library() && self.checklist.is_some()).then(|| {
+            div()
+                .debug_selector(|| "library-trial".to_owned())
+                .flex()
+                .items_center()
+                .gap(theme::s_8())
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_color(theme::text_muted())
+                        .child(t!("library.trial").to_string()),
+                )
+                .child(
+                    Button::new("library-trial-clear", t!("library.trial_clear").to_string())
+                        .key_stop()
+                        .size(ButtonSize::Small)
+                        .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                            pane.clear_trial(window, cx);
+                        })),
+                )
+                .into_any_element()
+        })
+    }
+
+    fn clear_trial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(root), Some(path)) = (self.project_folder(), self.checklist_path.clone()) else {
+            return;
+        };
+        window.focus(&self.focus, cx);
+        arke_project::forget_trial(&root);
+        // What is typed but not saved goes too.
+        self.drafts.clear();
+        self.checklist_path = None;
+        self.checklist = None;
+        self.pending_open = Some(path);
+        self.reload(window, cx);
+    }
+}
+
+fn fact(id: &'static str, label: impl Into<SharedString>, value: &str) -> AnyElement {
+    div()
+        .flex()
+        .gap(theme::s_8())
+        .child(
+            div()
+                .flex_none()
+                .w(theme::scaled_px(130.))
+                .text_color(theme::text_muted())
+                .child(label.into()),
+        )
+        .child(
+            div()
+                .debug_selector(move || id.to_owned())
+                .min_w_0()
+                .child(value.to_owned()),
+        )
+        .into_any_element()
+}
+
+fn part_row(text: &str, version: Option<String>, step: bool) -> AnyElement {
+    div()
+        .flex()
+        .gap(theme::s_8())
+        .when(step, |row| row.pl(theme::s_16()))
+        .child(div().flex_1().min_w_0().child(text.to_owned()))
+        .children(version.map(muted))
+        .into_any_element()
+}

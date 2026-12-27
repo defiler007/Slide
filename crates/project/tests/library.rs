@@ -1,0 +1,323 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Libraries: how they are made, versioned, renamed and copied.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a test may stop at the first thing that is not as it should be"
+)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use arke_project::{
+    Actor, AnswerValue, ChangeKind, Checklist, Error, LibraryInfo, Published, RuleWhen, StepPatch,
+    StepRule, add_file, create_checklist, create_folder, create_library, docs_dir,
+    duplicate_library, item_version, join_library, libraries, library_changes, load_checklist,
+    load_project, move_item, publish_library, rename_item, rename_library, save_answers,
+    save_library_info, set_step_rules, set_up_library, update_step,
+};
+
+fn me() -> Actor {
+    Actor {
+        account: "maria".into(),
+        name: "Maria".into(),
+        initials: "MA".into(),
+    }
+}
+
+struct Held {
+    dir: tempfile::TempDir,
+    root: PathBuf,
+    docs: PathBuf,
+    list: PathBuf,
+}
+
+/// A library with a folder, a checklist in it and a file beside it.
+fn held() -> Held {
+    let dir = tempfile::tempdir().unwrap();
+    let root = create_library(dir.path(), "Audit", &me()).unwrap();
+    let docs = docs_dir(&root);
+    let folder = create_folder(&root, &docs, "Cash", &me()).unwrap();
+    let list = create_checklist(&root, &folder, "Bank", &me()).unwrap();
+    let from = dir.path().join("Letter.txt");
+    fs::write(&from, "Dear bank").unwrap();
+    add_file(&root, &docs, &from, &me()).unwrap();
+    Held {
+        dir,
+        root,
+        docs,
+        list,
+    }
+}
+
+fn publish(root: &Path) -> Published {
+    publish_library(root, "", &me(), &|_, _| Ok(None)).unwrap()
+}
+
+fn changes(root: &Path) -> Vec<(String, ChangeKind)> {
+    let found = library_changes(root).unwrap();
+    found.into_iter().map(|c| (c.path, c.change)).collect()
+}
+
+fn version(path: &Path) -> Option<u32> {
+    item_version(path).map(|is| is.version)
+}
+
+fn first_step(list: &Checklist) -> arke_project::Step {
+    list.groups[0].steps[0].clone()
+}
+
+fn reword(path: &Path, text: &str) {
+    let step = first_step(&load_checklist(path).unwrap());
+    update_step(path, &step.id, &step.code, text, step.answer_type, &me()).unwrap();
+}
+
+#[test]
+fn only_what_changed_gets_the_next_version() {
+    let held = held();
+    let letter = held.docs.join("Letter.txt");
+    assert_eq!(changes(&held.root).len(), 3);
+    assert_eq!(version(&held.list), None);
+    assert_eq!(publish(&held.root).version, 1);
+    assert_eq!(changes(&held.root), []);
+    let again = publish_library(&held.root, "", &me(), &|_, _| Ok(None));
+    assert!(matches!(again, Err(Error::NothingToPublish)));
+
+    arke_project::add_step(&held.list, None, &me()).unwrap();
+    reword(&held.list, "Is there a confirmation?");
+    assert_eq!(
+        changes(&held.root),
+        [("Cash/Bank.list".to_owned(), ChangeKind::Changed)]
+    );
+    assert_eq!(publish(&held.root).version, 2);
+    assert_eq!((version(&held.list), version(&letter)), (Some(2), Some(1)));
+
+    // A step has a version of its own.
+    reword(&held.list, "Is there a bank confirmation?");
+    publish(&held.root);
+    let list = load_checklist(&held.list).unwrap();
+    let mark = list.library.clone().unwrap();
+    let steps: Vec<u32> = list.groups[0]
+        .steps
+        .iter()
+        .map(|step| mark.parts[&step.id].version)
+        .collect();
+    assert_eq!((mark.version, steps), (3, vec![3, 2]));
+    assert_eq!(mark.id, list.id);
+
+    fs::remove_file(&letter).unwrap();
+    assert_eq!(
+        changes(&held.root),
+        [("Letter.txt".to_owned(), ChangeKind::Removed)]
+    );
+    publish(&held.root);
+    let info = load_project(&held.root).unwrap().state.library.unwrap();
+    let counts: Vec<_> = info
+        .releases
+        .iter()
+        .map(|release| {
+            (
+                release.version,
+                release.added,
+                release.changed,
+                release.removed,
+            )
+        })
+        .collect();
+    assert_eq!(
+        counts,
+        [(1, 3, 0, 0), (2, 0, 1, 0), (3, 0, 1, 0), (4, 0, 0, 1)]
+    );
+}
+
+#[test]
+fn an_item_keeps_its_id_when_it_is_moved_or_renamed() {
+    let held = held();
+    let letter = held.docs.join("Letter.txt");
+    publish(&held.root);
+    let id = item_version(&letter).unwrap().id;
+    let list_id = item_version(&held.list).unwrap().id;
+    let renamed = rename_item(&held.root, &letter, "Request.txt", &me()).unwrap();
+    let folder = rename_item(&held.root, &held.docs.join("Cash"), "Bank", &me()).unwrap();
+    let moved = move_item(&held.root, &renamed, &folder, &me()).unwrap();
+    assert_eq!(item_version(&moved).unwrap().id, id);
+    publish(&held.root);
+    assert_eq!(item_version(&moved).unwrap().id, id);
+    // The checklist only sits in a folder with another name.
+    let list = folder.join("Bank.list");
+    let now = item_version(&list).unwrap();
+    assert_eq!((now.id, now.version), (list_id, 1));
+
+    // Moved by another program: known again by what it holds.
+    let outside = held.docs.join("Elsewhere.txt");
+    fs::rename(&moved, &outside).unwrap();
+    publish(&held.root);
+    assert_eq!(item_version(&outside).unwrap().id, id);
+
+    // Another file at its place is another item.
+    fs::remove_file(&outside).unwrap();
+    let from = held.dir.path().join("Elsewhere.txt");
+    fs::write(&from, "Something else").unwrap();
+    add_file(&held.root, &held.docs, &from, &me()).unwrap();
+    publish(&held.root);
+    assert_ne!(item_version(&outside).unwrap().id, id);
+}
+
+#[test]
+fn a_file_with_its_version_written_into_it_is_not_changed_by_that() {
+    let held = held();
+    let letter = held.docs.join("Letter.txt");
+    let from = held.dir.path().join("Signed.txt");
+    fs::write(&from, "Signed").unwrap();
+    let signed = add_file(&held.root, &held.docs, &from, &me()).unwrap();
+    let done = publish_library(&held.root, "First", &me(), &|path, is| {
+        if path == signed {
+            return Err("signed".into());
+        }
+        let text = fs::read_to_string(path).unwrap();
+        Ok(Some(format!("{text} v{}", is.version).into_bytes()))
+    })
+    .unwrap();
+    assert_eq!(done.unmarked, std::slice::from_ref(&signed));
+    assert_eq!(fs::read_to_string(&letter).unwrap(), "Dear bank v1");
+    assert_eq!(
+        version(&signed),
+        Some(1),
+        "the record knows it all the same"
+    );
+    assert_eq!(changes(&held.root), []);
+}
+
+#[test]
+fn answers_tried_out_in_a_library_are_never_written() {
+    let held = held();
+    let before = fs::read(&held.list).unwrap();
+    let step = first_step(&load_checklist(&held.list).unwrap());
+    let patch = |expected_revision| StepPatch {
+        step_id: step.id.clone(),
+        expected_revision,
+        value: Some(AnswerValue::Choice("yes".into())),
+        comment: "Tried".into(),
+        complete: true,
+    };
+    save_answers(&held.list, &[patch(0)], &me()).unwrap();
+    assert_eq!(fs::read(&held.list).unwrap(), before);
+    assert!(save_answers(&held.list, &[patch(0)], &me()).is_err());
+    let mut list = load_checklist(&held.list).unwrap();
+    assert_eq!(first_step(&list).answer.value, None);
+    arke_project::show_trial(&held.list, &mut list);
+    assert!(first_step(&list).answer.complete);
+    publish(&held.root);
+    assert_eq!(
+        first_step(&load_checklist(&held.list).unwrap())
+            .answer
+            .value,
+        None
+    );
+    assert!(arke_project::forget_trial(&held.root));
+    let mut list = load_checklist(&held.list).unwrap();
+    arke_project::show_trial(&held.list, &mut list);
+    assert!(!first_step(&list).answer.complete);
+}
+
+#[test]
+fn a_copy_is_a_library_of_its_own() {
+    let held = held();
+    let other = create_checklist(&held.root, &held.docs, "Other", &me()).unwrap();
+    let target = first_step(&load_checklist(&other).unwrap()).id;
+    let step = first_step(&load_checklist(&held.list).unwrap()).id;
+    let rule = StepRule {
+        id: "rule".into(),
+        when: RuleWhen::No,
+        targets: vec![target],
+        tags: Vec::new(),
+    };
+    set_step_rules(&held.list, &step, &[], vec![rule], &me()).unwrap();
+    publish(&held.root);
+    let copy = duplicate_library(&held.root, "Audit 2", &me()).unwrap();
+    let states = [&held.root, &copy].map(|root| load_project(root).unwrap().state);
+    assert_ne!(states[0].id, states[1].id);
+    let info = states[1].library.clone().unwrap();
+    assert_eq!((info.version, info.releases.len()), (0, 0));
+    let docs = docs_dir(&copy);
+    let list = load_checklist(&docs.join("Cash").join("Bank.list")).unwrap();
+    assert_ne!(list.id, load_checklist(&held.list).unwrap().id);
+    assert_eq!(list.library, None);
+    let copied = first_step(&load_checklist(&docs.join("Other.list")).unwrap()).id;
+    assert_eq!(first_step(&list).rules[0].targets, [copied]);
+    assert_eq!(publish(&copy).version, 1);
+}
+
+#[test]
+fn a_library_is_renamed_with_its_folder_and_keeps_its_id() {
+    let held = held();
+    let info = LibraryInfo {
+        framework: "ISA".into(),
+        version: 9,
+        ..LibraryInfo::default()
+    };
+    publish(&held.root);
+    save_library_info(&held.root, info, &me()).unwrap();
+    let id = load_project(&held.root).unwrap().state.id;
+    let next = rename_library(&held.root, "ISA audit", &me()).unwrap();
+    let found = libraries(held.dir.path());
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (&found[0].root, found[0].name.as_str()),
+        (&next, "ISA audit")
+    );
+    assert_eq!((found[0].id.as_str(), found[0].lists), (id.as_str(), 1));
+    assert_eq!(found[0].info.framework, "ISA");
+    assert_eq!(found[0].info.version, 1, "only publishing gives a version");
+    // Only the case of a letter.
+    let next = rename_library(&next, "ISA Audit", &me()).unwrap();
+    assert_eq!(libraries(held.dir.path())[0].root, next);
+    create_library(held.dir.path(), "Tax", &me()).unwrap();
+    assert!(rename_library(&next, "tax", &me()).is_err());
+}
+
+#[test]
+fn a_plain_folder_of_checklists_becomes_a_library() {
+    let held = held();
+    let plain = held.dir.path().join("Old");
+    fs::create_dir_all(plain.join("Cash")).unwrap();
+    fs::copy(&held.list, plain.join("Cash").join("Bank.list")).unwrap();
+    arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
+    let found = libraries(held.dir.path());
+    let names: Vec<_> = found
+        .iter()
+        .map(|library| (library.name.as_str(), library.is_set_up(), library.lists))
+        .collect();
+    assert_eq!(names, [("Audit", true, 1), ("Old", false, 1)]);
+    set_up_library(&plain, &me()).unwrap();
+    assert!(docs_dir(&plain).join("Cash").join("Bank.list").exists());
+    assert!(libraries(held.dir.path())[1].is_set_up());
+    assert!(set_up_library(&plain, &me()).is_err());
+    // A project can still take its checklists from it.
+    let client = held.dir.path().join("Client");
+    arke_project::import_library(&client, held.dir.path(), "Old").unwrap();
+    assert!(docs_dir(&client).join("Bank.list").exists());
+}
+
+#[test]
+fn whoever_edits_a_library_may_change_everything_in_it() {
+    let held = held();
+    let other = Actor {
+        account: "eleni".into(),
+        name: "Eleni".into(),
+        initials: "EL".into(),
+    };
+    assert!(create_folder(&held.root, &held.docs, "Tax", &other).is_err());
+    join_library(&held.root, &other).unwrap();
+    join_library(&held.root, &other).unwrap();
+    create_folder(&held.root, &held.docs, "Tax", &other).unwrap();
+    let state = load_project(&held.root).unwrap().state;
+    assert_eq!(state.members.len(), 2);
+    assert!(!arke_project::may_archive(&state, &other));
+    let project = arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
+    assert!(join_library(&project.root, &other).is_err());
+}

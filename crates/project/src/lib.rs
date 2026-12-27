@@ -21,9 +21,9 @@ mod store;
 pub use error::Error;
 pub use format::{
     Answer, AnswerType, AnswerValue, Archived, Checklist, ChecklistRight, ChecklistRights,
-    FORMAT_VERSION, Group, Member, MemberStatus, NO_EXCEPTIONS, ProjectDetails, ProjectFile,
-    ProjectPolicies, ProjectState, ProjectTag, Role, RuleWhen, SEE_COMMENT, SignOff, SignRole,
-    SignRules, Step, StepRule,
+    FORMAT_VERSION, Group, LibraryInfo, ListVersion, Member, MemberStatus, NO_EXCEPTIONS,
+    PartVersion, ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Release,
+    Role, RuleWhen, SEE_COMMENT, SignOff, SignRole, SignRules, Step, StepRule,
 };
 pub use rules::{
     CircleLink, Placed, Reason, Shown, Verdict, circles, for_answer, for_groups, reasons,
@@ -47,6 +47,12 @@ pub use store::{
     scan_integrity_counted, scan_integrity_progress, set_checklist_title, set_file_tags,
     set_group_rules, set_group_tags, set_member_initials, set_sign_mark, set_signoff,
     set_step_rules, set_step_tags, stamp_new_files, steps_in, update_step,
+};
+pub use store::{
+    ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, Published,
+    create_library, duplicate_library, forget_trial, item_version, join_library, libraries,
+    library_changes, publish_library, rename_library, save_library_info, set_up_library,
+    show_trial,
 };
 pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
 pub use store::{

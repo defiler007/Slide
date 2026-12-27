@@ -103,6 +103,12 @@ pub enum Error {
     /// A library has no checklists to copy.
     #[error("{0} has no checklists")]
     EmptyLibrary(PathBuf),
+    /// The folder is a project, or nothing of Slide's.
+    #[error("{0} is not a library")]
+    NotLibrary(PathBuf),
+    /// Nothing in the library changed since its last version.
+    #[error("nothing changed since the last version")]
+    NothingToPublish,
     /// A completed step cannot be changed until it is unmarked.
     #[error("this step is complete; unmark it before changing it")]
     StepComplete,

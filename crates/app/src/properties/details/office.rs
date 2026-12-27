@@ -131,5 +131,6 @@ pub(super) fn read(path: &Path) -> super::DocumentFields {
             t!("props.office_slides_tip"),
         ));
     }
+    fields.extend(props.library.iter().flat_map(super::library_fields));
     (fields, props.signatures)
 }
