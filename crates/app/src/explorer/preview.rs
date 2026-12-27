@@ -566,8 +566,12 @@ impl Explorer {
         path: &Path,
         width: Pixels,
         screen: (gpui::Size<Pixels>, f32),
+        again: bool,
         cx: &mut Context<Self>,
     ) {
+        // Kept until a file is shown: this request may be overtaken by the next.
+        let held = self.project_preview_again.as_deref() == Some(path);
+        self.project_preview_again = (again || held).then(|| path.to_path_buf());
         self.project_preview = self.project_preview.wrapping_add(1);
         let asked = self.project_preview;
         let fs = Arc::clone(&self.services.fs);
@@ -587,6 +591,7 @@ impl Explorer {
                     explorer.preview.update(cx, PreviewPane::clear);
                     return;
                 };
+                let again = explorer.project_preview_again.take().is_some();
                 let mut props = explorer.preview_props();
                 props.look_open = false;
                 props.look_leaving = None;
@@ -596,6 +601,10 @@ impl Explorer {
                 props.bordered = false;
                 explorer.preview.update(cx, |preview, cx| {
                     preview.set_props(props, cx);
+                    if again && let Some(shown) = &mut preview.preview {
+                        // As if it had been saved since.
+                        shown.entry.modified = None;
+                    }
                     preview.show(path, entry, cx);
                 });
             });

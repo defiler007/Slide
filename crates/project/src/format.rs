@@ -514,6 +514,18 @@ pub struct Checklist {
     /// Preparer / reviewer sign-off, if any.
     #[serde(default)]
     pub sign_off: Option<SignOff>,
+    /// What the tag ids in it stand for, if it has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_source: Option<TagSource>,
+}
+
+/// The project that the tag ids in a checklist belong to. Another project has other ids.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagSource {
+    /// The project's id.
+    pub project: String,
+    /// The names of the tags, by id.
+    pub names: BTreeMap<u64, String>,
 }
 
 /// A named group of steps.

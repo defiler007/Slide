@@ -26,7 +26,8 @@ pub use format::{
     SignRules, Step, StepRule,
 };
 pub use rules::{
-    CircleLink, Placed, Reason, Shown, Verdict, circles, for_groups, reasons, rule_matches, ruled,
+    CircleLink, Placed, Reason, Shown, Verdict, circles, for_answer, for_groups, reasons,
+    rule_matches, ruled,
 };
 pub use store::ItemSignOff;
 pub use store::StepRef;
@@ -34,7 +35,7 @@ pub use store::{
     Actor, LibraryDelta, OpenProject, SaveOutcome, StepPatch, account_name, add_file, add_group,
     add_step, adopt_dropped_lists, append_library_checklist, approve_member, can_change_structure,
     can_edit_checklist, can_use_library, check_delete, check_library_updates, checklists_in,
-    clear_list_open, clear_open_for_pid, copy_checklist, copy_item, create_checklist,
+    clear_list_open, clear_open_for_pid, copy_checklist, copy_item, copy_items, create_checklist,
     create_folder, create_project, delete_item, delete_steps, docs_dir, docs_fingerprint,
     find_project_root, import_library, is_list_path, is_slide_path, item_is_busy, landing_index,
     list_checklists, list_is_open, list_libraries, list_library_checklists, list_tree,

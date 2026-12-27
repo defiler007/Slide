@@ -2497,7 +2497,7 @@ fn applying_tags_to_several_steps_leaves_untouched_tags_alone(cx: &mut TestAppCo
     for name in ["Cash", "Tax"] {
         arke_project::save_project_tag(&project.root, &who, None, name, "*", 0).unwrap();
     }
-    arke_project::set_step_tags(&list, &[(steps[0].id.clone(), vec![1])], &who).unwrap();
+    arke_project::set_step_tags(&list, &[(steps[0].id.clone(), vec![1])], None, &who).unwrap();
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     cx.update(|window, _| window.activate_window());
     open_planning(cx, &steps[0].id);
@@ -3653,14 +3653,14 @@ fn a_rule_reads_choices_in_the_interface_language_and_names_its_group() {
     rust_i18n::set_locale("el-GR");
     let rule = arke_project::StepRule {
         id: String::new(),
-        when: arke_project::RuleWhen::Equals("yes".to_owned()),
+        when: arke_project::RuleWhen::Equals("see_comment".to_owned()),
         targets: vec![group.id.clone()],
         tags: Vec::new(),
     };
     let line =
         crate::workspace::project::rules::rule_line_with(&rule, &list, Some(&path), &[], &[], &[]);
     rust_i18n::set_locale("en");
-    assert!(line.contains("Ναι"), "{line}");
+    assert!(line.contains("δείτε το σχόλιο"), "{line}");
     assert!(line.contains(&group.title), "{line}");
     assert!(!line.contains(&group.id), "{line}");
 }
@@ -3676,7 +3676,7 @@ fn a_folder_closes_after_a_hidden_file_was_searched_for(cx: &mut TestAppContext)
     std::fs::write(folder.join("shown.txt"), b"shown").unwrap();
     let state = arke_project::save_project_tag(&project.root, &me, None, "Later", "🏷️", 0).unwrap();
     let tag = state.tags.last().unwrap().id;
-    arke_project::set_file_tags(&project.root, &file, vec![tag], &me).unwrap();
+    arke_project::set_file_tags(&project.root, &file, &[tag], None, &me).unwrap();
     let list = planning_list(&project);
     let rule = arke_project::StepRule {
         id: String::new(),

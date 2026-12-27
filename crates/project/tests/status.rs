@@ -477,6 +477,228 @@ fn rules_in_a_copy_act_on_the_copy() {
     );
 }
 
+/// "One.list", whose first step hides the first of "Two.list" in the same folder.
+fn pair(held: &Held, folder: &Path) -> [PathBuf; 2] {
+    let new = |name: &str| create_checklist(&held.root, folder, name, &held.me).unwrap();
+    let pair = [new("One"), new("Two")];
+    let rules = vec![hide(&first_step(&pair[1]).id)];
+    set_step_rules(&pair[0], &first_step(&pair[0]).id, &[], rules, &held.me).unwrap();
+    pair
+}
+
+fn first_step(list: &Path) -> arke_project::Step {
+    load_checklist(list).unwrap().groups[0].steps[0].clone()
+}
+
+#[test]
+fn checklists_copied_together_keep_their_rules_about_each_other() {
+    let held = held();
+    let folder = arke_project::create_folder(&held.root, &held.docs, "Work", &held.me).unwrap();
+    let pair = pair(&held, &folder);
+    let mut copies = vec![held.docs.join("Again"), held.docs.join("Later")];
+    for copy in &copies {
+        fs::create_dir(copy).unwrap();
+        for list in &pair {
+            fs::copy(list, copy.join(list.file_name().unwrap())).unwrap();
+        }
+    }
+    adopt_dropped_lists(&held.root).unwrap();
+    let other = create_project(held.dir.path(), "Other", &held.me).unwrap();
+    let docs = arke_project::docs_dir(&other.root);
+    let items = pair.each_ref().map(|list| (list.as_path(), docs.as_path()));
+    let mut told = 0;
+    let gone = held.docs.join("Gone.list");
+    let items = [items[0], items[1], (&gone, &docs)];
+    let (made, failed) =
+        arke_project::copy_items(&other.root, &items, &held.me, || told += 1).unwrap();
+    assert_eq!((made.len(), told), (2, 2), "one that fails keeps the rest");
+    assert!(failed.is_some());
+    copies.extend([docs, folder]);
+    let mut seen = std::collections::HashSet::new();
+    for folder in copies {
+        let two = first_step(&folder.join("Two.list")).id;
+        let rules = first_step(&folder.join("One.list")).rules;
+        assert_eq!(rules[0].targets, std::slice::from_ref(&two), "{folder:?}");
+        assert!(seen.insert(two), "each has ids of its own");
+    }
+}
+
+#[test]
+fn tags_are_told_by_name_in_another_project() {
+    let held = held();
+    let tag = |root: &Path, name: &str| {
+        let state = arke_project::save_project_tag(root, &held.me, None, name, "", 1).unwrap();
+        state.tags.last().unwrap().id
+    };
+    let (cash, stock) = (tag(&held.root, "Cash"), tag(&held.root, "Stock"));
+    let folder = arke_project::create_folder(&held.root, &held.docs, "Work", &held.me).unwrap();
+    let inner = arke_project::create_folder(&held.root, &folder, "Papers", &held.me).unwrap();
+    let list = create_checklist(&held.root, &folder, "One", &held.me).unwrap();
+    let step = first_step(&list).id;
+    arke_project::set_file_tags(&held.root, &inner, &[cash, stock], None, &held.me).unwrap();
+    set_step_tags(&list, &[(step.clone(), vec![cash])], None, &held.me).unwrap();
+    let rule = StepRule {
+        targets: Vec::new(),
+        tags: vec![stock],
+        ..hide("")
+    };
+    set_step_rules(&list, &step, &[], vec![rule], &held.me).unwrap();
+
+    let other = create_project(held.dir.path(), "Other", &held.me).unwrap();
+    let docs = arke_project::docs_dir(&other.root);
+    let payroll = tag(&other.root, "Payroll");
+    let there = tag(&other.root, "stock");
+    assert_eq!((payroll, there), (cash, stock), "the ids say nothing");
+    let there = {
+        // Tags of the same name with another id.
+        let third = tag(&other.root, "cash");
+        assert_ne!(third, cash);
+        (third, there)
+    };
+    let copy = copy_item(&other.root, &folder, &docs, &held.me).unwrap();
+    // Dropped in with another program, and pasted from a place outside any project.
+    let dropped = docs.join("Dropped.list");
+    fs::copy(&list, &dropped).unwrap();
+    let mailed = held.dir.path().join("Mailed.list");
+    fs::copy(&list, &mailed).unwrap();
+    let mailed = copy_item(&other.root, &mailed, &docs, &held.me).unwrap();
+    for _ in 0..2 {
+        adopt_dropped_lists(&other.root).unwrap();
+        for list in [&dropped, &mailed, &copy.join("One.list")] {
+            let step = first_step(list);
+            assert_eq!(step.tags, [there.0], "{list:?}");
+            assert_eq!(step.rules[0].tags, [there.1], "{list:?}");
+        }
+    }
+    let state = load_project(&other.root).unwrap().state;
+    let tags = &state.file_tags[&key(&other.root, &copy.join("Papers"))];
+    let mut both = vec![there.0, there.1];
+    both.sort_unstable();
+    assert_eq!(*tags, both);
+    // At home nothing changes.
+    adopt_dropped_lists(&held.root).unwrap();
+    assert_eq!(first_step(&list).tags, [cash]);
+}
+
+/// A project folder that was copied keeps its id, and its tags part from the first one's.
+#[test]
+fn tags_are_told_by_name_in_a_copied_project() {
+    let held = held();
+    let twin = held.dir.path().join("Twin");
+    copy_folder(&held.root, &twin);
+    let tag = |root: &Path, id: Option<u64>, name: &str| {
+        let state = arke_project::save_project_tag(root, &held.me, id, name, "", 1).unwrap();
+        state.tags.iter().find(|tag| tag.name == name).unwrap().id
+    };
+    let stock = tag(&held.root, None, "Stock");
+    assert_eq!(tag(&twin, None, "Payroll"), stock);
+    let there = tag(&twin, None, "Stock");
+    let step = first_step(&held.list).id;
+    set_step_tags(&held.list, &[(step, vec![stock])], None, &held.me).unwrap();
+    let dropped = arke_project::docs_dir(&twin).join("Dropped.list");
+    fs::copy(&held.list, &dropped).unwrap();
+    adopt_dropped_lists(&twin).unwrap();
+    assert_eq!(first_step(&dropped).tags, [there]);
+    // At home a new name for the tag, and a new tag with the old one, change nothing.
+    tag(&held.root, Some(stock), "Goods");
+    tag(&held.root, None, "Stock");
+    adopt_dropped_lists(&held.root).unwrap();
+    assert_eq!(first_step(&held.list).tags, [stock]);
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap().flatten() {
+        let next = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_folder(&entry.path(), &next);
+        } else {
+            fs::copy(entry.path(), next).unwrap();
+        }
+    }
+}
+
+/// A read-only checklist from another project does not keep the others from being taken up.
+#[test]
+fn a_read_only_checklist_keeps_nothing_else_back() {
+    let held = held();
+    let state = arke_project::save_project_tag(&held.root, &held.me, None, "Tax", "", 1).unwrap();
+    let tags = vec![state.tags[0].id];
+    let step = first_step(&held.list).id;
+    set_step_tags(&held.list, &[(step, tags)], None, &held.me).unwrap();
+    let other = create_project(held.dir.path(), "Other", &held.me).unwrap();
+    let docs = arke_project::docs_dir(&other.root);
+    let fixed = docs.join("A fixed.list");
+    fs::copy(&held.list, &fixed).unwrap();
+    let read_only = |on: bool| {
+        let mut rights = fs::metadata(&fixed).unwrap().permissions();
+        rights.set_readonly(on);
+        fs::set_permissions(&fixed, rights).unwrap();
+    };
+    read_only(true);
+    let own = docs.join("Planning").join("Planning.list");
+    let twin = docs.join("Z twin.list");
+    fs::copy(&own, &twin).unwrap();
+    // Only Windows refuses to replace such a file.
+    let _ = adopt_dropped_lists(&other.root);
+    let id = |list: &Path| load_checklist(list).unwrap().id;
+    let ids = (id(&own), id(&twin));
+    read_only(false);
+    assert_ne!(ids.0, ids.1);
+}
+
+#[test]
+fn tags_put_on_meanwhile_stay() {
+    let held = held();
+    let tag = |name: &str| {
+        let state =
+            arke_project::save_project_tag(&held.root, &held.me, None, name, "", 1).unwrap();
+        state.tags.last().unwrap().id
+    };
+    let (mine, theirs) = (tag("Mine"), tag("Theirs"));
+    let group = load_checklist(&held.list).unwrap().groups[0].clone();
+    let step = group.steps[0].id.clone();
+    // Each opened the dialog before the other saved.
+    for (tags, touched) in [([theirs], [theirs]), ([mine], [mine])] {
+        let steps = [(step.clone(), tags.to_vec())];
+        set_step_tags(&held.list, &steps, Some(&touched), &held.me).unwrap();
+        arke_project::set_group_tags(&held.list, &group.id, &tags, Some(&touched), &held.me)
+            .unwrap();
+        let file = &held.list;
+        arke_project::set_file_tags(&held.root, file, &tags, Some(&touched), &held.me).unwrap();
+    }
+    let both = [mine, theirs];
+    let group = load_checklist(&held.list).unwrap().groups[0].clone();
+    let state = load_project(&held.root).unwrap().state;
+    assert_eq!(group.tags, both);
+    assert_eq!(group.steps[0].tags, both);
+    assert_eq!(state.file_tags[&key(&held.root, &held.list)], both);
+    set_step_tags(&held.list, &[(step, Vec::new())], Some(&[mine]), &held.me).unwrap();
+    assert_eq!(first_step(&held.list).tags, [theirs]);
+}
+
+#[test]
+fn a_rule_an_import_leaves_out_is_no_library_update() {
+    let held = held();
+    let state = arke_project::save_project_tag(&held.root, &held.me, None, "Tax", "", 1).unwrap();
+    let rules = vec![
+        StepRule {
+            targets: Vec::new(),
+            tags: vec![state.tags[0].id],
+            ..hide("")
+        },
+        hide("in-no-checklist-of-the-library"),
+    ];
+    set_step_rules(&held.list, &first_step(&held.list).id, &[], rules, &held.me).unwrap();
+    let shelf = held.dir.path().join("Libraries");
+    fs::create_dir_all(shelf.join("Audit")).unwrap();
+    fs::copy(&held.list, shelf.join("Audit").join("Planning.list")).unwrap();
+    let other = create_project(held.dir.path(), "Other", &held.me).unwrap();
+    arke_project::import_library(&other.root, &shelf, "Audit").unwrap();
+    let news = arke_project::check_library_updates(&other.root, &shelf);
+    assert_eq!(news, []);
+}
+
 #[test]
 fn a_library_checklist_brings_its_rules_and_not_its_tags() {
     let held = held();
@@ -493,6 +715,7 @@ fn a_library_checklist_brings_its_rules_and_not_its_tags() {
     set_step_tags(
         &held.list,
         &[(steps[0].id.clone(), vec![state.tags[0].id])],
+        None,
         &held.me,
     )
     .unwrap();

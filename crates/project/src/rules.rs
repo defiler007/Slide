@@ -11,7 +11,7 @@
 //!   that is in it.
 //! - What is hidden decides nothing: the rules of a hidden step or group, and of the steps in a
 //!   hidden checklist, don't match. So hiding a question hides what follows from it as well.
-//! - A group is complete once the steps in it that show are.
+//! - A group is complete once the steps in it that show are. One without steps decides nothing.
 //! - Nothing hides itself: a rule leaves its own step, that step's group heading and its own
 //!   checklist, or the answer that hid them could not be taken back.
 //! - Rules that hide each other in a circle hide none of those that make up the circle. [`circles`]
@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use crate::format::{AnswerValue, Checklist, Group, RuleWhen, Step, StepRule};
+use crate::format::{AnswerType, AnswerValue, Checklist, Group, RuleWhen, Step, StepRule};
 
 /// A checklist with the tags that stand for all of it: its own and those of the folders it is in.
 #[derive(Clone, Copy, Debug)]
@@ -74,8 +74,9 @@ impl Verdict {
                 return next;
             }
             let circle = seen.iter().position(|held| *held == next);
-            let Some(from) = circle.or_else(|| (seen.len() > sources.len() + 1).then_some(1))
-            else {
+            // A group whose rule hides steps of its own needs a second round.
+            let limit = 2 * sources.len() + 2;
+            let Some(from) = circle.or_else(|| (seen.len() > limit).then_some(1)) else {
                 seen.push(next);
                 continue;
             };
@@ -160,6 +161,16 @@ impl Source<'_> {
         self.step.map_or(&self.group.id, |step| &step.id)
     }
 
+    /// A step of its group, without rules, to ask what reaches it.
+    fn beside<'a>(&'a self, step: &'a Step) -> Source<'a> {
+        Source {
+            list: self.list,
+            group: self.group,
+            step: Some(step),
+            rules: &[],
+        }
+    }
+
     fn is_step(&self, step_id: &str) -> bool {
         self.step.is_some_and(|step| step.id == step_id)
     }
@@ -184,7 +195,7 @@ impl Source<'_> {
 fn sources<'a>(lists: &[Placed<'a>]) -> Vec<Source<'a>> {
     let mut out = Vec::new();
     for (list, placed) in lists.iter().enumerate() {
-        for group in &placed.list.groups {
+        for group in placed.list.groups.iter().filter(|g| !g.steps.is_empty()) {
             let own = (None, group.rules.as_slice());
             let steps = group.steps.iter().map(|s| (Some(s), s.rules.as_slice()));
             for (step, rules) in std::iter::once(own).chain(steps) {
@@ -202,7 +213,8 @@ fn sources<'a>(lists: &[Placed<'a>]) -> Vec<Source<'a>> {
     out
 }
 
-/// For each target the sources that hide it now, by their place among all sources.
+/// For each target the sources that hide it, by their place among all sources.
+#[derive(Default)]
 struct Causes<'a> {
     ids: HashMap<&'a str, Vec<usize>>,
     tags: HashMap<u64, Vec<usize>>,
@@ -210,10 +222,7 @@ struct Causes<'a> {
 
 impl<'a> Causes<'a> {
     fn of(lists: &[Placed<'_>], sources: &[Source<'a>], hidden: &Verdict) -> Self {
-        let mut out = Self {
-            ids: HashMap::new(),
-            tags: HashMap::new(),
-        };
+        let mut out = Self::default();
         for (ix, source) in sources.iter().enumerate() {
             if !source.counts(lists, hidden) {
                 continue;
@@ -234,6 +243,25 @@ impl<'a> Causes<'a> {
         for tag in &rule.tags {
             self.tags.entry(*tag).or_default().push(source);
         }
+    }
+
+    /// What can hide all of `group`: not a rule of its own.
+    fn of_group(&self, group: &Group, sources: &[Source<'_>]) -> Vec<usize> {
+        self.of_id(&group.id)
+            .chain(self.of_tags(&group.tags))
+            .filter(|&cause| {
+                let source = &sources[cause];
+                source.step.is_some() || source.group.id != group.id
+            })
+            .collect()
+    }
+
+    /// Whether anything hides `step`, with `whole` for its group. Nothing hides itself.
+    fn hide_step(&self, step: &Step, whole: &[usize], sources: &[Source<'_>]) -> bool {
+        self.of_id(&step.id)
+            .chain(self.of_tags(&step.tags))
+            .chain(whole.iter().copied())
+            .any(|cause| !sources[cause].is_step(&step.id))
     }
 
     fn of_id(&self, id: &str) -> impl Iterator<Item = usize> {
@@ -295,12 +323,18 @@ impl<'a> Free<'a> {
         let before = self.len();
         self.add(&circle, lists, sources, rounds);
         if self.len() == before {
-            // A group whose own steps come and go with its rule.
+            // Groups that turn because their steps come and go by the rules of the circle.
             let hides = |id: &str| rounds.iter().any(|round| !round.shows_step(id));
             let groups = circle.iter().map(|&ix| &sources[ix]);
             for source in groups.filter(|source| source.step.is_none()) {
                 let turns = source.group.steps.iter().filter(|step| {
-                    hides(&step.id) && rounds.iter().any(|round| round.shows_step(&step.id))
+                    let own = source.beside(step);
+                    hides(&step.id)
+                        && rounds.iter().any(|round| round.shows_step(&step.id))
+                        && circle.iter().map(|&ix| &sources[ix]).any(|from| {
+                            let mut rules = from.rules.iter();
+                            rules.any(|rule| reaches(rule, from, &own, lists))
+                        })
                 });
                 self.ids.extend(turns.map(|step| step.id.as_str()));
             }
@@ -371,6 +405,15 @@ fn links<'a>(
                 if reaches(rule, source, &sources[at], lists) {
                     to.entry(at).or_default().push(rule);
                 }
+            }
+        }
+        // A complete group stays so without some of its steps: only one left with none turns.
+        if let Some(own) = to.get_mut(&ix)
+            && !can_go(source, sources, lists)
+        {
+            own.retain(|rule| rule.when == RuleWhen::Incomplete);
+            if own.is_empty() {
+                to.remove(&ix);
             }
         }
         if !to.is_empty() {
@@ -501,16 +544,6 @@ pub fn circles<'a>(lists: &[Placed<'a>], about: Option<&str>) -> Vec<Vec<CircleL
     let shared = components(&links);
     for (from, to) in &mut links {
         to.retain(|(ix, _)| shared[ix] == shared[from]);
-        // A complete group stays so without some of its steps: only one left with none turns.
-        let source = &sources[*from];
-        if let Some(own) = to.iter().position(|(ix, _)| ix == from)
-            && !can_go(source.group, &sources, lists)
-        {
-            to[own].1.retain(|rule| rule.when == RuleWhen::Incomplete);
-            if to[own].1.is_empty() {
-                to.remove(own);
-            }
-        }
     }
     let asked = |ix: usize| about.is_none_or(|id| sources[ix].id() == id);
     let mut order: Vec<(usize, usize)> = links
@@ -552,22 +585,13 @@ pub fn circles<'a>(lists: &[Placed<'a>], about: Option<&str>) -> Vec<Vec<CircleL
     out
 }
 
-/// Whether rules can hide every step of `group`.
-fn can_go(group: &Group, sources: &[Source<'_>], lists: &[Placed<'_>]) -> bool {
-    let list = |source: &&Source<'_>| source.group.id == group.id;
-    let Some(at) = sources.iter().find(list).map(|source| source.list) else {
-        return false;
-    };
-    group.steps.iter().all(|step| {
-        let as_source = Source {
-            list: at,
-            group,
-            step: Some(step),
-            rules: &[],
-        };
+/// Whether rules can hide every step of the group `of`.
+fn can_go(of: &Source<'_>, sources: &[Source<'_>], lists: &[Placed<'_>]) -> bool {
+    of.group.steps.iter().all(|step| {
+        let step = of.beside(step);
         sources.iter().any(|source| {
             let mut rules = source.rules.iter();
-            rules.any(|rule| reaches(rule, source, &as_source, lists))
+            rules.any(|rule| reaches(rule, source, &step, lists))
         })
     })
 }
@@ -594,24 +618,14 @@ fn pass(
         }
         for group in &placed.list.groups {
             let stays = free.ids.contains(group.id.as_str());
-            // Not by a rule of the group itself.
-            let whole: Vec<usize> = causes
-                .of_id(&group.id)
-                .chain(causes.of_tags(&group.tags))
-                .filter(|cause| {
-                    let source = &sources[*cause];
-                    !stays && (source.step.is_some() || source.group.id != group.id)
-                })
-                .collect();
+            let whole = if stays {
+                Vec::new()
+            } else {
+                causes.of_group(group, sources)
+            };
             let mut shows = stays || (group.steps.is_empty() && whole.is_empty());
             for step in &group.steps {
-                let hides = !free.ids.contains(step.id.as_str())
-                    && causes
-                        .of_id(&step.id)
-                        .chain(causes.of_tags(&step.tags))
-                        .chain(whole.iter().copied())
-                        .any(|cause| !sources[cause].is_step(&step.id));
-                if hides {
+                if !free.ids.contains(step.id.as_str()) && causes.hide_step(step, &whole, sources) {
                     out.steps.insert(step.id.clone());
                 } else {
                     shows = true;
@@ -692,24 +706,20 @@ pub fn reasons<'a>(lists: &[Placed<'a>], verdict: &Verdict, id: &str) -> Vec<Rea
 /// Ids of the steps and groups in `list` that rules in `lists` act on.
 #[must_use]
 pub fn ruled(lists: &[Placed<'_>], list: &Checklist) -> HashSet<String> {
-    let mut ids: HashSet<&str> = HashSet::new();
-    let mut tags: HashSet<u64> = HashSet::new();
-    for rule in sources(lists).iter().flat_map(|source| source.rules) {
-        ids.extend(rule.targets.iter().map(String::as_str));
-        tags.extend(&rule.tags);
+    let sources = sources(lists);
+    let mut all = Causes::default();
+    for (ix, source) in sources.iter().enumerate() {
+        source.rules.iter().for_each(|rule| all.add(rule, ix));
     }
-    let tagged = |held: &[u64]| held.iter().any(|tag| tags.contains(tag));
     let mut out = HashSet::new();
     for group in &list.groups {
-        let whole = ids.contains(group.id.as_str()) || tagged(&group.tags);
-        if whole {
+        let whole = all.of_group(group, &sources);
+        if !whole.is_empty() {
             out.insert(group.id.clone());
         }
-        for step in &group.steps {
-            if whole || ids.contains(step.id.as_str()) || tagged(&step.tags) {
-                out.insert(step.id.clone());
-            }
-        }
+        let steps = group.steps.iter();
+        let ruled = steps.filter(|step| all.hide_step(step, &whole, &sources));
+        out.extend(ruled.map(|step| step.id.clone()));
     }
     out
 }
@@ -758,12 +768,35 @@ pub fn rule_matches(step: &Step, when: &RuleWhen) -> bool {
         RuleWhen::Na => answer_text(step).eq_ignore_ascii_case("na"),
         RuleWhen::Empty => answer_text(step).trim().is_empty(),
         RuleWhen::Filled => !answer_text(step).trim().is_empty(),
-        RuleWhen::Equals(want) => {
-            answer_text(step).trim().to_lowercase() == want.trim().to_lowercase()
-        }
+        RuleWhen::Equals(want) => fold(answer_text(step)) == fold(want),
         RuleWhen::Contains(want) => {
-            let want = want.trim().to_lowercase();
-            !want.is_empty() && answer_text(step).to_lowercase().contains(&want)
+            let want = fold(want);
+            !want.is_empty() && fold(answer_text(step)).contains(&want)
+        }
+    }
+}
+
+/// `text` without the difference between capitals and small letters, letter by letter: a Greek
+/// sigma is the same at the end of a word and inside it.
+fn fold(text: &str) -> String {
+    let small = text.trim().chars().flat_map(char::to_lowercase);
+    small.map(|c| if c == 'ς' { 'σ' } else { c }).collect()
+}
+
+/// Whether a step answered with `answer` can ever meet this condition.
+#[must_use]
+pub fn for_answer(answer: AnswerType, when: &RuleWhen) -> bool {
+    let has = |choice: &str| answer == AnswerType::Text || answer.choices().contains(&choice);
+    match when {
+        RuleWhen::Complete | RuleWhen::Incomplete | RuleWhen::Empty | RuleWhen::Filled => true,
+        RuleWhen::Yes => has("yes"),
+        RuleWhen::No => has("no"),
+        RuleWhen::Na => has("na"),
+        RuleWhen::Equals(want) => has(&fold(want)),
+        RuleWhen::Contains(want) => {
+            let want = fold(want);
+            let mut choices = answer.choices().iter();
+            answer == AnswerType::Text || choices.any(|choice| choice.contains(&want))
         }
     }
 }
@@ -778,7 +811,7 @@ fn answer_text(step: &Step) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format::{Answer, AnswerType, FORMAT_VERSION};
+    use crate::format::{Answer, FORMAT_VERSION};
 
     fn step(id: &str, rules: Vec<StepRule>) -> Step {
         Step {
@@ -836,6 +869,7 @@ mod tests {
             revision: 1,
             groups,
             sign_off: None,
+            tag_source: None,
         }
     }
 
@@ -1166,6 +1200,92 @@ mod tests {
         assert_eq!(hidden(&[&list("l", vec![w, other])]).0, ["y"]);
     }
 
+    #[test]
+    fn groups_that_hide_steps_of_their_own_are_no_circle() {
+        let pair = |id: &str, next: &str| {
+            let mut open = step(&format!("{id}1"), Vec::new());
+            open.answer.complete = true;
+            let answered = said(step(&format!("{id}2"), Vec::new()), "yes");
+            let mut held = group(id, vec![open, answered]);
+            held.rules = hide(RuleWhen::Complete, &[&format!("{id}1")]);
+            held.rules.extend(hide(RuleWhen::Filled, &[next]));
+            held
+        };
+        let mut second = pair("w", "z");
+        second.steps.push(step("x", Vec::new()));
+        let last = group("k", vec![step("z", Vec::new())]);
+        let steps = hidden(&[&list("l", vec![pair("v", "x"), second, last])]).0;
+        assert_eq!(steps, ["v1", "w1", "x", "z"]);
+    }
+
+    #[test]
+    fn a_group_without_steps_decides_nothing() {
+        let mut empty = group("w", Vec::new());
+        empty.rules = hide(RuleWhen::Incomplete, &["f"]);
+        let list = list("l", vec![empty, group("f", vec![step("a", Vec::new())])]);
+        assert!(hidden(&[&list]).0.is_empty());
+        assert!(ruled(&[Placed::untagged(&list)], &list).is_empty());
+    }
+
+    #[test]
+    fn a_group_is_not_marked_for_its_own_rule() {
+        let mut own = group("w", vec![step("a", Vec::new())]);
+        own.tags = vec![7];
+        own.rules = vec![rule(RuleWhen::Complete, &["w"], &[7])];
+        let mut other = step("b", Vec::new());
+        other.tags = vec![7];
+        let list = list("l", vec![own, group("g", vec![other])]);
+        let marked = ruled(&[Placed::untagged(&list)], &list);
+        assert_eq!(marked, HashSet::from(["b".to_owned()]));
+    }
+
+    #[test]
+    fn a_greek_sigma_is_the_same_anywhere_in_a_word() {
+        let mut held = step("a", Vec::new());
+        held.answer.value = Some(AnswerValue::Text("ΕΡΓΑΣΙΑ ΤΕΛΟΣ".into()));
+        held.answer.complete = true;
+        for want in ["ΕΡΓΑΣ", "εργασ", "τέλος".replace('έ', "ε").as_str()] {
+            assert!(
+                rule_matches(&held, &RuleWhen::Contains(want.into())),
+                "{want}"
+            );
+        }
+        assert!(rule_matches(
+            &held,
+            &RuleWhen::Equals("εργασια τελος".into())
+        ));
+    }
+
+    #[test]
+    fn a_condition_fits_the_answers_there_are() {
+        let equals = |text: &str| RuleWhen::Equals(text.into());
+        assert!(for_answer(AnswerType::YesNo, &RuleWhen::No));
+        assert!(!for_answer(AnswerType::YesNo, &RuleWhen::Na));
+        assert!(!for_answer(AnswerType::Completion, &RuleWhen::Yes));
+        assert!(for_answer(AnswerType::Completion, &equals("see_comment")));
+        assert!(!for_answer(AnswerType::YesNoNa, &equals("see_comment")));
+        assert!(for_answer(AnswerType::Text, &equals("anything")));
+        assert!(for_answer(AnswerType::Completion, &RuleWhen::Filled));
+    }
+
+    #[test]
+    fn a_circle_elsewhere_shows_nothing_that_a_rule_hides() {
+        // "w" hides its only step and is then not complete; that step hides "n" all the same.
+        let mut w = group(
+            "w",
+            vec![said(step("a", hide(RuleWhen::Complete, &["n"])), "no")],
+        );
+        w.rules = hide(RuleWhen::Complete, &["a"]);
+        let mut other = group(
+            "g",
+            vec![step("n", Vec::new()), said(step("m", Vec::new()), "yes")],
+        );
+        other.rules = hide(RuleWhen::Complete, &["y"]);
+        let last = group("k", vec![step("y", Vec::new())]);
+        let steps = hidden(&[&list("l", vec![w, other, last])]).0;
+        assert_eq!(steps, ["n", "y"]);
+    }
+
     /// Many rules that share tags, above a circle, are looked through once.
     #[test]
     fn circles_in_a_large_project_are_found_quickly() {
@@ -1254,5 +1374,221 @@ mod tests {
         let verdict = Verdict::of(&placed);
         assert!(start.elapsed() < std::time::Duration::from_millis(500));
         assert!(!verdict.shows_step("5-6") && verdict.shows_step("5-7"));
+    }
+
+    /// Small numbers that look random, the same on every run.
+    struct Dice(u64);
+
+    impl Dice {
+        fn roll(&mut self, sides: u64) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0 % sides
+        }
+
+        fn tags(&mut self) -> Vec<u64> {
+            (0..3).filter(|_| self.roll(6) == 0).collect()
+        }
+
+        fn rules(&mut self, of_group: bool) -> Vec<StepRule> {
+            let count = self.roll(5) / 2;
+            let mut out = Vec::new();
+            for _ in 0..count {
+                let when = match self.roll(4) {
+                    0 => RuleWhen::Complete,
+                    1 => RuleWhen::Incomplete,
+                    _ if of_group => RuleWhen::Filled,
+                    2 => RuleWhen::Yes,
+                    _ => RuleWhen::No,
+                };
+                let target = match self.roll(4) {
+                    0 => format!("g{}", self.roll(5)),
+                    1 => String::new(),
+                    _ => format!("s{}", self.roll(10)),
+                };
+                let mut held = rule(when, &[&target], &self.tags());
+                held.targets.retain(|id| !id.is_empty());
+                out.push(held);
+            }
+            out
+        }
+
+        /// A project of two or three checklists, with the tags on each.
+        fn project(&mut self) -> Vec<(Checklist, Vec<u64>)> {
+            let (mut at_group, mut at_step) = (0, 0);
+            let mut out = Vec::new();
+            for ix in 0..2 + self.roll(2) {
+                let mut groups = Vec::new();
+                for _ in 0..=self.roll(2) {
+                    let mut steps = Vec::new();
+                    for _ in 0..self.roll(4) {
+                        let mut step = step(&format!("s{at_step}"), self.rules(false));
+                        step.tags = self.tags();
+                        step.answer.complete = self.roll(3) > 0;
+                        let value = if self.roll(2) == 0 { "yes" } else { "no" };
+                        if self.roll(4) > 0 {
+                            step.answer.value = Some(AnswerValue::Choice(value.into()));
+                        }
+                        steps.push(step);
+                        at_step += 1;
+                    }
+                    let mut group = group(&format!("g{at_group}"), steps);
+                    group.rules = self.rules(true);
+                    group.tags = self.tags();
+                    groups.push(group);
+                    at_group += 1;
+                }
+                out.push((list(&format!("l{ix}"), groups), self.tags()));
+            }
+            out
+        }
+    }
+
+    /// Whether a rule that acts now, going by `verdict`, hides the step. Written out plainly, to
+    /// hold the engine against.
+    fn hidden_by_a_rule(lists: &[Placed<'_>], verdict: &Verdict, at: &Step, of: &Group) -> bool {
+        lists.iter().any(|placed| {
+            !verdict.hides_list(&placed.list.id)
+                && placed.list.groups.iter().any(|group| {
+                    let shown = || group.steps.iter().filter(|s| verdict.shows_step(&s.id));
+                    let done = shown().count() > 0 && shown().all(|step| step.answer.complete);
+                    let of_group = !verdict.groups.contains(&group.id)
+                        && group.rules.iter().any(|rule| {
+                            let holds = !group.steps.is_empty()
+                                && match rule.when {
+                                    RuleWhen::Complete => done,
+                                    RuleWhen::Incomplete => !done,
+                                    _ => done && shown().all(|step| !answer_text(step).is_empty()),
+                                };
+                            let own = rule.targets.contains(&at.id)
+                                || rule.tags.iter().any(|tag| at.tags.contains(tag));
+                            let whole = group.id != of.id
+                                && (rule.targets.contains(&of.id)
+                                    || rule.tags.iter().any(|tag| of.tags.contains(tag)));
+                            holds && (own || whole)
+                        });
+                    let of_step = shown().any(|step| {
+                        step.id != at.id
+                            && step.rules.iter().any(|rule| {
+                                let answer = answer_text(step);
+                                let holds = match rule.when {
+                                    RuleWhen::Complete => step.answer.complete,
+                                    RuleWhen::Incomplete => !step.answer.complete,
+                                    RuleWhen::Yes => step.answer.complete && answer == "yes",
+                                    _ => step.answer.complete && answer == "no",
+                                };
+                                let mut tags = at.tags.iter().chain(&of.tags);
+                                holds
+                                    && (rule.targets.contains(&at.id)
+                                        || rule.targets.contains(&of.id)
+                                        || tags.any(|tag| rule.tags.contains(tag)))
+                            })
+                    });
+                    of_group || of_step
+                })
+        })
+    }
+
+    /// The project in a few lines, for a failure.
+    fn brief(project: &[(Checklist, Vec<u64>)]) -> String {
+        use std::fmt::Write as _;
+        let rules = |rules: &[StepRule]| {
+            let line =
+                |rule: &StepRule| format!("{:?}->{:?}{:?}", rule.when, rule.targets, rule.tags);
+            rules.iter().map(line).collect::<Vec<_>>().join(" ")
+        };
+        let mut out = String::new();
+        for (list, tags) in project {
+            let _ = writeln!(out, "\n{} {tags:?}", list.id);
+            for group in &list.groups {
+                let _ = writeln!(
+                    out,
+                    "  {} {:?} {}",
+                    group.id,
+                    group.tags,
+                    rules(&group.rules)
+                );
+                for step in &group.steps {
+                    let (done, said) = (step.answer.complete, answer_text(step));
+                    let own = rules(&step.rules);
+                    let _ = writeln!(out, "    {} {:?} {said} {done} {own}", step.id, step.tags);
+                }
+            }
+        }
+        out
+    }
+
+    fn list_hidden_by_a_rule(lists: &[Placed<'_>], verdict: &Verdict, at: &Placed<'_>) -> bool {
+        // A step with the checklist's tags, in no group of the project.
+        let mut probe = step("probe", Vec::new());
+        probe.tags = at.tags.to_vec();
+        let nowhere = group("nowhere", Vec::new());
+        let others: Vec<_> = lists
+            .iter()
+            .filter(|placed| placed.list.id != at.list.id)
+            .copied()
+            .collect();
+        hidden_by_a_rule(&others, verdict, &probe, &nowhere)
+    }
+
+    #[test]
+    fn random_projects_come_out_as_the_rules_say() {
+        let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+        let mut with_circle = 0;
+        for case in 0..5_000 {
+            let project = dice.project();
+            let lists: Vec<_> = project
+                .iter()
+                .map(|(list, tags)| Placed { list, tags })
+                .collect();
+            let verdict = Verdict::of(&lists);
+            let circles = circles(&lists, None);
+            with_circle += usize::from(!circles.is_empty());
+            let in_circle = |id: &str| !super::circles(&lists, Some(id)).is_empty();
+            for placed in &lists {
+                let acting = ruled(&lists, placed.list);
+                let gone = list_hidden_by_a_rule(&lists, &verdict, placed);
+                let hidden = verdict.hides_list(&placed.list.id);
+                assert!(
+                    gone || !hidden,
+                    "case {case}: list hidden by nothing: {}",
+                    brief(&project)
+                );
+                let mut inside = placed.list.groups.iter().flat_map(|group| {
+                    std::iter::once(&group.id).chain(group.steps.iter().map(|step| &step.id))
+                });
+                assert!(
+                    hidden || !gone || inside.any(|id| in_circle(id)),
+                    "case {case}: list shown against a rule: {}",
+                    brief(&project)
+                );
+                for group in &placed.list.groups {
+                    for step in &group.steps {
+                        let hides = hidden_by_a_rule(&lists, &verdict, step, group);
+                        let shows = verdict.shows_step(&step.id);
+                        let say = || format!("case {case}, {}: {}", step.id, brief(&project));
+                        assert!(shows || hides, "hidden by nothing, {}", say());
+                        assert!(shows || acting.contains(&step.id), "not ruled, {}", say());
+                        let circle = || in_circle(&step.id) || in_circle(&group.id);
+                        assert!(
+                            !shows || !hides || circle(),
+                            "shown against a rule, {}",
+                            say()
+                        );
+                        let reasons = reasons(&lists, &verdict, &step.id);
+                        let said = reasons.iter().any(|reason| reason.hides);
+                        assert_eq!(said, hides, "wrong reasons, {}", say());
+                    }
+                    let left = group.steps.iter().any(|step| verdict.shows_step(&step.id));
+                    let gone = verdict.groups.contains(&group.id);
+                    assert!(!(gone && left), "a heading is missing in case {case}");
+                }
+            }
+        }
+        assert!(
+            with_circle > 5_000 / 20 && with_circle < 5_000,
+            "{with_circle}"
+        );
     }
 }

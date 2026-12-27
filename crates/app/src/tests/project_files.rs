@@ -108,7 +108,7 @@ fn shown(cx: &mut VisualTestContext, ws: &Entity<Workspace>) -> Option<(String, 
     })
 }
 
-fn wait_shown(
+pub(super) fn wait_shown(
     cx: &mut VisualTestContext,
     ws: &Entity<Workspace>,
     name: &str,

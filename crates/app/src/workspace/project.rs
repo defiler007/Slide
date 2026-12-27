@@ -297,6 +297,8 @@ pub(crate) struct ProjectPane {
     confirm_delete: Option<PathBuf>,
     confirm_no_bin: bool,
     show_all_steps: bool,
+    /// The previewed checklist is to be read again: what it shows depends on the others too.
+    preview_again: bool,
     visibility_menu: Option<Point<Pixels>>,
     /// The list of rules that hide each other in a circle is open.
     circles_open: bool,
@@ -406,6 +408,11 @@ fn project_drag() -> &'static Mutex<Option<PathBuf>> {
     static DRAG: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
     DRAG.get_or_init(|| Mutex::new(None))
 }
+
+/// How long the project's folder is to be quiet before it is listed again, and how often that is
+/// waited for.
+const COPY_WAIT: Duration = Duration::from_millis(200);
+const COPY_WAITS: usize = 8;
 
 /// The room a step's code and text keep beside its answer, which goes under them otherwise.
 const STEP_WORDS_WIDTH: f32 = 180.;
@@ -640,6 +647,14 @@ impl ProjectPane {
 impl Focusable for ProjectPane {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
+    }
+}
+
+impl Drop for ProjectPane {
+    fn drop(&mut self) {
+        if let Some(root) = self.project_folder() {
+            rules::forget_shows_all(&root);
+        }
     }
 }
 
@@ -1517,6 +1532,7 @@ impl ProjectPane {
             confirm_delete: None,
             confirm_no_bin: false,
             show_all_steps: false,
+            preview_again: false,
             visibility_menu: None,
             circles_open: false,
             rule_edit: None,
@@ -1838,26 +1854,12 @@ impl ProjectPane {
                 self.lists = loaded.lists;
                 self.project_steps = loaded.steps;
                 self.apply_saved_tree_layout(cx);
-                let selected_file = self.selected.as_ref().is_some_and(|path| {
-                    self.tree
-                        .as_ref()
-                        .and_then(|tree| Self::find_item(tree, path))
-                        .is_some_and(|item| !item.is_dir)
-                });
-                if selected_file
-                    && let (Some(path), Some(explorer), Some((_, width))) = (
-                        self.selected.clone(),
-                        self.explorer.clone(),
-                        self.presented.clone(),
-                    )
-                {
-                    let screen = (window.viewport_size(), window.scale_factor());
-                    explorer.update(cx, |explorer, cx| {
-                        explorer.present_project_file(&path, width, screen, cx);
-                    });
-                } else if !selected_file {
-                    self.presented = None;
+                let hide = loaded.project.state.policies.hide_skipped;
+                if self.skipped_hidden != Some(hide) {
+                    self.skipped_hidden = Some(hide);
+                    self.show_all(!hide);
                 }
+                self.preview_loaded(found_again, window, cx);
                 let admin = loaded
                     .project
                     .state
@@ -1871,11 +1873,6 @@ impl ProjectPane {
                 self.setup_needed = admin
                     && !loaded.project.state.setup_done
                     && loaded.project.state.archived.is_none();
-                let hide = loaded.project.state.policies.hide_skipped;
-                if self.skipped_hidden != Some(hide) {
-                    self.skipped_hidden = Some(hide);
-                    self.show_all_steps = !hide;
-                }
                 self.project = Some(loaded.project);
                 if loaded.list_gone {
                     self.open_list_gone(cx);
@@ -1899,6 +1896,9 @@ impl ProjectPane {
                     self.scroll_tree_to(&path);
                 }
                 if let Some(path) = self.pending_rename.take() {
+                    if self.out_of_sight(&path) {
+                        self.show_all(true);
+                    }
                     self.start_rename(path, window, cx);
                 }
                 self.open_pending_checklist(window, cx);
@@ -1918,6 +1918,35 @@ impl ProjectPane {
             workspace.update(cx, |_, cx| cx.notify());
         }
         cx.notify();
+    }
+
+    /// Presents the selected file again after a load. A checklist is read again if the project was
+    /// `listed_anew`: what it shows depends on the others.
+    fn preview_loaded(&mut self, listed_anew: bool, window: &Window, cx: &mut Context<Self>) {
+        let selected_file = self.selected.as_ref().is_some_and(|path| {
+            self.tree
+                .as_ref()
+                .and_then(|tree| Self::find_item(tree, path))
+                .is_some_and(|item| !item.is_dir)
+        });
+        self.preview_again |= listed_anew;
+        if selected_file
+            && let (Some(path), Some(explorer), Some((_, width))) = (
+                self.selected.clone(),
+                self.explorer.clone(),
+                self.presented.clone(),
+            )
+        {
+            let screen = (window.viewport_size(), window.scale_factor());
+            let again =
+                std::mem::take(&mut self.preview_again) && arke_project::is_list_path(&path);
+            self.tell_preview();
+            explorer.update(cx, |explorer, cx| {
+                explorer.present_project_file(&path, width, screen, again, cx);
+            });
+        } else if !selected_file {
+            self.presented = None;
+        }
     }
 
     /// The open checklist was moved or deleted elsewhere: follows it, or closes it and says so.
@@ -2000,7 +2029,13 @@ impl ProjectPane {
                 });
             }
             while changes.recv_async().await.is_ok() {
-                while changes.try_recv().is_ok() {}
+                // What is being copied is looked at once it is there, if that does not take long.
+                for _ in 0..COPY_WAITS {
+                    cx.background_executor().timer(COPY_WAIT).await;
+                    if changes.drain().count() == 0 {
+                        break;
+                    }
+                }
                 let _ = this.update_in(cx, |pane, window, cx| {
                     pane.schedule_listing_refresh(window, cx);
                 });
@@ -2042,25 +2077,30 @@ impl ProjectPane {
                 .background_spawn({
                     let root = root.clone();
                     async move {
-                        arke_project::adopt_dropped_lists(&root)?;
+                        // A checklist that cannot be taken up keeps nothing else back.
+                        let adopted = arke_project::adopt_dropped_lists(&root);
                         arke_project::stamp_new_files(&root, &who);
-                        let Some(new) = arriving else {
-                            return Ok((PathBuf::new(), Vec::new()));
-                        };
-                        arke_project::place_arrived(
-                            &root,
-                            &new.dest,
-                            &new.names,
-                            new.before.as_deref(),
-                            &who,
-                        )
-                        .map(|placed| (new.dest, placed))
+                        let placed = arriving.map(|new| {
+                            arke_project::place_arrived(
+                                &root,
+                                &new.dest,
+                                &new.names,
+                                new.before.as_deref(),
+                                &who,
+                            )
+                            .map(|placed| (new.dest, placed))
+                        });
+                        let placed = placed.unwrap_or_else(|| Ok(Default::default()))?;
+                        Ok::<_, arke_project::Error>((placed, adopted.err()))
                     }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
                 match adopted {
-                    Ok((dest, placed)) => {
+                    Ok(((dest, placed), failed)) => {
+                        if let Some(error) = failed {
+                            pane.error = Some(error_text(&error));
+                        }
                         if let Some(new) = pane.arriving.as_mut().filter(|new| new.dest == dest) {
                             new.names.retain(|name| !placed.contains(name));
                             if new.names.is_empty() {
@@ -6204,7 +6244,7 @@ impl ProjectPane {
             return;
         };
         let tags: Vec<u64> = dialog.selected.iter().copied().collect();
-        let touched = dialog.touched;
+        let touched: Vec<u64> = dialog.touched.into_iter().collect();
         match dialog.target {
             TagTarget::File(path) => {
                 let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
@@ -6216,7 +6256,10 @@ impl ProjectPane {
                         .background_spawn({
                             let root = root.clone();
                             let path = path.clone();
-                            async move { arke_project::set_file_tags(&root, &path, tags, &actor) }
+                            async move {
+                                let touched = Some(touched.as_slice());
+                                arke_project::set_file_tags(&root, &path, &tags, touched, &actor)
+                            }
                         })
                         .await;
                     let _ = this.update(cx, |pane, cx| match saved {
@@ -6237,34 +6280,29 @@ impl ProjectPane {
                 })
                 .detach();
             }
-            TagTarget::Step(step_id) => {
-                self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
-                    arke_project::set_step_tags(path, &[(step_id, tags)], actor)
-                });
-            }
-            TagTarget::Steps(ids) => {
-                self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
-                    let list = arke_project::load_checklist(path)?;
-                    let steps: Vec<(String, Vec<u64>)> = ids
-                        .into_iter()
-                        .map(|id| {
-                            let held = list.step(&id).map_or(&[][..], |step| &step.tags);
-                            let kept = held.iter().filter(|tag| !touched.contains(tag));
-                            let put = tags.iter().filter(|tag| touched.contains(tag));
-                            let tags = kept.chain(put).copied().collect();
-                            (id, tags)
-                        })
-                        .collect();
-                    arke_project::set_step_tags(path, &steps, actor)
-                });
-            }
+            TagTarget::Step(step_id) => self.tag_steps(vec![step_id], tags, touched, window, cx),
+            TagTarget::Steps(ids) => self.tag_steps(ids, tags, touched, window, cx),
             TagTarget::Group(group_id) => {
                 self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
-                    arke_project::set_group_tags(path, &group_id, tags, actor)
+                    arke_project::set_group_tags(path, &group_id, &tags, Some(&touched), actor)
                 });
             }
         }
         cx.notify();
+    }
+
+    fn tag_steps(
+        &mut self,
+        ids: Vec<String>,
+        tags: Vec<u64>,
+        touched: Vec<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
+            let steps: Vec<_> = ids.into_iter().map(|id| (id, tags.clone())).collect();
+            arke_project::set_step_tags(path, &steps, Some(&touched), actor)
+        });
     }
 
     fn signed_label(&self, path: &Path) -> String {
@@ -6341,13 +6379,16 @@ impl ProjectPane {
             .presented
             .as_ref()
             .is_some_and(|(_, held_width)| (*held_width - width).abs() >= px(16.));
-        if (path_changed || width_changed) && width > px(32.) {
+        let again = self.preview_again && arke_project::is_list_path(path);
+        if (path_changed || width_changed || again) && width > px(32.) {
+            self.preview_again = false;
             if let Some(explorer) = self.explorer.clone() {
                 let screen = (window.viewport_size(), window.scale_factor());
+                self.tell_preview();
                 let path = path.to_path_buf();
                 explorer.update(cx, |explorer, cx| {
-                    if path_changed {
-                        explorer.present_project_file(&path, width, screen, cx);
+                    if path_changed || again {
+                        explorer.present_project_file(&path, width, screen, again, cx);
                     } else {
                         explorer.size_project_preview(width, screen, cx);
                     }
@@ -7227,6 +7268,7 @@ impl ProjectPane {
                         .child(t!("project.folder_empty").to_string()),
                 );
             }
+            col = col.children(self.hidden_inside_line(path));
             for child in &item.children {
                 if self.out_of_sight(&child.path) {
                     continue;
@@ -9373,7 +9415,9 @@ impl ProjectPane {
         }
         self.menu = None;
         let recycle = self.shell.has_recycle_bin(&path);
+        // What nobody can see is not to go without a word.
         let ask = !recycle
+            || self.hidden_inside(&path) > 0
             || SettingsStore::try_global(cx)
                 .is_some_and(|store| store.read(cx).settings.confirm_recycle);
         if ask {
@@ -10582,18 +10626,22 @@ impl ProjectPane {
             .px(theme::s_16())
             .py(theme::s_8())
             .child(
-                Button::new("project-close-corner", label)
-                    .key_stop()
-                    .size(ButtonSize::Small)
-                    .on_click(move |_, window, cx| {
-                        let _ = this.update(cx, |pane, cx| {
-                            if pane.checklist.is_some() {
-                                pane.close_checklist(cx);
-                            } else {
-                                pane.close_project(window, cx);
-                            }
-                        });
-                    }),
+                div()
+                    .debug_selector(|| "project-close-corner".to_owned())
+                    .child(
+                        Button::new("project-close-corner", label)
+                            .key_stop()
+                            .size(ButtonSize::Small)
+                            .on_click(move |_, window, cx| {
+                                let _ = this.update(cx, |pane, cx| {
+                                    if pane.checklist.is_some() {
+                                        pane.close_checklist(cx);
+                                    } else {
+                                        pane.close_project(window, cx);
+                                    }
+                                });
+                            }),
+                    ),
             )
             .into_any_element()
     }
@@ -10864,6 +10912,12 @@ impl ProjectPane {
                         .map(|step| step.id.clone());
                     pane.show_edited(path, list, window, cx);
                     if let Some(id) = new_id {
+                        // A rule can hide a group's steps and leave its heading.
+                        let open = pane.checklist.as_ref();
+                        let open = open.is_some_and(|list| list.step(&id).is_some());
+                        if open && !pane.show_all_steps && !pane.judged().shows_step(&id) {
+                            pane.show_all(true);
+                        }
                         pane.selected_steps.clear();
                         pane.selected_steps.insert(id.clone());
                         pane.step_anchor = Some(id.clone());
@@ -10907,6 +10961,22 @@ impl ProjectPane {
             .filter(|step| self.show_all_steps || now.shows_step(&step.id))
             .map(|step| step.id.clone())
             .collect()
+    }
+
+    /// Where the step is among those listed in `order`, or as the error where it would be if it
+    /// were listed. `None` if the checklist has no such step.
+    fn place_in(&self, order: &[String], id: &str) -> Option<Result<usize, usize>> {
+        if let Some(at) = order.iter().position(|held| held == id) {
+            return Some(Ok(at));
+        }
+        let groups = self.checklist.iter().flat_map(|list| &list.groups);
+        let steps: Vec<&str> = groups
+            .flat_map(|group| &group.steps)
+            .map(|step| step.id.as_str())
+            .collect();
+        let at = steps.iter().position(|held| *held == id)?;
+        let before = |held: &&String| steps[..at].contains(&held.as_str());
+        Some(Err(order.iter().filter(before).count()))
     }
 
     /// The field of a step that has the keyboard.
@@ -10978,12 +11048,14 @@ impl ProjectPane {
         let at = self
             .step_cursor
             .as_ref()
-            .and_then(|id| order.iter().position(|held| held == id));
+            .and_then(|id| self.place_in(&order, id));
         let next = match (at, down) {
             (None, true) => 0,
             (None, false) => last,
-            (Some(ix), true) => (ix + 1).min(last),
-            (Some(ix), false) => ix.saturating_sub(1),
+            (Some(Ok(ix)), true) => (ix + 1).min(last),
+            // The step it was on was hidden: on from where that one was.
+            (Some(Err(ix)), true) => ix.min(last),
+            (Some(Ok(ix) | Err(ix)), false) => ix.saturating_sub(1),
         };
         let id = order[next].clone();
         self.step_menu = None;
@@ -11029,16 +11101,17 @@ impl ProjectPane {
 
     fn select_step_range(&mut self, id: &str) {
         let order = self.step_order();
-        let anchor = self.step_anchor.clone().unwrap_or_else(|| id.to_owned());
-        let Some(from) = order.iter().position(|held| held == &anchor) else {
-            self.selected_steps.clear();
-            self.selected_steps.insert(id.to_owned());
-            self.step_anchor = Some(id.to_owned());
-            return;
-        };
         let Some(to) = order.iter().position(|held| held == id) else {
             return;
         };
+        let anchor = self.step_anchor.clone().unwrap_or_else(|| id.to_owned());
+        let from = match self.place_in(&order, &anchor) {
+            // Hidden meanwhile: from the one next to it, on the side of `to`.
+            Some(Err(from)) if from > to => from - 1,
+            Some(Ok(from) | Err(from)) => from,
+            None => to,
+        };
+        self.step_anchor = Some(order[from].clone());
         let (start, end) = if from <= to { (from, to) } else { (to, from) };
         self.selected_steps = order[start..=end].iter().cloned().collect();
     }
@@ -11878,6 +11951,7 @@ impl ProjectPane {
         Some(
             div()
                 .id("project-confirm-delete")
+                .debug_selector(|| "project-confirm-delete".to_owned())
                 .absolute()
                 .inset_0()
                 .flex()
@@ -11899,6 +11973,7 @@ impl ProjectPane {
                         } else {
                             t!("project.delete_confirm", name = name).to_string()
                         })
+                        .children(self.hidden_inside_line(&path))
                         .child(
                             div()
                                 .flex()
@@ -12375,13 +12450,15 @@ fn paste_into_project(
     progress.set_work_total(clip.paths.len() as u64, false);
     let cut = clip.cut;
     let mut last = None;
+    let mut copies: Vec<(&Path, &Path, Option<PathBuf>)> = Vec::new();
     for path in &clip.paths {
         let in_this = arke_core::path::is_within(path, root);
         if !(cut && in_this) && arke_project::item_is_busy(path) {
             return Err(arke_project::Error::ChecklistOpen);
         }
-        let next = if cut && in_this {
-            arke_project::move_item(root, path, dest, who)?
+        if cut && in_this {
+            last = Some(arke_project::move_item(root, path, dest, who)?);
+            progress.add_work_done(1);
         } else {
             // A folder copied and pasted while still selected goes beside itself, not into itself.
             let source_root = arke_project::find_project_root(path).filter(|_| cut);
@@ -12390,14 +12467,24 @@ fn paste_into_project(
                 arke_project::check_delete(source_root, path, who)?;
             }
             let beside = dest.parent().filter(|_| arke_core::path::same(path, dest));
-            let copied = arke_project::copy_item(root, path, beside.unwrap_or(dest), who)?;
-            if let Some(source_root) = &source_root {
+            copies.push((path, beside.unwrap_or(dest), source_root));
+        }
+    }
+    // All in one go: checklists that have rules about each other keep them.
+    let items: Vec<_> = copies.iter().map(|(from, to, _)| (*from, *to)).collect();
+    if !items.is_empty() {
+        let made = || progress.add_work_done(1);
+        let (mut done, failed) = arke_project::copy_items(root, &items, who, made)?;
+        // What was copied is moved, even if a later one could not be.
+        for (path, _, source_root) in &copies[..done.len()] {
+            if let Some(source_root) = source_root {
                 arke_project::delete_item(source_root, path, who)?;
             }
-            copied
-        };
-        progress.add_work_done(1);
-        last = Some(next);
+        }
+        if let Some(error) = failed {
+            return Err(error);
+        }
+        last = done.pop();
     }
     progress.finish_work();
     Ok(last.map(|path| (path, cut)))

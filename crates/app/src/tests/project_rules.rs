@@ -71,7 +71,7 @@ fn audit() -> Audit {
     let state = arke_project::save_project_tag(&project.root, &me, None, "Stock", "📦", 0).unwrap();
     let stock = state.tags.last().unwrap().id;
     for item in [&papers, &docs.join("stock.txt"), &work] {
-        arke_project::set_file_tags(&project.root, item, vec![stock], &me).unwrap();
+        arke_project::set_file_tags(&project.root, item, &[stock], None, &me).unwrap();
     }
     let (stock_group, stock_steps) = ids("Stock");
     let (cash_group, cash_steps) = ids("Cash");
@@ -161,9 +161,10 @@ fn an_answer_hides_all_that_has_a_tag(cx: &mut TestAppContext) {
     let audit = audit();
     let me = project_actor();
     audit.rule(RuleWhen::No, &[], &[audit.stock]);
-    arke_project::set_group_tags(&audit.list, &audit.stock_group, vec![audit.stock], &me).unwrap();
+    arke_project::set_group_tags(&audit.list, &audit.stock_group, &[audit.stock], None, &me)
+        .unwrap();
     let step = (audit.cash_steps[1].clone(), vec![audit.stock]);
-    arke_project::set_step_tags(&audit.list, &[step], &me).unwrap();
+    arke_project::set_step_tags(&audit.list, &[step], None, &me).unwrap();
     let cx = audit.open(cx);
     let rows = ["Papers", "count.txt", "stock.txt", "Stock work.list"];
     let check = |cx: &mut VisualTestContext, shown: bool, when: &str| {
@@ -340,8 +341,13 @@ fn a_circle_of_rules_is_told_of(cx: &mut TestAppContext) {
     };
     let cash = &audit.cash_steps[0];
     arke_project::set_step_rules(&audit.list, cash, &[], vec![rule], &me).unwrap();
-    arke_project::set_step_tags(&audit.list, &[(audit.ask.clone(), vec![audit.stock])], &me)
-        .unwrap();
+    arke_project::set_step_tags(
+        &audit.list,
+        &[(audit.ask.clone(), vec![audit.stock])],
+        None,
+        &me,
+    )
+    .unwrap();
     let cx = audit.open(cx);
     press_drawn(cx, "bar-author-mode".into());
     let_refresh(cx);
@@ -466,7 +472,13 @@ fn a_rule_reaches_other_checklists(cx: &mut TestAppContext) {
     arke_project::add_step(&other, None, &me).unwrap();
     let held = arke_project::load_checklist(&other).unwrap();
     let steps: Vec<_> = held.groups.iter().flat_map(|group| &group.steps).collect();
-    arke_project::set_step_tags(&other, &[(steps[1].id.clone(), vec![audit.stock])], &me).unwrap();
+    arke_project::set_step_tags(
+        &other,
+        &[(steps[1].id.clone(), vec![audit.stock])],
+        None,
+        &me,
+    )
+    .unwrap();
     audit.rule(RuleWhen::No, &[&steps[0].id], &[audit.stock]);
     let asked = arke_project::load_checklist(&audit.list).unwrap();
     let patch = arke_project::StepPatch {
@@ -482,4 +494,193 @@ fn a_rule_reaches_other_checklists(cx: &mut TestAppContext) {
     wait_for_row(cx, drawn(format!("project-step-{}", steps[2].id)));
     assert!(!shows_step(cx, &steps[0].id));
     assert!(!shows_step(cx, &steps[1].id));
+}
+
+/// What is made where a rule hides it is shown all the same: a step in a hidden group, a checklist
+/// in a folder that stays only for the one it holds.
+#[gpui::test]
+fn what_is_made_out_of_sight_is_shown(cx: &mut TestAppContext) {
+    let audit = audit();
+    let held = arke_project::load_checklist(&audit.list).unwrap();
+    // The last group stays for the step whose rule hides it.
+    let (cash, step) = (&audit.cash_group, &audit.cash_steps[0]);
+    let rule = StepRule {
+        id: String::new(),
+        when: RuleWhen::Yes,
+        targets: vec![cash.clone()],
+        tags: Vec::new(),
+    };
+    arke_project::set_step_rules(&audit.list, step, &[], vec![rule], &project_actor()).unwrap();
+    let cx = audit.open(cx);
+    press_drawn(cx, format!("{step}-yes"));
+    press_drawn(cx, format!("done-{step}"));
+    assert!(!shows_step(cx, &audit.cash_steps[1]));
+    assert!(shows_group(cx, cash));
+    press_drawn(cx, "bar-author-mode".into());
+    press_drawn(cx, "bar-add".into());
+    press_drawn(cx, "bar-add-step".into());
+    let before: Vec<String> = held.groups[2].steps.iter().map(|s| s.id.clone()).collect();
+    let made = || {
+        let list = arke_project::load_checklist(&audit.list).unwrap();
+        let mut steps = list.groups.into_iter().flat_map(|group| group.steps);
+        let new = |id: &String| !before.contains(id) && held.step(id).is_none();
+        steps.find(|step| new(&step.id)).map(|step| step.id)
+    };
+    wait_for(cx, "the step is added", || made().is_some());
+    let_refresh(cx);
+    assert!(shows_step(cx, &made().unwrap()));
+}
+
+/// The keyboard goes on from where the step it was on was, once an answer hid that one.
+#[gpui::test]
+fn the_keyboard_goes_on_past_a_step_that_was_hidden(cx: &mut TestAppContext) {
+    past_a_hidden_step(cx, "down", |audit| &audit.cash_steps[1]);
+}
+
+#[gpui::test]
+fn the_keyboard_goes_back_past_a_step_that_was_hidden(cx: &mut TestAppContext) {
+    past_a_hidden_step(cx, "up", |audit| &audit.stock_steps[1]);
+}
+
+fn past_a_hidden_step(
+    cx: &mut TestAppContext,
+    key: &str,
+    next: impl for<'a> Fn(&'a Audit) -> &'a String,
+) {
+    let audit = audit();
+    let rule = StepRule {
+        id: String::new(),
+        when: RuleWhen::Yes,
+        targets: vec![audit.cash_steps[0].clone()],
+        tags: Vec::new(),
+    };
+    let hides = &audit.stock_steps[0];
+    arke_project::set_step_rules(&audit.list, hides, &[], vec![rule], &project_actor()).unwrap();
+    let cx = audit.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let row = drawn(format!("project-step-{}", audit.cash_steps[0]));
+    let place = cx.debug_bounds(row).unwrap();
+    let at = place.origin + gpui::point(gpui::px(3.), gpui::px(3.));
+    cx.simulate_click(at, gpui::Modifiers::none());
+    // A colleague's answer hides it.
+    let list = arke_project::load_checklist(&audit.list).unwrap();
+    let patch = arke_project::StepPatch {
+        step_id: hides.clone(),
+        expected_revision: list.step(hides).unwrap().answer.revision,
+        value: Some(AnswerValue::Choice("yes".into())),
+        comment: String::new(),
+        complete: true,
+    };
+    arke_project::save_answers(&audit.list, &[patch], &project_actor()).unwrap();
+    let gone = Instant::now() + Duration::from_secs(20);
+    while shows_step(cx, &audit.cash_steps[0]) {
+        assert!(Instant::now() < gone, "the step is hidden");
+        let_refresh(cx);
+    }
+    cx.simulate_keystrokes(key);
+    // What is deleted tells which step it went to.
+    cx.simulate_keystrokes("delete");
+    let there = |id: &String| {
+        let list = arke_project::load_checklist(&audit.list).unwrap();
+        list.step(id).is_some()
+    };
+    wait_for(cx, "the next one is deleted", || !there(next(&audit)));
+    assert!(there(&audit.ask) && there(&audit.cash_steps[0]));
+}
+
+/// The preview of a checklist follows the answers in another one.
+#[gpui::test]
+fn a_previewed_checklist_follows_answers_elsewhere(cx: &mut TestAppContext) {
+    let audit = audit();
+    let me = project_actor();
+    let plan = planning_list(&audit.project);
+    let step = arke_project::load_checklist(&plan).unwrap().groups[0].steps[0].clone();
+    let text = "Hidden by the question";
+    arke_project::update_step(&plan, &step.id, "P-1", text, AnswerType::YesNo, &me).unwrap();
+    audit.rule(RuleWhen::No, &[&step.id], &[audit.stock]);
+    let (ws, _view, _shell, cx) = open_ready_project(cx, audit.dir.path(), &audit.project);
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_resize(gpui::size(gpui::px(1300.), gpui::px(1000.)));
+    wait_for_row(cx, "project-row-Planning");
+    if !is_drawn(cx, "project-row-Planning.list".into()) {
+        double_click(cx, "project-row-Planning");
+    }
+    wait_for_row(cx, "project-row-Planning.list");
+    press_drawn(cx, "project-row-Planning.list".into());
+    // One click opens it; closed, it stays selected and is previewed.
+    wait_for_row(cx, drawn(format!("project-step-{}", step.id)));
+    press_drawn(cx, "project-close-corner".into());
+    let_refresh(cx);
+    assert!(!shows_step(cx, &step.id), "it is closed");
+    super::project_files::wait_shown(cx, &ws, "Planning.list", |held| held.contains(text));
+    let asked = arke_project::load_checklist(&audit.list).unwrap();
+    let patch = arke_project::StepPatch {
+        step_id: audit.ask.clone(),
+        expected_revision: asked.step(&audit.ask).unwrap().answer.revision,
+        value: Some(AnswerValue::Choice("no".into())),
+        comment: String::new(),
+        complete: true,
+    };
+    arke_project::save_answers(&audit.list, &[patch], &me).unwrap();
+    super::project_files::wait_shown(cx, &ws, "Planning.list", |held| {
+        held.contains("Planning") && !held.contains(text)
+    });
+    press_drawn(cx, "bar-step-visibility".into());
+    press_drawn(cx, "steps-all".into());
+    super::project_files::wait_shown(cx, &ws, "Planning.list", |held| held.contains(text));
+}
+
+/// A folder says what it holds that nobody can see, before it is deleted with it.
+#[gpui::test]
+fn deleting_a_folder_tells_of_hidden_items(cx: &mut TestAppContext) {
+    let audit = audit();
+    let me = project_actor();
+    let root = &audit.project.root;
+    let papers = arke_project::docs_dir(root).join("Papers");
+    arke_project::set_file_tags(root, &papers, &[], None, &me).unwrap();
+    let count = papers.join("count.txt");
+    arke_project::set_file_tags(root, &count, &[audit.stock], None, &me).unwrap();
+    audit.rule(RuleWhen::Incomplete, &[], &[audit.stock]);
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, audit.dir.path(), &audit.project);
+    cx.update(|window, _| window.activate_window());
+    wait_for_row(cx, "project-row-Papers");
+    press_drawn(cx, "project-row-Papers".into());
+    assert!(is_drawn(cx, "hidden-inside".into()), "the folder's page");
+    cx.simulate_keystrokes("delete");
+    let_refresh(cx);
+    assert!(papers.exists(), "asked first");
+    assert!(is_drawn(cx, "project-confirm-delete".into()));
+}
+
+/// A rule whose condition went with the old kind of answer says so.
+#[gpui::test]
+fn a_condition_that_cannot_be_met_is_told_of(cx: &mut TestAppContext) {
+    let audit = audit();
+    audit.rule(RuleWhen::No, &[&audit.stock_group], &[]);
+    let kind = AnswerType::Completion;
+    arke_project::update_step(&audit.list, &audit.ask, "S-0", "Q", kind, &project_actor()).unwrap();
+    let cx = audit.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    open_rules(cx, &audit.ask);
+    assert!(is_drawn(cx, "rule-never-0".into()));
+    press_drawn(cx, "rule-change-0".into());
+    assert!(is_drawn(cx, "rule-problem".into()));
+    press_drawn(cx, "rule-when-na".into());
+    press_drawn(cx, "rule-save".into());
+    wait_for(cx, "it is saved", || audit.rules()[0].when == RuleWhen::Na);
+}
+
+/// "No" as it was typed for a written answer is the choice "No" once the step has choices.
+#[gpui::test]
+fn a_typed_condition_opens_as_the_choice_it_names(cx: &mut TestAppContext) {
+    let audit = audit();
+    audit.rule(RuleWhen::Equals("No".into()), &[&audit.stock_group], &[]);
+    let cx = audit.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    open_rules(cx, &audit.ask);
+    assert!(!is_drawn(cx, "rule-never-0".into()));
+    press_drawn(cx, "rule-change-0".into());
+    assert!(!is_drawn(cx, "rule-problem".into()));
+    press_drawn(cx, "rule-save".into());
+    wait_for(cx, "it is saved", || audit.rules()[0].when == RuleWhen::No);
 }
