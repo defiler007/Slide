@@ -19,7 +19,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::super::view::tag_marks::tag_mark;
+use super::super::view::tag_marks::tag_look;
 use super::Explorer;
 use crate::a11y::A11yExt as _;
 use crate::explorer::ViewMode;
@@ -193,7 +193,7 @@ impl Explorer {
             .on_click(cx.listener(|this, _, _, cx| {
                 this.stop_sticking(cx);
             }))
-            .child(tag_mark(tag.color, theme::scaled_px(8.)))
+            .child(tag_look(&tag.emoji, tag.color, theme::scaled_px(8.)))
             .child(text)
             .into_any_element()
     }
@@ -208,11 +208,11 @@ impl Explorer {
         let at =
             window.mouse_position() + gpui::point(theme::scaled_px(12.), theme::scaled_px(12.));
         let mark = self.tagging.carries.then(|| {
-            gpui::deferred(
-                anchored()
-                    .position(at)
-                    .child(tag_mark(tag.color, theme::scaled_px(12.))),
-            )
+            gpui::deferred(anchored().position(at).child(tag_look(
+                &tag.emoji,
+                tag.color,
+                theme::scaled_px(12.),
+            )))
         });
         Some(
             // Over everything of the pane, and in nobody's way: it takes no press.

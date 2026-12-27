@@ -3052,7 +3052,7 @@ mod tests {
             (
                 K::File,
                 "open open_as_folder new_tab - extract - set_background - import_settings - pin \
-                 - archive move_new_folder - panes - target tag_file open_with tags shelf cloud \
+                 - archive move_new_folder - panes - target open_with tags shelf cloud \
                  copy_path relative_path reveal properties - more_options",
             ),
             (
@@ -3073,7 +3073,7 @@ mod tests {
             (
                 K::Search,
                 "open open_as_folder new_tab - extract - set_background - import_settings - pin - panes \
-                 - target tag_file open_with tags shelf cloud \
+                 - target open_with tags shelf cloud \
                  copy_path relative_path reveal properties - more_options",
             ),
             (
@@ -3092,7 +3092,7 @@ mod tests {
             (
                 K::File,
                 "open open_as_folder new_tab - extract - set_background - import_settings \
-                 - archive move_new_folder - panes - target tag_file open_with tags shelf cloud \
+                 - archive move_new_folder - panes - target open_with tags shelf cloud \
                  copy_path relative_path reveal - pin properties - more_options",
             ),
             (
@@ -3104,7 +3104,7 @@ mod tests {
             (
                 K::Several,
                 "open new_tab - extract - archive move_new_folder - panes \
-                 - new_window tag_file tags shelf cloud copy_path relative_path reveal - properties \
+                 - new_window tags shelf cloud copy_path relative_path reveal - properties \
                  - more_options",
             ),
             (
@@ -3120,7 +3120,7 @@ mod tests {
             (
                 K::Search,
                 "open open_as_folder new_tab - extract - set_background - import_settings - panes \
-                 - target tag_file open_with tags shelf cloud copy_path relative_path reveal \
+                 - target open_with tags shelf cloud copy_path relative_path reveal \
                  - pin properties - more_options",
             ),
             (
@@ -3140,7 +3140,7 @@ mod tests {
             (
                 K::File,
                 "open open_as_folder new_tab - extract - set_background - import_settings \
-                 - archive move_new_folder - panes - pin - reveal target tag_file open_with tags shelf cloud \
+                 - archive move_new_folder - panes - pin - reveal target open_with tags shelf cloud \
                  copy_path relative_path properties more_options",
             ),
             (
@@ -3157,7 +3157,7 @@ mod tests {
             (
                 K::Several,
                 "open new_tab new_window - extract - archive move_new_folder - panes \
-                 - reveal tag_file tags shelf cloud copy_path relative_path properties more_options",
+                 - reveal tags shelf cloud copy_path relative_path properties more_options",
             ),
             (
                 K::Archive,
@@ -3172,7 +3172,7 @@ mod tests {
             (
                 K::Search,
                 "open open_as_folder new_tab - extract - set_background - import_settings - panes - pin \
-                 - reveal target tag_file open_with tags shelf cloud \
+                 - reveal target open_with tags shelf cloud \
                  copy_path relative_path properties more_options",
             ),
         ]
@@ -3182,11 +3182,7 @@ mod tests {
     /// decision, not an accident.
     #[test]
     fn the_other_menus_follow_the_one_changed_first() {
-        let built = Settings {
-            // Arke's own tags: off in Slide.
-            tags_on: true,
-            ..Settings::default()
-        };
+        let built = Settings::default();
         // Every kind is checked before it fails, so one run says what all of them are.
         let mut wrong: Vec<String> = Vec::new();
         for changed in MenuKind::ALL {

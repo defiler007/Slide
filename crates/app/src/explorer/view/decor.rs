@@ -411,10 +411,12 @@ impl Decoration {
         &self.tags
     }
 
-    /// What a screen reader reads of its tags, and of those it is lit for.
-    pub(in crate::explorer) fn spoken_tags(&self) -> Vec<String> {
+    /// What a screen reader reads of its tags, and of those it is lit for. `column`: a cell of its
+    /// row says its tags already.
+    pub(in crate::explorer) fn spoken_tags(&self, column: bool) -> Vec<String> {
         let holds = self.tags.holds.as_ref().map(|holds| holds.text(true));
-        self.tags.words().into_iter().chain(holds).collect()
+        let own = self.tags.words().filter(|_| !column);
+        own.into_iter().chain(holds).collect()
     }
 
     /// The name as shown: a folder's localized one (#370), without the extension while they are

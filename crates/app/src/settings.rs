@@ -1347,9 +1347,7 @@ pub(crate) struct Settings {
     /// The tags the user made, in their order (#312). What is tagged with them is not here but in
     /// a file of its own (`tags.rs`).
     pub(crate) tags: Vec<arke_core::tags::Tag>,
-    /// Arke's tags are shown and offered. Always off in Slide, which has its own (`slide_tags.rs`),
-    /// so it is neither read from the settings file nor written there; only their tests set it.
-    #[serde(skip_serializing)]
+    /// Tags are shown and offered.
     pub(crate) tags_on: bool,
     /// An item's tags are written out after its name, not only drawn.
     pub(crate) tag_names: bool,
@@ -1733,7 +1731,7 @@ impl Default for Settings {
             network_thumbnails: true,
             status_marks: true,
             tags: Vec::new(),
-            tags_on: false,
+            tags_on: true,
             tag_names: false,
             sort_by: SortBy::default(),
             sort_descending: false,

@@ -911,9 +911,8 @@ fn undoing_a_delete_gives_the_tags_back(cx: &mut TestAppContext) {
         cx.update(|_, cx| crate::slide_tags::for_path(&path, cx).len())
     };
     cx.update(|_, cx| {
-        crate::slide_tags::TagStore::global(cx);
-        let id = crate::slide_tags::all(cx)[0].id;
-        crate::slide_tags::toggle(std::slice::from_ref(&path), id, cx);
+        let id = super::slide_tags::save(None, "Work", "💼", 0x336699, cx).unwrap();
+        super::slide_tags::toggle(std::slice::from_ref(&path), id, cx);
     });
     assert_eq!(tags(cx), 1);
     cx.simulate_keystrokes("down delete");

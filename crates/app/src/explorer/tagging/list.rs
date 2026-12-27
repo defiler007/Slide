@@ -12,7 +12,7 @@
 //!   stick on item after item (`tagging/sticking.rs`).
 //! - The box finds a tag, or makes one: what no tag is called is offered in the row below, in a
 //!   color of its own.
-//! - A right click, "..." or F2 on a tag shows its name, color and Delete in the list's place.
+//! - A right click, "..." or F2 on a tag opens the editor on it (`explorer/tag_editor.rs`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use arke_core::tags::{Tag, TagColor, TagId, next_color};
+use arke_core::tags::{Tag, TagColor, TagId};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Entity, ExternalPaths, FocusHandle,
     Focusable as _, KeyBinding, MouseButton, MouseDownEvent, Pixels, Point, Render, ScrollHandle,
@@ -32,7 +32,7 @@ use rust_i18n::t;
 use super::super::dnd::{Added, DropPlace, TakesDrops as _};
 use super::super::drop_policy::Target;
 use super::super::ops::UndoHistory;
-use super::super::view::tag_marks::tag_mark;
+use super::super::view::tag_marks::tag_look;
 use super::colors::{OnPick, Pick, color_row};
 use super::{Explorer, names_of};
 use crate::a11y::A11yExt as _;
@@ -107,15 +107,6 @@ enum Open {
 /// came from, and what lies under it can be reached.
 const ASIDE: f32 = 0.25;
 
-/// The tag whose name and color the list shows in its place.
-struct Edit {
-    tag: TagId,
-    name: Entity<TextInput>,
-    _heard: Subscription,
-    /// The name typed is another tag's.
-    taken: bool,
-}
-
 /// Where the pointer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::explorer) enum Part {
@@ -148,7 +139,6 @@ pub(super) struct TagList {
     /// The color picked for the tag about to be made, and whether the strip of hues is shown.
     color: Option<TagColor>,
     hues: bool,
-    edit: Option<Edit>,
     scroll: ScrollHandle,
     bar: crate::scrollbar::ScrollbarDrag,
     counts: RefCell<Counts>,
@@ -228,12 +218,9 @@ impl TagList {
         self.said = (self.said.0 + 1, Some(text));
     }
 
-    /// The input typed into: a tag's name, or the box.
+    /// The box typed into.
     fn input(&self) -> Option<&Entity<TextInput>> {
-        match &self.edit {
-            Some(edit) => Some(&edit.name),
-            None => self.find.as_ref().map(|(find, _)| find),
-        }
+        self.find.as_ref().map(|(find, _)| find)
     }
 }
 
@@ -269,16 +256,7 @@ impl Explorer {
         if held {
             self.tagging.list.open = Some(Open::Held);
         }
-        // The tag shown may be gone (deleted in another window, undone).
-        let known = crate::tags::tags(cx);
-        let list = &mut self.tagging.list;
-        if list
-            .edit
-            .as_ref()
-            .is_some_and(|edit| !known.iter().any(|tag| tag.id == edit.tag))
-        {
-            list.edit = None;
-        }
+        let list = &self.tagging.list;
         // A click on the list's own surface leaves the keyboard in the box.
         if list.scope.as_ref().is_some_and(|s| s.is_focused(window))
             && let Some(input) = list.input()
@@ -351,7 +329,6 @@ impl Explorer {
             return false;
         }
         list.on_list = false;
-        list.edit = None;
         list.at = None;
         list.color = None;
         if let Some((find, _)) = &list.find {
@@ -368,10 +345,6 @@ impl Explorer {
 
     /// Esc: what was typed goes first, then the list.
     fn leave_tag_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tagging.list.edit.is_some() {
-            self.stop_tag_edit(window, cx);
-            return;
-        }
         let typed = !self.tagging.list.typed(cx).is_empty();
         if typed && let Some((find, _)) = &self.tagging.list.find {
             find.update(cx, |find, cx| find.set_text("", cx));
@@ -423,10 +396,6 @@ impl Explorer {
     /// Up and Down.
     fn step_tag_row(&mut self, forward: bool, cx: &mut Context<Self>) {
         let list = &mut self.tagging.list;
-        if list.edit.is_some() {
-            cx.propagate();
-            return;
-        }
         let rows = list.rows(cx);
         if rows.is_empty() {
             return;
@@ -549,7 +518,7 @@ impl Explorer {
     /// Shift+Alt with the arrows: the tag the keyboard is on moves in the list.
     fn move_tag_row(&mut self, to: KeyMove, cx: &mut Context<Self>) {
         let list = &self.tagging.list;
-        if list.edit.is_some() || !list.typed(cx).is_empty() {
+        if !list.typed(cx).is_empty() {
             return;
         }
         let rows = list.rows(cx);
@@ -570,110 +539,10 @@ impl Explorer {
         cx.notify();
     }
 
-    /// Shows the name and color of `tag` in the list's place.
+    /// Slide's editor, on `tag`. The list goes: the editor is over all of the pane.
     fn edit_tag(&mut self, tag: TagId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(known) = crate::tags::tags(cx).into_iter().find(|t| t.id == tag) else {
-            return;
-        };
-        self.open_tag_list(Open::Held, window, cx);
-        let name = cx.new(|cx| {
-            let mut input = TextInput::new(t!("tag.name"), cx).key_stop();
-            input.set_text(known.name.clone(), cx);
-            input.select_all_text(cx);
-            input
-        });
-        let heard =
-            cx.subscribe_in(
-                &name,
-                window,
-                |this, _, event: &InputEvent, window, cx| match event {
-                    InputEvent::Changed => {
-                        if let Some(edit) = &mut this.tagging.list.edit {
-                            edit.taken = false;
-                        }
-                        cx.notify();
-                    }
-                    InputEvent::Confirm => {
-                        if this.name_tag(None, cx) {
-                            this.stop_tag_edit(window, cx);
-                        }
-                    }
-                    InputEvent::Cancel => this.stop_tag_edit(window, cx),
-                },
-            );
-        let focus = name.focus_handle(cx);
-        let list = &mut self.tagging.list;
-        list.hues = matches!(known.color, TagColor::Custom(_));
-        list.edit = Some(Edit {
-            tag,
-            name,
-            _heard: heard,
-            taken: false,
-        });
-        self.tagging.over = None;
-        window.focus(&focus, cx);
-        cx.notify();
-    }
-
-    /// Gives the tag shown the name typed, and `color` if one was picked. `false` when another
-    /// tag has the name: the list says so.
-    fn name_tag(&mut self, color: Option<TagColor>, cx: &mut Context<Self>) -> bool {
-        let Some(edit) = &self.tagging.list.edit else {
-            return true;
-        };
-        let id = edit.tag;
-        let typed = edit.name.read(cx).text().to_owned();
-        let Some(tag) = crate::tags::tags(cx).into_iter().find(|t| t.id == id) else {
-            return true;
-        };
-        let store = TagStore::global(cx);
-        let color = color.unwrap_or(tag.color);
-        // Nothing left of the name: it keeps the one it had.
-        let name = if arke_core::tags::clean_name(&typed).is_empty() {
-            tag.name.clone()
-        } else {
-            typed
-        };
-        let done = store.update(cx, |store, cx| store.change_tag(id, &name, color, cx));
-        if !done {
-            // The color at least is changed.
-            store.update(cx, |store, cx| {
-                store.change_tag(id, &tag.name, color, cx);
-            });
-            if let Some(edit) = &mut self.tagging.list.edit {
-                edit.taken = true;
-            }
-            self.tagging
-                .list
-                .say(t!("tag.taken", name = name).into_owned());
-        }
-        cx.notify();
-        done
-    }
-
-    /// Back to the list.
-    fn stop_tag_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.tagging.list.edit = None;
-        self.tagging.list.hues = false;
-        if let Some((find, _)) = &self.tagging.list.find {
-            let find = find.focus_handle(cx);
-            window.focus(&find, cx);
-        }
-        cx.notify();
-    }
-
-    /// Deletes the tag shown, off everything that has it; the notice offers it back.
-    fn delete_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(edit) = &self.tagging.list.edit else {
-            return;
-        };
-        let id = edit.tag;
-        let name = names_of(crate::tags::tags(cx).iter().filter(|tag| tag.id == id));
-        self.stop_tag_edit(window, cx);
-        let undo = TagStore::global(cx).update(cx, |store, cx| store.remove_tag(id, cx));
-        if let Some(undo) = undo {
-            self.tags_changed(t!("tag.deleted", name = name).into_owned(), undo, cx);
-        }
+        self.close_tag_list(window, cx);
+        self.edit_tags_at(Some(tag), window, cx);
     }
 
     /// Records a change of tags for Undo, and says so with Undo beside it.
@@ -709,7 +578,7 @@ impl Explorer {
     }
 
     /// How many items have `tag`, wherever they are.
-    fn tagged_anywhere(&self, tag: TagId, cx: &App) -> usize {
+    pub(in crate::explorer) fn tagged_anywhere(&self, tag: TagId, cx: &App) -> usize {
         let Some(store) = TagStore::try_global(cx) else {
             return 0;
         };
@@ -843,7 +712,9 @@ impl Explorer {
         let open = self.tagging.list.open.is_some();
         let mark = theme::scaled_px(8.);
         let marks = tags.iter().take(PILE).enumerate().map(|(nth, tag)| {
-            tag_mark(tag.color, mark).when(nth > 0, |s| s.ml(-theme::scaled_px(3.)))
+            tag_look(&tag.emoji, tag.color, mark).when(nth > 0 && tag.emoji.is_empty(), |s| {
+                s.ml(-theme::scaled_px(3.))
+            })
         });
         let pile = div()
             .id("tag-pile")
@@ -940,14 +811,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let list = &self.tagging.list;
-        let editing = list
-            .edit
-            .as_ref()
-            .and_then(|edit| Some((edit, tags.iter().find(|tag| tag.id == edit.tag)?)));
-        let body = match editing {
-            Some((edit, tag)) => self.render_tag_edit(edit, tag, window, cx),
-            None => self.render_tag_rows(tags, aside, window, cx),
-        };
+        let body = self.render_tag_rows(tags, aside, window, cx);
         let list_box = |d: Stateful<Div>| {
             d.w(width())
                 .py(theme::s_6())
@@ -976,9 +840,7 @@ impl Explorer {
             .on_action(cx.listener(|this, _: &TagEdit, window, cx| {
                 let list = &this.tagging.list;
                 let rows = list.rows(cx);
-                if list.edit.is_none()
-                    && let Some(Row::Tag(tag)) = list.current(&rows, cx).and_then(|at| rows.get(at))
-                {
+                if let Some(Row::Tag(tag)) = list.current(&rows, cx).and_then(|at| rows.get(at)) {
                     this.edit_tag(tag.id, window, cx);
                 }
             }))
@@ -1053,7 +915,7 @@ impl Explorer {
                 self.render_tag_row(ix, tag, count, current == Some(ix), cx)
             }
             Row::Make(name) => {
-                let color = list.color.unwrap_or_else(|| next_color(tags));
+                let color = list.color.unwrap_or_else(|| crate::tags::next_color(tags));
                 Self::render_make_row(ix, &name, color, current == Some(ix), cx)
             }
         });
@@ -1068,8 +930,9 @@ impl Explorer {
             .children(drawn);
         let names = SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.tag_names);
         let colors = making.then(|| {
-            let picked = list.color.unwrap_or_else(|| next_color(tags));
+            let picked = list.color.unwrap_or_else(|| crate::tags::next_color(tags));
             div().px(theme::s_12()).pt(theme::s_4()).child(color_row(
+                &crate::tags::presets(),
                 picked,
                 list.hues,
                 list.colors.as_ref(),
@@ -1166,6 +1029,7 @@ impl Explorer {
         let drag = TagDrag {
             id,
             name: tag.name.clone().into(),
+            emoji: tag.emoji.clone().into(),
             color,
         };
         let this = cx.entity().downgrade();
@@ -1234,7 +1098,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         MenuRow::new("tag-make", t!("tag.make", name = name))
-            .icon_element(tag_mark(color, theme::scaled_px(8.)))
+            .icon_element(tag_look("", color, theme::scaled_px(8.)))
             .highlighted(current)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.take_tag_row(Some(ix), window, cx);
@@ -1257,109 +1121,11 @@ impl Explorer {
         })
     }
 
-    fn on_edit_color(cx: &Context<Self>) -> OnPick {
-        let this = cx.entity().downgrade();
-        Rc::new(move |pick, window, cx| {
-            let _ = this.update(cx, |this, cx| {
-                match pick {
-                    Pick::Color(color) => {
-                        this.name_tag(Some(color), cx);
-                    }
-                    Pick::Hues => this.tagging.list.hues = !this.tagging.list.hues,
-                }
-                this.keep_tag_keys(window, cx);
-                cx.notify();
-            });
-        })
-    }
-
     /// A color was picked: with the keyboard it stays on the colors, else in the text field.
     fn keep_tag_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
         if !window.last_input_was_keyboard() {
             self.refocus_tag_list(window, cx);
         }
-    }
-
-    /// A tag's name, color and Delete.
-    fn render_tag_edit(
-        &self,
-        edit: &Edit,
-        tag: &Tag,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let id = tag.id;
-        let on = self.tagged_anywhere(id, cx);
-        let delete = if on == 0 {
-            t!("tag.delete").into_owned()
-        } else {
-            tn!("tag.delete_on", on).into_owned()
-        };
-        let back = IconButton::new("tag-back", Icon::ArrowLeft, t!("nav.back"))
-            .size(IconButtonSize::Compact)
-            .key_stop()
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                if this.name_tag(None, cx) {
-                    this.stop_tag_edit(window, cx);
-                }
-            }));
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::s_8())
-            .px(theme::s_8())
-            .pb(theme::s_2())
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_4())
-                    .child(back)
-                    .child(
-                        crate::components::field(&edit.name, window, cx)
-                            .debug_selector(|| "tag-name".to_owned())
-                            .flex_1()
-                            .min_w_0(),
-                    ),
-            )
-            .when(edit.taken, |d| {
-                let name = edit.name.read(cx).text().to_owned();
-                d.child(crate::components::error_line(t!("tag.taken", name = name)))
-            })
-            .child(div().px(theme::s_4()).child(color_row(
-                tag.color,
-                self.tagging.list.hues,
-                self.tagging.list.colors.as_ref(),
-                window,
-                &Self::on_edit_color(cx),
-            )))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap(theme::s_2())
-                    .child(
-                        Button::new("tag-stick", t!("tag.stick"))
-                            .variant(ButtonVariant::Quiet)
-                            .icon(Icon::Brush)
-                            .key_stop()
-                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                this.name_tag(None, cx);
-                                this.start_sticking(id, window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("tag-delete", delete)
-                            .variant(ButtonVariant::QuietDanger)
-                            .icon(Icon::Trash)
-                            .key_stop()
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.delete_tag(window, cx);
-                            })),
-                    ),
-            )
-            .into_any_element()
     }
 }
 
@@ -1393,8 +1159,17 @@ fn tag_row(ix: usize, tag: &Tag, count: usize, (current, pinned): (bool, bool)) 
                 .gap(theme::s_8())
                 // None here: still there to pin or stick, but quiet.
                 .when(count == 0 && !pinned, |d| d.opacity(0.55))
-                .child(tag_mark(tag.color, theme::scaled_px(8.)))
-                .child(div().flex_1().min_w_0().truncate().child(tag.name.clone())),
+                .child(tag_look(&tag.emoji, tag.color, theme::scaled_px(8.)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when(!tag.emoji.is_empty(), |d| {
+                            d.text_color(crate::slide_tags::color(tag.color))
+                        })
+                        .child(tag.name.clone()),
+                ),
         )
         .child(
             div()
@@ -1420,6 +1195,7 @@ pub(in crate::explorer) fn tag_over(s: StyleRefinement) -> StyleRefinement {
 pub(in crate::explorer) struct TagDrag {
     pub(in crate::explorer) id: TagId,
     name: SharedString,
+    emoji: SharedString,
     color: TagColor,
 }
 
@@ -1450,7 +1226,11 @@ impl Render for TagPreview {
                     .rounded(theme::r_8())
                     .bg(theme::overlay())
                     .shadow(theme::elev_3())
-                    .child(tag_mark(self.drag.color, theme::scaled_px(10.)))
+                    .child(tag_look(
+                        &self.drag.emoji,
+                        self.drag.color,
+                        theme::scaled_px(10.),
+                    ))
                     .child(div().truncate().child(self.drag.name.clone())),
             )
     }

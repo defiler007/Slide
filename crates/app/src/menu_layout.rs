@@ -53,7 +53,7 @@ use std::rc::Rc;
 /// whole-PC search", `paste` and `undo` (Redo too) the rows of the folder's menu and the empty
 /// space's, which have them in other places, and `move_place` to `secure` and `remove_recent` the
 /// rows only a place's menu in the sidebar or on Home has.
-pub(crate) const ENTRIES: [&str; 48] = [
+pub(crate) const ENTRIES: [&str; 47] = [
     "open",
     "open_as_folder",
     "new_tab",
@@ -87,7 +87,6 @@ pub(crate) const ENTRIES: [&str; 48] = [
     "open_split",
     "paste_into",
     "target",
-    "tag_file",
     "open_with",
     "tags",
     "shelf",
@@ -110,9 +109,8 @@ pub(crate) const BUTTONS: [&str; 4] = ["cut", "copy", "rename", "delete"];
 
 /// The entries that are rows only: submenus, rows without an icon, and those of several rows that
 /// go together, which are no one button.
-const ROWS_ONLY: [&str; 22] = [
+const ROWS_ONLY: [&str; 21] = [
     "archive",
-    "tag_file",
     "new",
     "view",
     "move_place",
@@ -188,7 +186,7 @@ pub(crate) fn item_of(hidden: &str) -> Option<&str> {
 /// they fit, in groups as there. It draws none of the others just as built; what a layout lacks is
 /// added by it. Only lines every menu with the rows around them has are in it: the one below the
 /// cloud's rows comes with them (`part_cloud_items`).
-pub(crate) const DEFAULT: [&str; 59] = [
+pub(crate) const DEFAULT: [&str; 58] = [
     "icon:cut",
     "icon:copy",
     "icon:rename",
@@ -235,7 +233,6 @@ pub(crate) const DEFAULT: [&str; 59] = [
     "open_split",
     "paste_into",
     "target",
-    "tag_file",
     "open_with",
     "tags",
     "shelf",
@@ -1539,7 +1536,7 @@ mod tests {
             "icon:cut icon:copy icon:rename icon:delete open open_as_folder new_tab \
              - new_folder new paste paste_shortcut undo search_folder - view \
              - extract - set_background - import_settings - archive move_new_folder - panes \
-             - new_window open_split paste_into target tag_file open_with pin move_place move_group \
+             - new_window open_split paste_into target open_with pin move_place move_group \
              rename_place hide_place disconnect eject format cleanup search_network forget secure terminal tags shelf cloud \
              copy_path relative_path reveal properties - pin:A more_options - remove_recent"
         );

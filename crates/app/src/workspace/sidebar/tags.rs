@@ -15,10 +15,11 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
 use crate::settings::SidebarSection;
-use crate::slide_tags::{self as tags, Tag};
+use crate::slide_tags;
 use crate::theme;
 use crate::workspace::TooltipBelowExt as _;
 use crate::workspace::sidebar_keys::NavRow;
+use arke_core::tags::{Tag, TagId};
 
 impl Sidebar {
     pub(super) fn render_tags(
@@ -53,9 +54,13 @@ impl Sidebar {
             self.section_header(section, collapsed, vec![manage.into_any_element()], cx)
                 .into_any_element(),
         );
-        if !collapsed {
+        if !collapsed && crate::tags::on(cx) {
             let start = out.len();
-            out.extend(tags::all(cx).into_iter().map(|tag| self.tag_row(tag)));
+            out.extend(
+                crate::tags::tags(cx)
+                    .into_iter()
+                    .map(|tag| self.tag_row(tag)),
+            );
             self.drop_in(section, out, start);
         }
     }
@@ -63,11 +68,11 @@ impl Sidebar {
     /// Keep the keyboard cursor and hover state on the same tag across renames.
     fn tag_row(&self, tag: Tag) -> AnyElement {
         let id = tag.id;
-        let key = SharedString::from(format!("sidebar-tag-{id}"));
-        let name = SharedString::from(tag.name);
+        let key = SharedString::from(format!("sidebar-tag-{}", id.0));
+        let name = SharedString::from(tag.name.clone());
         let row = div()
             .id(key.clone())
-            .debug_selector(move || format!("sidebar-tag-{id}"))
+            .debug_selector(move || format!("sidebar-tag-{}", id.0))
             .a11y_button(name.clone())
             .h(theme::h_row_side())
             .flex()
@@ -79,8 +84,8 @@ impl Sidebar {
             .rounded(theme::r_8())
             .cursor_pointer()
             .hover(|s| s.bg(theme::wash()))
-            .text_color(tags::color(tag.color))
-            .child(Self::tag_glyph(tag.emoji))
+            .text_color(slide_tags::color(tag.color))
+            .child(Self::tag_glyph(&tag))
             .tooltip(crate::workspace::tooltip(name.clone()))
             .child(div().flex_1().min_w_0().truncate().child(name))
             .on_click(self.tag_click(id));
@@ -104,7 +109,7 @@ impl Sidebar {
 
     pub(in crate::workspace) fn tag_click(
         &self,
-        id: u64,
+        id: TagId,
     ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
         self.on_window(move |ws, e: &ClickEvent, window, cx| {
             if e.click_count() <= 1 {
@@ -113,7 +118,7 @@ impl Sidebar {
         })
     }
 
-    pub(in crate::workspace) fn tag_glyph(emoji: String) -> AnyElement {
+    pub(in crate::workspace) fn tag_glyph(tag: &Tag) -> AnyElement {
         div()
             .flex_none()
             .size(theme::icon())
@@ -121,7 +126,11 @@ impl Sidebar {
             .items_center()
             .justify_center()
             .overflow_hidden()
-            .child(emoji)
+            .child(crate::explorer::tag_look(
+                &tag.emoji,
+                tag.color,
+                theme::scaled_px(9.),
+            ))
             .into_any_element()
     }
 }

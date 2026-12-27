@@ -138,7 +138,6 @@ pub(crate) fn follow_own_renames(pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
         return;
     }
     let renames = Renames::new(pairs.iter().map(|(from, to)| (&**from, &**to)));
-    crate::slide_tags::follow(&renames, cx);
     SettingsStore::global(cx).update(cx, |store, cx| {
         store.update(|settings| settings.follow_renames(&renames), cx);
     });

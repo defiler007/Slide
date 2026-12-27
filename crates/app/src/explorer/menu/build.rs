@@ -1040,25 +1040,6 @@ impl Explorer {
                 C::OpenFileLocation,
             ));
         }
-        if targets
-            .iter()
-            .all(|(p, dir)| !dir && crate::slide_tags::eligible(p))
-        {
-            let rows = crate::slide_tags::all(cx)
-                .into_iter()
-                .map(|tag| {
-                    let checked = targets
-                        .iter()
-                        .all(|(p, _)| crate::slide_tags::has(p, tag.id, cx));
-                    MenuEntry::Item(MenuItem {
-                        slide_tag: Some((tag.emoji.into(), tag.color)),
-                        checked,
-                        ..action(tag.name, C::ToggleSlideTag(tag.id), true)
-                    })
-                })
-                .collect();
-            entries.push(tag_submenu(rows));
-        }
         // Single file: "Open with", a submenu as in File Explorer (#821).
         if single && !*is_dir {
             entries.push(super::open_with::open_with_submenu(&apps));
@@ -1535,7 +1516,6 @@ const fn local_only(command: &MenuCommand) -> bool {
             | C::CompressToPeer
             | C::SetBackground
             | C::ImportSettings
-            | C::ToggleSlideTag(_)
             | C::ToggleTag(_)
             | C::EditTags
             | C::RevealInExplorer
@@ -1861,28 +1841,6 @@ fn part_cloud_items(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
         entries.insert(at + 1, MenuEntry::Separator);
     }
     entries
-}
-
-/// Keep the editor reachable even when the user has deleted every tag.
-pub(super) fn tag_submenu(mut children: Vec<MenuEntry>) -> MenuEntry {
-    if !children.is_empty() {
-        children.push(MenuEntry::Separator);
-    }
-    children.push(item(t!("menu.edit_tags"), None, MenuCommand::EditTags));
-    decorate(&mut children);
-    let label = t!("menu.tag_file");
-    MenuEntry::Submenu {
-        access: own_access("tag_file", &label, None),
-        label: label.into(),
-        enabled: true,
-        icon: None,
-        glyph: Some(Icon::Tag),
-        children,
-        shell: false,
-        lazy: None,
-        key: Some("tag_file"),
-        pin: None,
-    }
 }
 
 pub(super) fn more_options() -> MenuEntry {

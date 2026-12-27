@@ -26,7 +26,7 @@ use std::time::SystemTime;
 use arke_core::Fs;
 use arke_core::tags::{
     Before, CaughtUp, FileId, Line, Mark, Tag, TagColor, TagId, TagItems, clean_name, lines_text,
-    named, next_color, same_name,
+    named, same_name,
 };
 use gpui::{App, AppContext, Context, Entity, Global, Subscription};
 use parking_lot::Mutex;
@@ -357,12 +357,33 @@ pub(crate) struct TagStore {
     _quit: Option<Subscription>,
 }
 
+/// The tags, and which items have which.
+pub(crate) type Everything = (Vec<Tag>, Vec<(PathBuf, Vec<TagId>)>);
+
 /// Where the items are.
 pub(crate) type Disk = (Arc<dyn Fs>, Arc<dyn Shell>);
 
 struct GlobalTags(Entity<TagStore>);
 
 impl Global for GlobalTags {}
+
+/// `%APPDATA%\Slide\tags.jsonl`, next to the settings (string work only).
+pub(crate) fn default_path() -> Option<PathBuf> {
+    crate::paths::roaming_file("tags.jsonl")
+}
+
+/// The color a new tag takes: the one of Slide's presets the fewest tags have.
+pub(crate) fn next_color(tags: &[Tag]) -> TagColor {
+    presets()
+        .into_iter()
+        .min_by_key(|color| tags.iter().filter(|tag| tag.color == *color).count())
+        .unwrap_or_default()
+}
+
+/// The colors offered for a tag, in their order.
+pub(crate) fn presets() -> [TagColor; crate::theme::ACCENT_PRESETS.len()] {
+    crate::theme::ACCENT_PRESETS.map(|(_, rgb)| TagColor::Custom(rgb))
+}
 
 impl TagStore {
     /// Creates the app-wide store and reads the file in the background. `path` is `None` to keep
@@ -630,7 +651,7 @@ impl TagStore {
     fn keep_with(
         &mut self,
         items: impl IntoIterator<Item = Sought>,
-        also: Option<String>,
+        also: impl IntoIterator<Item = String>,
         cx: &App,
     ) {
         let Some((_, shell)) = self.disk.clone() else {
@@ -766,6 +787,7 @@ impl TagStore {
             id: TagId(id),
             name,
             color: color.unwrap_or_else(|| next_color(&known)),
+            emoji: String::new(),
         };
         // Before the file was read nobody knows whether this is the first.
         if self.loaded {
@@ -783,13 +805,14 @@ impl TagStore {
         self.when_loaded(cx, |store, _| store.append(line));
     }
 
-    /// Gives `tag` another name or color. `false` when another tag has the name, or nothing is
-    /// left of it.
+    /// Gives `tag` another name, color or emoji. `false` when another tag has the name, or
+    /// nothing is left of it.
     pub(crate) fn change_tag(
         &mut self,
         id: TagId,
         name: &str,
         color: TagColor,
+        emoji: &str,
         cx: &mut Context<Self>,
     ) -> bool {
         let name = clean_name(name);
@@ -803,10 +826,17 @@ impl TagStore {
         if name.is_empty() || taken {
             return false;
         }
-        let new = Tag { id, name, color };
+        let new = Tag {
+            id,
+            name,
+            color,
+            emoji: emoji.to_owned(),
+        };
         if new == *old {
             return true;
         }
+        // What is kept with the items says nothing of the emoji.
+        let told = new.name != old.name || new.color != old.color;
         let old = old.name.clone();
         self.note_tag(&new, cx);
         change_tags(cx, |tags| {
@@ -814,12 +844,50 @@ impl TagStore {
                 *tag = new;
             }
         });
-        self.when_loaded(cx, move |store, cx| {
-            let tagged = store.with_tag(id);
-            store.keep_with(tagged, Some(old), cx);
-        });
+        if told {
+            self.when_loaded(cx, move |store, cx| {
+                let tagged = store.with_tag(id);
+                store.keep_with(tagged, Some(old), cx);
+            });
+        }
         cx.notify();
         true
+    }
+
+    /// Puts `tags` and what has them in the place of all there is: a backup taken over, or left
+    /// again. What there was is returned; `None` before the file was read.
+    pub(crate) fn exchange(
+        &mut self,
+        tags: Vec<Tag>,
+        items: Vec<(PathBuf, Vec<TagId>)>,
+        cx: &mut Context<Self>,
+    ) -> Option<Everything> {
+        if !self.loaded {
+            return None;
+        }
+        let had = self.items.exchange(items);
+        let old = self::tags(cx);
+        for tag in &tags {
+            self.note_tag(tag, cx);
+        }
+        change_tags(cx, |now| *now = tags);
+        self.sticking = None;
+        if !self::tags(cx).is_empty() {
+            self.begin(SystemTime::now());
+        }
+        let now = self.items.iter().map(|(_, item)| item.path.clone());
+        let paths: HashSet<PathBuf> = now.chain(had.iter().map(|(p, _)| p.clone())).collect();
+        self.keep_with(
+            paths.into_iter().map(|path| (path, None)),
+            old.iter().map(|tag| tag.name.clone()),
+            cx,
+        );
+        self.changed(cx);
+        Some((old, had))
+    }
+
+    pub(crate) const fn is_loaded(&self) -> bool {
+        self.loaded
     }
 
     /// Puts tag `id` at place `to` of the list.

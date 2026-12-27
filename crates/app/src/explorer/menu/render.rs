@@ -7,7 +7,6 @@
 
 use std::rc::Rc;
 
-use arke_core::tags::TagColor;
 use gpui::{
     AnimationExt, AnyElement, AnyWindowHandle, App, ClickEvent, Context, ElementId, HighlightStyle,
     InteractiveElement, IntoElement, MouseDownEvent, ParentElement, Pixels, SharedString,
@@ -21,7 +20,7 @@ use super::{ContextMenu, LEVEL_STRIDE, LevelPopup, MenuCommand, MenuEntry, MenuI
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::Explorer;
-use crate::explorer::view::tag_marks::tag_mark;
+use crate::explorer::view::tag_marks::tag_look;
 use crate::media::MenuIcon;
 use crate::settings::SettingsStore;
 use crate::shell::Access;
@@ -819,7 +818,6 @@ impl Explorer {
             submenu,
             command,
             glyph,
-            slide_tag,
             pin,
             tag,
         }) = RowParts::of(entry)
@@ -840,18 +838,14 @@ impl Explorer {
         let key = level * LEVEL_STRIDE + ix;
         let geometry = Rc::clone(&menu.geometry);
         let popups = menu.group.clone();
-        // A tag of Slide's keeps its emoji on the left; its check goes on the right.
-        let tag_color = slide_tag
-            .as_ref()
-            .map(|(_, rgb)| crate::slide_tags::color(*rgb));
-        let checked_at_end = checked && (tag.is_some() || slide_tag.is_some());
-        let mark = marks.then(|| match (tag, slide_tag) {
-            (Some(color), _) => mark_box().child(tag_mark(color, theme::scaled_px(9.))),
-            (None, Some((emoji, _))) => row_mark(None, None, false).overflow_hidden().child(emoji),
-            (None, None) => row_mark(icon, glyph, checked),
+        let tag_color = tag.as_ref().and_then(super::tags::Look::text_color);
+        let checked_at_end = checked && tag.is_some();
+        let mark = marks.then(|| match tag {
+            Some(tag) => mark_box().child(tag_look(&tag.emoji, tag.color, theme::scaled_px(9.))),
+            None => row_mark(icon, glyph, checked),
         });
         let end = checked_at_end.then(check);
-        let has = super::tags::is_tags(entry).then(|| menu.tag_colors());
+        let has = super::tags::is_tags(entry).then(|| menu.tag_looks());
         // Chevrons point left when this level's submenu opens to the left, and in a level that
         // itself opened to the left.
         let chevron_left = menu
@@ -966,9 +960,6 @@ impl Explorer {
                     .when(bold, |d| d.font_weight(theme::FW_STRONG))
                     .child(access_text(label, access, menu.cues)),
             )
-            .when(checked && tag_color.is_some(), |d| {
-                d.child(svg().path(Icon::Check.path()).size(theme::icon()).flex_none())
-            })
             .children(shortcut.map(|s| {
                 div()
                     .flex_none()
@@ -1015,11 +1006,10 @@ struct RowParts {
     /// Submenu rows have no command; clicking opens the submenu.
     command: Option<MenuCommand>,
     glyph: Option<Icon>,
-    slide_tag: Option<(SharedString, u32)>,
     /// Windows menu items: pin key (row shows a pin on the right).
     pin: Option<String>,
-    /// A tag's row: its color.
-    tag: Option<TagColor>,
+    /// A tag's row: how it looks.
+    tag: Option<super::tags::Look>,
 }
 
 /// Name of the menu level the keys move in: the context menu, or the submenu open innermost.
@@ -1120,9 +1110,8 @@ impl RowParts {
                 submenu: false,
                 command: Some(it.command),
                 glyph: it.glyph,
-                slide_tag: it.slide_tag.clone(),
                 pin: it.pin.clone(),
-                tag: it.tag,
+                tag: it.tag.clone(),
             }),
             MenuEntry::Submenu {
                 label,
@@ -1144,7 +1133,6 @@ impl RowParts {
                 submenu: true,
                 command: None,
                 glyph: *glyph,
-                slide_tag: None,
                 pin: pin.clone(),
                 tag: None,
             }),

@@ -67,7 +67,7 @@ impl Stores {
     /// What kind of drive each is, its own icon and whether it is locked (`DriveLooks`, #2421).
     pub(crate) const DRIVES: Self = Self(1 << 16);
 
-    /// What has which tags, and the tag being put on items (`TagStore`, #312, and Slide's `slide_tags.rs`).
+    /// What has which tags, and the tag being put on items (`TagStore`, #312).
     pub(crate) const TAGS: Self = Self(1 << 17);
 
     const fn has(self, part: Self) -> bool {
@@ -100,10 +100,6 @@ pub(crate) fn follow<V: 'static>(stores: Stores, cx: &mut Context<V>) -> Vec<Sub
     if stores.has(Stores::SHELF) {
         let shelf = crate::shelf::ShelfStore::global(cx);
         watch.push(cx.observe(&shelf, |_, _, cx| cx.notify()));
-    }
-    if stores.has(Stores::TAGS) {
-        let tags = crate::slide_tags::TagStore::global(cx);
-        watch.push(cx.observe(&tags, |_, _, cx| cx.notify()));
     }
     if stores.has(Stores::WORKSPACES) {
         let saved = crate::saved_workspaces::WorkspaceStore::global(cx);

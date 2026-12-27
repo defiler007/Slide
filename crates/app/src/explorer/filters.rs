@@ -262,7 +262,7 @@ fn date_label(p: DatePreset) -> Cow<'static, str> {
 }
 
 fn tag_label(name: &str) -> Cow<'static, str> {
-    if name.is_empty() {
+    if name == iq::ANY_TAG {
         t!("filter.tagged")
     } else {
         Cow::Owned(name.to_owned())
@@ -323,8 +323,8 @@ fn state_label<T: Copy>(
 /// What a condition token in the search box says (`search_tokens.rs`): the preset's name
 /// ("Images", "This week"), or the term as typed.
 pub(super) fn condition_label(term: &str) -> String {
-    if let FacetState::Preset(name) = iq::tag_state(term) {
-        return format!("{}: {}", facet_name(Facet::Tag), tag_label(name));
+    if iq::tag_state(term) == FacetState::Preset(iq::ANY_TAG) {
+        return t!("filter.tagged").into_owned();
     }
     if let Some(names) = iq::tag_term_names(term) {
         return t!("tag.on_item", tags = names.join(&t!("tag.between"))).into_owned();
@@ -378,13 +378,13 @@ fn choices<T: Copy + PartialEq, S: Into<String>>(
     out
 }
 
-/// `tag:` matches any tagged file, unlike the first row, which removes the filter.
+/// The row for any tagged item comes after the first, which removes the filter.
 fn tag_choices(text: &str, cx: &App) -> Vec<MenuChoice> {
-    let tags = crate::slide_tags::all(cx);
+    let tags = crate::tags::tags(cx);
     let state = match iq::tag_state(text) {
         FacetState::Off => FacetState::Off,
         FacetState::Custom(raw) => FacetState::Custom(raw),
-        FacetState::Preset("") => FacetState::Preset(None),
+        FacetState::Preset(iq::ANY_TAG) => FacetState::Preset(None),
         FacetState::Preset(name) => {
             let folded = name.to_lowercase();
             match tags.iter().find(|tag| tag.name.to_lowercase() == folded) {
@@ -399,10 +399,10 @@ fn tag_choices(text: &str, cx: &App) -> Vec<MenuChoice> {
         &state,
         &presets,
         |tag| match tag {
-            None => tag_label(""),
-            Some(tag) => Cow::Owned(format!("{} {}", tag.emoji, tag.name)),
+            None => tag_label(iq::ANY_TAG),
+            Some(tag) => Cow::Owned(crate::slide_tags::label(tag)),
         },
-        |tag| crate::slide_tags::term(tag.map_or("", |t| t.name.as_str())),
+        |tag| crate::slide_tags::term(tag.map_or(iq::ANY_TAG, |t| t.name.as_str())),
     )
 }
 

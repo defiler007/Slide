@@ -572,10 +572,14 @@ pub enum Facet {
     Tag,
 }
 
-/// The name in a `tag:` term as Slide's own tags read it: one name, commas and all.
+/// The name in a `tag:` term that finds any tagged item.
+pub const ANY_TAG: &str = "*";
+
+/// The name in a `tag:` term that asks for just one.
 fn tag_name(token: &str) -> Option<&str> {
-    let (field, name) = token.split_once([':', '：'])?;
-    is_tag_word(field).then(|| name.trim_matches('"').trim())
+    let one = tag_names(token)?.len() == 1;
+    let (_, name) = token.split_once([':', '：'])?;
+    one.then(|| name.trim_matches(['"', ',', '，', ' ']))
 }
 
 /// The facet of one term, `None` for name text (anything not recognized as a filter).
@@ -731,7 +735,7 @@ pub fn date_state(input: &str, clock: Clock) -> FacetState<DatePreset> {
     state_of(&terms, found)
 }
 
-/// A single tag name (empty for all tagged files), or the typed intersection of several tags.
+/// A single tag name ([`ANY_TAG`] for all tagged items), or what was typed for several tags.
 pub fn tag_state(input: &str) -> FacetState<&str> {
     let terms = facet_terms(input, Facet::Tag);
     state_of(&terms, terms.first().copied().and_then(tag_name))
@@ -842,25 +846,6 @@ pub fn join_conditions(terms: &[String], text: &str) -> String {
         out.push_str(text);
     }
     out
-}
-
-/// Separate Slide's local tag terms from the filename and metadata query. Like `content:`,
-/// a tag can contain spaces when quoted. A quoted filename containing `tag:` stays a name.
-#[must_use]
-pub fn take_tags(input: &str) -> Option<(Vec<&str>, String)> {
-    if !input.contains([':', '：']) {
-        return None;
-    }
-    let mut tags = Vec::new();
-    let mut rest = Vec::new();
-    for (_, token) in tokens(input) {
-        if let Some(name) = tag_name(token) {
-            tags.push(name);
-        } else {
-            rest.push(token);
-        }
-    }
-    (!tags.is_empty()).then(|| (tags, rest.join(" ")))
 }
 
 /// Input without any `content:` term (for "This PC", which can't search contents).
@@ -1187,10 +1172,13 @@ mod tests {
         let replaced = set_facet(input, Facet::Tag, Some(r#"tag:"Next week""#));
         assert_eq!(tag_state(&replaced), FacetState::Preset("Next week"));
         let rest = r#"plan size:>1mb "tag:literal" ext:pdf"#;
-        assert_eq!(take_tags(&replaced), Some((vec!["Next week"], rest.into())));
+
         assert_eq!(set_facet(input, Facet::Tag, None), rest);
         assert_eq!(tag_state(rest), FacetState::Off);
-        assert_eq!(tag_state("tag:"), FacetState::Preset(""));
+        assert_eq!(tag_state("tag:*"), FacetState::Preset(ANY_TAG));
+        for several in ["tag:", "tag:work,later"] {
+            assert_eq!(tag_state(several), FacetState::Custom(several.into()));
+        }
         assert_eq!(
             take_conditions(r#"tag:"To review" plan"#, true),
             (vec![r#"tag:"To review""#.to_owned()], "plan".to_owned())

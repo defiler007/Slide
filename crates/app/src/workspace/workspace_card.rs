@@ -441,6 +441,7 @@ impl WorkspaceCard {
         });
         let picture = matches!(self.look.0, Some(WorkspaceIcon::Picture(_)));
         let row = color_row(
+            &TagColor::SET,
             self.look.1,
             self.hues && !picture,
             (!picture).then_some(&self.colors),

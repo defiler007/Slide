@@ -870,7 +870,7 @@ impl Explorer {
                 self.level_row(level, ("row", ix), current, is_picked.then_some(focused), &told)
                     .map(|row| Self::with_level_menu(row, (dir.clone(), Arc::clone(&name)), cx))
                     .a11y_item(ix, current || is_picked, false, || {
-                        crate::a11y::item_label(&self.shown_name_of(entry), &decor.spoken_tags())
+                        crate::a11y::item_label(&self.shown_name_of(entry), &decor.spoken_tags(false))
                     })
                     // Its item drags like a list row's (#525).
                     .on_drag(
@@ -974,7 +974,7 @@ impl Explorer {
             ))
         } else {
             cell.child(div().min_w_0().truncate().child(decor.name_text()))
-                .children(Self::row_tags(decor, false, cx))
+                .children(Self::row_tags(decor, false, false, cx))
         }
     }
 

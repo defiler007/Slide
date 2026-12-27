@@ -15,7 +15,7 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use arke_core::tags::{TagColor, TagId, clean_name, next_color, same_name};
+use arke_core::tags::{Tag, TagColor, TagId, clean_name, same_name};
 use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, Pixels, Point, SharedString, Subscription,
     Window, anchored, deferred, div, prelude::*, px,
@@ -32,7 +32,7 @@ use crate::assets::Icon;
 use crate::explorer::Explorer;
 use crate::explorer::ops::UndoHistory;
 use crate::explorer::tagging::{OnPick, Pick, color_row};
-use crate::explorer::view::tag_marks::tag_mark;
+use crate::explorer::view::tag_marks::tag_look;
 use crate::settings::SettingsStore;
 use crate::tags::TagStore;
 use crate::text_input::{self, InputEvent, TextInput};
@@ -47,14 +47,35 @@ const ROWS: f32 = 8.5;
 /// How many bookmarks the row in the menu shows.
 const SHOWN: usize = 3;
 
+/// What stands for a tag in the menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Look {
+    pub(super) emoji: SharedString,
+    pub(super) color: TagColor,
+}
+
+impl Look {
+    fn of(tag: &Tag) -> Self {
+        Self {
+            emoji: tag.emoji.clone().into(),
+            color: tag.color,
+        }
+    }
+
+    /// The color of the tag's name: with an emoji nothing else shows it.
+    pub(super) fn text_color(&self) -> Option<gpui::Hsla> {
+        (!self.emoji.is_empty()).then(|| crate::slide_tags::color(self.color))
+    }
+}
+
 /// What an open menu has for its "Tags".
 #[derive(Default)]
 pub(super) struct TagMenu {
     /// The box typed into, made when the submenu first opens.
     find: Option<(Entity<TextInput>, [Subscription; 2])>,
-    /// The tags all the menu's items have, and their colors.
+    /// The tags all the menu's items have, and how those look.
     has: Vec<TagId>,
-    colors: Vec<TagColor>,
+    looks: Vec<Look>,
     /// The color picked for the tag about to be made, and whether the strip of hues is shown.
     color: Option<TagColor>,
     hues: bool,
@@ -73,10 +94,10 @@ impl TagMenu {
     fn read(&mut self, targets: &[(PathBuf, bool)], cx: &App) {
         self.has = shared(targets, cx);
         let known = crate::tags::tags(cx);
-        self.colors = known
+        self.looks = known
             .iter()
             .filter(|tag| self.has.contains(&tag.id))
-            .map(|tag| tag.color)
+            .map(Look::of)
             .collect();
     }
 
@@ -88,7 +109,7 @@ impl TagMenu {
             .map(|tag| {
                 MenuEntry::Item(MenuItem {
                     checked: self.has.contains(&tag.id),
-                    tag: Some(tag.color),
+                    tag: Some(Look::of(&tag)),
                     ..text_row(tag.name.into(), None, MenuCommand::ToggleTag(tag.id), true)
                 })
             })
@@ -96,19 +117,26 @@ impl TagMenu {
         if let Some(name) = make {
             let label = t!("tag.make", name = name);
             rows.push(MenuEntry::Item(MenuItem {
-                tag: Some(self.new_color(cx)),
+                tag: Some(Look {
+                    emoji: SharedString::default(),
+                    color: self.new_color(cx),
+                }),
                 ..text_row(label.into(), None, MenuCommand::MakeTag, true)
             }));
         }
         if rows.is_empty() {
             rows.push(placeholder(t!("tag.empty")));
         }
+        if self.typed(cx).is_empty() {
+            rows.push(MenuEntry::Separator);
+            rows.push(item(t!("menu.edit_tags"), None, MenuCommand::EditTags));
+        }
         rows
     }
 
     fn new_color(&self, cx: &App) -> TagColor {
         self.color
-            .unwrap_or_else(|| next_color(&crate::tags::tags(cx)))
+            .unwrap_or_else(|| crate::tags::next_color(&crate::tags::tags(cx)))
     }
 }
 
@@ -190,9 +218,9 @@ impl ContextMenu {
     }
 
     /// The colors at the right of the row in the menu, and how many more there are.
-    pub(super) fn tag_colors(&self) -> impl IntoElement + use<> {
-        let left = self.tags.colors.len().saturating_sub(SHOWN);
-        let marks = self.tags.colors.iter().take(SHOWN);
+    pub(super) fn tag_looks(&self) -> impl IntoElement + use<> {
+        let left = self.tags.looks.len().saturating_sub(SHOWN);
+        let marks = self.tags.looks.iter().take(SHOWN);
         div()
             .flex()
             .flex_none()
@@ -200,7 +228,7 @@ impl ContextMenu {
             .gap(theme::s_4())
             .text_size(theme::fs_11())
             .text_color(theme::text_muted())
-            .children(marks.map(|color| tag_mark(*color, theme::scaled_px(8.))))
+            .children(marks.map(|tag| tag_look(&tag.emoji, tag.color, theme::scaled_px(8.))))
             .when(left > 0, |d| d.child(format!("+{left}")))
     }
 
@@ -497,7 +525,14 @@ impl Explorer {
                 .px(theme::s_16())
                 .pt(theme::s_4())
                 .pb(theme::s_4())
-                .child(color_row(color, menu.tags.hues, None, window, &pick))
+                .child(color_row(
+                    &crate::tags::presets(),
+                    color,
+                    menu.tags.hues,
+                    None,
+                    window,
+                    &pick,
+                ))
                 .into_any_element(),
         )
     }
@@ -512,12 +547,13 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Arke's tags are off in Slide, which has its own, and nothing offers to turn them on.
-        if !crate::tags::on(cx) {
-            return;
-        }
-        let label = lab("tags_off", t!("tag.turn_off"));
-        let row = item(label, None, MenuCommand::TurnTags(false));
+        let row = if crate::tags::on(cx) {
+            let label = lab("tags_off", t!("tag.turn_off"));
+            item(label, None, MenuCommand::TurnTags(false))
+        } else {
+            let label = lab("tags_on", t!("tag.turn_on"));
+            item(label, None, MenuCommand::TurnTags(true))
+        };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();

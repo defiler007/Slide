@@ -313,10 +313,6 @@ impl Explorer {
                     }
                 }
             }
-            C::ToggleSlideTag(id) => {
-                let paths: Vec<_> = targets.into_iter().map(|(path, _)| path).collect();
-                crate::slide_tags::toggle(&paths, id, cx);
-            }
             C::EditTags => self.edit_tags(window, cx),
             C::AddToShelf => self.add_paths_to_shelf(targets.clone(), cx),
             C::TakeOffShelf => self.take_selected_off_shelf(cx),

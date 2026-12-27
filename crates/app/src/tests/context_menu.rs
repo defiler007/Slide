@@ -178,32 +178,24 @@ fn open_with_opens_choose_another_app_for_one_file(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn tag_menu_checks_only_tags_shared_by_every_file(cx: &mut TestAppContext) {
-    use crate::slide_tags as tags;
+    use super::slide_tags as tags;
     let root = if cfg!(windows) { r"C:\tags" } else { "/tags" };
     let fs = FakeFs::new();
     fs.insert_dir(root, vec![dir("docs"), file("a.txt", 1), file("b.txt", 1)]);
     let (view, cx) = setup(cx, fs, Arc::default(), root);
     wait_until(cx, &view, "load", loaded(root));
-    let tag_file = t!("menu.tag_file");
+    let tag_menu = t!("tag.list");
     let edit = t!("menu.edit_tags").into_owned();
     let open = |cx: &mut VisualTestContext, ix| {
         right_click(&view, cx, Some(ix));
-        super::popup_menus::highlight_row(cx, &tag_file);
+        super::popup_menus::highlight_row(cx, &tag_menu);
         cx.simulate_keystrokes("right");
         view.update(cx, |v, _| {
             let menu = v.context_menu.open.as_ref().unwrap();
             (menu.labels_at(1), menu.checked_labels_at(1))
         })
     };
-    let id = cx.update(|_, cx| {
-        let id = tags::save(None, "Review", "🔎", 0x33_77_bb, cx).unwrap();
-        for tag in tags::all(cx) {
-            if tag.id != id {
-                tags::delete(tag.id, cx);
-            }
-        }
-        id
-    });
+    let id = cx.update(|_, cx| tags::save(None, "Review", "🔎", 0x33_77_bb, cx).unwrap());
     let (rows, checks) = open(cx, 1);
     assert_eq!(rows, ["Review", "—", edit.as_str()]);
     assert!(checks.is_empty());
@@ -214,34 +206,31 @@ fn tag_menu_checks_only_tags_shared_by_every_file(cx: &mut TestAppContext) {
         })
     };
     assert_eq!(tagged(cx), [true, false]);
+    // The menu stays for another tag.
+    cx.simulate_keystrokes("escape escape");
 
     cx.simulate_keystrokes("home down shift-down");
     assert!(open(cx, 2).1.is_empty());
     cx.simulate_keystrokes("enter");
     assert_eq!(tagged(cx), [true, true]);
+    cx.simulate_keystrokes("escape escape");
     assert_eq!(open(cx, 1).1, ["Review"]);
     cx.simulate_keystrokes("enter");
     assert_eq!(tagged(cx), [false, false]);
+    cx.simulate_keystrokes("escape escape");
 
     cx.update(|_, cx| tags::delete(id, cx));
-    assert_eq!(open(cx, 1).0, [edit]);
-    cx.simulate_keystrokes("escape escape");
-    for row in [None, Some(0)] {
-        right_click(&view, cx, row);
-        assert!(
-            !menu_labels(&view, cx)
-                .unwrap()
-                .contains(&format!("{tag_file} ›"))
-        );
-        cx.simulate_keystrokes("escape");
-    }
-    cx.simulate_keystrokes("ctrl-a");
-    right_click(&view, cx, Some(1));
-    assert!(
-        !menu_labels(&view, cx)
-            .unwrap()
-            .contains(&format!("{tag_file} ›"))
+    assert_eq!(
+        open(cx, 1).0,
+        [t!("tag.empty").into_owned(), "—".to_owned(), edit]
     );
+    cx.simulate_keystrokes("escape escape");
+
+    // A folder is tagged like a file; the folder shown itself is not.
+    right_click(&view, cx, Some(0));
+    let row = format!("{tag_menu} ›");
+    assert!(menu_labels(&view, cx).unwrap().contains(&row));
+    cx.simulate_keystrokes("escape");
 }
 
 /// The layout the first change to a kind of menu starts from draws its menus as they are built: a

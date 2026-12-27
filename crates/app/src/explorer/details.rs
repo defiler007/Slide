@@ -838,6 +838,11 @@ impl Explorer {
 
     // ───────────────────────── Cells ─────────────────────────
 
+    /// Whether the rows have a cell for the tags: they aren't drawn after the name as well.
+    pub(super) fn tags_in_cells(&self) -> bool {
+        self.measured.cols.is_some() && self.col_shown(Col::Tags)
+    }
+
     /// Tree entries and search hits use their full relative paths, not just the leaf name.
     pub(super) fn tag_text(&self, relative: &str, cx: &App) -> TagText {
         if !self.col_shown(Col::Tags) {
@@ -854,7 +859,13 @@ impl Explorer {
     }
 
     /// A Details row's cells after Name, in the header's order.
-    pub(super) fn detail_cells(&self, entry: &Entry, tags: &TagText) -> Vec<AnyElement> {
+    pub(super) fn detail_cells(
+        &self,
+        ix: usize,
+        entry: &Entry,
+        tags: &TagText,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
         self.detail_columns()
             .map(|col| {
                 let width = self.col_width(col);
@@ -883,7 +894,7 @@ impl Explorer {
                     Col::LinkTarget => self.link_target_cell(entry, width),
                     Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
                     Col::Length => text_cell(col, width, self.length_text(entry)),
-                    Col::Tags => tags.cell(width),
+                    Col::Tags => tags.cell(ix, width, cx),
                     Col::Bitrate => number_cell(col, width, self.bitrate_text(entry)),
                     Col::Packed => number_cell(col, width, self.packed_text(entry)),
                     Col::Ratio => number_cell(col, width, self.ratio_text(entry)),
@@ -1103,10 +1114,12 @@ impl DateTexts {
 pub(super) struct TagText {
     pub(super) text: SharedString,
     highlights: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)>,
+    /// The tags written, in the order of the highlights.
+    ids: std::rc::Rc<[arke_core::tags::TagId]>,
 }
 
 impl TagText {
-    fn new(tags: &[crate::slide_tags::Tag]) -> Self {
+    fn new(tags: &[arke_core::tags::Tag]) -> Self {
         if tags.is_empty() {
             return Self::default();
         }
@@ -1117,11 +1130,7 @@ impl TagText {
                 text.push_str(", ");
             }
             let start = text.len();
-            if !tag.emoji.is_empty() {
-                text.push_str(&tag.emoji);
-                text.push(' ');
-            }
-            text.push_str(&tag.name);
+            text.push_str(&crate::slide_tags::label(tag));
             let style = gpui::HighlightStyle {
                 color: Some(crate::slide_tags::color(tag.color)),
                 ..gpui::HighlightStyle::default()
@@ -1131,10 +1140,13 @@ impl TagText {
         Self {
             text: text.into(),
             highlights,
+            ids: tags.iter().map(|tag| tag.id).collect(),
         }
     }
 
-    pub(super) fn cell(&self, width: Pixels) -> AnyElement {
+    /// The cell of row `ix`. As with the bookmarks after a name, the pointer on a tag lights what
+    /// has it.
+    pub(super) fn cell(&self, ix: usize, width: Pixels, cx: &Context<Explorer>) -> AnyElement {
         div()
             .debug_selector(|| "cell-tags".to_owned())
             .w(width)
@@ -1142,13 +1154,35 @@ impl TagText {
             .truncate()
             .text_size(theme::fs_12())
             .text_color(theme::text_muted())
-            .when(!self.text.is_empty(), |cell| {
-                cell.child(
-                    gpui::StyledText::new(self.text.clone())
-                        .with_highlights(self.highlights.iter().cloned()),
-                )
+            .map(|cell| {
+                if self.text.is_empty() {
+                    return cell.into_any_element();
+                }
+                let text = gpui::StyledText::new(self.text.clone())
+                    .with_highlights(self.highlights.iter().cloned());
+                let ranges: Vec<_> = self.highlights.iter().map(|(at, _)| at.clone()).collect();
+                let ids = std::rc::Rc::clone(&self.ids);
+                let this = cx.entity().downgrade();
+                let left = this.clone();
+                cell.id(("cell-tags", ix))
+                    .on_hover(move |on, _, cx| {
+                        if !on {
+                            let _ = left.update(cx, Explorer::leave_tags);
+                        }
+                    })
+                    .child(gpui::InteractiveText::new("tags", text).on_hover(
+                        move |at, _, _, cx| {
+                            let over =
+                                at.and_then(|at| ranges.iter().position(|r| r.contains(&at)));
+                            let over = over.and_then(|nth| ids.get(nth)).copied();
+                            let _ = this.update(cx, |this, cx| match over {
+                                Some(tag) => this.point_at_tag(tag, true, cx),
+                                None => this.leave_tags(cx),
+                            });
+                        },
+                    ))
+                    .into_any_element()
             })
-            .into_any_element()
     }
 }
 

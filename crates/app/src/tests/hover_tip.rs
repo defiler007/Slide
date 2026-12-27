@@ -189,7 +189,6 @@ fn a_moving_mouse_shows_nothing(cx: &mut TestAppContext) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn it_tells_what_the_view_leaves_out(cx: &mut TestAppContext) {
     let (view, cx) = open(cx, vec![file("a.txt", 1), file(LONG, 1)]);
-    super::tags::tags_on(cx);
     cx.update(|_, cx| {
         TagStore::global(cx).update(cx, |store, cx| {
             let tag = store.make_tag("Garden", None, cx).unwrap();

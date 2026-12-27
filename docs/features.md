@@ -28,8 +28,6 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   they carry the icon of the app that opens the file in a corner. Types Slide has no icon for get
   Windows' icon, or their extension on a page when Windows has none. "File icons" in Settings ›
   Appearance draws files, folders and drives with Windows' own icons instead, and optionally tabs.
-- Files can carry Slide tags. Right-click a local file or a selection and choose **Tag file**.
-  The Tags column is on by default in Details, and the sidebar lists each tag.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar. A program's or a shortcut's
   icon takes all the room its name leaves in the tile, unless Windows has it only small.
@@ -269,6 +267,33 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 - Files and folders you open often come first in whole-computer results. What Slide remembers (what
   you open, the folders you visit, the commands you run) has a switch each in Settings, and Home's
   recent files can be hidden.
+
+## Tags
+
+- Files and folders can have any number of tags, each with a name, a color and,
+  if you like, an emoji. Put them on from the menu's "Tags" (type to find one or make it), by dragging a tag onto an item or items onto a tag,
+  or take a tag along (double-click it, or its brush) and click item after item; Space does it from
+  the keyboard, Esc ends it, and it is one step to undo.
+- Every view shows the emoji of each beside the name, or a small bookmark in its color, or the names
+  themselves if you like. In Details they are in the Tags column, which is on by default. The sidebar
+  lists each tag, and a click there finds what has it.
+- "Edit tags…" in that menu, a right click on a tag in the list, or F2 opens the editor: name, emoji
+  (with a gallery), color (with a picker and a hex code) and Delete, which can be undone.
+- Tags of Slide 0.15.4 and older are carried over the first time, with what has them. The old list
+  (`tags.json`) stays as it was.
+- The list of tags in the lower right corner, which stays there with the status row hidden, counts
+  the items below the folder shown.
+  Pointing at a tag lights what has it, fades the rest, says on each folder how many are inside, and
+  marks the places along the scrollbar; a click keeps it so while you go from folder to folder, and
+  "List all" finds them.
+- Tags go along with what Slide renames, moves, copies, deletes and brings back. They are also kept
+  with the file itself on NTFS drives and Linux file systems that can, without changing its date, so
+  a file moved by another program is found again. Files that came with tags while Slide was closed,
+  copied from another drive or PC, show them when you open their folder: only what changed since is
+  looked at, in the background, on drives of this PC. Not in files of sync folders or online-only
+  files: there they are kept in Slide's own list alone.
+- Not in archives or on phones. Turn the feature off by right-clicking the status row or the list's
+  icon, or in Settings › Browsing: nothing is lost.
 
 ## Files
 

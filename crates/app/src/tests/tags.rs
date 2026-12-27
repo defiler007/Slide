@@ -87,15 +87,16 @@ fn shelf() -> Arc<FakeFs> {
     fs
 }
 
-/// Turns Arke's tags on: they are off in Slide, which has its own.
-pub(super) fn tags_on(cx: &mut VisualTestContext) {
-    change_settings(cx, |s| s.tags_on = true);
+/// Without the Tags column, so rows have their tags after the name.
+fn without_column(cx: &mut VisualTestContext) {
+    change_settings(cx, |s| s.show_tags = false);
+    super::tests_columns::apply_prefs(cx);
 }
 
 /// The shelf in Details.
 fn open(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext) {
     let (view, cx) = setup(cx, shelf(), Arc::new(FakeShell::default()), DIR);
-    tags_on(cx);
+    without_column(cx);
     wait_until(cx, &view, "load", loaded(DIR));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     (view, cx)
@@ -115,7 +116,7 @@ fn open_on_disk(
     let disk = on_disk(&fs, &shell);
     cx.update(|cx| TagStore::init(None, Some(disk), cx));
     let (view, cx) = setup(cx, fs, shell, DIR);
-    tags_on(cx);
+    without_column(cx);
     wait_until(cx, &view, "load", loaded(DIR));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     (view, cx)
@@ -297,7 +298,7 @@ fn a_tag_leaves_a_tiles_name_in_the_middle(cx: &mut TestAppContext) {
     let long = "contract draft of the garden.txt";
     fs.insert_dir(DIR, vec![file("a.txt", 1), file(long, 1)]);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), DIR);
-    tags_on(cx);
+    without_column(cx);
     wait_until(cx, &view, "load", loaded(DIR));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Icons, cx));
@@ -523,14 +524,16 @@ fn the_list_works_from_the_keyboard(cx: &mut TestAppContext) {
 
     let work = make(cx, "Work");
     put(cx, work, &["a.txt", "b.txt"]);
+    cx.update(|window, cx| view.update(cx, |v, cx| v.hold_tag_list(window, cx)));
+    cx.run_until_parked();
     cx.simulate_input("work");
     cx.simulate_keystrokes("f2");
+    press_as(cx, "Button", &t!("menu.delete"));
     press_as(cx, "Button", &tn!("tag.delete_on", 2));
     assert_eq!(tag_names(cx), ["Soon"]);
     assert_eq!(count(cx, work), 0);
     let told = t!("tag.deleted", name = "Work").into_owned();
     assert_eq!(notice(cx, &view), Some(told));
-    cx.simulate_keystrokes("escape escape");
     cx.simulate_keystrokes("ctrl-z");
     wait_screen(cx, "the tag is back", |cx| {
         tag_names(cx) == ["Soon", "Work"]
@@ -697,7 +700,12 @@ fn the_menu_puts_tags_on_items(cx: &mut TestAppContext) {
     super::popup_menus::highlight_row(cx, &t!("tag.list"));
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
-    assert_eq!(level(cx), (1, vec!["Work".to_owned()]));
+    let edit = t!("menu.edit_tags").into_owned();
+    let with_edit = |names: &[&str]| {
+        let names = names.iter().chain(&["—"]).map(ToString::to_string);
+        names.chain([edit.clone()]).collect::<Vec<_>>()
+    };
+    assert_eq!(level(cx), (1, with_edit(&["Work"])));
 
     // A letter goes into the box, not to the row it is the access key of.
     cx.simulate_input("La");
@@ -708,7 +716,11 @@ fn the_menu_puts_tags_on_items(cx: &mut TestAppContext) {
     );
     cx.simulate_input("ter");
     cx.simulate_keystrokes("enter");
-    assert_eq!(level(cx).1, ["Work", "Later"], "made, and the box is empty");
+    assert_eq!(
+        level(cx).1,
+        with_edit(&["Work", "Later"]),
+        "made, and the box is empty"
+    );
     assert_eq!(tags_of(cx, &at("a.txt")), ["Later"]);
     // Enter takes the tag of that name, whatever its case; part of a name makes a new one.
     cx.simulate_input("work");
@@ -720,7 +732,7 @@ fn the_menu_puts_tags_on_items(cx: &mut TestAppContext) {
     // Esc clears what is typed, then leaves the submenu, then the menu.
     cx.simulate_input("zz");
     cx.simulate_keystrokes("escape");
-    assert_eq!(level(cx).1.len(), 2);
+    assert_eq!(level(cx).1, with_edit(&["Work", "Later"]));
     cx.simulate_keystrokes("escape");
     assert_eq!(level(cx).0, 0, "only the menu");
     cx.simulate_keystrokes("escape");
@@ -739,7 +751,7 @@ fn the_menu_puts_tags_on_items(cx: &mut TestAppContext) {
 /// Tags are turned off and on again from the row at the bottom; what has them stays.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn the_status_rows_menu_turns_tags_off(cx: &mut TestAppContext) {
+fn the_status_rows_menu_turns_tags_off_and_on(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let work = make(cx, "Work");
     put(cx, work, &["a.txt"]);
@@ -761,9 +773,15 @@ fn the_status_rows_menu_turns_tags_off(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("tag-pile").is_none());
     draws(cx, &[]);
     assert_eq!(notice(cx, &view), Some(t!("tag.turned_off").into_owned()));
-    // Off, as in Slide, nothing offers them.
     press(cx);
-    assert_eq!(menu_labels(&view, cx), None);
+    assert_eq!(
+        menu_labels(&view, cx),
+        Some(vec![t!("tag.turn_on").into_owned()])
+    );
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    assert!(settings(cx).tags_on);
+    draws(cx, &[("a.txt", &["Tags: Work"])]);
 }
 
 /// Without the row at the bottom the pile stays where it was, clear of every file; what doesn't
@@ -775,7 +793,7 @@ fn the_pile_stays_without_the_status_row(cx: &mut TestAppContext) {
     let files = (0..200).map(|n| file(&format!("{n:03}.jpg"), 1)).collect();
     fs.insert_dir(DIR, files);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), DIR);
-    tags_on(cx);
+    without_column(cx);
     wait_until(cx, &view, "load", loaded(DIR));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
     make(cx, "Work");
@@ -1152,7 +1170,7 @@ fn another_drives_items_are_left_alone(cx: &mut TestAppContext) {
     }
     cx.update(|_, cx| {
         TagStore::global(cx).update(cx, |store, cx| {
-            assert!(store.change_tag(work, "Job", TagColor::SET[1], cx));
+            assert!(store.change_tag(work, "Job", TagColor::SET[1], "", cx));
         });
     });
     // Both were asked for at once, `a.txt` first.
@@ -1173,7 +1191,7 @@ fn the_list_of_tags_is_kept_and_found_again(cx: &mut TestAppContext) {
     let fs = shelf();
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), DIR);
-    tags_on(cx);
+    without_column(cx);
     wait_until(cx, &view, "load", loaded(DIR));
     // The tags are known from the settings, which are read before the list.
     cx.update(|_, cx| {
@@ -1352,7 +1370,7 @@ fn what_came_while_nobody_looked_is_filled_in(cx: &mut TestAppContext) {
     let fs = shelf();
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), DIR);
-    tags_on(cx);
+    without_column(cx);
     wait_until(cx, &view, "load", loaded(DIR));
     cx.update(|_, cx| {
         let settings = crate::settings::SettingsStore::global(cx);
@@ -1503,7 +1521,7 @@ fn f6_reaches_the_list_of_tags_without_the_row(cx: &mut TestAppContext) {
 
 fn tags_from_the_keyboard(cx: &mut TestAppContext, row: bool) {
     let (ws, cx) = setup_workspace(cx, shelf(), DIR);
-    tags_on(cx);
+    without_column(cx);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(DIR));
     change_settings(cx, |s| s.status_chip = row);

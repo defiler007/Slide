@@ -982,11 +982,11 @@ fn tag_dropdown_keeps_other_conditions_and_searches_across_folders(cx: &mut Test
     wait_until(cx, &view, "folder", loaded(r"C:\here"));
     cx.update(|_, cx| {
         for ix in 0..12 {
-            crate::slide_tags::save(None, &format!("Extra {ix}"), "📌", 0x336699, cx).unwrap();
+            super::slide_tags::save(None, &format!("Extra {ix}"), "📌", 0x336699, cx).unwrap();
         }
-        let id = crate::slide_tags::save(None, "To review", "📎", 0x336699, cx).unwrap();
+        let id = super::slide_tags::save(None, "To review", "📎", 0x336699, cx).unwrap();
         let paths = ["plan.pdf", "plan.txt", "memo.pdf"].map(|n| Path::new(r"C:\other").join(n));
-        crate::slide_tags::toggle(&paths, id, cx);
+        super::slide_tags::toggle(&paths, id, cx);
     });
     let query = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.query.clone());
     cx.dispatch_action(FocusFilter);
@@ -995,6 +995,8 @@ fn tag_dropdown_keeps_other_conditions_and_searches_across_folders(cx: &mut Test
     assert_eq!(panel_read(cx).2, Some((filter_name(Facet::Tag), Some(0))));
     cx.simulate_keystrokes("end enter");
     assert_eq!(query(cx), r#"ext:pdf tag:"To review" plan"#);
+    // Like every search, below the folder shown until it is widened.
+    view.update(cx, |v, cx| v.set_scope(Scope::Computer, cx));
     wait_until(cx, &view, "tagged PDF", |v| {
         v.scope() == Scope::Computer && final_hits(v) == [r"C:\other\plan.pdf"]
     });
@@ -1005,7 +1007,7 @@ fn tag_dropdown_keeps_other_conditions_and_searches_across_folders(cx: &mut Test
     assert_eq!(query(cx), "ext:pdf plan");
     // "All tagged files" is distinct from removing the filter.
     cx.simulate_keystrokes("enter down enter");
-    assert_eq!(query(cx), "ext:pdf tag: plan");
+    assert_eq!(query(cx), "ext:pdf tag:* plan");
     cx.simulate_keystrokes("end enter");
     assert_eq!(query(cx), "plan", "Clear filters keeps the file name");
 }

@@ -10,22 +10,18 @@ exact matches only. Filters can also be typed and combined:
 | --- | --- | --- |
 | `type:` | `type:image;video`, `type:folder` | Kind of file: folder, document, image, audio, video, archive, code, app |
 | `ext:` or `*.` | `ext:pdf;docx`, `*.png` | File extension |
-| `tag:` | `tag:Work`, `tag:"To review"`, `tag:Work ext:pdf` | Files with a Slide tag, across folders. Multiple tag terms require all of them. |
+| `tag:` | `tag:Work`, `tag:Work,Later`, `tag:"To review"` | Has any of these tags; `tag:Work tag:Later` has both, `tag:*` any tag at all |
 | `size:` | `size:>10mb`, `size:1mb..10mb`, `size:large` | File size (`empty`, `tiny`, `small`, `medium`, `large`, `huge`, `gigantic` as in Everything) |
 | `dm:` | `dm:today`, `dm:7d`, `dm:2026-11`, `dm:>2026-01-01` | Date modified: a keyword, the last N hours/days/weeks, or a date range |
 | `file:` / `folder:` | `folder: photos` | Only files or only folders |
 | `folder\name` | `docs\report` | Name inside a folder whose name matches `docs` |
 | `content:` | `content:"due date"` | Text inside files, including PDF and Office documents (this folder and subfolders) |
 
-Right-click a local file or a selection and choose **Tag file** to apply or remove tags.
-Choose **Edit tags** to change a name, browse **More emojis** or **Choose a color** using
-the picker or a hex code. The Tags column is visible by default in Details.
-
-Click a tag in the sidebar or pick one from **Tags** in the search panel. **All tagged files**
-matches any tag (`tag:`); **No tag filter** removes the tag condition and keeps the other filters.
-Tag names are case-insensitive. Tag searches work even without the whole-computer index.
-Slide stores assignments by file path in `tags.json` beside your settings, not in the files.
-Moving or renaming a file outside Slide can break that link.
+Pick a tag from **Tags** in the search panel, or click one in the sidebar to find what has it on
+the whole computer. **All tagged files** matches any tag (`tag:*`); **No tag filter** removes the tag
+condition and keeps the other filters. Like other searches, a tag typed in the box is looked for
+below the folder shown until you widen the search. Tag searches work even without the
+whole-computer index. How to make and change tags is under [Tags](features.md#tags).
 
 Wildcards work as in File Explorer, in every scope: `*` stands for any run of characters (or none)
 and `?` for exactly one, and the pattern covers the whole name, in any case. `report*` finds names

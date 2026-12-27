@@ -1982,10 +1982,6 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "holds the WorkspaceStore entity, which views follow",
     ),
     (
-        "slide_tags.rs GlobalTags",
-        "holds the TagStore entity, which views follow",
-    ),
-    (
         "tags.rs GlobalTags",
         "holds the TagStore entity, which views follow",
     ),

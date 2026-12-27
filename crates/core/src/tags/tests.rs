@@ -33,6 +33,7 @@ fn tag(id: u32, name: &str, color: TagColor) -> Tag {
         id: TagId(id),
         name: name.to_owned(),
         color,
+        emoji: String::new(),
     }
 }
 
@@ -397,4 +398,31 @@ fn what_is_kept_with_an_item() {
     let now = merged(&says, &marks, |name| name == "old");
     let names: Vec<_> = now.iter().map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["工作", "b", "theirs"]);
+}
+
+#[test]
+fn an_emoji_is_kept_and_an_older_list_has_none() {
+    let old: Tag = serde_json::from_str(r##"{"id":1,"name":"Work","color":"#336699"}"##).unwrap();
+    assert_eq!(old, tag(1, "Work", TagColor::Custom(0x33_66_99)));
+    assert!(!serde_json::to_string(&old).unwrap().contains("emoji"));
+    let new = Tag {
+        emoji: "💼".to_owned(),
+        ..old
+    };
+    let text = TagItems::default().write(std::slice::from_ref(&new), &CaughtUp::default());
+    assert_eq!(TagItems::read(&text).tags, [new]);
+}
+
+#[test]
+fn what_is_tagged_is_exchanged_and_back() {
+    let mut tags = TagItems::default();
+    let (a, b) = (p("docs/a.txt"), p("docs/b.txt"));
+    tags.set([a.as_path()], WORK, true);
+    let had = tags.exchange(vec![(b.clone(), vec![LATER])]);
+    assert!(tags.of(&key(&a)).is_empty());
+    assert_eq!(tags.of(&key(&b)), [LATER]);
+    let theirs = tags.exchange(had);
+    assert_eq!(theirs, [(b.clone(), vec![LATER])]);
+    assert_eq!(tags.of(&key(&a)), [WORK]);
+    assert!(tags.of(&key(&b)).is_empty());
 }
