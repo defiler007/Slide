@@ -619,8 +619,38 @@ pub enum AnswerType {
     YesNo,
     /// Yes, No, or not applicable.
     YesNoNa,
+    /// Complete without exceptions, complete with a comment to read, or not applicable.
+    Completion,
     /// Short free text.
     Text,
+}
+
+/// The answer to [`AnswerType::Completion`] that leaves nothing more to say about the step.
+pub const NO_EXCEPTIONS: &str = "no_exceptions";
+/// The answer to [`AnswerType::Completion`] whose comment says more.
+pub const SEE_COMMENT: &str = "see_comment";
+
+impl AnswerType {
+    /// What there is to choose from, as it is stored. Nothing for an answer that is written.
+    #[must_use]
+    pub const fn choices(self) -> &'static [&'static str] {
+        match self {
+            Self::YesNo => &["yes", "no"],
+            Self::YesNoNa => &["yes", "no", "na"],
+            Self::Completion => &[NO_EXCEPTIONS, SEE_COMMENT, "na"],
+            Self::Text => &[],
+        }
+    }
+
+    /// Whether `value` answers a step of this type. No answer always does.
+    #[must_use]
+    pub fn takes(self, value: Option<&AnswerValue>) -> bool {
+        match value {
+            None => true,
+            Some(AnswerValue::Text(_)) => self == Self::Text,
+            Some(AnswerValue::Choice(choice)) => self.choices().contains(&choice.as_str()),
+        }
+    }
 }
 
 /// A step's stored answer.

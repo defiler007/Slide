@@ -832,3 +832,54 @@ fn an_icon_is_picked_with_the_keyboard(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "icon-choice-0"));
     assert_eq!(saved(cx, "Work").expect("saved").color(), color);
 }
+
+/// The card has every emoji and a color of one's own to pick from, as the tag editor does. Both
+/// are saved with the workspace, and Escape goes back to the card without them.
+#[gpui::test]
+fn a_new_workspace_takes_an_emoji_and_a_color_of_its_own(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx, TabLayout::Vertical);
+    click(cx, "foot-save-workspace");
+    refresh(cx);
+    click(cx, "workspace-card-icon");
+    for button in ["workspace-card-emoji", "workspace-card-color"] {
+        let (card, button) = (bounds(cx, "workspace-card"), bounds(cx, button));
+        assert!(button.right() <= card.right(), "it is in the card");
+        assert!(button.bottom() <= card.bottom(), "it is in the card");
+    }
+
+    click(cx, "workspace-card-emoji");
+    refresh(cx);
+    assert!(drawn(cx, "workspace-emojis"));
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    assert!(workspace_card_shown(cx), "back at the card");
+    assert!(!drawn(cx, "workspace-emojis"));
+
+    click(cx, "workspace-card-emoji");
+    refresh(cx);
+    cx.simulate_keystrokes("right down enter");
+    refresh(cx);
+    assert!(!drawn(cx, "workspace-emojis"), "one was taken");
+    click(cx, "workspace-card-color");
+    refresh(cx);
+    assert!(drawn(cx, "workspace-color-code"));
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("#123456");
+    cx.simulate_keystrokes("enter");
+    refresh(cx);
+    assert!(workspace_card_shown(cx), "the card is still open");
+    assert!(!drawn(cx, "workspace-color-code"));
+
+    save_workspace_as(cx, "Mine");
+    refresh(cx);
+    let mine = saved(cx, "Mine").expect("saved");
+    let eighth = crate::explorer::gallery_emojis().nth(8).unwrap();
+    assert_eq!(mine.icon, Some(WorkspaceIcon::Emoji(eighth.to_owned())));
+    assert_eq!(mine.color(), arke_core::tags::TagColor::Custom(0x0012_3456));
+    let text = serde_json::to_string(&mine.icon).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Option<WorkspaceIcon>>(&text).unwrap(),
+        mine.icon,
+        "it is read back"
+    );
+}

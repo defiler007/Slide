@@ -21,9 +21,9 @@ mod store;
 pub use error::Error;
 pub use format::{
     Answer, AnswerType, AnswerValue, Archived, Checklist, ChecklistRight, ChecklistRights,
-    FORMAT_VERSION, Group, Member, MemberStatus, ProjectDetails, ProjectFile, ProjectPolicies,
-    ProjectState, ProjectTag, Role, RuleAction, RuleWhen, SignOff, SignRole, SignRules, Step,
-    StepRule,
+    FORMAT_VERSION, Group, Member, MemberStatus, NO_EXCEPTIONS, ProjectDetails, ProjectFile,
+    ProjectPolicies, ProjectState, ProjectTag, Role, RuleAction, RuleWhen, SEE_COMMENT, SignOff,
+    SignRole, SignRules, Step, StepRule,
 };
 pub use rules::{
     Shown, change_affects_visibility, change_affects_visibility_across, group_is_visible_across,

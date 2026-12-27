@@ -717,6 +717,9 @@ struct FakeShell {
     /// Copies and moves that reached `file_op_tracked` without being settled first: those are
     /// what Windows could have asked about. Arke itself never sends one.
     unsettled: Mutex<Vec<FileOp>>,
+    /// Deletes that reached `file_op_tracked`: Windows shows no window of its own for those, nor
+    /// asks about them again.
+    tracked_deletes: Mutex<Vec<FileOp>>,
     /// Asking for administrator permission can help (`Shell::can_elevate`).
     elevation: std::sync::atomic::AtomicBool,
     /// Folders the user may make no files in, and whether folders either (`Shell::refuses_new`).
@@ -949,6 +952,9 @@ impl Shell for FakeShell {
     ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
         if matches!(op, FileOp::Copy { .. } | FileOp::Move { .. }) {
             self.unsettled.lock().push(op.clone());
+        }
+        if matches!(op, FileOp::Delete { .. }) {
+            self.tracked_deletes.lock().push(op.clone());
         }
         if let Some(asked) = self.recycle_asking(op, owner, progress) {
             return asked;
