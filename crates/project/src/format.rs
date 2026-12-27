@@ -401,6 +401,22 @@ fn default_sign_roles() -> Vec<SignRole> {
 }
 
 impl SignRules {
+    /// The rules in an exported file. Without at least one role, or with two of the same id, it is
+    /// no rule set: taking it would leave nobody to sign.
+    #[must_use]
+    pub fn from_export(bytes: &[u8]) -> Option<Self> {
+        #[derive(Deserialize)]
+        struct Exported {
+            roles: Vec<SignRole>,
+        }
+        let Exported { roles } = serde_json::from_slice(bytes).ok()?;
+        let mut ids: Vec<&str> = roles.iter().map(|role| role.id.trim()).collect();
+        ids.sort_unstable();
+        let clear = ids.first().is_some_and(|id| !id.is_empty())
+            && ids.windows(2).all(|pair| pair[0] != pair[1]);
+        clear.then_some(Self { roles })
+    }
+
     /// The sign role `id`, if the project still has it.
     #[must_use]
     pub fn role(&self, id: &str) -> Option<&SignRole> {
@@ -711,5 +727,22 @@ impl ProjectState {
                 && except_account
                     .is_none_or(|account| !member.account.eq_ignore_ascii_case(account))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_sign_off_rule_set_is_imported_as_one() {
+        let rules = SignRules::default();
+        let exported = serde_json::to_vec(&rules).unwrap_or_default();
+        assert_eq!(SignRules::from_export(&exported), Some(rules));
+        assert_eq!(SignRules::from_export(b"{\"theme\":\"dark\"}"), None);
+        assert_eq!(SignRules::from_export(b"{\"roles\":[]}"), None);
+        let twice =
+            br#"{"roles":[{"id":"a","name":"A","color":1},{"id":"a","name":"B","color":2}]}"#;
+        assert_eq!(SignRules::from_export(twice), None);
     }
 }
