@@ -97,6 +97,8 @@ pub(super) struct Frame {
 struct Pull {
     from: Point<Pixels>,
     size: (f32, f32),
+    /// How high it would be for all that is in it.
+    opened: f32,
     kept: Kept,
     /// How each direction changes the size: 1, 0 or -1. Neither does: it is moved.
     side: (f32, f32),
@@ -143,20 +145,23 @@ impl Frame {
             );
             return;
         }
-        // The other edge stays: the middle goes half as far as this one.
+        // The other edge stays: the middle goes half as far as this one, which stops at the end
+        // of the page.
         let page = self.page.get().size;
-        let sized = |size: f32, by: f32, side: f32, least: f32, page: Pixels| {
-            let most = (f32::from(page) / scale).max(least);
-            (size + by * side).clamp(least, most)
+        let sized = |size: f32, by: f32, side: f32, least: f32, page: Pixels, off: f32| {
+            let most = side.mul_add(-off, f32::midpoint(f32::from(page) / scale, size));
+            (size + by * side).clamp(least, most.max(least))
         };
         if pull.side.0 != 0. {
-            let width = sized(pull.size.0, by.0, pull.side.0, LEAST.0, page.width);
+            let off = pull.kept.off.0;
+            let width = sized(pull.size.0, by.0, pull.side.0, LEAST.0, page.width, off);
             self.kept.width = Some(width);
             self.kept.off.0 = (width - pull.size.0).mul_add(pull.side.0 / 2., pull.kept.off.0);
         }
         if pull.side.1 != 0. {
-            let height = sized(pull.size.1, by.1, pull.side.1, LEAST.1, page.height);
-            let opened = pull.kept.height.map_or(pull.size.1, |(_, opened)| opened);
+            let off = pull.kept.off.1;
+            let height = sized(pull.size.1, by.1, pull.side.1, LEAST.1, page.height, off);
+            let opened = pull.kept.height.map_or(pull.opened, |(_, opened)| opened);
             self.kept.height = Some((height, opened));
             self.kept.off.1 = (height - pull.size.1).mul_add(pull.side.1 / 2., pull.kept.off.1);
         }
@@ -204,6 +209,7 @@ impl ProjectPane {
         let frame = self.frame(of);
         let drawn = frame.drawn.get().size;
         let scale = one();
+        let hidden = frame.scroll.max_offset().y;
         frame.kept.off = frame.off();
         frame.pull = Some(Pull {
             from,
@@ -211,6 +217,7 @@ impl ProjectPane {
                 f32::from(drawn.width) / scale,
                 f32::from(drawn.height) / scale,
             ),
+            opened: f32::from(drawn.height + hidden) / scale,
             kept: frame.kept,
             side,
         });
@@ -223,7 +230,13 @@ impl ProjectPane {
         let kept = frame.kept;
         let changed = frame.pull.take().is_some_and(|pull| pull.kept != kept);
         cx.notify();
-        let Some(store) = SettingsStore::try_global(cx).filter(|_| changed) else {
+        if changed {
+            Self::keep_frame(of, kept, cx);
+        }
+    }
+
+    fn keep_frame(of: FrameOf, kept: Kept, cx: &mut Context<Self>) {
+        let Some(store) = SettingsStore::try_global(cx) else {
             return;
         };
         store.update(cx, |store, cx| {
@@ -244,14 +257,17 @@ impl ProjectPane {
             MouseButton::Left,
             cx.listener(move |pane, event: &MouseDownEvent, _, cx| {
                 cx.stop_propagation();
-                pane.pull_frame(of, event.position, (0., 0.), cx);
                 if event.click_count == 2 {
                     // As it opened at first, by what is in it.
                     let frame = pane.frame(of);
                     frame.kept = Kept::default();
+                    frame.pull = None;
                     frame.drawn.take();
-                    pane.leave_frame(of, cx);
+                    Self::keep_frame(of, Kept::default(), cx);
+                    cx.notify();
+                    return;
                 }
+                pane.pull_frame(of, event.position, (0., 0.), cx);
             }),
         )
     }
@@ -282,6 +298,8 @@ impl ProjectPane {
             .map(|(height, _)| theme::scaled_px(height));
         let height = height.or(as_opened);
         let off = frame.off();
+        // Where it can be is known once it was drawn: it is not seen anywhere else before.
+        let unplaced = off != (0., 0.) && as_opened.is_none();
         let head = div()
             .flex_none()
             .px(theme::s_16())
@@ -298,6 +316,7 @@ impl ProjectPane {
             .debug_selector(move || name.to_owned())
             .occlude()
             .relative()
+            .when(unplaced, |card| card.opacity(0.))
             .left(theme::scaled_px(off.0))
             .top(theme::scaled_px(off.1))
             .w(theme::scaled_px(frame.kept.width.unwrap_or(frame.width)))

@@ -835,6 +835,16 @@ fn the_rule_dialog_has_a_limit_and_is_where_it_was_left(cx: &mut TestAppContext)
     ] {
         assert!((now - then).abs() < gpui::px(2.), "{again:?} {left:?}");
     }
+    // An edge stops at the end of the page, and the one across from it does not give way.
+    let before = size(cx);
+    drag(cx, "project-rule-edit-resize-right", 5000., 0.);
+    let after = size(cx);
+    assert!(after.right() > before.right());
+    assert!(
+        (after.left() - before.left()).abs() < gpui::px(2.),
+        "{before:?} {after:?}"
+    );
+    drag(cx, "project-rule-edit-resize-right", -400., 0.);
     drag(cx, "project-rule-edit-head", 5000., 5000.);
     let page = cx.update(|window, _| window.viewport_size());
     let far = size(cx);
@@ -855,4 +865,9 @@ fn the_rule_dialog_has_a_limit_and_is_where_it_was_left(cx: &mut TestAppContext)
         "{reset:?}"
     );
     assert!((reset.size.height - first.size.height).abs() < gpui::px(2.));
+    let saved = cx.update(|_, cx| {
+        let settings = &crate::settings::SettingsStore::global(cx).read(cx).settings;
+        settings.project_windows.clone()
+    });
+    assert_eq!(saved, ["rules:0:0:0:0:0"]);
 }
