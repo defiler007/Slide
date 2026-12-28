@@ -95,6 +95,18 @@ impl Scope {
         }
     }
 
+    /// All its cells, by those picked.
+    fn block(self, grid: &Grid, picked: Block) -> Block {
+        let mut out = picked;
+        if matches!(self, Self::Row | Self::Table) {
+            (out.left, out.right) = (0, grid.columns.len() - 1);
+        }
+        if matches!(self, Self::Column | Self::Table) {
+            (out.top, out.bottom) = (0, grid.rows.len() - 1);
+        }
+        out
+    }
+
     /// Its name: `B3`, `Row 3`, `Column B`.
     fn name(self, block: Block) -> String {
         let range = |first: String, last: String| {
@@ -123,6 +135,7 @@ impl Scope {
 #[derive(Clone, Copy)]
 enum Act {
     Set(Scope, Change),
+    Formula(Scope),
     Style(Scope),
     Copy,
     Cut,
@@ -186,7 +199,10 @@ impl ProjectPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.finish_cell(cx);
+        if !self.finish_cell(cx) {
+            self.back_to_cell(window, cx);
+            return;
+        }
         self.dismiss_step_menus();
         let held = self.tables.before.take().filter(|held| held.step == step);
         self.tables.picked = held.filter(|held| {
@@ -249,6 +265,10 @@ impl ProjectPane {
             Act::InsertRow(below) => self.add_row_beside(below, cx),
             Act::DeleteRows => self.delete_picked_rows(cx),
             _ if access != Access::Define => {}
+            Act::Formula(scope) => {
+                let block = scope.block(&grid, block);
+                self.write_formula(&picked, &grid, block, window, cx);
+            }
             Act::Style(scope) => {
                 self.tables.styling = menu.map(|menu| Styling { at: menu.at, scope });
             }
@@ -295,11 +315,11 @@ impl ProjectPane {
     }
 
     /// What can be set for the cells of `scope`, which are `setup` now.
-    fn set_rows(scope: Scope, setup: Setup) -> [Entry; 3] {
+    fn set_rows(scope: Scope, setup: Setup) -> Vec<Entry> {
         let id = scope.id();
         let open = setup.locked != Some(true);
         let required = setup.required == Some(true);
-        [
+        let mut out = vec![
             Entry::check(
                 format!("cell-menu-{id}-open"),
                 t!("table.allow_input"),
@@ -319,7 +339,15 @@ impl ProjectPane {
                 Icon::Brush,
                 Act::Style(scope),
             ),
-        ]
+        ];
+        // One for all cells of a table would only be in its own way.
+        if scope != Scope::Table {
+            let label = t!("table.formula");
+            let id = format!("cell-menu-{id}-formula");
+            let entry = Entry::new(id, label, Icon::Rename, Act::Formula(scope));
+            out.insert(2, entry);
+        }
+        out
     }
 
     pub(in crate::workspace::project) fn render_cell_menu(

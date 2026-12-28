@@ -93,6 +93,8 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 ruzstd = "0.9"
 # CRC-32 of the zstd entries ruzstd decodes; already in the build through flate2
 crc32fast = "1"
+# Works out the formulas in the tables of projects.
+ironcalc_base = "=0.9.1"
 # Content search: SIMD block scan for the needle (already in the build through regex and gpui)
 aho-corasick = "1"
 memchr = "2"

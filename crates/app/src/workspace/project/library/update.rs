@@ -312,11 +312,63 @@ impl Side<'_> {
     }
 }
 
+impl Side<'_> {
+    /// The formulas in a table of the step `source` as they are typed.
+    fn formulas(
+        &self,
+        table: &arke_project::Table,
+        grid: &arke_project::Grid,
+        source: &str,
+    ) -> std::collections::HashMap<arke_project::CellId, String> {
+        let cells = grid.rows.iter().flat_map(|row| &row.cells);
+        let cells: Vec<_> = cells
+            .filter(|cell| arke_project::is_formula(&cell.text))
+            .collect();
+        let held = self.lists.iter().map(|(_, list)| list);
+        let own = held.clone().find(|list| list.step(source).is_some());
+        let (false, Some(list)) = (cells.is_empty(), own.or_else(|| held.clone().next())) else {
+            return std::collections::HashMap::new();
+        };
+        // The step as it is with this table.
+        let step = arke_project::Step {
+            id: source.to_owned(),
+            code: list.step(source).map_or_default(|step| step.code.clone()),
+            text: String::new(),
+            answer_type: arke_project::AnswerType::Table,
+            table: Some(table.clone()),
+            required: false,
+            answer: arke_project::Answer::default(),
+            rules: Vec::new(),
+            tags: Vec::new(),
+        };
+        let leaf = |list, step| arke_project::Leaf {
+            list,
+            step,
+            value: None,
+        };
+        let others = held.flat_map(|list| {
+            let steps = list.groups.iter().flat_map(|group| &group.steps);
+            steps.map(move |step| leaf(list, step))
+        });
+        let others = others.filter(|leaf| leaf.step.id != source);
+        let book = arke_project::Book::new(std::iter::once(leaf(list, &step)).chain(others));
+        let style = arke_project::NumberStyle::default();
+        cells
+            .into_iter()
+            .map(|cell| {
+                let typed = book.typed(source, &cell.id, &cell.text, &style);
+                (cell.id.clone(), typed)
+            })
+            .collect()
+    }
+}
+
 /// A table in a few words: its size, and what its author wrote in it.
-fn table_words(table: &arke_project::Table) -> String {
+fn table_words(table: &arke_project::Table, side: &Side<'_>, source: &str) -> String {
     const MOST: usize = 400;
     let grid = table.grid(None);
     let style = arke_project::NumberStyle::default();
+    let formulas = side.formulas(table, &grid, source);
     let mut out = t!(
         "table.size",
         columns = grid.columns.len(),
@@ -325,7 +377,10 @@ fn table_words(table: &arke_project::Table) -> String {
     .into_owned();
     for row in &grid.rows {
         let cells = row.cells.iter();
-        let cells = cells.map(|cell| cell.figure.shown(cell.setup.shape, &style));
+        let cells = cells.map(|cell| {
+            let formula = formulas.get(&cell.id).cloned();
+            formula.unwrap_or_else(|| cell.figure.shown(cell.setup.shape, &style))
+        });
         let cells: Vec<String> = cells.filter(|text| !text.is_empty()).collect();
         if cells.is_empty() {
             continue;
@@ -352,7 +407,7 @@ fn value_text(value: &Value, side: &Side<'_>, source: &str) -> Option<String> {
         }
         Value::Rules(rules) => side.rules(source, rules),
         Value::Tags(names) => names.join(", "),
-        Value::Table(table) => table_words(table),
+        Value::Table(table) => table_words(table, side, source),
     };
     Some(if text.is_empty() {
         t!("library.update_empty").into_owned()

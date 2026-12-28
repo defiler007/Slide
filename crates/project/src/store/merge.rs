@@ -68,10 +68,15 @@ pub(super) struct Asks {
 }
 
 impl Asks {
-    pub(super) fn of(step: &Step) -> Self {
+    /// `source` says the id that a step whose table is used in formulas is told by.
+    pub(super) fn of(step: &Step, source: &dyn Fn(&str) -> String) -> Self {
+        let mut table = step.table.clone();
+        if let Some(table) = &mut table {
+            table.aim(source);
+        }
         Self {
             kind: step.answer_type,
-            table: step.table.clone(),
+            table,
         }
     }
 
@@ -111,6 +116,8 @@ pub(super) struct Form {
 pub(super) struct Names<'a> {
     pub(super) part: &'a dyn Fn(&str) -> String,
     pub(super) target: &'a dyn Fn(&str) -> String,
+    /// For the steps in formulas.
+    pub(super) source: &'a dyn Fn(&str) -> String,
     pub(super) tag: &'a dyn Fn(u64) -> Option<String>,
 }
 
@@ -135,7 +142,7 @@ pub(super) fn form(list: &Checklist, names: &Names<'_>) -> Form {
                 is_group: false,
                 code: step.code.clone(),
                 text: step.text.clone(),
-                answer: Some(Asks::of(step)),
+                answer: Some(Asks::of(step, names.source)),
                 required: step.required,
                 rules: rules(&step.rules),
                 tags: tags(&step.tags),

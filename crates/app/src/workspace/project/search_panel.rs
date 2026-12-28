@@ -26,7 +26,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::tables::table_rows;
+use super::tables::{table_rows, table_steps, worked_out};
 use super::{ProjectPane, choice_label, item_key};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -147,6 +147,8 @@ struct Results {
     count: usize,
     sent: Instant,
     to: flume::Sender<Vec<Hit>>,
+    /// What the formulas in the tables come to.
+    sums: arke_project::Results,
 }
 
 impl Results {
@@ -171,10 +173,22 @@ impl Search {
             count: 0,
             sent: Instant::now(),
             to,
+            sums: arke_project::Results::new(),
         };
         let mut matches = entry_matcher(&self.query);
+        out.sums = self.results();
         self.look_in(from, "", &mut matches, &mut out);
         out.send(true);
+    }
+
+    fn results(&self) -> arke_project::Results {
+        let mut lists: Vec<_> = self.lists.iter().collect();
+        lists.sort_unstable_by_key(|(path, _)| *path);
+        let steps: Vec<&str> = lists
+            .iter()
+            .flat_map(|(_, list)| table_steps(list))
+            .collect();
+        worked_out(lists.iter().map(|(_, list)| *list), &steps)
     }
 
     fn done(&self, out: &Results) -> bool {
@@ -272,7 +286,7 @@ impl Search {
                     Some(AnswerValue::Choice(value)) => choice_label(value),
                     Some(AnswerValue::Text(value)) => value.clone(),
                     Some(AnswerValue::Table(_)) | None => {
-                        table_rows(step, step.answer.value.as_ref(), &self.numbers)
+                        table_rows(step, step.answer.value.as_ref(), &out.sums, &self.numbers)
                             .map_or_default(|rows| rows.concat().join(" "))
                     }
                 };

@@ -9,6 +9,7 @@ use super::{
     load_project, new_id, project_target_ids, stamp_path, write_list,
 };
 use crate::format::TagSource;
+use crate::table::{aim_list, by_mother};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The ids of a set of copied checklists, old to new.
@@ -35,14 +36,19 @@ impl NewIds {
         own
     }
 
-    /// Points the rules of a copy at the copies of what they were about. A target that was not
-    /// copied stays only if it is `known` in the project the copy is in.
+    /// Points the rules and formulas of a copy at the copies of what they were about. A target of a
+    /// rule that was not copied stays only if it is `known` in the project the copy is in; a
+    /// formula says that it is missing.
     pub(super) fn aim(
         &self,
         list: &mut Checklist,
         own: &HashMap<String, String>,
         known: &HashSet<String>,
     ) {
+        aim_list(list, &|id| {
+            let next = own.get(id).or_else(|| self.all.get(id));
+            next.map_or(id, String::as_str).to_owned()
+        });
         let aim = |rules: &mut Vec<StepRule>| {
             for rule in rules.iter_mut() {
                 rule.id = new_id();
@@ -73,6 +79,20 @@ pub(super) fn renew_alone(list: &mut Checklist, known: &HashSet<String>) {
     let mut ids = NewIds::default();
     let own = ids.renew(list);
     ids.aim(list, &own, known);
+}
+
+/// Has the formulas in `lists`, which are about to be their own, name the project's steps and not
+/// the library's that those came from.
+pub(super) fn settle_formulas<'a>(lists: impl Iterator<Item = &'a mut Checklist>) {
+    let mut lists: Vec<&mut Checklist> = lists.collect();
+    let all = by_mother(lists.iter().map(|list| &**list));
+    for list in &mut lists {
+        let own = by_mother(std::iter::once(&**list));
+        aim_list(list, &|id| {
+            let here = own.get(id).or_else(|| all.get(id));
+            here.map_or(id, String::as_str).to_owned()
+        });
+    }
 }
 
 /// Keeps the tags `keep` has a new id for, and drops the rest. Tag ids mean something only in the
@@ -202,6 +222,7 @@ pub(super) fn reidentify_all(
         .filter(|source| *source != root)
         .and_then(|source| load_project(source).ok())
         .map(|project| project.state);
+    settle_formulas(lists.iter_mut().map(|(_, list)| list));
     let mut ids = NewIds::default();
     let owns: Vec<_> = lists.iter_mut().map(|(_, list)| ids.renew(list)).collect();
     for ((path, list), own) in lists.iter_mut().zip(&owns) {

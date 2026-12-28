@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::formula::for_row;
 use super::{
     CellId, Grid, GridCell, GridRow, MAX_ROWS, Setup, Table, TableColumn, TableRow, free_id,
     is_formula,
@@ -101,7 +102,7 @@ impl TableEntries {
             let id = CellId::new(&added.id, &column.id);
             let (setup, own) = like.map_or_else(
                 || (free_setup(table, column), String::new()),
-                |like| like_cell(table, like, column),
+                |like| like_cell(table, like, &added.id, column),
             );
             let entry = self.cells.get(&id);
             let entry = entry.filter(|_| setup.locked != Some(true));
@@ -130,7 +131,7 @@ impl TableEntries {
         let Some(like) = added.like.as_deref().and_then(|id| table.row(id)) else {
             return Some(String::new());
         };
-        let (setup, text) = like_cell(table, like, column);
+        let (setup, text) = like_cell(table, like, &added.id, column);
         (setup.locked != Some(true)).then_some(text)
     }
 
@@ -391,12 +392,17 @@ impl TableEntries {
     }
 }
 
-/// How a cell of a row that is one more of `like` is set up, and what is in it to begin with.
-fn like_cell(table: &Table, like: &TableRow, column: &TableColumn) -> (Setup, String) {
+/// How a cell of the row `new`, which is one more of `like`, is set up, and what is in it to begin
+/// with.
+fn like_cell(table: &Table, like: &TableRow, new: &str, column: &TableColumn) -> (Setup, String) {
     let setup = table.setup_of(like, column);
     let text = like.cells.get(&column.id).map_or("", |cell| &cell.text);
-    let text = if is_formula(text) { text } else { "" };
-    (setup, text.to_owned())
+    let text = if is_formula(text) {
+        for_row(text, &like.id, new)
+    } else {
+        String::new()
+    };
+    (setup, text)
 }
 
 /// How a cell of a row that is like no other is set up: open, and as its column looks.

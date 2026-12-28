@@ -7,18 +7,19 @@
 use std::rc::Rc;
 
 use arke_project::{
-    Align, CellKind, ChecklistRight, Figure, Grid, GridCell, GridRow, NumberStyle, Paint, Preset,
-    Step, TableEdit, column_name,
+    Align, CellKind, ChecklistRight, Fault, Figure, Grid, GridCell, GridRow, NumberStyle, Paint,
+    Preset, Step, TableEdit, column_name, is_formula,
 };
 use gpui::accesskit::Role;
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent,
-    Pixels, Rgba, SharedString, canvas, div, prelude::*, px,
+    Pixels, Rgba, SharedString, anchored, canvas, deferred, div, prelude::*, px,
 };
 use rust_i18n::t;
 
 use super::super::{ProjectPane, tag_color};
-use super::{Access, Block, Picked, Resize, Shown};
+use super::formulas::fault_text;
+use super::{Access, Block, Editor, Picked, Resize, Shown};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant};
@@ -83,6 +84,9 @@ impl Look {
         };
         let color = match (setup.color, setup.fill) {
             _ if cell.is_misfit() => theme::danger(),
+            _ if matches!(cell.figure, Figure::Fault(fault) if fault != Fault::Waiting) => {
+                theme::danger()
+            }
             (Some(Paint::Rgb(rgb)), _) => tag_color(rgb),
             (_, Some(Paint::Rgb(rgb))) => ink_on(rgb),
             _ => theme::text(),
@@ -210,6 +214,11 @@ impl ProjectPane {
             .child(rows);
         let places = if self.show_all_steps { 3. } else { 2. };
         let foot = self.table_foot(step, &frame, cx);
+        // Also with no cell picked, or picking one would move the table.
+        let bar_over = headed.then(|| {
+            let picked = frame.picked.map(|(_, from)| from);
+            self.formula_bar(step, &grid, picked, access, cx)
+        });
         Some(
             div()
                 .pl(theme::icon() * places + theme::s_4() * (places - 1.) + theme::s_8())
@@ -232,6 +241,7 @@ impl ProjectPane {
                         pane.tables.keep();
                     }),
                 )
+                .children(bar_over)
                 .child(
                     div()
                         .relative()
@@ -267,8 +277,11 @@ impl ProjectPane {
                 .size(ButtonSize::Small)
                 .icon(Icon::Plus)
                 .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                    if !pane.finish_cell(cx) {
+                        pane.back_to_cell(window, cx);
+                        return;
+                    }
                     window.focus(&pane.focus, cx);
-                    pane.finish_cell(cx);
                     pane.add_row_at(&id, Access::Fill, beside.clone(), true, None, cx);
                 })),
             );
@@ -289,8 +302,11 @@ impl ProjectPane {
                     ButtonVariant::Standard
                 })
                 .tooltip(crate::workspace::tooltip(t!("table.try_hint").into_owned()))
-                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                    pane.finish_cell(cx);
+                .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                    if !pane.finish_cell(cx) {
+                        pane.back_to_cell(window, cx);
+                        return;
+                    }
                     pane.tables.trying = !trying;
                     pane.tables.dismiss();
                     pane.forget_drawn_steps();
@@ -389,7 +405,16 @@ impl ProjectPane {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
-        self.finish_cell(cx);
+        if let Some(pointed) = self.tables.editor.as_mut().and_then(|e| e.pointed.as_mut()) {
+            pointed.dragging = false;
+        }
+        if self.point_at(&picked, cx) {
+            return;
+        }
+        if !self.finish_cell(cx) {
+            self.back_to_cell(window, cx);
+            return;
+        }
         self.tables.menu = None;
         self.tables.sizing = None;
         window.focus(&self.focus, cx);
@@ -626,7 +651,7 @@ impl ProjectPane {
             out = out
                 .bg(theme::surface())
                 .text_color(theme::text())
-                .child(div().w_full().min_w_0().child(editor.input.clone()));
+                .child(Self::cell_field(editor, frame.widths[place.1], cx));
         } else {
             let text = cell.figure.shown(cell.setup.shape, &self.tables.style);
             out = out.child(
@@ -666,6 +691,10 @@ impl ProjectPane {
         let name = format!("{}{}", column_name(place.1), place.0 + 1);
         let style = self.tables.style;
         let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
+        let fault = match cell.figure {
+            Figure::Fault(fault) => Some(fault),
+            _ => None,
+        };
         self.cell_mouse(id, out, frame.step, cell, cx)
             .a11y_lazy(Role::Cell, move || {
                 format!("{name} {}", figure.shown(shape, &style))
@@ -673,6 +702,34 @@ impl ProjectPane {
             .when(cell.is_misfit(), |d| {
                 d.tooltip_below(t!("table.not_number").into_owned())
             })
+            .when_some(fault, |d, fault| d.tooltip_below(fault_text(fault)))
+            .into_any_element()
+    }
+
+    /// The field of the open cell. For a formula it goes over the cells beside it.
+    fn cell_field(editor: &Editor, width: f32, cx: &gpui::App) -> AnyElement {
+        let field = editor.input.clone();
+        let text = field.read(cx).text();
+        if !is_formula(text.trim_start()) {
+            return div().w_full().min_w_0().child(field).into_any_element();
+        }
+        let width = (rough_width(text) + 32.).clamp(width, width.max(460.));
+        let over = div()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .w(theme::scaled_px(width))
+            .px(theme::s_6())
+            .py(theme::s_4())
+            .border_1()
+            .border_color(theme::signal())
+            .bg(theme::surface())
+            .text_color(theme::text())
+            .child(field);
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .child(deferred(anchored().snap_to_window().child(over)))
             .into_any_element()
     }
 
@@ -725,6 +782,9 @@ impl ProjectPane {
             cx.listener(move |pane, event: &MouseDownEvent, window, cx| {
                 cx.stop_propagation();
                 pane.press_cells(picked.clone(), event.modifiers.shift, window, cx);
+                if pane.tables.editor.is_some() {
+                    return;
+                }
                 if event.click_count == 2 {
                     pane.write_cell(None, window, cx);
                 } else {
@@ -741,6 +801,11 @@ impl ProjectPane {
             }),
         )
         .on_mouse_move(cx.listener(move |pane, event: &MouseMoveEvent, _, cx| {
+            if pane.tables.editor.is_some() {
+                let down = event.pressed_button == Some(MouseButton::Left);
+                pane.point_over(&drag, down, cx);
+                return;
+            }
             if !pane.tables.dragging {
                 return;
             }
@@ -758,7 +823,10 @@ impl ProjectPane {
         }))
         .on_click(cx.listener(move |pane, event: &ClickEvent, _, cx| {
             // Not on the press: the step opens under its table then, which moves what is below.
-            if !event.modifiers().modified() && !pane.selected_steps.contains(&open.step) {
+            if pane.tables.editor.is_none()
+                && !event.modifiers().modified()
+                && !pane.selected_steps.contains(&open.step)
+            {
                 pane.select_step_click(open.step.clone(), false, false);
                 cx.notify();
             }

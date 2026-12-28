@@ -1,0 +1,491 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Formulas in the tables of the open checklist: what they come to, typing them, and the bar that
+//! shows them to the author.
+
+use std::ops::Range;
+use std::rc::Rc;
+
+use arke_project::{
+    AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, GridCell,
+    Leaf, Results, Shape, Step, Table, is_formula,
+};
+use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px};
+use rust_i18n::t;
+
+use super::super::ProjectPane;
+use super::{Access, Block, Editor, Picked};
+use crate::theme;
+
+/// All tables of the project, with what their formulas come to.
+pub(super) struct Worked {
+    made_of: Vec<Source>,
+    pub(super) book: Book,
+    /// Of the open checklist's tables, and of those that these need.
+    pub(super) results: Results,
+}
+
+/// A table as it was when the formulas were worked out.
+struct Source {
+    list: String,
+    title: String,
+    revision: u64,
+    step: String,
+    code: String,
+    table: Table,
+    value: Option<AnswerValue>,
+}
+
+impl Source {
+    fn of(leaf: &Leaf<'_>) -> Option<Self> {
+        Some(Self {
+            list: leaf.list.id.clone(),
+            title: leaf.list.title.clone(),
+            revision: leaf.list.revision,
+            step: leaf.step.id.clone(),
+            code: leaf.step.code.clone(),
+            table: leaf.step.table.clone()?,
+            value: leaf.value.cloned(),
+        })
+    }
+
+    fn is(&self, leaf: &Leaf<'_>) -> bool {
+        self.revision == leaf.list.revision
+            && self.step == leaf.step.id
+            && self.list == leaf.list.id
+            && self.title == leaf.list.title
+            && self.code == leaf.step.code
+            && Some(&self.table) == leaf.step.table.as_ref()
+            && self.value.as_ref() == leaf.value
+    }
+}
+
+/// The formulas as they were worked out last, by whether the open checklist's tables are as their
+/// author made them.
+#[derive(Default)]
+pub(super) struct Sums {
+    held: [Option<Rc<Worked>>; 2],
+    /// Whether it was looked at in the frame being drawn. Nothing changes until that is done.
+    seen: [bool; 2],
+    drawing: bool,
+}
+
+impl Sums {
+    pub(super) fn draw(&mut self, drawing: bool) {
+        self.drawing = drawing;
+        self.seen = [false; 2];
+    }
+}
+
+/// What clicked cells put in the formula being typed.
+pub(super) struct Pointed {
+    /// Where it is in the text.
+    at: Range<usize>,
+    from: Picked,
+    /// The mouse button is still down.
+    pub(super) dragging: bool,
+}
+
+/// Cells that were copied here: pasted in the same table, their formulas go along.
+pub(super) struct Copied {
+    /// As they are on the clipboard. Something else there was copied since.
+    pub(super) shown: Vec<Vec<String>>,
+    pub(super) step: String,
+    pub(super) cells: Vec<Vec<GridCell>>,
+}
+
+/// Why a cell with a formula shows a sign and no result.
+pub(super) fn fault_text(fault: Fault) -> String {
+    match fault {
+        Fault::Waiting => t!("table.fault_waiting"),
+        Fault::Zero => t!("table.fault_zero"),
+        Fault::Circle => t!("table.fault_circle"),
+        Fault::CellGone => t!("table.fault_cell"),
+        Fault::NoTable => t!("table.fault_table"),
+        Fault::Value => t!("table.fault_value"),
+        Fault::Number => t!("table.fault_number"),
+        Fault::NotAvailable => t!("table.fault_none"),
+        Fault::Unreadable => t!("table.bad_formula"),
+    }
+    .into_owned()
+}
+
+/// Why a formula is not taken.
+pub(super) fn bad_text(bad: &BadFormula) -> String {
+    match bad {
+        BadFormula::Unreadable => t!("table.bad_formula"),
+        BadFormula::NoCell(name) => t!("table.bad_cell", name = name),
+        BadFormula::NoTable(name) => t!("table.bad_table", name = name),
+        BadFormula::NoWord(name) => t!("table.bad_word", name = name),
+        BadFormula::NoFunction => t!("table.bad_function"),
+        BadFormula::ManyValues => t!("table.bad_many"),
+        BadFormula::TooLong => t!("table.bad_long"),
+    }
+    .into_owned()
+}
+
+/// The formulas in the tables of `lists`, worked out with what is saved.
+pub(in crate::workspace::project) fn worked_out<'a>(
+    lists: impl IntoIterator<Item = &'a Checklist>,
+    of: &[&str],
+) -> Results {
+    let book = Book::of_lists(lists);
+    if book.has_formulas() {
+        book.work_out(of)
+    } else {
+        Results::new()
+    }
+}
+
+/// The ids of a checklist's steps with a table.
+pub(in crate::workspace::project) fn table_steps(list: &Checklist) -> impl Iterator<Item = &str> {
+    let steps = list.groups.iter().flat_map(|group| &group.steps);
+    steps
+        .filter(|step| step.table.is_some() && step.answer_type == AnswerType::Table)
+        .map(|step| step.id.as_str())
+}
+
+impl ProjectPane {
+    /// The tables of the project's checklists. In the open one they have what is typed so far, or
+    /// with `defines` nothing that was entered.
+    fn leaves(&self, defines: bool) -> Vec<Leaf<'_>> {
+        let open_path = self.checklist_path.as_ref();
+        let open = self.checklist.as_ref();
+        let mut lists: Vec<(&Checklist, bool)> = self
+            .lists
+            .iter()
+            .map(|(path, held)| match open {
+                Some(open) if open_path == Some(path) => (open, true),
+                _ => (held, false),
+            })
+            .collect();
+        if let Some(open) = open
+            && !lists.iter().any(|(_, open)| *open)
+        {
+            lists.push((open, true));
+        }
+        let mut out = Vec::new();
+        for (list, open) in lists {
+            for step in list.groups.iter().flat_map(|group| &group.steps) {
+                if step.table.is_none() || step.answer_type != AnswerType::Table {
+                    continue;
+                }
+                let draft = self.drafts.get(&step.id).filter(|_| open);
+                let value = match draft {
+                    _ if open && defines => None,
+                    Some(draft) => draft.value.as_ref(),
+                    None => step.answer.value.as_ref(),
+                };
+                out.push(Leaf { list, step, value });
+            }
+        }
+        out
+    }
+
+    /// The project's tables with their formulas worked out, as they are now.
+    pub(super) fn worked(&self, defines: bool) -> Rc<Worked> {
+        let at = usize::from(defines);
+        let mut sums = self.tables.sums.borrow_mut();
+        if sums.drawing
+            && sums.seen[at]
+            && let Some(held) = &sums.held[at]
+        {
+            return Rc::clone(held);
+        }
+        sums.seen[at] = true;
+        let leaves = self.leaves(defines);
+        if let Some(held) = &sums.held[at]
+            && held.made_of.len() == leaves.len()
+            && held
+                .made_of
+                .iter()
+                .zip(&leaves)
+                .all(|(was, now)| was.is(now))
+        {
+            return Rc::clone(held);
+        }
+        let book = Book::new(leaves.iter().copied());
+        let results = match &self.checklist {
+            Some(open) if book.has_formulas() => {
+                book.work_out(&table_steps(open).collect::<Vec<_>>())
+            }
+            _ => Results::new(),
+        };
+        let worked = Rc::new(Worked {
+            made_of: leaves.iter().filter_map(Source::of).collect(),
+            book,
+            results,
+        });
+        sums.held[at] = Some(Rc::clone(&worked));
+        worked
+    }
+
+    /// What is in a cell as it would be typed.
+    pub(super) fn typed_text(&self, step: &str, cell: &GridCell, defines: bool) -> String {
+        let style = &self.tables.style;
+        if is_formula(&cell.text) {
+            let worked = self.worked(defines);
+            worked.book.typed(step, &cell.id, &cell.text, style)
+        } else {
+            style.typed(&cell.text)
+        }
+    }
+
+    /// What is typed or pasted for a cell as it is stored.
+    pub(super) fn stored_text(
+        &self,
+        step: &str,
+        cell: &GridCell,
+        typed: &str,
+        defines: bool,
+    ) -> Result<String, BadFormula> {
+        let style = &self.tables.style;
+        if is_formula(typed.trim()) {
+            let worked = self.worked(defines);
+            worked.book.read(step, &cell.id, typed.trim(), style)
+        } else {
+            Ok(style.stored(typed, cell.setup.shape))
+        }
+    }
+
+    /// The text for a cell that `value` is pasted in. `source` is what it was copied from, if that
+    /// was here.
+    pub(super) fn pasted_text(
+        &self,
+        step: &str,
+        cell: &GridCell,
+        value: &str,
+        source: Option<(&str, &GridCell)>,
+        defines: bool,
+    ) -> Result<String, BadFormula> {
+        let Some((from, source)) = source else {
+            return self.stored_text(step, cell, value, defines);
+        };
+        if !is_formula(&source.text) {
+            // Not as it is shown: that may be rounded.
+            return Ok(source.text.clone());
+        }
+        if from == step {
+            let book = &self.worked(defines).book;
+            return Ok(book.copied(step, &source.text, &source.id, &cell.id));
+        }
+        // What it comes to. A sign or a text that looks like a formula is not one.
+        Ok(match &source.figure {
+            Figure::Number(number, Shape::General | Shape::Number(_)) => number.to_string(),
+            _ => self
+                .tables
+                .style
+                .stored(value.trim_start_matches('='), cell.setup.shape),
+        })
+    }
+
+    /// What is typed in the open cell as it is to be stored. `None` if that is no change.
+    pub(super) fn typed_cell(
+        &self,
+        editor: &Editor,
+        cx: &App,
+    ) -> Option<Result<Vec<(CellId, String)>, BadFormula>> {
+        let typed = editor.input.read(cx).text();
+        let same = typed == editor.was && (editor.fill.is_empty() || !editor.confirmed);
+        if same || typed.trim() == "=" {
+            return None;
+        }
+        let step = self.open_step(&editor.step)?;
+        let grid = self.table_grid(step, editor.defines)?;
+        let cell = grid.cell(&editor.cell)?;
+        let text = match self.stored_text(&editor.step, cell, typed, editor.defines) {
+            Ok(text) => text,
+            Err(bad) => return Some(Err(bad)),
+        };
+        let worked = self.worked(editor.defines);
+        let others = editor.fill.iter().map(|id| {
+            let text = if is_formula(&text) {
+                worked.book.copied(&editor.step, &text, &editor.cell, id)
+            } else {
+                text.clone()
+            };
+            (id.clone(), text)
+        });
+        let first = (editor.cell.clone(), text.clone());
+        let all = std::iter::once(first).chain(others);
+        let new: Vec<_> = all
+            .filter(|(id, text)| grid.cell(id).is_some_and(|cell| cell.text != *text))
+            .collect();
+        (!new.is_empty()).then_some(Ok(new))
+    }
+
+    /// Opens the picked cell for a formula. With more of them picked it goes in all that are empty
+    /// or have one, each with its own cells in it.
+    pub(super) fn write_formula(
+        &mut self,
+        picked: &Picked,
+        grid: &Grid,
+        block: Block,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let cells = block.cells(grid);
+        let takes = |cell: &&&GridCell| cell.text.is_empty() || is_formula(&cell.text);
+        let first = cells.iter().find(takes).filter(|_| cells.len() > 1);
+        let Some(start) = first.copied().or_else(|| grid.cell(&picked.from)) else {
+            return;
+        };
+        let rest = cells.iter().filter(takes).filter(|c| c.id != start.id);
+        let rest: Vec<CellId> = rest.map(|cell| cell.id.clone()).collect();
+        self.tables.picked = Some(Picked::one(&picked.step, start.id.clone()));
+        let typed = (!is_formula(&start.text)).then_some("=");
+        self.write_cell(typed, window, cx);
+        if let Some(editor) = &mut self.tables.editor
+            && editor.cell == start.id
+        {
+            editor.fill = rest;
+        }
+    }
+
+    /// Puts clicked cells in the formula being typed, where one can be. Whether it was.
+    pub(super) fn point_at(&mut self, picked: &Picked, cx: &mut Context<Self>) -> bool {
+        let Some(editor) = &self.tables.editor else {
+            return false;
+        };
+        let input = editor.input.read(cx);
+        let (text, caret) = (input.text().to_owned(), input.selection());
+        if !is_formula(text.trim_start()) {
+            return false;
+        }
+        // The cells clicked before are replaced, unless something was typed after them.
+        let last = editor.pointed.as_ref();
+        let last = last.filter(|last| caret == (last.at.end..last.at.end));
+        let at = last.map_or(caret, |last| last.at.clone());
+        let Some((before, after)) = text.get(..at.start).zip(text.get(at.end..)) else {
+            return false;
+        };
+        let opens = |c: char| "=+-*/^&<>(,;:".contains(c);
+        if !before.trim_end().ends_with(opens) {
+            return false;
+        }
+        let name = || {
+            let grid = self.table_grid(self.open_step(&picked.step)?, editor.defines)?;
+            let block = Block::of(&grid, picked)?;
+            let corner = |row: usize, column: usize| &grid.rows[row].cells[column].id;
+            let first = corner(block.top, block.left);
+            let last = corner(block.bottom, block.right);
+            let book = &self.worked(editor.defines).book;
+            let mut name = book.cell_name(&editor.step, &picked.step, first)?;
+            if first != last {
+                name.push(':');
+                name.push_str(&grid.name(last)?);
+            }
+            Some(name)
+        };
+        let Some(name) = name() else {
+            return false;
+        };
+        let text = format!("{before}{name}{after}");
+        let end = before.len() + name.len();
+        let at = before.len()..end;
+        editor.input.clone().update(cx, |input, cx| {
+            input.replace_text(text, cx);
+            input.select_range(end..end, cx);
+        });
+        if let Some(editor) = &mut self.tables.editor {
+            self.tables.picked = Some(Picked::one(&editor.step, editor.cell.clone()));
+            let from = match editor.pointed.take() {
+                Some(last) if last.dragging => last.from,
+                _ => picked.clone(),
+            };
+            editor.pointed = Some(Pointed {
+                at,
+                from,
+                dragging: true,
+            });
+        }
+        cx.notify();
+        true
+    }
+
+    /// The mouse goes over a cell with the button down: the formula gets all from the first one.
+    pub(super) fn point_over(&mut self, over: &Picked, down: bool, cx: &mut Context<Self>) {
+        let editor = self.tables.editor.as_mut();
+        let Some(pointed) = editor.and_then(|editor| editor.pointed.as_mut()) else {
+            return;
+        };
+        pointed.dragging &= down;
+        if !pointed.dragging || pointed.from.step != over.step {
+            return;
+        }
+        let picked = Picked {
+            to: over.from.clone(),
+            ..pointed.from.clone()
+        };
+        self.point_at(&picked, cx);
+    }
+
+    /// The bar over a table for its author: the picked cell, and what is in it as it is typed.
+    pub(super) fn formula_bar(
+        &self,
+        step: &Step,
+        grid: &Grid,
+        picked: Option<(usize, usize)>,
+        access: Access,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let cell = picked.map(|(row, column)| &grid.rows[row].cells[column]);
+        let editor = self.tables.editor.as_ref();
+        let editor = editor.filter(|editor| editor.step == step.id);
+        let text = match (editor, cell) {
+            (Some(editor), _) => editor.input.read(cx).text().to_owned(),
+            (None, Some(cell)) => self.typed_text(&step.id, cell, true),
+            _ => String::new(),
+        };
+        let mut name = cell.and_then(|cell| grid.name(&cell.id));
+        if let Some(editor) = editor {
+            name = grid.name(&editor.cell);
+            if let Some(last) = editor.fill.last().and_then(|id| grid.name(id)) {
+                name = name.map(|first| format!("{first}–{last}"));
+            }
+        }
+        let empty = is_formula(text.trim()) && text.trim() == "=";
+        let selector = format!("table-formula-{}", step.id);
+        let part = || div().flex_none().text_color(theme::text_subtle());
+        div()
+            .id(SharedString::from(selector.clone()))
+            .debug_selector(move || selector)
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .mb(theme::s_4())
+            .px(theme::s_8())
+            .min_h(theme::h_row())
+            .border_1()
+            .border_color(theme::line())
+            .rounded(theme::r_8())
+            .text_size(theme::fs_12())
+            .child(
+                part()
+                    .min_w(theme::scaled_px(44.))
+                    .child(name.unwrap_or_default()),
+            )
+            .child(part().italic().child("fx"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .truncate()
+                    .when(empty, |d| d.text_color(theme::text_muted()))
+                    .child(if empty {
+                        t!("table.formula_hint").into_owned()
+                    } else {
+                        text.replace(['\r', '\n'], " ")
+                    }),
+            )
+            .when(access == Access::Define && editor.is_none(), |d| {
+                d.cursor_text()
+                    .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                        pane.write_cell(None, window, cx);
+                    }))
+            })
+            .into_any_element()
+    }
+}
