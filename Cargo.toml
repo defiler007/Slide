@@ -141,6 +141,8 @@ ignore = "0.4"
 sha1 = "0.11"
 # Release tooling and update verification, and Git repositories made with SHA-256
 sha2 = "0.11"
+# The password of a Slide library or project; already in the build through russh
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 # Update signatures (#249): Arke verifies, the release tooling signs.
 minisign-verify = "0.2.5"
 minisign = { version = "0.7.9", default-features = false }

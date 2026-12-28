@@ -506,6 +506,7 @@ dependencies = [
 name = "arke-project"
 version = "0.0.0"
 dependencies = [
+ "argon2",
  "crc32fast",
  "parking_lot",
  "serde",

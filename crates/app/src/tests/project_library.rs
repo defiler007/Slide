@@ -14,7 +14,7 @@ use super::*;
 use arke_core::RealFs;
 
 /// A window whose libraries folder is `folder`, with the list of libraries open.
-fn open_design<'a>(cx: &'a mut TestAppContext, folder: &Path) -> Opened<'a> {
+pub(super) fn open_design<'a>(cx: &'a mut TestAppContext, folder: &Path) -> Opened<'a> {
     let opened = open_parent(cx, folder, Arc::new(RealFs));
     let folder = folder.display().to_string();
     opened.3.update(|_, cx| {
@@ -26,12 +26,12 @@ fn open_design<'a>(cx: &'a mut TestAppContext, folder: &Path) -> Opened<'a> {
     opened
 }
 
-fn show_design(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
+pub(super) fn show_design(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
     ws.update_in(cx, Workspace::open_library_design);
     wait_for_row(cx, "library-close");
 }
 
-fn library(folder: &Path, name: &str) -> PathBuf {
+pub(super) fn library(folder: &Path, name: &str) -> PathBuf {
     arke_project::create_library(folder, name, &project_actor()).unwrap()
 }
 
@@ -40,7 +40,7 @@ fn version(root: &Path) -> u32 {
     state.library.unwrap().version
 }
 
-fn wait_until_gone(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn wait_until_gone(cx: &mut VisualTestContext, selector: &'static str) {
     for _ in 0..500 {
         cx.run_until_parked();
         if cx.debug_bounds(selector).is_none() {

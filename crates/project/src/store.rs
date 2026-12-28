@@ -32,6 +32,7 @@ mod checks;
 mod copies;
 mod history;
 mod library;
+mod password;
 mod signing;
 mod trial;
 
@@ -51,6 +52,7 @@ pub use signing::{
     archive_project, list_is_locked, locked_lists, may_archive, may_unlock, unlock_checklist,
 };
 
+pub use password::{check_password, set_password};
 pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
 
 /// Who is saving: Windows account plus the name and initials from settings.
@@ -279,6 +281,7 @@ pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenPr
         checks_kept: false,
         file_tags: std::collections::BTreeMap::new(),
         library: None,
+        password: None,
     };
     write_json(&root.join(format!("{name}.slide")), &slide)?;
     write_json(&data.join(PROJECT_STATE), &state)?;

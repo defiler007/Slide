@@ -18,6 +18,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use super::password::{PasswordFields, password_field, password_row};
 use super::{
     ProjectPane, actor, error_text, format_unix, grown_project_field, item_key, item_name,
 };
@@ -44,7 +45,9 @@ pub(crate) struct LibraryDesk {
     held: Option<Vec<LibrarySummary>>,
     naming: Option<Naming>,
     name: Entity<TextInput>,
-    _enter: Subscription,
+    /// The password of the library that is to be renamed or deleted, if it has one.
+    password: Entity<TextInput>,
+    _enter: [Subscription; 2],
     /// The library that is to be deleted, once that is confirmed.
     deleting: Option<PathBuf>,
     busy: bool,
@@ -54,6 +57,20 @@ pub(crate) struct LibraryDesk {
     bar: crate::scrollbar::ScrollbarDrag,
 }
 
+impl LibraryDesk {
+    fn protects(&self, root: &Path) -> bool {
+        let mut held = self.held.iter().flatten();
+        held.any(|library| library.root == root && library.protected)
+    }
+
+    fn password_row(&self, root: &Path, window: &Window, cx: &App) -> Option<AnyElement> {
+        self.protects(root).then(|| {
+            let label = t!("library.password").into_owned();
+            password_row("library-password", label, &self.password, window, cx)
+        })
+    }
+}
+
 fn libraries_folder(cx: &App) -> String {
     SettingsStore::try_global(cx).map_or_default(|store| {
         let folder = &store.read(cx).settings.project_libraries;
@@ -61,11 +78,18 @@ fn libraries_folder(cx: &App) -> String {
     })
 }
 
-fn version_text(info: &LibraryInfo) -> String {
-    if info.version == 0 {
-        t!("library.unpublished").into_owned()
+/// A library's version, and whether it has a password.
+fn version_text(library: &LibrarySummary) -> String {
+    let version = library.info.version;
+    let said = if version == 0 {
+        t!("library.unpublished")
     } else {
-        t!("library.version", version = info.version).into_owned()
+        t!("library.version", version = version)
+    };
+    if library.protected {
+        format!("{said} · {}", t!("library.protected"))
+    } else {
+        said.into_owned()
     }
 }
 
@@ -141,7 +165,7 @@ fn heading(text: String) -> AnyElement {
         .into_any_element()
 }
 
-fn muted(text: String) -> AnyElement {
+pub(super) fn muted(text: String) -> AnyElement {
     div()
         .text_color(theme::text_muted())
         .child(text)
@@ -156,7 +180,7 @@ fn failed(error: &str) -> AnyElement {
         .into_any_element()
 }
 
-fn row_of(children: Vec<Button>) -> AnyElement {
+pub(super) fn row_of(children: Vec<Button>) -> AnyElement {
     div()
         .flex()
         .flex_wrap()
@@ -179,6 +203,22 @@ impl Workspace {
                     InputEvent::Changed => {}
                 },
             );
+        let password = password_field(t!("library.password").into_owned(), cx);
+        let unlock = cx.subscribe_in(
+            &password,
+            window,
+            |this, _, event: &InputEvent, window, cx| match event {
+                InputEvent::Confirm => {
+                    let deleting = this.library_desk.as_ref();
+                    match deleting.and_then(|desk| desk.deleting.clone()) {
+                        Some(root) => this.delete_library(root, window, cx),
+                        None => this.finish_naming(window, cx),
+                    }
+                }
+                InputEvent::Cancel => this.name_library(None, String::new(), window, cx),
+                InputEvent::Changed => {}
+            },
+        );
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.library_desk = Some(LibraryDesk {
@@ -186,7 +226,8 @@ impl Workspace {
             held: None,
             naming: None,
             name,
-            _enter: enter,
+            password,
+            _enter: [enter, unlock],
             deleting: None,
             busy: false,
             error: None,
@@ -307,6 +348,7 @@ impl Workspace {
         };
         desk.error = None;
         desk.deleting = None;
+        desk.password.update(cx, |input, cx| input.set_text("", cx));
         let focus = if naming.is_some() {
             desk.name.update(cx, |input, cx| input.set_text(name, cx));
             desk.name.read(cx).focus_handle(cx)
@@ -370,7 +412,64 @@ impl Workspace {
         any
     }
 
+    /// Does `run` with the library at `root` once its password was typed, where it has one.
+    fn with_password(
+        &mut self,
+        root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        run: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let Some(desk) = self.library_desk.as_mut().filter(|desk| !desk.busy) else {
+            return;
+        };
+        if !desk.protects(&root) {
+            run(self, window, cx);
+            return;
+        }
+        let text = desk.password.read(cx).text().to_owned();
+        window.focus(&desk.password.read(cx).focus_handle(cx), cx);
+        if text.is_empty() {
+            return;
+        }
+        desk.busy = true;
+        desk.error = None;
+        cx.spawn_in(window, async move |this, cx| {
+            let held = cx
+                .background_spawn(async move { arke_project::check_password(&root, &text) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(desk) = this.library_desk.as_mut() else {
+                    return;
+                };
+                desk.busy = false;
+                match held {
+                    Ok(_) => run(this, window, cx),
+                    Err(error) => {
+                        desk.error = Some(error_text(&error));
+                        desk.password.update(cx, |input, cx| input.set_text("", cx));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     fn finish_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let naming = self
+            .library_desk
+            .as_ref()
+            .and_then(|desk| desk.naming.clone());
+        if let Some(Naming::Rename(root)) = naming {
+            self.with_password(root, window, cx, Self::give_name);
+        } else {
+            self.give_name(window, cx);
+        }
+    }
+
+    fn give_name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(desk) = &self.library_desk else {
             return;
         };
@@ -407,6 +506,12 @@ impl Workspace {
     }
 
     fn delete_library(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_password(root.clone(), window, cx, move |this, window, cx| {
+            this.recycle_library(root, window, cx);
+        });
+    }
+
+    fn recycle_library(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.services.shell);
         let owner = crate::shell::window_ref(window);
         let was_open = self.leave_library(&root, window, cx);
@@ -442,7 +547,7 @@ impl Workspace {
                 body.push(muted(t!("library.none").to_string()));
             }
             for (ix, library) in desk.held.iter().flatten().enumerate() {
-                body.push(Self::library_row(ix, library, desk, cx));
+                body.push(Self::library_row(ix, library, desk, window, cx));
             }
             body.extend(Self::library_naming(desk, window, cx));
         }
@@ -502,6 +607,7 @@ impl Workspace {
         ix: usize,
         library: &LibrarySummary,
         desk: &LibraryDesk,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let root = library.root.clone();
@@ -514,7 +620,7 @@ impl Workspace {
         };
         let count = t!("library.lists", count = library.lists);
         let facts = if library.is_set_up() {
-            format!("{} · {count}", version_text(&library.info))
+            format!("{} · {count}", version_text(library))
         } else {
             count.into_owned()
         };
@@ -584,6 +690,7 @@ impl Workspace {
         if desk.deleting.as_ref() == Some(&root) {
             row = row
                 .child(t!("library.delete_ask", name = name).into_owned())
+                .children(desk.password_row(&root, window, cx))
                 .child(row_of(vec![
                     Button::new("library-delete-yes", t!("project.menu_delete").to_string())
                         .key_stop()
@@ -626,24 +733,28 @@ impl Workspace {
             }
         };
         let focused = desk.name.focus_handle(cx).is_focused(window);
-        vec![
+        let mut rows = vec![
             muted(title.into_owned()),
             grown_project_field(&desk.name, focused, 280., 500., window, cx).into_any_element(),
-            row_of(vec![
-                Button::new("library-name-ok", run.into_owned())
-                    .key_stop()
-                    .variant(ButtonVariant::Primary)
-                    .disabled(desk.busy)
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.finish_naming(window, cx);
-                    })),
-                Button::new("library-name-cancel", t!("project.cancel").to_string())
-                    .key_stop()
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.name_library(None, String::new(), window, cx);
-                    })),
-            ]),
-        ]
+        ];
+        if let Naming::Rename(root) = naming {
+            rows.extend(desk.password_row(root, window, cx));
+        }
+        rows.push(row_of(vec![
+            Button::new("library-name-ok", run.into_owned())
+                .key_stop()
+                .variant(ButtonVariant::Primary)
+                .disabled(desk.busy)
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.finish_naming(window, cx);
+                })),
+            Button::new("library-name-cancel", t!("project.cancel").to_string())
+                .key_stop()
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.name_library(None, String::new(), window, cx);
+                })),
+        ]));
+        rows
     }
 }
 
@@ -690,6 +801,10 @@ pub(super) enum LibraryBox {
     },
     /// An item's properties.
     Item(Box<ItemFacts>),
+    /// Asks for the password.
+    Ask(Entity<TextInput>),
+    /// Sets, changes or removes the password.
+    Password(PasswordFields),
 }
 
 /// What is shown of an item.
@@ -702,28 +817,43 @@ pub(super) struct ItemFacts {
 
 /// The box open over the page.
 pub(super) struct OpenBox {
-    shows: LibraryBox,
+    pub(super) shows: LibraryBox,
     /// Escape in one of its fields closes it.
     _fields: Vec<Subscription>,
-    busy: bool,
-    error: Option<String>,
+    pub(super) busy: bool,
+    pub(super) error: Option<String>,
     scroll: ScrollHandle,
     bar: crate::scrollbar::ScrollbarDrag,
 }
 
 impl OpenBox {
-    fn new(shows: LibraryBox, window: &Window, cx: &mut Context<ProjectPane>) -> Self {
+    pub(super) fn asks(&self) -> bool {
+        matches!(self.shows, LibraryBox::Ask(_))
+    }
+
+    pub(super) fn new(shows: LibraryBox, window: &Window, cx: &mut Context<ProjectPane>) -> Self {
         let fields = match &shows {
-            LibraryBox::Info(inputs) => &inputs[..],
-            LibraryBox::Publish { note, .. } => std::slice::from_ref(note),
-            LibraryBox::Item(_) => &[],
+            LibraryBox::Info(inputs) => inputs.clone(),
+            LibraryBox::Publish { note: input, .. } | LibraryBox::Ask(input) => {
+                vec![input.clone()]
+            }
+            LibraryBox::Password(fields) => fields.inputs(),
+            LibraryBox::Item(_) => Vec::new(),
         };
         let fields = fields
             .iter()
             .map(|input| {
                 cx.subscribe_in(input, window, |pane, _, event: &InputEvent, window, cx| {
-                    if matches!(event, InputEvent::Cancel) {
-                        pane.close_library_box(window, cx);
+                    let shows = pane.library_box.as_ref().map(|open| &open.shows);
+                    match (event, shows) {
+                        (InputEvent::Cancel, _) => pane.close_library_box(window, cx),
+                        (InputEvent::Confirm, Some(LibraryBox::Ask(_))) => {
+                            pane.try_password(window, cx);
+                        }
+                        (InputEvent::Confirm, Some(LibraryBox::Password(_))) => {
+                            pane.save_password(false, window, cx);
+                        }
+                        _ => {}
                     }
                 })
             })
@@ -881,7 +1011,7 @@ impl ProjectPane {
     }
 
     /// Whether a box over the page is still at work: no other may take its place.
-    fn box_busy(&self) -> bool {
+    pub(super) fn box_busy(&self) -> bool {
         self.library_box.as_ref().is_some_and(|open| open.busy)
     }
 
@@ -969,6 +1099,10 @@ impl ProjectPane {
             return;
         }
         window.focus(&self.focus, cx);
+        if self.password_wanted() {
+            // There is nothing to see of it without its password.
+            self.close_project(window, cx);
+        }
         cx.notify();
     }
 
@@ -1000,7 +1134,15 @@ impl ProjectPane {
         cx.notify();
     }
 
-    fn box_done(
+    /// Says in the open box why it could not be done.
+    pub(super) fn box_failed(&mut self, error: &arke_project::Error) {
+        if let Some(open) = self.library_box.as_mut() {
+            open.busy = false;
+            open.error = Some(error_text(error));
+        }
+    }
+
+    pub(super) fn box_done(
         &mut self,
         done: Result<(), arke_project::Error>,
         window: &mut Window,
@@ -1102,6 +1244,30 @@ impl ProjectPane {
                 self.fact_rows(facts),
                 None,
             ),
+            LibraryBox::Ask(input) => (
+                "password-box",
+                t!("library.password"),
+                self.ask_rows(input, window, cx),
+                Some(
+                    Button::new("password-ok", t!("library.password_unlock").to_string())
+                        .disabled(open.busy)
+                        .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                            pane.try_password(window, cx);
+                        })),
+                ),
+            ),
+            LibraryBox::Password(fields) => (
+                "password-settings",
+                t!("library.password"),
+                self.password_rows(fields, window, cx),
+                Some(
+                    Button::new("password-save", t!("library.password_set").to_string())
+                        .disabled(open.busy)
+                        .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                            pane.save_password(false, window, cx);
+                        })),
+                ),
+            ),
         };
         body.insert(0, heading(title.into_owned()));
         let mut below: Vec<AnyElement> = open.error.as_deref().map(failed).into_iter().collect();
@@ -1119,7 +1285,12 @@ impl ProjectPane {
                 .collect(),
         ));
         let close = move |window: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |pane, cx| pane.close_library_box(window, cx));
+            let _ = this.update(cx, |pane, cx| {
+                // The page behind it is empty then: closing the tab takes more than a slip.
+                if !pane.password_wanted() {
+                    pane.close_library_box(window, cx);
+                }
+            });
         };
         Some(
             boxed(id, 520., &open.scroll, &open.bar, close, body, below)

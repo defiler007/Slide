@@ -63,6 +63,20 @@ pub struct ProjectState {
     /// Set when this is a library that projects are made from, not a project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<LibraryInfo>,
+    /// Asked for before a library is edited, and before author mode in a project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Password>,
+}
+
+/// What a password is known by. The password itself is kept nowhere.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Password {
+    pub(crate) salt: String,
+    /// Argon2id, in hex.
+    pub(crate) hash: String,
+    /// The memory it takes to make the hash, in KiB.
+    pub(crate) memory: u32,
+    pub(crate) rounds: u32,
 }
 
 /// What a library says about itself, and which versions of it were published.
