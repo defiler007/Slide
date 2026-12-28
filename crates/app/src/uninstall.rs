@@ -10,12 +10,13 @@
 //! 2. Remove the search service, if installed (administrator approval, `--indexd uninstall`).
 //! 3. Hand folders back to File Explorer (`platform/windows/folder_handler.rs`); a kept settings
 //!    file gets "Open folders in Arke" turned off.
-//! 4. Delete the Start menu and "Start with Windows" shortcuts.
-//! 5. Delete saved SFTP/WebDAV passwords (Credential Manager, `Arke:<host>`).
-//! 6. Clear the taskbar jump list.
-//! 7. Delete `%LOCALAPPDATA%\Slide` (index, log, downloaded updates) and, unless settings are
+//! 4. Remove the `.slide` file type (`platform/windows/file_type.rs`).
+//! 5. Delete the Start menu and "Start with Windows" shortcuts.
+//! 6. Delete saved SFTP/WebDAV passwords (Credential Manager, `Arke:<host>`).
+//! 7. Clear the taskbar jump list.
+//! 8. Delete `%LOCALAPPDATA%\Slide` (index, log, downloaded updates) and, unless settings are
 //!    kept, `%APPDATA%\Slide` (settings, workspaces, trusted host keys).
-//! 8. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
+//! 9. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
 //!    free), unless Scoop or winget installed it: then the package manager owns it. A copy the
 //!    installer put in place is left to its uninstaller, which runs this with `--quiet` first and
 //!    then removes the files, the Start menu shortcut and the entry in Settings > Apps; "Remove
@@ -23,8 +24,8 @@
 //!
 //! - Another copy of Arke for this user (see [`other_copies`]) shares the search service, the folder
 //!   handler, saved passwords, the jump list and both data folders. While one is left, only this
-//!   copy's exe (and what points at it: the folder handler, the "Start with Windows" shortcut)
-//!   goes, and only a resident process running this exe is asked to quit.
+//!   copy's exe (and what points at it: the folder handler, the `.slide` file type, the "Start with
+//!   Windows" shortcut) goes, and only a resident process running this exe is asked to quit.
 //! - Only Arke's own folders are deleted: a folder must be exactly `<base>\Arke` under the
 //!   expected base and never a drive root or a profile folder, otherwise it is refused.
 //! - The app doesn't remove itself in-process: it starts `slide --uninstall --wait-pid <pid>` and
@@ -102,9 +103,15 @@ pub(crate) struct Machine {
 
 /// Shared things that start this copy's exe (and not another copy's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one independent answer for each shared thing"
+)]
 pub(crate) struct Ours {
     /// The folder handler (folder verbs or Win+E).
     pub(crate) folder_handler: bool,
+    /// The `.slide` file type.
+    pub(crate) file_type: bool,
     /// The Start menu shortcut, or there is none.
     pub(crate) start_menu: bool,
     /// The "Start with Windows" shortcut, or there is none.
@@ -139,6 +146,7 @@ impl Machine {
             others: other_copies(&exe),
             ours: Ours {
                 folder_handler: crate::platform::windows::folder_handler::handled_by_this_exe(),
+                file_type: crate::platform::windows::file_type::opens_this_exe(),
                 start_menu: start_menu_ours,
                 startup: startup_ours,
             },
@@ -266,6 +274,8 @@ pub(crate) enum Step {
     RestoreFolderHandler {
         settings: Option<PathBuf>,
     },
+    /// `.slide` files no longer open with Slide.
+    RemoveFileType,
     DeleteShortcut(Shortcut, PathBuf),
     ForgetPasswords,
     ClearJumpList,
@@ -302,6 +312,7 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
             .filter(|_| keep_settings)
             .map(|a| slide(a).join("settings.json")),
     });
+    steps.push(Step::RemoveFileType);
     if let Some(appdata) = &m.appdata {
         // The installer's own Start menu shortcut goes with its uninstaller.
         if !m.setup {
@@ -349,6 +360,9 @@ fn plan_with_other_copy(m: &Machine, other: &Path) -> Vec<Step> {
                 .as_ref()
                 .map(|a| a.join("Slide").join("settings.json")),
         });
+    }
+    if m.ours.file_type {
+        steps.push(Step::RemoveFileType);
     }
     if let Some(appdata) = &m.appdata {
         // Every copy uses the same shortcut names: only the ones that start this exe go.
@@ -521,6 +535,7 @@ pub(crate) fn label(step: &Step) -> String {
         Step::QuitArke => t!("uninstall.step_quit"),
         Step::RemoveService => t!("uninstall.step_service"),
         Step::RestoreFolderHandler { .. } => t!("uninstall.step_takeover"),
+        Step::RemoveFileType => t!("uninstall.step_file_type"),
         Step::DeleteShortcut(Shortcut::StartMenu, _) => t!("uninstall.step_start_menu"),
         Step::DeleteShortcut(Shortcut::Startup, _) => t!("uninstall.step_startup"),
         Step::ForgetPasswords => t!("uninstall.step_passwords"),
@@ -598,6 +613,8 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
             }
             Outcome::Done(None)
         }
+        Step::RemoveFileType => crate::platform::windows::file_type::unregister()
+            .map_or_else(|e| Outcome::Failed(e.to_string()), |()| Outcome::Done(None)),
         Step::DeleteShortcut(_, path) => {
             if !path.exists() {
                 return Outcome::Skipped(t!("uninstall.none").into_owned());
@@ -835,6 +852,7 @@ mod tests {
             others: Vec::new(),
             ours: Ours {
                 folder_handler: true,
+                file_type: true,
                 start_menu: true,
                 startup: true,
             },
@@ -869,6 +887,7 @@ mod tests {
                 Step::QuitArke,
                 Step::RemoveService,
                 Step::RestoreFolderHandler { settings: None },
+                Step::RemoveFileType,
                 Step::DeleteShortcut(
                     Shortcut::StartMenu,
                     PathBuf::from(
@@ -911,6 +930,7 @@ mod tests {
                             r"C:\Users\me\AppData\Roaming\Slide\settings.json"
                         )),
                     },
+                    Step::RemoveFileType,
                     Step::DeleteShortcut(
                         Shortcut::StartMenu,
                         PathBuf::from(
@@ -931,6 +951,7 @@ mod tests {
         // installed copy leaves its files to the installer.
         m.ours = Ours {
             folder_handler: false,
+            file_type: false,
             start_menu: false,
             startup: false,
         };

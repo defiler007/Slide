@@ -246,7 +246,7 @@ settings! {
         win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle
         warn_extension_change queue_same_drive verify_copies external_copy double_click_up
         folder_sizes hide_dotfiles show_protected single_click pdf_in_app archives_as_folders point_to_select show_checkboxes
-        project_user_name project_initials project_libraries project_open_here
+        project_user_name project_initials project_libraries project_open_here project_file_type
         project_tree_width project_tree_columns project_tree_sort project_tree_sort_desc
         project_tree_group project_tree_column_widths project_tree_sized_columns project_windows project_recent_colors
         project_sign_admin project_sign_author project_sign_preparer project_sign_reviewer project_sign_viewer

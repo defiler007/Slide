@@ -937,7 +937,7 @@ pub fn uses_com(reg: &dyn Registry) -> bool {
 /// `apps\slide\current\slide.exe` (a junction) but runs a manifest's uninstall script from the
 /// version folder (`apps\slide\0.8.0\slide.exe`), so "Remove Arke" didn't see the registration as
 /// its own and left folders pointing at the deleted exe.
-fn same_exe(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_exe(a: &Path, b: &Path) -> bool {
     let text = |p: &Path| p.as_os_str().to_string_lossy().to_lowercase();
     text(a) == text(b)
         || matches!(

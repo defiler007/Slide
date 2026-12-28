@@ -5,7 +5,7 @@
 ; `cargo xtask build` runs this when Inno Setup is installed. It installs for the current user by
 ; default (%LOCALAPPDATA%\Programs\Slide, no administrator approval); the first dialog also offers
 ; "all users" (Program Files). Besides the files it only writes the uninstall entry Windows lists
-; under Settings > Apps, and for all users Arke's COM class (see [Registry]).
+; under Settings > Apps, the .slide file type, and for all users Arke's COM class (see [Registry]).
 ;
 ; Arke's own updater runs a newer setup with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ; /NOREDIRECTIONGUARD, and /LAUNCH to start Arke again when it is done (with /BACKGROUND: in the
@@ -61,6 +61,9 @@
   #define ArchAllowed "x64compatible"
 #endif
 
+; Slide's class for .slide files (PROG_ID in crates/core/src/file_type.rs).
+#define ProjectClass "Slide.Project"
+
 [Setup]
 AppId={{3593FF9D-559F-4CAF-98F5-21A310C846D4}
 AppName=Slide
@@ -76,6 +79,8 @@ VersionInfoDescription=Slide setup
 DefaultDirName={autopf}\Slide
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
+; Setup tells File Explorer about the .slide file type when it is done.
+ChangesAssociations=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed={#ArchAllowed}
@@ -369,6 +374,18 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E33
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "AppID"; ValueData: "{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"""; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\AppID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Flags: uninsdeletekey; Check: IsAdminInstallMode
+; The .slide file type (crates/core/src/file_type.rs), for this user or for all users: project
+; files show the project icon and open with Slide. On a first install only: an update, which runs
+; unseen, must not bring back what the user turned off under Settings > Slide projects. Slide
+; itself keeps the type right after that, at each start: it repairs it, adds it after an update
+; from a version without it, and takes it away again when settings kept from an earlier install
+; have it off. Another program that has .slide files keeps them (`ProjectTypeIsFree`).
+; No uninstall flags: another copy of Slide or another program may have taken the type since, so
+; `ForgetFileType` looks before it deletes.
+Root: HKA; Subkey: "Software\Classes\{#ProjectClass}"; ValueType: string; ValueName: ""; ValueData: "Slide project"; Check: IsFirstInstall
+Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"",-2"; Check: IsFirstInstall
+Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"" ""%1"""; Check: IsFirstInstall
+Root: HKA; Subkey: "Software\Classes\.slide"; ValueType: string; ValueName: ""; ValueData: "{#ProjectClass}"; Check: IsFirstInstall and ProjectTypeIsFree
 
 [Run]
 ; Each Arke started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself
@@ -407,6 +424,15 @@ end;
 function IsFirstInstall: Boolean;
 begin
   Result := not Updating;
+end;
+
+{ For [Registry]: no other program opens .slide files. }
+function ProjectTypeIsFree: Boolean;
+var
+  Owner: String;
+begin
+  Result := not RegQueryStringValue(HKCR, '.slide', '', Owner) or (Owner = '')
+    or (CompareText(Owner, '{#ProjectClass}') = 0) or not RegKeyExists(HKCR, Owner);
 end;
 
 { An update has nothing to ask on the tasks page: its only task is a shortcut, and an update makes
@@ -546,6 +572,26 @@ begin
   HandBackHome('{20D04FE0-3AEA-1069-A2D8-08002B30309D}');
 end;
 
+{ Removes the .slide file type Setup registered, while it still starts this program file. The
+  account's own was removed by `slide.exe --uninstall`; this is for all users', and for when there
+  is no program to run. }
+procedure ForgetFileType;
+var
+  Command, Owner: String;
+begin
+  if not RegQueryStringValue(HKA, 'Software\Classes\{#ProjectClass}\shell\open\command', '', Command) then
+    Exit;
+  if Pos(Lowercase('"' + Exe + '"'), Lowercase(Command)) <> 1 then
+    Exit;
+  RegDeleteKeyIncludingSubkeys(HKA, 'Software\Classes\{#ProjectClass}');
+  RegDeleteValue(HKA, 'Software\Classes\.slide\OpenWithProgids', '{#ProjectClass}');
+  RegDeleteKeyIfEmpty(HKA, 'Software\Classes\.slide\OpenWithProgids');
+  if RegQueryStringValue(HKA, 'Software\Classes\.slide', '', Owner)
+    and (CompareText(Owner, '{#ProjectClass}') = 0) then
+    RegDeleteValue(HKA, 'Software\Classes\.slide', '');
+  RegDeleteKeyIfEmpty(HKA, 'Software\Classes\.slide');
+end;
+
 { Ask a running Arke to quit. Nothing happens when none is running. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -613,7 +659,10 @@ begin
   if Back and (KeptVersion <> '') then
     RegWriteStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion);
   if not Back then
-    HandFoldersBack
+  begin
+    HandFoldersBack;
+    ForgetFileType;
+  end
   else if not StartedByRun and WizardSilent and HasParam('/LAUNCH') then
   begin
     Arguments := '--after-update 0';
@@ -688,6 +737,9 @@ begin
   begin
     Exe := ExpandConstant('{app}\slide.exe');
     if not FileExists(Exe) then
+    begin
       HandFoldersBack;
+      ForgetFileType;
+    end;
   end;
 end;

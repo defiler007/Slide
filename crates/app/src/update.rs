@@ -204,6 +204,12 @@ pub(crate) fn installed_by_setup() -> bool {
     *FOUND.get_or_init(|| std::env::current_exe().is_ok_and(|exe| setup_install_at(&exe)))
 }
 
+/// Whether the running exe was installed, by the installer or a package manager, rather than run
+/// from where it was downloaded or copied to.
+pub(crate) fn installed() -> bool {
+    installed_by_setup() || package_manager().is_some()
+}
+
 /// Whether `exe` is an installed copy: Inno Setup's `unins000.exe` is in the same folder.
 pub(crate) fn setup_install_at(exe: &Path) -> bool {
     exe.parent()

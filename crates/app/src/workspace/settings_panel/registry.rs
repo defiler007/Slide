@@ -1642,6 +1642,16 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(project_open_here)),
     Row::new(
+        (P::Projects, G::ProjectsOpen, 30),
+        "project-file-type",
+        "settings.project_file_type",
+        projects::file_type,
+    )
+    .windows()
+    // The type is registered on Windows only.
+    .when(|_| cfg!(windows))
+    .holds(on_off!(project_file_type)),
+    Row::new(
         (P::Projects, G::ProjectsView, 10),
         "project-tree-group",
         "settings.project_tree_group",

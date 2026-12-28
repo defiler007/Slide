@@ -362,6 +362,7 @@ fn run(mut handler: Handler, rx: &flume::Receiver<Wish>) {
 /// Keeps the registration in step with the setting ([`follow_setting`]) in every Arke that runs,
 /// resident or not (a standalone Arke started through the folder verb keeps it repaired too). Only
 /// the resident Arke answers COM, so only it decides whether the verbs use it.
+/// The `.slide` file type follows its own setting from here too.
 pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool, cx: &mut App) {
     if crate::paths::is_portable() {
         log::info!("portable: no folder handler registration");
@@ -385,6 +386,7 @@ pub(crate) fn follow_registration(store: &Entity<SettingsStore>, resident: bool,
         }
         return;
     }
+    super::file_type::follow(store, cx);
     let Some(handler) = Handler::real() else {
         return;
     };
@@ -431,9 +433,7 @@ pub(crate) fn gives_back_on_quit(
 /// registered [`Wishes`]); after the registry work that was asked for before, on its thread, and
 /// waited for, as the process ends right after. A crash skips it: folders stay Arke's.
 pub(crate) fn give_back_on_quit(reason: Option<crate::update_quiet::QuitReason>, cx: &App) {
-    let installed =
-        crate::update::installed_by_setup() || crate::update::package_manager().is_some();
-    if !gives_back_on_quit(installed, reason) {
+    if !gives_back_on_quit(crate::update::installed(), reason) {
         return;
     }
     if let Some(wishes) = cx.try_global::<Wishes>() {
