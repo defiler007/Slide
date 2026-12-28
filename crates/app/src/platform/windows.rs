@@ -2252,6 +2252,10 @@ impl Shell for WinShell {
         Some([t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond])
     }
 
+    fn number_style(&self) -> arke_project::NumberStyle {
+        regional_numbers()
+    }
+
     fn recent_files_enabled(&self) -> bool {
         use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
         const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer";
@@ -3282,6 +3286,27 @@ fn regional_date(local: &SYSTEMTIME, long: bool) -> Option<String> {
     };
     let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
     Some(String::from_utf16_lossy(&buf[..n - 1]))
+}
+
+/// How Windows' regional settings write numbers and dates.
+fn regional_numbers() -> arke_project::NumberStyle {
+    use windows::Win32::Globalization::{
+        GetLocaleInfoEx, LOCALE_SDATE, LOCALE_SDECIMAL, LOCALE_SSHORTDATE, LOCALE_STHOUSAND,
+    };
+    let read = |what| {
+        let mut buf = [0u16; 80];
+        // SAFETY: a null locale name is the user's locale; `buf` is a valid out buffer.
+        let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), what, Some(&mut buf)) };
+        let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+        Some(String::from_utf16_lossy(&buf[..n - 1]))
+    };
+    let first = |what| read(what)?.chars().next();
+    crate::shell::number_style_of(
+        first(LOCALE_SDECIMAL),
+        first(LOCALE_STHOUSAND),
+        first(LOCALE_SDATE),
+        read(LOCALE_SSHORTDATE).as_deref(),
+    )
 }
 
 /// `local`'s month and day as the user's short date has them, without its year (#1494).

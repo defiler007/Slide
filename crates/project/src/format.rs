@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::Version;
+use crate::table::{Grid, Table, TableEntries};
 
 /// Format version written in every project and checklist file.
 pub const FORMAT_VERSION: u32 = 1;
@@ -769,6 +770,9 @@ pub struct Step {
     pub text: String,
     /// How the answer is entered.
     pub answer_type: AnswerType,
+    /// The table to fill in, for [`AnswerType::Table`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<Table>,
     /// Must be complete before sign-off.
     #[serde(default)]
     pub required: bool,
@@ -880,6 +884,8 @@ pub enum AnswerType {
     Completion,
     /// Short free text.
     Text,
+    /// Cells of a [`Table`].
+    Table,
 }
 
 /// The answer to [`AnswerType::Completion`] that leaves nothing more to say about the step.
@@ -895,7 +901,7 @@ impl AnswerType {
             Self::YesNo => &["yes", "no"],
             Self::YesNoNa => &["yes", "no", "na"],
             Self::Completion => &[NO_EXCEPTIONS, SEE_COMMENT, "na"],
-            Self::Text => &[],
+            Self::Text | Self::Table => &[],
         }
     }
 
@@ -905,15 +911,33 @@ impl AnswerType {
         match value {
             None => true,
             Some(AnswerValue::Text(_)) => self == Self::Text,
+            Some(AnswerValue::Table(_)) => self == Self::Table,
             Some(AnswerValue::Choice(choice)) => self.choices().contains(&choice.as_str()),
         }
     }
+}
 
-    /// Whether `value` is an answer to a step of this type, and not just blanks.
+impl Step {
+    /// The table with what is entered in it by `value`, if the step has one.
     #[must_use]
-    pub fn is_answered(self, value: Option<&AnswerValue>) -> bool {
+    pub fn grid(&self, value: Option<&AnswerValue>) -> Option<Grid> {
+        let table = self.table.as_ref()?;
+        let entries = match value {
+            Some(AnswerValue::Table(entries)) => Some(entries),
+            _ => None,
+        };
+        (self.answer_type == AnswerType::Table).then(|| table.grid(entries))
+    }
+
+    /// Whether `value` answers the step, and not just with blanks. A table is answered once what
+    /// its author requires is filled in.
+    #[must_use]
+    pub fn is_answered(&self, value: Option<&AnswerValue>) -> bool {
+        if let Some(grid) = self.grid(value) {
+            return grid.open_cells().is_empty();
+        }
         let blank = matches!(value, Some(AnswerValue::Text(text)) if text.trim().is_empty());
-        value.is_some() && !blank && self.takes(value)
+        value.is_some() && !blank && self.answer_type.takes(value)
     }
 }
 
@@ -951,6 +975,20 @@ pub enum AnswerValue {
     Choice(String),
     /// Free text.
     Text(String),
+    /// What was entered in a table.
+    Table(TableEntries),
+}
+
+impl AnswerValue {
+    /// This, unless it is as good as no answer.
+    #[must_use]
+    pub fn unless_blank(self) -> Option<Self> {
+        match &self {
+            Self::Text(text) if text.trim().is_empty() => None,
+            Self::Table(entries) if entries.is_empty() => None,
+            _ => Some(self),
+        }
+    }
 }
 
 /// Checklist sign-off record.

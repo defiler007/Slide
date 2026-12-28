@@ -262,6 +262,7 @@ const fn field_text(field: Field) -> &'static str {
         Field::Code => "project.step_code",
         Field::Text => "project.type_text",
         Field::Answer => "project.text_answer",
+        Field::Table => "table.type",
         Field::Required => "library.update_required",
         Field::Rules => "project.step_rules",
         Field::Tags => "project.col_tags",
@@ -311,6 +312,35 @@ impl Side<'_> {
     }
 }
 
+/// A table in a few words: its size, and what its author wrote in it.
+fn table_words(table: &arke_project::Table) -> String {
+    const MOST: usize = 400;
+    let grid = table.grid(None);
+    let style = arke_project::NumberStyle::default();
+    let mut out = t!(
+        "table.size",
+        columns = grid.columns.len(),
+        rows = grid.rows.len()
+    )
+    .into_owned();
+    for row in &grid.rows {
+        let cells = row.cells.iter();
+        let cells = cells.map(|cell| cell.figure.shown(cell.setup.shape, &style));
+        let cells: Vec<String> = cells.filter(|text| !text.is_empty()).collect();
+        if cells.is_empty() {
+            continue;
+        }
+        out.push_str(" · ");
+        out.push_str(&cells.join(" | "));
+        if out.chars().count() > MOST {
+            out = out.chars().take(MOST).collect();
+            out.push('…');
+            break;
+        }
+    }
+    out
+}
+
 fn value_text(value: &Value, side: &Side<'_>, source: &str) -> Option<String> {
     let text = match value {
         Value::Other => return None,
@@ -322,6 +352,7 @@ fn value_text(value: &Value, side: &Side<'_>, source: &str) -> Option<String> {
         }
         Value::Rules(rules) => side.rules(source, rules),
         Value::Tags(names) => names.join(", "),
+        Value::Table(table) => table_words(table),
     };
     Some(if text.is_empty() {
         t!("library.update_empty").into_owned()

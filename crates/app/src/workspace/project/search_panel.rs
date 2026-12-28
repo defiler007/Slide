@@ -26,6 +26,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use super::tables::table_rows;
 use super::{ProjectPane, choice_label, item_key};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -134,6 +135,8 @@ struct Search {
     hidden: HashSet<PathBuf>,
     /// Steps that rules hide.
     hidden_steps: HashSet<String>,
+    /// How the numbers of tables are written.
+    numbers: arke_project::NumberStyle,
     fs: Arc<dyn Fs>,
     cancel: Arc<AtomicBool>,
 }
@@ -268,7 +271,10 @@ impl Search {
                 let answer = match &step.answer.value {
                     Some(AnswerValue::Choice(value)) => choice_label(value),
                     Some(AnswerValue::Text(value)) => value.clone(),
-                    None => String::new(),
+                    Some(AnswerValue::Table(_)) | None => {
+                        table_rows(step, step.answer.value.as_ref(), &self.numbers)
+                            .map_or_default(|rows| rows.concat().join(" "))
+                    }
                 };
                 let said = format!(
                     "{} {} {} {answer}",
@@ -423,6 +429,7 @@ impl ProjectPane {
                 HashSet::new()
             },
             hidden_steps,
+            numbers: self.tables.numbers(),
             fs: Arc::clone(&self.fs),
             cancel: Arc::clone(&self.finding.cancel),
         };

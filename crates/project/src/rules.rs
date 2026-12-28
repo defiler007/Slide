@@ -778,8 +778,8 @@ fn group_matches(group: &Group, when: &RuleWhen, hidden: &Verdict) -> bool {
         RuleWhen::Complete => complete,
         RuleWhen::Incomplete => !complete,
         _ if !complete => false,
-        RuleWhen::Empty => steps().all(|step| answer_text(step).trim().is_empty()),
-        RuleWhen::Filled => steps().all(|step| !answer_text(step).trim().is_empty()),
+        RuleWhen::Empty => steps().all(|step| !is_filled(step)),
+        RuleWhen::Filled => steps().all(is_filled),
         RuleWhen::Yes
         | RuleWhen::No
         | RuleWhen::Na
@@ -798,8 +798,8 @@ pub fn rule_matches(step: &Step, when: &RuleWhen) -> bool {
         RuleWhen::Yes => answer_text(step).eq_ignore_ascii_case("yes"),
         RuleWhen::No => answer_text(step).eq_ignore_ascii_case("no"),
         RuleWhen::Na => answer_text(step).eq_ignore_ascii_case("na"),
-        RuleWhen::Empty => answer_text(step).trim().is_empty(),
-        RuleWhen::Filled => !answer_text(step).trim().is_empty(),
+        RuleWhen::Empty => !is_filled(step),
+        RuleWhen::Filled => is_filled(step),
         RuleWhen::Equals(want) => fold(answer_text(step)) == fold(want),
         RuleWhen::Contains(want) => {
             let want = fold(want);
@@ -835,10 +835,15 @@ pub fn for_answer(answer: AnswerType, when: &RuleWhen) -> bool {
     }
 }
 
+/// Whether a completed step has an answer. A table is complete only with what it asks for.
+fn is_filled(step: &Step) -> bool {
+    step.answer_type == AnswerType::Table || !answer_text(step).trim().is_empty()
+}
+
 fn answer_text(step: &Step) -> &str {
     match &step.answer.value {
         Some(AnswerValue::Choice(value) | AnswerValue::Text(value)) => value,
-        None => "",
+        Some(AnswerValue::Table(_)) | None => "",
     }
 }
 
@@ -853,6 +858,7 @@ mod tests {
             code: id.into(),
             text: id.into(),
             answer_type: AnswerType::YesNoNa,
+            table: None,
             required: false,
             answer: Answer::default(),
             rules,

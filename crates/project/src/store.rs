@@ -22,6 +22,7 @@ use crate::format::{
 use crate::ids::new_id;
 use crate::lock::FileLock;
 use crate::rules::for_groups;
+use crate::table::Table;
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -36,6 +37,7 @@ mod library;
 mod merge;
 mod password;
 mod signing;
+mod tables;
 mod trial;
 mod updates;
 
@@ -61,6 +63,7 @@ pub use signing::{
 
 pub use merge::{Field, FieldNews, Value};
 pub use password::{check_password, set_password};
+pub use tables::{edit_table, replace_table, set_table};
 pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
 pub use updates::{
     Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take, UpdatePreview, Updated,
@@ -324,6 +327,7 @@ fn sample_checklist() -> Checklist {
                     code: "PLN-001".into(),
                     text: "Have we identified the engagement risks?".into(),
                     answer_type: AnswerType::YesNo,
+                    table: None,
                     required: true,
                     answer: crate::Answer::default(),
                     rules: Vec::new(),
@@ -334,6 +338,7 @@ fn sample_checklist() -> Checklist {
                     code: "PLN-002".into(),
                     text: "Note any unusual year-end items.".into(),
                     answer_type: AnswerType::Text,
+                    table: None,
                     required: false,
                     answer: crate::Answer::default(),
                     rules: Vec::new(),
@@ -650,7 +655,7 @@ pub fn save_answers(
         };
         // A save that started before the answer type changed can still carry the old value.
         let value = if step.answer_type.takes(patch.value.as_ref()) {
-            patch.value.clone()
+            tables::allowed(step, patch.value.as_ref())
         } else {
             step.answer.value.clone()
         };
@@ -665,7 +670,7 @@ pub fn save_answers(
         if step.answer.complete && answered {
             return Err(Error::StepComplete);
         }
-        if marked && patch.complete && !step.answer_type.is_answered(value.as_ref()) {
+        if marked && patch.complete && !step.is_answered(value.as_ref()) {
             return Err(Error::AnswerMissing);
         }
         step.answer.revision = step.answer.revision.saturating_add(1);
@@ -1333,6 +1338,7 @@ pub fn create_checklist(
                 code: "NEW-001".into(),
                 text: NEW_STEP_TEXT.into(),
                 answer_type: AnswerType::Text,
+                table: None,
                 required: false,
                 answer: crate::Answer::default(),
                 rules: Vec::new(),
@@ -1857,6 +1863,31 @@ fn copy_tree(source: &Path, dest: &Path) -> Result<(), Error> {
 ///
 /// Fails when the role cannot edit the checklist or the file cannot be written.
 pub fn add_step(path: &Path, group_id: Option<&str>, actor: &Actor) -> Result<Checklist, Error> {
+    add_step_with(path, group_id, None, actor)
+}
+
+/// Adds a blank step to answer in a table with this many columns and rows, as [`add_step`] does.
+///
+/// # Errors
+///
+/// As for [`add_step`].
+pub fn add_table_step(
+    path: &Path,
+    group_id: Option<&str>,
+    columns: usize,
+    rows: usize,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let table = Table::new(columns, rows);
+    add_step_with(path, group_id, Some(table), actor)
+}
+
+fn add_step_with(
+    path: &Path,
+    group_id: Option<&str>,
+    table: Option<Table>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::EditSteps)?;
     let _lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
@@ -1888,7 +1919,12 @@ pub fn add_step(path: &Path, group_id: Option<&str>, actor: &Actor) -> Result<Ch
         id: new_id(),
         code,
         text: NEW_STEP_TEXT.into(),
-        answer_type: AnswerType::Text,
+        answer_type: if table.is_some() {
+            AnswerType::Table
+        } else {
+            AnswerType::Text
+        },
+        table,
         required: false,
         answer: crate::Answer::default(),
         rules: Vec::new(),
@@ -1922,6 +1958,7 @@ pub fn add_group(path: &Path, title: &str, actor: &Actor) -> Result<Checklist, E
             code,
             text: NEW_STEP_TEXT.into(),
             answer_type: AnswerType::Text,
+            table: None,
             required: false,
             answer: crate::Answer::default(),
             rules: Vec::new(),
@@ -3357,39 +3394,46 @@ pub fn update_step(
     }
     code.trim().clone_into(&mut step.code);
     text.clone_into(&mut step.text);
-    if step.answer_type != answer_type {
-        match answer_type {
-            AnswerType::Text => {
-                if !matches!(step.answer.value, Some(crate::AnswerValue::Text(_))) {
-                    step.answer.value = Some(crate::AnswerValue::Text(String::new()));
-                }
-            }
-            AnswerType::YesNo | AnswerType::YesNoNa | AnswerType::Completion => {
-                match step.answer.value.take() {
-                    // What was written is kept with the comment.
-                    Some(crate::AnswerValue::Text(text)) if !text.trim().is_empty() => {
-                        if step.answer.comment.trim().is_empty() {
-                            step.answer.comment = text;
-                        } else {
-                            step.answer.comment = format!("{}; {text}", step.answer.comment);
-                        }
-                    }
-                    Some(crate::AnswerValue::Text(_)) => {}
-                    other => step.answer.value = other,
-                }
-                if !answer_type.takes(step.answer.value.as_ref()) {
-                    step.answer.value = None;
-                }
-            }
-        }
-        step.answer_type = answer_type;
-        step.answer.revision = step.answer.revision.saturating_add(1);
-    }
+    retype(step, answer_type);
     list.revision = list.revision.saturating_add(1);
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "update_step", step_id, "edited a step")?;
     Ok(list)
+}
+
+/// Changes how a step is answered. What was written for it is kept in the comment.
+fn retype(step: &mut Step, answer_type: AnswerType) {
+    if step.answer_type == answer_type {
+        return;
+    }
+    match answer_type {
+        AnswerType::Text => {
+            if !matches!(step.answer.value, Some(crate::AnswerValue::Text(_))) {
+                step.answer.value = Some(crate::AnswerValue::Text(String::new()));
+            }
+        }
+        AnswerType::YesNo | AnswerType::YesNoNa | AnswerType::Completion | AnswerType::Table => {
+            match step.answer.value.take() {
+                // What was written is kept with the comment.
+                Some(crate::AnswerValue::Text(text)) if !text.trim().is_empty() => {
+                    if step.answer.comment.trim().is_empty() {
+                        step.answer.comment = text;
+                    } else {
+                        step.answer.comment = format!("{}; {text}", step.answer.comment);
+                    }
+                }
+                Some(crate::AnswerValue::Text(_)) => {}
+                other => step.answer.value = other,
+            }
+            if !answer_type.takes(step.answer.value.as_ref()) {
+                step.answer.value = None;
+            }
+        }
+    }
+    step.answer_type = answer_type;
+    step.table = (answer_type == AnswerType::Table).then(|| crate::Table::new(3, 3));
+    step.answer.revision = step.answer.revision.saturating_add(1);
 }
 
 /// Moves a step up (`delta` < 0) or down (`delta` > 0) inside its group.

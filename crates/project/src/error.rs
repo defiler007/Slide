@@ -133,6 +133,15 @@ pub enum Error {
     /// A completed step cannot be changed until it is unmarked.
     #[error("this step is complete; unmark it before changing it")]
     StepComplete,
+    /// A cell, row or column that somebody else took out of the table meanwhile.
+    #[error("this part of the table is not there any more")]
+    CellGone,
+    /// A table cannot have more rows or columns.
+    #[error("the table has no room for more")]
+    TableFull,
+    /// A table keeps at least one row and one column.
+    #[error("a table keeps at least one row and one column")]
+    LastOfTable,
 }
 
 impl Error {

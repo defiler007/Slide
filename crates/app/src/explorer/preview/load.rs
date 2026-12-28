@@ -769,7 +769,7 @@ pub(super) fn load(
     if entry.is_dir_like() {
         return load_folder(fs, path, show_hidden, sort);
     }
-    if let Some(text) = crate::workspace::project::preview_markdown(path) {
+    if let Some(text) = crate::workspace::project::preview_markdown(path, &shell.number_style()) {
         return markdown_preview(&text);
     }
     if let Some(office) = arke_core::office::preview_kind(&entry.name) {
