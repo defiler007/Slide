@@ -3771,3 +3771,14 @@ fn a_folder_closes_after_a_hidden_file_was_searched_for(cx: &mut TestAppContext)
         "the folder stays closed"
     );
 }
+
+#[gpui::test]
+fn the_button_that_closes_the_project_closes_its_tab(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Closed");
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    assert!(cx.debug_bounds("project-page").is_some());
+    press_drawn(cx, "bar-close-project".into());
+    let_refresh(cx);
+    assert!(cx.debug_bounds("project-page").is_none());
+}
