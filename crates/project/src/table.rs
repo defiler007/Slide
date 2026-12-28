@@ -16,6 +16,7 @@
 mod edits;
 mod entries;
 mod figures;
+mod formula;
 
 use std::collections::BTreeMap;
 
@@ -24,6 +25,9 @@ use serde::{Deserialize, Serialize};
 pub use edits::{Change, Part, TableEdit};
 pub use entries::{AddedRow, Pasted, TableEntries};
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};
+
+pub use formula::{BadFormula, Book, Fault, Leaf, Results};
+pub(crate) use formula::{aim_list, by_mother};
 
 /// The most columns a table has.
 pub const MAX_COLUMNS: usize = 26;
@@ -285,7 +289,11 @@ impl GridCell {
             text: text.to_owned(),
             entered,
             setup,
-            figure: Figure::read(text),
+            figure: if is_formula(text) {
+                Figure::Fault(Fault::Waiting)
+            } else {
+                Figure::read(text)
+            },
         }
     }
 
@@ -311,7 +319,7 @@ impl GridCell {
     #[must_use]
     pub fn is_misfit(&self) -> bool {
         let wants = self.setup.shape.is_some_and(Shape::is_number);
-        wants && matches!(self.figure, Figure::Text(_))
+        wants && !is_formula(&self.text) && matches!(self.figure, Figure::Text(_))
     }
 }
 

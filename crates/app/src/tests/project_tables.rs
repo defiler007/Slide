@@ -562,3 +562,114 @@ fn what_is_typed_in_a_cell_is_saved_when_the_checklist_closes(cx: &mut TestAppCo
     assert!(shown.contains("| Item | Amount |"), "{shown}");
     assert!(shown.contains("| Stock | 77.00 |"), "{shown}");
 }
+
+impl Sheet {
+    /// The formula in a cell, as it is typed.
+    fn formula(&self, place: &str) -> String {
+        let list = arke_project::load_checklist(&self.list).unwrap();
+        let cell = self.cell(place);
+        let style = arke_project::NumberStyle::default();
+        let book = arke_project::Book::of_lists([&list]);
+        book.typed(&self.step, &cell.id, &cell.text, &style)
+    }
+
+    fn wait_formula(&self, cx: &mut VisualTestContext, place: &str, typed: &str) {
+        wait_for(cx, &format!("{typed} in {place}"), || {
+            self.formula(place) == typed
+        });
+        cx.run_until_parked();
+    }
+
+    /// Copies a cell to see what is shown in it.
+    fn shown(&self, cx: &mut VisualTestContext, place: &str) -> String {
+        self.click(cx, place);
+        keys(cx, "ctrl-c");
+        clipboard(cx)
+    }
+}
+
+#[gpui::test]
+fn an_author_types_and_points_formulas(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "A4");
+    write(cx, "10");
+    keys(cx, "enter");
+    sheet.wait(cx, "A4", "10");
+    // Clicked cells go where the formula has a place for one, and in place of the last clicked.
+    sheet.click(cx, "B4");
+    write(cx, "=");
+    sheet.click(cx, "A3");
+    sheet.click(cx, "A4");
+    write(cx, "*2");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "B4", "=A4*2");
+    assert!(
+        !sheet.cell("B4").is_open(),
+        "its author's formula is locked"
+    );
+    assert_eq!(sheet.shown(cx, "B4"), "20.00");
+    // One that cannot be read stays to be put right.
+    sheet.click(cx, "A3");
+    write(cx, "=B4+(");
+    keys(cx, "enter");
+    write(cx, "1)");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "A3", "=B4+(1)");
+    assert_eq!(sheet.shown(cx, "A3"), "21");
+    // Copied, it takes from the cells as far from it as before; undone, it is gone.
+    sheet.click(cx, "B4");
+    keys(cx, "ctrl-c");
+    sheet.click(cx, "B3");
+    keys(cx, "ctrl-v");
+    sheet.wait_formula(cx, "B3", "=A3*2");
+    assert_eq!(sheet.shown(cx, "B3"), "42.00");
+    keys(cx, "ctrl-z");
+    wait_for(cx, "the formula to go", || sheet.formula("B3") != "=A3*2");
+}
+
+#[gpui::test]
+fn a_formula_fills_a_column_and_follows_what_users_enter(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let first = sheet.now();
+    let me = project_actor();
+    let table = first.table.unwrap();
+    let (last_row, last) = (table.rows.last().unwrap(), table.columns.last().unwrap());
+    let cell = CellId::new(&last_row.id, &last.id);
+    let edits = [TableEdit::InsertColumn {
+        beside: cell.column,
+        after: true,
+    }];
+    arke_project::edit_table(&sheet.list, &sheet.step, &edits, &me).unwrap();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let new = char::from(b'A' + u8::try_from(table.columns.len()).unwrap());
+    let at = |row: usize| format!("{new}{row}");
+    sheet.click(cx, &at(1));
+    write(cx, "Double");
+    keys(cx, "enter");
+    sheet.wait(cx, &at(1), "Double");
+    right_click(cx, sheet.at(&at(2)));
+    press_drawn(cx, "cell-menu-column".into());
+    press_drawn(cx, "cell-menu-column-formula".into());
+    write(cx, "B2*2");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, &at(3), "=B3*2");
+    assert_eq!(sheet.formula(&at(2)), "=B2*2");
+    assert_eq!(sheet.text(&at(1)), "Double", "the title stays");
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    write(cx, "21");
+    keys(cx, "enter");
+    assert_eq!(sheet.shown(cx, &at(2)), "42.00");
+    // Locked for users.
+    sheet.click(cx, &at(2));
+    write(cx, "5");
+    assert_eq!(sheet.formula(&at(2)), "=B2*2");
+    let shown = crate::workspace::project::preview_markdown(
+        &sheet.list,
+        &arke_project::NumberStyle::default(),
+    );
+    assert!(shown.unwrap().contains("| 42.00 |"));
+}

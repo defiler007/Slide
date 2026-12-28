@@ -408,6 +408,12 @@ impl Here {
         }
     }
 
+    /// The library's id of a step, or its own if it is none of the library's. A formula works with
+    /// both: see [`Book`](crate::Book).
+    fn mother(&self, id: &str) -> String {
+        self.mothers.get(id).map_or(id, String::as_str).to_owned()
+    }
+
     /// The id that the library's `mother` has here, seen from the checklist `list`.
     fn id(&self, list: &str, mother: &str) -> Option<&String> {
         let places = self.places.get(mother)?;
@@ -459,6 +465,7 @@ fn form_here(world: &World, here: &Here, list: &Checklist, is: &ListVersion) -> 
     let names = Names {
         part: &part,
         target: &|id| here.mothers.get(id).cloned().unwrap_or_else(|| own(id)),
+        source: &|id| here.mother(id),
         tag: &|tag| guid_here(&world.state, &is.library, tag),
     };
     form(list, &names)
@@ -470,6 +477,7 @@ fn form_there(base: &ListBase) -> Form {
     let names = Names {
         part: &same,
         target: &same,
+        source: &same,
         tag: &|tag| base.tags.get(&tag).cloned(),
     };
     form(&base.list, &names)
@@ -1626,7 +1634,7 @@ impl Work<'_> {
         let Some(asks) = &theirs.answer else {
             return false;
         };
-        let is = merge::Asks::of(step);
+        let is = merge::Asks::of(step, &|id| self.after.mother(id));
         let mut next = is.clone();
         let had = was.and_then(|was| was.answer.as_ref());
         choose(&mut next, had, asks, wins);

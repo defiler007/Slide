@@ -1,0 +1,1320 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Formulas in the cells of tables: how they are kept, written and worked out.
+//!
+//! - A formula is kept as it is typed in English, with `,` between values and `.` in numbers. Only
+//!   the cells in it are kept by their ids, between `⟦` and `⟧`: `⟦row.column⟧`, `⟦from:to⟧`, and
+//!   `⟦step!row.column⟧` for a cell in the table of another step. So it means the same cells
+//!   wherever they go. A `$` before a row or a column says that it stays when the formula is copied.
+//! - The step in `⟦step!…⟧` can also be a library's: it stands for the step that came from it. So a
+//!   library's formulas need no change in a project, whichever of its checklists come first.
+//! - A [`Book`] has the tables of a project as they are at the moment, and works out the formulas.
+
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::fmt::Write as _;
+
+use ironcalc_base::Model;
+use ironcalc_base::cell::CellValue;
+use ironcalc_base::types::CellType;
+
+use super::{
+    CellId, Figure, Grid, NumberStyle, Shape, Table, TableEntries, column_name, is_formula,
+};
+use crate::format::{AnswerValue, Checklist, Step};
+
+const OPEN: char = '⟦';
+const CLOSE: char = '⟧';
+/// The longest formula, with the cells in it by their ids.
+const LONGEST: usize = 8_000;
+/// The longest formula as the engine gets it.
+const LONGEST_PLAIN: usize = 4_000;
+/// The engine goes down into a formula with the stack: with a sum of a thousand numbers, further
+/// than the stack of a window's thread goes.
+const STACK: usize = 128 << 20;
+/// How deep brackets go in a formula.
+const DEEPEST: usize = 40;
+/// A cell that is always empty: no table goes that far.
+const NOWHERE: &str = "$AZ$2000";
+/// What stands for a cell that is not there any more.
+const GONE: &str = "#REF!";
+
+/// Why a formula has no result.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    /// It was not worked out yet.
+    Waiting,
+    /// It divides by zero.
+    Zero,
+    /// It needs its own result.
+    Circle,
+    /// A cell in it is not there any more.
+    CellGone,
+    /// It is about a table that the project does not have.
+    NoTable,
+    /// It works with something that is no number.
+    Value,
+    /// A number is too large, or there is no such number.
+    Number,
+    /// There is nothing to be found.
+    NotAvailable,
+    /// It cannot be read.
+    Unreadable,
+}
+
+impl Fault {
+    /// The sign for it that spreadsheets have.
+    #[must_use]
+    pub const fn sign(self) -> &'static str {
+        match self {
+            Self::Waiting => "…",
+            Self::Zero => "#DIV/0!",
+            Self::Circle => "#CIRC!",
+            Self::CellGone | Self::NoTable => GONE,
+            Self::Value => "#VALUE!",
+            Self::Number => "#NUM!",
+            Self::NotAvailable => "#N/A",
+            Self::Unreadable => "#NAME?",
+        }
+    }
+
+    fn of(sign: &str) -> Self {
+        match sign {
+            "#DIV/0!" => Self::Zero,
+            "#CIRC!" => Self::Circle,
+            GONE => Self::CellGone,
+            "#NUM!" => Self::Number,
+            "#N/A" => Self::NotAvailable,
+            "#NAME?" | "#ERROR!" | "#N/IMPL!" => Self::Unreadable,
+            _ => Self::Value,
+        }
+    }
+}
+
+/// Why a formula cannot be entered as it was typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BadFormula {
+    /// It is not complete, or something is in it that has no place there.
+    Unreadable,
+    /// The table has no such cell.
+    NoCell(String),
+    /// There is no such table.
+    NoTable(String),
+    /// A word in it means nothing.
+    NoWord(String),
+    /// A function in it is not known.
+    NoFunction,
+    /// It gives more than one value.
+    ManyValues,
+    /// It is too long.
+    TooLong,
+}
+
+/// One end of what a formula points at.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Corner {
+    row: String,
+    column: String,
+    stays_row: bool,
+    stays_column: bool,
+}
+
+impl Corner {
+    fn parse(text: &str) -> Option<Self> {
+        let (row, column) = text.split_once('.')?;
+        let part = |text: &str| {
+            let (stays, id) = match text.strip_prefix('$') {
+                Some(id) => (true, id),
+                None => (false, text),
+            };
+            let plain =
+                !id.is_empty() && id.chars().all(|c| c.is_alphanumeric() || "-_?".contains(c));
+            plain.then(|| (stays, id.to_owned()))
+        };
+        let ((stays_row, row), (stays_column, column)) = (part(row)?, part(column)?);
+        Some(Self {
+            row,
+            column,
+            stays_row,
+            stays_column,
+        })
+    }
+
+    fn put(&self, out: &mut String) {
+        let mark = |on| if on { "$" } else { "" };
+        let (row, column) = (mark(self.stays_row), mark(self.stays_column));
+        let _ = write!(out, "{row}{}.{column}{}", self.row, self.column);
+    }
+}
+
+/// What a formula points at: a cell, or all from one to another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Link {
+    /// The step whose table it is in, unless that is the formula's own.
+    step: Option<String>,
+    from: Corner,
+    to: Option<Corner>,
+}
+
+impl Link {
+    fn parse(text: &str) -> Option<Self> {
+        let (step, cells) = match text.split_once('!') {
+            Some((step, cells)) => (Some(step.to_owned()), cells),
+            None => (None, text),
+        };
+        let (from, to) = match cells.split_once(':') {
+            Some((from, to)) => (from, Some(Corner::parse(to)?)),
+            None => (cells, None),
+        };
+        Some(Self {
+            step,
+            from: Corner::parse(from)?,
+            to,
+        })
+    }
+
+    fn put(&self, out: &mut String) {
+        out.push(OPEN);
+        if let Some(step) = &self.step {
+            out.push_str(step);
+            out.push('!');
+        }
+        self.from.put(out);
+        if let Some(to) = &self.to {
+            out.push(':');
+            to.put(out);
+        }
+        out.push(CLOSE);
+    }
+
+    fn corners(&mut self) -> impl Iterator<Item = &mut Corner> {
+        std::iter::once(&mut self.from).chain(&mut self.to)
+    }
+}
+
+enum Piece<'a> {
+    Text(&'a str),
+    Link(Link),
+}
+
+fn pieces(formula: &str) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    let mut rest = formula;
+    while let Some((before, after)) = rest.split_once(OPEN) {
+        let link = after
+            .split_once(CLOSE)
+            .and_then(|(link, after)| Some((Link::parse(link)?, after)));
+        let Some((link, after)) = link else {
+            break;
+        };
+        out.push(Piece::Text(before));
+        out.push(Piece::Link(link));
+        rest = after;
+    }
+    out.push(Piece::Text(rest));
+    out
+}
+
+/// The formula with something done to each of the links in it.
+fn relinked(formula: &str, mut change: impl FnMut(&mut Link)) -> String {
+    let mut out = String::with_capacity(formula.len());
+    for piece in pieces(formula) {
+        match piece {
+            Piece::Text(text) => out.push_str(text),
+            Piece::Link(mut link) => {
+                change(&mut link);
+                link.put(&mut out);
+            }
+        }
+    }
+    out
+}
+
+fn links(formula: &str) -> impl Iterator<Item = Link> {
+    let pieces = pieces(formula).into_iter();
+    pieces.filter_map(|piece| match piece {
+        Piece::Link(link) => Some(link),
+        Piece::Text(_) => None,
+    })
+}
+
+/// A formula of the row `like` for the row `new`, which is one more of it: what it takes from its
+/// own row it takes from the new one.
+pub(super) fn for_row(formula: &str, like: &str, new: &str) -> String {
+    relinked(formula, |link| {
+        if link.step.is_none() {
+            for corner in link.corners() {
+                if corner.row == like && !corner.stays_row {
+                    new.clone_into(&mut corner.row);
+                }
+            }
+        }
+    })
+}
+
+impl Table {
+    /// Points the formulas at other steps: `to` says which, for the id of each step in them.
+    pub(crate) fn aim(&mut self, to: &dyn Fn(&str) -> String) {
+        let cells = self.rows.iter_mut().flat_map(|row| row.cells.values_mut());
+        for cell in cells.filter(|cell| is_formula(&cell.text)) {
+            aim(&mut cell.text, to);
+        }
+    }
+
+    /// Before rows or columns go: what adds up a range from or to one of them does so for what is
+    /// left of it.
+    pub(super) fn draw_in(&mut self, goes: &dyn Fn(&Line<'_>) -> bool) {
+        let rows: Vec<String> = self.rows.iter().map(|row| row.id.clone()).collect();
+        let columns: Vec<String> = self
+            .columns
+            .iter()
+            .map(|column| column.id.clone())
+            .collect();
+        let cells = self.rows.iter_mut().flat_map(|row| row.cells.values_mut());
+        for cell in cells.filter(|cell| is_formula(&cell.text)) {
+            let next = relinked(&cell.text, |link| {
+                let Link {
+                    step: None,
+                    from,
+                    to: Some(to),
+                } = link
+                else {
+                    return;
+                };
+                shrink(&rows, &mut from.row, &mut to.row, |id| goes(&Line::Row(id)));
+                shrink(&columns, &mut from.column, &mut to.column, |id| {
+                    goes(&Line::Column(id))
+                });
+            });
+            cell.text = next;
+        }
+    }
+}
+
+/// A row or a column, by its id.
+pub(super) enum Line<'a> {
+    Row(&'a str),
+    Column(&'a str),
+}
+
+/// Moves the ends of a range off what goes. They stay if nothing else is in it.
+fn shrink(ids: &[String], from: &mut String, to: &mut String, goes: impl Fn(&str) -> bool) {
+    let at = |id: &String| ids.iter().position(|held| held == id);
+    let (Some(a), Some(b)) = (at(from), at(to)) else {
+        return;
+    };
+    let (first, last) = (a.min(b), a.max(b));
+    let mut stay = ids[first..=last].iter().filter(|id| !goes(id));
+    let Some(next) = stay.next() else {
+        return;
+    };
+    let end = stay.next_back().unwrap_or(next);
+    let (next, end) = if a <= b { (next, end) } else { (end, next) };
+    from.clone_from(next);
+    to.clone_from(end);
+}
+
+fn aim(formula: &mut String, to: &dyn Fn(&str) -> String) {
+    *formula = relinked(formula, |link| {
+        if let Some(step) = &mut link.step {
+            *step = to(step);
+        }
+    });
+}
+
+impl TableEntries {
+    /// As [`Table::aim`], for the formulas that users entered.
+    pub(crate) fn aim(&mut self, to: &dyn Fn(&str) -> String) {
+        for text in self.cells.values_mut().filter(|text| is_formula(text)) {
+            aim(text, to);
+        }
+    }
+}
+
+/// Points all formulas in `list` at other steps.
+pub(crate) fn aim_list(list: &mut Checklist, to: &dyn Fn(&str) -> String) {
+    for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
+        if let Some(table) = &mut step.table {
+            table.aim(to);
+        }
+        if let Some(AnswerValue::Table(entries)) = &mut step.answer.value {
+            entries.aim(to);
+        }
+    }
+}
+
+/// A row as it is in order, with those that were deleted.
+struct RowAt {
+    id: String,
+    added: bool,
+    like: Option<String>,
+    /// Where it is in the grid. `None` if it was deleted.
+    at: Option<usize>,
+}
+
+/// A step with a table, to be put in a [`Book`].
+#[derive(Clone, Copy, Debug)]
+pub struct Leaf<'a> {
+    /// The checklist it is in.
+    pub list: &'a Checklist,
+    /// The step.
+    pub step: &'a Step,
+    /// What is entered in its table.
+    pub value: Option<&'a AnswerValue>,
+}
+
+struct Sheet {
+    step: String,
+    list: String,
+    /// What formulas in its own checklist call it. Empty if more than one there is called that.
+    code: String,
+    /// What formulas in other checklists call it.
+    name: String,
+    grid: Grid,
+    rows: Vec<RowAt>,
+}
+
+impl Sheet {
+    fn of(leaf: &Leaf<'_>) -> Option<Self> {
+        let table = leaf.step.table.as_ref()?;
+        let none = TableEntries::default();
+        let entries = match leaf.value {
+            Some(AnswerValue::Table(entries)) => entries,
+            _ => &none,
+        };
+        let grid = leaf.step.grid(leaf.value)?;
+        let at: HashMap<&str, usize> = grid
+            .rows
+            .iter()
+            .zip(0..)
+            .map(|(row, ix)| (row.id.as_str(), ix))
+            .collect();
+        let rows = entries.order(table).into_iter().map(|(id, added)| RowAt {
+            id: id.to_owned(),
+            added: added.is_some(),
+            like: added.and_then(|added| added.like.clone()),
+            at: at.get(id).copied(),
+        });
+        let rows = rows.collect();
+        Some(Self {
+            step: leaf.step.id.clone(),
+            list: leaf.list.id.clone(),
+            code: leaf.step.code.trim().to_owned(),
+            name: String::new(),
+            rows,
+            grid,
+        })
+    }
+
+    fn formulas(&self) -> impl Iterator<Item = &super::GridCell> {
+        let cells = self.grid.rows.iter().flat_map(|row| &row.cells);
+        cells.filter(|cell| is_formula(&cell.text))
+    }
+
+    /// Which part of the table a link is, for a formula in `own`, which is a row of this table.
+    fn area(&self, link: &Link, own: Option<&str>) -> Area {
+        let row = |corner: &Corner| self.rows.iter().position(|row| row.id == corner.row);
+        let column = |corner: &Corner| {
+            let mut columns = self.grid.columns.iter();
+            columns.position(|column| column.id == corner.column)
+        };
+        let (Some(first), Some(left)) = (row(&link.from), column(&link.from)) else {
+            return Area::Gone;
+        };
+        let Some(to) = &link.to else {
+            return self.rows[first].at.map_or(Area::Blank, |row| Area::Cells {
+                top: row,
+                bottom: row,
+                left,
+                right: left,
+            });
+        };
+        let (Some(last), Some(right)) = (row(to), column(to)) else {
+            return Area::Gone;
+        };
+        let (mut first, mut last) = (first.min(last), first.max(last));
+        // Rows that users added at its ends belong to it, unless the formula is in one.
+        let is_own = |ix: usize| own == Some(self.rows[ix].id.as_str());
+        if !is_own(last) {
+            while last + 1 < self.rows.len() && self.rows[last + 1].added && !is_own(last + 1) {
+                last += 1;
+            }
+        }
+        while first > 0 && !is_own(first) && !is_own(first - 1) {
+            let above = &self.rows[first - 1];
+            let like = above.like.as_ref();
+            let within = |like: &String| self.rows[first..=last].iter().any(|row| row.id == *like);
+            if !above.added || !like.is_some_and(within) {
+                break;
+            }
+            first -= 1;
+        }
+        let shown = || self.rows[first..=last].iter().filter_map(|row| row.at);
+        match (shown().min(), shown().max()) {
+            (Some(top), Some(bottom)) => Area::Cells {
+                top,
+                bottom,
+                left: left.min(right),
+                right: left.max(right),
+            },
+            _ => Area::Blank,
+        }
+    }
+}
+
+/// Which cells a link is about, by their places.
+enum Area {
+    Cells {
+        top: usize,
+        bottom: usize,
+        left: usize,
+        right: usize,
+    },
+    /// Rows that were deleted: nothing is in them.
+    Blank,
+    /// The author took them out.
+    Gone,
+}
+
+/// What the formulas of some tables come to: by step and cell.
+pub type Results = HashMap<String, HashMap<CellId, Figure>>;
+
+/// The tables of a project as they are at the moment.
+#[derive(Default)]
+pub struct Book {
+    sheets: Vec<Sheet>,
+    steps: HashMap<String, usize>,
+    /// By the library step that they came from.
+    mothers: HashMap<String, Vec<usize>>,
+}
+
+impl std::fmt::Debug for Book {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let names = self.sheets.iter().map(|sheet| &sheet.name);
+        f.debug_list().entries(names).finish()
+    }
+}
+
+impl Book {
+    /// The tables of these steps. Steps without one are left out.
+    #[must_use]
+    pub fn new<'a>(leaves: impl IntoIterator<Item = Leaf<'a>>) -> Self {
+        let mut out = Self::default();
+        let mut names = Vec::new();
+        for leaf in leaves {
+            let Some(sheet) = Sheet::of(&leaf) else {
+                continue;
+            };
+            let ix = out.sheets.len();
+            out.steps.insert(sheet.step.clone(), ix);
+            for is in leaf.list.library.iter().chain(&leaf.list.taken) {
+                if let Some(part) = is.parts.get(&sheet.step) {
+                    out.mothers.entry(part.id.clone()).or_default().push(ix);
+                }
+            }
+            out.sheets.push(sheet);
+            names.push((leaf.step.code.trim(), leaf.list.title.trim()));
+        }
+        let mut uses: HashMap<String, usize> = HashMap::new();
+        let mut near: HashMap<(String, String), usize> = HashMap::new();
+        for sheet in &out.sheets {
+            let code = sheet.code.to_lowercase();
+            *uses.entry(code.clone()).or_default() += 1;
+            *near.entry((sheet.list.clone(), code)).or_default() += 1;
+        }
+        for sheet in &mut out.sheets {
+            if near.get(&(sheet.list.clone(), sheet.code.to_lowercase())) != Some(&1) {
+                sheet.code.clear();
+            }
+        }
+        let mut taken = HashSet::new();
+        for (sheet, (code, title)) in out.sheets.iter_mut().zip(names) {
+            let alone = !code.is_empty() && uses.get(&code.to_lowercase()) == Some(&1);
+            let name = if alone {
+                code.to_owned()
+            } else {
+                format!("[{title}]{code}")
+            };
+            let mut free = name.clone();
+            let mut number = 2;
+            while !taken.insert(free.to_lowercase()) {
+                free = format!("{name} ({number})");
+                number += 1;
+            }
+            sheet.name = free;
+        }
+        out
+    }
+
+    /// All tables of these checklists, with what is saved in them.
+    #[must_use]
+    pub fn of_lists<'a>(lists: impl IntoIterator<Item = &'a Checklist>) -> Self {
+        Self::new(lists.into_iter().flat_map(|list| {
+            let steps = list.groups.iter().flat_map(|group| &group.steps);
+            steps.map(move |step| Leaf {
+                list,
+                step,
+                value: step.answer.value.as_ref(),
+            })
+        }))
+    }
+
+    /// Whether any cell has a formula.
+    #[must_use]
+    pub fn has_formulas(&self) -> bool {
+        self.sheets
+            .iter()
+            .any(|sheet| sheet.formulas().next().is_some())
+    }
+
+    /// Whether a formula takes something from a table that is not here.
+    #[must_use]
+    pub fn needs_more(&self) -> bool {
+        self.sheets.iter().zip(0..).any(|(sheet, ix)| {
+            let mut links = sheet.formulas().flat_map(|cell| links(&cell.text));
+            links.any(|link| self.target(ix, &link).is_none())
+        })
+    }
+
+    /// What formulas in the table `from` call the table `to`.
+    fn called(&self, from: usize, to: usize) -> &str {
+        let sheet = &self.sheets[to];
+        if sheet.list == self.sheets[from].list && !sheet.code.is_empty() {
+            &sheet.code
+        } else {
+            &sheet.name
+        }
+    }
+
+    /// The table that formulas in the table `from` call `name`.
+    fn find(&self, from: usize, name: &str) -> Option<usize> {
+        let name = name.trim().to_lowercase();
+        let all = || self.sheets.iter().enumerate();
+        let list = &self.sheets[from].list;
+        let near = all().find(|(_, sheet)| {
+            sheet.list == *list && !sheet.code.is_empty() && sheet.code.to_lowercase() == name
+        });
+        let any = || all().find(|(_, sheet)| sheet.name.to_lowercase() == name);
+        near.or_else(any).map(|(ix, _)| ix)
+    }
+
+    /// The table that a link in the table `from` is about.
+    fn target(&self, from: usize, link: &Link) -> Option<usize> {
+        let Some(step) = &link.step else {
+            return Some(from);
+        };
+        if let Some(ix) = self.steps.get(step) {
+            return Some(*ix);
+        }
+        // The one that came along with this one, if there are more.
+        let all = self.mothers.get(step)?;
+        let list = &self.sheets[from].list;
+        let near = all.iter().find(|ix| self.sheets[**ix].list == *list);
+        near.or_else(|| all.first()).copied()
+    }
+
+    /// A formula of the table `at` as the engine gets it, and whether a table it needs is missing.
+    fn plain(&self, at: usize, own: &str, formula: &str) -> (String, bool) {
+        let (plain, missing) = self.spelled(at, own, formula);
+        if plain.len() > LONGEST_PLAIN {
+            // The file was not made by Slide.
+            return (format!("={GONE}"), missing);
+        }
+        (plain, missing)
+    }
+
+    /// As [`Self::plain`], however long it is.
+    fn spelled(&self, at: usize, own: &str, formula: &str) -> (String, bool) {
+        let (mut out, mut missing) = (String::new(), false);
+        for piece in pieces(formula) {
+            let link = match piece {
+                Piece::Text(text) => {
+                    out.push_str(text);
+                    continue;
+                }
+                Piece::Link(link) => link,
+            };
+            let Some(target) = self.target(at, &link) else {
+                missing = true;
+                out.push_str(GONE);
+                continue;
+            };
+            let own = (target == at).then_some(own);
+            let _ = match self.sheets[target].area(&link, own) {
+                Area::Gone => write!(out, "{GONE}"),
+                Area::Blank => write!(out, "{NOWHERE}"),
+                Area::Cells {
+                    top,
+                    bottom,
+                    left,
+                    right,
+                } => {
+                    let name = |row: usize, column| format!("${}${}", column_name(column), row + 1);
+                    let from = name(top, left);
+                    if link.to.is_some() {
+                        write!(out, "T{target}!{from}:{}", name(bottom, right))
+                    } else {
+                        write!(out, "T{target}!{from}")
+                    }
+                }
+            };
+        }
+        (out, missing)
+    }
+
+    /// The tables that these steps need, theirs with them.
+    fn needed(&self, steps: &[&str]) -> Vec<usize> {
+        let starts = steps
+            .iter()
+            .filter_map(|step| self.steps.get(*step).copied());
+        let mut wait: VecDeque<usize> = starts.collect();
+        let mut out = Vec::new();
+        while let Some(ix) = wait.pop_front() {
+            if out.contains(&ix) {
+                continue;
+            }
+            out.push(ix);
+            for cell in self.sheets[ix].formulas() {
+                wait.extend(links(&cell.text).filter_map(|link| self.target(ix, &link)));
+            }
+        }
+        out
+    }
+
+    /// Works out the formulas in the tables of these steps, and in those that they need.
+    #[must_use]
+    pub fn work_out(&self, steps: &[&str]) -> Results {
+        let needed = self.needed(steps);
+        let mut formulas = needed.iter().flat_map(|ix| self.sheets[*ix].formulas());
+        if formulas.next().is_none() {
+            return Results::new();
+        }
+        with_room(|| self.run(&needed)).unwrap_or_default()
+    }
+
+    fn run(&self, needed: &[usize]) -> Result<Results, String> {
+        let mut model = Model::new_empty("book", "en", "UTC", "en")?;
+        for ix in needed {
+            model.add_sheet(&format!("T{ix}"))?;
+        }
+        let mut missing = HashSet::new();
+        // The sheet that is there from the start stays empty.
+        for (ix, page) in needed.iter().zip(1..) {
+            for (line, row) in self.sheets[*ix].grid.rows.iter().zip(1..) {
+                for (cell, column) in line.cells.iter().zip(1..) {
+                    if is_formula(&cell.text) {
+                        let (formula, lacks) = self.plain(*ix, &line.id, &cell.text);
+                        if lacks {
+                            missing.insert((page, row, column));
+                        }
+                        model.set_user_input(page, row, column, formula)?;
+                    } else {
+                        match &cell.figure {
+                            Figure::Number(number, _) => {
+                                model.update_cell_with_number(page, row, column, *number)?;
+                            }
+                            Figure::Text(text) => {
+                                model.update_cell_with_text(page, row, column, text)?;
+                            }
+                            Figure::Empty | Figure::Fault(_) => {}
+                        }
+                    }
+                }
+            }
+        }
+        model.evaluate();
+        let mut out = Results::new();
+        for (ix, page) in needed.iter().zip(1..) {
+            let sheet = &self.sheets[*ix];
+            let mut held = HashMap::new();
+            for (line, row) in sheet.grid.rows.iter().zip(1..) {
+                for (cell, column) in line.cells.iter().zip(1..) {
+                    if !is_formula(&cell.text) {
+                        continue;
+                    }
+                    let figure = match result(&model, page, row, column)? {
+                        Figure::Fault(_) if missing.contains(&(page, row, column)) => {
+                            Figure::Fault(Fault::NoTable)
+                        }
+                        Figure::Number(number, _) => {
+                            Figure::Number(number, self.shape_of(*ix, &line.id, &cell.text))
+                        }
+                        figure => figure,
+                    };
+                    held.insert(cell.id.clone(), figure);
+                }
+            }
+            out.insert(sheet.step.clone(), held);
+        }
+        Ok(out)
+    }
+
+    /// How a result is written if its cell does not say: as the cell it is simply taken from.
+    fn shape_of(&self, at: usize, own: &str, formula: &str) -> Shape {
+        let mut pieces = pieces(formula).into_iter();
+        let (start, link, end) = (pieces.next(), pieces.next(), pieces.next());
+        let (Some(Piece::Text("=")), Some(Piece::Link(link)), Some(Piece::Text(""))) =
+            (start, link, end)
+        else {
+            return Shape::General;
+        };
+        let Some(target) = self.target(at, &link) else {
+            return Shape::General;
+        };
+        let sheet = &self.sheets[target];
+        let Area::Cells { top, left, .. } = sheet.area(&link, (target == at).then_some(own)) else {
+            return Shape::General;
+        };
+        let cell = &sheet.grid.rows[top].cells[left];
+        match (cell.setup.shape, &cell.figure) {
+            (Some(shape), _) if shape.is_number() => shape,
+            (_, Figure::Number(_, shape)) => *shape,
+            _ => Shape::General,
+        }
+    }
+
+    /// What a formula of `step` calls a cell of the table of the step `other`.
+    #[must_use]
+    pub fn cell_name(&self, step: &str, other: &str, cell: &CellId) -> Option<String> {
+        let (from, to) = (*self.steps.get(step)?, *self.steps.get(other)?);
+        let name = self.sheets[to].grid.name(cell)?;
+        if from == to {
+            return Some(name);
+        }
+        let table = self.called(from, to).replace('\'', "''");
+        Some(format!("'{table}'!{name}"))
+    }
+
+    /// A formula of a cell of `step` as it is typed.
+    #[must_use]
+    pub fn typed(&self, step: &str, cell: &CellId, formula: &str, style: &NumberStyle) -> String {
+        let mut out = String::new();
+        let mut words = Local::new(style);
+        for piece in pieces(formula) {
+            match piece {
+                Piece::Text(text) => words.put(text, &mut out),
+                Piece::Link(link) => {
+                    let _ = write!(out, "{}", self.link_name(step, cell, &link));
+                }
+            }
+        }
+        out
+    }
+
+    fn link_name(&self, step: &str, cell: &CellId, link: &Link) -> String {
+        let at = self.steps.get(step);
+        let target = at.and_then(|at| Some((*at, self.target(*at, link)?)));
+        let Some((at, target)) = target else {
+            return GONE.to_owned();
+        };
+        let sheet = &self.sheets[target];
+        let own = (target == at).then_some(cell.row.as_str());
+        let Area::Cells {
+            top,
+            bottom,
+            left,
+            right,
+        } = sheet.area(link, own)
+        else {
+            return GONE.to_owned();
+        };
+        let mark = |on| if on { "$" } else { "" };
+        let name = |corner: &Corner, row: usize, column: usize| {
+            let (fixed, stays) = (mark(corner.stays_column), mark(corner.stays_row));
+            format!("{fixed}{}{stays}{}", column_name(column), row + 1)
+        };
+        let mut out = String::new();
+        if target != at {
+            let _ = write!(out, "'{}'!", self.called(at, target).replace('\'', "''"));
+        }
+        out.push_str(&name(&link.from, top, left));
+        if let Some(to) = &link.to {
+            let _ = write!(out, ":{}", name(to, bottom, right));
+        }
+        out
+    }
+
+    /// What was typed in a cell of `step`, as it is kept.
+    ///
+    /// # Errors
+    ///
+    /// Says what cannot be read, and why.
+    pub fn read(
+        &self,
+        step: &str,
+        cell: &CellId,
+        typed: &str,
+        style: &NumberStyle,
+    ) -> Result<String, BadFormula> {
+        let at = *self.steps.get(step).ok_or(BadFormula::Unreadable)?;
+        if typed.trim() == "=" {
+            return Err(BadFormula::Unreadable);
+        }
+        let mut reader = Reader {
+            book: self,
+            at,
+            style,
+            text: typed.trim().chars().collect(),
+            ix: 0,
+            out: String::new(),
+        };
+        reader.run()?;
+        let out = reader.out;
+        if out.chars().count() > LONGEST
+            || self.spelled(at, &cell.row, &out).0.len() > LONGEST_PLAIN
+        {
+            return Err(BadFormula::TooLong);
+        }
+        self.try_out(at, cell, &out)?;
+        Ok(out)
+    }
+
+    /// Has the engine read a formula, with all cells empty.
+    fn try_out(&self, at: usize, cell: &CellId, formula: &str) -> Result<(), BadFormula> {
+        let (plain, _) = self.plain(at, &cell.row, formula);
+        let tried = || -> Result<(Figure, bool), String> {
+            let mut model = Model::new_empty("try", "en", "UTC", "en")?;
+            let mut targets: Vec<usize> = links(formula)
+                .filter_map(|link| self.target(at, &link))
+                .collect();
+            targets.sort_unstable();
+            targets.dedup();
+            for ix in targets {
+                model.add_sheet(&format!("T{ix}"))?;
+            }
+            model.set_user_input(0, 1, 1, plain)?;
+            model.evaluate();
+            let more = [(1, 2), (2, 1)].into_iter().any(|(row, column)| {
+                let value = model.get_cell_value_by_index(0, row, column);
+                !matches!(value, Ok(CellValue::None))
+            });
+            Ok((result(&model, 0, 1, 1)?, more))
+        };
+        // The signs for these two are one and the same outside.
+        match with_room(tried) {
+            Err(_) => Err(BadFormula::Unreadable),
+            Ok((_, true)) => Err(BadFormula::ManyValues),
+            Ok((Figure::Fault(Fault::Unreadable), _)) => Err(BadFormula::NoFunction),
+            Ok(_) => Ok(()),
+        }
+    }
+
+    /// The formula in the cell `from` of `step`, copied to the cell `to` of the same table: what it
+    /// takes moves along with it, but for what has a `$`.
+    #[must_use]
+    pub fn copied(&self, step: &str, formula: &str, from: &CellId, to: &CellId) -> String {
+        let Some(at) = self.steps.get(step).copied() else {
+            return formula.to_owned();
+        };
+        let grid = &self.sheets[at].grid;
+        let (Some(a), Some(b)) = (grid.place(from), grid.place(to)) else {
+            return formula.to_owned();
+        };
+        relinked(formula, |link| {
+            let Some(target) = self.target(at, link) else {
+                return;
+            };
+            let grid = &self.sheets[target].grid;
+            for corner in link.corners() {
+                if !corner.stays_row {
+                    let ids = grid.rows.iter().map(|row| &row.id);
+                    corner.row = moved(ids, &corner.row, a.0, b.0);
+                }
+                if !corner.stays_column {
+                    let ids = grid.columns.iter().map(|column| &column.id);
+                    corner.column = moved(ids, &corner.column, a.1, b.1);
+                }
+            }
+        })
+    }
+}
+
+/// Runs the engine with enough of a stack.
+fn with_room<T: Send>(work: impl FnOnce() -> Result<T, String> + Send) -> Result<T, String> {
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new()
+            .name("formulas".to_owned())
+            .stack_size(STACK)
+            .spawn_scoped(scope, work);
+        let thread = thread.map_err(|error| error.to_string())?;
+        thread
+            .join()
+            .unwrap_or_else(|_| Err("the engine failed".to_owned()))
+    })
+}
+
+/// The id as far from `id` as `to` is from `from`. One that means nothing if there is none.
+fn moved<'a>(
+    ids: impl Iterator<Item = &'a String> + Clone,
+    id: &str,
+    from: usize,
+    to: usize,
+) -> String {
+    let at = ids.clone().position(|held| held == id);
+    let at = at.and_then(|at| (at + to).checked_sub(from));
+    let next = at.and_then(|at| ids.clone().nth(at));
+    next.map_or_else(|| "?".to_owned(), String::clone)
+}
+
+/// What the engine has in a cell.
+fn result(model: &Model<'_>, page: u32, row: i32, column: i32) -> Result<Figure, String> {
+    let value = model.get_cell_value_by_index(page, row, column)?;
+    let kind = model.get_cell_type(page, row, column)?;
+    Ok(match value {
+        CellValue::None => Figure::Empty,
+        CellValue::String(sign) if kind == CellType::ErrorValue => Figure::Fault(Fault::of(&sign)),
+        CellValue::String(text) if text.is_empty() => Figure::Empty,
+        CellValue::String(text) => Figure::Text(text),
+        CellValue::Boolean(on) => Figure::Text(if on { "TRUE" } else { "FALSE" }.to_owned()),
+        CellValue::Number(number) if number.is_finite() => {
+            // With the digits that spreadsheets keep: 0.1 + 0.2 is 0.3.
+            let number = format!("{number:.14e}").parse().unwrap_or(number);
+            Figure::Number(if number == 0. { 0. } else { number }, Shape::General)
+        }
+        CellValue::Number(_) => Figure::Fault(Fault::Number),
+    })
+}
+
+/// Writes the plain parts of a formula as the user does: where numbers have a comma, `;` is between
+/// values.
+struct Local {
+    comma: bool,
+    quoted: bool,
+    depth: usize,
+    digit: bool,
+}
+
+impl Local {
+    fn new(style: &NumberStyle) -> Self {
+        Self {
+            comma: style.decimal == ',',
+            quoted: false,
+            depth: 0,
+            digit: false,
+        }
+    }
+
+    fn put(&mut self, text: &str, out: &mut String) {
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => self.quoted = !self.quoted,
+                '{' if !self.quoted => self.depth += 1,
+                '}' if !self.quoted => self.depth = self.depth.saturating_sub(1),
+                _ => {}
+            }
+            let next_digit = chars.peek().is_some_and(char::is_ascii_digit);
+            let shown = match c {
+                ',' if self.comma && !self.quoted && self.depth == 0 => ';',
+                '.' if self.comma
+                    && !self.quoted
+                    && self.depth == 0
+                    && (self.digit || next_digit) =>
+                {
+                    ','
+                }
+                c => c,
+            };
+            self.digit = c.is_ascii_digit();
+            out.push(shown);
+        }
+        self.digit = false;
+    }
+}
+
+/// Reads a formula as it was typed.
+struct Reader<'a> {
+    book: &'a Book,
+    at: usize,
+    style: &'a NumberStyle,
+    text: Vec<char>,
+    ix: usize,
+    out: String,
+}
+
+const fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$') || !c.is_ascii()
+}
+
+impl Reader<'_> {
+    fn peek(&self) -> Option<char> {
+        self.text.get(self.ix).copied()
+    }
+
+    fn run(&mut self) -> Result<(), BadFormula> {
+        let (mut depth, mut braces) = (0_usize, 0_usize);
+        while let Some(c) = self.peek() {
+            match c {
+                '"' => {
+                    self.string()?;
+                    continue;
+                }
+                '\'' => {
+                    let name = self.quoted_name()?;
+                    let target = self.table(&name);
+                    let target = target.ok_or(BadFormula::NoTable(name))?;
+                    self.link(target)?;
+                    continue;
+                }
+                '#' => {
+                    while let Some(c) = self
+                        .peek()
+                        .filter(|c| c.is_ascii_alphanumeric() || "#/!?".contains(*c))
+                    {
+                        self.out.push(c);
+                        self.ix += 1;
+                    }
+                    continue;
+                }
+                '[' | ']' | OPEN | CLOSE | '@' => return Err(BadFormula::Unreadable),
+                '(' => depth += 1,
+                ')' => depth = depth.checked_sub(1).ok_or(BadFormula::Unreadable)?,
+                '{' => braces += 1,
+                '}' => braces = braces.saturating_sub(1),
+                ';' if braces == 0 => {
+                    self.out.push(',');
+                    self.ix += 1;
+                    continue;
+                }
+                c if c.is_ascii_digit() => {
+                    self.number()?;
+                    continue;
+                }
+                c if c == self.style.decimal || c == '.' => {
+                    let digit = self.text.get(self.ix + 1).is_some_and(char::is_ascii_digit);
+                    // Between values, unless a number goes on: that is read above.
+                    self.out.push(if digit && c == '.' { '.' } else { ',' });
+                    self.ix += 1;
+                    continue;
+                }
+                c if is_word(c) && !c.is_whitespace() => {
+                    self.word()?;
+                    continue;
+                }
+                _ => {}
+            }
+            if depth > DEEPEST {
+                return Err(BadFormula::TooLong);
+            }
+            self.out.push(if c.is_whitespace() { ' ' } else { c });
+            self.ix += 1;
+        }
+        // The engine would put in what is missing, not always where it was meant to be.
+        if depth > 0 || braces > 0 {
+            return Err(BadFormula::Unreadable);
+        }
+        Ok(())
+    }
+
+    fn string(&mut self) -> Result<(), BadFormula> {
+        let from = self.ix;
+        let rest = &self.text[from + 1..];
+        let end = rest.iter().position(|c| *c == '"');
+        let end = from + 1 + end.ok_or(BadFormula::Unreadable)?;
+        let inside = self.text[from..=end].iter();
+        self.out
+            .extend(inside.filter(|c| !matches!(**c, OPEN | CLOSE)));
+        self.ix = end + 1;
+        Ok(())
+    }
+
+    /// The name between `'` and `'!`.
+    fn quoted_name(&mut self) -> Result<String, BadFormula> {
+        let mut name = String::new();
+        self.ix += 1;
+        loop {
+            let c = self.peek().ok_or(BadFormula::Unreadable)?;
+            self.ix += 1;
+            if c != '\'' {
+                name.push(c);
+            } else if self.peek() == Some('\'') {
+                name.push('\'');
+                self.ix += 1;
+            } else if self.peek() == Some('!') {
+                self.ix += 1;
+                return Ok(name);
+            } else {
+                return Err(BadFormula::Unreadable);
+            }
+        }
+    }
+
+    fn table(&self, name: &str) -> Option<usize> {
+        self.book.find(self.at, name)
+    }
+
+    /// The table whose name is next, without `'` around it.
+    fn bare_table(&self) -> Option<(usize, usize)> {
+        let end = self.text[self.ix..].iter().position(|c| *c == '!')?;
+        let name: String = self.text[self.ix..self.ix + end].iter().collect();
+        Some((self.table(&name)?, self.ix + end + 1))
+    }
+
+    fn number(&mut self) -> Result<(), BadFormula> {
+        let from = self.out.len();
+        let digits = |reader: &mut Self| {
+            while let Some(c) = reader.peek().filter(char::is_ascii_digit) {
+                reader.out.push(c);
+                reader.ix += 1;
+            }
+        };
+        if let Some((target, next)) = self.bare_table() {
+            self.ix = next;
+            return self.link(target);
+        }
+        digits(self);
+        let follows = |reader: &Self, by: usize| reader.text.get(reader.ix + by).copied();
+        let point = self
+            .peek()
+            .is_some_and(|c| c == self.style.decimal || c == '.');
+        if point && follows(self, 1).is_some_and(|c| c.is_ascii_digit()) {
+            self.out.push('.');
+            self.ix += 1;
+            digits(self);
+        }
+        if matches!(self.peek(), Some('e' | 'E')) {
+            let sign = usize::from(matches!(follows(self, 1), Some('+' | '-')));
+            if follows(self, 1 + sign).is_some_and(|c| c.is_ascii_digit()) {
+                for _ in 0..=sign {
+                    self.out.extend(self.peek());
+                    self.ix += 1;
+                }
+                digits(self);
+            }
+        }
+        // Whole rows, such as 3:3, or a word that starts with a digit.
+        if self
+            .peek()
+            .is_some_and(|c| c == ':' || is_word(c) && c != '.')
+        {
+            return Err(BadFormula::NoWord(self.out[from..].to_owned()));
+        }
+        Ok(())
+    }
+
+    fn word(&mut self) -> Result<(), BadFormula> {
+        if let Some((target, next)) = self.bare_table() {
+            self.ix = next;
+            return self.link(target);
+        }
+        let from = self.ix;
+        while self.peek().is_some_and(is_word) {
+            self.ix += 1;
+        }
+        let word: String = self.text[from..self.ix].iter().collect();
+        let next = self.text[self.ix..].iter().find(|c| !c.is_whitespace());
+        match next {
+            Some('(') => self.out.push_str(&word.to_uppercase()),
+            Some('!') => return Err(BadFormula::NoTable(word)),
+            _ if matches!(word.to_uppercase().as_str(), "TRUE" | "FALSE") => {
+                self.out.push_str(&word.to_uppercase());
+            }
+            _ if cell_name(&word).is_some() => {
+                self.ix = from;
+                return self.link(self.at);
+            }
+            _ => return Err(BadFormula::NoWord(word)),
+        }
+        Ok(())
+    }
+
+    /// The cell or cells that are next, in the table `target`.
+    fn link(&mut self, target: usize) -> Result<(), BadFormula> {
+        let from = self.corner(target)?;
+        let to = if self.peek() == Some(':') {
+            self.ix += 1;
+            Some(self.corner(target)?)
+        } else {
+            None
+        };
+        let own = target == self.at;
+        let link = Link {
+            step: (!own).then(|| self.book.sheets[target].step.clone()),
+            from,
+            to,
+        };
+        link.put(&mut self.out);
+        Ok(())
+    }
+
+    fn corner(&mut self, target: usize) -> Result<Corner, BadFormula> {
+        let from = self.ix;
+        while self.peek().is_some_and(is_word) {
+            self.ix += 1;
+        }
+        let word: String = self.text[from..self.ix].iter().collect();
+        let place = cell_name(&word);
+        let grid = &self.book.sheets[target].grid;
+        let held = place.and_then(|place| {
+            Some(Corner {
+                row: grid.rows.get(place.row)?.id.clone(),
+                column: grid.columns.get(place.column)?.id.clone(),
+                stays_row: place.stays_row,
+                stays_column: place.stays_column,
+            })
+        });
+        held.ok_or_else(|| BadFormula::NoCell(word.to_uppercase()))
+    }
+}
+
+struct Named {
+    row: usize,
+    column: usize,
+    stays_row: bool,
+    stays_column: bool,
+}
+
+/// Reads `B3` or `$B$3`.
+fn cell_name(word: &str) -> Option<Named> {
+    let (stays_column, rest) = word
+        .strip_prefix('$')
+        .map_or((false, word), |rest| (true, rest));
+    let letters = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let (letters, rest) = rest.split_at(letters);
+    let (stays_row, digits) = rest
+        .strip_prefix('$')
+        .map_or((false, rest), |rest| (true, rest));
+    if letters.is_empty() || letters.len() > 3 || !digits.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let column = letters.bytes().fold(0, |sum, c| {
+        sum * 26 + usize::from(c.to_ascii_uppercase() - b'A') + 1
+    });
+    Some(Named {
+        row: digits.parse::<usize>().ok()?.checked_sub(1)?,
+        column: column - 1,
+        stays_row,
+        stays_column,
+    })
+}
+
+impl Grid {
+    /// Puts in what the formulas come to.
+    pub fn fill_in(&mut self, results: &HashMap<CellId, Figure>) {
+        let cells = self.rows.iter_mut().flat_map(|row| &mut row.cells);
+        for cell in cells.filter(|cell| is_formula(&cell.text)) {
+            if let Some(figure) = results.get(&cell.id) {
+                cell.figure = figure.clone();
+            }
+        }
+    }
+}
+
+/// The ids that the steps of `lists` have in a project, by those of the library they came from.
+/// The first of `lists` counts most.
+pub(crate) fn by_mother<'a>(
+    lists: impl Iterator<Item = &'a Checklist>,
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for list in lists {
+        for is in list.library.iter().chain(&list.taken) {
+            for (here, part) in &is.parts {
+                if list.step(here).is_some() {
+                    out.entry(part.id.clone()).or_insert_with(|| here.clone());
+                }
+            }
+        }
+    }
+    out
+}

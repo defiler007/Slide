@@ -5,6 +5,7 @@
 //! What an author changes in a table. Each change is made to the table as it is in the file by
 //! then, so that two authors in one table keep each other's work.
 
+use super::formula::Line;
 use super::{
     Align, CellId, MAX_COLUMNS, MAX_ROWS, Paint, Preset, Setup, Shape, Table, TableCell,
     TableColumn, TableRow, free_id, is_formula,
@@ -187,12 +188,18 @@ impl Table {
                 if self.rows.iter().all(|row| ids.contains(&row.id)) {
                     return Err(Error::LastOfTable);
                 }
+                self.draw_in(
+                    &|line| matches!(line, Line::Row(id) if ids.iter().any(|gone| gone == id)),
+                );
                 self.rows.retain(|row| !ids.contains(&row.id));
             }
             TableEdit::DeleteColumns(ids) => {
                 if self.columns.iter().all(|column| ids.contains(&column.id)) {
                     return Err(Error::LastOfTable);
                 }
+                self.draw_in(
+                    &|line| matches!(line, Line::Column(id) if ids.iter().any(|gone| gone == id)),
+                );
                 self.columns.retain(|column| !ids.contains(&column.id));
                 for row in &mut self.rows {
                     row.cells.retain(|column, _| !ids.contains(column));

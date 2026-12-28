@@ -7,6 +7,7 @@
 //! The people of a project may write numbers in different ways, so a file has them in one:
 //! `1234.5`, `5%`, `2026-12-31`. What looks like one of these and is a text starts with `'`.
 
+use super::Fault;
 use serde::{Deserialize, Serialize};
 
 /// How the person at this computer writes numbers and dates.
@@ -78,6 +79,8 @@ pub enum Figure {
     Text(String),
     /// A number. Dates are the days since 30 December 1899, as spreadsheets have them.
     Number(f64, Shape),
+    /// A formula without a result.
+    Fault(Fault),
 }
 
 /// The most digits that a number keeps.
@@ -122,6 +125,7 @@ impl Figure {
         match self {
             Self::Empty => String::new(),
             Self::Text(text) => text.clone(),
+            Self::Fault(fault) => fault.sign().to_owned(),
             Self::Number(number, own) => {
                 let shape = match shape {
                     None | Some(Shape::General | Shape::Text) => *own,
@@ -344,7 +348,7 @@ impl NumberStyle {
     #[must_use]
     pub fn typed(&self, stored: &str) -> String {
         match Figure::read(stored) {
-            Figure::Empty => String::new(),
+            Figure::Empty | Figure::Fault(_) => String::new(),
             Figure::Number(number, Shape::Date) => self.number(number, Shape::Date),
             Figure::Number(..) => stored.replace('.', &self.decimal.to_string()),
             Figure::Text(text) => {

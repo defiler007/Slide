@@ -685,11 +685,13 @@ impl Render for ProjectPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
         self.open_pending_checklist(window, cx);
         self.judged = Some(Rc::new(self.judge()));
+        self.tables.draw(true);
         // The last circle is gone, or nobody may change the rules any more.
         self.circles_open &= self.authoring(cx) && self.judged().circles > 0;
         self.leave_hidden_item();
         let drawn = self.draw(window, cx);
         self.judged = None;
+        self.tables.draw(false);
         drawn
     }
 }
@@ -8152,7 +8154,9 @@ impl ProjectPane {
                     .on_toggle(move |on, _, cx| {
                         let step_id = step_id.clone();
                         let _ = this.update(cx, |pane, cx| {
-                            pane.finish_cell(cx);
+                            if !pane.finish_cell(cx) {
+                                return;
+                            }
                             if on && let Some(wanted) = pane.answer_wanted(&step_id, cx) {
                                 pane.error = Some(wanted);
                                 cx.notify();
@@ -9183,7 +9187,9 @@ impl ProjectPane {
     fn turn_author_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         // A field saves when it loses the focus, so what was typed is kept.
         window.focus(&self.focus, cx);
-        self.finish_cell(cx);
+        if !self.finish_cell(cx) {
+            return;
+        }
         self.tables.dismiss();
         self.author_mode = on;
         self.circles_open = false;
@@ -11456,7 +11462,9 @@ impl ProjectPane {
             cx.notify();
             return;
         }
-        self.finish_cell(cx);
+        if !self.finish_cell(cx) {
+            return;
+        }
         // Author mode shows no answers, so none is given there unseen.
         self.pull_comments(cx);
         let shown = !self.authoring(cx) || self.is_library();
@@ -12480,6 +12488,7 @@ fn list_preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Op
         let _ = write!(out, "*{version}*\n\n");
     }
     let shown = rules::shown_on_disk(path, &list);
+    let results = results_on_disk(path, &list);
     for group in &list.groups {
         if shown
             .as_ref()
@@ -12501,7 +12510,7 @@ fn list_preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Op
                 Some(AnswerValue::Table(_)) | None => String::new(),
             };
             let _ = writeln!(out, "- **{}** {}", step.code, step.text);
-            if let Some(table) = tables::markdown(step, numbers) {
+            if let Some(table) = tables::markdown(step, &results, numbers) {
                 let _ = write!(out, "\n{table}\n");
             }
             if !answer.is_empty() {
@@ -12514,6 +12523,24 @@ fn list_preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Op
         out.push('\n');
     }
     Some(out)
+}
+
+/// What the formulas in the checklist at `path` come to. The other checklists of its project are
+/// only read if it needs their tables. Disk I/O: call off the UI thread.
+fn results_on_disk(path: &Path, list: &Checklist) -> arke_project::Results {
+    let book = arke_project::Book::of_lists([list]);
+    if !book.has_formulas() {
+        return arke_project::Results::new();
+    }
+    let steps: Vec<&str> = tables::table_steps(list).collect();
+    let root = arke_project::find_project_root(path).filter(|_| book.needs_more());
+    let Some(root) = root else {
+        return book.work_out(&steps);
+    };
+    let lists = library::with_trials(arke_project::list_checklists(&root));
+    let others = lists.iter().filter(|(held, _)| held != path);
+    let all = std::iter::once(list).chain(others.map(|(_, list)| list));
+    tables::worked_out(all, &steps)
 }
 
 fn slide_preview_markdown(path: &Path) -> Option<String> {

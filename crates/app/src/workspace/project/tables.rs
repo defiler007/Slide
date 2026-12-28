@@ -9,6 +9,7 @@
 //! in user mode it is shown with what was entered, and that is saved as the step's answer.
 
 mod draw;
+mod formulas;
 mod menu;
 
 use std::cell::{Cell, RefCell};
@@ -17,8 +18,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use arke_project::{
-    Actor, AnswerValue, CellId, Checklist, ChecklistRight, Error, Grid, NumberStyle, Step, Table,
-    TableEdit, TableEntries,
+    Actor, AnswerValue, BadFormula, CellId, Checklist, ChecklistRight, Error, Grid, NumberStyle,
+    Results, Step, Table, TableEdit, TableEntries, is_formula,
 };
 use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
@@ -26,6 +27,8 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use self::formulas::{Copied, Pointed, Sums, bad_text};
+pub(super) use self::formulas::{table_steps, worked_out};
 use self::menu::{CellMenu, Sizing, Styling};
 use super::{ProjectPane, actor, error_text};
 use crate::text_input::{InputEvent, TextInput};
@@ -131,6 +134,11 @@ struct Editor {
     /// What was in the cell, as it would be typed.
     was: String,
     input: Entity<TextInput>,
+    /// The other cells that get the formula too.
+    fill: Vec<CellId>,
+    /// Enter was pressed: they get it even if it is as it was.
+    confirmed: bool,
+    pointed: Option<Pointed>,
     _events: [Subscription; 2],
 }
 
@@ -199,6 +207,8 @@ struct Shown {
     widths: Vec<f32>,
     /// How many cells are still to be filled in.
     open: usize,
+    /// What its formulas were worked out with.
+    worked: Rc<formulas::Worked>,
 }
 
 /// The rows drawn so far, by step and row: how high each was.
@@ -234,6 +244,8 @@ pub(super) struct Tables {
     resize: Option<Resize>,
     /// By step, as its author made it (`true`) and as it is filled in.
     grids: RefCell<HashMap<(String, bool), Made>>,
+    sums: RefCell<Sums>,
+    copied: Option<Copied>,
     heights: Heights,
     tops: Rc<RefCell<HashMap<String, Pixels>>>,
     scrolls: RefCell<HashMap<String, (ScrollHandle, crate::scrollbar::ScrollbarDrag)>>,
@@ -262,6 +274,8 @@ impl Tables {
             trying: false,
             resize: None,
             grids: RefCell::default(),
+            sums: RefCell::default(),
+            copied: None,
             heights: Rc::default(),
             tops: Rc::default(),
             scrolls: RefCell::default(),
@@ -274,6 +288,11 @@ impl Tables {
     /// How numbers are written.
     pub(super) const fn numbers(&self) -> NumberStyle {
         self.style
+    }
+
+    /// The page begins to be drawn, or is.
+    pub(super) fn draw(&self, drawing: bool) {
+        self.sums.borrow_mut().draw(drawing);
     }
 
     /// Whether the step has the picked cell, which has to be drawn to be followed.
@@ -347,6 +366,14 @@ impl Tables {
     }
 }
 
+/// What is pasted, as it is to be stored.
+enum PastedCells {
+    /// For each of these cells.
+    Each(Vec<(CellId, String)>),
+    /// A block, from the first cell picked.
+    Block(Vec<Vec<String>>),
+}
+
 const fn entries_of(value: Option<&AnswerValue>) -> Option<&TableEntries> {
     match value {
         Some(AnswerValue::Table(entries)) => Some(entries),
@@ -405,16 +432,22 @@ impl ProjectPane {
         let draft = self.drafts.get(&step.id);
         let value = draft.map_or(step.answer.value.as_ref(), |draft| draft.value.as_ref());
         let entries = entries_of(value).filter(|_| !defines);
+        let worked = self.worked(defines);
         let mut grids = self.tables.grids.borrow_mut();
         let key = (step.id.clone(), defines);
         if let Some(made) = grids.get(&key)
             && made.table == *table
             && made.entries.as_ref() == entries
+            && Rc::ptr_eq(&made.shown.worked, &worked)
         {
             return Some(Rc::clone(&made.shown));
         }
-        let grid = table.grid(entries);
+        let mut grid = table.grid(entries);
+        if let Some(results) = worked.results.get(&step.id) {
+            grid.fill_in(results);
+        }
         let shown = Rc::new(Shown {
+            worked,
             widths: draw::auto_widths(&grid, &self.tables.style),
             open: grid.open_cells().len(),
             grid: Rc::new(grid),
@@ -485,7 +518,10 @@ impl ProjectPane {
         if !typing && !self.focus.is_focused(window) {
             return false;
         }
-        self.finish_cell(cx);
+        if !self.finish_cell(cx) {
+            self.back_to_cell(window, cx);
+            return true;
+        }
         let Some((picked, access, grid, _)) = self.picked_cells(cx) else {
             return false;
         };
@@ -556,9 +592,10 @@ impl ProjectPane {
             let Some(by) = by.filter(|by| by.0 != 0 && !mods.modified()) else {
                 return false;
             };
-            self.finish_cell(cx);
-            window.focus(&self.focus, cx);
-            self.move_cell(by, false, false, cx);
+            if self.finish_cell(cx) {
+                window.focus(&self.focus, cx);
+                self.move_cell(by, false, false, cx);
+            }
             return true;
         }
         if !self.focus.is_focused(window) || mods.platform {
@@ -620,7 +657,10 @@ impl ProjectPane {
 
     /// Opens the picked cell to write in, with `typed` in place of what it held.
     fn write_cell(&mut self, typed: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
-        self.finish_cell(cx);
+        if !self.finish_cell(cx) {
+            self.back_to_cell(window, cx);
+            return;
+        }
         let Some((picked, access, grid, _)) = self.picked_cells(cx) else {
             return;
         };
@@ -632,7 +672,7 @@ impl ProjectPane {
             cx.notify();
             return;
         }
-        let was = self.tables.style.typed(&cell.text);
+        let was = self.typed_text(&picked.step, cell, access == Access::Define);
         let text = typed.unwrap_or(&was).to_owned();
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
@@ -644,9 +684,13 @@ impl ProjectPane {
         let events = [
             cx.subscribe_in(&input, window, |pane, _, event, window, cx| match event {
                 InputEvent::Confirm => {
-                    pane.finish_cell(cx);
-                    window.focus(&pane.focus, cx);
-                    pane.move_cell((1, 0), false, false, cx);
+                    if let Some(editor) = &mut pane.tables.editor {
+                        editor.confirmed = true;
+                    }
+                    if pane.finish_cell(cx) {
+                        window.focus(&pane.focus, cx);
+                        pane.move_cell((1, 0), false, false, cx);
+                    }
                 }
                 InputEvent::Cancel => {
                     pane.tables.editor = None;
@@ -655,7 +699,9 @@ impl ProjectPane {
                 }
                 InputEvent::Changed => cx.notify(),
             }),
-            cx.on_blur(&handle, window, |pane, _, cx| pane.finish_cell(cx)),
+            cx.on_blur(&handle, window, |pane, _, cx| {
+                pane.finish_cell(cx);
+            }),
         ];
         self.tables.picked = Some(Picked::one(&picked.step, picked.from.clone()));
         self.tables.reveal.set(true);
@@ -665,6 +711,9 @@ impl ProjectPane {
             defines: access == Access::Define,
             was,
             input,
+            fill: Vec::new(),
+            confirmed: false,
+            pointed: None,
             _events: events,
         });
         window.focus(&handle, cx);
@@ -687,21 +736,22 @@ impl ProjectPane {
     /// whether it is the table that changed.
     pub(super) fn settle_cell(&mut self, cx: &App) -> Option<(String, bool)> {
         let editor = self.tables.editor.take()?;
-        let typed = editor.input.read(cx).text().to_owned();
-        if typed == editor.was {
+        if editor.input.read(cx).text() == editor.was && !editor.confirmed {
             return None;
         }
         let step = self.open_step(&editor.step)?;
         let grid = self.table_grid(step, editor.defines)?;
-        let Some(cell) = grid.cell(&editor.cell) else {
+        if grid.cell(&editor.cell).is_none() {
             self.notice = Some(t!("table.cell_gone").into_owned());
             return None;
-        };
-        let text = self.tables.style.stored(&typed, cell.setup.shape);
-        if text == cell.text {
-            return None;
         }
-        let write = vec![(editor.cell, text)];
+        let write = match self.typed_cell(&editor, cx)? {
+            Ok(write) => write,
+            Err(bad) => {
+                self.error = Some(bad_text(&bad));
+                return None;
+            }
+        };
         if editor.defines {
             self.queue_edits(&editor.step, vec![TableEdit::Write(write)]);
         } else {
@@ -714,10 +764,23 @@ impl ProjectPane {
         Some((editor.step, editor.defines))
     }
 
-    /// Saves what was typed in the open cell and closes it.
-    pub(super) fn finish_cell(&mut self, cx: &mut Context<Self>) {
-        if self.tables.editor.is_none() {
-            return;
+    /// Goes on writing in the open cell.
+    fn back_to_cell(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.tables.editor {
+            window.focus(&editor.input.focus_handle(cx), cx);
+        }
+    }
+
+    /// Saves what was typed in the open cell and closes it. It stays open, and this is `false`, if
+    /// that is a formula that cannot be read.
+    pub(super) fn finish_cell(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(editor) = &self.tables.editor else {
+            return true;
+        };
+        if let Some(Err(bad)) = self.typed_cell(editor, cx) {
+            self.error = Some(bad_text(&bad));
+            cx.notify();
+            return false;
         }
         match self.settle_cell(cx) {
             Some((_, true)) => self.write_next_job(cx),
@@ -725,6 +788,7 @@ impl ProjectPane {
             None => {}
         }
         cx.notify();
+        true
     }
 
     /// Changes what is entered in a step's table. `None` if there is no such table to fill in.
@@ -913,22 +977,30 @@ impl ProjectPane {
     }
 
     /// Copies the picked cells as a spreadsheet does, the way they are shown.
-    fn copy_cells(&self, cx: &mut Context<Self>) {
+    fn copy_cells(&mut self, cx: &mut Context<Self>) {
         let Some((picked, _, grid, _)) = self.picked_cells(cx) else {
             return;
         };
         let style = &self.tables.style;
-        let rows: Vec<Vec<String>> = grid
-            .between(&picked.from, &picked.to)
-            .into_iter()
+        let cells = grid.between(&picked.from, &picked.to);
+        let rows: Vec<Vec<String>> = cells
+            .iter()
             .map(|row| {
-                let cells = row.into_iter();
+                let cells = row.iter();
                 cells
                     .map(|cell| cell.figure.shown(cell.setup.shape, style))
                     .collect()
             })
             .collect();
         let text = arke_project::clipboard_text(&rows);
+        let cells = cells.into_iter();
+        self.tables.copied = Some(Copied {
+            shown: arke_project::clipboard_cells(&text),
+            step: picked.step,
+            cells: cells
+                .map(|row| row.into_iter().cloned().collect())
+                .collect(),
+        });
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
 
@@ -940,39 +1012,25 @@ impl ProjectPane {
             return;
         };
         let typed = arke_project::clipboard_cells(&text);
-        let style = self.tables.style;
-        // One value goes in every cell picked.
-        if let [row] = typed.as_slice()
-            && let [value] = row.as_slice()
-        {
-            let cells = block.cells(&grid).into_iter();
-            let cells = cells.filter(|cell| access != Access::Fill || cell.is_open());
-            let cells: Vec<_> = cells
-                .map(|cell| (cell.id.clone(), style.stored(value, cell.setup.shape)))
-                .collect();
-            if cells.is_empty() {
-                self.say_locked(&picked.step);
+        let read = self.read_pasted(&typed, &picked.step, access, &grid, block);
+        let cells = match read {
+            Ok(cells) => cells,
+            Err(bad) => {
+                self.error = Some(bad_text(&bad));
+                cx.notify();
+                return;
             }
-            self.write_cells(&picked.step, cells, cx);
-            return;
-        }
-        let shape = |down: usize, right: usize| {
-            let row = grid.rows.get(block.top + down);
-            let row = row.unwrap_or(&grid.rows[block.top]);
-            row.cells
-                .get(block.left + right)
-                .and_then(|cell| cell.setup.shape)
         };
-        let cells: Vec<Vec<String>> = typed
-            .iter()
-            .enumerate()
-            .map(|(down, row)| {
-                let cells = row.iter().enumerate();
-                cells
-                    .map(|(right, text)| style.stored(text, shape(down, right)))
-                    .collect()
-            })
-            .collect();
+        let cells = match cells {
+            PastedCells::Each(cells) => {
+                if cells.is_empty() {
+                    self.say_locked(&picked.step);
+                }
+                self.write_cells(&picked.step, cells, cx);
+                return;
+            }
+            PastedCells::Block(cells) => cells,
+        };
         let at = grid.rows[block.top].cells[block.left].id.clone();
         match access {
             Access::Define => {
@@ -991,6 +1049,52 @@ impl ProjectPane {
             Access::Look => self.say_locked(&picked.step),
         }
         cx.notify();
+    }
+
+    /// What was on the clipboard, for the cells it is pasted in.
+    fn read_pasted(
+        &self,
+        typed: &[Vec<String>],
+        step: &str,
+        access: Access,
+        grid: &Grid,
+        block: Block,
+    ) -> Result<PastedCells, BadFormula> {
+        let defines = access == Access::Define;
+        let copied = self.tables.copied.as_ref();
+        let copied = copied.filter(|copied| copied.shown == typed);
+        let source = |down: usize, right: usize| {
+            let copied = copied?;
+            let cell = copied.cells.get(down)?.get(right)?;
+            Some((copied.step.as_str(), cell))
+        };
+        // One value goes in every cell picked.
+        if let [row] = typed
+            && let [value] = row.as_slice()
+        {
+            let cells = block.cells(grid).into_iter();
+            let cells = cells.filter(|cell| access != Access::Fill || cell.is_open());
+            let cells = cells.map(|cell| {
+                let text = self.pasted_text(step, cell, value, source(0, 0), defines)?;
+                Ok((cell.id.clone(), text))
+            });
+            return cells.collect::<Result<_, _>>().map(PastedCells::Each);
+        }
+        let read = |down: usize, right: usize, text: &String| {
+            let there = grid.rows.get(block.top + down);
+            let row = there.unwrap_or(&grid.rows[block.top]);
+            let cell = row.cells.get(block.left + right);
+            let is_there = there.is_some() && cell.is_some();
+            // The cells of a row that is yet to be added cannot be told apart.
+            let from = source(down, right).filter(|(_, from)| is_there || !is_formula(&from.text));
+            let cell = cell.unwrap_or(&row.cells[block.left]);
+            self.pasted_text(step, cell, text, from, defines)
+        };
+        let rows = typed.iter().enumerate().map(|(down, row)| {
+            let cells = row.iter().enumerate();
+            cells.map(|(right, text)| read(down, right, text)).collect()
+        });
+        rows.collect::<Result<_, _>>().map(PastedCells::Block)
     }
 
     /// Takes the last change of a table back.
@@ -1124,7 +1228,9 @@ impl ProjectPane {
         step_id: &str,
         cx: &mut Context<Self>,
     ) -> Option<String> {
-        self.finish_cell(cx);
+        if !self.finish_cell(cx) {
+            return self.error.clone();
+        }
         self.pull_comments(cx);
         let step = self.checklist.as_ref()?.step(step_id)?;
         let value = self.drafts.get(step_id)?.value.as_ref();
@@ -1160,9 +1266,13 @@ impl ProjectPane {
 pub(super) fn table_rows(
     step: &Step,
     value: Option<&AnswerValue>,
+    results: &Results,
     style: &NumberStyle,
 ) -> Option<Vec<Vec<String>>> {
-    let grid = step.grid(value)?;
+    let mut grid = step.grid(value)?;
+    if let Some(results) = results.get(&step.id) {
+        grid.fill_in(results);
+    }
     let rows = grid.rows.iter().map(|row| {
         let cells = row.cells.iter();
         cells
@@ -1173,8 +1283,8 @@ pub(super) fn table_rows(
 }
 
 /// The table of a step in Markdown, if it has one.
-pub(super) fn markdown(step: &Step, style: &NumberStyle) -> Option<String> {
-    let rows = table_rows(step, step.answer.value.as_ref(), style)?;
+pub(super) fn markdown(step: &Step, results: &Results, style: &NumberStyle) -> Option<String> {
+    let rows = table_rows(step, step.answer.value.as_ref(), results, style)?;
     let line = |cells: &Vec<String>| {
         let cells = cells.iter().map(|text| {
             let text = text.replace('\\', "\\\\").replace('|', "\\|");

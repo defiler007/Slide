@@ -74,10 +74,10 @@ pub use store::{
 };
 pub use store::{edit_table, replace_table, set_table};
 pub use table::{
-    AddedRow, Align, CellId, CellKind, Change, DateOrder, Figure, Grid, GridCell, GridColumn,
-    GridRow, MAX_COLUMNS, MAX_ROWS, NumberStyle, OpenCell, Paint, Part, Pasted, Preset, Setup,
-    Shape, Table, TableCell, TableColumn, TableEdit, TableEntries, TableRow, clipboard_cells,
-    clipboard_text, column_name, is_formula,
+    AddedRow, Align, BadFormula, Book, CellId, CellKind, Change, DateOrder, Fault, Figure, Grid,
+    GridCell, GridColumn, GridRow, Leaf, MAX_COLUMNS, MAX_ROWS, NumberStyle, OpenCell, Paint, Part,
+    Pasted, Preset, Results, Setup, Shape, Table, TableCell, TableColumn, TableEdit, TableEntries,
+    TableRow, clipboard_cells, clipboard_text, column_name, is_formula,
 };
 pub use version::{NotVersion, Version};
 

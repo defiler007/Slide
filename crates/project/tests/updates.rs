@@ -899,3 +899,74 @@ fn a_table_comes_over_unless_it_would_lose_figures() {
     assert!(world.all_news().is_empty(), "it was worked on");
     assert_eq!(steps(&here).len(), 3);
 }
+
+/// A formula in a library names the library's steps. In a project it takes from the ones made of
+/// them, whether these come with it, later, or are the project's own word for the same thing.
+#[test]
+fn formulas_of_a_library_work_in_a_project() {
+    let world = world();
+    let ids: Vec<String> = steps(&world.bank).into_iter().map(|step| step.id).collect();
+    for id in &ids[..2] {
+        set_table(&world.bank, id, 1, 2, &me()).unwrap();
+    }
+    let write = |list: &Path, step: usize, row: usize, typed: &str| {
+        let held = load_checklist(list).unwrap();
+        let step = steps(list).remove(step);
+        let table = step.table.unwrap();
+        let cell = CellId::new(&table.rows[row].id, &table.columns[0].id);
+        let style = arke_project::NumberStyle::default();
+        let text = if typed.starts_with('=') {
+            let book = arke_project::Book::of_lists([&held]);
+            book.read(&step.id, &cell, typed, &style).unwrap()
+        } else {
+            typed.to_owned()
+        };
+        let edit = TableEdit::Write(vec![(cell, text)]);
+        edit_table(list, &step.id, &[edit], &me()).unwrap();
+    };
+    let result = |list: &Path, row: usize| {
+        let held = load_checklist(list).unwrap();
+        let step = steps(list).remove(1);
+        let table = step.table.as_ref().unwrap();
+        let cell = CellId::new(&table.rows[row].id, &table.columns[0].id);
+        let results = arke_project::Book::of_lists([&held]).work_out(&[&step.id]);
+        let style = arke_project::NumberStyle::default();
+        results[&step.id][&cell].shown(None, &style)
+    };
+    write(&world.bank, 0, 0, "21");
+    write(&world.bank, 1, 0, "='B0'!A1*2");
+    world.publish();
+    world.take_all(Take::Merge);
+    let here = world.here(&world.bank);
+    assert_eq!(result(&here, 0), "42");
+    assert!(world.all_news().is_empty(), "nothing is left to take");
+    // The same formula again, now with the project's ids in it, is no change.
+    write(&here, 1, 0, "='B0'!A1*2");
+    assert!(world.all_news().is_empty());
+
+    // A new formula comes over, and so does a new checklist as a whole.
+    write(&world.bank, 1, 1, "='B0'!A1+1");
+    world.publish();
+    world.take_all(Take::Merge);
+    assert_eq!(
+        (result(&here, 0), result(&here, 1)),
+        ("42".into(), "22".into())
+    );
+
+    // A copy in the project is its own, and takes from its own table.
+    let copy = here.with_file_name("Bank 2.list");
+    arke_project::copy_checklist(&here, &copy, &me()).unwrap();
+    write(&copy, 0, 0, "100");
+    assert_eq!(
+        (result(&copy, 0), result(&here, 0)),
+        ("200".into(), "42".into())
+    );
+
+    // A project made from the library has them at once.
+    let client = create_project(world.dir.path(), "Other", &me())
+        .unwrap()
+        .root;
+    import_library(&client, world.dir.path(), "Audit", &me()).unwrap();
+    let inner = world.bank.strip_prefix(docs_dir(&world.library)).unwrap();
+    assert_eq!(result(&docs_dir(&client).join(inner), 0), "42");
+}

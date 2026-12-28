@@ -718,6 +718,7 @@ pub fn copy_checklist(source: &Path, dest: &Path, actor: &Actor) -> Result<Check
     list.id = new_id();
     list.revision = 1;
     list.sign_off = None;
+    copies::settle_formulas(std::iter::once(&mut list));
     list.library = None;
     list.taken.clear();
     let known = find_project_root(dest).map_or_default(|root| project_target_ids(&root));
