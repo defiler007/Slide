@@ -1,0 +1,1195 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Tables that the steps of the open checklist are answered in: picking cells, writing in them,
+//! copying and pasting, and taking changes back.
+//!
+//! In author mode a table is shown as its author made it, and every change goes to the checklist;
+//! in user mode it is shown with what was entered, and that is saved as the step's answer.
+
+mod draw;
+mod menu;
+
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use arke_project::{
+    Actor, AnswerValue, CellId, Checklist, ChecklistRight, Error, Grid, NumberStyle, Step, Table,
+    TableEdit, TableEntries,
+};
+use gpui::{
+    App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
+    ScrollHandle, Subscription, Window, actions, prelude::*,
+};
+use rust_i18n::t;
+
+use self::menu::{CellMenu, Sizing, Styling};
+use super::{ProjectPane, actor, error_text};
+use crate::text_input::{InputEvent, TextInput};
+
+/// The most changes of tables that can be taken back.
+const UNDO_LIMIT: usize = 100;
+
+actions!(
+    project_tables,
+    [
+        /// Tab in a table: the next cell to fill in.
+        NextCell,
+        /// Shift+Tab in a table: the cell before.
+        PrevCell,
+    ]
+);
+
+/// Tab goes along the cells while one is picked, and passes on where there is no other.
+pub(crate) fn bind_keys(cx: &mut App) {
+    let page = Some("ProjectPage");
+    cx.bind_keys([
+        KeyBinding::new("tab", NextCell, page),
+        KeyBinding::new("shift-tab", PrevCell, page),
+    ]);
+}
+
+/// The picked cells: all between two corners. The first one is written in.
+#[derive(Clone, PartialEq, Eq)]
+struct Picked {
+    step: String,
+    from: CellId,
+    to: CellId,
+}
+
+impl Picked {
+    fn one(step: &str, cell: CellId) -> Self {
+        Self {
+            step: step.to_owned(),
+            from: cell.clone(),
+            to: cell,
+        }
+    }
+}
+
+/// A picked range by its place in the grid.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Block {
+    top: usize,
+    bottom: usize,
+    left: usize,
+    right: usize,
+}
+
+impl Block {
+    fn of(grid: &Grid, picked: &Picked) -> Option<Self> {
+        let (a, b) = (grid.place(&picked.from)?, grid.place(&picked.to)?);
+        Some(Self {
+            top: a.0.min(b.0),
+            bottom: a.0.max(b.0),
+            left: a.1.min(b.1),
+            right: a.1.max(b.1),
+        })
+    }
+
+    fn holds(self, row: usize, column: usize) -> bool {
+        (self.top..=self.bottom).contains(&row) && (self.left..=self.right).contains(&column)
+    }
+
+    fn cells(self, grid: &Grid) -> Vec<&arke_project::GridCell> {
+        let rows = grid.rows[self.top..=self.bottom].iter();
+        rows.flat_map(|row| &row.cells[self.left..=self.right])
+            .collect()
+    }
+
+    fn rows(self, grid: &Grid) -> Vec<String> {
+        let rows = grid.rows[self.top..=self.bottom].iter();
+        rows.map(|row| row.id.clone()).collect()
+    }
+
+    fn columns(self, grid: &Grid) -> Vec<String> {
+        let columns = grid.columns[self.left..=self.right].iter();
+        columns.map(|column| column.id.clone()).collect()
+    }
+}
+
+/// What this person may do in a table as it is shown now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Access {
+    /// Look at it.
+    Look,
+    /// Fill in the cells that are open.
+    Fill,
+    /// Change the table itself.
+    Define,
+}
+
+/// The cell being written in.
+struct Editor {
+    step: String,
+    cell: CellId,
+    /// Whether it is the table that is written, not an answer.
+    defines: bool,
+    /// What was in the cell, as it would be typed.
+    was: String,
+    input: Entity<TextInput>,
+    _events: [Subscription; 2],
+}
+
+/// A change of a table on its way to the file. They go one after the other: two for the same cell
+/// must not arrive the other way round.
+pub(super) struct Job {
+    path: PathBuf,
+    step: String,
+    work: Work,
+}
+
+enum Work {
+    Edit(Vec<TableEdit>),
+    /// Puts the second one in place of the first.
+    Put(Box<(Table, Table)>),
+}
+
+impl Job {
+    /// Makes the change. Returns the checklist, and what the table was, to take it back.
+    pub(super) fn run(&self, who: &Actor) -> Result<(Checklist, Option<Table>), Error> {
+        match &self.work {
+            Work::Edit(edits) => arke_project::edit_table(&self.path, &self.step, edits, who)
+                .map(|(list, was)| (list, Some(was))),
+            Work::Put(both) => {
+                arke_project::replace_table(&self.path, &self.step, &both.0, &both.1, who)
+                    .map(|list| (list, None))
+            }
+        }
+    }
+}
+
+/// A change that can be taken back.
+struct Undone {
+    list: String,
+    step: String,
+    what: What,
+}
+
+enum What {
+    /// What was entered before and after.
+    Entries(TableEntries, TableEntries),
+    /// The table before and after.
+    Made(Box<(Table, Table)>),
+}
+
+/// A column being made wider or narrower with the mouse.
+struct Resize {
+    step: String,
+    column: String,
+    from: Pixels,
+    start: f32,
+    now: f32,
+}
+
+/// A grid as it was made last, with what it was made from.
+struct Made {
+    table: Table,
+    entries: Option<TableEntries>,
+    shown: Rc<Shown>,
+}
+
+/// A grid with what it takes time to find out about it.
+struct Shown {
+    grid: Rc<Grid>,
+    /// How wide its columns are by what is in them, before the interface scale.
+    widths: Vec<f32>,
+    /// How many cells are still to be filled in.
+    open: usize,
+}
+
+/// The rows drawn so far, by step and row: how high each was.
+type Heights = Rc<RefCell<HashMap<(String, String), Pixels>>>;
+
+/// Where something was drawn.
+type Drawn = Rc<RefCell<Option<Bounds<Pixels>>>>;
+
+/// What the page knows of the tables in its checklist.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "separate things that are going on, not the states of one"
+)]
+pub(super) struct Tables {
+    style: NumberStyle,
+    picked: Option<Picked>,
+    /// The cells that were picked until the mouse button went down.
+    before: Option<Picked>,
+    dragging: bool,
+    editor: Option<Editor>,
+    menu: Option<CellMenu>,
+    styling: Option<Styling>,
+    sizing: Option<Sizing>,
+    /// The answer type that a filled table is about to be given up for.
+    convert: Option<arke_project::AnswerType>,
+    undo: Vec<Undone>,
+    jobs: VecDeque<Job>,
+    writing: bool,
+    /// Ctrl+Z came before the change it is for was written.
+    undo_waits: bool,
+    /// A library's tables are filled in, to try them out.
+    trying: bool,
+    resize: Option<Resize>,
+    /// By step, as its author made it (`true`) and as it is filled in.
+    grids: RefCell<HashMap<(String, bool), Made>>,
+    heights: Heights,
+    tops: Rc<RefCell<HashMap<String, Pixels>>>,
+    scrolls: RefCell<HashMap<String, (ScrollHandle, crate::scrollbar::ScrollbarDrag)>>,
+    /// The picked cell is to be scrolled into view when it is drawn.
+    reveal: Rc<Cell<bool>>,
+    picked_at: Drawn,
+    sub_rows: [Drawn; 3],
+}
+
+impl Tables {
+    pub(super) fn new(style: NumberStyle) -> Self {
+        Self {
+            style,
+            picked: None,
+            before: None,
+            dragging: false,
+            editor: None,
+            menu: None,
+            styling: None,
+            sizing: None,
+            convert: None,
+            undo: Vec::new(),
+            jobs: VecDeque::new(),
+            writing: false,
+            undo_waits: false,
+            trying: false,
+            resize: None,
+            grids: RefCell::default(),
+            heights: Rc::default(),
+            tops: Rc::default(),
+            scrolls: RefCell::default(),
+            reveal: Rc::default(),
+            picked_at: Rc::default(),
+            sub_rows: Default::default(),
+        }
+    }
+
+    /// How numbers are written.
+    pub(super) const fn numbers(&self) -> NumberStyle {
+        self.style
+    }
+
+    /// Whether the step has the picked cell, which has to be drawn to be followed.
+    pub(super) fn holds(&self, step: &str) -> bool {
+        self.picked.as_ref().is_some_and(|held| held.step == step)
+            || self.editor.as_ref().is_some_and(|held| held.step == step)
+    }
+
+    /// The mouse button went down somewhere: what is pressed says whether the cells stay picked.
+    pub(super) fn pressed(&mut self) {
+        self.before.clone_from(&self.picked);
+        self.dragging = false;
+        if self.menu.is_none() && self.styling.is_none() {
+            self.picked = None;
+        }
+    }
+
+    /// The cells stay picked after all.
+    fn keep(&mut self) {
+        if self.picked.is_none() {
+            self.picked.clone_from(&self.before);
+        }
+    }
+
+    /// Closes the menus and cards of the tables. Whether one was open.
+    pub(super) fn close_menus(&mut self) -> bool {
+        self.convert = None;
+        self.menu.take().is_some() | self.styling.take().is_some() | self.sizing.take().is_some()
+    }
+
+    /// Nothing is picked or open any more.
+    pub(super) fn dismiss(&mut self) {
+        self.close_menus();
+        self.picked = None;
+        self.before = None;
+    }
+
+    /// Another checklist is shown.
+    pub(super) fn leave(&mut self) {
+        self.dismiss();
+        self.editor = None;
+        self.undo.clear();
+        self.trying = false;
+        self.resize = None;
+        self.scrolls.borrow_mut().clear();
+        self.forget_drawn();
+    }
+
+    pub(super) fn forget_drawn(&self) {
+        self.grids.borrow_mut().clear();
+        self.heights.borrow_mut().clear();
+        self.tops.borrow_mut().clear();
+    }
+
+    /// Whether a cell is being written in.
+    pub(super) fn typing(&self, window: &Window, cx: &App) -> bool {
+        let editor = self.editor.as_ref();
+        editor.is_some_and(|held| held.input.focus_handle(cx).is_focused(window))
+    }
+
+    /// The changes that did not get to the file yet.
+    pub(super) fn take_jobs(&mut self) -> Vec<Job> {
+        self.jobs.drain(..).collect()
+    }
+
+    fn note(&mut self, undone: Undone) {
+        if self.undo.len() >= UNDO_LIMIT {
+            self.undo.remove(0);
+        }
+        self.undo.push(undone);
+    }
+}
+
+const fn entries_of(value: Option<&AnswerValue>) -> Option<&TableEntries> {
+    match value {
+        Some(AnswerValue::Table(entries)) => Some(entries),
+        _ => None,
+    }
+}
+
+/// One step from `at` along `0..=last`, or all the way.
+fn along(at: usize, by: i8, all: bool, last: usize) -> usize {
+    match by {
+        0 => at,
+        1 if all => last,
+        1 => (at + 1).min(last),
+        _ if all => 0,
+        _ => at.saturating_sub(1),
+    }
+}
+
+impl ProjectPane {
+    /// Whether tables are shown as their author makes them, not as they are filled in.
+    fn defines_tables(&self, cx: &App) -> bool {
+        self.authoring(cx) && !(self.tables.trying && self.is_library())
+    }
+
+    fn table_access(&self, step: &Step, cx: &App) -> Access {
+        let draft = self.drafts.get(&step.id);
+        if draft.map_or(step.answer.complete, |draft| draft.complete) {
+            Access::Look
+        } else if self.defines_tables(cx) {
+            if self.may_author(ChecklistRight::EditSteps, cx) {
+                Access::Define
+            } else {
+                Access::Look
+            }
+        } else if self.may_in_list(ChecklistRight::Answer, cx) {
+            Access::Fill
+        } else {
+            Access::Look
+        }
+    }
+
+    fn open_step(&self, id: &str) -> Option<&Step> {
+        self.checklist.as_ref()?.step(id)
+    }
+
+    /// The step's table as its author made it, or with what was entered.
+    fn table_grid(&self, step: &Step, defines: bool) -> Option<Rc<Grid>> {
+        Some(Rc::clone(&self.shown_table(step, defines)?.grid))
+    }
+
+    fn shown_table(&self, step: &Step, defines: bool) -> Option<Rc<Shown>> {
+        let table = step.table.as_ref()?;
+        if step.answer_type != arke_project::AnswerType::Table {
+            return None;
+        }
+        let draft = self.drafts.get(&step.id);
+        let value = draft.map_or(step.answer.value.as_ref(), |draft| draft.value.as_ref());
+        let entries = entries_of(value).filter(|_| !defines);
+        let mut grids = self.tables.grids.borrow_mut();
+        let key = (step.id.clone(), defines);
+        if let Some(made) = grids.get(&key)
+            && made.table == *table
+            && made.entries.as_ref() == entries
+        {
+            return Some(Rc::clone(&made.shown));
+        }
+        let grid = table.grid(entries);
+        let shown = Rc::new(Shown {
+            widths: draw::auto_widths(&grid, &self.tables.style),
+            open: grid.open_cells().len(),
+            grid: Rc::new(grid),
+        });
+        let made = Made {
+            table: table.clone(),
+            entries: entries.cloned(),
+            shown: Rc::clone(&shown),
+        };
+        grids.insert(key, made);
+        Some(shown)
+    }
+
+    /// The picked cells, what they may be used for, and the table they are in.
+    fn picked_cells(&self, cx: &App) -> Option<(Picked, Access, Rc<Grid>, Block)> {
+        let picked = self.tables.picked.clone()?;
+        let step = self.open_step(&picked.step)?;
+        let grid = self.table_grid(step, self.defines_tables(cx))?;
+        let block = Block::of(&grid, &picked)?;
+        Some((picked, self.table_access(step, cx), grid, block))
+    }
+
+    fn pick_cell(&mut self, step: &str, cell: CellId) {
+        self.tables.picked = Some(Picked::one(step, cell));
+        self.tables.reveal.set(true);
+    }
+
+    /// Picks the cell at a place of the step's table as it is by now, or the last one before it.
+    fn pick_place(&mut self, step: &str, row: usize, column: usize, cx: &App) {
+        let grid = self.open_step(step);
+        let grid = grid.and_then(|step| self.table_grid(step, self.defines_tables(cx)));
+        let cell = grid.and_then(|grid| {
+            let row = grid.rows.get(row).or_else(|| grid.rows.last())?;
+            let cell = row.cells.get(column).or_else(|| row.cells.last())?;
+            Some(cell.id.clone())
+        });
+        match cell {
+            Some(cell) => self.pick_cell(step, cell),
+            None => self.tables.picked = None,
+        }
+    }
+
+    /// Moves to the cell next to the picked one, or with `extend` picks up to it.
+    fn move_cell(&mut self, by: (i8, i8), extend: bool, all: bool, cx: &mut Context<Self>) {
+        let Some((picked, _, grid, _)) = self.picked_cells(cx) else {
+            return;
+        };
+        let at = if extend { &picked.to } else { &picked.from };
+        let Some((row, column)) = grid.place(at) else {
+            return;
+        };
+        let row = along(row, by.0, all, grid.rows.len() - 1);
+        let column = along(column, by.1, all, grid.columns.len() - 1);
+        let cell = grid.rows[row].cells[column].id.clone();
+        let from = if extend { picked.from } else { cell.clone() };
+        self.tables.picked = Some(Picked {
+            step: picked.step,
+            from,
+            to: cell,
+        });
+        self.tables.reveal.set(true);
+        cx.notify();
+    }
+
+    /// Goes to the next cell in reading order that can be written in. Whether there was one.
+    fn step_cell(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let typing = self.tables.typing(window, cx);
+        if !typing && !self.focus.is_focused(window) {
+            return false;
+        }
+        self.finish_cell(cx);
+        let Some((picked, access, grid, _)) = self.picked_cells(cx) else {
+            return false;
+        };
+        let cells: Vec<_> = grid.rows.iter().flat_map(|row| &row.cells).collect();
+        let at = cells.iter().position(|cell| cell.id == picked.from);
+        let fits = |cell: &&&arke_project::GridCell| access != Access::Fill || cell.is_open();
+        let next = at.and_then(|at| {
+            if forward {
+                cells[at + 1..].iter().find(fits)
+            } else {
+                cells[..at].iter().rev().find(fits)
+            }
+        });
+        window.focus(&self.focus, cx);
+        let Some(next) = next else {
+            return false;
+        };
+        self.pick_cell(&picked.step, next.id.clone());
+        cx.notify();
+        true
+    }
+
+    pub(super) fn next_cell(&mut self, _: &NextCell, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.step_cell(true, window, cx) {
+            cx.propagate();
+        }
+    }
+
+    pub(super) fn prev_cell(&mut self, _: &PrevCell, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.step_cell(false, window, cx) {
+            cx.propagate();
+        }
+    }
+
+    /// A key while cells are picked, or one is written in. Whether it was for them.
+    pub(super) fn table_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let used = self.size_key(event, window, cx) || self.cell_key(event, window, cx);
+        if used {
+            // Or the letter that begins an entry would be typed in it a second time.
+            cx.stop_propagation();
+            cx.notify();
+        }
+        used
+    }
+
+    fn cell_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = event.keystroke.key.as_str();
+        let mods = &event.keystroke.modifiers;
+        let by = match key {
+            "up" => Some((-1, 0)),
+            "down" => Some((1, 0)),
+            "left" => Some((0, -1)),
+            "right" => Some((0, 1)),
+            _ => None,
+        };
+        if self.tables.typing(window, cx) {
+            // The field uses the arrows it has a line or a letter for.
+            let Some(by) = by.filter(|by| by.0 != 0 && !mods.modified()) else {
+                return false;
+            };
+            self.finish_cell(cx);
+            window.focus(&self.focus, cx);
+            self.move_cell(by, false, false, cx);
+            return true;
+        }
+        if !self.focus.is_focused(window) || mods.platform {
+            return false;
+        }
+        let Some((picked, _, grid, _)) = self.picked_cells(cx) else {
+            return false;
+        };
+        if let Some(by) = by.filter(|_| !mods.alt) {
+            self.move_cell(by, mods.shift, mods.control, cx);
+            return true;
+        }
+        match key {
+            "home" | "end" if !mods.alt => {
+                let side = if key == "home" { -1 } else { 1 };
+                let down = if mods.control { side } else { 0 };
+                self.move_cell((down, side), mods.shift, true, cx);
+            }
+            "enter" if !mods.control && !mods.alt => {
+                let down = if mods.shift { -1 } else { 1 };
+                self.move_cell((down, 0), false, false, cx);
+            }
+            "f2" if !mods.modified() => self.write_cell(None, window, cx),
+            "delete" | "backspace" if !mods.modified() => self.clear_cells(cx),
+            "menu" | "f10" if key == "menu" || mods.shift => self.open_cell_menu_by_key(cx),
+            "a" | "c" | "x" | "v" | "z" if mods.control && !mods.shift && !mods.alt => match key {
+                "a" => {
+                    let last = grid.rows.last().and_then(|row| row.cells.last());
+                    let first = grid.rows.first().and_then(|row| row.cells.first());
+                    if let Some((first, last)) = first.zip(last) {
+                        self.tables.picked = Some(Picked {
+                            step: picked.step,
+                            from: first.id.clone(),
+                            to: last.id.clone(),
+                        });
+                    }
+                }
+                "c" => self.copy_cells(cx),
+                "x" => {
+                    self.copy_cells(cx);
+                    self.clear_cells(cx);
+                }
+                "v" => self.paste_cells(cx),
+                _ => self.undo_cells(cx),
+            },
+            _ => {
+                // With both Ctrl and Alt a key can still type: they are what AltGr is.
+                let typed = event.keystroke.key_char.as_deref();
+                let typed = typed
+                    .filter(|text| mods.control == mods.alt && !text.chars().any(char::is_control));
+                let Some(typed) = typed.filter(|text| !text.is_empty()) else {
+                    return false;
+                };
+                self.write_cell(Some(typed), window, cx);
+            }
+        }
+        true
+    }
+
+    /// Opens the picked cell to write in, with `typed` in place of what it held.
+    fn write_cell(&mut self, typed: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_cell(cx);
+        let Some((picked, access, grid, _)) = self.picked_cells(cx) else {
+            return;
+        };
+        let Some(cell) = grid.cell(&picked.from) else {
+            return;
+        };
+        if access == Access::Look || (access == Access::Fill && !cell.is_open()) {
+            self.say_locked(&picked.step);
+            cx.notify();
+            return;
+        }
+        let was = self.tables.style.typed(&cell.text);
+        let text = typed.unwrap_or(&was).to_owned();
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new("", cx);
+            input.set_text(text, cx);
+            input.set_wrap(Some(8), cx);
+            input
+        });
+        let handle = input.focus_handle(cx);
+        let events = [
+            cx.subscribe_in(&input, window, |pane, _, event, window, cx| match event {
+                InputEvent::Confirm => {
+                    pane.finish_cell(cx);
+                    window.focus(&pane.focus, cx);
+                    pane.move_cell((1, 0), false, false, cx);
+                }
+                InputEvent::Cancel => {
+                    pane.tables.editor = None;
+                    window.focus(&pane.focus, cx);
+                    cx.notify();
+                }
+                InputEvent::Changed => cx.notify(),
+            }),
+            cx.on_blur(&handle, window, |pane, _, cx| pane.finish_cell(cx)),
+        ];
+        self.tables.picked = Some(Picked::one(&picked.step, picked.from.clone()));
+        self.tables.reveal.set(true);
+        self.tables.editor = Some(Editor {
+            step: picked.step,
+            cell: picked.from,
+            defines: access == Access::Define,
+            was,
+            input,
+            _events: events,
+        });
+        window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    fn say_locked(&mut self, step: &str) {
+        let complete = self.open_step(step).is_some_and(|step| {
+            let draft = self.drafts.get(&step.id);
+            draft.map_or(step.answer.complete, |draft| draft.complete)
+        });
+        self.notice = Some(if complete {
+            t!("project.step_complete").into_owned()
+        } else {
+            t!("table.cell_locked").into_owned()
+        });
+    }
+
+    /// Takes what was typed out of the open cell, without saving it yet. Returns its step, and
+    /// whether it is the table that changed.
+    pub(super) fn settle_cell(&mut self, cx: &App) -> Option<(String, bool)> {
+        let editor = self.tables.editor.take()?;
+        let typed = editor.input.read(cx).text().to_owned();
+        if typed == editor.was {
+            return None;
+        }
+        let step = self.open_step(&editor.step)?;
+        let grid = self.table_grid(step, editor.defines)?;
+        let Some(cell) = grid.cell(&editor.cell) else {
+            self.notice = Some(t!("table.cell_gone").into_owned());
+            return None;
+        };
+        let text = self.tables.style.stored(&typed, cell.setup.shape);
+        if text == cell.text {
+            return None;
+        }
+        let write = vec![(editor.cell, text)];
+        if editor.defines {
+            self.queue_edits(&editor.step, vec![TableEdit::Write(write)]);
+        } else {
+            self.enter(&editor.step, |entries, table| {
+                for (id, text) in &write {
+                    entries.write(table, id, text);
+                }
+            })?;
+        }
+        Some((editor.step, editor.defines))
+    }
+
+    /// Saves what was typed in the open cell and closes it.
+    pub(super) fn finish_cell(&mut self, cx: &mut Context<Self>) {
+        if self.tables.editor.is_none() {
+            return;
+        }
+        match self.settle_cell(cx) {
+            Some((_, true)) => self.write_next_job(cx),
+            Some((step, false)) => self.save_step(&step, cx),
+            None => {}
+        }
+        cx.notify();
+    }
+
+    /// Changes what is entered in a step's table. `None` if there is no such table to fill in.
+    fn enter<R>(
+        &mut self,
+        step_id: &str,
+        change: impl FnOnce(&mut TableEntries, &Table) -> R,
+    ) -> Option<R> {
+        let list = self.checklist.as_ref()?;
+        let table = list.step(step_id)?.table.as_ref()?;
+        let draft = self.drafts.get_mut(step_id)?;
+        if draft.complete {
+            return None;
+        }
+        let was = entries_of(draft.value.as_ref())
+            .cloned()
+            .unwrap_or_default();
+        let mut next = was.clone();
+        let out = change(&mut next, table);
+        if next != was {
+            draft.value = AnswerValue::Table(next.clone()).unless_blank();
+            let undone = Undone {
+                list: list.id.clone(),
+                step: step_id.to_owned(),
+                what: What::Entries(was, next),
+            };
+            self.tables.note(undone);
+        }
+        Some(out)
+    }
+
+    /// Puts changes of a step's table in line for the file, and shows them already where they come
+    /// out the same there.
+    fn queue_edits(&mut self, step: &str, edits: Vec<TableEdit>) {
+        if let Some(path) = self.checklist_path.clone() {
+            self.tables.jobs.push_back(Job {
+                path,
+                step: step.to_owned(),
+                work: Work::Edit(edits),
+            });
+            self.show_jobs();
+        }
+    }
+
+    fn edit_step_table(&mut self, step: &str, edits: Vec<TableEdit>, cx: &mut Context<Self>) {
+        self.queue_edits(step, edits);
+        self.write_next_job(cx);
+        cx.notify();
+    }
+
+    /// Makes the changes in line in the checklist shown. New rows and columns get their ids in the
+    /// file: from the first of them on, the others wait for it.
+    pub(super) fn show_jobs(&mut self) {
+        let Some(list) = &mut self.checklist else {
+            return;
+        };
+        for job in &self.tables.jobs {
+            if self.checklist_path.as_ref() != Some(&job.path) {
+                continue;
+            }
+            let steps = list.groups.iter_mut().flat_map(|group| &mut group.steps);
+            let step = steps.into_iter().find(|step| step.id == job.step);
+            let Some(table) = step.and_then(|step| step.table.as_mut()) else {
+                continue;
+            };
+            match &job.work {
+                Work::Edit(edits) => {
+                    for edit in edits {
+                        let waits = matches!(
+                            edit,
+                            TableEdit::Paste { .. }
+                                | TableEdit::InsertRow { .. }
+                                | TableEdit::InsertColumn { .. }
+                        );
+                        if waits || table.edit(edit).is_err() {
+                            return;
+                        }
+                    }
+                }
+                Work::Put(both) => table.clone_from(&both.1),
+            }
+        }
+    }
+
+    fn write_next_job(&mut self, cx: &mut Context<Self>) {
+        if self.tables.writing {
+            return;
+        }
+        let Some(job) = self.tables.jobs.pop_front() else {
+            return;
+        };
+        self.tables.writing = true;
+        let who = actor(cx);
+        cx.spawn(async move |this, cx| {
+            let (job, done, now) = cx
+                .background_spawn(async move {
+                    let done = job.run(&who);
+                    // What is shown went ahead of the file: it is put right.
+                    let now = done
+                        .is_err()
+                        .then(|| arke_project::load_checklist(&job.path).ok())
+                        .flatten();
+                    (job, done, now)
+                })
+                .await;
+            let _ = this.update(cx, |pane, cx| {
+                pane.tables.writing = false;
+                pane.job_done(job, done, now, cx);
+                pane.write_next_job(cx);
+                if !pane.tables.writing && std::mem::take(&mut pane.tables.undo_waits) {
+                    pane.undo_cells(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn job_done(
+        &mut self,
+        job: Job,
+        done: Result<(Checklist, Option<Table>), Error>,
+        now: Option<Checklist>,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.checklist_path.as_ref() == Some(&job.path);
+        let list = match done {
+            Ok((list, was)) => {
+                let next = list.step(&job.step).and_then(|step| step.table.clone());
+                if let Some((was, next)) = was.zip(next)
+                    && open
+                    && was != next
+                {
+                    self.tables.note(Undone {
+                        list: list.id.clone(),
+                        step: job.step,
+                        what: What::Made(Box::new((was, next))),
+                    });
+                }
+                Some(list)
+            }
+            Err(error) => {
+                self.error = Some(error_text(&error));
+                now
+            }
+        };
+        let Some(list) = list.filter(|list| open && !self.holds_newer(list)) else {
+            return;
+        };
+        self.list_saved_at = self.reload_token;
+        self.refresh_open_checklist(list, cx);
+        self.refresh_lists(cx);
+    }
+
+    /// Writes in cells of one table, where that is allowed.
+    fn write_cells(&mut self, step: &str, cells: Vec<(CellId, String)>, cx: &mut Context<Self>) {
+        let access = self.open_step(step).map(|step| self.table_access(step, cx));
+        match access {
+            _ if cells.is_empty() => {}
+            Some(Access::Define) => self.edit_step_table(step, vec![TableEdit::Write(cells)], cx),
+            Some(Access::Fill) => {
+                self.enter(step, |entries, table| {
+                    for (id, text) in &cells {
+                        entries.write(table, id, text);
+                    }
+                });
+                self.save_step(step, cx);
+            }
+            _ => self.say_locked(step),
+        }
+        cx.notify();
+    }
+
+    fn clear_cells(&mut self, cx: &mut Context<Self>) {
+        let Some((picked, access, grid, block)) = self.picked_cells(cx) else {
+            return;
+        };
+        let cells = block.cells(&grid);
+        let open = |cell: &&&arke_project::GridCell| access != Access::Fill || cell.is_open();
+        let full = cells.iter().filter(open).filter(|c| !c.text.is_empty());
+        let full: Vec<_> = full.map(|cell| (cell.id.clone(), String::new())).collect();
+        if full.is_empty() && !cells.iter().any(|cell| open(&cell)) {
+            self.say_locked(&picked.step);
+        }
+        self.write_cells(&picked.step, full, cx);
+    }
+
+    /// Copies the picked cells as a spreadsheet does, the way they are shown.
+    fn copy_cells(&self, cx: &mut Context<Self>) {
+        let Some((picked, _, grid, _)) = self.picked_cells(cx) else {
+            return;
+        };
+        let style = &self.tables.style;
+        let rows: Vec<Vec<String>> = grid
+            .between(&picked.from, &picked.to)
+            .into_iter()
+            .map(|row| {
+                let cells = row.into_iter();
+                cells
+                    .map(|cell| cell.figure.shown(cell.setup.shape, style))
+                    .collect()
+            })
+            .collect();
+        let text = arke_project::clipboard_text(&rows);
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+
+    fn paste_cells(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return;
+        };
+        let Some((picked, access, grid, block)) = self.picked_cells(cx) else {
+            return;
+        };
+        let typed = arke_project::clipboard_cells(&text);
+        let style = self.tables.style;
+        // One value goes in every cell picked.
+        if let [row] = typed.as_slice()
+            && let [value] = row.as_slice()
+        {
+            let cells = block.cells(&grid).into_iter();
+            let cells = cells.filter(|cell| access != Access::Fill || cell.is_open());
+            let cells: Vec<_> = cells
+                .map(|cell| (cell.id.clone(), style.stored(value, cell.setup.shape)))
+                .collect();
+            if cells.is_empty() {
+                self.say_locked(&picked.step);
+            }
+            self.write_cells(&picked.step, cells, cx);
+            return;
+        }
+        let shape = |down: usize, right: usize| {
+            let row = grid.rows.get(block.top + down);
+            let row = row.unwrap_or(&grid.rows[block.top]);
+            row.cells
+                .get(block.left + right)
+                .and_then(|cell| cell.setup.shape)
+        };
+        let cells: Vec<Vec<String>> = typed
+            .iter()
+            .enumerate()
+            .map(|(down, row)| {
+                let cells = row.iter().enumerate();
+                cells
+                    .map(|(right, text)| style.stored(text, shape(down, right)))
+                    .collect()
+            })
+            .collect();
+        let at = grid.rows[block.top].cells[block.left].id.clone();
+        match access {
+            Access::Define => {
+                self.edit_step_table(&picked.step, vec![TableEdit::Paste { at, cells }], cx);
+            }
+            Access::Fill => {
+                let done = self.enter(&picked.step, |entries, table| {
+                    entries.paste(table, &at, &cells)
+                });
+                if let Some(done) = done.filter(|done| done.left_out > 0) {
+                    self.notice =
+                        Some(t!("table.paste_left_out", count = done.left_out).into_owned());
+                }
+                self.save_step(&picked.step, cx);
+            }
+            Access::Look => self.say_locked(&picked.step),
+        }
+        cx.notify();
+    }
+
+    /// Takes the last change of a table back.
+    fn undo_cells(&mut self, cx: &mut Context<Self>) {
+        if self.tables.writing {
+            self.tables.undo_waits = true;
+            return;
+        }
+        let open = self.checklist.as_ref().map(|list| list.id.clone());
+        let Some(last) = self.tables.undo.pop() else {
+            return;
+        };
+        let access = self.open_step(&last.step);
+        let access = access.map(|step| self.table_access(step, cx));
+        let fits = match last.what {
+            What::Entries(..) => access == Some(Access::Fill),
+            What::Made(_) => access == Some(Access::Define),
+        };
+        if open.as_ref() != Some(&last.list) || !fits {
+            self.tables.undo.push(last);
+            return;
+        }
+        match last.what {
+            What::Entries(was, next) => {
+                if let Some(draft) = self.drafts.get_mut(&last.step) {
+                    let now = entries_of(draft.value.as_ref())
+                        .cloned()
+                        .unwrap_or_default();
+                    // Only this change goes, not what came since.
+                    let (back, _) = TableEntries::merged(&next, &was, &now);
+                    draft.value = AnswerValue::Table(back).unless_blank();
+                }
+                self.save_step(&last.step, cx);
+            }
+            What::Made(both) => {
+                if let Some(path) = self.checklist_path.clone() {
+                    let (was, next) = *both;
+                    self.tables.jobs.push_back(Job {
+                        path,
+                        step: last.step,
+                        work: Work::Put(Box::new((next, was))),
+                    });
+                    self.write_next_job(cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn add_row_beside(&mut self, below: bool, cx: &mut Context<Self>) {
+        let Some((picked, access, grid, block)) = self.picked_cells(cx) else {
+            return;
+        };
+        let at = if below { block.bottom } else { block.top };
+        let beside = grid.rows[at].id.clone();
+        self.add_row_at(&picked.step, access, beside, below, Some(block.left), cx);
+    }
+
+    /// Adds a row next to another, and picks it at `column` if there is one given.
+    fn add_row_at(
+        &mut self,
+        step: &str,
+        access: Access,
+        beside: String,
+        below: bool,
+        column: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        match access {
+            Access::Define => {
+                let after = below;
+                self.edit_step_table(step, vec![TableEdit::InsertRow { beside, after }], cx);
+            }
+            Access::Fill => {
+                let row = self.enter(step, |entries, table| {
+                    entries.add_row(table, &beside, below)
+                });
+                let Some(row) = row.flatten() else {
+                    self.error = Some(t!("table.full").into_owned());
+                    cx.notify();
+                    return;
+                };
+                let grid = self.open_step(step);
+                let grid = grid.and_then(|step| self.table_grid(step, false));
+                let at = grid.and_then(|grid| {
+                    let row = grid.rows.iter().position(|held| held.id == row)?;
+                    let open = grid.rows[row]
+                        .cells
+                        .iter()
+                        .position(arke_project::GridCell::is_open);
+                    Some((row, column.or(open)?))
+                });
+                if let Some((row, column)) = at {
+                    self.pick_place(step, row, column, cx);
+                }
+                self.save_step(step, cx);
+            }
+            Access::Look => {}
+        }
+        cx.notify();
+    }
+
+    fn delete_picked_rows(&mut self, cx: &mut Context<Self>) {
+        let Some((picked, access, grid, block)) = self.picked_cells(cx) else {
+            return;
+        };
+        let rows = block.rows(&grid);
+        match access {
+            Access::Define => {
+                self.edit_step_table(&picked.step, vec![TableEdit::DeleteRows(rows)], cx);
+            }
+            Access::Fill => {
+                let gone = self.enter(&picked.step, |entries, table| {
+                    entries.delete_rows(table, &rows)
+                });
+                if gone.is_some_and(|gone| gone < rows.len()) {
+                    self.notice = Some(t!("table.rows_stay").into_owned());
+                }
+                self.save_step(&picked.step, cx);
+            }
+            Access::Look => return,
+        }
+        self.pick_place(&picked.step, block.top, block.left, cx);
+        cx.notify();
+    }
+
+    /// Why a step can't be completed yet, if it can't: which cells of its table are open, or that
+    /// it has no answer.
+    pub(super) fn answer_wanted(
+        &mut self,
+        step_id: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        self.finish_cell(cx);
+        self.pull_comments(cx);
+        let step = self.checklist.as_ref()?.step(step_id)?;
+        let value = self.drafts.get(step_id)?.value.as_ref();
+        if step.is_answered(value) {
+            return None;
+        }
+        let Some(grid) = step.grid(value) else {
+            return Some(t!("project.answer_first").into_owned());
+        };
+        let open = grid.open_cells();
+        let named = |misfit: bool| {
+            let cells = open.iter().filter(|cell| cell.misfit == misfit);
+            let mut names: Vec<&str> = cells.map(|cell| cell.name.as_str()).collect();
+            let more = names.len() > 12;
+            names.truncate(12);
+            let text = names.join(", ");
+            if more { format!("{text}…") } else { text }
+        };
+        let (empty, wrong) = (named(false), named(true));
+        let mut out = Vec::new();
+        if !empty.is_empty() {
+            out.push(t!("table.fill_first", cells = empty).into_owned());
+        }
+        if !wrong.is_empty() {
+            out.push(t!("table.not_numbers", cells = wrong).into_owned());
+        }
+        Some(out.join(" "))
+    }
+}
+
+/// A table with its answer as text: one line for each row, for searching and to show it apart from
+/// a checklist.
+pub(super) fn table_rows(
+    step: &Step,
+    value: Option<&AnswerValue>,
+    style: &NumberStyle,
+) -> Option<Vec<Vec<String>>> {
+    let grid = step.grid(value)?;
+    let rows = grid.rows.iter().map(|row| {
+        let cells = row.cells.iter();
+        cells
+            .map(|cell| cell.figure.shown(cell.setup.shape, style))
+            .collect()
+    });
+    Some(rows.collect())
+}
+
+/// The table of a step in Markdown, if it has one.
+pub(super) fn markdown(step: &Step, style: &NumberStyle) -> Option<String> {
+    let rows = table_rows(step, step.answer.value.as_ref(), style)?;
+    let line = |cells: &Vec<String>| {
+        let cells = cells.iter().map(|text| {
+            let text = text.replace('\\', "\\\\").replace('|', "\\|");
+            text.replace(['\r', '\n'], " ")
+        });
+        format!("| {} |\n", cells.collect::<Vec<_>>().join(" | "))
+    };
+    let mut out = String::new();
+    for (ix, row) in rows.iter().enumerate() {
+        out.push_str(&line(row));
+        if ix == 0 {
+            out.push('|');
+            out.push_str(&" --- |".repeat(row.len()));
+            out.push('\n');
+        }
+    }
+    Some(out)
+}

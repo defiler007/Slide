@@ -1717,6 +1717,10 @@ impl Shell for RemoteShell {
     fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
         self.inner.drives_now()
     }
+    fn number_style(&self) -> arke_project::NumberStyle {
+        self.inner.number_style()
+    }
+
     fn recent_files_enabled(&self) -> bool {
         self.inner.recent_files_enabled()
     }

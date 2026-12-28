@@ -2165,7 +2165,10 @@ fn previewing_a_project_moves_no_files() {
     let project = ready_project(dir.path(), "Preview");
     let loose = project.root.join("loose.txt");
     std::fs::write(&loose, b"loose").unwrap();
-    let preview = crate::workspace::project::preview_markdown(&project.root.join("Preview.slide"));
+    let preview = crate::workspace::project::preview_markdown(
+        &project.root.join("Preview.slide"),
+        &arke_project::NumberStyle::default(),
+    );
     assert!(preview.unwrap().contains("# Preview"));
     assert!(loose.is_file());
 }
@@ -2282,7 +2285,9 @@ fn a_checklist_preview_shows_every_comment_and_a_title() {
     };
     arke_project::save_answers(&list, &[answer], &project_actor()).unwrap();
     arke_project::set_checklist_title(&list, "", &project_actor()).unwrap();
-    let shown = crate::workspace::project::preview_markdown(&list).unwrap();
+    let shown =
+        crate::workspace::project::preview_markdown(&list, &arke_project::NumberStyle::default())
+            .unwrap();
     assert!(
         shown.contains("Sales") && shown.contains("Ask first"),
         "{shown}"

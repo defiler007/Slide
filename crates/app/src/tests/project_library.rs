@@ -51,7 +51,20 @@ pub(super) fn wait_until_gone(cx: &mut VisualTestContext, selector: &'static str
     panic!("{selector} is still drawn");
 }
 
-fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
+/// As [`wait_until_gone`], with the project refreshing meanwhile.
+pub(super) fn wait_until_gone_refreshing(cx: &mut VisualTestContext, selector: &'static str) {
+    for _ in 0..500 {
+        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.run_until_parked();
+        if cx.debug_bounds(selector).is_none() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("{selector} is still drawn");
+}
+
+pub(super) fn right_click(cx: &mut VisualTestContext, selector: &'static str) {
     let at = cx.debug_bounds(selector).unwrap().center();
     for down in [true, false] {
         let (button, none) = (gpui::MouseButton::Right, gpui::Modifiers::none());
@@ -210,7 +223,7 @@ fn a_library_is_always_edited_and_keeps_no_answers(cx: &mut TestAppContext) {
     assert!(!held.step(&step).unwrap().answer.complete);
 }
 
-fn open_row(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn open_row(cx: &mut VisualTestContext, selector: &'static str) {
     let position = cx.debug_bounds(selector).unwrap().center();
     for click_count in [1, 2] {
         cx.simulate_event(gpui::MouseDownEvent {
@@ -251,7 +264,9 @@ fn publishing_gives_every_item_its_version(cx: &mut TestAppContext) {
             .and_then(|props| props.library)
             .is_some_and(|mark| mark.version == "1.0.0.0" && mark.name == "Audit")
     });
-    let shown = crate::workspace::project::preview_markdown(&list).unwrap();
+    let shown =
+        crate::workspace::project::preview_markdown(&list, &arke_project::NumberStyle::default())
+            .unwrap();
     assert!(shown.contains("Audit · Version 1.0.0.0"), "{shown}");
 
     // Its properties say so too, and Escape closes them.

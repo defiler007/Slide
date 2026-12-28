@@ -14,14 +14,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, AnswerType, AnswerValue, ChangeKind, Checklist, Error, Field, Held, ItemNews,
+    Actor, AnswerType, AnswerValue, CellId, ChangeKind, Checklist, Error, Field, Held, ItemNews,
     LibraryNews, MarkFile, Picks, Published, Role, RuleIssue, RuleWhen, Step, StepPatch, StepRule,
-    Take, Updated, Version, add_file, add_group, add_step, apply_update, create_checklist,
-    create_folder, create_library, create_project, delete_item, delete_steps, docs_dir,
-    duplicate_library, import_library, item_origin, library_news, link_by_name, load_checklist,
-    load_project, move_step, place_step, preview_update, publish_library, rename_item,
-    save_answers, save_project_tag, set_file_tags, set_signoff, set_step_rules, set_step_tags,
-    unlock_checklist, update_step,
+    TableEdit, TableEntries, Take, Updated, Version, add_file, add_group, add_step, apply_update,
+    create_checklist, create_folder, create_library, create_project, delete_item, delete_steps,
+    docs_dir, duplicate_library, edit_table, import_library, item_origin, library_news,
+    link_by_name, load_checklist, load_project, move_step, place_step, preview_update,
+    publish_library, rename_item, save_answers, save_project_tag, set_file_tags, set_signoff,
+    set_step_rules, set_step_tags, set_table, unlock_checklist, update_step,
 };
 
 /// The version `number`.0.0.0.
@@ -835,4 +835,67 @@ fn a_project_that_notes_its_origins_is_not_asked_about_names() {
     )
     .unwrap();
     assert_eq!(library_news(&other, world.dir.path()).unwrap().len(), 1);
+}
+
+#[test]
+fn a_table_comes_over_unless_it_would_lose_figures() {
+    let world = world();
+    let here = world.here(&world.bank);
+    let first = steps(&world.bank)[0].id.clone();
+    set_table(&world.bank, &first, 2, 3, &me()).unwrap();
+    world.publish();
+    world.take_all(Take::Merge);
+    let table = steps(&here)[0].table.clone().unwrap();
+    assert_eq!(steps(&world.bank)[0].table, Some(table.clone()));
+    assert!(world.all_news().is_empty());
+
+    // A figure in the first column stays through a new title, and holds up the column's end.
+    let cell = CellId::new(&table.rows[1].id, &table.columns[0].id);
+    let mut entries = TableEntries::default();
+    assert!(entries.write(&table, &cell, "12"));
+    let entered = Some(AnswerValue::Table(entries));
+    answer(&here, 0, entered.clone(), "", false);
+    let title = CellId::new(&table.rows[0].id, &table.columns[0].id);
+    let edit = TableEdit::Write(vec![(title, "Amount".into())]);
+    edit_table(&world.bank, &first, &[edit], &me()).unwrap();
+    world.publish();
+    let news = world.news();
+    let field = &item(&news, "Bank.list").parts[0].fields[0];
+    assert_eq!((field.field, field.held), (Field::Table, false));
+    world.take_all(Take::Merge);
+    let now = steps(&here).remove(0);
+    assert_eq!(now.table, steps(&world.bank)[0].table);
+    assert_eq!(now.answer.value, entered);
+
+    let gone = TableEdit::DeleteColumns(vec![table.columns[0].id.clone()]);
+    edit_table(&world.bank, &first, &[gone], &me()).unwrap();
+    say(&world.bank, 0, "First");
+    world.publish();
+    let news = world.news();
+    let fields = &item(&news, "Bank.list").parts[0].fields;
+    let held: Vec<_> = fields.iter().map(|news| (news.field, news.held)).collect();
+    assert_eq!(held, [(Field::Text, false), (Field::Table, true)]);
+    world.apply(&news, &all(&news, Take::Library));
+    assert_eq!(steps(&here)[0].table, now.table);
+    assert!(world.all_news().is_empty(), "it waits");
+    answer(&here, 0, None, "", false);
+    world.take_all(Take::Merge);
+    assert_eq!(steps(&here)[0].table, steps(&world.bank)[0].table);
+
+    // What both changed is asked about, and one changed here was worked on.
+    let second = CellId::new(&table.rows[0].id, &table.columns[1].id);
+    let write = |list: &Path, text: &str| {
+        let id = steps(list)[0].id.clone();
+        let edit = TableEdit::Write(vec![(second.clone(), text.into())]);
+        edit_table(list, &id, &[edit], &me()).unwrap();
+    };
+    write(&here, "Mine");
+    write(&world.bank, "Theirs");
+    world.publish();
+    assert!(item(&world.news(), "Bank.list").parts[0].fields[0].conflict);
+    world.take_all(Take::Merge);
+    delete_steps(&world.bank, std::slice::from_ref(&first), &me()).unwrap();
+    world.publish();
+    assert!(world.all_news().is_empty(), "it was worked on");
+    assert_eq!(steps(&here).len(), 3);
 }

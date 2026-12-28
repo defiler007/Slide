@@ -32,9 +32,11 @@ pub(crate) mod library;
 mod password;
 pub(crate) mod rules;
 mod search_panel;
+pub(crate) mod tables;
 
 use self::rules::{Judged, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
+use self::tables::Tables;
 use super::TooltipBelowExt as _;
 use super::Workspace;
 use super::{ColorChange, Spectrum};
@@ -318,6 +320,10 @@ pub(crate) struct ProjectPane {
     circles_open: bool,
     rule_edit: Option<RuleEdit>,
     tag_dialog: Option<TagDialog>,
+    /// The tables in the open checklist.
+    tables: Tables,
+    /// The steps whose answers are being saved, and whether they changed again since.
+    saving: HashMap<String, bool>,
     lists: Vec<(PathBuf, Checklist)>,
     project_steps: Vec<StepRef>,
     setup_details: ProjectDetails,
@@ -1425,6 +1431,7 @@ impl ProjectPane {
         workspace: gpui::WeakEntity<super::Workspace>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let tables = Tables::new(shell.number_style());
         Self {
             path,
             focus: cx.focus_handle(),
@@ -1559,6 +1566,8 @@ impl ProjectPane {
             circles_open: false,
             rule_edit: None,
             tag_dialog: None,
+            tables,
+            saving: HashMap::new(),
             lists: Vec::new(),
             project_steps: Vec::new(),
             setup_details: ProjectDetails::default(),
@@ -2253,6 +2262,8 @@ impl ProjectPane {
         let same_list = self.checklist_path.as_ref() == Some(&path);
         if !same_list {
             self.save_before_leaving(cx);
+            self.tables.leave();
+            self.saving.clear();
             self.rule_edit = None;
             self.unlock_reason = None;
             self.selected_steps.clear();
@@ -2358,6 +2369,7 @@ impl ProjectPane {
         self.selected = Some(path.clone());
         self.checklist_path = Some(path.clone());
         self.checklist = Some(list.clone());
+        self.show_jobs();
         self.bind_title(&path, &list, window, cx);
         self.restore_checklist_edits(held, &list, window, cx);
         if let Some(field) = field {
@@ -2688,11 +2700,14 @@ impl ProjectPane {
             }
         }
         self.checklist = Some(list);
+        self.show_jobs();
     }
 
     /// What is typed or ticked in the open checklist and not saved yet.
     fn unsaved(&mut self, cx: &App) -> Option<Unsaved> {
+        self.settle_cell(cx);
         self.pull_comments(cx);
+        let tables = self.tables.take_jobs();
         let path = self.checklist_path.clone()?;
         let list = self.checklist.as_ref()?;
         let steps = || list.groups.iter().flat_map(|group| &group.steps);
@@ -2729,10 +2744,12 @@ impl ProjectPane {
                 .map(|input| input.read(cx).text().to_owned())
                 .filter(|title| !same_text(title, &shown_title(&path, list)));
         }
-        (!answers.is_empty() || !wording.is_empty() || title.is_some()).then(|| Unsaved {
+        let any = !answers.is_empty() || !wording.is_empty() || !tables.is_empty();
+        (any || title.is_some()).then(|| Unsaved {
             path,
             who: actor(cx),
             answers,
+            tables,
             wording,
             title,
         })
@@ -2890,7 +2907,13 @@ impl ProjectPane {
             });
             (!same).then(|| draft.clone().patch(id.clone()))
         };
-        let changes: Vec<StepPatch> = step_ids.iter().filter_map(edited).collect();
+        let mut changes: Vec<StepPatch> = step_ids.iter().filter_map(edited).collect();
+        // One that is on its way to the file goes again once it is there: sent now, it would
+        // clash with itself.
+        changes.retain(|change| {
+            let on_its_way = self.saving.get_mut(&change.step_id);
+            on_its_way.map(|again| *again = true).is_none()
+        });
         if changes.is_empty() {
             return;
         }
@@ -2902,6 +2925,7 @@ impl ProjectPane {
             .iter()
             .map(|change| change.step_id.clone())
             .collect();
+        self.saving.extend(ids.iter().map(|id| (id.clone(), false)));
         cx.spawn(async move |this, cx| {
             let results = cx
                 .background_spawn({
@@ -2919,11 +2943,20 @@ impl ProjectPane {
                     .rev()
                     .skip(1)
                     .any(|result| matches!(result, Err(arke_project::Error::Conflict { .. })));
+                let mut again: Vec<String> = Vec::new();
+                for id in &ids {
+                    if pane.saving.remove(id) == Some(true) {
+                        again.push(id.clone());
+                    }
+                }
                 for result in results {
-                    pane.steps_saved(result, &ids, cx);
+                    again.extend(pane.steps_saved(result, &ids, cx));
                 }
                 if clash {
                     pane.conflict = Some(t!("project.conflict").to_string());
+                }
+                if !again.is_empty() {
+                    pane.save_steps(&again, cx);
                 }
                 cx.notify();
             });
@@ -2931,13 +2964,14 @@ impl ProjectPane {
         .detach();
     }
 
-    /// Takes over what came of saving these steps.
+    /// Takes over what came of saving these steps. Returns one to save again: two people filled in
+    /// other cells of the same table, and both stay.
     fn steps_saved(
         &mut self,
         saved: Result<arke_project::SaveOutcome, arke_project::Error>,
         ids: &[String],
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<String> {
         match saved {
             Ok(arke_project::SaveOutcome::Saved(list)) if self.holds_newer(&list) => {}
             Ok(arke_project::SaveOutcome::Saved(list)) => {
@@ -2974,6 +3008,15 @@ impl ProjectPane {
                 }
             }
             Err(arke_project::Error::Conflict { latest, step_id }) => {
+                let was = self.checklist.as_ref().and_then(|list| list.step(&step_id));
+                let both = was.zip(latest.step(&step_id));
+                let apart = both.is_some_and(|(was, now)| {
+                    now.answer_type == AnswerType::Table
+                        && self
+                            .drafts
+                            .get(&step_id)
+                            .is_some_and(|draft| !draft.clone().follow(&was.answer, &now.answer))
+                });
                 if let Some(step) = latest.step(&step_id)
                     && let Some(draft) = self.drafts.get_mut(&step_id)
                 {
@@ -2985,6 +3028,9 @@ impl ProjectPane {
                     }
                 }
                 self.refresh_open_checklist(*latest, cx);
+                if apart {
+                    return Some(step_id);
+                }
                 self.conflict = Some(t!("project.conflict").to_string());
             }
             Err(arke_project::Error::StepComplete) => {
@@ -2999,6 +3045,7 @@ impl ProjectPane {
             }
             Err(error) => self.error = Some(error_text(&error)),
         }
+        None
     }
 
     fn request_role(&mut self, role: Role, window: &mut Window, cx: &mut Context<Self>) {
@@ -3089,6 +3136,8 @@ impl ProjectPane {
             .bg(theme::paper())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::project_key))
+            .on_action(cx.listener(Self::next_cell))
+            .on_action(cx.listener(Self::prev_cell))
             .on_mouse_move(cx.listener(|pane, event: &MouseMoveEvent, _, cx| {
                 // Beside the tree a dragged row lands nowhere.
                 if pane.drop_on.is_some() && !pane.tree_scroll.bounds().contains(&event.position) {
@@ -3106,6 +3155,7 @@ impl ProjectPane {
                         | pane.group_menu.take().is_some()
                         | pane.column_menu.take().is_some()
                         | pane.visibility_menu.take().is_some()
+                        | pane.tables.close_menus()
                         | pane.bar_menu.take().is_some();
                     pane.column_group_open = false;
                     pane.tree_sub = None;
@@ -3118,6 +3168,7 @@ impl ProjectPane {
         body = body
             .capture_any_mouse_down(cx.listener(|pane, _: &MouseDownEvent, _, _| {
                 pane.pressed_error.clone_from(&pane.error);
+                pane.tables.pressed();
             }))
             .capture_any_mouse_up(cx.listener(|pane, _: &MouseUpEvent, _, cx| {
                 // On letting go: taking the line away sooner would move what is being clicked. An
@@ -3297,6 +3348,9 @@ impl ProjectPane {
         let bar_menu = self.render_bar_menu(cx);
         let step_menu = self.render_step_menu(cx);
         let step_type_menu = self.render_step_type_menu(cx);
+        let cell_menu = self.render_cell_menu(cx);
+        let cell_styles = self.render_cell_styles(cx);
+        let table_size = self.render_table_size(cx);
         let group_menu = self.render_group_menu(cx);
         let column_menu = self.render_column_menu(cx);
         let column_group = self.render_column_group_flyout(cx);
@@ -3311,6 +3365,9 @@ impl ProjectPane {
             .children(bar_menu)
             .children(step_menu)
             .children(step_type_menu)
+            .children(cell_menu)
+            .children(cell_styles)
+            .children(table_size)
             .children(group_menu)
             .children(column_menu)
             .children(column_group)
@@ -7795,6 +7852,7 @@ impl ProjectPane {
         };
         // A field that has the keyboard has to be there to keep it.
         let keep = open
+            || self.tables.holds(&step.id)
             || [&self.step_window.focused]
                 .into_iter()
                 .chain(&self.step_window.ends)
@@ -7839,8 +7897,10 @@ impl ProjectPane {
         } else {
             None
         };
+        let table = self.render_table(step, cx);
         self.step_frame(step, picked, dropping, cx)
             .child(line)
+            .children(table)
             .children(details)
             .into_any_element()
     }
@@ -8025,6 +8085,7 @@ impl ProjectPane {
 
     /// The steps are drawn anew: what is known of the last frame is of other steps.
     fn forget_drawn_steps(&mut self) {
+        self.tables.forget_drawn();
         self.steps_drawn.clear();
         self.step_sizes.borrow_mut().clear();
         self.step_bounds.borrow_mut().clear();
@@ -8091,8 +8152,9 @@ impl ProjectPane {
                     .on_toggle(move |on, _, cx| {
                         let step_id = step_id.clone();
                         let _ = this.update(cx, |pane, cx| {
-                            if on && !pane.is_answered(&step_id, cx) {
-                                pane.error = Some(t!("project.answer_first").into_owned());
+                            pane.finish_cell(cx);
+                            if on && let Some(wanted) = pane.answer_wanted(&step_id, cx) {
+                                pane.error = Some(wanted);
                                 cx.notify();
                                 return;
                             }
@@ -8297,12 +8359,16 @@ impl ProjectPane {
     fn render_step_type_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (at, step_id) = self.step_type_menu.clone()?;
         let current = self.checklist.as_ref()?.step(&step_id)?.answer_type;
+        if let Some(confirm) = self.render_table_convert(at, &step_id, cx) {
+            return Some(confirm);
+        }
         let mut menu = project_menu("project-step-type-menu");
         for (id, answer_type) in [
             ("step-type-yesno", AnswerType::YesNo),
             ("step-type-yesnona", AnswerType::YesNoNa),
             ("step-type-completion", AnswerType::Completion),
             ("step-type-text", AnswerType::Text),
+            ("step-type-table", AnswerType::Table),
         ] {
             let step_id = step_id.clone();
             menu = menu.child(
@@ -8310,9 +8376,7 @@ impl ProjectPane {
                     .marks(true)
                     .checked(current == answer_type)
                     .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
-                        pane.step_type_menu = None;
-                        pane.set_step_type(&step_id, answer_type, window, cx);
-                        cx.notify();
+                        pane.choose_step_type(&step_id, answer_type, window, cx);
                     })),
             );
         }
@@ -8328,6 +8392,10 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut shown = Vec::new();
+        if step.answer_type == AnswerType::Table {
+            shown.extend(self.table_state(step, draft.complete, cx));
+            return shown;
+        }
         if step.answer_type == AnswerType::Text {
             // An answer is written out under the step; without one, this says one is wanted.
             let answered = matches!(
@@ -8805,6 +8873,7 @@ impl ProjectPane {
                 .chain(self.comments.values())
                 .chain(self.answers.values())
                 .any(focused)
+            || self.tables.typing(window, cx)
             || self
                 .renaming
                 .as_ref()
@@ -8843,6 +8912,7 @@ impl ProjectPane {
         self.menu = None;
         self.step_menu = None;
         self.step_type_menu = None;
+        self.tables.dismiss();
         self.group_menu = None;
         self.column_menu = None;
         self.column_group_open = false;
@@ -8935,17 +9005,11 @@ impl ProjectPane {
             return;
         }
 
-        // The settings and the dialogs cover the tree and the checklist: no key may reach those.
-        let covered = self.settings_showing()
-            || self.role_needed
-            || self.pending
-            || self.confirm_archive
-            || self.confirm_delete.is_some()
-            || self.rule_edit.is_some()
-            || self.circles_open
-            || self.tag_dialog.is_some()
-            || self.library_box.is_some();
-        if covered || self.step_arrow_key(event, window, cx) || self.editing_text(window, cx) {
+        if self.page_covered()
+            || self.table_key(event, window, cx)
+            || self.step_arrow_key(event, window, cx)
+            || self.editing_text(window, cx)
+        {
             return;
         }
         let ctrl = mods.control && !mods.shift && !mods.alt;
@@ -9030,6 +9094,20 @@ impl ProjectPane {
         }
     }
 
+    /// Whether the settings or a dialog cover the tree and the checklist: no key may reach those
+    /// then.
+    fn page_covered(&self) -> bool {
+        self.settings_showing()
+            || self.role_needed
+            || self.pending
+            || self.confirm_archive
+            || self.confirm_delete.is_some()
+            || self.rule_edit.is_some()
+            || self.circles_open
+            || self.tag_dialog.is_some()
+            || self.library_box.is_some()
+    }
+
     fn is_admin(&self, cx: &App) -> bool {
         self.project.as_ref().is_some_and(|project| {
             project
@@ -9105,6 +9183,8 @@ impl ProjectPane {
     fn turn_author_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         // A field saves when it loses the focus, so what was typed is kept.
         window.focus(&self.focus, cx);
+        self.finish_cell(cx);
+        self.tables.dismiss();
         self.author_mode = on;
         self.circles_open = false;
         self.bar_menu = None;
@@ -10723,6 +10803,13 @@ impl ProjectPane {
                         Icon::Plus,
                         Self::add_step,
                     ))
+                    .child(
+                        MenuRow::new("bar-add-table", t!("table.add_step").to_string())
+                            .icon(Icon::ViewGrid)
+                            .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
+                                pane.pick_table_size(at, None, cx);
+                            })),
+                    )
                     .child(row(
                         "bar-add-group",
                         t!("project.add_group").to_string(),
@@ -10863,6 +10950,8 @@ impl ProjectPane {
             }
         }
         self.checklist = None;
+        self.tables.leave();
+        self.saving.clear();
         self.author_mode = false;
         self.circles_open = false;
         self.rule_edit = None;
@@ -11051,6 +11140,16 @@ impl ProjectPane {
     }
 
     fn add_step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_step_with(None, window, cx);
+    }
+
+    /// Adds a step, to answer in a table of this many columns and rows if that is given.
+    fn add_step_with(
+        &mut self,
+        table: Option<(usize, usize)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let before: HashSet<String> = self.checklist.as_ref().map_or_default(|list| {
             list.groups
                 .iter()
@@ -11092,7 +11191,14 @@ impl ProjectPane {
         cx.spawn_in(window, async move |this, cx| {
             let edited = cx
                 .background_spawn(async move {
-                    arke_project::add_step(&path, group.as_deref(), &who).map(|list| (path, list))
+                    let group = group.as_deref();
+                    let list = match table {
+                        Some((columns, rows)) => {
+                            arke_project::add_table_step(&path, group, columns, rows, &who)
+                        }
+                        None => arke_project::add_step(&path, group, &who),
+                    };
+                    list.map(|list| (path, list))
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match edited {
@@ -11338,14 +11444,6 @@ impl ProjectPane {
         }
     }
 
-    /// Whether the step has an answer, typed or chosen, saved or not.
-    fn is_answered(&mut self, step_id: &str, cx: &App) -> bool {
-        self.pull_comments(cx);
-        let step = self.checklist.as_ref().and_then(|list| list.step(step_id));
-        step.zip(self.drafts.get(step_id))
-            .is_some_and(|(step, draft)| step.answer_type.is_answered(draft.value.as_ref()))
-    }
-
     fn complete_selected_steps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.may_in_list(ChecklistRight::Complete, cx) {
             self.error = Some(t!("project.complete_locked").to_string());
@@ -11358,6 +11456,7 @@ impl ProjectPane {
             cx.notify();
             return;
         }
+        self.finish_cell(cx);
         // Author mode shows no answers, so none is given there unseen.
         self.pull_comments(cx);
         let shown = !self.authoring(cx) || self.is_library();
@@ -11391,7 +11490,7 @@ impl ProjectPane {
             {
                 draft.value = Some(AnswerValue::Choice(choice.to_owned()));
             }
-            if !draft.complete && !step.answer_type.is_answered(draft.value.as_ref()) {
+            if !draft.complete && !step.is_answered(draft.value.as_ref()) {
                 open += 1;
                 continue;
             }
@@ -12363,9 +12462,9 @@ fn load_pane(
 }
 
 /// Preview of a `.list` or `.slide` file as Markdown.
-pub(crate) fn preview_markdown(path: &Path) -> Option<String> {
+pub(crate) fn preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Option<String> {
     if arke_project::is_list_path(path) {
-        return list_preview_markdown(path);
+        return list_preview_markdown(path, numbers);
     }
     if arke_project::is_slide_path(path) {
         return slide_preview_markdown(path);
@@ -12373,7 +12472,7 @@ pub(crate) fn preview_markdown(path: &Path) -> Option<String> {
     None
 }
 
-fn list_preview_markdown(path: &Path) -> Option<String> {
+fn list_preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Option<String> {
     use std::fmt::Write as _;
     let list = library::read_list(path).ok()?;
     let mut out = format!("# {}\n\n", shown_title(path, &list));
@@ -12399,9 +12498,12 @@ fn list_preview_markdown(path: &Path) -> Option<String> {
             let answer = match &step.answer.value {
                 Some(AnswerValue::Choice(v)) => choice_label(v),
                 Some(AnswerValue::Text(v)) => v.clone(),
-                None => String::new(),
+                Some(AnswerValue::Table(_)) | None => String::new(),
             };
             let _ = writeln!(out, "- **{}** {}", step.code, step.text);
+            if let Some(table) = tables::markdown(step, numbers) {
+                let _ = write!(out, "\n{table}\n");
+            }
             if !answer.is_empty() {
                 let _ = writeln!(out, "  - {answer}");
             }
@@ -12691,6 +12793,9 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::ArchiveRefused => t!("project.archive_refused").to_string(),
         Error::VersionTooLow => t!("library.version_low").to_string(),
         Error::StepGone(_) => t!("project.step_gone").to_string(),
+        Error::CellGone => t!("table.cell_gone").to_string(),
+        Error::TableFull => t!("table.full").to_string(),
+        Error::LastOfTable => t!("table.last").to_string(),
         Error::NothingToPublish => t!("library.nothing").to_string(),
         Error::WrongPassword => t!("library.password_wrong").to_string(),
         Error::AdminOnly => t!("library.admin_only").to_string(),
@@ -12781,7 +12886,26 @@ impl StepDraft {
             }
             mine != now && was != now
         }
-        follow(&mut self.value, &was.value, &now.value)
+        let value = if [&self.value, &now.value]
+            .into_iter()
+            .any(|value| matches!(value, Some(AnswerValue::Table(_))))
+        {
+            // Each cell on its own: people fill in one table together.
+            let entries = |value: &Option<AnswerValue>| match value {
+                Some(AnswerValue::Table(entries)) => entries.clone(),
+                _ => arke_project::TableEntries::default(),
+            };
+            let (both, clash) = arke_project::TableEntries::merged(
+                &entries(&was.value),
+                &entries(&self.value),
+                &entries(&now.value),
+            );
+            self.value = AnswerValue::Table(both).unless_blank();
+            clash
+        } else {
+            follow(&mut self.value, &was.value, &now.value)
+        };
+        value
             | follow(&mut self.comment, &was.comment, &now.comment)
             | follow(&mut self.complete, &was.complete, &now.complete)
     }
@@ -12812,6 +12936,7 @@ struct Unsaved {
     who: Actor,
     /// Each with the answer it was begun on.
     answers: Vec<(StepPatch, arke_project::Answer)>,
+    tables: Vec<tables::Job>,
     wording: Vec<(String, String, String, AnswerType)>,
     title: Option<String>,
 }
@@ -12855,6 +12980,11 @@ impl Unsaved {
     /// Saves every edit on its own, so that one that is refused does not hold back the others.
     fn save(&self) -> Result<(), arke_project::Error> {
         let mut result = Ok(());
+        for job in &self.tables {
+            if let Err(error) = job.run(&self.who) {
+                result = Err(error);
+            }
+        }
         for (patch, was) in &self.answers {
             if let Err(error) = self.save_answer(patch, was) {
                 result = Err(error);
@@ -13419,6 +13549,7 @@ fn type_label(answer_type: AnswerType) -> String {
         AnswerType::YesNoNa => t!("project.type_yes_no_na").to_string(),
         AnswerType::Completion => t!("project.type_completion").to_string(),
         AnswerType::Text => t!("project.type_text").to_string(),
+        AnswerType::Table => t!("table.type").to_string(),
     }
 }
 
@@ -13468,6 +13599,7 @@ fn step_mark(id: String, mark: Option<(Icon, gpui::Rgba, MarkTip)>) -> gpui::Sta
 fn project_menu(id: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
+        .debug_selector(|| id.to_owned())
         .occlude()
         .min_w(theme::scaled_px(200.))
         .py(theme::s_4())

@@ -231,6 +231,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
     sidebar_keys::bind_keys(cx);
+    // After the keys of the whole window: in a table Tab goes to the next cell first.
+    project::tables::bind_keys(cx);
     // Shift+Alt with the arrows moves a favorite or a pinned command, as a drag does (#836).
     crate::key_reorder::bind_keys(cx, "Sidebar", crate::key_reorder::Layout::Tiles);
     crate::key_reorder::bind_keys(cx, "HomePage", crate::key_reorder::Layout::Grid);

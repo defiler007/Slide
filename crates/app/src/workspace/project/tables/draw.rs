@@ -1,0 +1,842 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! How a step's table is drawn, and what the mouse does in it.
+
+use std::rc::Rc;
+
+use arke_project::{
+    Align, CellKind, ChecklistRight, Figure, Grid, GridCell, GridRow, NumberStyle, Paint, Preset,
+    Step, TableEdit, column_name,
+};
+use gpui::accesskit::Role;
+use gpui::{
+    AnyElement, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Pixels, Rgba, SharedString, canvas, div, prelude::*, px,
+};
+use rust_i18n::t;
+
+use super::super::{ProjectPane, tag_color};
+use super::{Access, Block, Picked, Resize, Shown};
+use crate::a11y::A11yExt as _;
+use crate::assets::Icon;
+use crate::components::{Button, ButtonSize, ButtonVariant};
+use crate::splitter::{DragEnd, Look as SplitLook, Splitter};
+use crate::theme;
+use crate::workspace::TooltipBelowExt as _;
+
+/// The widths that a column can be given, before the interface scale.
+const NARROWEST: f32 = 32.;
+const WIDEST: f32 = 900.;
+/// The widths that a column takes by what is in it.
+const AUTO_WIDTH: std::ops::RangeInclusive<f32> = 84. ..=320.;
+/// The width of the row numbers.
+const NUMBERS_WIDTH: f32 = 36.;
+/// A table with more rows than this is drawn only where it is in view.
+const ALL_ROWS: usize = 40;
+
+/// How a cell looks.
+struct Look {
+    fill: Option<Rgba>,
+    color: Rgba,
+    bold: bool,
+    italic: bool,
+    side: Align,
+    total: bool,
+}
+
+/// A tint that lets the page through, so that it goes with the light and the dark theme.
+fn tint(rgb: u32, strength: f32) -> Rgba {
+    Rgba {
+        a: strength,
+        ..tag_color(rgb)
+    }
+}
+
+/// Black or white, whichever can be read on `rgb`.
+fn ink_on(rgb: u32) -> Rgba {
+    let part = |shift: u32| f32::from(((rgb >> shift) & 0xff) as u8) / 255.;
+    let light = 0.299_f32.mul_add(part(16), 0.587_f32.mul_add(part(8), 0.114 * part(0)));
+    tag_color(if light > 0.55 { 0x00_0000 } else { 0xff_ffff })
+}
+
+impl Look {
+    fn of(cell: &GridCell) -> Self {
+        let setup = &cell.setup;
+        let by_kind = match cell.kind() {
+            CellKind::Title => Preset::Title,
+            CellKind::Input => Preset::Input,
+            CellKind::Formula => Preset::Plain,
+        };
+        let preset = setup.preset.unwrap_or(by_kind);
+        let own = match preset {
+            Preset::Title => Some(theme::wash_strong()),
+            Preset::Input => Some(tint(0xF9_A825, 0.16)),
+            Preset::Total => Some(theme::wash()),
+            Preset::Plain if setup.preset.is_none() => Some(tint(0x2E_7D32, 0.12)),
+            Preset::Plain => None,
+        };
+        let fill = match setup.fill {
+            Some(Paint::Rgb(rgb)) => Some(tag_color(rgb)),
+            _ => own,
+        };
+        let color = match (setup.color, setup.fill) {
+            _ if cell.is_misfit() => theme::danger(),
+            (Some(Paint::Rgb(rgb)), _) => tag_color(rgb),
+            (_, Some(Paint::Rgb(rgb))) => ink_on(rgb),
+            _ => theme::text(),
+        };
+        let side = match setup.align {
+            Some(Align::Auto) | None => {
+                if matches!(cell.figure, Figure::Number(..)) {
+                    Align::Right
+                } else {
+                    Align::Left
+                }
+            }
+            Some(side) => side,
+        };
+        // Only a ready look is bold by itself: whole columns of plain titles would shout.
+        let heavy = matches!(setup.preset, Some(Preset::Title | Preset::Total));
+        Self {
+            fill,
+            color,
+            bold: setup.bold.unwrap_or(heavy),
+            italic: setup.italic == Some(true),
+            side,
+            total: preset == Preset::Total,
+        }
+    }
+}
+
+/// About how wide `text` is, before the interface scale.
+fn rough_width(text: &str) -> f32 {
+    let wide = |c: char| if u32::from(c) >= 0x1100 { 14. } else { 7.6 };
+    let lines = text.lines();
+    lines
+        .map(|line| line.chars().map(wide).sum())
+        .fold(0., f32::max)
+}
+
+/// How wide the columns are by what is in them.
+pub(super) fn auto_widths(grid: &Grid, style: &NumberStyle) -> Vec<f32> {
+    let columns = 0..grid.columns.len();
+    columns
+        .map(|ix| {
+            let texts = grid.rows.iter().filter_map(|row| row.cells.get(ix));
+            let widest = texts.map(|cell| rough_width(&cell.figure.shown(cell.setup.shape, style)));
+            (widest.fold(0., f32::max) + 24.).clamp(*AUTO_WIDTH.start(), *AUTO_WIDTH.end())
+        })
+        .collect()
+}
+
+/// What drawing the cells of a table needs to know of it.
+struct Frame<'a> {
+    step: &'a str,
+    grid: &'a Rc<Grid>,
+    access: Access,
+    widths: &'a [f32],
+    picked: Option<(Block, (usize, usize))>,
+}
+
+impl ProjectPane {
+    /// The widths of the columns: as set, or by what is in them.
+    fn cell_widths(&self, step: &str, shown: &Shown) -> Vec<f32> {
+        let resize = self.tables.resize.as_ref().filter(|held| held.step == step);
+        let columns = shown.grid.columns.iter().zip(&shown.widths);
+        columns
+            .map(|(column, auto)| {
+                if let Some(held) = resize.filter(|held| held.column == column.id) {
+                    return held.now;
+                }
+                let set = column.width.map(f32::from);
+                set.map_or(*auto, |width| width.clamp(NARROWEST, WIDEST))
+            })
+            .collect()
+    }
+
+    /// The step's table, under its words.
+    pub(in crate::workspace::project) fn render_table(
+        &self,
+        step: &Step,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let shown = self.shown_table(step, self.defines_tables(cx))?;
+        let grid = Rc::clone(&shown.grid);
+        let access = self.table_access(step, cx);
+        let widths = self.cell_widths(&step.id, &shown);
+        let picked = self.tables.picked.as_ref();
+        let picked = picked.filter(|picked| picked.step == step.id);
+        let picked =
+            picked.and_then(|picked| Some((Block::of(&grid, picked)?, grid.place(&picked.from)?)));
+        let frame = Frame {
+            step: &step.id,
+            grid: &grid,
+            access,
+            widths: &widths,
+            picked,
+        };
+        let headed = self.defines_tables(cx);
+        let (scroll, bar) = self
+            .tables
+            .scrolls
+            .borrow_mut()
+            .entry(step.id.clone())
+            .or_default()
+            .clone();
+        let width: f32 = widths.iter().sum::<f32>() + if headed { NUMBERS_WIDTH } else { 0. };
+        let mut rows = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(theme::scaled_px(width) + px(1.))
+            .border_l_1()
+            .border_t_1()
+            .border_color(theme::line_strong());
+        if headed {
+            rows = rows.child(self.table_letters(&frame, cx));
+        }
+        rows = rows.children(self.table_rows(&frame, headed, cx));
+        let selector = format!("project-table-{}", step.id);
+        let area = div()
+            .id(SharedString::from(format!("table-{}", step.id)))
+            .debug_selector(move || selector)
+            .a11y(Role::Table, step.text.clone())
+            .overflow_x_scroll()
+            .restrict_scroll_to_axis()
+            .track_scroll(&scroll)
+            .pb(theme::s_8())
+            .child(rows);
+        let places = if self.show_all_steps { 3. } else { 2. };
+        let foot = self.table_foot(step, &frame, cx);
+        Some(
+            div()
+                .pl(theme::icon() * places + theme::s_4() * (places - 1.) + theme::s_8())
+                .pb(theme::s_4())
+                .flex()
+                .flex_col()
+                .cursor_default()
+                // The step under it is not selected, dragged or given its menu from in here.
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|pane, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        pane.tables.keep();
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|pane, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        pane.tables.keep();
+                    }),
+                )
+                .child(
+                    div()
+                        .relative()
+                        .child(area)
+                        .child(crate::scrollbar::hscrollbar(scroll, bar)),
+                )
+                .children(foot)
+                .into_any_element(),
+        )
+    }
+
+    /// Under the table: a new row for who fills it in, and in a library the switch that tries the
+    /// table out.
+    fn table_foot(
+        &self,
+        step: &Step,
+        frame: &Frame<'_>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let mut out = div().flex().gap(theme::s_8());
+        let mut any = false;
+        let last = frame.grid.rows.iter().rfind(|row| row.repeats);
+        if let Some(last) = last.filter(|_| frame.access == Access::Fill && !frame.grid.fixed_rows)
+        {
+            any = true;
+            let (id, beside) = (step.id.clone(), last.id.clone());
+            out = out.child(
+                Button::new(
+                    SharedString::from(format!("table-add-row-{}", step.id)),
+                    t!("table.add_row").into_owned(),
+                )
+                .key_stop()
+                .size(ButtonSize::Small)
+                .icon(Icon::Plus)
+                .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                    window.focus(&pane.focus, cx);
+                    pane.finish_cell(cx);
+                    pane.add_row_at(&id, Access::Fill, beside.clone(), true, None, cx);
+                })),
+            );
+        }
+        if self.is_library() && self.authoring(cx) {
+            any = true;
+            let trying = self.tables.trying;
+            out = out.child(
+                Button::new(
+                    SharedString::from(format!("table-try-{}", step.id)),
+                    t!("table.try").into_owned(),
+                )
+                .key_stop()
+                .size(ButtonSize::Small)
+                .variant(if trying {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Standard
+                })
+                .tooltip(crate::workspace::tooltip(t!("table.try_hint").into_owned()))
+                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
+                    pane.finish_cell(cx);
+                    pane.tables.trying = !trying;
+                    pane.tables.dismiss();
+                    pane.forget_drawn_steps();
+                    cx.notify();
+                })),
+            );
+        }
+        any.then(|| out.into_any_element())
+    }
+
+    /// The letters of the columns, for the author. They pick a column and make it wider.
+    fn table_letters(&self, frame: &Frame<'_>, cx: &mut Context<Self>) -> AnyElement {
+        let corner = Self::head_cell(NUMBERS_WIDTH, false);
+        let mut line = div().flex().child(corner);
+        for (ix, column) in frame.grid.columns.iter().enumerate() {
+            let on = frame
+                .picked
+                .is_some_and(|(block, _)| (block.left..=block.right).contains(&ix));
+            let ends = frame.grid.rows.first().zip(frame.grid.rows.last());
+            let Some((first, last)) = ends else {
+                continue;
+            };
+            let picked = Picked {
+                step: frame.step.to_owned(),
+                from: first.cells[ix].id.clone(),
+                to: last.cells[ix].id.clone(),
+            };
+            let id = format!("table-column-{}-{}", frame.step, column.id);
+            let head = Self::head_cell(frame.widths[ix], on).child(column_name(ix));
+            let mut head = Self::picks(id, head, picked, cx);
+            if frame.access == Access::Define {
+                head = head.child(self.cell_width_handle(
+                    frame.step,
+                    &column.id,
+                    frame.widths[ix],
+                    cx,
+                ));
+            }
+            line = line.child(head);
+        }
+        line.into_any_element()
+    }
+
+    fn head_cell(width: f32, on: bool) -> gpui::Div {
+        div()
+            .relative()
+            .flex_none()
+            .w(theme::scaled_px(width))
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_r_1()
+            .border_b_1()
+            .border_color(theme::line_strong())
+            .bg(if on {
+                theme::signal_wash()
+            } else {
+                theme::wash()
+            })
+            .text_size(theme::fs_12())
+            .text_color(theme::text_subtle())
+    }
+
+    /// Makes `head` pick these cells when it is pressed, and open their menu.
+    fn picks(
+        id: String,
+        head: gpui::Div,
+        picked: Picked,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let selector = id.clone();
+        let menu = picked.clone();
+        head.id(SharedString::from(id))
+            .debug_selector(move || selector)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |pane, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    pane.press_cells(picked.clone(), event.modifiers.shift, window, cx);
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |pane, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    let step = menu.step.clone();
+                    pane.open_cell_menu(&step, event.position, menu.clone(), window, cx);
+                }),
+            )
+    }
+
+    fn press_cells(
+        &mut self,
+        picked: Picked,
+        extend: bool,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.finish_cell(cx);
+        self.tables.menu = None;
+        self.tables.sizing = None;
+        window.focus(&self.focus, cx);
+        let before = self.tables.before.take();
+        let before = before.filter(|before| extend && before.step == picked.step);
+        self.tables.picked = Some(match before {
+            Some(before) => Picked {
+                from: before.from,
+                ..picked
+            },
+            None => picked,
+        });
+        cx.notify();
+    }
+
+    fn cell_width_handle(
+        &self,
+        step: &str,
+        column: &str,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let hit = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right(px(-5.))
+            .w(theme::scaled_px(10.));
+        let held = self.tables.resize.as_ref();
+        let dragging = held.is_some_and(|held| held.step == step && held.column == column);
+        let (step, id) = (step.to_owned(), column.to_owned());
+        let (fit_step, fit_id) = (step.clone(), id.clone());
+        Splitter::new(
+            SharedString::from(format!("table-width-{step}-{id}")),
+            gpui::CursorStyle::ResizeLeftRight,
+        )
+        .look(SplitLook::Subtle)
+        .dragging(dragging)
+        .on_start(cx.listener(move |pane, event: &MouseDownEvent, _, cx| {
+            cx.stop_propagation();
+            pane.tables.keep();
+            pane.tables.resize = Some(Resize {
+                step: step.clone(),
+                column: id.clone(),
+                from: event.position.x,
+                start: width,
+                now: width,
+            });
+            cx.notify();
+        }))
+        .on_drag(cx.listener(|pane, event: &MouseMoveEvent, _, cx| {
+            if let Some(held) = &mut pane.tables.resize {
+                let scale = f32::from(theme::scaled_px(1.)).max(0.01);
+                let moved = f32::from(event.position.x - held.from) / scale;
+                held.now = (held.start + moved).clamp(NARROWEST, WIDEST);
+                cx.notify();
+            }
+        }))
+        .on_end(cx.listener(|pane, _: &DragEnd, _, cx| {
+            if let Some(held) = pane.tables.resize.take()
+                && (held.now - held.start).abs() >= 1.
+            {
+                let edit = TableEdit::Width(held.column, Some(held.now.round() as u16));
+                pane.edit_step_table(&held.step, vec![edit], cx);
+            }
+            cx.notify();
+        }))
+        .on_double_click(cx.listener(move |pane, _: &MouseDownEvent, _, cx| {
+            pane.tables.resize = None;
+            let edit = TableEdit::Width(fit_id.clone(), None);
+            pane.edit_step_table(&fit_step, vec![edit], cx);
+        }))
+        .render(hit, div())
+    }
+
+    /// The rows. Of a long table only those around the view are drawn; the others are given their
+    /// space, once it is known.
+    fn table_rows(
+        &self,
+        frame: &Frame<'_>,
+        numbered: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let rows = &frame.grid.rows;
+        let mut out = Vec::with_capacity(rows.len() + 1);
+        let top = self.tables.tops.borrow().get(frame.step).copied();
+        let view = self.step_window.view;
+        let known = top.filter(|_| rows.len() > ALL_ROWS && view.size.height > px(0.));
+        if rows.len() > ALL_ROWS {
+            let (tops, step) = (Rc::clone(&self.tables.tops), frame.step.to_owned());
+            let note =
+                move |bounds: gpui::Bounds<Pixels>, _: &mut gpui::Window, _: &mut gpui::App| {
+                    tops.borrow_mut().insert(step, bounds.top());
+                };
+            out.push(
+                canvas(note, |_, (), _, _| {})
+                    .w_full()
+                    .h(px(0.))
+                    .into_any_element(),
+            );
+        }
+        let Some(top) = known else {
+            let rows = rows.iter().enumerate();
+            out.extend(rows.map(|(ix, row)| self.table_row(frame, ix, row, numbered, cx)));
+            return out;
+        };
+        let near = view.size.height;
+        let mut at = top + self.step_window.scrolled;
+        let mut space = px(0.);
+        let heights = self.tables.heights.borrow().clone();
+        for (ix, row) in rows.iter().enumerate() {
+            let height = heights
+                .get(&(frame.step.to_owned(), row.id.clone()))
+                .copied();
+            let far = height
+                .filter(|height| at + *height < view.top() - near || at > view.bottom() + near);
+            let held = frame
+                .picked
+                .is_some_and(|(block, from)| from.0 == ix || block.bottom == ix || block.top == ix);
+            if let Some(height) = far.filter(|_| !held) {
+                space += height;
+                at += height;
+                continue;
+            }
+            if space > px(0.) {
+                out.push(self.row_space(std::mem::replace(&mut space, px(0.))));
+            }
+            at += height.unwrap_or_else(theme::h_row);
+            out.push(self.table_row(frame, ix, row, numbered, cx));
+        }
+        if space > px(0.) {
+            out.push(self.row_space(space));
+        }
+        out
+    }
+
+    /// The space of rows that are out of view. Should it come into view, they are drawn next.
+    fn row_space(&self, height: Pixels) -> AnyElement {
+        let scroll = self.body_scroll.clone();
+        canvas(
+            move |bounds, window, _| {
+                if bounds.intersects(&scroll.bounds()) {
+                    crate::redraw::after_this_frame(window);
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .w_full()
+        .h(height)
+        .flex_none()
+        .into_any_element()
+    }
+
+    fn table_row(
+        &self,
+        frame: &Frame<'_>,
+        ix: usize,
+        row: &GridRow,
+        numbered: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut line = div().relative().flex().flex_none();
+        if frame.grid.rows.len() > ALL_ROWS {
+            let heights = Rc::clone(&self.tables.heights);
+            let key = (frame.step.to_owned(), row.id.clone());
+            line = line.child(
+                canvas(
+                    move |bounds, _, _| {
+                        heights.borrow_mut().insert(key, bounds.size.height);
+                    },
+                    |_, (), _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            );
+        }
+        if numbered && let Some((first, last)) = row.cells.first().zip(row.cells.last()) {
+            let on = frame
+                .picked
+                .is_some_and(|(block, _)| (block.top..=block.bottom).contains(&ix));
+            let picked = Picked {
+                step: frame.step.to_owned(),
+                from: first.id.clone(),
+                to: last.id.clone(),
+            };
+            let id = format!("table-row-{}-{}", frame.step, row.id);
+            let head = Self::head_cell(NUMBERS_WIDTH, on).child((ix + 1).to_string());
+            line = line.child(Self::picks(id, head, picked, cx));
+        }
+        for (column, cell) in row.cells.iter().enumerate() {
+            line = line.child(self.table_cell(frame, (ix, column), cell, cx));
+        }
+        line.into_any_element()
+    }
+
+    fn table_cell(
+        &self,
+        frame: &Frame<'_>,
+        place: (usize, usize),
+        cell: &GridCell,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let look = Look::of(cell);
+        let id = format!("cell-{}-{}.{}", frame.step, cell.id.row, cell.id.column);
+        let editor = self.tables.editor.as_ref();
+        let editor = editor.filter(|held| held.step == frame.step && held.cell == cell.id);
+        let active = frame.picked.is_some_and(|(_, from)| from == place);
+        let within = frame
+            .picked
+            .is_some_and(|(block, _)| block.holds(place.0, place.1));
+        let last = frame
+            .picked
+            .is_some_and(|(block, from)| Self::far_corner(block, from) == place);
+        let mut out = div()
+            .relative()
+            .flex_none()
+            .w(theme::scaled_px(frame.widths[place.1]))
+            .min_h(theme::h_row())
+            .px(theme::s_6())
+            .py(theme::s_4())
+            .flex()
+            .items_center()
+            .border_r_1()
+            .border_b_1()
+            .border_color(theme::line_strong())
+            .when_some(look.fill, gpui::Styled::bg)
+            .when(look.total, |d| {
+                d.border_t_2().border_color(theme::line_strong())
+            })
+            .text_color(look.color)
+            .when(look.bold, |d| d.font_weight(FontWeight::SEMIBOLD))
+            .when(look.italic, gpui::Styled::italic);
+        if let Some(editor) = editor {
+            out = out
+                .bg(theme::surface())
+                .text_color(theme::text())
+                .child(div().w_full().min_w_0().child(editor.input.clone()));
+        } else {
+            let text = cell.figure.shown(cell.setup.shape, &self.tables.style);
+            out = out.child(
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .when(look.side == Align::Right, gpui::Styled::text_right)
+                    .when(look.side == Align::Center, gpui::Styled::text_center)
+                    .child(text),
+            );
+        }
+        let wanted = cell.setup.required == Some(true)
+            && cell.is_open()
+            && (frame.access == Access::Define || cell.figure == Figure::Empty);
+        out = out
+            .when(wanted, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .right(theme::s_2())
+                        .text_size(theme::fs_12())
+                        .text_color(theme::danger())
+                        .child("*"),
+                )
+            })
+            .when(within && editor.is_none(), |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .when(!active, |d| d.bg(theme::signal_wash()))
+                        .when(active, |d| d.border_2().border_color(theme::signal())),
+                )
+            })
+            .when(last, |d| d.child(self.reveal_cell(frame.step)));
+        let name = format!("{}{}", column_name(place.1), place.0 + 1);
+        let style = self.tables.style;
+        let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
+        self.cell_mouse(id, out, frame.step, cell, cx)
+            .a11y_lazy(Role::Cell, move || {
+                format!("{name} {}", figure.shown(shape, &style))
+            })
+            .when(cell.is_misfit(), |d| {
+                d.tooltip_below(t!("table.not_number").into_owned())
+            })
+            .into_any_element()
+    }
+
+    /// The corner of the picked cells across from the first one.
+    const fn far_corner(block: Block, from: (usize, usize)) -> (usize, usize) {
+        let row = if from.0 == block.top {
+            block.bottom
+        } else {
+            block.top
+        };
+        let column = if from.1 == block.left {
+            block.right
+        } else {
+            block.left
+        };
+        (row, column)
+    }
+
+    fn cell_mouse(
+        &self,
+        id: String,
+        cell: gpui::Div,
+        step: &str,
+        held: &GridCell,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let picked = Picked::one(step, held.id.clone());
+        let (drag, menu, open) = (picked.clone(), picked.clone(), picked.clone());
+        let selector = id.clone();
+        let writing = self
+            .tables
+            .editor
+            .as_ref()
+            .is_some_and(|editor| editor.step == step && editor.cell == held.id);
+        let cell = cell
+            .id(SharedString::from(id))
+            .debug_selector(move || selector);
+        if writing {
+            // The field takes the mouse itself.
+            return cell.on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |pane, _: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    pane.tables.picked = Some(picked.clone());
+                }),
+            );
+        }
+        cell.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |pane, event: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                pane.press_cells(picked.clone(), event.modifiers.shift, window, cx);
+                if event.click_count == 2 {
+                    pane.write_cell(None, window, cx);
+                } else {
+                    pane.tables.dragging = true;
+                }
+            }),
+        )
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |pane, event: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                let step = menu.step.clone();
+                pane.open_cell_menu(&step, event.position, menu.clone(), window, cx);
+            }),
+        )
+        .on_mouse_move(cx.listener(move |pane, event: &MouseMoveEvent, _, cx| {
+            if !pane.tables.dragging {
+                return;
+            }
+            if event.pressed_button != Some(MouseButton::Left) {
+                pane.tables.dragging = false;
+                return;
+            }
+            if let Some(held) = &mut pane.tables.picked
+                && held.step == drag.step
+                && held.to != drag.from
+            {
+                held.to = drag.from.clone();
+                cx.notify();
+            }
+        }))
+        .on_click(cx.listener(move |pane, event: &ClickEvent, _, cx| {
+            // Not on the press: the step opens under its table then, which moves what is below.
+            if !event.modifiers().modified() && !pane.selected_steps.contains(&open.step) {
+                pane.select_step_click(open.step.clone(), false, false);
+                cx.notify();
+            }
+        }))
+    }
+
+    /// Notes where the picked cell is, and scrolls it into view if it was gone to.
+    fn reveal_cell(&self, step: &str) -> impl IntoElement + use<> {
+        let page = self.body_scroll.clone();
+        let table = self
+            .tables
+            .scrolls
+            .borrow()
+            .get(step)
+            .map(|held| held.0.clone());
+        let reveal = Rc::clone(&self.tables.reveal);
+        let place = Rc::clone(&self.tables.picked_at);
+        canvas(
+            move |bounds, window, _| {
+                *place.borrow_mut() = Some(bounds);
+                if !reveal.replace(false) {
+                    return;
+                }
+                let mut moved = false;
+                let view = page.bounds();
+                let mut offset = page.offset();
+                if bounds.top() < view.top() {
+                    offset.y += view.top() - bounds.top();
+                } else if bounds.bottom() > view.bottom() {
+                    offset.y -= bounds.bottom() - view.bottom();
+                }
+                if offset != page.offset() {
+                    page.set_offset(offset);
+                    moved = true;
+                }
+                if let Some(table) = table {
+                    let view = table.bounds();
+                    let mut offset = table.offset();
+                    if bounds.left() < view.left() {
+                        offset.x += view.left() - bounds.left();
+                    } else if bounds.right() > view.right() {
+                        offset.x -= bounds.right() - view.right();
+                    }
+                    if offset != table.offset() {
+                        table.set_offset(offset);
+                        moved = true;
+                    }
+                }
+                if moved {
+                    crate::redraw::after_this_frame(window);
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .size_full()
+    }
+
+    /// What a step with a table says at its end: how many cells are still to be filled in.
+    pub(in crate::workspace::project) fn table_state(
+        &self,
+        step: &Step,
+        complete: bool,
+        cx: &gpui::App,
+    ) -> Option<AnyElement> {
+        if complete || !self.may_in_list(ChecklistRight::Answer, cx) {
+            return None;
+        }
+        let open = self.shown_table(step, false)?.open;
+        let selector = format!("project-table-open-{}", step.id);
+        (open > 0).then(|| {
+            div()
+                .debug_selector(move || selector)
+                .flex_none()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_muted())
+                .child(t!("table.cells_left", count = open).into_owned())
+                .into_any_element()
+        })
+    }
+}

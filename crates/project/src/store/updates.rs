@@ -547,13 +547,7 @@ impl<'a> Unit<'a> {
                     // How often it was saved says nothing, and an empty text is no answer.
                     let mut answer = step.answer.clone();
                     answer.revision = 0;
-                    let text = match &answer.value {
-                        Some(crate::AnswerValue::Text(text)) => Some(text.trim()),
-                        _ => None,
-                    };
-                    if text == Some("") {
-                        answer.value = None;
-                    }
+                    answer.value = answer.value.and_then(crate::AnswerValue::unless_blank);
                     answer != crate::Answer::default()
                 });
                 let changed = merge::is_changed(self.was(id), &self.mine.parts[id], before);
@@ -1592,7 +1586,8 @@ impl Work<'_> {
         }
         for own in &rules.own {
             for new in added.iter().filter(|new| {
-                meet(&own.raw, new) && are_opposed(&own.raw.when, &new.when, theirs.answer)
+                let kind = theirs.answer.as_ref().map(|asks| asks.kind);
+                meet(&own.raw, new) && are_opposed(&own.raw.when, &new.when, kind)
             }) {
                 self.plan.issues.push(RuleIssue::Opposed {
                     own: rule_at(vec![own.raw.clone()]),
@@ -1628,22 +1623,23 @@ impl Work<'_> {
             wins,
         );
         (step.rules, step.tags) = (rules, tags);
-        let Some(answer) = theirs.answer else {
+        let Some(asks) = &theirs.answer else {
             return false;
         };
-        let mut next = step.answer_type;
-        let had = was.and_then(|was| was.answer);
-        choose(&mut next, had.as_ref(), &answer, wins);
-        if next == step.answer_type {
+        let is = merge::Asks::of(step);
+        let mut next = is.clone();
+        let had = was.and_then(|was| was.answer.as_ref());
+        choose(&mut next, had, asks, wins);
+        if next == is {
             return false;
         }
-        if !merge::fits(step.answer.value.as_ref(), next) {
+        if !next.fits(step.answer.value.as_ref()) {
             return true;
         }
-        step.answer_type = next;
-        if !next.takes(step.answer.value.as_ref()) {
+        if !next.kind.takes(step.answer.value.as_ref()) {
             step.answer.value = None;
         }
+        (step.answer_type, step.table) = (next.kind, next.table);
         step.answer.revision = step.answer.revision.saturating_add(1);
         false
     }

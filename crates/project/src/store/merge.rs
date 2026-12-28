@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::Checklist;
 use super::import::ListBase;
 use crate::format::{AnswerType, AnswerValue, Group, RuleWhen, Step, StepRule};
+use crate::table::Table;
 
 /// The groups of a checklist with their steps, by id and in order.
 pub(super) type Skeleton = Vec<(String, Vec<String>)>;
@@ -59,6 +60,33 @@ pub(super) struct There<'a> {
     pub(super) tags: &'a BTreeSet<String>,
 }
 
+/// How a step is answered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Asks {
+    pub(super) kind: AnswerType,
+    pub(super) table: Option<Table>,
+}
+
+impl Asks {
+    pub(super) fn of(step: &Step) -> Self {
+        Self {
+            kind: step.answer_type,
+            table: step.table.clone(),
+        }
+    }
+
+    /// Whether what was answered fits this way to answer. An empty text is no answer.
+    pub(super) fn fits(&self, value: Option<&AnswerValue>) -> bool {
+        let Some(value) = value.cloned().and_then(AnswerValue::unless_blank) else {
+            return true;
+        };
+        match (&value, &self.table) {
+            (AnswerValue::Table(entries), Some(table)) => entries.fits(table),
+            _ => self.kind.takes(Some(&value)),
+        }
+    }
+}
+
 /// What a group or step says.
 #[derive(Clone, Debug)]
 pub(super) struct Part {
@@ -66,7 +94,7 @@ pub(super) struct Part {
     pub(super) code: String,
     /// A group's title.
     pub(super) text: String,
-    pub(super) answer: Option<AnswerType>,
+    pub(super) answer: Option<Asks>,
     pub(super) required: bool,
     pub(super) rules: Vec<Rule>,
     pub(super) tags: BTreeSet<String>,
@@ -107,7 +135,7 @@ pub(super) fn form(list: &Checklist, names: &Names<'_>) -> Form {
                 is_group: false,
                 code: step.code.clone(),
                 text: step.text.clone(),
-                answer: Some(step.answer_type),
+                answer: Some(Asks::of(step)),
                 required: step.required,
                 rules: rules(&step.rules),
                 tags: tags(&step.tags),
@@ -142,6 +170,8 @@ pub enum Field {
     Text,
     /// How a step is answered.
     Answer,
+    /// The table a step is answered in.
+    Table,
     /// Whether a step is required.
     Required,
     /// The rules of a step or group.
@@ -161,6 +191,8 @@ pub enum Value {
     Text(String),
     /// A way of answering.
     Answer(AnswerType),
+    /// A table.
+    Table(Box<Table>),
     /// Yes or no.
     Flag(bool),
     /// Rules, with the ids of the side they are from.
@@ -277,14 +309,6 @@ pub(super) fn part_rules(
     merge_rules(&base, &mine.rules, &theirs, library_wins)
 }
 
-/// Whether what was answered fits this way to answer. An empty text is no answer.
-pub(super) fn fits(value: Option<&AnswerValue>, answer: AnswerType) -> bool {
-    match value {
-        Some(AnswerValue::Text(text)) if text.trim().is_empty() => true,
-        value => answer.takes(value),
-    }
-}
-
 /// What the library changed in a part, for the step's `value` here.
 pub(super) fn part_news(
     base: Option<&Part>,
@@ -326,17 +350,18 @@ pub(super) fn part_news(
         let was = base.map(|part| text(&part.text));
         add(field, was, text(&mine.text), text(&theirs.text), conflict);
     }
-    if let (Some(here), Some(there)) = (mine.answer, theirs.answer)
+    if let (Some(here), Some(there)) = (&mine.answer, &theirs.answer)
         && let Some(conflict) = differs(base.map(|part| &part.answer), &mine.answer, &theirs.answer)
     {
-        let was = base.and_then(|part| part.answer).map(Value::Answer);
-        add(
-            Field::Answer,
-            was,
-            Value::Answer(here),
-            Value::Answer(there),
-            conflict,
-        );
+        let was = base.and_then(|part| part.answer.as_ref());
+        // The table alone, if both are answered in one.
+        let tables = here.kind == there.kind && here.table.is_some() && there.table.is_some();
+        let value = |asks: &Asks| match &asks.table {
+            Some(table) if tables => Value::Table(Box::new(table.clone())),
+            _ => Value::Answer(asks.kind),
+        };
+        let field = if tables { Field::Table } else { Field::Answer };
+        add(field, was.map(value), value(here), value(there), conflict);
     }
     let required = base.map(|part| &part.required);
     if let Some(conflict) = differs(required, &mine.required, &theirs.required) {
@@ -373,7 +398,8 @@ pub(super) fn part_news(
         );
     }
     for news in &mut out {
-        news.held = matches!(news.theirs, Value::Answer(answer) if !fits(value, answer));
+        let asks = matches!(news.field, Field::Answer | Field::Table);
+        news.held = asks && theirs.answer.as_ref().is_some_and(|asks| !asks.fits(value));
     }
     out
 }
@@ -629,6 +655,7 @@ pub(super) fn rebase(
             if let Some(was) = steps.get(id) {
                 if held_types.contains(id) {
                     step.answer_type = was.answer_type;
+                    step.table.clone_from(&was.table);
                 }
             } else {
                 fresh.insert(id.clone());

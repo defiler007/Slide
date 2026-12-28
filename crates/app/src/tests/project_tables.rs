@@ -1,0 +1,564 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Steps that are answered in a table: making one, filling it in, its keys and its menu.
+
+use arke_project::{
+    AnswerValue, CellId, Change, GridCell, Part, Preset, Shape, Step, TableEdit, TableEntries,
+};
+use gpui::{ClipboardItem, Modifiers, MouseButton};
+
+use super::project_library::{library, open_design, open_row, right_click};
+use super::projects::{
+    answer_all, colleague, drawn, first_step, let_refresh, open_planning, open_ready_project,
+    planning_list, press_drawn, project_actor, ready_project, wait_for, wait_for_row,
+};
+use super::*;
+
+/// The project's planning checklist, with a table as its first step:
+/// locked titles `Item`, `Amount` and `Stock` around cells whose second column is for a number.
+struct Sheet {
+    dir: tempfile::TempDir,
+    project: arke_project::OpenProject,
+    list: PathBuf,
+    step: String,
+}
+
+impl Sheet {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ready_project(dir.path(), "Tables");
+        let list = planning_list(&project);
+        answer_all(&list);
+        let step = first_step(&list).id;
+        let me = project_actor();
+        arke_project::set_table(&list, &step, 2, 4, &me).unwrap();
+        let sheet = Self {
+            dir,
+            project,
+            list,
+            step,
+        };
+        let at = |place| sheet.id(place);
+        let titles = [("A1", "Item"), ("B1", "Amount"), ("A2", "Stock")];
+        let amounts = ["B2", "B3", "B4"].map(at).to_vec();
+        let locked = titles.map(|(place, _)| at(place)).to_vec();
+        sheet.edit(&[
+            TableEdit::Write(titles.map(|(place, text)| (at(place), text.into())).into()),
+            TableEdit::Set(Part::Cells(locked), Change::Locked(true)),
+            TableEdit::Set(Part::Cells(amounts), Change::Shape(Shape::Number(2))),
+        ]);
+        sheet
+    }
+
+    fn edit(&self, edits: &[TableEdit]) {
+        arke_project::edit_table(&self.list, &self.step, edits, &project_actor()).unwrap();
+    }
+
+    fn now(&self) -> Step {
+        let list = arke_project::load_checklist(&self.list).unwrap();
+        list.step(&self.step).unwrap().clone()
+    }
+
+    /// The cell at `A1` as it is saved, with what was entered.
+    fn cell(&self, place: &str) -> GridCell {
+        let step = self.now();
+        let grid = step.grid(step.answer.value.as_ref()).unwrap();
+        let column = usize::from(place.as_bytes()[0] - b'A');
+        let row: usize = place[1..].parse().unwrap();
+        grid.rows[row - 1].cells[column].clone()
+    }
+
+    fn id(&self, place: &str) -> CellId {
+        self.cell(place).id
+    }
+
+    fn text(&self, place: &str) -> String {
+        self.cell(place).text
+    }
+
+    fn rows(&self) -> usize {
+        let step = self.now();
+        step.grid(step.answer.value.as_ref()).unwrap().rows.len()
+    }
+
+    /// What the cell at `A1` is drawn as.
+    fn at(&self, place: &str) -> &'static str {
+        let id = self.id(place);
+        drawn(format!("cell-{}-{}.{}", self.step, id.row, id.column))
+    }
+
+    fn click(&self, cx: &mut VisualTestContext, place: &str) {
+        press_drawn(cx, self.at(place).into());
+    }
+
+    fn wait(&self, cx: &mut VisualTestContext, place: &str, text: &str) {
+        let row: usize = place[1..].parse().unwrap();
+        wait_for(cx, &format!("{text:?} in {place}"), || {
+            self.rows() >= row && self.text(place) == text
+        });
+        cx.run_until_parked();
+    }
+
+    fn done(&self) -> bool {
+        self.now().answer.complete
+    }
+
+    fn open<'a>(&self, cx: &'a mut TestAppContext) -> super::projects::Opened<'a> {
+        let opened = open_ready_project(cx, self.dir.path(), &self.project);
+        opened.3.update(|window, _| window.activate_window());
+        open_planning(opened.3, &self.step);
+        opened
+    }
+}
+
+fn write(cx: &mut VisualTestContext, text: &str) {
+    cx.simulate_input(text);
+    cx.run_until_parked();
+}
+
+fn keys(cx: &mut VisualTestContext, keys: &str) {
+    cx.simulate_keystrokes(keys);
+    cx.run_until_parked();
+}
+
+fn clipboard(cx: &mut VisualTestContext) -> String {
+    let item = cx.update(|_, cx| cx.read_from_clipboard());
+    item.unwrap().text().unwrap()
+}
+
+#[gpui::test]
+fn a_user_fills_in_a_table_with_the_keyboard(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    assert!(
+        cx.debug_bounds(drawn(format!("table-row-{}-1", sheet.step)))
+            .is_none(),
+        "row numbers are for the author"
+    );
+    sheet.click(cx, "B2");
+    write(cx, "1200");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "1200");
+    // Enter went on to the cell below, and typing puts one letter in for each key.
+    write(cx, "abc");
+    keys(cx, "tab");
+    sheet.wait(cx, "B3", "abc");
+    assert!(sheet.cell("B3").is_misfit());
+    // Tab passed by what is locked: from B3 to A4.
+    write(cx, "Other");
+    keys(cx, "enter");
+    sheet.wait(cx, "A4", "Other");
+    // Escape gives up what was typed.
+    sheet.click(cx, "B2");
+    write(cx, "9");
+    keys(cx, "escape");
+    let_refresh(cx);
+    assert_eq!(sheet.text("B2"), "1200");
+    sheet.click(cx, "B2");
+    keys(cx, "f2 end 5 enter");
+    sheet.wait(cx, "B2", "12005");
+    // A title stays as it is.
+    sheet.click(cx, "A2");
+    write(cx, "x");
+    keys(cx, "enter delete");
+    let_refresh(cx);
+    assert_eq!(sheet.text("A2"), "Stock");
+    // Delete empties, and Ctrl+Z puts back.
+    sheet.click(cx, "B2");
+    keys(cx, "delete");
+    sheet.wait(cx, "B2", "");
+    keys(cx, "ctrl-z");
+    sheet.wait(cx, "B2", "12005");
+    let step = sheet.now();
+    assert_eq!(step.table.unwrap().grid(None).rows.len(), 4);
+    assert!(
+        cx.debug_bounds(drawn(format!("project-step-{}", sheet.step)))
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn a_table_is_complete_once_its_cells_are_filled_in(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let required = Part::Cells(vec![sheet.id("B2"), sheet.id("B3")]);
+    sheet.edit(&[TableEdit::Set(required, Change::Required(true))]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let done = format!("done-{}", sheet.step);
+    let left = drawn(format!("project-table-open-{}", sheet.step));
+    assert!(cx.debug_bounds(left).is_some());
+    press_drawn(cx, done.clone());
+    wait_for_row(cx, "project-error");
+    assert!(!sheet.done());
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    keys(cx, "enter");
+    write(cx, "many");
+    // Ticking with a cell still open takes what is typed in it: not a number.
+    press_drawn(cx, done.clone());
+    sheet.wait(cx, "B3", "many");
+    assert!(!sheet.done());
+    sheet.click(cx, "B3");
+    write(cx, "6");
+    press_drawn(cx, done);
+    wait_for(cx, "the step to be complete", || sheet.done());
+    cx.run_until_parked();
+    assert_eq!(sheet.text("B3"), "6");
+    assert!(cx.debug_bounds(left).is_none());
+    // A completed table takes no more changes.
+    sheet.click(cx, "B3");
+    write(cx, "7");
+    keys(cx, "enter delete");
+    let_refresh(cx);
+    assert_eq!(sheet.text("B3"), "6");
+}
+
+#[gpui::test]
+fn cells_are_copied_and_pasted_as_a_spreadsheet_does(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let text = "Cash\t1,234.50\nLoans\t7\nRent\t8\nTax\t9\n";
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.into())));
+    sheet.click(cx, "A2");
+    keys(cx, "ctrl-v");
+    // More rows than there are: the last one repeats, so the table grows. A2 is locked.
+    sheet.wait(cx, "B5", "9");
+    assert_eq!(sheet.text("A2"), "Stock");
+    assert_eq!(
+        (sheet.text("B2"), sheet.text("A4")),
+        ("1234.50".into(), "Rent".into())
+    );
+    // Copied as shown, from cells picked with Shift.
+    sheet.click(cx, "A2");
+    keys(cx, "shift-right shift-down ctrl-c");
+    assert_eq!(clipboard(cx), "Stock\t1,234.50\r\nLoans\t7.00");
+    // One value goes in all the cells picked with the mouse.
+    let (from, to) = (sheet.at("B2"), sheet.at("B4"));
+    let [from, to] = [from, to].map(|cell| cx.debug_bounds(cell).unwrap().center());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("3".into())));
+    keys(cx, "ctrl-v");
+    sheet.wait(cx, "B4", "3");
+    assert_eq!(
+        (sheet.text("B2"), sheet.text("B3")),
+        ("3".into(), "3".into())
+    );
+    keys(cx, "ctrl-z");
+    sheet.wait(cx, "B2", "1234.50");
+}
+
+#[gpui::test]
+fn users_add_and_delete_rows_unless_the_author_keeps_them(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let add = format!("table-add-row-{}", sheet.step);
+    press_drawn(cx, add.clone());
+    wait_for(cx, "a fifth row", || sheet.rows() == 5);
+    cx.run_until_parked();
+    write(cx, "New");
+    keys(cx, "enter");
+    sheet.wait(cx, "A5", "New");
+    right_click(cx, sheet.at("B5"));
+    press_drawn(cx, "cell-menu-row-delete".into());
+    wait_for(cx, "the row to go", || sheet.rows() == 4);
+    cx.run_until_parked();
+    keys(cx, "ctrl-z");
+    sheet.wait(cx, "A5", "New");
+    // The row with the author's title stays.
+    right_click(cx, sheet.at("B2"));
+    press_drawn(cx, "cell-menu-row-delete".into());
+    let_refresh(cx);
+    assert_eq!(sheet.rows(), 5);
+    keys(cx, "escape");
+    sheet.edit(&[TableEdit::FixRows(true)]);
+    super::project_library::wait_until_gone_refreshing(cx, drawn(add));
+    right_click(cx, sheet.at("B2"));
+    assert!(cx.debug_bounds("cell-menu-copy").is_some());
+    assert!(cx.debug_bounds("cell-menu-row-delete").is_none());
+    assert!(
+        cx.debug_bounds("cell-menu-cells-open").is_none(),
+        "for the author"
+    );
+}
+
+#[gpui::test]
+fn an_author_makes_a_table(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Author");
+    let list = planning_list(&project);
+    let before = arke_project::load_checklist(&list).unwrap();
+    let steps = |list: &arke_project::Checklist| -> Vec<Step> {
+        list.groups
+            .iter()
+            .flat_map(|group| group.steps.clone())
+            .collect()
+    };
+    let old: Vec<String> = steps(&before).into_iter().map(|step| step.id).collect();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &old[0]);
+    press_drawn(cx, "bar-author-mode".into());
+    press_drawn(cx, "bar-add".into());
+    press_drawn(cx, "bar-add-table".into());
+    wait_for_row(cx, "project-table-size");
+    press_drawn(cx, "table-size-2-3".into());
+    let mut made = None;
+    wait_for(cx, "the step to be added", || {
+        let now = steps(&arke_project::load_checklist(&list).unwrap());
+        made = now.into_iter().find(|step| !old.contains(&step.id));
+        made.is_some()
+    });
+    let step = made.unwrap().id;
+    let sheet = Sheet {
+        dir,
+        project,
+        list,
+        step,
+    };
+    let table = sheet.now().table.unwrap();
+    assert_eq!((table.columns.len(), table.rows.len()), (2, 3));
+    wait_for_row(cx, sheet.at("A1"));
+
+    sheet.click(cx, "A1");
+    write(cx, "Item");
+    keys(cx, "tab");
+    write(cx, "Amount");
+    keys(cx, "enter");
+    sheet.wait(cx, "B1", "Amount");
+    // Users may change it all until the author locks it, here the row of the titles.
+    assert!(sheet.cell("A1").is_open());
+    right_click(cx, sheet.at("A1"));
+    press_drawn(cx, "cell-menu-row".into());
+    press_drawn(cx, "cell-menu-row-open".into());
+    wait_for(cx, "the titles to be locked", || {
+        !sheet.cell("B1").is_open()
+    });
+    cx.run_until_parked();
+    assert!(sheet.cell("A2").is_open());
+
+    right_click(cx, sheet.at("B2"));
+    press_drawn(cx, "cell-menu-cells-required".into());
+    wait_for(cx, "the cell to be required", || {
+        sheet.cell("B2").setup.required == Some(true)
+    });
+    cx.run_until_parked();
+    // A whole column by its letter, styled in the card.
+    let column = sheet.id("B1").column;
+    right_click(cx, drawn(format!("table-column-{}-{column}", sheet.step)));
+    press_drawn(cx, "cell-menu-column".into());
+    press_drawn(cx, "cell-menu-column-style".into());
+    wait_for_row(cx, "project-cell-styles");
+    press_drawn(cx, "cell-style-shape-percent".into());
+    press_drawn(cx, "cell-style-for-row".into());
+    press_drawn(cx, "cell-style-title".into());
+    wait_for(cx, "the styles to be saved", || {
+        let row = sheet.cell("A1").setup.preset == Some(Preset::Title);
+        row && sheet.cell("B3").setup.shape == Some(Shape::Percent(0))
+    });
+    cx.run_until_parked();
+    press_drawn(cx, "cell-style-close".into());
+    assert!(cx.debug_bounds("project-cell-styles").is_none());
+
+    // The row, the column and the table have menus of their own.
+    right_click(cx, sheet.at("A2"));
+    press_drawn(cx, "cell-menu-row".into());
+    press_drawn(cx, "cell-menu-row-below".into());
+    wait_for(cx, "the row", || sheet.rows() == 4);
+    cx.run_until_parked();
+    keys(cx, "ctrl-z");
+    wait_for(cx, "the row to go", || sheet.rows() == 3);
+    cx.run_until_parked();
+    right_click(cx, sheet.at("A2"));
+    press_drawn(cx, "cell-menu-table".into());
+    press_drawn(cx, "cell-menu-table-rows".into());
+    wait_for(cx, "the rows to be fixed", || {
+        sheet.now().table.unwrap().grid(None).fixed_rows
+    });
+    cx.run_until_parked();
+    // In user mode only the look is left of all this.
+    press_drawn(cx, "bar-author-mode".into());
+    assert!(
+        cx.debug_bounds(drawn(format!("table-column-{}-{column}", sheet.step)))
+            .is_none()
+    );
+    assert!(
+        cx.debug_bounds(drawn(format!("table-add-row-{}", sheet.step)))
+            .is_none()
+    );
+    sheet.click(cx, "B2");
+    write(cx, "5%");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "5%");
+}
+
+#[gpui::test]
+fn giving_up_a_filled_table_is_asked_about(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let kind = format!("step-type-{}", sheet.step);
+    press_drawn(cx, kind.clone());
+    press_drawn(cx, "step-type-yesno".into());
+    wait_for_row(cx, "project-table-convert");
+    press_drawn(cx, "table-convert-no".into());
+    let_refresh(cx);
+    assert!(sheet.now().table.is_some());
+    press_drawn(cx, kind);
+    press_drawn(cx, "step-type-yesno".into());
+    press_drawn(cx, "table-convert-yes".into());
+    wait_for(cx, "another type", || {
+        sheet.now().answer_type == arke_project::AnswerType::YesNo
+    });
+    assert!(sheet.now().table.is_none());
+}
+
+#[gpui::test]
+fn two_people_fill_in_one_table(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let eleni = colleague(&sheet.project);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    sheet.click(cx, "B2");
+    write(cx, "1");
+    let step = sheet.now();
+    let mut entries = TableEntries::default();
+    entries.write(step.table.as_ref().unwrap(), &sheet.id("B3"), "2");
+    let patch = arke_project::StepPatch {
+        step_id: step.id.clone(),
+        expected_revision: step.answer.revision,
+        value: Some(AnswerValue::Table(entries)),
+        comment: step.answer.comment.clone(),
+        complete: false,
+    };
+    arke_project::save_answers(&sheet.list, &[patch], &eleni).unwrap();
+    // Saved on top of what this window has not seen yet.
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "1");
+    assert_eq!(sheet.text("B3"), "2");
+    // Quickly one after the other: each entry stays.
+    for text in ["4", "5", "6"] {
+        write(cx, text);
+        keys(cx, "enter up");
+    }
+    sheet.wait(cx, "B3", "6");
+    let_refresh(cx);
+    assert_eq!(
+        (sheet.text("B2"), sheet.text("B3")),
+        ("1".into(), "6".into())
+    );
+    assert!(cx.debug_bounds("project-error").is_none());
+}
+
+#[gpui::test]
+fn a_long_table_draws_the_rows_in_view(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let rows: Vec<Vec<String>> = (0..300).map(|ix| vec![format!("Row {ix}")]).collect();
+    let at = sheet.id("A3");
+    sheet.edit(&[TableEdit::Paste { at, cells: rows }]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let step = sheet.now();
+    let grid = step.grid(None).unwrap();
+    let names: Vec<&'static str> = grid
+        .rows
+        .iter()
+        .map(|row| {
+            let id = &row.cells[0].id;
+            drawn(format!("cell-{}-{}.{}", sheet.step, id.row, id.column))
+        })
+        .collect();
+    let drawn_rows = |cx: &mut VisualTestContext| {
+        let ixs = (0..names.len()).filter(|ix| cx.debug_bounds(names[*ix]).is_some());
+        ixs.collect::<Vec<_>>()
+    };
+    let first = drawn_rows(cx);
+    assert!(
+        first.contains(&0) && first.len() < 150,
+        "{} rows",
+        first.len()
+    );
+    // Ctrl+End goes to the last one, which is scrolled to and drawn.
+    sheet.click(cx, "A2");
+    keys(cx, "ctrl-end");
+    for _ in 0..4 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let view = cx.debug_bounds("project-body").unwrap();
+    let last = cx.debug_bounds(names[names.len() - 1]).unwrap();
+    assert!(
+        last.bottom() <= view.bottom() + gpui::px(1.),
+        "{last:?} in {view:?}"
+    );
+    let end = drawn_rows(cx);
+    assert!(end.len() < 150 && !end.contains(&20), "{} rows", end.len());
+    let gaps = end.windows(2).filter(|pair| pair[1] != pair[0] + 1).count();
+    assert_eq!(gaps, 0, "{end:?}");
+}
+
+#[gpui::test]
+fn tables_of_a_library_can_be_tried_out(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = library(dir.path(), "Audit");
+    let me = project_actor();
+    let docs = arke_project::docs_dir(&root);
+    let list = arke_project::create_checklist(&root, &docs, "Scope", &me).unwrap();
+    let made = arke_project::add_table_step(&list, None, 2, 2, &me).unwrap();
+    let step = made.groups[0].steps.last().unwrap().id.clone();
+    let project = arke_project::load_project(&root).unwrap();
+    let sheet = Sheet {
+        dir,
+        project,
+        list,
+        step,
+    };
+    let (_ws, _view, _shell, cx) = open_design(cx, sheet.dir.path());
+    cx.update(|window, _| window.activate_window());
+    wait_for_row(cx, "library-row-0");
+    press_drawn(cx, "library-open-0".into());
+    wait_for_row(cx, "project-row-Scope.list");
+    open_row(cx, "project-row-Scope.list");
+    wait_for_row(cx, sheet.at("A1"));
+    sheet.click(cx, "A1");
+    write(cx, "Title");
+    keys(cx, "enter");
+    sheet.wait(cx, "A1", "Title");
+    press_drawn(cx, format!("table-try-{}", sheet.step));
+    sheet.click(cx, "B2");
+    write(cx, "tried");
+    keys(cx, "enter");
+    let tried = || {
+        let mut held = arke_project::load_checklist(&sheet.list).unwrap();
+        arke_project::show_trial(&sheet.list, &mut held);
+        held.step(&sheet.step).unwrap().answer.value.clone()
+    };
+    wait_for(cx, "the entry to be tried out", || tried().is_some());
+    assert_eq!(sheet.now().answer.value, None, "nothing is saved");
+    assert_eq!(sheet.text("B2"), "");
+}
+
+#[gpui::test]
+fn what_is_typed_in_a_cell_is_saved_when_the_checklist_closes(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    sheet.click(cx, "B2");
+    write(cx, "77");
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.wait(cx, "B2", "77");
+    sheet.click(cx, "A3");
+    write(cx, "Cash");
+    press_drawn(cx, "project-close-corner".into());
+    sheet.wait(cx, "A3", "Cash");
+    let shown = crate::workspace::project::preview_markdown(
+        &sheet.list,
+        &arke_project::NumberStyle::default(),
+    );
+    let shown = shown.unwrap();
+    assert!(shown.contains("| Item | Amount |"), "{shown}");
+    assert!(shown.contains("| Stock | 77.00 |"), "{shown}");
+}
