@@ -69,8 +69,12 @@ pub fn sync(
     if !wanted {
         return remove(user, machine_wide);
     }
-    if machine_wide && starts(machine, exe) {
-        return remove(user, false);
+    if machine_wide && starts(machine, exe) && !has_other_owner(user, machine)? {
+        let changed = remove(user, false)?;
+        // What is left names a program that is gone, and would hide the machine-wide default.
+        let gone = delete(user, &extension_key(), "")?;
+        user.delete_key_if_empty(&extension_key())?;
+        return Ok(changed + gone);
     }
     let mut changed = 0;
     for (key, text) in class_values(exe) {
@@ -261,6 +265,23 @@ mod tests {
         user.put(EXT, "", "Gone.Deck");
         sync(&user, &machine, exe(), true).unwrap();
         assert_eq!(user.text(EXT, "").as_deref(), Some(PROG_ID));
+
+        // Installed for all users, it goes: it would hide what the installer registered.
+        let (user, machine) = (MemoryRegistry::default(), installed_for_all(EXE));
+        user.put(EXT, "", "Gone.Deck");
+        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 1);
+        assert!(user.snapshot().is_empty(), "{:?}", user.snapshot());
+    }
+
+    /// The account's own program for the type stays, also over an install for all users.
+    #[test]
+    fn an_accounts_own_program_stays_over_an_install_for_all_users() {
+        let (user, machine) = (MemoryRegistry::default(), installed_for_all(EXE));
+        user.put(EXT, "", "Other.Deck");
+        user.put(r"Software\Classes\Other.Deck", "", "Deck");
+        sync(&user, &machine, exe(), true).unwrap();
+        assert_eq!(user.text(EXT, "").as_deref(), Some("Other.Deck"));
+        assert_eq!(user.text(OPEN_WITH, PROG_ID).as_deref(), Some(""));
     }
 
     /// Installed for all users: the account needs nothing, and off hides the machine-wide type.

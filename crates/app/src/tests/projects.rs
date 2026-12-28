@@ -2556,6 +2556,13 @@ fn applying_tags_to_several_steps_leaves_untouched_tags_alone(cx: &mut TestAppCo
     wait_for_row(cx, "step-menu-tags");
     press_drawn(cx, "step-menu-tags".into());
     assert!(cx.debug_bounds("project-tag-dialog").is_some());
+    press_drawn(cx, "tag-custom".into());
+    assert!(cx.debug_bounds("tag-color-back").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(
+        cx.debug_bounds("tag-color-back").is_none(),
+        "back to the tags"
+    );
     cx.simulate_keystrokes("escape");
     assert!(cx.debug_bounds("project-tag-dialog").is_none());
     cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());

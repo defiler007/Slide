@@ -195,6 +195,13 @@ pub fn route_argument(arg: &str) -> Route {
         } else {
             std::borrow::Cow::Borrowed(parsing)
         };
+        // A project: Slide opens the type, so File Explorer would only hand it back.
+        let project = Path::new(&*parsing).extension();
+        if is_listable_path(&parsing)
+            && project.is_some_and(|ext| ext.eq_ignore_ascii_case("slide"))
+        {
+            return Route::Arke(Target::Folder(PathBuf::from(&*parsing)));
+        }
         // An archive Arke was asked to open (a type that opens with Arke, #1063), or a folder in
         // one: Arke looks whether it is a file.
         if is_listable_path(&parsing) && through_archive(&parsing) {
@@ -1226,6 +1233,11 @@ mod tests {
         assert_eq!(
             route_argument(r"C:\Temp\a.cab\inner"),
             explorer(r"C:\Temp\a.cab\inner")
+        );
+        // Explorer would start Slide with it again.
+        assert_eq!(
+            route_argument(r"C:\Work\a.cab\Audit.slide"),
+            Route::Arke(Target::Folder(PathBuf::from(r"C:\Work\a.cab\Audit.slide")))
         );
     }
 

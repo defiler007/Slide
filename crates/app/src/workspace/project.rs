@@ -6221,9 +6221,18 @@ impl ProjectPane {
         Some(dialog.into_any_element())
     }
 
+    /// Escape: from the emojis or the colors back to the tags, from there out of the dialog.
     fn close_tag_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.tag_dialog = None;
-        window.focus(&self.focus, cx);
+        match &mut self.tag_dialog {
+            Some(dialog) if !matches!(dialog.page, TagPage::Form) => {
+                dialog.page = TagPage::Form;
+                window.focus(&dialog.name.focus_handle(cx), cx);
+            }
+            _ => {
+                self.tag_dialog = None;
+                window.focus(&self.focus, cx);
+            }
+        }
         cx.notify();
     }
 
@@ -9041,12 +9050,20 @@ impl ProjectPane {
         true
     }
 
+    fn escape_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tag_dialog.is_some() {
+            self.close_tag_dialog(window, cx);
+        } else {
+            self.close_library_box(window, cx);
+            self.dismiss_project_keys(cx);
+        }
+    }
+
     fn project_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         let mods = &event.keystroke.modifiers;
         if key == "escape" {
-            self.close_library_box(window, cx);
-            self.dismiss_project_keys(cx);
+            self.escape_key(window, cx);
             return;
         }
 

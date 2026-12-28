@@ -375,17 +375,17 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E33
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"""; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\AppID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Flags: uninsdeletekey; Check: IsAdminInstallMode
 ; The .slide file type (crates/core/src/file_type.rs), for this user or for all users: project
-; files show the project icon and open with Slide. On a first install only: an update, which runs
+; files show the project icon and open with Slide. Not on an update that has it: one, which runs
 ; unseen, must not bring back what the user turned off under Settings > Slide projects. Slide
 ; itself keeps the type right after that, at each start: it repairs it, adds it after an update
 ; from a version without it, and takes it away again when settings kept from an earlier install
 ; have it off. Another program that has .slide files keeps them (`ProjectTypeIsFree`).
 ; No uninstall flags: another copy of Slide or another program may have taken the type since, so
 ; `ForgetFileType` looks before it deletes.
-Root: HKA; Subkey: "Software\Classes\{#ProjectClass}"; ValueType: string; ValueName: ""; ValueData: "Slide project"; Check: IsFirstInstall
-Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"",-2"; Check: IsFirstInstall
-Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"" ""%1"""; Check: IsFirstInstall
-Root: HKA; Subkey: "Software\Classes\.slide"; ValueType: string; ValueName: ""; ValueData: "{#ProjectClass}"; Check: IsFirstInstall and ProjectTypeIsFree
+Root: HKA; Subkey: "Software\Classes\{#ProjectClass}"; ValueType: string; ValueName: ""; ValueData: "Slide project"; Check: RegistersProjectType
+Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"",-2"; Check: RegistersProjectType
+Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"" ""%1"""; Check: RegistersProjectType
+Root: HKA; Subkey: "Software\Classes\.slide"; ValueType: string; ValueName: ""; ValueData: "{#ProjectClass}"; Check: RegistersProjectType and ProjectTypeIsFree
 
 [Run]
 ; Each Arke started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself
@@ -414,6 +414,10 @@ var
   { An Arke of this install mode is there already (set before anything is installed: Setup writes
     its own entry at the end). }
   Updating: Boolean;
+  { Setup registers the .slide file type: on a first install, and for all users also on an update
+    from a version without it, or each account would register its own, which no uninstaller of
+    another account finds. }
+  NewProjectType: Boolean;
 
 function HasParam(Name: String): Boolean;
 begin
@@ -426,13 +430,25 @@ begin
   Result := not Updating;
 end;
 
-{ For [Registry]: no other program opens .slide files. }
+{ For [Registry]. }
+function RegistersProjectType: Boolean;
+begin
+  Result := NewProjectType;
+end;
+
+{ For [Registry]: no other program opens .slide files. For all users only what is there for all of
+  them counts, which this account's own choice would hide in HKCR. }
 function ProjectTypeIsFree: Boolean;
 var
   Owner: String;
+  Found: Boolean;
 begin
-  Result := not RegQueryStringValue(HKCR, '.slide', '', Owner) or (Owner = '')
-    or (CompareText(Owner, '{#ProjectClass}') = 0) or not RegKeyExists(HKCR, Owner);
+  if IsAdminInstallMode then
+    Found := RegQueryStringValue(HKLM, 'Software\Classes\.slide', '', Owner)
+  else
+    Found := RegQueryStringValue(HKCR, '.slide', '', Owner);
+  Result := not Found or (Owner = '') or (CompareText(Owner, '{#ProjectClass}') = 0)
+    or not RegKeyExists(HKCR, Owner);
 end;
 
 { An update has nothing to ask on the tasks page: its only task is a shortcut, and an update makes
@@ -601,6 +617,8 @@ begin
   Exe := ExpandConstant('{app}\slide.exe');
   Kept := Exe + '.kept';
   Updating := RegKeyExists(HKA, UninstallKey);
+  NewProjectType := not Updating or (IsAdminInstallMode
+    and not RegKeyExists(HKLM, 'Software\Classes\{#ProjectClass}'));
   if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion) then
     KeptVersion := '';
   if FileExists(Exe) then
