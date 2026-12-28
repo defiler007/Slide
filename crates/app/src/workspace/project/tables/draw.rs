@@ -582,6 +582,8 @@ impl ProjectPane {
         let mut at = top + self.step_window.scrolled;
         let mut space = px(0.);
         let heights = self.tables.heights.borrow().clone();
+        let editor = self.tables.editor.as_ref();
+        let written = editor.filter(|held| held.step == frame.step);
         for (ix, row) in rows.iter().enumerate() {
             let height = heights
                 .get(&(frame.step.to_owned(), row.id.clone()))
@@ -590,7 +592,8 @@ impl ProjectPane {
                 .filter(|height| at + *height < view.top() - near || at > view.bottom() + near);
             let held = frame
                 .picked
-                .is_some_and(|(block, from)| from.0 == ix || block.bottom == ix || block.top == ix);
+                .is_some_and(|(block, from)| from.0 == ix || block.bottom == ix || block.top == ix)
+                || written.is_some_and(|editor| editor.cell.row == row.id);
             if let Some(height) = far.filter(|_| !held) {
                 space += height;
                 at += height;
@@ -952,24 +955,38 @@ impl ProjectPane {
         .size_full()
     }
 
-    /// What a step with a table says at its end: how many cells are still to be filled in.
+    /// What a step with a table says at its end: how many cells are still to be filled in. A
+    /// complete one says so too if an answer elsewhere brought back a cell that must be.
     pub(in crate::workspace::project) fn table_state(
         &self,
         step: &Step,
         complete: bool,
         cx: &gpui::App,
     ) -> Option<AnyElement> {
-        if complete || !self.may_in_list(ChecklistRight::Answer, cx) {
+        if !complete && !self.may_in_list(ChecklistRight::Answer, cx) {
             return None;
         }
-        let open = self.shown_table(step, false)?.open;
+        let shown = self.shown_table(step, false)?;
+        let open = if complete {
+            let mut cells = shown.grid.rows.iter().flat_map(|row| &row.cells);
+            let back = cells.any(|cell| {
+                cell.is_open() && cell.setup.required == Some(true) && cell.figure == Figure::Empty
+            });
+            if back { shown.open } else { 0 }
+        } else {
+            shown.open
+        };
         let selector = format!("project-table-open-{}", step.id);
         (open > 0).then(|| {
             div()
                 .debug_selector(move || selector)
                 .flex_none()
                 .text_size(theme::fs_12())
-                .text_color(theme::text_muted())
+                .text_color(if complete {
+                    theme::danger()
+                } else {
+                    theme::text_muted()
+                })
                 .child(t!("table.cells_left", count = open).into_owned())
                 .into_any_element()
         })

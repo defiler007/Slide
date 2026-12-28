@@ -1025,3 +1025,338 @@ fn formulas_of_a_library_work_in_a_project() {
     let inner = world.bank.strip_prefix(docs_dir(&world.library)).unwrap();
     assert_eq!(result(&docs_dir(&client).join(inner), 0), "42");
 }
+
+/// Numbers that look picked at random and are the same each time.
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.0 >> 33).unwrap() % limit
+    }
+
+    fn of<'a, T>(&mut self, all: &'a [T]) -> &'a T {
+        &all[self.below(all.len())]
+    }
+
+    fn cell(&mut self, step: &Step) -> CellId {
+        let table = step.table.as_ref().unwrap();
+        let row = &self.of(&table.rows).id;
+        CellId::new(row, &self.of(&table.columns).id)
+    }
+}
+
+/// Everything a checklist's author made, with names in place of ids. Without what rules have to do
+/// with steps that are gone: they do nothing there.
+fn told(root: &Path, lists: &[PathBuf], which: usize) -> Vec<String> {
+    let held: Vec<Checklist> = lists.iter().map(|path| mine(path)).collect();
+    let book = arke_project::Book::of_lists(&held);
+    let style = arke_project::NumberStyle::default();
+    let all: Vec<&Step> = held
+        .iter()
+        .flat_map(|list| list.groups.iter().flat_map(|group| &group.steps))
+        .collect();
+    let name = |id: &String| {
+        let found = all.iter().find(|step| step.id == *id);
+        found.map(|step| step.code.as_str())
+    };
+    assert!(load_project(root).is_ok());
+    let mut out = Vec::new();
+    for group in &held[which].groups {
+        out.push(format!("group {}", group.title));
+        for step in &group.steps {
+            out.push(format!(
+                "{} {} {:?}",
+                step.code, step.text, step.answer_type
+            ));
+            if let Some(grid) = step.grid(None) {
+                for row in &grid.rows {
+                    let cells = row.cells.iter().map(|cell| {
+                        let typed = book.typed(&step.id, &cell.id, &cell.text, &style);
+                        let setup = (cell.setup.required, cell.setup.locked);
+                        format!("{typed} {setup:?}")
+                    });
+                    out.push(cells.collect::<Vec<_>>().join(" | "));
+                }
+            }
+            let mut rules: Vec<String> = step
+                .rules
+                .iter()
+                .filter_map(|rule| {
+                    let mut targets: Vec<&str> = rule.targets.iter().filter_map(name).collect();
+                    targets.sort_unstable();
+                    let mut spots: Vec<String> = rule
+                        .spots
+                        .iter()
+                        .filter_map(|spot| Some(format!("{:?}", book.spot_name(&step.id, spot)?)))
+                        .collect();
+                    spots.sort_unstable();
+                    let cell = rule.cell.as_ref();
+                    let cell = cell.map(|cell| book.cell_name(&step.id, &step.id, cell));
+                    let idle = targets.is_empty() && spots.is_empty();
+                    (!idle).then(|| format!("{:?} {cell:?} {targets:?} {spots:?}", rule.when))
+                })
+                .collect();
+            rules.sort_unstable();
+            rules.dedup();
+            out.extend(rules);
+        }
+    }
+    out
+}
+
+/// One change of a library's checklists by its author.
+#[expect(
+    clippy::too_many_lines,
+    reason = "each kind of change is one short arm"
+)]
+fn change_at_random(dice: &mut Dice, lists: &[PathBuf], turn: usize) {
+    let path = dice.of(lists).clone();
+    let all: Vec<Step> = lists.iter().flat_map(|path| steps(path)).collect();
+    let own = steps(&path);
+    let step = dice.of(&own).clone();
+    let tables: Vec<&Step> = all.iter().filter(|step| step.table.is_some()).collect();
+    let has_table = step.answer_type == AnswerType::Table;
+    match dice.below(12) {
+        0 => {
+            let made = add_step(&path, None, &me()).unwrap();
+            let new = made.groups.iter().flat_map(|group| &group.steps);
+            let new = new
+                .into_iter()
+                .find(|new| own.iter().all(|step| step.id != new.id));
+            let new = new.unwrap();
+            let code = format!("N{turn}");
+            update_step(&path, &new.id, &code, "New", AnswerType::YesNo, &me()).unwrap();
+        }
+        1 if own.len() > 3 => {
+            delete_steps(&path, std::slice::from_ref(&step.id), &me()).unwrap();
+        }
+        2 => {
+            let before = dice.of(&own).id.clone();
+            if before != step.id {
+                place_step(&path, &step.id, Some(&before), None, &me()).unwrap();
+            }
+        }
+        3 => {
+            let text = format!("Text {turn}");
+            update_step(&path, &step.id, &step.code, &text, step.answer_type, &me()).unwrap();
+        }
+        4 if !has_table => {
+            let (columns, rows) = (1 + dice.below(3), 1 + dice.below(4));
+            set_table(&path, &step.id, columns, rows, &me()).unwrap();
+        }
+        5..=8 if has_table => {
+            let table = step.table.as_ref().unwrap();
+            let cell = dice.cell(&step);
+            let edit = match dice.below(6) {
+                0 => TableEdit::InsertRow {
+                    beside: cell.row,
+                    after: dice.below(2) == 0,
+                },
+                1 => TableEdit::InsertColumn {
+                    beside: cell.column,
+                    after: dice.below(2) == 0,
+                },
+                2 if table.rows.len() > 1 => TableEdit::DeleteRows(vec![cell.row]),
+                3 => {
+                    let held: Vec<Checklist> = lists.iter().map(|path| mine(path)).collect();
+                    let book = arke_project::Book::of_lists(&held);
+                    let from = *dice.of(&tables);
+                    let other = dice.cell(from);
+                    let name = book.cell_name(&step.id, &from.id, &other).unwrap();
+                    let style = arke_project::NumberStyle::default();
+                    let typed = format!("={name}+{}", dice.below(9));
+                    let text = book.read(&step.id, &cell, &typed, &style).unwrap();
+                    TableEdit::Write(vec![(cell, text)])
+                }
+                4 => TableEdit::Set(
+                    arke_project::Part::Row(cell.row),
+                    arke_project::Change::Required(dice.below(2) == 0),
+                ),
+                _ => TableEdit::Write(vec![(cell, dice.below(50).to_string())]),
+            };
+            edit_table(&path, &step.id, &[edit], &me()).unwrap();
+        }
+        _ => {
+            let mut rules = step.rules.clone();
+            if rules.len() > 1 {
+                rules.remove(dice.below(rules.len()));
+            }
+            let cell = (has_table && dice.below(3) > 0).then(|| dice.cell(&step));
+            let spots = tables
+                .iter()
+                .filter(|to| cell.is_some() || to.id != step.id)
+                .filter(|_| dice.below(3) == 0)
+                .map(|to| arke_project::Spot {
+                    step: to.id.clone(),
+                    row: Some(to.table.as_ref().unwrap().rows[0].id.clone()),
+                    column: None,
+                });
+            let spots: Vec<_> = spots.collect();
+            let target = dice.of(&all).id.clone();
+            rules.push(StepRule {
+                id: format!("rule-{turn}"),
+                when: if cell.is_some() {
+                    RuleWhen::AtMost(turn.to_string())
+                } else {
+                    RuleWhen::Complete
+                },
+                targets: if target == step.id {
+                    Vec::new()
+                } else {
+                    vec![target]
+                },
+                tags: Vec::new(),
+                cell,
+                spots,
+            });
+            set_step_rules(&path, &step.id, &step.rules, rules, &me()).unwrap();
+        }
+    }
+}
+
+/// Whatever changes in a library, a project in which nobody changed anything becomes the same by
+/// taking all of it, and nothing is left to take.
+#[test]
+fn a_project_follows_a_library_through_any_changes() {
+    for seed in 1..=2 {
+        let mut dice = Dice(seed);
+        let world = world();
+        let folder = world.bank.parent().unwrap();
+        let more = create_checklist(&world.library, folder, "Stock", &me()).unwrap();
+        add_step(&more, None, &me()).unwrap();
+        for at in 0..2 {
+            let id = &steps(&more)[at].id;
+            let code = format!("S{at}");
+            update_step(&more, id, &code, "Count", AnswerType::YesNo, &me()).unwrap();
+        }
+        set_table(&more, &steps(&more)[0].id, 2, 3, &me()).unwrap();
+        world.publish();
+        world.take_all(Take::Library);
+        let there = [world.bank.clone(), more];
+        let here = [world.here(&there[0]), world.here(&there[1])];
+        for round in 0..8 {
+            for turn in 0..6 {
+                change_at_random(&mut dice, &there, round * 10 + turn);
+            }
+            world.publish();
+            if let Some(news) = world.all_news().pop() {
+                world.apply(&news, &all(&news, Take::Library));
+            }
+            for which in 0..2 {
+                let is = told(&world.client, &here, which);
+                let wanted = told(&world.library, &there, which);
+                let extra: Vec<_> = is.iter().filter(|line| !wanted.contains(line)).collect();
+                let lost: Vec<_> = wanted.iter().filter(|line| !is.contains(line)).collect();
+                assert!(
+                    is == wanted,
+                    "seed {seed}, round {round}, extra: {extra:#?}, lost: {lost:#?}, now: {is:#?}"
+                );
+            }
+            let left = world.all_news();
+            assert!(left.is_empty(), "seed {seed}, round {round}: {left:#?}");
+        }
+    }
+}
+
+/// Fills in something of a project at random, and completes some of its steps.
+fn work_at_random(dice: &mut Dice, lists: &[PathBuf]) {
+    for path in lists {
+        for step in steps(path) {
+            if step.answer.complete || dice.below(3) > 0 {
+                continue;
+            }
+            let value = match (&step.table, step.answer_type) {
+                (Some(table), AnswerType::Table) => {
+                    let mut entries = match step.answer.value.clone() {
+                        Some(AnswerValue::Table(entries)) => entries,
+                        _ => TableEntries::default(),
+                    };
+                    if dice.below(4) == 0 {
+                        let beside = dice.of(&table.rows).id.clone();
+                        entries.add_row(table, &beside, true);
+                    }
+                    let cell = dice.cell(&step);
+                    entries.write(table, &cell, &(100 + dice.below(900)).to_string());
+                    (entries != TableEntries::default()).then_some(AnswerValue::Table(entries))
+                }
+                (_, AnswerType::YesNo) => yes(),
+                _ => continue,
+            };
+            let patch = |complete| StepPatch {
+                step_id: step.id.clone(),
+                expected_revision: step.answer.revision,
+                value: value.clone(),
+                comment: format!("Note {}", dice.0 % 100),
+                complete,
+            };
+            // It may be that not all is filled in for that.
+            if !dice.0.is_multiple_of(3) || save_answers(path, &[patch(true)], &me()).is_err() {
+                save_answers(path, &[patch(false)], &me()).unwrap();
+            }
+        }
+    }
+}
+
+/// What people did in a project stays through any update: an answer, a comment and that a step is
+/// complete, and each step in which something was done.
+#[test]
+fn no_update_loses_what_was_done() {
+    for seed in 1..=2 {
+        let mut dice = Dice(seed);
+        let world = world();
+        let there = [world.bank.clone()];
+        let here = [world.here(&there[0])];
+        for round in 0..8 {
+            for turn in 0..5 {
+                change_at_random(&mut dice, &there, round * 10 + turn);
+            }
+            // It can be that the changes come to nothing.
+            let _ = publish_next(&world.library, "", &|_, _| Ok(None));
+            work_at_random(&mut dice, &here);
+            let was = steps(&here[0]);
+            let take = if dice.below(2) == 0 {
+                Take::Library
+            } else {
+                Take::Merge
+            };
+            if let Some(news) = world.all_news().pop() {
+                world.apply(&news, &all(&news, take));
+            }
+            let now = steps(&here[0]);
+            for old in &was {
+                if old.answer.value.is_none() && old.answer.comment.is_empty() {
+                    continue;
+                }
+                let step = now.iter().find(|step| step.id == old.id);
+                let step =
+                    step.unwrap_or_else(|| panic!("seed {seed}, round {round}: {old:?} went"));
+                // A new table counts as a change, for whoever has the old one open.
+                let mut answer = step.answer.clone();
+                answer.revision = old.answer.revision;
+                assert_eq!(answer, old.answer, "seed {seed}, round {round}");
+                let shown = |step: &Step| {
+                    let grid = step.grid(step.answer.value.as_ref())?;
+                    let cells = grid.rows.into_iter().flat_map(|row| row.cells);
+                    let entered = cells.filter(|cell| cell.entered && !cell.text.is_empty());
+                    Some(entered.map(|cell| (cell.id, cell.text)).collect::<Vec<_>>())
+                };
+                let (before, after) = (shown(old), shown(step));
+                let kept = before
+                    .iter()
+                    .flatten()
+                    .all(|cell| after.iter().flatten().any(|held| held == cell));
+                assert!(
+                    kept,
+                    "seed {seed}, round {round}: {before:?} became {after:?}"
+                );
+                if old.answer.complete {
+                    assert_eq!((&step.text, &step.table), (&old.text, &old.table));
+                }
+            }
+        }
+    }
+}

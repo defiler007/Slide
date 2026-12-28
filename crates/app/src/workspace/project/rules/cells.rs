@@ -231,6 +231,12 @@ impl RuleEdit {
         known
     }
 
+    /// All fields that are typed in.
+    pub(in crate::workspace::project) const fn fields(&self) -> [&Entity<TextInput>; 4] {
+        let tables = &self.tables;
+        [&self.value, &self.find, &tables.cell, &tables.spot]
+    }
+
     fn name_of(&self, cell: &CellId) -> Option<String> {
         self.tables.book.cell_name(&self.source, &self.source, cell)
     }
