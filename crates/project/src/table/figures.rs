@@ -83,10 +83,77 @@ pub enum Figure {
     Fault(Fault),
 }
 
+fn answered_number(text: &str) -> Option<Figure> {
+    let (text, less) = match text.strip_prefix('-') {
+        Some(rest) => (rest, "-"),
+        None => (text.strip_prefix('+').unwrap_or(text), ""),
+    };
+    let (text, percent) = match text.strip_suffix('%') {
+        Some(rest) => (rest, "%"),
+        None => (text, ""),
+    };
+    let is_money = |c: char| c.is_whitespace() || "€$£¥".contains(c);
+    let text = text.trim_matches(is_money);
+    let marks: Vec<(usize, char)> = text
+        .char_indices()
+        .filter(|(_, c)| matches!(c, '.' | ','))
+        .collect();
+    let last = marks.last().copied();
+    let whole = |at: usize| (1..=3).contains(&at) && !text.starts_with('0');
+    let decimals = last.filter(|(at, last)| {
+        let mixed = marks.iter().any(|(_, mark)| mark != last);
+        let many = marks.iter().filter(|(_, mark)| mark == last).count() > 1;
+        !many && (mixed || text.len() - at != 4 || !whole(*at))
+    });
+    let (before, after) =
+        decimals.map_or((text, None), |(at, _)| (&text[..at], Some(&text[at + 1..])));
+    let is_group = |c: char| matches!(c, '.' | ',' | '\'' | '’') || c.is_whitespace();
+    let mut groups = before.split(is_group);
+    let first = groups.next()?;
+    let mut digits = first.to_owned();
+    let mut grouped = false;
+    for group in groups {
+        if group.len() != 3 {
+            return None;
+        }
+        grouped = true;
+        digits.push_str(group);
+    }
+    let all_digits = |text: &str| text.bytes().all(|c| c.is_ascii_digit());
+    let after = after.unwrap_or_default();
+    if (grouped && !(1..=3).contains(&first.len()))
+        || digits.len() + after.len() == 0
+        || !all_digits(&digits)
+        || !all_digits(after)
+    {
+        return None;
+    }
+    let digits = if digits.is_empty() { "0" } else { &digits };
+    let point = if after.is_empty() { "" } else { "." };
+    let read = Figure::read(&format!("{less}{digits}{point}{after}{percent}"));
+    matches!(read, Figure::Number(..)).then_some(read)
+}
+
 /// The most digits that a number keeps.
 const DIGITS: usize = 15;
 
 impl Figure {
+    /// What was written as the answer of a step without a table: a number if it reads as one, else
+    /// a text. Nobody knows how the one who wrote it writes numbers, and it has to be the same for
+    /// all: with both signs in it the last is before the decimals, and one alone is that too unless
+    /// three digits follow, as in `1,500`.
+    #[must_use]
+    pub fn answered(text: &str) -> Self {
+        let text = text.trim();
+        if text.is_empty() {
+            return Self::Empty;
+        }
+        if iso_date(text).is_some() {
+            return Self::read(text);
+        }
+        answered_number(text).unwrap_or_else(|| Self::Text(text.to_owned()))
+    }
+
     /// What is stored in a cell.
     #[must_use]
     pub fn read(stored: &str) -> Self {

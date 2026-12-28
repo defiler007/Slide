@@ -17,6 +17,7 @@ mod edits;
 mod entries;
 mod figures;
 mod formula;
+mod outline;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,8 +27,9 @@ pub use edits::{Change, Part, TableEdit};
 pub use entries::{AddedRow, Pasted, TableEntries};
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};
 
-pub use formula::{BadFormula, Book, Fault, Leaf, Results};
+pub use formula::{ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word};
 pub(crate) use formula::{Look, aim_list, by_mother};
+pub use outline::{Token, outline};
 
 /// The most columns a table has.
 pub const MAX_COLUMNS: usize = 26;
@@ -47,6 +49,9 @@ pub struct Table {
     /// Whether users may not add or delete rows.
     #[serde(default, skip_serializing_if = "is_off")]
     pub fixed_rows: bool,
+    /// Whether users see the formula bar, with the letters and numbers of the cells.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub shows_formulas: bool,
 }
 
 /// A column of a [`Table`].
@@ -242,6 +247,8 @@ pub struct Grid {
     pub rows: Vec<GridRow>,
     /// Whether users may not add or delete rows.
     pub fixed_rows: bool,
+    /// Whether users see the formula bar.
+    pub shows_formulas: bool,
 }
 
 /// A column of a [`Grid`].
@@ -511,6 +518,7 @@ impl Table {
             columns: columns.collect(),
             rows: entries.rows_in(self),
             fixed_rows: self.fixed_rows,
+            shows_formulas: self.shows_formulas,
         }
     }
 

@@ -5,7 +5,7 @@
 //! Visibility rules in a project: what they hide now, why, and the dialog they are written in.
 
 mod cells;
-mod look;
+pub(super) mod look;
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};

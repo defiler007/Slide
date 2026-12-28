@@ -174,6 +174,7 @@ enum Act {
     DeleteColumns,
     FitColumns,
     FixRows(bool),
+    ShowFormulas(bool),
 }
 
 /// One row of the menu.
@@ -326,6 +327,9 @@ impl ProjectPane {
             }
             Act::FixRows(on) => {
                 self.edit_step_table(&step, vec![TableEdit::FixRows(on)], cx);
+            }
+            Act::ShowFormulas(on) => {
+                self.edit_step_table(&step, vec![TableEdit::ShowFormulas(on)], cx);
             }
         }
         cx.notify();
@@ -554,12 +558,20 @@ impl ProjectPane {
                 )
                 .only_if(grid.columns.len() > block.right - block.left + 1),
             ],
-            Scope::Cells | Scope::Table => vec![Entry::check(
-                "cell-menu-table-rows",
-                t!("table.user_rows"),
-                !grid.fixed_rows,
-                Act::FixRows(!grid.fixed_rows),
-            )],
+            Scope::Cells | Scope::Table => vec![
+                Entry::check(
+                    "cell-menu-table-rows",
+                    t!("table.user_rows"),
+                    !grid.fixed_rows,
+                    Act::FixRows(!grid.fixed_rows),
+                ),
+                Entry::check(
+                    "cell-menu-table-bar",
+                    t!("table.user_bar"),
+                    grid.shows_formulas,
+                    Act::ShowFormulas(!grid.shows_formulas),
+                ),
+            ],
         };
         for entry in more {
             menu = menu.child(Self::cell_menu_row(entry, cx));

@@ -24,7 +24,7 @@ const LEAST_WIDTH: f32 = 540.;
 const BESIDE: f32 = 130.;
 
 /// A sign before a name.
-pub(super) fn sign(icon: Icon) -> gpui::Svg {
+pub(in crate::workspace::project) fn sign(icon: Icon) -> gpui::Svg {
     svg()
         .path(icon.path())
         .size(theme::icon_sm())
@@ -33,7 +33,7 @@ pub(super) fn sign(icon: Icon) -> gpui::Svg {
 }
 
 /// The heading of a part of the dialog.
-pub(super) fn heading(text: String) -> gpui::Div {
+pub(in crate::workspace::project) fn heading(text: String) -> gpui::Div {
     div()
         .pt(theme::s_8())
         .text_size(theme::fs_12())
@@ -63,7 +63,12 @@ fn name(text: String) -> gpui::Div {
 }
 
 /// A checklist with its icon, as in the tree.
-pub(super) fn list_look(path: &Path, title: String, window: &Window, cx: &App) -> gpui::Div {
+pub(in crate::workspace::project) fn list_look(
+    path: &Path,
+    title: String,
+    window: &Window,
+    cx: &App,
+) -> gpui::Div {
     let icon = ProjectPane::tree_icon(path, false, Some(look_of(path)), window.scale_factor(), cx);
     div()
         .flex()
@@ -75,7 +80,11 @@ pub(super) fn list_look(path: &Path, title: String, window: &Window, cx: &App) -
 }
 
 /// A step: its code in a frame, and its words. One with a table has the sign of a table.
-pub(super) fn step_look(code: &str, text: &str, answer: AnswerType) -> gpui::Div {
+pub(in crate::workspace::project) fn step_look(
+    code: &str,
+    text: &str,
+    answer: AnswerType,
+) -> gpui::Div {
     let code = code.trim();
     div()
         .flex()
@@ -96,7 +105,7 @@ pub(super) fn step_look(code: &str, text: &str, answer: AnswerType) -> gpui::Div
 }
 
 /// A group of steps.
-pub(super) fn group_look(title: &str) -> gpui::Div {
+pub(in crate::workspace::project) fn group_look(title: &str) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -123,7 +132,7 @@ fn gone_look() -> gpui::Div {
 
 impl ProjectPane {
     /// All checklists of the project with their files, the open one first.
-    pub(super) fn placed_lists<'a>(
+    pub(in crate::workspace::project) fn placed_lists<'a>(
         &'a self,
         open: &'a Checklist,
     ) -> impl Iterator<Item = (Option<&'a Path>, &'a Checklist)> {

@@ -130,6 +130,8 @@ pub enum TableEdit {
     Set(Part, Change),
     /// Whether users may not add or delete rows.
     FixRows(bool),
+    /// Whether users see the formula bar.
+    ShowFormulas(bool),
     /// How wide a column is.
     Width(String, Option<u16>),
     /// A new row next to one.
@@ -172,6 +174,7 @@ impl Table {
             TableEdit::Paste { at, cells } => self.paste(at, cells)?,
             TableEdit::Set(part, change) => self.set(part, *change)?,
             TableEdit::FixRows(on) => self.fixed_rows = *on,
+            TableEdit::ShowFormulas(on) => self.shows_formulas = *on,
             TableEdit::Width(id, width) => {
                 let ix = self.column_at(id)?;
                 self.columns[ix].width = *width;

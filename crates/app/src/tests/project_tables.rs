@@ -1021,7 +1021,10 @@ const MENUS: &str = "\
     cell-menu-row cell-menu-row-above cell-menu-row-below cell-menu-row-delete \
     cell-menu-row-formula cell-menu-row-open cell-menu-row-required cell-menu-row-rules \
     cell-menu-row-style cell-menu-table cell-menu-table-formula cell-menu-table-open \
-    cell-menu-table-required cell-menu-table-rows cell-menu-table-rules cell-menu-table-style \
+    cell-menu-table-required cell-menu-table-bar cell-menu-table-rows cell-menu-table-rules cell-menu-table-style \
+    builder-cell-A1 builder-cell-B2 builder-close builder-fn-SUM builder-fn-TODAY \
+    builder-formula builder-list builder-lists builder-part-0 builder-part-1 builder-save \
+    builder-sign-plus builder-sign-open formula-builder-resize-bottom formula-builder-resize-top-left \
     cell-style-bold cell-style-close cell-style-italic group-menu-down group-menu-rename \
     group-menu-rules group-menu-tags group-menu-up rule-add rule-cell rule-cell-picked \
     rule-change rule-change-0 rule-circle rule-circles rule-circles-close rule-circles-list \
@@ -1419,4 +1422,118 @@ fn a_table_step_is_selected_by_a_click(cx: &mut TestAppContext) {
             );
         }
     }
+}
+
+/// Goes with the mouse over the middle of what is drawn there.
+fn hover(cx: &mut VisualTestContext, selector: &str) {
+    let at = cx
+        .debug_bounds(drawn(selector.to_owned()))
+        .unwrap()
+        .center();
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn users_see_the_formula_bar_once_its_author_shows_it(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let bar = drawn(format!("table-formula-{}", sheet.step));
+    let step = sheet.now();
+    let column = &step.table.unwrap().columns[1].id;
+    let letter = drawn(format!("table-column-{}-{column}", sheet.step));
+    assert!(cx.debug_bounds(bar).is_none());
+    press_drawn(cx, "bar-author-mode".into());
+    right_click(cx, sheet.at("B2"));
+    press_drawn(cx, "cell-menu-table".into());
+    press_drawn(cx, "cell-menu-table-bar".into());
+    wait_for(cx, "the bar to be for users", || {
+        sheet.now().table.unwrap().shows_formulas
+    });
+    press_drawn(cx, "bar-author-mode".into());
+    assert!(cx.debug_bounds(bar).is_some() && cx.debug_bounds(letter).is_some());
+    // They write in it what is theirs to write, and nothing else.
+    let builder = format!("table-fx-{}", sheet.step);
+    sheet.click(cx, "A1");
+    press_drawn(cx, builder.clone());
+    assert!(cx.debug_bounds("formula-builder").is_none(), "it is locked");
+    sheet.click(cx, "B3");
+    press_drawn(cx, bar.into());
+    write(cx, "4");
+    keys(cx, "enter");
+    sheet.wait(cx, "B3", "4");
+    sheet.click(cx, "B2");
+    press_drawn(cx, builder);
+    press_drawn(cx, "builder-cell-B3".into());
+    write(cx, "*3");
+    press_drawn(cx, "builder-save".into());
+    assert_eq!(sheet.shown(cx, "B2"), "12.00");
+}
+
+#[gpui::test]
+fn the_builder_puts_functions_cells_and_answers_in_a_formula(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    let docs = arke_project::docs_dir(&sheet.project.root);
+    let other = arke_project::create_checklist(&sheet.project.root, &docs, "Risks", &me).unwrap();
+    let asked = first_step(&other);
+    let yes = AnswerType::YesNo;
+    arke_project::update_step(&other, &asked.id, "RISK-1", "Is it risky?", yes, &me).unwrap();
+    answer_all(&other);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    for (place, text) in [("B2", "3"), ("B3", "4")] {
+        sheet.click(cx, place);
+        write(cx, text);
+        keys(cx, "enter");
+    }
+    let builder = format!("table-fx-{}", sheet.step);
+    sheet.click(cx, "B4");
+    press_drawn(cx, builder.clone());
+    // A function goes around the caret, and dragged cells in it.
+    press_drawn(cx, "builder-fn-SUM".into());
+    let [from, to] =
+        ["builder-cell-B2", "builder-cell-B3"].map(|id| cx.debug_bounds(id).unwrap().center());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    keys(cx, "end");
+    press_drawn(cx, "builder-sign-times".into());
+    // The parts are under the mouse one after the other.
+    for part in 0..6 {
+        hover(cx, &format!("builder-part-{part}"));
+    }
+    press_drawn(cx, "builder-find".into());
+    write(cx, "xlook");
+    assert!(cx.debug_bounds("builder-fn-SUM").is_none());
+    assert!(cx.debug_bounds("builder-fn-XLOOKUP").is_some());
+    keys(cx, "ctrl-a");
+    write(cx, "if");
+    press_drawn(cx, "builder-fn-IF".into());
+    press_drawn(cx, "builder-lists".into());
+    let list = arke_project::load_checklist(&other).unwrap();
+    press_drawn(cx, format!("builder-list-{}", list.id));
+    press_drawn(cx, format!("builder-is-{}-yes", asked.id));
+    write(cx, ",2,1");
+    keys(cx, "enter");
+    assert!(cx.debug_bounds("formula-builder").is_none());
+    let typed = || {
+        let lists = [&sheet.list, &other].map(|path| arke_project::load_checklist(path).unwrap());
+        let cell = sheet.cell("B4");
+        let style = arke_project::NumberStyle::default();
+        arke_project::Book::of_lists(&lists).typed(&sheet.step, &cell.id, &cell.text, &style)
+    };
+    let wanted = "=SUM(B2:B3)*IF('RISK-1'!ANSWER=\"Yes\",2,1)";
+    wait_for(cx, "the formula", || typed() == wanted);
+    assert_eq!(sheet.shown(cx, "B4"), "14.00");
+    // What was begun in the cell goes on in the window, and back when it is closed.
+    sheet.click(cx, "A4");
+    write(cx, "=B2+");
+    press_drawn(cx, builder);
+    press_drawn(cx, "builder-cell-B3".into());
+    keys(cx, "escape");
+    assert!(cx.debug_bounds("formula-builder").is_none());
+    write(cx, "1");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "A4", "=B2+1");
 }

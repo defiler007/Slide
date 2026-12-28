@@ -25,6 +25,7 @@ const LEAST: (f32, f32) = (360., 260.);
 pub(super) enum FrameOf {
     Rules,
     Tags,
+    Builder,
 }
 
 /// The size of a window and where it is scrolled to.
@@ -34,6 +35,8 @@ pub(super) struct Frame {
     width: f32,
     /// `None` until an edge is dragged: as high as what was in it when it opened.
     height: Option<f32>,
+    /// How high it was before an edge was dragged for the first time.
+    opened: Option<f32>,
     drawn: Rc<Cell<Bounds<Pixels>>>,
     pull: Option<Pull>,
     scroll: ScrollHandle,
@@ -58,6 +61,12 @@ impl Frame {
         };
     }
 
+    /// How much higher it was made than it opened, before scaling.
+    pub(super) fn grown(&self) -> f32 {
+        let opened = self.opened.unwrap_or_default();
+        self.height.map_or(0., |height| height - opened)
+    }
+
     fn pull_to(&mut self, at: Point<Pixels>) {
         let Some(pull) = self.pull else {
             return;
@@ -78,6 +87,7 @@ impl ProjectPane {
         match of {
             FrameOf::Rules => &mut self.rule_frame,
             FrameOf::Tags => &mut self.tag_frame,
+            FrameOf::Builder => &mut self.tables.builder_frame,
         }
     }
 
@@ -251,6 +261,7 @@ impl ProjectPane {
                             f32::from(drawn.width) / scale,
                             f32::from(drawn.height) / scale,
                         );
+                        frame.opened.get_or_insert(size.1);
                         frame.pull = Some(Pull {
                             from: event.position,
                             size,
