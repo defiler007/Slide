@@ -128,8 +128,9 @@ impl Scope {
         if !matches!(self, Self::Cells) || picked.from == picked.to {
             return self;
         }
-        let across = block == Self::Row.block(grid, block);
-        let down = block == Self::Column.block(grid, block);
+        // In a table of one row, a cell is not its whole column.
+        let across = grid.columns.len() > 1 && block == Self::Row.block(grid, block);
+        let down = grid.rows.len() > 1 && block == Self::Column.block(grid, block);
         match (across, down) {
             (true, true) => Self::Table,
             (true, false) => Self::Row,
