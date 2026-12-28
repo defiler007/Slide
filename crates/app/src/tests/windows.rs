@@ -1574,6 +1574,59 @@ fn a_file_that_opens_with_arke_is_shown_not_handed_back(cx: &mut TestAppContext)
     assert_eq!(*shell.opened.lock(), [p(r"C:\dl\n.txt")]);
 }
 
+/// A double click on a `.slide` file in File Explorer: `slide.exe "<file>"` asks the running Slide,
+/// which opens the project, in a window of its own or in the one that is there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_project_file_from_file_explorer_opens_the_project(cx: &mut TestAppContext) {
+    let fs = fake_fs();
+    fs.insert_dir(r"C:\p", vec![file("Audit.slide", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    shell.arke_types.lock().push("slide".to_owned());
+    let (ws, vcx) = setup_workspace(cx, Arc::clone(&fs), r"C:\a");
+    let first = ws.update(vcx, |ws, _| ws.active_view().clone());
+    wait_until(vcx, &first, "a", loaded(r"C:\a"));
+    let cx = &mut vcx.cx;
+    let services = Services {
+        fs: Arc::clone(&fs) as Arc<dyn arke_core::fs::Fs>,
+        shell: Arc::clone(&shell) as Arc<dyn crate::shell::Shell>,
+        remotes: crate::remote_shell::test_remotes(),
+    };
+    let slide = r"C:\p\Audit.slide";
+    assert_eq!(
+        arke_core::takeover::route_argument(slide),
+        arke_core::takeover::Route::Arke(arke_core::takeover::Target::Folder(p(slide))),
+        "not handed to File Explorer"
+    );
+    let shows = |cx: &mut TestAppContext, window: gpui::WindowHandle<Workspace>| {
+        until(cx, "the project", |cx| {
+            window
+                .update(cx, |ws, _, cx| {
+                    let session = ws.session_snapshot(cx);
+                    session.tabs[session.active].project == Some(p(slide))
+                })
+                .unwrap()
+        });
+    };
+    let open = |cx: &mut TestAppContext| {
+        let asked = request(Some(slide), false);
+        cx.update(|cx| crate::open_request::handle_open(cx, &services, asked, Instant::now()))
+    };
+
+    settings(cx, |s| s.single_window = true);
+    let before = window_ids(cx);
+    assert!(open(cx));
+    assert_eq!(window_ids(cx), before, "no window more");
+    let host = cx.update(|cx| crate::app_windows::last_window(cx)).unwrap();
+    shows(cx, host);
+
+    settings(cx, |s| s.single_window = false);
+    let before = window_ids(cx);
+    let own = opened_window(cx, &before, open);
+    shows(cx, own);
+    assert!(shell.opened.lock().is_empty(), "not handed back to Windows");
+}
+
 /// #913's hard stop: the same folder asked for again and again within a few seconds (Arke and the
 /// shell handing it to each other) opens a window the first few times, then nothing more. Each
 /// request is still answered as handled, or the `slide.exe` that sent it would open a window

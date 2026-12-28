@@ -596,6 +596,57 @@ settings.project_open_here_desc:
   pl: "Wyłączone: projekt lub lista kontrolna otwiera się w nowej karcie"
   uk: "Вимкнено: проєкт або контрольний список відкривається в новій вкладці"
   el-GR: "Ανενεργό: ένα έργο ή μια λίστα ανοίγει σε νέα καρτέλα"
+settings.project_file_type:
+  en: Open .slide files with Slide
+  zh-TW: 用 Slide 開啟 .slide 檔案
+  zh-CN: 用 Slide 打开 .slide 文件
+  de: .slide-Dateien mit Slide öffnen
+  es: Abrir los archivos .slide con Slide
+  pt-BR: Abrir arquivos .slide com o Slide
+  ja: .slide ファイルを Slide で開く
+  ru: Открывать файлы .slide в Slide
+  fr: Ouvrir les fichiers .slide avec Slide
+  ko: .slide 파일을 Slide로 열기
+  th: เปิดไฟล์ .slide ด้วย Slide
+  vi: Mở tệp .slide bằng Slide
+  it: Apri i file .slide con Slide
+  pl: Otwieraj pliki .slide w Slide
+  uk: Відкривати файли .slide у Slide
+  el-GR: Άνοιγμα αρχείων .slide με το Slide
+settings.project_file_type_desc:
+  en: Double-clicking a project file in File Explorer opens the project here, and the file shows the project icon
+  zh-TW: 在檔案總管中按兩下專案檔案，就會在這裡開啟專案，檔案也會顯示專案圖示
+  zh-CN: 在文件资源管理器中双击项目文件，就会在这里打开项目，文件也会显示项目图标
+  de: Ein Doppelklick auf eine Projektdatei im Datei-Explorer öffnet das Projekt hier, und die Datei zeigt das Projektsymbol
+  es: Al hacer doble clic en un archivo de proyecto en el Explorador de archivos, el proyecto se abre aquí y el archivo muestra el icono de proyecto
+  pt-BR: Clicar duas vezes em um arquivo de projeto no Explorador de Arquivos abre o projeto aqui, e o arquivo mostra o ícone de projeto
+  ja: エクスプローラーでプロジェクトファイルをダブルクリックするとここで開き、ファイルにはプロジェクトのアイコンが表示されます
+  ru: Двойной щелчок по файлу проекта в Проводнике открывает проект здесь, а у файла отображается значок проекта
+  fr: Un double-clic sur un fichier de projet dans l'Explorateur de fichiers ouvre le projet ici, et le fichier affiche l'icône de projet
+  ko: 파일 탐색기에서 프로젝트 파일을 두 번 클릭하면 여기에서 프로젝트가 열리고, 파일에 프로젝트 아이콘이 표시됩니다
+  th: ดับเบิลคลิกไฟล์โปรเจกต์ใน File Explorer เพื่อเปิดโปรเจกต์ที่นี่ และไฟล์จะแสดงไอคอนโปรเจกต์
+  vi: Nhấp đúp vào tệp dự án trong File Explorer sẽ mở dự án tại đây, và tệp hiển thị biểu tượng dự án
+  it: Un doppio clic su un file di progetto in Esplora file apre il progetto qui, e il file mostra l'icona del progetto
+  pl: Dwukrotne kliknięcie pliku projektu w Eksploratorze plików otwiera projekt tutaj, a plik ma ikonę projektu
+  uk: Подвійне клацання файлу проєкту в Провіднику відкриває проєкт тут, а файл має значок проєкту
+  el-GR: Το διπλό κλικ σε αρχείο έργου στην Εξερεύνηση αρχείων ανοίγει το έργο εδώ, και το αρχείο δείχνει το εικονίδιο έργου
+settings.project_file_type_installed:
+  en: Only available when Slide is installed, not in a portable or downloaded copy
+  zh-TW: 只有安裝的 Slide 才能使用，可攜版或直接下載的程式檔無法使用
+  zh-CN: 只有安装的 Slide 才能使用，便携版或直接下载的程序文件无法使用
+  de: Nur verfügbar, wenn Slide installiert ist, nicht in einer portablen oder heruntergeladenen Kopie
+  es: Solo disponible si Slide está instalado, no en una copia portátil o descargada
+  pt-BR: Disponível apenas quando o Slide está instalado, não em uma cópia portátil ou baixada
+  ja: Slide をインストールした場合のみ使えます（ポータブル版やダウンロードしただけの実行ファイルでは使えません）
+  ru: Доступно, только если Slide установлен, но не в портативной или просто скачанной копии
+  fr: Disponible uniquement si Slide est installé, pas dans une copie portable ou téléchargée
+  ko: Slide를 설치한 경우에만 사용할 수 있으며, 휴대용이나 다운로드한 실행 파일에서는 사용할 수 없습니다
+  th: ใช้ได้เฉพาะเมื่อติดตั้ง Slide แล้ว ไม่รวมสำเนาแบบพกพาหรือที่ดาวน์โหลดมา
+  vi: Chỉ dùng được khi Slide đã được cài đặt, không dùng được với bản di động hoặc bản tải xuống
+  it: Disponibile solo se Slide è installato, non in una copia portatile o scaricata
+  pl: Dostępne tylko, gdy program Slide jest zainstalowany, a nie w kopii przenośnej lub pobranej
+  uk: Доступно, лише коли Slide установлено, а не в портативній чи завантаженій копії
+  el-GR: Διαθέσιμο μόνο όταν το Slide είναι εγκατεστημένο, όχι σε φορητό ή απλώς ληφθέν αντίγραφο
 project.location:
   en: Location
   zh-TW: 位置

@@ -162,7 +162,7 @@ sections! {
         favorite_groups favorite_icons],
     Network: [remote_places place_names],
     Programs: [external_preview external_preview_switch external_copy open_with_extra commands],
-    Integration: [open_folders_in_arke win_e_opens_arke autostart start_menu],
+    Integration: [open_folders_in_arke win_e_opens_arke autostart start_menu project_file_type],
     ; local: (recent_commands quick_access_seen net_places_removed insecure_http dav_redirects
         update_route redirection_guard_by_policy taskbar_pins_id mft_list more_options_rows
         layout_tip_seen pin_hint_seen update_checked update_dismissed whats_new_seen

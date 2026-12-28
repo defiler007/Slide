@@ -1,8 +1,11 @@
-// Windows resources: icon (GPUI uses resource 1 for the window and taskbar) and version info.
+// Windows resources: icons and version info. 1 is the app's (GPUI uses it for the window and
+// taskbar), and stays the lowest: Windows shows the lowest one for the exe. 2 is the project
+// files' (`arke_core::file_type::ICON_ID`).
 // Template: build.rs fills in @...@ and compiles the result from OUT_DIR.
 #include <winver.h>
 
 1 ICON "@ICON@"
+2 ICON "@PROJECT_ICON@"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION @FILEVERSION@

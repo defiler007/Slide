@@ -239,6 +239,14 @@ pub fn tell_updated(paths: &[PathBuf]) {
     }
 }
 
+/// Tells the shell that file types changed (`SHCNE_ASSOCCHANGED`): it reads programs and icons
+/// again. Costly for every File Explorer window, so only after a change.
+pub fn tell_associations_changed() {
+    use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
+    // SAFETY: an event without items, as the documentation asks for SHCNE_ASSOCCHANGED.
+    unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None) };
+}
+
 /// Makes the folder `path`, with any missing above it, and tells the shell about the topmost one
 /// made, so a window on the folder above it shows it. Nothing is done when `path` is there or
 /// can't be looked at. Background thread.

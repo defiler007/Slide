@@ -205,6 +205,7 @@ const WINDOWS_ONLY: &[&str] = &[
     "settings.fast_copy",
     "settings.fast_recycle",
     "settings.win_e",
+    "settings.project_file_type",
 ];
 
 /// Every row the pages had before they were rearranged is found by its name, on the page it
@@ -339,6 +340,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.project_initials",
                 "settings.project_libraries",
                 "settings.project_open_here",
+                "settings.project_file_type",
                 "settings.project_tree_group",
                 "settings.project_tree_sort",
                 "settings.project_tree_sort_desc",

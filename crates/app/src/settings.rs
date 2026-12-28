@@ -1422,6 +1422,8 @@ pub(crate) struct Settings {
     pub(crate) project_libraries: String,
     /// Open a project or checklist over the current tab. Off: a new tab.
     pub(crate) project_open_here: bool,
+    /// `.slide` files open with Slide from File Explorer (installed copies on Windows).
+    pub(crate) project_file_type: bool,
     /// Width of the project tree column, at 100% (0 is the default).
     pub(crate) project_tree_width: f32,
     /// Visible project tree columns, in order.
@@ -1767,6 +1769,7 @@ impl Default for Settings {
             project_initials: String::new(),
             project_libraries: String::new(),
             project_open_here: true,
+            project_file_type: true,
             project_tree_width: 0.,
             project_tree_columns: vec![
                 "status".into(),

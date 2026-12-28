@@ -365,6 +365,7 @@ fn main() {
 
     println!("cargo:rerun-if-changed=slide.rc");
     println!("cargo:rerun-if-changed=assets/brand/slide.ico");
+    println!("cargo:rerun-if-changed=assets/brand/slide-project.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -383,11 +384,15 @@ fn main() {
         .map(u32::to_string)
         .collect::<Vec<_>>()
         .join(",");
-    let icon = manifest.join("assets/brand/slide.ico");
+    let icon = |name: &str| {
+        let path = manifest.join("assets/brand").join(name);
+        path.display().to_string().replace('\\', "/")
+    };
     let template = std::fs::read_to_string(manifest.join("slide.rc"))
         .unwrap_or_else(|err| panic!("cannot read slide.rc: {err}"));
     let rc = template
-        .replace("@ICON@", &icon.display().to_string().replace('\\', "/"))
+        .replace("@ICON@", &icon("slide.ico"))
+        .replace("@PROJECT_ICON@", &icon("slide-project.ico"))
         .replace("@FILEVERSION@", &file_version)
         .replace("@VERSION@", &version);
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("slide.rc");

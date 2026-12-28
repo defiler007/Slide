@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use gpui::{AnyElement, ClickEvent, Context, Focusable as _, IntoElement as _};
 use rust_i18n::t;
 
-use super::rows::{card, choice, command_field, command_field_state, switch, text_button};
+use super::rows::{card, choice, command_field, command_field_state, needs, switch, text_button};
 use super::{Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
 use crate::components::Button;
@@ -73,6 +73,27 @@ pub(super) fn library_design(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> A
 /// Open a checklist over the current tab.
 pub(super) fn open_here(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     super::files::project_open_here(p, cx)
+}
+
+/// `.slide` files open with Slide. Only an installed copy registers the type
+/// (`platform/windows/file_type.rs`): elsewhere the row is dimmed and says so.
+pub(super) fn file_type(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let can = crate::update::installed() && !crate::paths::is_portable();
+    needs(
+        can,
+        card(
+            Icon::SlideProject,
+            t!("settings.project_file_type"),
+            Some(if can {
+                t!("settings.project_file_type_desc")
+            } else {
+                t!("settings.project_file_type_installed")
+            }),
+            switch("project-file-type", p.s.project_file_type, |st| {
+                st.project_file_type = !st.project_file_type;
+            }),
+        ),
+    )
 }
 
 fn tree_group_options() -> [(Cow<'static, str>, Cow<'static, str>); 4] {
