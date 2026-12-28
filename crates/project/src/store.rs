@@ -1228,6 +1228,9 @@ fn lock_shared(root: &Path, name: &str) -> Result<FileLock, Error> {
     FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(name))
 }
 
+/// How many letters of a checklist's title begin the codes of its new steps.
+const CODE_LETTERS: usize = 5;
+
 /// What a new step says until it is written.
 const NEW_STEP_TEXT: &str = "Describe the step and set answer type to the right.";
 
@@ -1380,6 +1383,9 @@ pub fn create_checklist(
     let title = clean_name(title)?;
     let path = unique_child(&parent, &title, "list");
     forget_former(root, &path)?;
+    // One of several that begin with the same name is titled as its file: its title, and the code
+    // of its step, follow the name it is given.
+    let title = file_stem(&path).map_or(title, ToOwned::to_owned);
     let list = Checklist {
         format: FORMAT_VERSION,
         id: new_id(),
@@ -1392,7 +1398,7 @@ pub fn create_checklist(
             tags: Vec::new(),
             steps: vec![Step {
                 id: new_id(),
-                code: "NEW-001".into(),
+                code: step_code(&title, 1),
                 text: NEW_STEP_TEXT.into(),
                 answer_type: AnswerType::Text,
                 table: None,
@@ -1491,7 +1497,7 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
             message: "that name is already used".into(),
         });
     }
-    if item_has_open_list(root, path) {
+    if list_is_open_elsewhere(root, path, actor) {
         return Err(Error::ChecklistOpen);
     }
     if !recase {
@@ -1524,7 +1530,8 @@ pub fn set_checklist_title(path: &Path, title: &str, actor: &Actor) -> Result<()
     let root = require_right(path, actor, ChecklistRight::EditSteps)?;
     let _lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
-    title.trim().clone_into(&mut list.title);
+    let old = std::mem::replace(&mut list.title, title.trim().to_owned());
+    name_first_step(&mut list, &old);
     list.revision = list.revision.saturating_add(1);
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
@@ -1555,7 +1562,8 @@ fn sync_renamed_list_title(path: &Path, old_stem: &str) -> bool {
     if (list.title.trim().is_empty() || (!old_stem.is_empty() && list.title == old_stem))
         && list.title != stem
     {
-        stem.clone_into(&mut list.title);
+        let old = std::mem::replace(&mut list.title, stem.to_owned());
+        name_first_step(&mut list, &old);
         changed = true;
     }
     for group in &mut list.groups {
@@ -1607,10 +1615,38 @@ fn carry_checks(root: &Path, path: &Path, before: &str, after: &str) {
     let _ = write_json(&signoff_path(root), &file);
 }
 
+/// The code of the `n`th step of a checklist with this title: how its first word begins.
+fn step_code(title: &str, n: u32) -> String {
+    let mut words = title.split(|c: char| !c.is_alphanumeric());
+    let word = words.find(|word| word.chars().any(char::is_alphabetic));
+    let start: String = word.unwrap_or("NEW").chars().take(CODE_LETTERS).collect();
+    format!("{}-{n:03}", start.to_uppercase())
+}
+
+/// A checklist nobody has written in yet: the code of its one step goes with its title.
+fn name_first_step(list: &mut Checklist, old_title: &str) {
+    let code = step_code(&list.title, 1);
+    let [group] = list.groups.as_mut_slice() else {
+        return;
+    };
+    if let [step] = group.steps.as_mut_slice()
+        && step.text == NEW_STEP_TEXT
+        && step.code == step_code(old_title, 1)
+        && step.answer.value.is_none()
+        && !step.answer.complete
+    {
+        step.code = code;
+    }
+}
+
+fn file_stem(path: &Path) -> Option<&str> {
+    path.file_stem()?.to_str()
+}
+
 fn next_new_code(list: &Checklist) -> String {
     let mut n = 1u32;
     loop {
-        let code = format!("NEW-{n:03}");
+        let code = step_code(&list.title, n);
         let used = list
             .groups
             .iter()
@@ -4307,6 +4343,14 @@ pub fn list_is_open(root: &Path, path: &Path) -> bool {
     item_has_open_list(root, path)
 }
 
+/// Whether someone other than `actor` in this Slide has this checklist open, or one in this folder.
+#[must_use]
+pub fn list_is_open_elsewhere(root: &Path, path: &Path, actor: &Actor) -> bool {
+    lists_at(path)
+        .iter()
+        .any(|list| list_marker_live(root, list, Some(actor)))
+}
+
 /// Whether `path` is open in Slide or locked by another program, so it cannot be copied.
 #[must_use]
 pub fn item_is_busy(path: &Path) -> bool {
@@ -4598,12 +4642,20 @@ fn open_marker_name(id: &str, actor: &Actor) -> String {
 }
 
 fn item_has_open_list(root: &Path, path: &Path) -> bool {
+    lists_at(path)
+        .iter()
+        .any(|list| list_marker_live(root, list, None))
+}
+
+/// The checklist `path`, or all in that folder.
+fn lists_at(path: &Path) -> Vec<PathBuf> {
+    let mut lists = Vec::new();
     if path.is_dir() {
-        let mut lists = Vec::new();
         collect_list_paths(path, &mut lists);
-        return lists.iter().any(|list| list_marker_live(root, list));
+    } else if is_list_path(path) {
+        lists.push(path.to_path_buf());
     }
-    is_list_path(path) && list_marker_live(root, path)
+    lists
 }
 
 fn relocate_open_marks(root: &Path, from: &Path, to: &Path) {
@@ -4628,7 +4680,8 @@ fn relocate_open_marks(root: &Path, from: &Path, to: &Path) {
     }
 }
 
-fn list_marker_live(root: &Path, path: &Path) -> bool {
+/// Whether the checklist is open, by someone else than `but` in this Slide.
+fn list_marker_live(root: &Path, path: &Path, but: Option<&Actor>) -> bool {
     let Ok(list) = load_checklist(path) else {
         return false;
     };
@@ -4642,7 +4695,9 @@ fn list_marker_live(root: &Path, path: &Path) -> bool {
         let Ok(mark) = read_json::<OpenMark>(&marker) else {
             continue;
         };
-        if mark.id != list.id {
+        let own = but
+            .is_some_and(|actor| mark.pid == std::process::id() && mark.account == actor.account);
+        if mark.id != list.id || own {
             continue;
         }
         if now.saturating_sub(mark.at) <= 45 {

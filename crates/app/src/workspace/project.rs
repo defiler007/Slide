@@ -9540,12 +9540,6 @@ impl ProjectPane {
             cx.notify();
             return;
         }
-        if self.holds_open_list(&path) {
-            self.error = Some(t!("project.list_open").to_string());
-            self.rename_starting = false;
-            cx.notify();
-            return;
-        }
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             self.rename_starting = false;
             return;
@@ -9553,12 +9547,13 @@ impl ProjectPane {
         self.rename_starting = true;
         self.rename_token = self.rename_token.wrapping_add(1);
         let token = self.rename_token;
+        let who = actor(cx);
         cx.spawn_in(window, async move |this, cx| {
             let open = cx
                 .background_spawn({
                     let root = root.clone();
                     let path = path.clone();
-                    async move { arke_project::list_is_open(&root, &path) }
+                    async move { arke_project::list_is_open_elsewhere(&root, &path, &who) }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
@@ -9642,28 +9637,27 @@ impl ProjectPane {
         let name = input.read(cx).text().to_string();
         let who = actor(cx);
         let renamed_from = path.clone();
-        if self.holds_open_list(&path) {
-            self.error = Some(t!("project.list_open").to_string());
-            cx.notify();
-            return;
-        }
+        // One that is open here stays open: what is unsaved goes with it.
+        let unsaved = if self.holds_open_list(&path) {
+            self.unsaved(cx)
+        } else {
+            None
+        };
         // A new checklist opens once it has its name: until then its file is about to move.
         let opens = self.pending_open.take_if(|open| *open == path).is_some();
+        let saves = unsaved.is_some();
         cx.spawn_in(window, async move |this, cx| {
             let renamed = cx
                 .background_spawn(async move {
-                    if arke_project::list_is_open(&root, &path) {
-                        Err(arke_project::Error::ChecklistOpen)
-                    } else {
-                        arke_project::rename_item(&root, &path, &name, &who)
+                    if let Some(unsaved) = unsaved {
+                        unsaved.save()?;
                     }
+                    arke_project::rename_item(&root, &path, &name, &who)
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match renamed {
                 Ok(next) => {
-                    if pane.checklist_path.as_ref() == Some(&renamed_from) {
-                        pane.checklist_path = Some(next.clone());
-                    }
+                    pane.follow_moved(&renamed_from, &next);
                     if pane.selected.as_ref() == Some(&renamed_from) {
                         pane.selected = Some(next.clone());
                     }
@@ -9677,6 +9671,8 @@ impl ProjectPane {
                     // It kept its name. Opening it takes away an older error, so that goes first.
                     if opens {
                         pane.open_checklist(&renamed_from, window, cx);
+                    } else if saves {
+                        pane.reload(window, cx);
                     }
                     pane.error = Some(match error {
                         arke_project::Error::ChecklistOpen => t!("project.list_open").to_string(),
@@ -12072,7 +12068,7 @@ impl ProjectPane {
                     pane.reload_and_check(window, cx);
                 }
                 Err(arke_project::Error::ChecklistOpen) => {
-                    pane.error = Some(t!("project.list_open").to_string());
+                    pane.error = Some(t!("project.list_open_delete").to_string());
                     cx.notify();
                 }
                 Err(error) => {

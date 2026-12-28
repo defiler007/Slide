@@ -14,13 +14,14 @@ use std::fs;
 
 use arke_project::{
     Actor, AnswerType, AnswerValue, ItemIntegrity, ProjectDetails, ProjectPolicies, Role, RuleWhen,
-    StepPatch, StepRule, add_group, add_step, approve_member, copy_checklist, copy_item,
-    create_folder, create_project, delete_steps, item_is_busy, list_is_open, list_tree,
-    load_checklist, load_history, load_project, load_signoffs, mark_list_open, move_group,
-    move_item, move_step, note_project_open, open_project, place_group, place_item, place_step,
-    project_summary, rename_item, request_role, reseal_project_opens, restore_steps, save_answers,
-    save_details, save_setup, scan_integrity, scan_integrity_counted, set_checklist_title,
-    set_sign_mark, set_signoff, set_step_rules, stamp_new_files, unlock_checklist, update_step,
+    StepPatch, StepRule, add_group, add_step, approve_member, clear_list_open, copy_checklist,
+    copy_item, create_checklist, create_folder, create_project, delete_steps, item_is_busy,
+    list_is_open, list_tree, load_checklist, load_history, load_project, load_signoffs,
+    mark_list_open, move_group, move_item, move_step, note_project_open, open_project, place_group,
+    place_item, place_step, project_summary, rename_item, request_role, reseal_project_opens,
+    restore_steps, save_answers, save_details, save_setup, scan_integrity, scan_integrity_counted,
+    set_checklist_title, set_sign_mark, set_signoff, set_step_rules, stamp_new_files,
+    unlock_checklist, update_step,
 };
 
 fn actor(account: &str, name: &str, initials: &str) -> Actor {
@@ -685,14 +686,22 @@ fn moving_a_group_takes_its_steps() {
 }
 
 #[test]
-fn open_checklist_cannot_be_renamed() {
+fn a_checklist_that_someone_else_has_open_cannot_be_renamed() {
     let dir = tempfile::tempdir().unwrap();
     let admin = actor("OFFICE\\maria", "Maria", "MA");
     let project = create_project(dir.path(), "Client Q", &admin).unwrap();
     let list = docs(&project).join("Planning").join("Planning.list");
+    let other = actor("OFFICE\\nikos", "Nikos", "NI");
     mark_list_open(&list, &admin).unwrap();
+    mark_list_open(&list, &other).unwrap();
     let err = rename_item(&project.root, &list, "Renamed", &admin).unwrap_err();
     assert!(matches!(err, arke_project::Error::ChecklistOpen));
+    let folder = list.parent().unwrap();
+    let err = rename_item(&project.root, folder, "Plans", &admin).unwrap_err();
+    assert!(matches!(err, arke_project::Error::ChecklistOpen));
+    clear_list_open(&list, &other);
+    let renamed = rename_item(&project.root, &list, "Renamed", &admin).unwrap();
+    assert!(renamed.is_file());
 }
 
 #[test]
@@ -1093,4 +1102,40 @@ fn old_sha256_stamps_still_detect_outside_edits() {
         altered.get(key),
         Some(ItemIntegrity::Altered { .. })
     ));
+}
+
+#[test]
+fn the_codes_of_new_steps_begin_as_the_checklist_is_called() {
+    let dir = tempfile::tempdir().unwrap();
+    let admin = actor("OFFICE\\maria", "Maria", "MA");
+    let project = create_project(dir.path(), "Client C", &admin).unwrap();
+    let folder = docs(&project).join("Planning");
+    let make = || create_checklist(&project.root, &folder, "Checklist", &admin).unwrap();
+    let codes = |path: &std::path::Path| -> Vec<String> {
+        let list = load_checklist(path).unwrap();
+        let steps = list.groups.iter().flat_map(|group| &group.steps);
+        steps.map(|step| step.code.clone()).collect()
+    };
+    let rename = |path: &std::path::Path, name| rename_item(&project.root, path, name, &admin);
+    let first = make();
+    assert_eq!(codes(&first), ["CHECK-001"]);
+    let named = rename(&first, "Substantive test.list").unwrap();
+    assert_eq!(codes(&named), ["SUBST-001"]);
+    // The next one is there beside another, and is named as well.
+    let (_kept, second) = (make(), make());
+    let second = rename(&second, "01 IT controls").unwrap();
+    assert_eq!(codes(&second), ["IT-001"]);
+    assert_eq!(load_checklist(&second).unwrap().title, "01 IT controls");
+    add_step(&named, None, &admin).unwrap();
+    add_group(&named, "More", &admin).unwrap();
+    assert_eq!(codes(&named), ["SUBST-001", "SUBST-002", "SUBST-003"]);
+    // Codes in use stay with a later name, and new steps go by it.
+    let later = rename(&named, "Έλεγχος").unwrap();
+    add_step(&later, None, &admin).unwrap();
+    assert_eq!(
+        codes(&later),
+        ["SUBST-001", "SUBST-002", "SUBST-003", "ΈΛΕΓΧ-001"]
+    );
+    let digits = rename(&make(), "2026").unwrap();
+    assert_eq!(codes(&digits), ["NEW-001"]);
 }

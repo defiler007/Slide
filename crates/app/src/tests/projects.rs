@@ -3834,3 +3834,74 @@ fn a_new_checklist_opens_and_says_why_it_kept_its_name(cx: &mut TestAppContext) 
     assert!(error, "the name is taken");
     assert!(opened, "the checklist is open");
 }
+
+/// Renames the open Planning checklist in the tree with a step's text half typed.
+fn rename_open_planning(cx: &mut TestAppContext, elsewhere: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Open Rename");
+    let list = planning_list(&project);
+    let step = first_step(&list);
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &step.id);
+    press_drawn(cx, "bar-author-mode".into());
+    let field = drawn(format!("project-step-text-wrap-{}", step.id));
+    let at = cx.debug_bounds(field).unwrap().origin + gpui::point(gpui::px(30.), gpui::px(16.));
+    cx.simulate_click(at, gpui::Modifiers::none());
+    cx.simulate_input("Typed ");
+    let row = cx.debug_bounds("project-row-Planning.list").unwrap();
+    cx.simulate_mouse_down(
+        row.center(),
+        gpui::MouseButton::Right,
+        gpui::Modifiers::none(),
+    );
+    cx.simulate_mouse_up(
+        row.center(),
+        gpui::MouseButton::Right,
+        gpui::Modifiers::none(),
+    );
+    wait_for_row(cx, "project-menu-rename");
+    click_drawn(cx, "project-menu-rename");
+    wait_for_row(cx, "place-rename-box");
+    if elsewhere {
+        let other = arke_project::Actor {
+            account: "OFFICE\\nikos".into(),
+            ..project_actor()
+        };
+        arke_project::mark_list_open(&list, &other).unwrap();
+    }
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Plans");
+    cx.simulate_keystrokes("enter");
+    let_refresh(cx);
+    let_refresh(cx);
+    let error = cx.debug_bounds("project-error").is_some();
+    assert_eq!(error, elsewhere, "only another person is a reason to wait");
+    let now = if elsewhere {
+        list
+    } else {
+        assert!(!list.exists());
+        list.with_file_name("Plans.list")
+    };
+    assert!(first_step(&now).text.contains("Typed "), "it is saved");
+    assert!(cx.debug_bounds(field).is_some(), "open, in author mode");
+    // What is typed from here goes to the file where it now is.
+    let at = cx.debug_bounds(field).unwrap().origin + gpui::point(gpui::px(30.), gpui::px(16.));
+    cx.simulate_click(at, gpui::Modifiers::none());
+    cx.simulate_input("Later ");
+    press_drawn(cx, "bar-author-mode".into());
+    wait_for(cx, "the later text is saved", || {
+        first_step(&now).text.contains("Later ")
+    });
+    assert!(cx.debug_bounds("project-error").is_none());
+}
+
+#[gpui::test]
+fn an_open_checklist_is_renamed_and_stays_open(cx: &mut TestAppContext) {
+    rename_open_planning(cx, false);
+}
+
+#[gpui::test]
+fn a_checklist_someone_else_has_open_keeps_its_name(cx: &mut TestAppContext) {
+    rename_open_planning(cx, true);
+}
