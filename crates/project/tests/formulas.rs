@@ -372,6 +372,10 @@ fn what_cannot_be_read_is_refused() {
     ] {
         assert!(read(typed).is_err(), "{typed}");
     }
+    for unfinished in ["=1+", "=SUM(A1:B2)*", "==1", "=ROUND(SUM(A1:B2)*C2,0)+"] {
+        let bad = read(unfinished);
+        assert_eq!(bad, Err(BadFormula::Unreadable), "{unfinished}");
+    }
     assert_eq!(read("=NOPE(1)"), Err(BadFormula::NoFunction));
     assert_eq!(read("=A1:A3*2"), Err(BadFormula::ManyValues));
     // Up to where it is refused, the engine gets through.

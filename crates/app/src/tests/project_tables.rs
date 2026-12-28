@@ -1490,6 +1490,11 @@ fn the_builder_puts_functions_cells_and_answers_in_a_formula(cx: &mut TestAppCon
     let builder = format!("table-fx-{}", sheet.step);
     sheet.click(cx, "B4");
     press_drawn(cx, builder.clone());
+    // A formula typed whole brings its own `=`: there is still one.
+    write(cx, "=1");
+    assert!(cx.debug_bounds("builder-part-1").is_some());
+    assert!(cx.debug_bounds("builder-part-2").is_none());
+    keys(cx, "backspace");
     // A function goes around the caret, and dragged cells in it.
     press_drawn(cx, "builder-fn-SUM".into());
     let [from, to] =

@@ -175,6 +175,8 @@ pub(crate) struct ProjectPane {
     unlocked: Option<arke_project::Password>,
     pending: bool,
     setup_needed: bool,
+    /// The settings of a new project were closed: they do not come up by themselves again.
+    setup_put_off: bool,
     setup: ProjectPolicies,
     history: Vec<arke_project::HistoryEvent>,
     /// What was read of the history, so that a reload only opens the files that are new.
@@ -658,6 +660,7 @@ impl ProjectPane {
     }
 
     pub(super) fn close_settings(&mut self, cx: &mut Context<Self>) {
+        self.setup_put_off = true;
         self.setup_open = false;
         self.setup_needed = false;
         self.sign_pick = None;
@@ -1451,6 +1454,7 @@ impl ProjectPane {
             unlocked: None,
             pending: false,
             setup_needed: false,
+            setup_put_off: false,
             setup: ProjectPolicies::default(),
             history: Vec::new(),
             history_cache: Arc::default(),
@@ -1918,6 +1922,7 @@ impl ProjectPane {
                     self.setup_details = loaded.project.state.details.clone();
                 }
                 self.setup_needed = admin
+                    && !self.setup_put_off
                     && !loaded.project.state.setup_done
                     && loaded.project.state.archived.is_none();
                 self.project = Some(loaded.project);
@@ -13133,7 +13138,7 @@ fn grown_project_field(
     };
     let wrap = measured + pad > max_w;
     input.update(cx, |input, cx| {
-        input.set_wrap(wrap.then_some(6), cx);
+        input.set_wrap_left(wrap.then_some(6), cx);
     });
     project_field(focused)
         .w(width)
