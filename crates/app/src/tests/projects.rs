@@ -3782,3 +3782,55 @@ fn the_button_that_closes_the_project_closes_its_tab(cx: &mut TestAppContext) {
     let_refresh(cx);
     assert!(cx.debug_bounds("project-page").is_none());
 }
+
+/// Names a new checklist, and says what the project then shows: the checklist's step, or an error.
+fn name_new_checklist(cx: &mut TestAppContext, name: &str) -> (tempfile::TempDir, bool, bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Named");
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    let folder = arke_project::docs_dir(&project.root).join("Planning");
+    std::fs::write(folder.join("Taken.list"), b"taken").unwrap();
+    press_drawn(cx, "project-row-Planning".into());
+    let lists = || -> Vec<PathBuf> {
+        let there = std::fs::read_dir(&folder).unwrap();
+        let there = there.map(|entry| entry.unwrap().path());
+        there
+            .filter(|path| path.extension().is_some_and(|end| end == "list"))
+            .collect()
+    };
+    let old = lists();
+    press_drawn(cx, "bar-new".into());
+    press_drawn(cx, "bar-new-checklist".into());
+    let mut made = None;
+    wait_for(cx, "the checklist is made", || {
+        made = lists().into_iter().find(|path| !old.contains(path));
+        made.is_some()
+    });
+    let step = first_step(&made.unwrap()).id;
+    let_refresh(cx);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input(name);
+    cx.simulate_keystrokes("enter");
+    let_refresh(cx);
+    let opened = cx
+        .debug_bounds(drawn(format!("project-step-{step}")))
+        .is_some();
+    let error = cx.debug_bounds("project-error").is_some();
+    assert_eq!(folder.join("Test1.list").exists(), name == "Test1");
+    (dir, opened, error)
+}
+
+#[gpui::test]
+fn a_new_checklist_opens_under_the_name_it_is_given(cx: &mut TestAppContext) {
+    let (_dir, opened, error) = name_new_checklist(cx, "Test1");
+    assert!(!error, "no error is shown");
+    assert!(opened, "the checklist is open");
+}
+
+#[gpui::test]
+fn a_new_checklist_opens_and_says_why_it_kept_its_name(cx: &mut TestAppContext) {
+    let (_dir, opened, error) = name_new_checklist(cx, "Taken");
+    assert!(error, "the name is taken");
+    assert!(opened, "the checklist is open");
+}

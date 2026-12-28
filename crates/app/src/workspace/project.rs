@@ -9647,6 +9647,8 @@ impl ProjectPane {
             cx.notify();
             return;
         }
+        // A new checklist opens once it has its name: until then its file is about to move.
+        let opens = self.pending_open.take_if(|open| *open == path).is_some();
         cx.spawn_in(window, async move |this, cx| {
             let renamed = cx
                 .background_spawn(async move {
@@ -9665,18 +9667,21 @@ impl ProjectPane {
                     if pane.selected.as_ref() == Some(&renamed_from) {
                         pane.selected = Some(next.clone());
                     }
-                    if pane.pending_open.take().is_some() {
-                        pane.pending_open = Some(next.clone());
+                    if opens {
+                        pane.pending_open.get_or_insert_with(|| next.clone());
                     }
                     pane.pending_scroll = Some(next);
                     pane.reload_and_check(window, cx);
                 }
-                Err(arke_project::Error::ChecklistOpen) => {
-                    pane.error = Some(t!("project.list_open").to_string());
-                    cx.notify();
-                }
                 Err(error) => {
-                    pane.error = Some(error_text(&error));
+                    // It kept its name. Opening it takes away an older error, so that goes first.
+                    if opens {
+                        pane.open_checklist(&renamed_from, window, cx);
+                    }
+                    pane.error = Some(match error {
+                        arke_project::Error::ChecklistOpen => t!("project.list_open").to_string(),
+                        error => error_text(&error),
+                    });
                     cx.notify();
                 }
             });
