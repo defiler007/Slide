@@ -433,7 +433,8 @@ end;
 { For [Registry]. }
 function RegistersProjectType: Boolean;
 begin
-  Result := NewProjectType;
+  { Not when the old program file was put back: it has no icon for it and no setting. }
+  Result := NewProjectType and Installed;
 end;
 
 { For [Registry]: no other program opens .slide files. For all users only what is there for all of

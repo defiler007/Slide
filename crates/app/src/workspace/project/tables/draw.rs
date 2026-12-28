@@ -146,40 +146,40 @@ pub(super) fn auto_widths(grid: &Grid, style: &NumberStyle) -> Vec<f32> {
         .collect()
 }
 
-/// These marks, with one for each row and column whose cells all have one of their own.
-fn with_whole_lines(grid: &Grid, mut marks: Vec<(Spot, String)>) -> Vec<(Spot, String)> {
-    let mut cells: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
-    for (spot, tip) in &marks {
-        if let (Some(row), Some(column)) = (&spot.row, &spot.column) {
-            cells.entry((row, column)).or_default().push(tip);
-        }
+/// What the rules say that can hide a part of a table: a cell, a row, a column or all of it.
+type Marks<'a> = HashMap<(Option<&'a str>, Option<&'a str>), BTreeSet<&'a SharedString>>;
+
+/// The marks by their part of the table. A row or column whose cells all have a mark of their own
+/// has them too.
+fn marks_of<'a>(grid: &'a Grid, spots: &'a [(Spot, SharedString)]) -> Marks<'a> {
+    let mut out = Marks::new();
+    for (spot, tip) in spots {
+        let part = (spot.row.as_deref(), spot.column.as_deref());
+        out.entry(part).or_default().insert(tip);
     }
-    let Some((some, _)) = marks.first().filter(|_| !cells.is_empty()) else {
-        return marks;
-    };
-    let step = &some.step;
-    let spot = |row, column| Spot {
-        step: step.clone(),
-        row,
-        column,
-    };
-    let mut out = Vec::new();
-    let mut add = |line: &mut dyn Iterator<Item = (&str, &str)>, spot: Spot| {
-        let tips: Option<Vec<&Vec<&str>>> = line.map(|cell| cells.get(&cell)).collect();
-        let tips: BTreeSet<&str> = tips.into_iter().flatten().flatten().copied().collect();
-        let tips = tips.into_iter();
-        out.extend(tips.map(|tip| (spot.clone(), tip.to_owned())));
-    };
-    for row in &grid.rows {
-        let mut line = grid.columns.iter().map(|column| (&*row.id, &*column.id));
-        add(&mut line, spot(Some(row.id.clone()), None));
+    if !out.keys().any(|part| matches!(part, (Some(_), Some(_)))) {
+        return out;
     }
-    for column in &grid.columns {
-        let mut line = grid.rows.iter().map(|row| (&*row.id, &*column.id));
-        add(&mut line, spot(None, Some(column.id.clone())));
+    let rows = || grid.rows.iter().map(|row| Some(&*row.id));
+    let columns = || grid.columns.iter().map(|column| Some(&*column.id));
+    let whole = |cells: &mut dyn Iterator<Item = (Option<&'a str>, Option<&'a str>)>| {
+        let tips: Option<Vec<_>> = cells.map(|cell| out.get(&cell)).collect();
+        let tips: BTreeSet<_> = tips?.into_iter().flatten().copied().collect();
+        (!tips.is_empty()).then_some(tips)
+    };
+    let mut lines = Vec::new();
+    for row in rows() {
+        let tips = whole(&mut columns().map(|column| (row, column)));
+        lines.extend(tips.map(|tips| ((row, None), tips)));
     }
-    marks.extend(out);
-    marks
+    for column in columns() {
+        let tips = whole(&mut rows().map(|row| (row, column)));
+        lines.extend(tips.map(|tips| ((None, column), tips)));
+    }
+    for (part, tips) in lines {
+        out.entry(part).or_default().extend(tips);
+    }
+    out
 }
 
 /// What drawing the cells of a table needs to know of it.
@@ -190,21 +190,21 @@ struct Frame<'a> {
     widths: &'a [f32],
     picked: Option<(Block, (usize, usize))>,
     /// The parts of it that rules can hide, with these rules. For its author.
-    marks: &'a [(Spot, String)],
+    marks: &'a Marks<'a>,
 }
 
 impl Frame<'_> {
     /// The sign that this part of the table has rules, with what they say: those that can hide
     /// just this part. It is before the number, the letter, or in the corner, and small in a cell.
     fn sign(&self, row: Option<&str>, column: Option<&str>) -> Option<AnyElement> {
-        let marks = self
-            .marks
-            .iter()
-            .filter(|(spot, _)| spot.row.as_deref() == row && spot.column.as_deref() == column);
-        let tips: Vec<&str> = marks.map(|(_, tip)| tip.as_str()).collect();
-        if tips.is_empty() {
-            return None;
-        }
+        let tips = self.marks.get(&(row, column))?;
+        let tip = match tips.first() {
+            Some(tip) if tips.len() == 1 => (*tip).clone(),
+            _ => {
+                let tips: Vec<&str> = tips.iter().map(|tip| &***tip).collect();
+                tips.join("\n").into()
+            }
+        };
         let id = format!(
             "table-hides-{}-{}.{}",
             self.step,
@@ -224,7 +224,7 @@ impl Frame<'_> {
                         .size(theme::scaled_px(if head { 13. } else { 11. }))
                         .text_color(theme::signal()),
                 )
-                .tooltip_below(tips.join("\n"))
+                .tooltip_below(tip)
                 .into_any_element(),
         )
     }
@@ -263,11 +263,8 @@ impl ProjectPane {
         let defines = self.defines_tables(cx);
         // What a formula says is of no use without the names of the cells.
         let headed = defines || grid.shows_formulas;
-        let marks = if defines {
-            with_whole_lines(&grid, self.hiding_rules(&step.id))
-        } else {
-            Vec::new()
-        };
+        let spots = defines.then(|| self.hiding_rules(&step.id));
+        let marks = marks_of(&grid, spots.as_deref().unwrap_or_default());
         let frame = Frame {
             step: &step.id,
             grid: &grid,

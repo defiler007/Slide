@@ -886,6 +886,10 @@ fn the_number_of_a_row_shows_that_it_has_rules(cx: &mut TestAppContext) {
     let row = sheet.id("A3").row;
     right_click(cx, drawn(format!("table-row-{}-{row}", sheet.step)));
     press_drawn(cx, "cell-menu-cells-rules".into());
+    // Only a condition is a rule begun: it is not dropped without a word.
+    press_drawn(cx, "rule-when-filled".into());
+    press_drawn(cx, "rule-save".into());
+    assert!(cx.debug_bounds("rule-problem").is_some());
     press_drawn(cx, "rule-cell".into());
     write(cx, "B2");
     press_drawn(cx, "rule-when-empty".into());

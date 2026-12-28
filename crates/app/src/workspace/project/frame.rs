@@ -292,6 +292,9 @@ impl ProjectPane {
         let [head, body, foot] = parts;
         let line = || div().flex_none().h(px(1.)).bg(theme::line());
         let as_opened = Some(frame.drawn.get().size.height).filter(|height| *height > px(0.));
+        let placed = as_opened.is_some();
+        // As high as the page it was only cut off: a page that gets higher has room for more.
+        let as_opened = as_opened.filter(|height| *height + px(1.) < frame.page.get().size.height);
         let height = frame
             .kept
             .height
@@ -299,7 +302,7 @@ impl ProjectPane {
         let height = height.or(as_opened);
         let off = frame.off();
         // Where it can be is known once it was drawn: it is not seen anywhere else before.
-        let unplaced = off != (0., 0.) && as_opened.is_none();
+        let unplaced = off != (0., 0.) && !placed;
         let head = div()
             .flex_none()
             .px(theme::s_16())
