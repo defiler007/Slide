@@ -49,10 +49,10 @@ pub use store::{
     set_step_rules, set_step_tags, stamp_new_files, steps_in, update_step,
 };
 pub use store::{
-    ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, Published,
-    create_library, duplicate_library, forget_trial, item_version, join_library, libraries,
-    library_changes, publish_library, rename_library, save_library_info, set_up_library,
-    show_trial,
+    ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
+    Published, check_library_name, create_library, duplicate_library, forget_trial, hold_trial,
+    item_version, join_library, libraries, library_changes, publish_library, release_trial,
+    rename_library, save_library_info, set_up_library, show_trial,
 };
 pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
 pub use store::{

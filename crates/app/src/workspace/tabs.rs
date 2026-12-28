@@ -52,6 +52,8 @@ pub(super) struct KeptDocument {
     project: Option<PathBuf>,
     /// The checklist open in the project.
     checklist: Option<PathBuf>,
+    /// The library whose tried-out answers go along.
+    trial: Option<PathBuf>,
 }
 
 impl KeptDocument {
@@ -60,6 +62,7 @@ impl KeptDocument {
         Self {
             pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
             checklist: project.and_then(|pane| pane.checklist_path().map(Path::to_path_buf)),
+            trial: project.and_then(super::project::ProjectPane::trial_library),
             project: project.map(|pane| pane.path.clone()),
         }
     }
@@ -787,10 +790,15 @@ impl Workspace {
         }
         if let Some(project) = document.project {
             self.attach_project(ix, project, window, cx);
-            if let Some(list) = document.checklist
-                && let Some(pane) = self.tabs.get(ix).and_then(|tab| tab.project.clone())
-            {
-                pane.update(cx, |pane, _| pane.restore_open_checklist(list));
+            if let Some(pane) = self.tabs.get(ix).and_then(|tab| tab.project.clone()) {
+                pane.update(cx, |pane, _| {
+                    if let Some(root) = document.trial {
+                        pane.keep_trial(root);
+                    }
+                    if let Some(list) = document.checklist {
+                        pane.restore_open_checklist(list);
+                    }
+                });
             }
         }
     }

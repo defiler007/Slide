@@ -159,6 +159,10 @@ pub fn mark(bytes: Vec<u8>, mark: &LibraryMark) -> Result<Vec<u8>, MarkError> {
     if bytes.len() as u64 > MAX_FILE {
         return Err(MarkError::Unsupported("it is too large".into()));
     }
+    // With something before it, places in the file are counted from the header, not the start.
+    if !bytes.starts_with(b"%PDF-") {
+        return Err(MarkError::Unsupported("it does not start as a PDF".into()));
+    }
     let options = LoadOptions {
         max_decompressed_size: Some(MAX_STREAM),
         ..LoadOptions::default()

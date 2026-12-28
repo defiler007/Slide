@@ -120,6 +120,10 @@ pub fn mark_office(bytes: &[u8], mark: &LibraryMark) -> Result<Vec<u8>, MarkErro
     let missing = |name: &str| MarkError::Unsupported(format!("{name} is missing"));
     let types = text_part(&mut zip, TYPES)?.ok_or_else(|| missing(TYPES))?;
     let relations = text_part(&mut zip, RELATIONS)?.ok_or_else(|| missing(RELATIONS))?;
+    if relations.contains("http://purl.oclc.org/ooxml/") {
+        // The strict kind has names of its own for all of this.
+        return Err(MarkError::Unsupported("it is Strict Open XML".into()));
+    }
     let held = custom_target(&relations);
     let target = held.clone().unwrap_or_else(|| CUSTOM.to_owned());
     let custom = text_part(&mut zip, &target)?;
@@ -424,6 +428,9 @@ mod tests {
             mark_office(&signed, &mark("1")),
             Err(MarkError::Signed)
         ));
+        let strict = RELATIONS_XML.replace("x/officeDocument", "http://purl.oclc.org/ooxml/x");
+        let strict = package(&[(TYPES, TYPES_XML), (RELATIONS, &strict)]);
+        assert!(mark_office(&strict, &mark("1")).is_err());
         // With a password it is no package at all.
         assert!(mark_office(b"\xd0\xcf\x11\xe0", &mark("1")).is_err());
         let bare = package(&[("word/document.xml", "<document/>")]);

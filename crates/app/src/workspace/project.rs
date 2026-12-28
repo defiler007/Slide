@@ -240,6 +240,8 @@ pub(crate) struct ProjectPane {
     author_mode: bool,
     /// The box about the library, or an item of it, that is open over the page.
     library_box: Option<library::OpenBox>,
+    /// The library whose tried-out answers this page keeps, for as long as it is open.
+    trial_held: Option<PathBuf>,
     step_drag: Option<String>,
     /// Where the button went down on the step or group that may be dragged.
     step_drag_at: Option<Point<Pixels>>,
@@ -595,6 +597,8 @@ struct HeldChecklistEdits {
 }
 
 struct Loaded {
+    /// Why this person can only look at the library.
+    read_only: Option<arke_project::Error>,
     project: OpenProject,
     tree: Option<TreeItem>,
     history: Vec<arke_project::HistoryEvent>,
@@ -1493,6 +1497,7 @@ impl ProjectPane {
             step_type_menu: None,
             author_mode: false,
             library_box: None,
+            trial_held: None,
             step_drag: None,
             step_drag_at: None,
             step_drop: None,
@@ -1600,8 +1605,8 @@ impl ProjectPane {
             _closing: [
                 cx.on_release(|pane, cx| {
                     pane.save_before_closing(cx);
-                    if let Some(root) = pane.project_folder().filter(|_| pane.is_library()) {
-                        arke_project::forget_trial(&root);
+                    if let Some(root) = pane.trial_held.take() {
+                        arke_project::release_trial(&root);
                     }
                     // For everyone else it is closed now, too.
                     if let Some(path) = pane.checklist_path.take() {
@@ -1843,7 +1848,14 @@ impl ProjectPane {
         match loaded {
             Ok(loaded) => {
                 let member = loaded.project.state.member(&actor.account);
-                self.role_needed = member.is_none();
+                let library = loaded.project.state.library.is_some();
+                self.role_needed = member.is_none() && !library;
+                if library {
+                    self.keep_trial(loaded.project.root.clone());
+                }
+                if let Some(error) = &loaded.read_only {
+                    self.error = Some(error_text(error));
+                }
                 self.pending = member.is_some_and(|m| m.status != MemberStatus::Approved);
                 self.history = loaded.history;
                 let tags = |state: &arke_project::ProjectState| {
@@ -7707,7 +7719,9 @@ impl ProjectPane {
         let dropping = self.step_drop.as_ref() == Some(&step.id);
         let authoring = self.authoring(cx);
         let edit = !draft.complete && self.may_author(ChecklistRight::EditSteps, cx);
-        let open = picked && self.selected_steps.len() == 1 && !authoring;
+        // In a library both are done at once: its answers try out the rules being written.
+        let answers = !authoring || self.is_library();
+        let open = picked && self.selected_steps.len() == 1 && answers;
         let look = DrawnStep {
             step: step.clone(),
             draft: draft.clone(),
@@ -7740,9 +7754,7 @@ impl ProjectPane {
             line = line.child(Self::step_type_button(step, edit, cx));
         }
         let done = self.step_done(step, draft.complete, cx);
-        line = if authoring {
-            line.child(done)
-        } else {
+        line = if answers {
             // The end goes under the words rather than leave them too little room.
             line.flex_wrap().child(
                 div()
@@ -7755,11 +7767,13 @@ impl ProjectPane {
                     .children(self.step_answer(step, &draft, open, cx))
                     .child(done),
             )
-        };
-        let details = if authoring {
-            None
         } else {
+            line.child(done)
+        };
+        let details = if answers {
             self.step_details(step, &draft, open, window, cx)
+        } else {
+            None
         };
         self.step_frame(step, picked, dropping, cx)
             .child(line)
@@ -8113,7 +8127,8 @@ impl ProjectPane {
             )
     }
 
-    /// A field in a step's row, which takes the mouse for itself. Pressing it selects the step.
+    /// A field in a step's row, which takes the mouse for itself. Clicking it selects the step:
+    /// opened on the press, it could move away under the pointer, which would mark its text.
     fn step_field(
         selector: String,
         step_id: &str,
@@ -8123,8 +8138,8 @@ impl ProjectPane {
         let step_id = step_id.to_owned();
         step_control(selector)
             .max_w_full()
-            .capture_any_mouse_down(cx.listener(move |pane, event: &MouseDownEvent, _, cx| {
-                if event.button == MouseButton::Left && !event.modifiers.modified() {
+            .on_click(cx.listener(move |pane, event: &ClickEvent, _, cx| {
+                if !event.modifiers().modified() {
                     pane.select_step_click(step_id.clone(), false, false);
                     cx.notify();
                 }
@@ -8754,7 +8769,6 @@ impl ProjectPane {
     }
 
     fn dismiss_project_keys(&mut self, cx: &mut Context<Self>) {
-        self.library_box = None;
         self.menu = None;
         self.step_menu = None;
         self.step_type_menu = None;
@@ -8816,10 +8830,37 @@ impl ProjectPane {
         true
     }
 
+    /// Alt+Enter opens the properties of what is selected in the tree. Whether it was that.
+    fn item_facts_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let mods = &event.keystroke.modifiers;
+        if event.keystroke.key != "enter"
+            || !mods.alt
+            || mods.control
+            || mods.shift
+            || mods.platform
+        {
+            return false;
+        }
+        let Some(path) = self.selected.clone() else {
+            return true;
+        };
+        let docs = arke_project::DOCS_DIR;
+        if !path.ends_with(docs) && self.project_folder().as_ref() != Some(&path) {
+            self.open_item_facts(path, window, cx);
+        }
+        true
+    }
+
     fn project_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         let mods = &event.keystroke.modifiers;
         if key == "escape" {
+            self.close_library_box(window, cx);
             self.dismiss_project_keys(cx);
             return;
         }
@@ -8837,16 +8878,12 @@ impl ProjectPane {
         if covered || self.step_arrow_key(event, window, cx) || self.editing_text(window, cx) {
             return;
         }
-        if mods.control
-            && !mods.shift
-            && !mods.alt
-            && key.eq_ignore_ascii_case("a")
-            && self.checklist.is_some()
-        {
+        let ctrl = mods.control && !mods.shift && !mods.alt;
+        if ctrl && key.eq_ignore_ascii_case("a") && self.checklist.is_some() {
             self.select_all_steps(cx);
             return;
         }
-        if mods.control && !mods.shift && !mods.alt && key.eq_ignore_ascii_case("z") {
+        if ctrl && key.eq_ignore_ascii_case("z") {
             // Steps only come back to their own checklist: with that closed, the file is next.
             let open = self.checklist.as_ref().map(|list| &list.id);
             let steps = self.last_steps_undo.as_ref();
@@ -8870,15 +8907,15 @@ impl ProjectPane {
             }
             return;
         }
-        if mods.control && !mods.shift && !mods.alt && key.eq_ignore_ascii_case("c") {
+        if ctrl && key.eq_ignore_ascii_case("c") {
             self.copy_selected(false, cx);
             return;
         }
-        if mods.control && !mods.shift && !mods.alt && key.eq_ignore_ascii_case("x") {
+        if ctrl && key.eq_ignore_ascii_case("x") {
             self.copy_selected(true, cx);
             return;
         }
-        if mods.control && !mods.shift && !mods.alt && key.eq_ignore_ascii_case("v") {
+        if ctrl && key.eq_ignore_ascii_case("v") {
             self.paste_clip(window, cx);
             return;
         }
@@ -8888,6 +8925,9 @@ impl ProjectPane {
             } else if let Some(path) = self.selected.clone() {
                 self.delete_selected(path, window, cx);
             }
+            return;
+        }
+        if self.item_facts_key(event, window, cx) {
             return;
         }
         if key == "enter"
@@ -11213,7 +11253,8 @@ impl ProjectPane {
             return;
         }
         // Author mode shows no answers, so none is given there unseen.
-        let may_answer = !self.authoring(cx) && self.may_in_list(ChecklistRight::Answer, cx);
+        let shown = !self.authoring(cx) || self.is_library();
+        let may_answer = shown && self.may_in_list(ChecklistRight::Answer, cx);
         let judge = |pane: &Self| pane.verdict_with(pane.checklist_with_drafts().as_ref());
         let mut verdict = (!self.show_all_steps).then(|| judge(self));
         let mut done = Vec::new();
@@ -12295,12 +12336,17 @@ fn load_pane(
     actor: &Actor,
 ) -> Result<Loaded, arke_project::Error> {
     let mut project = arke_project::open_project(path)?;
+    let mut read_only = None;
     // Without a name nobody can work in it yet: the page asks for one.
     if project.state.library.is_some()
         && !actor.name.trim().is_empty()
         && !actor.initials.trim().is_empty()
     {
-        project.state = arke_project::join_library(&project.root, actor)?;
+        match arke_project::join_library(&project.root, actor) {
+            Ok(state) => project.state = state,
+            // One who may only read the folder can still look at it.
+            Err(error) => read_only = Some(error),
+        }
     }
     let tree = arke_project::list_tree(&project.root).ok();
     let history = history.lock().load(&project.root).unwrap_or_default();
@@ -12328,6 +12374,7 @@ fn load_pane(
     });
     let project_root = project.root.clone();
     Ok(Loaded {
+        read_only,
         project,
         tree,
         history,

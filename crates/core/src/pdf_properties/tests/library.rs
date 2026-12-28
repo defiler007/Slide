@@ -60,4 +60,6 @@ fn a_signed_pdf_is_left_alone() {
     let signed = mark(saved(doc), &version("1"));
     assert!(matches!(signed, Err(MarkError::Signed)));
     assert!(mark(b"no pdf".to_vec(), &version("1")).is_err());
+    let after = [b"\r\n".to_vec(), saved(fixture())].concat();
+    assert!(mark(after, &version("1")).is_err());
 }

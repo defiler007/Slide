@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use arke_core::library_mark::{self, LibraryMark, MarkError};
 use arke_project::{
-    ChangeKind, Checklist, ItemVersion, LibraryChange, LibraryInfo, LibrarySummary,
+    ChangeKind, Checklist, ItemVersion, LibraryChange, LibraryInfo, LibrarySummary, MarkRefused,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
@@ -228,11 +228,13 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Runs `change` away from the window. A library it gives opens; the list is read again.
+    /// Runs `change` away from the window. A library it gives opens; the list is read again. If it
+    /// fails or is cancelled, `back` is opened again under the list.
     fn change_libraries(
         &mut self,
         window: &Window,
         cx: &mut Context<Self>,
+        back: Option<PathBuf>,
         change: impl FnOnce() -> Result<Option<PathBuf>, String> + Send + 'static,
     ) {
         let Some(desk) = self.library_desk.as_mut().filter(|desk| !desk.busy) else {
@@ -243,10 +245,11 @@ impl Workspace {
         let (tx, rx) = flume::bounded(1);
         // A thread of its own: the Recycle Bin needs one.
         crate::explorer::spawn_thread("project-library", move || {
-            let _ = tx.send(change());
+            let done = change();
+            let _ = tx.send((done, back.filter(|root| root.is_dir())));
         });
         cx.spawn_in(window, async move |this, cx| {
-            let done = rx.recv_async().await.unwrap_or(Ok(None));
+            let (done, back) = rx.recv_async().await.unwrap_or((Ok(None), None));
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(desk) = this.library_desk.as_mut() {
                     desk.busy = false;
@@ -254,13 +257,22 @@ impl Workspace {
                 match done {
                     Ok(Some(root)) => this.open_library(&root, window, cx),
                     Ok(None) => {
+                        // Windows asked about deleting it, and the answer was no.
+                        if let Some(root) = back {
+                            this.show_library(&root, window, cx);
+                        }
                         if let Some(desk) = this.library_desk.as_mut() {
+                            window.focus(&desk.focus, cx);
                             desk.naming = None;
                             desk.deleting = None;
                         }
                     }
                     Err(error) => {
+                        if let Some(root) = back {
+                            this.show_library(&root, window, cx);
+                        }
                         if let Some(desk) = this.library_desk.as_mut() {
+                            window.focus(&desk.focus, cx);
                             desk.error = Some(error);
                         }
                     }
@@ -274,9 +286,13 @@ impl Workspace {
 
     fn open_library(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
         self.library_desk = None;
+        self.show_library(root, window, cx);
+        cx.notify();
+    }
+
+    fn show_library(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
         let slide = root.join(format!("{}.slide", item_name(root)));
         self.open_project_tab(self.active, slide, window, cx);
-        cx.notify();
     }
 
     fn name_library(
@@ -305,6 +321,28 @@ impl Workspace {
     /// Closes the library's tabs: Windows neither renames nor deletes a folder while something in
     /// it is watched. Whether there were any.
     fn leave_library(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mut any = self.close_library_tabs(root, window, cx);
+        let own = window.window_handle();
+        for other in cx.windows().into_iter().filter(|other| *other != own) {
+            if let Some(other) = other.downcast::<Self>() {
+                let closed = other.update(cx, |this, window, cx| {
+                    this.close_library_tabs(root, window, cx)
+                });
+                any |= closed.unwrap_or(false);
+            }
+        }
+        if let Some(desk) = self.library_desk.as_ref().filter(|_| any) {
+            window.focus(&desk.focus, cx);
+        }
+        any
+    }
+
+    fn close_library_tabs(
+        &mut self,
+        root: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let mut any = false;
         for ix in (0..self.tabs.len()).rev() {
             let shows = self.tabs[ix].project.as_ref().is_some_and(|pane| {
@@ -329,9 +367,6 @@ impl Workspace {
                 }
             });
         }
-        if let Some(desk) = self.library_desk.as_ref().filter(|_| any) {
-            window.focus(&desk.focus, cx);
-        }
         any
     }
 
@@ -345,11 +380,20 @@ impl Workspace {
         let name = desk.name.read(cx).text().trim().to_owned();
         let folder = desk.folder.clone();
         let who = actor(cx);
-        let was_open = match &naming {
-            Naming::Rename(root) if !name.is_empty() => self.leave_library(root, window, cx),
-            _ => false,
-        };
-        self.change_libraries(window, cx, move || {
+        let mut back = None;
+        if let Naming::Rename(root) = &naming {
+            // Refused before its tab is closed.
+            if let Err(error) = arke_project::check_library_name(root, &name) {
+                if let Some(desk) = self.library_desk.as_mut() {
+                    desk.error = Some(error_text(&error));
+                }
+                cx.notify();
+                return;
+            }
+            back = self.leave_library(root, window, cx).then(|| root.clone());
+        }
+        let was_open = back.is_some();
+        self.change_libraries(window, cx, back, move || {
             match naming {
                 Naming::New => arke_project::create_library(&folder, &name, &who).map(Some),
                 Naming::Duplicate(root) => {
@@ -366,7 +410,8 @@ impl Workspace {
         let shell = Arc::clone(&self.services.shell);
         let owner = crate::shell::window_ref(window);
         let was_open = self.leave_library(&root, window, cx);
-        self.change_libraries(window, cx, move || {
+        let back = was_open.then(|| root.clone());
+        self.change_libraries(window, cx, back, move || {
             if was_open {
                 // Its watches end on threads of their own.
                 std::thread::sleep(std::time::Duration::from_millis(300));
@@ -510,7 +555,7 @@ impl Workspace {
                     move |this, _: &ClickEvent, window, cx| {
                         let root = plain.clone();
                         let who = actor(cx);
-                        this.change_libraries(window, cx, move || {
+                        this.change_libraries(window, cx, None, move || {
                             arke_project::set_up_library(&root, &who)
                                 .map(|()| None)
                                 .map_err(|error| error_text(&error))
@@ -695,7 +740,7 @@ impl OpenBox {
 }
 
 /// The bytes of the file at `path` with its version in them, if its type has a place for it.
-fn marked(path: &Path, is: &ItemVersion) -> Result<Option<Vec<u8>>, String> {
+fn marked(path: &Path, is: &ItemVersion) -> Result<Option<Vec<u8>>, MarkRefused> {
     let extension = path
         .extension()
         .map_or_default(|ext| ext.to_string_lossy().to_lowercase());
@@ -706,7 +751,7 @@ fn marked(path: &Path, is: &ItemVersion) -> Result<Option<Vec<u8>>, String> {
     } else {
         return Ok(None);
     };
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let bytes = std::fs::read(path).map_err(|_error| MarkRefused::NotNow)?;
     let mark = LibraryMark {
         name: is.library_name.clone(),
         library: is.library.clone(),
@@ -715,7 +760,18 @@ fn marked(path: &Path, is: &ItemVersion) -> Result<Option<Vec<u8>>, String> {
     };
     write(bytes, &mark)
         .map(Some)
-        .map_err(|error| error.to_string())
+        .map_err(|_error| MarkRefused::Never)
+}
+
+/// The version of the item at `path`: as its library has it, or as it says itself outside one. In a
+/// library it can still say the version of the one it was copied from.
+fn version_of(path: &Path, list: Option<&Checklist>) -> Option<ItemVersion> {
+    arke_project::item_version(path).or_else(|| {
+        let in_library = arke_project::find_project_root(path)
+            .and_then(|root| arke_project::load_project(&root).ok())
+            .is_some_and(|project| project.state.library.is_some());
+        (!in_library).then(|| version_inside(path, list)).flatten()
+    })
 }
 
 /// The version an item says it is of itself, wherever it is.
@@ -764,10 +820,8 @@ pub(super) fn with_trials(mut lists: Vec<(PathBuf, Checklist)>) -> Vec<(PathBuf,
 
 /// Which version of a library's checklist the file at `path` is.
 pub(crate) fn list_mark(path: &Path) -> Option<LibraryMark> {
-    let is = arke_project::item_version(path).or_else(|| {
-        let list = arke_project::load_checklist(path).ok()?;
-        version_inside(path, Some(&list))
-    })?;
+    let list = arke_project::load_checklist(path).ok()?;
+    let is = version_of(path, Some(&list))?;
     Some(LibraryMark {
         name: is.library_name,
         library: is.library,
@@ -778,7 +832,7 @@ pub(crate) fn list_mark(path: &Path) -> Option<LibraryMark> {
 
 /// The line that says which version a checklist is, in its preview.
 pub(super) fn version_line(path: &Path, list: &Checklist) -> Option<String> {
-    let is = arke_project::item_version(path).or_else(|| version_inside(path, Some(list)))?;
+    let is = version_of(path, Some(list))?;
     let version = t!("library.version", version = is.version);
     Some(if is.library_name.is_empty() {
         version.into_owned()
@@ -803,7 +857,8 @@ impl ProjectPane {
     }
 
     pub(super) fn open_library_info(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut info) = self.library_info().cloned() else {
+        let info = self.library_info().cloned();
+        let Some(mut info) = info.filter(|_| !self.box_busy()) else {
             return;
         };
         let inputs: Vec<_> = field_values(&mut info)
@@ -825,8 +880,27 @@ impl ProjectPane {
         cx.notify();
     }
 
+    /// Whether a box over the page is still at work: no other may take its place.
+    fn box_busy(&self) -> bool {
+        self.library_box.as_ref().is_some_and(|open| open.busy)
+    }
+
+    /// The library whose tried-out answers this page keeps.
+    pub(in crate::workspace) fn trial_library(&self) -> Option<PathBuf> {
+        self.trial_held.clone()
+    }
+
+    /// Keeps the answers tried out in `root` before the page is read: the page it takes over from
+    /// closes sooner.
+    pub(in crate::workspace) fn keep_trial(&mut self, root: PathBuf) {
+        if self.trial_held.is_none() {
+            arke_project::hold_trial(&root);
+            self.trial_held = Some(root);
+        }
+    }
+
     pub(super) fn open_publish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(root) = self.project_folder() else {
+        let Some(root) = self.project_folder().filter(|_| !self.box_busy()) else {
             return;
         };
         // A field saves when it loses the focus.
@@ -872,13 +946,15 @@ impl ProjectPane {
                     ItemFacts {
                         name: item_name(&path),
                         place: key.strip_prefix(&docs).unwrap_or(&key).to_owned(),
-                        is: arke_project::item_version(&path)
-                            .or_else(|| version_inside(&path, list.as_ref())),
+                        is: version_of(&path, list.as_ref()),
                         list,
                     }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
+                if pane.box_busy() {
+                    return;
+                }
                 let shows = LibraryBox::Item(Box::new(facts));
                 pane.library_box = Some(OpenBox::new(shows, window, cx));
                 cx.notify();
@@ -887,8 +963,11 @@ impl ProjectPane {
         .detach();
     }
 
-    fn close_library_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.library_box = None;
+    pub(super) fn close_library_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // What it is doing is waited for: only the box can say how it went.
+        if self.library_box.take_if(|open| !open.busy).is_none() {
+            return;
+        }
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -927,16 +1006,17 @@ impl ProjectPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(open) = self.library_box.as_mut() else {
+            return;
+        };
+        open.busy = false;
         match done {
             Ok(()) => {
                 self.close_library_box(window, cx);
                 self.reload_and_check(window, cx);
             }
             Err(error) => {
-                if let Some(open) = self.library_box.as_mut() {
-                    open.busy = false;
-                    open.error = Some(error_text(&error));
-                }
+                open.error = Some(error_text(&error));
                 cx.notify();
             }
         }
@@ -1031,6 +1111,7 @@ impl ProjectPane {
                 .chain([
                     Button::new("library-box-close", t!("project.close_setup").to_string())
                         .key_stop()
+                        .disabled(open.busy)
                         .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
                             pane.close_library_box(window, cx);
                         })),

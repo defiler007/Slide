@@ -14,11 +14,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, AnswerValue, ChangeKind, Checklist, Error, LibraryInfo, Published, RuleWhen, StepPatch,
-    StepRule, add_file, create_checklist, create_folder, create_library, docs_dir,
-    duplicate_library, item_version, join_library, libraries, library_changes, load_checklist,
-    load_project, move_item, publish_library, rename_item, rename_library, save_answers,
-    save_library_info, set_step_rules, set_up_library, update_step,
+    Actor, AnswerValue, ChangeKind, Checklist, Error, LibraryInfo, MarkRefused, Published,
+    RuleWhen, StepPatch, StepRule, add_file, create_checklist, create_folder, create_library,
+    docs_dir, duplicate_library, item_version, join_library, libraries, library_changes,
+    load_checklist, load_project, move_item, publish_library, rename_item, rename_library,
+    save_answers, save_library_info, set_step_rules, set_up_library, update_step,
 };
 
 fn me() -> Actor {
@@ -176,7 +176,7 @@ fn a_file_with_its_version_written_into_it_is_not_changed_by_that() {
     let signed = add_file(&held.root, &held.docs, &from, &me()).unwrap();
     let done = publish_library(&held.root, "First", &me(), &|path, is| {
         if path == signed {
-            return Err("signed".into());
+            return Err(MarkRefused::Never);
         }
         let text = fs::read_to_string(path).unwrap();
         Ok(Some(format!("{text} v{}", is.version).into_bytes()))
@@ -320,4 +320,158 @@ fn whoever_edits_a_library_may_change_everything_in_it() {
     assert!(!arke_project::may_archive(&state, &other));
     let project = arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
     assert!(join_library(&project.root, &other).is_err());
+}
+
+fn answered(list: &Path) -> bool {
+    let text = fs::read_to_string(list).unwrap();
+    text.contains("Tried")
+}
+
+#[test]
+fn a_step_put_back_in_a_library_comes_without_its_answer() {
+    let held = held();
+    let step = first_step(&load_checklist(&held.list).unwrap());
+    let patch = StepPatch {
+        step_id: step.id.clone(),
+        expected_revision: 0,
+        value: None,
+        comment: "Tried".into(),
+        complete: true,
+    };
+    save_answers(&held.list, &[patch], &me()).unwrap();
+    let mut shown = load_checklist(&held.list).unwrap();
+    arke_project::show_trial(&held.list, &mut shown);
+    let deleted = arke_project::DeletedStep {
+        group_id: shown.groups[0].id.clone(),
+        index: 0,
+        step: first_step(&shown),
+    };
+    arke_project::delete_steps(&held.list, std::slice::from_ref(&step.id), &me()).unwrap();
+    arke_project::restore_steps(&held.list, &[deleted], &me()).unwrap();
+    assert!(!answered(&held.list));
+    reword(&held.list, "Still open to changes");
+}
+
+#[test]
+fn checklists_of_a_client_leave_their_answers_behind_in_a_library() {
+    let held = held();
+    let client = arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
+    let docs = docs_dir(&client.root);
+    let list = create_checklist(&client.root, &docs, "Done", &me()).unwrap();
+    let patch = StepPatch {
+        step_id: first_step(&load_checklist(&list).unwrap()).id,
+        expected_revision: 0,
+        value: None,
+        comment: "Tried".into(),
+        complete: true,
+    };
+    save_answers(&list, &[patch], &me()).unwrap();
+    assert!(answered(&list));
+    // In a folder that becomes a library.
+    let plain = held.dir.path().join("Old");
+    fs::create_dir(&plain).unwrap();
+    fs::copy(&list, plain.join("Done.list")).unwrap();
+    set_up_library(&plain, &me()).unwrap();
+    let there = docs_dir(&plain).join("Done.list");
+    assert!(!answered(&there));
+    reword(&there, "Open");
+    // And dropped into one with another program.
+    let dropped = held.docs.join("Done.list");
+    fs::copy(&list, &dropped).unwrap();
+    arke_project::adopt_dropped_lists(&held.root).unwrap();
+    assert!(!answered(&dropped));
+    // A client's project is no library to take anything from.
+    let names = arke_project::list_libraries(held.dir.path());
+    assert_eq!(names, ["Audit", "Old"]);
+    let found = arke_project::list_library_checklists(held.dir.path());
+    assert!(
+        found
+            .iter()
+            .all(|(_, path)| !path.starts_with(&client.root))
+    );
+}
+
+#[test]
+fn a_file_saved_while_it_gets_its_version_keeps_what_was_saved() {
+    let held = held();
+    let letter = held.docs.join("Letter.txt");
+    let mark = |path: &Path, is: &arke_project::ItemVersion| {
+        let text = fs::read_to_string(path).unwrap();
+        Ok(Some(format!("{text} v{}", is.version).into_bytes()))
+    };
+    let done = publish_library(&held.root, "", &me(), &|path, is| {
+        let bytes = mark(path, is);
+        fs::write(path, "Saved in Word meanwhile").unwrap();
+        bytes
+    })
+    .unwrap();
+    assert_eq!(done.unmarked, std::slice::from_ref(&letter));
+    assert_eq!(
+        fs::read_to_string(&letter).unwrap(),
+        "Saved in Word meanwhile"
+    );
+    assert_eq!(
+        changes(&held.root),
+        [("Letter.txt".to_owned(), ChangeKind::Changed)]
+    );
+    publish_library(&held.root, "", &me(), &mark).unwrap();
+    assert_eq!(
+        fs::read_to_string(&letter).unwrap(),
+        "Saved in Word meanwhile v2"
+    );
+}
+
+#[test]
+fn a_file_that_was_in_use_gets_its_version_with_the_next_one() {
+    let held = held();
+    let letter = held.docs.join("Letter.txt");
+    publish_library(&held.root, "", &me(), &|_, _| Err(MarkRefused::NotNow)).unwrap();
+    assert_eq!(changes(&held.root), [], "no change of its own");
+    reword(&held.list, "Another wording");
+    let mark = |path: &Path, is: &arke_project::ItemVersion| {
+        let text = fs::read_to_string(path).unwrap();
+        Ok(Some(format!("{text} v{}", is.version).into_bytes()))
+    };
+    publish_library(&held.root, "", &me(), &mark).unwrap();
+    assert_eq!(fs::read_to_string(&letter).unwrap(), "Dear bank v1");
+    assert_eq!((version(&letter), version(&held.list)), (Some(1), Some(2)));
+    assert_eq!(changes(&held.root), []);
+}
+
+#[test]
+fn a_checklist_that_cannot_be_written_stops_publishing_before_it_begins() {
+    let held = held();
+    let other = create_checklist(&held.root, &held.docs, "Other", &me()).unwrap();
+    let set_fixed = |fixed| {
+        let mut rights = fs::metadata(&other).unwrap().permissions();
+        rights.set_readonly(fixed);
+        fs::set_permissions(&other, rights).unwrap();
+    };
+    set_fixed(true);
+    let tried = publish_library(&held.root, "", &me(), &|_, _| Ok(None));
+    set_fixed(false);
+    assert!(tried.is_err());
+    assert_eq!(load_checklist(&held.list).unwrap().library, None);
+    assert_eq!(publish(&held.root).version, 1);
+}
+
+#[test]
+fn an_edit_made_while_publishing_is_a_change_of_the_next_version() {
+    let held = held();
+    let letter = held.docs.join("Letter.txt");
+    let from = held.dir.path().join("Annex.txt");
+    fs::write(&from, "Annex").unwrap();
+    let annex = add_file(&held.root, &held.docs, &from, &me()).unwrap();
+    publish_library(&held.root, "", &me(), &|_, _| Err(MarkRefused::NotNow)).unwrap();
+    fs::write(&annex, "Another annex").unwrap();
+    // Whichever of the two comes first, the letter is edited after the library was gone through.
+    publish_library(&held.root, "", &me(), &|path, is| {
+        fs::write(&letter, "Dear auditor").unwrap();
+        let text = fs::read_to_string(path).unwrap();
+        Ok(Some(format!("{text} v{}", is.version).into_bytes()))
+    })
+    .unwrap();
+    assert_eq!(fs::read_to_string(&letter).unwrap(), "Dear auditor");
+    let changed = ("Letter.txt".to_owned(), ChangeKind::Changed);
+    assert!(changes(&held.root).contains(&changed));
 }

@@ -108,7 +108,16 @@ pub struct Published {
 
 /// Gives a file's bytes with its version in them, where its type has a place for it. `Ok(None)` if
 /// it has none; an error if the file must not be changed, such as a signed one.
-pub type MarkFile<'a> = &'a dyn Fn(&Path, &ItemVersion) -> Result<Option<Vec<u8>>, String>;
+pub type MarkFile<'a> = &'a dyn Fn(&Path, &ItemVersion) -> Result<Option<Vec<u8>>, MarkRefused>;
+
+/// Why a file did not get its version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkRefused {
+    /// It must not be written, such as a signed file.
+    Never,
+    /// It could not be read or written just now: the next version tries again.
+    NotNow,
+}
 
 #[derive(Default, Serialize, Deserialize)]
 struct Items {
@@ -131,6 +140,9 @@ struct Item {
     content: String,
     /// Everything that makes it another version: name, folder, tags and content.
     look: String,
+    /// The file itself does not say its version yet.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    unmarked: bool,
     /// The same for a checklist's groups and steps.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     parts: BTreeMap<String, String>,
@@ -144,6 +156,8 @@ struct Seen {
     content: String,
     look: String,
     parts: BTreeMap<String, String>,
+    /// The version a checklist says it is.
+    says: Option<u32>,
     was: Option<Item>,
 }
 
@@ -154,6 +168,38 @@ impl Seen {
             Some(was) => (was.look != self.look).then_some(ChangeKind::Changed),
         }
     }
+
+    /// Whether the item itself does not say the version it has, though it did not change: it was in
+    /// use, or a publishing that failed half way gave it a number that never came to be.
+    fn says_another(&self) -> bool {
+        self.was.as_ref().is_some_and(|was| {
+            was.unmarked || self.says.is_some_and(|version| version != was.version)
+        })
+    }
+}
+
+/// Whether the folder at `root` is a library.
+pub(super) fn is_library(root: &Path) -> bool {
+    load_project(root).is_ok_and(|project| project.state.library.is_some())
+}
+
+/// Whether `folder` is a project that is no library, whose checklists are one client's.
+pub(super) fn is_client_project(folder: &Path) -> bool {
+    slide_file_in(folder).is_some() && !is_library(folder)
+}
+
+/// Whether anything was answered in `list`, or it was signed.
+pub(super) fn holds_answers(list: &Checklist) -> bool {
+    let mut steps = list.groups.iter().flat_map(|group| &group.steps);
+    list.sign_off.is_some() || steps.any(|step| step.answer != crate::Answer::default())
+}
+
+/// Takes the answers and the sign-off out of `list`.
+pub(super) fn clear_answers(list: &mut Checklist) {
+    for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
+        step.answer = crate::Answer::default();
+    }
+    list.sign_off = None;
 }
 
 fn hash_of(parts: &[&str]) -> String {
@@ -269,6 +315,16 @@ pub fn set_up_library(root: &Path, actor: &Actor) -> Result<(), Error> {
         .into_owned();
     found(root, &clean_name(&name)?, actor)?;
     ensure_docs(root)?;
+    // Checklists taken from a finished project still hold that client's answers.
+    let mut lists = Vec::new();
+    collect_list_paths(&docs_dir(root), &mut lists);
+    for path in lists {
+        if let Ok(mut list) = load_checklist(&path)
+            && holds_answers(&list)
+        {
+            super::write_list(root, &path, &mut list)?;
+        }
+    }
     stamp_path(root, &docs_dir(root), actor);
     Ok(())
 }
@@ -365,6 +421,23 @@ fn rename_soon(from: &Path, to: &Path) -> std::io::Result<()> {
     fs::rename(from, to)
 }
 
+/// The folder a library called `name` goes to, instead of `root`.
+///
+/// # Errors
+///
+/// Fails when the name is taken or cannot be used.
+pub fn check_library_name(root: &Path, name: &str) -> Result<PathBuf, Error> {
+    let name = clean_name(name)?;
+    let dest = root.with_file_name(&name);
+    let recase = root
+        .file_name()
+        .is_some_and(|held| held.to_string_lossy().to_lowercase() == name.to_lowercase());
+    if dest.exists() && !recase {
+        return Err(Error::ProjectExists(dest));
+    }
+    Ok(dest)
+}
+
 /// Gives a library and its folder another name. Its id stays.
 ///
 /// # Errors
@@ -377,13 +450,7 @@ pub fn rename_library(root: &Path, name: &str, actor: &Actor) -> Result<PathBuf,
         return Ok(root.to_path_buf());
     }
     require_structure(root, actor)?;
-    let dest = root.with_file_name(&name);
-    let recase = root
-        .file_name()
-        .is_some_and(|held| held.to_string_lossy().to_lowercase() == name.to_lowercase());
-    if dest.exists() && !recase {
-        return Err(Error::ProjectExists(dest));
-    }
+    let dest = check_library_name(root, &name)?;
     if dest != root {
         rename_soon(root, &dest).map_err(|e| Error::io(root, e))?;
     }
@@ -464,10 +531,7 @@ pub fn duplicate_library(root: &Path, name: &str, actor: &Actor) -> Result<PathB
 /// A checklist without what a published one never has: answers, sign-off and the marks of a save.
 fn as_published(list: &Checklist) -> Checklist {
     let mut list = list.clone();
-    for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
-        step.answer = crate::Answer::default();
-    }
-    list.sign_off = None;
+    clear_answers(&mut list);
     list
 }
 
@@ -588,6 +652,10 @@ fn survey(root: &Path, state: &ProjectState) -> Result<(Vec<Seen>, Vec<Item>), E
         ]);
         ids.insert(path.clone(), id.clone());
         let was = held.remove(&id);
+        let says = (kind == ItemKind::Checklist && was.is_some())
+            .then(|| load_checklist(&path).ok()?.library)
+            .flatten()
+            .map(|says| says.version);
         seen.push(Seen {
             path,
             id,
@@ -595,6 +663,7 @@ fn survey(root: &Path, state: &ProjectState) -> Result<(Vec<Seen>, Vec<Item>), E
             content,
             look,
             parts,
+            says,
             was,
         });
     }
@@ -648,10 +717,11 @@ pub fn publish_library(
     load_library(root)?;
     // A checklist copied in with another program has the id of the first one until then.
     adopt_dropped_lists(root)?;
-    let _lock = lock_shared(root, LIBRARY_LOCK)?;
+    let _lock = lock_shared(root, LIBRARY_LOCK)?.kept();
     let (project, info) = load_library(root)?;
     let state = project.state;
     let (seen, gone) = survey(root, &state)?;
+    lists_are_writable(&seen)?;
     let count = |kind| {
         seen.iter()
             .filter(|item| item.change() == Some(kind))
@@ -679,7 +749,8 @@ pub fn publish_library(
             (Some(was), None) => (was.version, was.at),
             _ => (release.version, release.at),
         };
-        if item.change().is_some() {
+        let mut later = false;
+        if item.change().is_some() || item.says_another() {
             let is = ItemVersion {
                 library_name: state.name.clone(),
                 library: state.id.clone(),
@@ -690,7 +761,7 @@ pub fn publish_library(
             match item.kind {
                 ItemKind::Folder => {}
                 ItemKind::Checklist => mark_list(root, &item, &is, actor)?,
-                ItemKind::File => match write_mark(&item.path, &is, mark) {
+                ItemKind::File => match write_mark(&item, &is, mark) {
                     Ok(false) => {}
                     Ok(true) => {
                         let (_, content, _) = contents(&item.path, item.kind)?;
@@ -698,7 +769,10 @@ pub fn publish_library(
                         item.content = content;
                         stamp_path(root, &item.path, actor);
                     }
-                    Err(()) => unmarked.push(item.path.clone()),
+                    Err(refused) => {
+                        later = refused == MarkRefused::NotNow;
+                        unmarked.push(item.path.clone());
+                    }
                 },
             }
         }
@@ -712,18 +786,23 @@ pub fn publish_library(
                 at,
                 content: item.content,
                 look: item.look,
+                unmarked: later,
                 parts: item.parts,
             },
         );
     }
     let _state = lock_shared(root, PROJECT_LOCK)?;
     let (mut project, mut info) = load_library(root)?;
-    write_json(&record_path(root), &record)?;
     let version = release.version;
+    if info.version.saturating_add(1) != version {
+        return Err(Error::Busy);
+    }
     info.version = version;
     info.releases.push(release);
     project.state.library = Some(info);
+    // The number first: were the record to fail, the next publishing takes the one after it.
     write_project_state(root, &project.state)?;
+    write_json(&record_path(root), &record)?;
     append_history(
         root,
         actor,
@@ -734,12 +813,41 @@ pub fn publish_library(
     Ok(Published { version, unmarked })
 }
 
+/// Known before a version is written anywhere: a checklist that takes none would stop it half way.
+fn lists_are_writable(seen: &[Seen]) -> Result<(), Error> {
+    let lists = seen.iter().filter(|item| {
+        item.kind == ItemKind::Checklist && (item.change().is_some() || item.says_another())
+    });
+    for item in lists {
+        if fs::metadata(&item.path).is_ok_and(|meta| meta.permissions().readonly()) {
+            let kind = std::io::ErrorKind::PermissionDenied;
+            return Err(Error::io(&item.path, kind.into()));
+        }
+    }
+    Ok(())
+}
+
 /// Writes its version into a file. Whether there is a place for it; an error if it was left alone.
-fn write_mark(path: &Path, is: &ItemVersion, mark: MarkFile<'_>) -> Result<bool, ()> {
-    let Some(bytes) = mark(path, is).map_err(drop)? else {
+fn write_mark(item: &Seen, is: &ItemVersion, mark: MarkFile<'_>) -> Result<bool, MarkRefused> {
+    let path = &item.path;
+    let look = || {
+        let meta = fs::metadata(path).ok()?;
+        Some((meta.len(), meta.modified().ok()?))
+    };
+    let before = look().ok_or(MarkRefused::NotNow)?;
+    // Saved since the library was gone through: that is a change for the next version.
+    let same = || contents(path, item.kind).is_ok_and(|(_, content, _)| content == item.content);
+    if item.change().is_none() && !same() {
+        return Err(MarkRefused::NotNow);
+    }
+    let Some(bytes) = mark(path, is)? else {
         return Ok(false);
     };
-    super::replace_file(path, &bytes).map_err(drop)?;
+    if fs::metadata(path).is_ok_and(|meta| meta.permissions().readonly()) {
+        return Err(MarkRefused::NotNow);
+    }
+    super::replace_same(path, &bytes, || look() == Some(before))
+        .map_err(|_error| MarkRefused::NotNow)?;
     Ok(true)
 }
 
@@ -768,7 +876,11 @@ fn mark_list(root: &Path, item: &Seen, is: &ItemVersion, actor: &Actor) -> Resul
             .was
             .as_ref()
             .is_some_and(|was| was.parts.get(id) == Some(look));
-        let held = before.get(id).filter(|_| same).cloned();
+        // One above the item's own number is from a publishing that failed.
+        let held = before
+            .get(id)
+            .filter(|part| same && part.version <= is.version);
+        let held = held.cloned();
         let part = held.unwrap_or_else(|| PartVersion {
             id: id.clone(),
             version: is.version,
@@ -812,14 +924,28 @@ pub fn item_version(path: &Path) -> Option<ItemVersion> {
     })
 }
 
+/// Keeps a library from being published while something in it moves. `None` in a project.
+pub(super) fn lock_items(root: &Path) -> Result<Option<crate::lock::FileLock>, Error> {
+    is_library(root)
+        .then(|| lock_shared(root, LIBRARY_LOCK))
+        .transpose()
+}
+
 /// Follows an item that Slide moved, or marks it as gone when something new takes its place.
 pub(super) fn relocate_items(root: &Path, from: &Path, to: Option<&Path>) {
     if !record_path(root).exists() {
         return;
     }
-    let Ok(_lock) = lock_shared(root, LIBRARY_LOCK) else {
+    if let Ok(_lock) = lock_shared(root, LIBRARY_LOCK) {
+        relocate_held(root, from, to);
+    }
+}
+
+/// As [`relocate_items`], for whoever has [`lock_items`].
+pub(super) fn relocate_held(root: &Path, from: &Path, to: Option<&Path>) {
+    if !record_path(root).exists() {
         return;
-    };
+    }
     let Ok(mut record) = read_record(root) else {
         return;
     };

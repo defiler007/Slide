@@ -40,9 +40,9 @@ pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
 use copies::{outline, renew_alone, retag};
 pub use history::{HistoryCache, load_history};
 pub use library::{
-    ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, Published,
-    create_library, duplicate_library, item_version, join_library, libraries, library_changes,
-    publish_library, rename_library, save_library_info, set_up_library,
+    ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
+    Published, check_library_name, create_library, duplicate_library, item_version, join_library,
+    libraries, library_changes, publish_library, rename_library, save_library_info, set_up_library,
 };
 use signing::{
     Unlock, check_sign_policies, folder_digest, is_archived, read_folder_digest, sign_role_of,
@@ -51,7 +51,7 @@ pub use signing::{
     archive_project, list_is_locked, locked_lists, may_archive, may_unlock, unlock_checklist,
 };
 
-pub use trial::{forget_trial, show_trial};
+pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
 
 /// Who is saving: Windows account plus the name and initials from settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -390,7 +390,7 @@ pub fn list_libraries(folder: &Path) -> Vec<String> {
         .flatten()
         .filter(|entry| entry.path().is_dir())
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
-        .filter(|name| !name.starts_with('.'))
+        .filter(|name| !name.starts_with('.') && !library::is_client_project(&folder.join(name)))
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
     names
@@ -1460,11 +1460,14 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
     if !recase {
         forget_former(root, &dest);
     }
+    // Publishing writes down where everything is: nothing may move meanwhile.
+    let items = library::lock_items(root)?;
     fs::rename(path, &dest).map_err(|e| Error::io(path, e))?;
     relocate_signoffs(root, path, Some(&dest));
     relocate_stamps(root, path, Some(&dest));
     relocate_file_tags(root, path, Some(&dest));
-    library::relocate_items(root, path, Some(&dest));
+    library::relocate_held(root, path, Some(&dest));
+    drop(items);
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
     stamp_unknown(root, &dest, actor);
@@ -1738,11 +1741,13 @@ pub fn move_item(
         });
     }
     forget_former(root, &dest);
+    let items = library::lock_items(root)?;
     fs::rename(path, &dest).map_err(|e| Error::io(path, e))?;
     relocate_signoffs(root, path, Some(&dest));
     relocate_stamps(root, path, Some(&dest));
     relocate_file_tags(root, path, Some(&dest));
-    library::relocate_items(root, path, Some(&dest));
+    library::relocate_held(root, path, Some(&dest));
+    drop(items);
     relocate_open_marks(root, path, &dest);
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
@@ -4389,11 +4394,13 @@ pub fn adopt_dropped_lists(root: &Path) -> Result<(), Error> {
         let Ok(mut list) = load_checklist(&path) else {
             continue;
         };
-        if let Ok(state) = &state
-            && copies::take_tags(&mut list, state, !known(&path))
-            && let Err(error) = write_list(root, &path, &mut list)
-        {
-            failed.get_or_insert(error);
+        if let Ok(state) = &state {
+            let answered = state.library.is_some() && library::holds_answers(&list);
+            if (copies::take_tags(&mut list, state, !known(&path)) || answered)
+                && let Err(error) = write_list(root, &path, &mut list)
+            {
+                failed.get_or_insert(error);
+            }
         }
         match seen.entry(list.id.clone()) {
             std::collections::hash_map::Entry::Vacant(entry) => {
@@ -4595,7 +4602,9 @@ fn collect_lists(folder: &Path, found: &mut Vec<(String, PathBuf)>) {
             continue;
         }
         if path.is_dir() {
-            collect_lists(&path, found);
+            if !library::is_client_project(&path) {
+                collect_lists(&path, found);
+            }
         } else if is_list_path(&path) {
             found.push((name, path));
         }
@@ -4663,6 +4672,10 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
 /// Writes a checklist of the project at `root`, with the names of the tags in it.
 fn write_list(root: &Path, path: &Path, list: &mut Checklist) -> Result<(), Error> {
     copies::name_tags(root, list);
+    // Whatever was tried out in a library stays out of it.
+    if library::holds_answers(list) && library::is_library(root) {
+        library::clear_answers(list);
+    }
     write_json(path, list)
 }
 
@@ -4672,6 +4685,33 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Error> {
         message: e.to_string(),
     })?;
     replace_file(path, &bytes)
+}
+
+/// Replaces a document of the user's, unless it is no longer what `same` knows or stays in use.
+fn replace_same(path: &Path, bytes: &[u8], same: impl Fn() -> bool) -> std::io::Result<()> {
+    let tmp = path.with_file_name(format!(".{}.tmp", new_id()));
+    let run = || {
+        write_synced(&tmp, bytes)?;
+        let mut tries = 0;
+        loop {
+            // Looked at before each try: a program that has it open may save it meanwhile.
+            if !same() {
+                return Err(std::io::Error::other("the file was changed"));
+            }
+            match fs::rename(&tmp, path) {
+                Err(error) if matches!(error.raw_os_error(), Some(5 | 32 | 33)) && tries < 8 => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+                done => return done,
+            }
+        }
+    };
+    let done = run();
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done
 }
 
 fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), Error> {

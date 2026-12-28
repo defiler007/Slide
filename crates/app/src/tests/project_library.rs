@@ -301,3 +301,133 @@ fn a_project_is_no_library(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("library-trial").is_none());
     assert!(cx.debug_bounds("bar-author-mode").is_some());
 }
+
+#[gpui::test]
+fn answers_in_a_library_try_out_its_rules(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = library(dir.path(), "Audit");
+    let me = project_actor();
+    let docs = arke_project::docs_dir(&root);
+    let list = arke_project::create_checklist(&root, &docs, "Scope", &me).unwrap();
+    arke_project::add_step(&list, None, &me).unwrap();
+    let made = arke_project::add_step(&list, None, &me).unwrap();
+    let [ask, stock] = [0, 1].map(|ix| made.groups[0].steps[ix].id.clone());
+    let kind = arke_project::AnswerType::YesNo;
+    arke_project::update_step(&list, &ask, "1", "Stock?", kind, &me).unwrap();
+    let rule = arke_project::StepRule {
+        id: "rule".into(),
+        when: arke_project::RuleWhen::No,
+        targets: vec![stock.clone()],
+        tags: Vec::new(),
+    };
+    arke_project::set_step_rules(&list, &ask, &[], vec![rule], &me).unwrap();
+    let opened = arke_project::load_project(&root).unwrap();
+    super::projects::set_policies(&opened, |policies| policies.hide_skipped = true);
+    let (_ws, _view, _shell, cx) = open_design(cx, dir.path());
+    wait_for_row(cx, "library-row-0");
+    press_drawn(cx, "library-open-0".into());
+    wait_for_row(cx, "project-row-Scope.list");
+    open_row(cx, "project-row-Scope.list");
+    let hidden = drawn(format!("project-step-{stock}"));
+    wait_for_row(cx, hidden);
+    press_drawn(cx, format!("{ask}-no"));
+    press_drawn(cx, format!("done-{ask}"));
+    wait_until_gone(cx, hidden);
+    let saved = arke_project::load_checklist(&list).unwrap();
+    let answer = &saved.groups[0].steps[0].answer;
+    assert_eq!((&answer.value, answer.complete), (&None, false));
+}
+
+#[gpui::test]
+fn a_name_that_is_taken_leaves_the_library_open(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    library(dir.path(), "Audit");
+    library(dir.path(), "Tax");
+    let (ws, _view, _shell, cx) = open_design(cx, dir.path());
+    wait_for_row(cx, "library-row-1");
+    press_drawn(cx, "library-open-0".into());
+    wait_for_row(cx, "bar-publish");
+    show_design(&ws, cx);
+    wait_for_row(cx, "library-row-1");
+    press_drawn(cx, "library-rename-0".into());
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Tax");
+    press_drawn(cx, "library-name-ok".into());
+    wait_for_row(cx, "library-error");
+    press_drawn(cx, "library-close".into());
+    assert!(cx.debug_bounds("bar-publish").is_some(), "its tab stays");
+}
+
+#[gpui::test]
+fn alt_enter_shows_an_items_properties(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Client");
+    let (_ws, _view, _shell, cx) = super::projects::open_ready_project(cx, dir.path(), &project);
+    press_drawn(cx, "project-row-Planning".into());
+    cx.simulate_keystrokes("alt-enter");
+    wait_for_row(cx, "item-place");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("item-place").is_none());
+}
+
+#[gpui::test]
+fn what_is_tried_out_goes_along_when_the_tab_moves_to_another_window(cx: &mut TestAppContext) {
+    use super::tab_drag::{open_tabs, release_at, start_tab_drag, workspaces};
+    let dir = tempfile::tempdir().unwrap();
+    let root = library(dir.path(), "Audit");
+    let me = project_actor();
+    let docs = arke_project::docs_dir(&root);
+    let list = arke_project::create_checklist(&root, &docs, "Scope", &me).unwrap();
+    let made = arke_project::add_step(&list, None, &me).unwrap();
+    let step = made.groups[0].steps[0].id.clone();
+    let (ws, _view, _shell, cx) = open_design(cx, dir.path());
+    wait_for_row(cx, "library-row-0");
+    press_drawn(cx, "library-open-0".into());
+    wait_for_row(cx, "project-row-Scope.list");
+    let tried = || {
+        let mut shown = arke_project::load_checklist(&list).unwrap();
+        arke_project::show_trial(&list, &mut shown);
+        shown.groups[0].steps[0].answer.complete
+    };
+    open_row(cx, "project-row-Scope.list");
+    wait_for_row(cx, drawn(format!("project-step-{step}")));
+    press_drawn(cx, format!("done-{step}"));
+    for _ in 0..200 {
+        cx.run_until_parked();
+        if tried() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(tried());
+    open_tabs(&ws, cx, &[&dir.path().display().to_string()]);
+    start_tab_drag(cx, "tab-0");
+    release_at(
+        cx,
+        gpui::point(gpui::px(-40.), gpui::px(300.)),
+        gpui::Modifiers::none(),
+    );
+    assert_eq!(workspaces(cx).len(), 2);
+    cx.run_until_parked();
+    assert!(tried());
+}
+
+#[gpui::test]
+fn a_library_that_was_not_deleted_after_all_opens_again(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    library(dir.path(), "Audit");
+    let (ws, _view, shell, cx) = open_design(cx, dir.path());
+    // As when the question Windows asks is answered with no.
+    *shell.on_op.lock() = None;
+    wait_for_row(cx, "library-row-0");
+    press_drawn(cx, "library-open-0".into());
+    wait_for_row(cx, "bar-publish");
+    show_design(&ws, cx);
+    wait_for_row(cx, "library-row-0");
+    press_drawn(cx, "library-delete-0".into());
+    press_drawn(cx, "library-delete-yes".into());
+    wait_until_gone(cx, "library-delete-yes");
+    press_drawn(cx, "library-close".into());
+    wait_for_row(cx, "bar-publish");
+}
