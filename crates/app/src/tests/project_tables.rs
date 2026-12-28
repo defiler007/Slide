@@ -953,3 +953,417 @@ fn a_deleted_row_comes_back_with_its_rule(cx: &mut TestAppContext) {
     let_refresh(cx);
     assert!(sheet.is_marked(cx, Some(&row), None));
 }
+
+/// A cell that is required comes back empty after the step was completed: the step says so.
+#[gpui::test]
+fn a_complete_step_tells_of_a_required_cell_that_came_back(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    let required = Part::Cells(vec![sheet.id("B4")]);
+    sheet.edit(&[TableEdit::Set(required, Change::Required(true))]);
+    let made = arke_project::add_step(&sheet.list, None, &me).unwrap();
+    let steps = || made.groups.iter().flat_map(|group| &group.steps);
+    let ask = steps().last().unwrap().id.clone();
+    arke_project::update_step(&sheet.list, &ask, "ASK", "Any?", AnswerType::YesNo, &me).unwrap();
+    let rule = StepRule {
+        id: "ask".into(),
+        when: RuleWhen::No,
+        targets: Vec::new(),
+        tags: Vec::new(),
+        cell: None,
+        spots: vec![Spot {
+            step: sheet.step.clone(),
+            row: Some(sheet.id("B4").row),
+            column: None,
+        }],
+    };
+    arke_project::set_step_rules(&sheet.list, &ask, &[], vec![rule], &me).unwrap();
+    let say = |complete: bool| {
+        let held = arke_project::load_checklist(&sheet.list).unwrap();
+        let patch = arke_project::StepPatch {
+            step_id: ask.clone(),
+            expected_revision: held.step(&ask).unwrap().answer.revision,
+            value: Some(AnswerValue::Choice("no".into())),
+            comment: String::new(),
+            complete,
+        };
+        arke_project::save_answers(&sheet.list, &[patch], &me).unwrap();
+    };
+    say(true);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    // The hidden row cannot be deleted either.
+    right_click(cx, sheet.at("A4"));
+    press_drawn(cx, "cell-menu-row-delete".into());
+    let_refresh(cx);
+    assert_eq!(sheet.rows(), 4);
+    let left = drawn(format!("project-table-open-{}", sheet.step));
+    press_drawn(cx, format!("done-{}", sheet.step));
+    wait_for(cx, "the step to be complete", || sheet.done());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(left).is_none());
+    press_drawn(cx, format!("done-{ask}"));
+    wait_for(cx, "the question to be open", || {
+        let held = arke_project::load_checklist(&sheet.list).unwrap();
+        !held.step(&ask).unwrap().answer.complete
+    });
+    let_refresh(cx);
+    assert!(sheet.done(), "it is up to who did it");
+    assert!(cx.debug_bounds(left).is_some());
+}
+
+/// What menus and dialogs a checklist with tables has to press.
+const MENUS: &str = "\
+    cell-menu-cells cell-menu-cells-formula cell-menu-cells-open cell-menu-cells-required \
+    cell-menu-cells-rules cell-menu-cells-style cell-menu-clear cell-menu-column \
+    cell-menu-column-delete cell-menu-column-fit cell-menu-column-formula cell-menu-column-left \
+    cell-menu-column-open cell-menu-column-required cell-menu-column-right \
+    cell-menu-column-rules cell-menu-column-style cell-menu-copy cell-menu-cut cell-menu-paste \
+    cell-menu-row cell-menu-row-above cell-menu-row-below cell-menu-row-delete \
+    cell-menu-row-formula cell-menu-row-open cell-menu-row-required cell-menu-row-rules \
+    cell-menu-row-style cell-menu-table cell-menu-table-formula cell-menu-table-open \
+    cell-menu-table-required cell-menu-table-rows cell-menu-table-rules cell-menu-table-style \
+    cell-style-bold cell-style-close cell-style-italic group-menu-down group-menu-rename \
+    group-menu-rules group-menu-tags group-menu-up rule-add rule-cell rule-cell-picked \
+    rule-change rule-change-0 rule-circle rule-circles rule-circles-close rule-circles-list \
+    rule-close rule-delete-0 rule-fields rule-find rule-problem rule-remove rule-remove-0 \
+    rule-resize rule-save rule-spot rule-spot-0 rule-spot-1 rule-spot-add rule-value \
+    rule-when-at-least rule-when-at-most rule-when-complete rule-when-contains \
+    rule-when-differs rule-when-empty rule-when-equals rule-when-filled rule-when-less \
+    rule-when-more rule-when-no rule-when-yes step-menu-complete step-menu-delete \
+    step-menu-down step-menu-rules step-menu-tags step-menu-up";
+
+const KEYS: &str = "enter escape tab shift-tab delete f2 up down left right shift-down shift-right \
+    ctrl-a ctrl-c ctrl-x ctrl-v ctrl-z ctrl-end ctrl-home shift-f10 backspace home end space";
+
+const TYPED: [&str; 9] = [
+    "7", "=B2*2", "=", "5%", "text", "=A1+(", "'MAT", "-3,5", "B3",
+];
+
+/// Someone who clicks and types at random. `SEED` and `TURNS` in the environment make it another
+/// one, and one with more time.
+struct Monkey {
+    seed: u64,
+    turns: usize,
+}
+
+impl Monkey {
+    fn new(seed: u64) -> Self {
+        let set = |name: &str| std::env::var(name).ok().map(|text| text.parse().unwrap());
+        Self {
+            seed: set("SEED").unwrap_or(seed),
+            turns: set("TURNS").map_or(200, |turns: u64| usize::try_from(turns).unwrap()),
+        }
+    }
+
+    fn below(&mut self, limit: usize) -> usize {
+        self.seed = self
+            .seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from(self.seed >> 33).unwrap() % limit
+    }
+
+    fn click(&mut self, cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>) {
+        let right = self.below(4) == 0;
+        let button = if right {
+            MouseButton::Right
+        } else {
+            MouseButton::Left
+        };
+        cx.simulate_mouse_down(at, button, Modifiers::none());
+        cx.simulate_mouse_up(at, button, Modifiers::none());
+    }
+
+    fn click_in(&mut self, cx: &mut VisualTestContext, area: gpui::Bounds<gpui::Pixels>) {
+        let mut part = |size: gpui::Pixels| size * (self.below(1000) as f32 / 1000.);
+        let at = area.origin + gpui::point(part(area.size.width), part(area.size.height));
+        self.click(cx, at);
+    }
+
+    /// Clicks one of the controls that are there.
+    fn press<'a>(&mut self, cx: &mut VisualTestContext, ids: impl IntoIterator<Item = &'a str>) {
+        let there: Vec<_> = ids
+            .into_iter()
+            .filter_map(|id| cx.debug_bounds(drawn(id.to_owned())))
+            .collect();
+        if !there.is_empty() {
+            let at = there[self.below(there.len())].center();
+            cx.simulate_click(at, Modifiers::none());
+        }
+    }
+
+    fn key(&mut self, cx: &mut VisualTestContext) {
+        let keys: Vec<&str> = KEYS.split_whitespace().collect();
+        cx.simulate_keystrokes(keys[self.below(keys.len())]);
+    }
+
+    fn type_text(&mut self, cx: &mut VisualTestContext) {
+        cx.simulate_input(TYPED[self.below(TYPED.len())]);
+    }
+}
+
+/// Clicks and keys at random in a checklist with tables, formulas and rules, as its author and as
+/// a user: nothing breaks, and the checklist can still be read.
+#[gpui::test]
+fn random_clicks_and_keys_break_nothing(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    let made = arke_project::add_table_step(&sheet.list, None, 3, 4, &me).unwrap();
+    let other = made.groups.last().unwrap().steps.last().unwrap().clone();
+    let style = arke_project::NumberStyle::default();
+    for (place, typed) in [
+        ("B4", "=SUM(B2:B3)".to_owned()),
+        ("A4", format!("='[Planning]{}'!B2+1", other.code)),
+    ] {
+        let held = arke_project::load_checklist(&sheet.list).unwrap();
+        let book = arke_project::Book::of_lists([&held]);
+        let cell = sheet.id(place);
+        let text = book.read(&sheet.step, &cell, &typed, &style);
+        sheet.edit(&[TableEdit::Write(vec![(cell, text.unwrap_or_default())])]);
+    }
+    sheet.hide_by_b2(
+        RuleWhen::More("5".into()),
+        &[(Some("B3"), None), (None, Some("A1"))],
+    );
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let mut monkey = Monkey::new(3);
+    for _ in 0..monkey.turns {
+        let Some(body) = cx.debug_bounds("project-body") else {
+            break;
+        };
+        match monkey.below(14) {
+            0..=3 => monkey.click_in(cx, body),
+            4 | 5 => {
+                let place = ["A1", "B2", "B3", "A4", "B4"][monkey.below(5)];
+                // The step, or its table, can be gone by now.
+                let held = arke_project::load_checklist(&sheet.list).ok();
+                let step = held.as_ref().and_then(|list| list.step(&sheet.step));
+                let there = step.and_then(|step| step.grid(step.answer.value.as_ref()));
+                let row: usize = place[1..].parse().unwrap();
+                let fits =
+                    there.is_some_and(|grid| grid.rows.len() >= row && grid.columns.len() > 1);
+                if fits && let Some(cell) = cx.debug_bounds(sheet.at(place)) {
+                    monkey.click(cx, cell.center());
+                }
+            }
+            6 | 7 => monkey.key(cx),
+            8 => monkey.type_text(cx),
+            9..=12 => monkey.press(cx, MENUS.split_whitespace()),
+            _ => monkey.press(cx, ["bar-author-mode"]),
+        }
+        cx.run_until_parked();
+    }
+    let_refresh(cx);
+    // It can have another name by now.
+    let there = lists_in(&sheet.project.root);
+    assert!(there.contains(&made.id), "the checklist is lost");
+}
+
+/// What the page of a project has to press beside [`MENUS`].
+const PAGE: &str = "\
+    bar-add bar-add-group bar-add-step bar-add-table bar-author-mode bar-clear-steps \
+    bar-complete-steps bar-delete-steps bar-library-info bar-new bar-new-checklist bar-new-folder \
+    bar-password bar-publish bar-select bar-select-all bar-close-setup bar-tag-steps \
+    project-cancel project-delete-no project-delete-yes project-hit-0 project-list-close \
+    project-list-signed project-menu-checklist project-menu-copy project-menu-cut \
+    project-menu-delete project-menu-folder project-menu-open project-menu-paste \
+    project-menu-rename project-menu-sign project-menu-sign-partner project-menu-sign-preparer \
+    project-menu-sign-reviewer project-menu-tags project-paste project-setup-close project-undo \
+    project-unlock project-history tag-add tag-close tag-color-back tag-color-done \
+    tag-custom tag-gallery-back tag-gallery-done tag-more tag-save";
+
+/// The ids of all checklists in the folder. Each one can be read.
+fn lists_in(folder: &std::path::Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.extend(lists_in(&path));
+        } else if path.extension().is_some_and(|end| end == "list") {
+            out.push(arke_project::load_checklist(&path).unwrap().id);
+        }
+    }
+    out
+}
+
+/// Clicks and keys at random all over a project, with folders, files, two checklists, steps of
+/// all kinds and a search: nothing breaks, and all that is there can still be read.
+#[gpui::test]
+fn random_clicks_all_over_a_project_break_nothing(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    let folder = sheet.list.parent().unwrap().to_owned();
+    for name in ["ledger.txt", "notes.md"] {
+        std::fs::write(folder.join(name), name).unwrap();
+    }
+    let second =
+        arke_project::create_checklist(&sheet.project.root, &folder, "Review", &me).unwrap();
+    for list in [&sheet.list, &second] {
+        let made = arke_project::add_group(list, "More", &me).unwrap();
+        let group = made.groups.last().unwrap().id.clone();
+        for kind in [
+            AnswerType::YesNo,
+            AnswerType::YesNoNa,
+            AnswerType::Completion,
+            AnswerType::Text,
+            AnswerType::Table,
+        ] {
+            let made = arke_project::add_step(list, Some(&group), &me).unwrap();
+            let step = made.groups.last().unwrap().steps.last().unwrap().clone();
+            arke_project::update_step(list, &step.id, &step.code, "A step", kind, &me).unwrap();
+        }
+    }
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    cx.update(|window, _| window.activate_window());
+    let ids = [&sheet.list, &second].map(|list| arke_project::load_checklist(list).unwrap().id);
+    let mut monkey = Monkey::new(5);
+    for _ in 0..monkey.turns {
+        let Some(page) = cx.debug_bounds("project-page") else {
+            // It was closed, or another tab was picked.
+            let slide = sheet
+                .project
+                .root
+                .join(format!("{}.slide", sheet.project.file.name));
+            ws.update_in(cx, |ws, window, cx| {
+                ws.open_project_tab(ws.active, slide, window, cx);
+            });
+            wait_for_row(cx, "project-page");
+            continue;
+        };
+        match monkey.below(16) {
+            0..=3 => monkey.click_in(cx, page),
+            4 => {
+                let rows = ["Planning.list", "Review.list", "ledger.txt", "notes.md"];
+                let rows = rows.map(|name| format!("project-row-{name}"));
+                monkey.press(cx, rows.iter().map(String::as_str));
+                cx.run_until_parked();
+                if monkey.below(3) > 0 {
+                    cx.simulate_keystrokes("enter");
+                }
+            }
+            5 | 6 => {
+                let lists = [&sheet.list, &second].map(|list| arke_project::load_checklist(list));
+                let steps = lists.iter().flatten().flat_map(|list| &list.groups);
+                let steps = steps.flat_map(|group| &group.steps);
+                let ids: Vec<String> = steps
+                    .flat_map(|step| {
+                        ["", "text-wrap-", "comment-wrap-", "answer-wrap-", "select-"]
+                            .map(|part| format!("project-step-{part}{}", step.id))
+                    })
+                    .collect();
+                monkey.press(cx, ids.iter().map(String::as_str));
+            }
+            7 | 8 => monkey.key(cx),
+            9 => monkey.type_text(cx),
+            10 if monkey.below(4) == 0 => cx.simulate_keystrokes("ctrl-f"),
+            11 if monkey.below(8) == 0 => monkey.press(cx, ["bar-setup"]),
+            _ => {
+                // The second one may be in the menu that the first one opened.
+                for _ in 0..3 {
+                    let ids = MENUS.split_whitespace().chain(PAGE.split_whitespace());
+                    monkey.press(cx, ids);
+                    cx.run_until_parked();
+                }
+            }
+        }
+        cx.run_until_parked();
+    }
+    let_refresh(cx);
+    let project = arke_project::load_project(&sheet.project.root).unwrap();
+    assert!(!project.file.name.is_empty());
+    // They can have another name or folder by now, but the shell here deletes nothing.
+    let there = lists_in(&sheet.project.root);
+    for id in ids {
+        assert!(there.contains(&id), "a checklist is lost");
+    }
+}
+
+/// With a changed text in a step's field, each entry of the step's menu does its work, and the
+/// keyboard stays with the project.
+#[gpui::test]
+fn the_menu_of_a_step_is_used_while_its_text_is_typed(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    for _ in 0..3 {
+        arke_project::add_step(&sheet.list, None, &me).unwrap();
+    }
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let mut text = 0;
+    for entry in ["up", "down", "rules", "tags", "complete", "delete"] {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        let steps: Vec<&Step> = list.groups.iter().flat_map(|group| &group.steps).collect();
+        let step = steps[steps.len() - 2].id.clone();
+        press_drawn(cx, format!("project-step-text-wrap-{step}"));
+        text += 1;
+        write(cx, &format!("typed {text}"));
+        // At the end of the line: the field has a menu of its own.
+        let row = cx
+            .debug_bounds(drawn(format!("project-step-{step}")))
+            .unwrap();
+        let at = row.origin + gpui::point(gpui::px(3.), row.size.height / 2.);
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        press_drawn(cx, format!("step-menu-{entry}"));
+        let_refresh(cx);
+        for id in ["rule-close", "tag-close"] {
+            if cx.debug_bounds(id).is_some() {
+                press_drawn(cx, id.into());
+            }
+        }
+        cx.run_until_parked();
+    }
+}
+
+/// What a search found is shown in place of the checklist: Ctrl+A and Delete, or a paste, may not
+/// change steps and cells that nobody sees then.
+#[gpui::test]
+fn no_key_changes_a_checklist_that_a_search_covers(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    for _ in 0..3 {
+        arke_project::add_step(&sheet.list, None, &me).unwrap();
+    }
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    cx.update(|window, _| window.activate_window());
+    press_drawn(cx, "bar-author-mode".into());
+    let_refresh(cx);
+    let before = arke_project::load_checklist(&sheet.list).unwrap();
+    let picked = &before.groups[0].steps[1].id;
+    press_drawn(cx, format!("project-step-select-{picked}"));
+    cx.simulate_keystrokes("ctrl-f");
+    cx.run_until_parked();
+    cx.simulate_input("nothing is called this");
+    wait_for_row(cx, "project-search-state");
+    let_refresh(cx);
+    let body = cx.debug_bounds("project-body").unwrap();
+    cx.simulate_click(body.center(), Modifiers::none());
+    cx.run_until_parked();
+    for button in ["delete", "tag", "complete"] {
+        press_drawn(cx, format!("bar-{button}-steps"));
+    }
+    for key in ["ctrl-a", "delete", "ctrl-z", "shift-tab", "tab"] {
+        cx.simulate_keystrokes(key);
+        let_refresh(cx);
+        assert!(
+            cx.debug_bounds("project-search-state").is_some(),
+            "still searching after {key}"
+        );
+    }
+    let after = arke_project::load_checklist(&sheet.list).unwrap();
+    assert_eq!(after.revision, before.revision, "nothing was changed");
+    // The squares for the size of a new table are over the page, and keep their keys.
+    cx.simulate_click(body.center(), Modifiers::none());
+    press_drawn(cx, "bar-add".into());
+    press_drawn(cx, "bar-add-table".into());
+    wait_for_row(cx, "project-table-size");
+    cx.simulate_keystrokes("right enter");
+    let tables = |list: &arke_project::Checklist| {
+        let steps = list.groups.iter().flat_map(|group| &group.steps);
+        steps.filter(|step| step.table.is_some()).count()
+    };
+    wait_for(cx, "the table is added", || {
+        tables(&arke_project::load_checklist(&sheet.list).unwrap()) == tables(&before) + 1
+    });
+}

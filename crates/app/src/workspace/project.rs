@@ -690,6 +690,8 @@ impl Render for ProjectPane {
         // The last circle is gone, or nobody may change the rules any more.
         self.circles_open &= self.authoring(cx) && self.judged().circles() > 0;
         self.leave_hidden_item();
+        self.leave_undrawn_field(window, cx);
+        self.leave_closed_cell(window, cx);
         let drawn = self.draw(window, cx);
         self.judged = None;
         self.tables.draw(false);
@@ -2807,6 +2809,39 @@ impl ProjectPane {
             .or_else(|| find(&self.answers).map(ListField::Answer))
             .or_else(|| find(&self.step_codes).map(ListField::Code))
             .or_else(|| find(&self.step_texts).map(ListField::Text))
+    }
+
+    /// Takes the keyboard from a field that is not drawn any more: its step is not the selected one
+    /// now, or it is complete, hidden, or not to be changed.
+    fn leave_undrawn_field(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(field) = self.focused_field(window, cx) else {
+            return;
+        };
+        let (id, may) = match &field {
+            ListField::Title => {
+                let may = self.may_author(ChecklistRight::EditSteps, cx);
+                if !may || self.steps_covered(cx) {
+                    window.focus(&self.focus, cx);
+                }
+                return;
+            }
+            ListField::Comment(id) | ListField::Answer(id) => {
+                let open = self.selected_steps.len() == 1 && self.selected_steps.contains(id);
+                let answers = !self.authoring(cx) || self.is_library();
+                (
+                    id,
+                    open && answers && self.may_in_list(ChecklistRight::Answer, cx),
+                )
+            }
+            ListField::Code(id) | ListField::Text(id) => {
+                (id, self.may_author(ChecklistRight::EditSteps, cx))
+            }
+        };
+        let done = self.drafts.get(id).is_some_and(|draft| draft.complete);
+        let shown = self.show_all_steps || self.judged().shows_step(id);
+        if !may || done || !shown || self.steps_covered(cx) {
+            window.focus(&self.focus, cx);
+        }
     }
 
     /// Gives the keyboard back to a field that was drawn anew, or to the project if it is gone.
@@ -8891,7 +8926,7 @@ impl ProjectPane {
             || self
                 .rule_edit
                 .as_ref()
-                .is_some_and(|edit| focused(&edit.value) || focused(&edit.find))
+                .is_some_and(|edit| edit.fields().into_iter().any(focused))
             || self
                 .tag_dialog
                 .as_ref()
@@ -9011,14 +9046,18 @@ impl ProjectPane {
             return;
         }
 
+        let steps_covered = self.steps_covered(cx);
         if self.page_covered()
             || self.table_key(event, window, cx)
-            || self.step_arrow_key(event, window, cx)
+            || (!steps_covered && self.step_arrow_key(event, window, cx))
             || self.editing_text(window, cx)
         {
             return;
         }
         let ctrl = mods.control && !mods.shift && !mods.alt;
+        if steps_covered && (matches!(key, "delete" | "home" | "end") || (ctrl && key == "a")) {
+            return;
+        }
         if ctrl && key.eq_ignore_ascii_case("a") && self.checklist.is_some() {
             self.select_all_steps(cx);
             return;
@@ -9027,7 +9066,7 @@ impl ProjectPane {
             // Steps only come back to their own checklist: with that closed, the file is next.
             let open = self.checklist.as_ref().map(|list| &list.id);
             let steps = self.last_steps_undo.as_ref();
-            let steps_here = steps.is_some_and(|(id, _)| Some(id) == open);
+            let steps_here = steps.is_some_and(|(id, _)| Some(id) == open) && !steps_covered;
             if self.undo_steps_last && steps_here {
                 self.undo_steps(window, cx);
                 return;
@@ -9098,6 +9137,12 @@ impl ProjectPane {
         } else if mods.control && mods.shift && !mods.alt && key.eq_ignore_ascii_case("i") {
             self.add_file_here(window, cx);
         }
+    }
+
+    /// Whether what a search found is shown in place of the open checklist: no key may reach its
+    /// steps then, as nobody sees what it does.
+    pub(super) fn steps_covered(&self, cx: &App) -> bool {
+        self.checklist.is_some() && self.is_searching(cx)
     }
 
     /// Whether the settings or a dialog cover the tree and the checklist: no key may reach those
@@ -10597,11 +10642,13 @@ impl ProjectPane {
                     ))
                     .child(menu_bar_split());
             }
+            // Nothing is done to steps that nobody sees.
+            let picked = !self.selected_steps.is_empty() && !self.steps_covered(cx);
             bar = bar.child(Self::bar_menu_button(
                 "bar-select",
                 Icon::Check,
                 t!("project.select_steps").to_string(),
-                true,
+                !self.steps_covered(cx),
                 BarMenu::Select,
                 cx,
             ));
@@ -10611,8 +10658,7 @@ impl ProjectPane {
                         "bar-delete-steps",
                         Icon::Trash,
                         t!("project.step_delete").to_string(),
-                        self.may_author(ChecklistRight::RemoveSteps, cx)
-                            && !self.selected_steps.is_empty(),
+                        self.may_author(ChecklistRight::RemoveSteps, cx) && picked,
                         cx,
                         Self::delete_selected_steps,
                     ))
@@ -10620,8 +10666,7 @@ impl ProjectPane {
                         "bar-tag-steps",
                         Icon::Tag,
                         t!("project.step_tags").to_string(),
-                        self.may_author(ChecklistRight::RulesTags, cx)
-                            && !self.selected_steps.is_empty(),
+                        self.may_author(ChecklistRight::RulesTags, cx) && picked,
                         cx,
                         Self::tag_selected_steps,
                     ));
@@ -10631,8 +10676,7 @@ impl ProjectPane {
                     "bar-complete-steps",
                     Icon::Check,
                     t!("project.complete").to_string(),
-                    self.may_in_list(ChecklistRight::Complete, cx)
-                        && !self.selected_steps.is_empty(),
+                    self.may_in_list(ChecklistRight::Complete, cx) && picked,
                     cx,
                     Self::complete_selected_steps,
                 ))

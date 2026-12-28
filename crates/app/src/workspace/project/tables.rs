@@ -229,6 +229,8 @@ pub(super) struct Tables {
     before: Option<Picked>,
     dragging: bool,
     editor: Option<Editor>,
+    /// The field it was typed in, until the keyboard went on from there.
+    field: Option<gpui::FocusHandle>,
     menu: Option<CellMenu>,
     styling: Option<Styling>,
     sizing: Option<Sizing>,
@@ -263,6 +265,7 @@ impl Tables {
             before: None,
             dragging: false,
             editor: None,
+            field: None,
             menu: None,
             styling: None,
             sizing: None,
@@ -513,7 +516,7 @@ impl ProjectPane {
     /// Goes to the next cell in reading order that can be written in. Whether there was one.
     fn step_cell(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let typing = self.tables.typing(window, cx);
-        if !typing && !self.focus.is_focused(window) {
+        if !typing && (!self.focus.is_focused(window) || self.steps_covered(cx)) {
             return false;
         }
         if !self.finish_cell(cx) {
@@ -561,7 +564,8 @@ impl ProjectPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let used = self.size_key(event, window, cx) || self.cell_key(event, window, cx);
+        let used = self.size_key(event, window, cx)
+            || (!self.steps_covered(cx) && self.cell_key(event, window, cx));
         if used {
             // Or the letter that begins an entry would be typed in it a second time.
             cx.stop_propagation();
@@ -703,6 +707,7 @@ impl ProjectPane {
         ];
         self.tables.picked = Some(Picked::one(&picked.step, picked.from.clone()));
         self.tables.reveal.set(true);
+        self.tables.field = Some(handle.clone());
         self.tables.editor = Some(Editor {
             step: picked.step,
             cell: picked.from,
@@ -716,6 +721,22 @@ impl ProjectPane {
         });
         window.focus(&handle, cx);
         cx.notify();
+    }
+
+    /// Takes the keyboard from the field of a cell that is not written in any more, whatever it
+    /// was closed by. One in a step that a rule hides now is closed too.
+    pub(super) fn leave_closed_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let step = self.tables.editor.as_ref().map(|editor| &editor.step);
+        if step.is_some_and(|id| !self.show_all_steps && !self.judged().shows_step(id)) {
+            self.finish_cell(cx);
+            self.tables.editor = None;
+        }
+        if self.tables.editor.is_none()
+            && let Some(field) = self.tables.field.take()
+            && field.is_focused(window)
+        {
+            window.focus(&self.focus, cx);
+        }
     }
 
     fn say_locked(&mut self, step: &str) {
@@ -763,8 +784,10 @@ impl ProjectPane {
     }
 
     /// Goes on writing in the open cell.
-    fn back_to_cell(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn back_to_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(editor) = &self.tables.editor {
+            self.tables.picked = Some(Picked::one(&editor.step, editor.cell.clone()));
+            self.tables.reveal.set(true);
             window.focus(&editor.input.focus_handle(cx), cx);
         }
     }
@@ -1207,8 +1230,14 @@ impl ProjectPane {
                 self.edit_step_table(&picked.step, vec![TableEdit::DeleteRows(rows)], cx);
             }
             Access::Fill => {
+                // What is in a hidden row cannot be seen, so it isn't deleted by looking empty.
+                let seen = |id: &&String| {
+                    let row = grid.rows.iter().find(|row| row.id == **id);
+                    row.is_some_and(|row| row.cells.iter().any(|cell| !cell.hidden))
+                };
+                let seen: Vec<String> = rows.iter().filter(seen).cloned().collect();
                 let gone = self.enter(&picked.step, |entries, table| {
-                    entries.delete_rows(table, &rows)
+                    entries.delete_rows(table, &seen)
                 });
                 if gone.is_some_and(|gone| gone < rows.len()) {
                     self.notice = Some(t!("table.rows_stay").into_owned());
