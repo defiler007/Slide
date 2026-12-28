@@ -29,6 +29,7 @@ use gpui::{
 use rust_i18n::t;
 
 pub(crate) mod library;
+mod password;
 pub(crate) mod rules;
 mod search_panel;
 
@@ -167,6 +168,8 @@ pub(crate) struct ProjectPane {
     /// Why the project could not be read, until it can be.
     load_error: Option<String>,
     role_needed: bool,
+    /// The library's password that was typed here. Another one is asked for again.
+    unlocked: Option<arke_project::Password>,
     pending: bool,
     setup_needed: bool,
     setup: ProjectPolicies,
@@ -1429,6 +1432,7 @@ impl ProjectPane {
             conflict: None,
             error: None,
             role_needed: false,
+            unlocked: None,
             pending: false,
             setup_needed: false,
             setup: ProjectPolicies::default(),
@@ -1893,6 +1897,7 @@ impl ProjectPane {
                     && !loaded.project.state.setup_done
                     && loaded.project.state.archived.is_none();
                 self.project = Some(loaded.project);
+                self.guard_library(window, cx);
                 if loaded.list_gone {
                     self.open_list_gone(cx);
                 } else if let Some(error) = &loaded.list_error {
@@ -3123,10 +3128,15 @@ impl ProjectPane {
             body = body.child(Self::role_form(cx));
             return body.into_any_element();
         }
+        if self.password_wanted() {
+            body = body.children(self.render_library_box(window, cx));
+            return body.into_any_element();
+        }
         if self.setup_needed || self.setup_open {
             body = body.child(self.menu_bar(cx));
             body = body.child(self.setup_form(window, cx));
             body = body.children(self.render_confirm_archive(cx));
+            body = body.children(self.render_library_box(window, cx));
             return body.into_any_element();
         }
         if self.pending {
@@ -3478,7 +3488,9 @@ impl ProjectPane {
                         self.setup.lock_structure,
                         |p, on| p.lock_structure = on,
                     ));
-                form = form.children(self.archive_row(cx));
+                form = form
+                    .child(self.password_setting(cx))
+                    .children(self.archive_row(cx));
                 if self.setup.lock_structure {
                     form = form
                         .child(
@@ -9017,9 +9029,17 @@ impl ProjectPane {
     }
 
     fn set_author_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if on && !self.may_in_list(ChecklistRight::AuthorMode, cx) {
+        if on
+            && (!self.may_in_list(ChecklistRight::AuthorMode, cx)
+                || self.author_mode_waits(window, cx))
+        {
             return;
         }
+        self.turn_author_mode(on, window, cx);
+    }
+
+    /// Switches the mode once the password was typed, where there is one.
+    fn turn_author_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
         // A field saves when it loses the focus, so what was typed is kept.
         window.focus(&self.focus, cx);
         self.author_mode = on;
@@ -10497,6 +10517,14 @@ impl ProjectPane {
                     structure,
                     cx,
                     Self::open_publish,
+                ))
+                .child(Self::bar_button(
+                    "bar-password",
+                    Icon::Lock,
+                    t!("library.password").to_string(),
+                    structure,
+                    cx,
+                    Self::open_password,
                 ))
             } else {
                 bar.child(Self::bar_button(
@@ -12709,6 +12737,8 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::TagExists => t!("project.tag_exists").to_string(),
         Error::StepGone(_) => t!("project.step_gone").to_string(),
         Error::NothingToPublish => t!("library.nothing").to_string(),
+        Error::WrongPassword => t!("library.password_wrong").to_string(),
+        Error::AdminOnly => t!("library.admin_only").to_string(),
         Error::NotLibrary(path) => t!("library.not_library", path = path.display()).into_owned(),
         Error::EmptyLibrary(path) => {
             t!("project.library_empty", name = item_name(path)).into_owned()

@@ -109,6 +109,12 @@ pub enum Error {
     /// Nothing in the library changed since its last version.
     #[error("nothing changed since the last version")]
     NothingToPublish,
+    /// The password typed is not the one it has.
+    #[error("this is not the password")]
+    WrongPassword,
+    /// Only an administrator of the project may do this.
+    #[error("only an administrator can do this")]
+    AdminOnly,
     /// A completed step cannot be changed until it is unmarked.
     #[error("this step is complete; unmark it before changing it")]
     StepComplete,

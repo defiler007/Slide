@@ -15,10 +15,11 @@ use std::path::{Path, PathBuf};
 
 use arke_project::{
     Actor, AnswerValue, ChangeKind, Checklist, Error, LibraryInfo, MarkRefused, Published,
-    RuleWhen, StepPatch, StepRule, add_file, create_checklist, create_folder, create_library,
-    docs_dir, duplicate_library, item_version, join_library, libraries, library_changes,
-    load_checklist, load_project, move_item, publish_library, rename_item, rename_library,
-    save_answers, save_library_info, set_step_rules, set_up_library, update_step,
+    RuleWhen, StepPatch, StepRule, add_file, check_password, create_checklist, create_folder,
+    create_library, docs_dir, duplicate_library, item_version, join_library, libraries,
+    library_changes, load_checklist, load_project, move_item, publish_library, rename_item,
+    rename_library, save_answers, save_library_info, set_password, set_step_rules, set_up_library,
+    update_step,
 };
 
 fn me() -> Actor {
@@ -474,4 +475,44 @@ fn an_edit_made_while_publishing_is_a_change_of_the_next_version() {
     assert_eq!(fs::read_to_string(&letter).unwrap(), "Dear auditor");
     let changed = ("Letter.txt".to_owned(), ChangeKind::Changed);
     assert!(changes(&held.root).contains(&changed));
+}
+
+#[test]
+fn a_password_is_kept_as_a_hash_and_changed_only_by_who_knows_it() {
+    let held = held();
+    assert_eq!(check_password(&held.root, "").unwrap(), None);
+    set_password(&held.root, &me(), "", "Ελπίδα 7").unwrap();
+    let text = fs::read_to_string(held.root.join(".slide-data").join("project.json")).unwrap();
+    assert!(!text.contains("Ελπίδα"));
+    assert!(check_password(&held.root, "Ελπίδα 7").unwrap().is_some());
+    for wrong in ["", "ελπίδα 7", "Ελπίδα 7 "] {
+        let tried = check_password(&held.root, wrong);
+        assert!(matches!(tried, Err(Error::WrongPassword)), "{wrong:?}");
+        let tried = set_password(&held.root, &me(), wrong, "mine");
+        assert!(matches!(tried, Err(Error::WrongPassword)), "{wrong:?}");
+    }
+    assert!(libraries(held.dir.path())[0].protected);
+    // A copy is as well protected, and publishing goes on as before.
+    let copy = duplicate_library(&held.root, "Audit 2", &me()).unwrap();
+    assert!(check_password(&copy, "").is_err());
+    assert_eq!(publish(&held.root).version, 1);
+    set_password(&held.root, &me(), "Ελπίδα 7", "").unwrap();
+    assert_eq!(check_password(&held.root, "").unwrap(), None);
+}
+
+#[test]
+fn only_an_administrator_gives_a_project_a_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = arke_project::create_project(dir.path(), "Client", &me()).unwrap();
+    let other = Actor {
+        account: "nikos".into(),
+        name: "Nikos".into(),
+        initials: "NI".into(),
+    };
+    let tried = set_password(&project.root, &other, "", "mine");
+    assert!(matches!(tried, Err(Error::AdminOnly)));
+    let state = set_password(&project.root, &me(), "", "ours").unwrap();
+    assert!(state.password.is_some());
+    let kept = load_project(&project.root).unwrap().state;
+    assert_eq!(kept.password, state.password);
 }

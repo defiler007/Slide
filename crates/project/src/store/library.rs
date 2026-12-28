@@ -38,6 +38,8 @@ pub struct LibrarySummary {
     pub info: LibraryInfo,
     /// How many checklists it has.
     pub lists: usize,
+    /// Whether it asks for a password before it is edited.
+    pub protected: bool,
 }
 
 impl LibrarySummary {
@@ -269,6 +271,7 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
             author: actor.name.trim().to_owned(),
             ..LibraryInfo::default()
         }),
+        password: None,
     };
     write_project_state(root, &state)?;
     let slide = ProjectFile {
@@ -337,11 +340,14 @@ pub fn libraries(folder: &Path) -> Vec<LibrarySummary> {
         .filter_map(|name| {
             let root = folder.join(&name);
             let mut lists = Vec::new();
-            let (name, id, info) = if slide_file_in(&root).is_some() {
+            let (name, id, info, protected) = if slide_file_in(&root).is_some() {
                 let (project, info) = load_library(&root).ok()?;
-                (project.state.name, project.state.id, info)
+                {
+                    let state = project.state;
+                    (state.name, state.id, info, state.password.is_some())
+                }
             } else {
-                (name, String::new(), LibraryInfo::default())
+                (name, String::new(), LibraryInfo::default(), false)
             };
             let docs = docs_dir(&root);
             collect_list_paths(if docs.is_dir() { &docs } else { &root }, &mut lists);
@@ -351,6 +357,7 @@ pub fn libraries(folder: &Path) -> Vec<LibrarySummary> {
                 id,
                 info,
                 lists: lists.len(),
+                protected,
             })
         })
         .collect()
@@ -505,6 +512,7 @@ pub fn duplicate_library(root: &Path, name: &str, actor: &Actor) -> Result<PathB
         let mut state = load_project(&dest)?.state;
         state.tags = project.state.tags;
         state.file_tags = project.state.file_tags;
+        state.password = project.state.password;
         state.library = Some(LibraryInfo {
             version: 0,
             releases: Vec::new(),
