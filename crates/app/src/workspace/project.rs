@@ -271,8 +271,9 @@ pub(crate) struct ProjectPane {
     list_saved_at: u64,
     /// Counts checklists opened and closed, so that a slow one does not come up over a later one.
     open_token: u64,
-    /// Signed checklists that take no changes, by path relative to the project root.
-    locked: std::collections::BTreeSet<String>,
+    /// Signed checklists that take no changes, by path relative to the project root. `None` while
+    /// the sign-offs cannot be read: any checklist may be signed then.
+    locked: Option<std::collections::BTreeSet<String>>,
     unlock_reason: Option<Entity<TextInput>>,
     unlock_sub: Option<Subscription>,
     /// The "hide skipped steps" setting that `show_all_steps` started from.
@@ -616,7 +617,7 @@ struct Loaded {
     list_gone: bool,
     /// Why the open checklist could not be read just now.
     list_error: Option<arke_project::Error>,
-    locked: std::collections::BTreeSet<String>,
+    locked: Result<std::collections::BTreeSet<String>, arke_project::Error>,
     signoffs: std::collections::BTreeMap<String, Vec<arke_project::ItemSignOff>>,
     lists: Vec<(PathBuf, Checklist)>,
     steps: Vec<StepRef>,
@@ -1153,13 +1154,13 @@ impl Workspace {
                 Ok((project, missing)) => {
                     let slide = project.root.join(format!("{}.slide", project.file.name));
                     this.open_project_here(this.active, slide, window, cx);
-                    if let Some(error) = missing
+                    if let Some(missing) = missing
                         && let Some(pane) = this
                             .tabs
                             .get(this.active)
                             .and_then(|tab| tab.project.clone())
                     {
-                        pane.update(cx, |pane, _| pane.error = Some(error_text(&error)));
+                        pane.update(cx, |pane, _| pane.error = Some(missing));
                     }
                 }
                 Err(error) => {
@@ -1583,7 +1584,7 @@ impl ProjectPane {
             reload_applied: 0,
             list_saved_at: 0,
             open_token: 0,
-            locked: std::collections::BTreeSet::new(),
+            locked: Some(std::collections::BTreeSet::new()),
             unlock_reason: None,
             unlock_sub: None,
             skipped_hidden: None,
@@ -1881,7 +1882,14 @@ impl ProjectPane {
                 self.tree = loaded.tree;
                 self.load_error = None;
                 self.signoffs = loaded.signoffs;
-                self.locked = loaded.locked;
+                self.locked = match loaded.locked {
+                    Ok(locked) => Some(locked),
+                    Err(error) => {
+                        let why = error_text(&error);
+                        self.error = Some(t!("project.signs_unread", why = why).into_owned());
+                        None
+                    }
+                };
                 self.lists = loaded.lists;
                 self.project_steps = loaded.steps;
                 self.apply_saved_tree_layout(cx);
@@ -2671,6 +2679,13 @@ impl ProjectPane {
         }
         if clash {
             self.conflict = Some(t!("project.conflict").to_string());
+        } else if self.conflict.is_some() {
+            // Once nothing here differs from what is saved, there is nothing left to decide on.
+            let steps = list.groups.iter().flat_map(|group| &group.steps);
+            let mut drafts = steps.filter_map(|step| Some((self.drafts.get(&step.id)?, step)));
+            if !drafts.any(|(draft, step)| draft.differs(&step.answer)) {
+                self.conflict = None;
+            }
         }
         self.checklist = Some(list);
     }
@@ -2728,11 +2743,13 @@ impl ProjectPane {
         let Some(unsaved) = self.unsaved(cx) else {
             return;
         };
+        let left = unsaved.path.clone();
         cx.spawn(async move |this, cx| {
             let failed = cx.background_spawn(async move { unsaved.save() }).await;
             if let Err(error) = failed {
                 let _ = this.update(cx, |pane, cx| {
-                    pane.error = Some(error_text(&error));
+                    // Another checklist is open by now: say which one it is about.
+                    pane.error = Some(format!("{}: {}", item_name(&left), error_text(&error)));
                     cx.notify();
                 });
             }
@@ -2957,7 +2974,6 @@ impl ProjectPane {
                 }
             }
             Err(arke_project::Error::Conflict { latest, step_id }) => {
-                self.conflict = Some(t!("project.conflict").to_string());
                 if let Some(step) = latest.step(&step_id)
                     && let Some(draft) = self.drafts.get_mut(&step_id)
                 {
@@ -2969,6 +2985,7 @@ impl ProjectPane {
                     }
                 }
                 self.refresh_open_checklist(*latest, cx);
+                self.conflict = Some(t!("project.conflict").to_string());
             }
             Err(arke_project::Error::StepComplete) => {
                 self.error = Some(t!("project.step_complete").to_string());
@@ -3854,7 +3871,7 @@ impl ProjectPane {
     fn unlock_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let project = self.project.as_ref()?;
         let path = self.checklist_path.as_ref()?;
-        if !self.list_locked() || project.state.archived.is_some() {
+        if self.locked.is_none() || !self.list_locked() || project.state.archived.is_some() {
             return None;
         }
         let may = arke_project::may_unlock(&project.state, &actor(cx), self.sign_marks(path));
@@ -5562,13 +5579,7 @@ impl ProjectPane {
                                 )
                                 .child(label)
                                 .when(self.judged().hides_item(path), |row| {
-                                    let mark = (
-                                        Icon::EyeOff,
-                                        theme::text_muted(),
-                                        Box::new(|_: &App| {
-                                            t!("project.step_hidden").into_owned().into()
-                                        }) as MarkTip,
-                                    );
+                                    let mark = Self::hidden_item_mark(path, cx);
                                     row.text_color(theme::text_subtle()).child(step_mark(
                                         format!("project-hidden-{name}"),
                                         Some(mark),
@@ -7722,25 +7733,34 @@ impl ProjectPane {
         if let Some(input) = renaming {
             row = row.child(crate::place_names::rename_box(input));
         } else {
-            let shown = self.judged().shows_group(&group.id);
-            let rule = self.rule_mark(&group.id, !group.rules.is_empty(), cx);
-            if rule.is_some() {
-                row = row.child(step_mark(format!("group-rule-{}", group.id), rule));
-            }
-            let hidden = Self::hidden_mark(&group.id, shown, cx);
-            if hidden.is_some() {
-                row = row.child(step_mark(format!("group-hidden-{}", group.id), hidden));
-            }
-            row = row.child(group.title.clone());
-            for tag in self.tags_named(&group.tags) {
-                row = row.child(
-                    div()
-                        .text_color(tag_color(tag.color))
-                        .child(format!("{} {}", tag.emoji, tag.name)),
-                );
-            }
+            row = row.children(self.group_title(group, cx));
         }
         row.into_any_element()
+    }
+
+    /// What a group's row says: its marks, its title and its tags.
+    fn group_title(&self, group: &arke_project::Group, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut out = Vec::new();
+        let shown = self.judged().shows_group(&group.id);
+        let rule = self.rule_mark(&group.id, !group.rules.is_empty(), cx);
+        if rule.is_some() {
+            out.push(step_mark(format!("group-rule-{}", group.id), rule).into_any_element());
+        }
+        let hidden = Self::hidden_mark(&group.id, shown, cx);
+        if hidden.is_some() {
+            out.push(step_mark(format!("group-hidden-{}", group.id), hidden).into_any_element());
+        }
+        out.push(group.title.clone().into_any_element());
+        if self.authoring(cx) {
+            out.extend(self.part_version(&group.id));
+        }
+        for tag in self.tags_named(&group.tags) {
+            let tag = div()
+                .text_color(tag_color(tag.color))
+                .child(format!("{} {}", tag.emoji, tag.name));
+            out.push(tag.into_any_element());
+        }
+        out
     }
 
     fn tags_named(&self, ids: &[u64]) -> Vec<ProjectTag> {
@@ -7792,7 +7812,7 @@ impl ProjectPane {
         line = if edit {
             line.children(self.step_fields(step, window, cx))
         } else {
-            line.child(self.step_words(step))
+            line.child(self.step_words(step, authoring))
         };
         if authoring {
             line = line.child(Self::step_type_button(step, edit, cx));
@@ -8071,6 +8091,11 @@ impl ProjectPane {
                     .on_toggle(move |on, _, cx| {
                         let step_id = step_id.clone();
                         let _ = this.update(cx, |pane, cx| {
+                            if on && !pane.is_answered(&step_id, cx) {
+                                pane.error = Some(t!("project.answer_first").into_owned());
+                                cx.notify();
+                                return;
+                            }
                             if let Some(draft) = pane.drafts.get_mut(&step_id) {
                                 draft.complete = on;
                             }
@@ -8149,7 +8174,7 @@ impl ProjectPane {
     }
 
     /// The step's code, text and tags, to read.
-    fn step_words(&self, step: &arke_project::Step) -> gpui::Div {
+    fn step_words(&self, step: &arke_project::Step, authoring: bool) -> gpui::Div {
         div()
             .flex_1()
             .min_w(theme::scaled_px(STEP_WORDS_WIDTH))
@@ -8162,6 +8187,7 @@ impl ProjectPane {
                     .text_color(theme::text_subtle())
                     .child(step.code.clone()),
             )
+            .children(authoring.then(|| self.part_version(&step.id)).flatten())
             .child(
                 div()
                     .flex_1()
@@ -8209,6 +8235,7 @@ impl ProjectPane {
                     .into_any_element(),
             );
         }
+        fields.extend(self.part_version(&step.id));
         if let Some(input) = self.step_texts.get(&step.id) {
             let focused = input.focus_handle(cx).is_focused(window);
             let field = grown_project_field(input, focused, 280., 480., window, cx);
@@ -9017,7 +9044,12 @@ impl ProjectPane {
         self.checklist_path
             .as_ref()
             .zip(self.project.as_ref())
-            .is_some_and(|(path, project)| self.locked.contains(&item_key(&project.root, path)))
+            .is_some_and(|(path, project)| {
+                let key = item_key(&project.root, path);
+                self.locked
+                    .as_ref()
+                    .is_none_or(|locked| locked.contains(&key))
+            })
     }
 
     /// Whether this person may use a checklist right on the open checklist, whichever mode it is
@@ -9048,7 +9080,9 @@ impl ProjectPane {
         if self.may_author(right, cx) {
             return false;
         }
-        self.error = Some(if self.list_locked() {
+        self.error = Some(if self.locked.is_none() {
+            t!("project.signs_unknown").to_string()
+        } else if self.list_locked() {
             t!("project.list_signed").to_string()
         } else if self.may_in_list(right, cx) {
             t!("project.author_mode_needed").to_string()
@@ -10594,6 +10628,9 @@ impl ProjectPane {
                     Self::close_project,
                 ));
         }
+        if !settings {
+            bar = bar.children(self.origin_mark());
+        }
         bar.into_any_element()
     }
 
@@ -11301,6 +11338,14 @@ impl ProjectPane {
         }
     }
 
+    /// Whether the step has an answer, typed or chosen, saved or not.
+    fn is_answered(&mut self, step_id: &str, cx: &App) -> bool {
+        self.pull_comments(cx);
+        let step = self.checklist.as_ref().and_then(|list| list.step(step_id));
+        step.zip(self.drafts.get(step_id))
+            .is_some_and(|(step, draft)| step.answer_type.is_answered(draft.value.as_ref()))
+    }
+
     fn complete_selected_steps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.may_in_list(ChecklistRight::Complete, cx) {
             self.error = Some(t!("project.complete_locked").to_string());
@@ -11314,14 +11359,17 @@ impl ProjectPane {
             return;
         }
         // Author mode shows no answers, so none is given there unseen.
+        self.pull_comments(cx);
         let shown = !self.authoring(cx) || self.is_library();
         let may_answer = shown && self.may_in_list(ChecklistRight::Answer, cx);
         let judge = |pane: &Self| pane.verdict_with(pane.checklist_with_drafts().as_ref());
         let mut verdict = (!self.show_all_steps).then(|| judge(self));
         let mut done = Vec::new();
+        let (mut hidden, mut open) = (0, 0);
         for id in ids {
             // One of the answers just given may have hidden it.
             if verdict.as_ref().is_some_and(|now| !now.shows_step(&id)) {
+                hidden += 1;
                 continue;
             }
             let found = self.checklist.iter().flat_map(|list| &list.groups);
@@ -11343,6 +11391,10 @@ impl ProjectPane {
             {
                 draft.value = Some(AnswerValue::Choice(choice.to_owned()));
             }
+            if !draft.complete && !step.answer_type.is_answered(draft.value.as_ref()) {
+                open += 1;
+                continue;
+            }
             draft.complete = true;
             done.push(id);
             if decides && verdict.is_some() {
@@ -11351,6 +11403,16 @@ impl ProjectPane {
         }
         self.save_steps(&done, cx);
         let _ = window;
+        let mut left = Vec::new();
+        if hidden > 0 {
+            left.push(t!("project.left_hidden", count = hidden).into_owned());
+        }
+        if open > 0 {
+            left.push(t!("project.left_unanswered", count = open).into_owned());
+        }
+        if !left.is_empty() {
+            self.notice = Some(left.join(" "));
+        }
         cx.notify();
     }
 
@@ -11788,15 +11850,14 @@ impl ProjectPane {
                 if path.exists() {
                     return Ok(None);
                 }
-                let marks = arke_project::note_deleted(&root, &path, &who)?;
-                Ok::<_, arke_project::Error>(Some((
-                    recycle,
-                    undo.map(|undo| DeletedItem {
-                        undo,
-                        root,
-                        marks: vec![marks],
-                    }),
-                )))
+                // What could not be noted stays with the project: an undo finds it there.
+                let noted = arke_project::note_deleted(&root, &path, &who);
+                let (marks, failed) = match noted {
+                    Ok(marks) => (vec![marks], None),
+                    Err(error) => (Vec::new(), Some(error)),
+                };
+                let undo = undo.map(|undo| DeletedItem { undo, root, marks });
+                Ok::<_, arke_project::Error>(Some((recycle, undo, failed)))
             })();
             let _ = tx.send(result);
         });
@@ -11815,7 +11876,15 @@ impl ProjectPane {
             });
             let _ = this.update_in(cx, |pane, window, cx| match removed {
                 Ok(None) => pane.reload_and_check(window, cx),
-                Ok(Some((recycled, undo))) => {
+                Ok(Some((recycled, undo, failed))) => {
+                    match failed {
+                        // It is gone all the same, and a new item of its name clears what is held.
+                        Some(arke_project::Error::Busy) => {
+                            log::warn!("noting a deleted item: someone else holds the records");
+                        }
+                        Some(error) => pane.error = Some(error_text(&error)),
+                        None => {}
+                    }
                     let undoable = undo.is_some();
                     pane.last_undo = undo;
                     pane.undo_steps_last = false;
@@ -12209,17 +12278,28 @@ fn make_project(
     details: ProjectDetails,
     library: Option<(PathBuf, String)>,
     actor: &Actor,
-) -> Result<(OpenProject, Option<arke_project::Error>), arke_project::Error> {
+) -> Result<(OpenProject, Option<String>), arke_project::Error> {
     let project = arke_project::create_project(parent, name, actor)?;
-    let saved = if details.is_empty() {
-        Ok(())
-    } else {
-        arke_project::save_details(&project.root, actor, details).map(|_| ())
-    };
-    let imported = library.map_or(Ok(()), |(folder, name)| {
-        arke_project::import_library(&project.root, &folder, &name, actor)
-    });
-    let missing = saved.and(imported).err();
+    let mut missing = Vec::new();
+    if !details.is_empty()
+        && let Err(error) = arke_project::save_details(&project.root, actor, details)
+    {
+        missing.push(error_text(&error));
+    }
+    if let Some((folder, name)) = library {
+        match arke_project::import_library(&project.root, &folder, &name, actor) {
+            Ok(left) => {
+                missing.extend(left.failed.as_ref().map(error_text));
+                if !left.unread.is_empty() {
+                    let names: Vec<_> = left.unread.iter().map(|path| item_name(path)).collect();
+                    let said = t!("project.library_unread", names = names.join(", "));
+                    missing.push(said.into_owned());
+                }
+            }
+            Err(error) => missing.push(error_text(&error)),
+        }
+    }
+    let missing = (!missing.is_empty()).then(|| missing.join(" "));
     Ok((project, missing))
 }
 
@@ -12606,6 +12686,10 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::SamePerson => t!("project.same_person").to_string(),
         Error::PreparerFirst => t!("project.preparer_first").to_string(),
         Error::TagExists => t!("project.tag_exists").to_string(),
+        Error::Busy => t!("project.busy").to_string(),
+        Error::AnswerMissing => t!("project.answer_first").to_string(),
+        Error::ArchiveRefused => t!("project.archive_refused").to_string(),
+        Error::VersionTooLow => t!("library.version_low").to_string(),
         Error::StepGone(_) => t!("project.step_gone").to_string(),
         Error::NothingToPublish => t!("library.nothing").to_string(),
         Error::WrongPassword => t!("library.password_wrong").to_string(),
@@ -12950,16 +13034,17 @@ fn tree_row_look(item: &TreeItem) -> Option<arke_core::file_look::Look> {
     if item.is_dir {
         return None;
     }
-    let ext = item
-        .path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    Some(arke_core::file_look::Look::of_name(
-        arke_core::filetype::kind_for_extension(&ext),
-        &item.name,
-    ))
+    Some(look_of(&item.path))
+}
+
+/// How the file with this path looks, by its name alone.
+fn look_of(path: &Path) -> arke_core::file_look::Look {
+    let part = |part: Option<&std::ffi::OsStr>| {
+        part.map_or_default(|part| part.to_string_lossy().into_owned())
+    };
+    let kind =
+        arke_core::filetype::kind_for_extension(&part(path.extension()).to_ascii_lowercase());
+    arke_core::file_look::Look::of_name(kind, &part(path.file_name()))
 }
 
 fn tree_media_key_for(path: &Path, is_dir: bool, px: u32) -> Option<crate::media::MediaKey> {

@@ -1044,6 +1044,18 @@ pub(super) fn first_step(list: &Path) -> arke_project::Step {
     arke_project::load_checklist(list).unwrap().groups[0].steps[0].clone()
 }
 
+/// Gives every step of the list the answer a step needs to be completed.
+pub(super) fn answer_all(list: &Path) {
+    let mut held = arke_project::load_checklist(list).unwrap();
+    for step in held.groups.iter_mut().flat_map(|group| &mut group.steps) {
+        step.answer.value = Some(match step.answer_type {
+            arke_project::AnswerType::Text => arke_project::AnswerValue::Text("Seen".into()),
+            _ => arke_project::AnswerValue::Choice("yes".into()),
+        });
+    }
+    std::fs::write(list, serde_json::to_vec(&held).unwrap()).unwrap();
+}
+
 /// Saves the project as if this person had `role` in it.
 pub(super) fn become_role(project: &arke_project::OpenProject, role: arke_project::Role) {
     let mut state = arke_project::load_project(&project.root).unwrap().state;
@@ -1205,6 +1217,7 @@ fn a_role_without_the_right_has_no_author_mode(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Preparer");
     let list = planning_list(&project);
+    answer_all(&list);
     let step = first_step(&list);
     become_role(&project, arke_project::Role::Preparer);
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
@@ -1655,6 +1668,7 @@ fn a_save_here_takes_in_what_a_colleague_saved_meanwhile(cx: &mut TestAppContext
     let project = ready_project(dir.path(), "Meanwhile");
     let eleni = colleague(&project);
     let list = planning_list(&project);
+    answer_all(&list);
     let steps = arke_project::load_checklist(&list).unwrap().groups[0]
         .steps
         .clone();
@@ -1839,6 +1853,7 @@ fn a_signed_checklist_takes_changes_only_after_unlocking(cx: &mut TestAppContext
     let project = ready_project(dir.path(), "Locked");
     set_policies(&project, |policies| policies.unlock_needs_reason = true);
     let list = planning_list(&project);
+    answer_all(&list);
     let step = first_step(&list).id;
     arke_project::set_sign_mark(&project.root, &list, &project_actor(), "preparer", true).unwrap();
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
@@ -2634,7 +2649,22 @@ fn two_different_answers_to_one_step_are_not_settled_silently(cx: &mut TestAppCo
     };
     arke_project::save_answers(&list, &[answer], &eleni).unwrap();
     wait_for_refresh(cx, "project-conflict");
-    assert_eq!(first_step(&list).answer.comment, "Theirs");
+    let now = first_step(&list);
+    assert_eq!(now.answer.comment, "Theirs");
+    // Once both say the same there is nothing left to settle.
+    let agreed = arke_project::StepPatch {
+        step_id: step.id,
+        expected_revision: now.answer.revision,
+        value: None,
+        comment: "Mine".into(),
+        complete: false,
+    };
+    arke_project::save_answers(&list, &[agreed], &eleni).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while cx.debug_bounds("project-conflict").is_some() {
+        assert!(Instant::now() < deadline, "the notice goes");
+        let_refresh(cx);
+    }
 }
 
 #[gpui::test]
@@ -2768,6 +2798,8 @@ fn the_left_box_selects_steps_and_the_right_one_completes_them(cx: &mut TestAppC
     let project = ready_project(dir.path(), "Boxes");
     let list = planning_list(&project);
     let ids = step_ids(&list);
+    let kind = arke_project::AnswerType::YesNo;
+    arke_project::update_step(&list, &ids[0], "1", "Seen?", kind, &project_actor()).unwrap();
     let (ws, _view, shell, cx) = open_ready_project(cx, dir.path(), &project);
     *shell.clock.lock() = Some([2026, 12, 26, 9, 5, 0]);
     open_planning(cx, &ids[0]);
@@ -2784,6 +2816,10 @@ fn the_left_box_selects_steps_and_the_right_one_completes_them(cx: &mut TestAppC
 
     let stamp = drawn(format!("project-step-stamp-{}", ids[0]));
     assert!(cx.debug_bounds(stamp).is_none());
+    press_drawn(cx, format!("done-{}", ids[0]));
+    let_refresh(cx);
+    assert!(!first_step(&list).answer.complete, "it has no answer yet");
+    press_drawn(cx, format!("{}-yes", ids[0]));
     press_drawn(cx, format!("done-{}", ids[0]));
     wait_for(cx, "the step is complete", || {
         first_step(&list).answer.complete
@@ -2925,6 +2961,7 @@ fn steps_are_reordered_in_author_mode_only(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Fixed Order");
     let list = planning_list(&project);
+    answer_all(&list);
     let ids = step_ids(&list);
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     open_planning(cx, &ids[0]);
@@ -3024,7 +3061,7 @@ fn completing_without_exceptions_signs_the_step_and_closes_it(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn completing_the_selected_steps_answers_yes_where_nothing_was_answered(cx: &mut TestAppContext) {
+fn completing_the_selected_steps_leaves_those_without_an_answer(cx: &mut TestAppContext) {
     use arke_project::{AnswerType, AnswerValue};
     for author in [false, true] {
         let dir = tempfile::tempdir().unwrap();
@@ -3054,8 +3091,14 @@ fn completing_the_selected_steps_answers_yes_where_nothing_was_answered(cx: &mut
         }
         cx.simulate_keystrokes("ctrl-a");
         press_drawn(cx, "bar-complete-steps".into());
-        wait_for(cx, "every step is complete", || {
-            all_steps(&list).iter().all(|step| step.answer.complete)
+        // An author gives no answers, and nobody can give a text for someone else.
+        let done = [!author, !author, false, true];
+        let complete = || {
+            let steps = all_steps(&list).into_iter().take(4);
+            steps.map(|step| step.answer.complete).collect::<Vec<_>>()
+        };
+        wait_for(cx, "those with an answer to be complete", || {
+            complete() == done
         });
         let answers: Vec<_> = all_steps(&list)
             .into_iter()

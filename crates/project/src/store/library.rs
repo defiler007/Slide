@@ -12,12 +12,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use super::{
     Actor, BTreeMap, Checklist, DATA_DIR, Deserialize, Error, FORMAT_VERSION, HISTORY_DIR,
     LOCKS_DIR, Member, MemberStatus, OpenProject, PROJECT_LOCK, Path, PathBuf, ProjectDetails,
-    ProjectFile, ProjectState, Role, Serialize, Sha256, adopt_dropped_lists, append_history,
+    ProjectFile, ProjectState, Role, Serialize, Sha256, adopt_all_lists, append_history,
     clean_name, collect_list_paths, copies, docs_dir, ensure_docs, fs, hash_file_sha256, hex_bytes,
     is_list_path, is_passing, load_checklist, load_project, lock_checklist, lock_shared,
     mark_inventoried, new_id, read_json, relocate_keys, require_identity, require_structure,
     signoff_key, slide_file_in, stamp_path, unix_now, write_json, write_project_state,
 };
+use crate::Version;
 use crate::format::{LibraryInfo, ListVersion, PartVersion, Release};
 use sha2::Digest as _;
 
@@ -94,7 +95,7 @@ pub struct ItemVersion {
     /// The item's id in the library.
     pub id: String,
     /// The library version it last changed in.
-    pub version: u32,
+    pub version: Version,
     /// When that was published, in Unix seconds.
     pub at: u64,
 }
@@ -103,7 +104,7 @@ pub struct ItemVersion {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Published {
     /// The library's new version.
-    pub version: u32,
+    pub version: Version,
     /// Files that could not carry their version in themselves, such as signed ones.
     pub unmarked: Vec<PathBuf>,
 }
@@ -136,7 +137,7 @@ pub(super) struct Item {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) gone: bool,
     pub(super) kind: ItemKind,
-    pub(super) version: u32,
+    pub(super) version: Version,
     pub(super) at: u64,
     /// What it held, to know a file again that another program moved.
     content: String,
@@ -159,7 +160,7 @@ struct Seen {
     look: String,
     parts: BTreeMap<String, String>,
     /// The version a checklist says it is.
-    says: Option<u32>,
+    says: Option<Version>,
     was: Option<Item>,
 }
 
@@ -202,10 +203,6 @@ pub(super) fn clear_answers(list: &mut Checklist) {
         step.answer = crate::Answer::default();
     }
     list.sign_off = None;
-}
-
-pub(super) fn hash_bytes(bytes: &[u8]) -> String {
-    hex_bytes(&Sha256::digest(bytes))
 }
 
 pub(super) fn hash_of(parts: &[&str]) -> String {
@@ -277,6 +274,7 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
         }),
         password: None,
         origins: crate::Origins::default(),
+        notes_origins: false,
     };
     write_project_state(root, &state)?;
     let slide = ProjectFile {
@@ -522,7 +520,7 @@ pub fn duplicate_library(root: &Path, name: &str, actor: &Actor) -> Result<PathB
         state.file_tags = project.state.file_tags;
         state.password = project.state.password;
         state.library = Some(LibraryInfo {
-            version: 0,
+            version: Version::default(),
             releases: Vec::new(),
             ..info
         });
@@ -628,7 +626,7 @@ fn contents(
 pub(super) struct Stable {
     pub(super) path: PathBuf,
     pub(super) kind: ItemKind,
-    pub(super) version: u32,
+    pub(super) version: Version,
     pub(super) at: u64,
     /// The SHA-256 of a file, or how a checklist looks.
     pub(super) content: String,
@@ -767,14 +765,15 @@ pub fn library_changes(root: &Path) -> Result<Vec<LibraryChange>, Error> {
         .collect())
 }
 
-/// Publishes the library's next version. `mark` writes a file's version into the file itself.
+/// Publishes the library as `version`. `mark` writes a file's version into the file itself.
 ///
 /// # Errors
 ///
-/// Fails when nothing changed since the last version, something in the library cannot be read, or
-/// it cannot be written.
+/// Fails when nothing changed since the last version, `version` is not higher than it, something in
+/// the library cannot be read, or it cannot be written.
 pub fn publish_library(
     root: &Path,
+    version: Version,
     note: &str,
     actor: &Actor,
     mark: MarkFile<'_>,
@@ -782,9 +781,13 @@ pub fn publish_library(
     require_structure(root, actor)?;
     load_library(root)?;
     // A checklist copied in with another program has the id of the first one until then.
-    adopt_dropped_lists(root)?;
+    adopt_all_lists(root)?;
     let _lock = lock_shared(root, LIBRARY_LOCK)?.kept();
     let (project, info) = load_library(root)?;
+    let last = info.version;
+    if version <= last {
+        return Err(Error::VersionTooLow);
+    }
     let state = project.state;
     let (seen, gone) = survey(root, &state)?;
     lists_are_writable(&seen)?;
@@ -794,7 +797,7 @@ pub fn publish_library(
             .count()
     };
     let release = Release {
-        version: info.version.saturating_add(1),
+        version,
         at: unix_now(),
         by: actor.name.trim().to_owned(),
         note: note.trim().to_owned(),
@@ -811,7 +814,7 @@ pub fn publish_library(
     };
     let mut unmarked = Vec::new();
     for mut item in seen {
-        let (version, at) = match (&item.was, item.change()) {
+        let (is_of, at) = match (&item.was, item.change()) {
             (Some(was), None) => (was.version, was.at),
             _ => (release.version, release.at),
         };
@@ -821,7 +824,7 @@ pub fn publish_library(
                 library_name: state.name.clone(),
                 library: state.id.clone(),
                 id: item.id.clone(),
-                version,
+                version: is_of,
                 at,
             };
             match item.kind {
@@ -848,7 +851,7 @@ pub fn publish_library(
                 path: signoff_key(root, &item.path),
                 gone: false,
                 kind: item.kind,
-                version,
+                version: is_of,
                 at,
                 content: item.content,
                 look: item.look,
@@ -859,8 +862,7 @@ pub fn publish_library(
     }
     let _state = lock_shared(root, PROJECT_LOCK)?;
     let (mut project, mut info) = load_library(root)?;
-    let version = release.version;
-    if info.version.saturating_add(1) != version {
+    if info.version != last {
         return Err(Error::Busy);
     }
     info.version = version;

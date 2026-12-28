@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::Version;
+
 /// Format version written in every project and checklist file.
 pub const FORMAT_VERSION: u32 = 1;
 
@@ -69,6 +71,9 @@ pub struct ProjectState {
     /// What of it was taken from which library.
     #[serde(default, skip_serializing_if = "Origins::is_empty")]
     pub origins: Origins,
+    /// It has noted what comes from a library since it was made. Slide up to 0.15 did not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notes_origins: bool,
 }
 
 /// Which items of a project came from which library. Checklists say so themselves, in
@@ -101,7 +106,7 @@ pub struct LibraryOrigin {
     /// Its name then.
     pub name: String,
     /// The version whose news were all taken or decided on.
-    pub version: u32,
+    pub version: Version,
     /// The ids of what it had then, taken or not: anything else is new.
     pub known: BTreeSet<String>,
     /// The project folder it was put in, keyed as [`ProjectState::file_tags`]. Empty for the
@@ -119,7 +124,7 @@ pub struct ItemOrigin {
     /// The item's id in it.
     pub id: String,
     /// The library version it last changed in.
-    pub version: u32,
+    pub version: Version,
     /// When that was published, in Unix seconds.
     pub at: u64,
     /// The SHA-256 of the file as it was taken. Empty for a folder.
@@ -155,8 +160,8 @@ pub struct Password {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LibraryInfo {
-    /// The version published last. 0 before the first.
-    pub version: u32,
+    /// The version published last, if any was.
+    pub version: Version,
     /// What it is for.
     pub description: String,
     /// Who wrote it.
@@ -184,7 +189,7 @@ pub struct LibraryInfo {
 #[serde(default)]
 pub struct Release {
     /// Its number.
-    pub version: u32,
+    pub version: Version,
     /// Unix seconds.
     pub at: u64,
     /// Who published it.
@@ -704,7 +709,7 @@ pub struct ListVersion {
     /// The checklist's id in the library.
     pub id: String,
     /// The library version it last changed in.
-    pub version: u32,
+    pub version: Version,
     /// When that was published, in Unix seconds.
     pub at: u64,
     /// The same for its groups and steps, by the id they have here.
@@ -721,7 +726,7 @@ pub struct PartVersion {
     /// Its id in the library.
     pub id: String,
     /// The library version it last changed in.
-    pub version: u32,
+    pub version: Version,
     /// When that was published, in Unix seconds.
     pub at: u64,
 }
@@ -902,6 +907,13 @@ impl AnswerType {
             Some(AnswerValue::Text(_)) => self == Self::Text,
             Some(AnswerValue::Choice(choice)) => self.choices().contains(&choice.as_str()),
         }
+    }
+
+    /// Whether `value` is an answer to a step of this type, and not just blanks.
+    #[must_use]
+    pub fn is_answered(self, value: Option<&AnswerValue>) -> bool {
+        let blank = matches!(value, Some(AnswerValue::Text(text)) if text.trim().is_empty());
+        value.is_some() && !blank && self.takes(value)
     }
 }
 

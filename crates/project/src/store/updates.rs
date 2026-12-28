@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 
 use super::import::{
-    EARLY, ListBase, copy_file, early_id, free_name, keep_base, open_folder, read_base,
-    remove_base, tag_guid, tag_here,
+    EARLY, ListBase, early_id, free_name, keep_base, open_folder, read_base, remove_base, tag_guid,
+    tag_here,
 };
 use super::library::{
     LibrarySummary, Stable, hash_of, is_library, libraries, looks, published_items,
@@ -22,19 +22,19 @@ use super::merge::{
     self, Field, FieldNews, Form, Names, Part, Skeleton, There, Value, are_opposed, arranged, form,
     meet, merged_set, own, part_news, part_rules,
 };
-use super::signing::read_locked;
+use super::signing::locked_lists;
 use super::{
-    ADOPT_LOCK, Actor, Checklist, Error, LibraryStock, NEW_STEP_TEXT, PROJECT_LOCK, Path, PathBuf,
-    ProjectState, adopt_dropped_lists, append_history, docs_dir, hash_file_sha256, item_is_busy,
-    key_name, list_checklists, load_checklist, load_project, load_signoffs, load_writable,
-    lock_checklist, lock_shared, read_library, replace_same, require_identity, signoff_key,
-    stamp_files, write_list, write_project_state,
+    ADOPT_LOCK, Actor, Checklist, DATA_DIR, Error, LibraryStock, NEW_STEP_TEXT, PROJECT_LOCK, Path,
+    PathBuf, ProjectState, adopt_all_lists, append_history, docs_dir, hash_file_sha256,
+    item_is_busy, key_name, list_checklists, load_checklist, load_project, load_signoffs,
+    load_writable, lock_checklist, lock_shared, read_library, replace_same, require_identity,
+    signoff_key, stamp_files, write_list, write_project_state,
 };
 use crate::format::{
     AnswerType, ItemOrigin, LibraryOrigin, ListVersion, PartVersion, Release, Step, StepRule,
 };
 use crate::rules::{MAX_CIRCLES, Placed, circles, for_answer};
-use crate::{ChangeKind, ItemKind, ProjectTag};
+use crate::{ChangeKind, ItemKind, ProjectTag, Version};
 
 /// What is new in one library.
 #[derive(Clone, Debug)]
@@ -43,11 +43,11 @@ pub struct LibraryNews {
     pub id: String,
     /// Its name.
     pub name: String,
-    /// The version the project has. 0 if that is not known.
-    pub from: u32,
+    /// The version the project has. Not a published one if that is not known.
+    pub from: Version,
     /// The version there is.
-    pub to: u32,
-    /// What was said of the versions since, the newest first.
+    pub to: Version,
+    /// The library's versions, the newest first.
     pub releases: Vec<Release>,
     /// What differs.
     pub items: Vec<ItemNews>,
@@ -92,9 +92,9 @@ pub struct ItemNews {
     /// How the library's differs.
     pub change: ChangeKind,
     /// The version here.
-    pub from: Option<u32>,
+    pub from: Option<Version>,
     /// The version in the library.
-    pub to: u32,
+    pub to: Version,
     /// Why it cannot be taken.
     pub held: Option<Held>,
     /// What changed about the item itself.
@@ -127,9 +127,9 @@ pub struct PartNews {
     /// How the library's differs.
     pub change: ChangeKind,
     /// The version here.
-    pub from: Option<u32>,
+    pub from: Option<Version>,
     /// The version in the library.
-    pub to: u32,
+    pub to: Version,
     /// Why it cannot be taken.
     pub held: Option<Held>,
     /// What changed.
@@ -289,8 +289,8 @@ impl Depot {
     }
 
     /// Whether `id` was published once and was then deleted for good.
-    fn is_gone(&self, id: &str, version: u32) -> bool {
-        version > 0 && !self.record.contains(id)
+    fn is_gone(&self, id: &str, version: Version) -> bool {
+        version.is_published() && !self.record.contains(id)
     }
 }
 
@@ -313,7 +313,7 @@ fn read_world(root: &Path) -> Result<World, Error> {
     let signs = load_signoffs(root).into_iter();
     Ok(World {
         bases: bases.collect(),
-        locked: read_locked(root)?.into_iter().collect(),
+        locked: locked_lists(root)?.into_iter().collect(),
         signed: signs
             .filter(|(_, marks)| !marks.is_empty())
             .map(|(key, _)| key)
@@ -586,7 +586,7 @@ impl<'a> Unit<'a> {
         let part = is.and_then(|is| is.parts.get(id));
         part.cloned().unwrap_or_else(|| PartVersion {
             id: id.to_owned(),
-            version: is.map_or(0, |is| is.version),
+            version: is.map_or_default(|is| is.version),
             at: is.map_or(0, |is| is.at),
         })
     }
@@ -600,7 +600,7 @@ impl<'a> Unit<'a> {
     ) -> Vec<PartNews> {
         let fresh = self.fresh();
         let removed = self.removed(&views.before);
-        let versions: HashMap<&String, u32> = self
+        let versions: HashMap<&String, Version> = self
             .is
             .parts
             .values()
@@ -934,7 +934,7 @@ fn held_news(world: &World, depot: &Depot) -> Vec<ItemNews> {
             },
             change: ChangeKind::Changed,
             from: Some(from.version),
-            to: 0,
+            to: Version::default(),
             held: None,
             fields: Vec::new(),
             parts: Vec::new(),
@@ -1017,7 +1017,7 @@ fn news_of(world: &World, depot: &Depot, going: &[PathBuf]) -> Vec<ItemNews> {
             kind: ItemKind::Checklist,
             change: ChangeKind::Changed,
             from: None,
-            to: 0,
+            to: Version::default(),
             held: world.locked.contains(&key).then_some(Held::Signed),
             fields: Vec::new(),
             parts: Vec::new(),
@@ -1035,7 +1035,9 @@ fn news_of(world: &World, depot: &Depot, going: &[PathBuf]) -> Vec<ItemNews> {
                 continue;
             };
             news.from = news.from.max(Some(is.version));
-            news.to = news.to.max(unit.now.is.as_ref().map_or(0, |is| is.version));
+            news.to = news
+                .to
+                .max(unit.now.is.as_ref().map_or_default(|is| is.version));
             let parts = unit.parts_news(world, depot, &news.key, &views);
             news.parts.extend(parts);
             // Two parts of one checklist from the same library checklist ask but once.
@@ -1768,10 +1770,10 @@ fn with_groups(mut fresh: BTreeSet<String>, theirs: &Skeleton, mine: &Form) -> B
 }
 
 /// The oldest version of the library that something in the project is of.
-fn lowest(world: &World, library: &str) -> u32 {
+fn lowest(world: &World, library: &str) -> Version {
     let lists = world.lists.iter().flat_map(|(_, list)| units_of(list));
     let lists = lists.filter(|(is, _)| is.library == library);
-    lists.map(|(is, _)| is.version).min().unwrap_or(0)
+    lists.map(|(is, _)| is.version).min().unwrap_or_default()
 }
 
 /// The tag ids of `path` and of each folder above it, up to the project's own.
@@ -1969,9 +1971,11 @@ pub fn library_news(root: &Path, folder: &Path) -> Result<Vec<LibraryNews>, Erro
         return Ok(Vec::new());
     }
     let world = read_world(root)?;
+    // Such a project notes what comes from a library: a name in common says nothing in it.
+    let notes_all = world.state.notes_origins;
     let mut out = Vec::new();
     for (id, library) in newest(folder) {
-        if library.info.version == 0 {
+        if !library.info.version.is_published() {
             continue;
         }
         let origin = world.state.origins.libraries.get(&id);
@@ -1979,19 +1983,24 @@ pub fn library_news(root: &Path, folder: &Path) -> Result<Vec<LibraryNews>, Erro
         let used = origin.is_some() || lists.any(|(is, _)| is.library == id);
         let from = origin.map_or_else(|| lowest(&world, &id), |origin| origin.version);
         let newer = used && library.info.version > from;
-        let unnamed = world.lists.iter().any(|(_, list)| {
-            let asked = world
-                .state
-                .origins
-                .asked
-                .contains(&asked_key(&id, &list.id));
-            list.library.is_none() && list.taken.is_empty() && !asked
-        });
+        let unnamed = !notes_all
+            && world.lists.iter().any(|(_, list)| {
+                let asked = world
+                    .state
+                    .origins
+                    .asked
+                    .contains(&asked_key(&id, &list.id));
+                list.library.is_none() && list.taken.is_empty() && !asked
+            });
         if !newer && !unnamed {
             continue;
         }
         let stock = read_library(&library.root)?;
-        let matches = matches_in(&world, &stock);
+        let matches = if unnamed {
+            matches_in(&world, &stock)
+        } else {
+            Vec::new()
+        };
         let mut news = LibraryNews {
             id,
             name: library.name,
@@ -2009,7 +2018,7 @@ pub fn library_news(root: &Path, folder: &Path) -> Result<Vec<LibraryNews>, Erro
             name_early(&mut world, &depot);
             news.items = news_of(&world, &depot, &[]);
             news.releases = depot.releases;
-            news.releases.retain(|release| release.version > from);
+
             news.releases.reverse();
             news.waiting = depot.waiting;
             news.stock = depot.stock;
@@ -2106,7 +2115,7 @@ pub fn apply_update(
     actor: &Actor,
 ) -> Result<Updated, Error> {
     require_update(root, actor)?;
-    adopt_dropped_lists(root)?;
+    adopt_all_lists(root)?;
     let _adopt = lock_shared(root, ADOPT_LOCK)?.kept();
     let mut paths: Vec<(String, PathBuf)> = Vec::new();
     for key in picks.keys() {
@@ -2146,8 +2155,12 @@ pub fn apply_update(
         depot: &depot,
         moved: BTreeMap::new(),
         written: Vec::new(),
+        fetched: Vec::new(),
+        store: None,
     };
-    let done = writer.write(&before, &mut plan);
+    let done = writer
+        .fetch(&plan.files)
+        .and_then(|()| writer.write(&before, &mut plan));
     // What is in place is written down even if the rest failed, or it would be offered again.
     let noted = writer.note(&plan, done.is_ok());
     drop(locks);
@@ -2164,6 +2177,10 @@ struct Writer<'a> {
     /// The keys that things got, by those they were to have.
     moved: BTreeMap<String, String>,
     written: Vec<PathBuf>,
+    /// The library's files, copied to the project's drive before anything in it changes. In the
+    /// order of [`Plan::files`].
+    fetched: Vec<Option<PathBuf>>,
+    store: Option<tempfile::TempDir>,
 }
 
 impl Writer<'_> {
@@ -2176,30 +2193,59 @@ impl Writer<'_> {
         open_folder(self.root, &above, &key_name(path), false).map(|(path, _)| path)
     }
 
+    /// Copies the library's files beside the project's, so that one that cannot be read, or a full
+    /// drive, stops the update before it begins.
+    fn fetch(&mut self, files: &[(FileOp, String)]) -> Result<(), Error> {
+        let data = self.root.join(DATA_DIR);
+        let store = tempfile::Builder::new().prefix("update-").tempdir_in(&data);
+        let store = store.map_err(|e| Error::io(&data, e))?;
+        for (ix, (op, _)) in files.iter().enumerate() {
+            let (FileOp::New { from, .. }
+            | FileOp::Beside { from, .. }
+            | FileOp::Replace { from, .. }) = op;
+            if from.is_dir() {
+                self.fetched.push(None);
+                continue;
+            }
+            let held = store.path().join(ix.to_string());
+            fs::copy(from, &held).map_err(|e| Error::io(from, e))?;
+            // Only what was published is taken.
+            let item = self.depot.stable.values().find(|item| item.path == *from);
+            let hash = hash_file_sha256(&held, &mut |_| {});
+            if item.map(|item| &item.content) != hash.as_ref() {
+                return Err(Error::UpdateChanged);
+            }
+            self.fetched.push(Some(held));
+        }
+        self.store = Some(store);
+        Ok(())
+    }
+
     fn write(&mut self, before: &World, plan: &mut Plan) -> Result<(), Error> {
-        // The checklists first: copying takes long, and others go on working meanwhile.
+        // The checklists first: they are what others may be working in.
         self.write_lists(before, plan)?;
-        for (op, key) in &plan.files {
+        for (ix, (op, key)) in plan.files.iter().enumerate() {
+            let held = self.fetched.get(ix).cloned().flatten().unwrap_or_default();
             let to = match op {
                 FileOp::New { from, to } if from.is_dir() => self.folder(to)?,
                 FileOp::New { from, to } => {
                     let into = self.folder(to.parent().unwrap_or(self.root))?;
-                    self.copy(from, &into, key)?
+                    self.place(&held, from, &into)?
                 }
                 FileOp::Beside { from, to } => {
                     let into = to.parent().unwrap_or(self.root);
-                    let made = self.copy(from, into, key)?;
+                    let made = self.place(&held, from, into)?;
                     self.written.push(made);
                     continue;
                 }
-                FileOp::Replace { from, to, was } => {
+                FileOp::Replace { to, was, .. } => {
                     if load_signoffs(self.root)
                         .get(key)
                         .is_some_and(|marks| !marks.is_empty())
                     {
                         return Err(Error::UpdateChanged);
                     }
-                    self.replace(from, to, was)?;
+                    replace(&held, to, was)?;
                     to.clone()
                 }
             };
@@ -2214,7 +2260,7 @@ impl Writer<'_> {
     /// Whether the checklist is where it was, as it was, and not signed.
     fn is_same(&self, path: &Path, was: &Checklist) -> Result<bool, Error> {
         let now = load_checklist(path).map_err(|_error| Error::UpdateChanged)?;
-        let signed = read_locked(self.root)?.contains(&signoff_key(self.root, path));
+        let signed = locked_lists(self.root)?.contains(&signoff_key(self.root, path));
         Ok(!signed && now.id == was.id && now.revision == was.revision)
     }
 
@@ -2238,7 +2284,7 @@ impl Writer<'_> {
             if new.contains(&ix) {
                 let into = self.folder(path.parent().unwrap_or(self.root))?;
                 let to = free_name(&into, path);
-                super::forget_former(self.root, &to);
+                super::forget_former(self.root, &to)?;
                 let key = signoff_key(self.root, path);
                 self.moved.insert(key, signoff_key(self.root, &to));
                 *path = to;
@@ -2256,27 +2302,12 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Copies a library's file, if it still is what was published.
-    fn copy(&self, from: &Path, into: &Path, key: &str) -> Result<PathBuf, Error> {
-        let to = copy_file(self.root, from, into, false)?;
-        let item = self.depot.stable.values().find(|item| item.path == from);
-        let hash = hash_file_sha256(&to, &mut |_| {});
-        if item.map(|item| &item.content) == hash.as_ref() {
-            return Ok(to);
-        }
-        let _ = fs::remove_file(&to);
-        let _ = key;
-        Err(Error::UpdateChanged)
-    }
-
-    fn replace(&self, from: &Path, to: &Path, was: &str) -> Result<(), Error> {
-        let bytes = fs::read(from).map_err(|e| Error::io(from, e))?;
-        let same = || hash_file_sha256(to, &mut |_| {}).as_deref() == Some(was);
-        let item = self.depot.stable.values().find(|item| item.path == from);
-        if item.is_none_or(|item| item.content != super::library::hash_bytes(&bytes)) {
-            return Err(Error::UpdateChanged);
-        }
-        replace_same(to, &bytes, same).map_err(|e| Error::io(to, e))
+    /// Puts the fetched file `held` into the folder `into`, under the name it has in the library.
+    fn place(&self, held: &Path, from: &Path, into: &Path) -> Result<PathBuf, Error> {
+        let to = free_name(into, from);
+        super::forget_former(self.root, &to)?;
+        fs::rename(held, &to).map_err(|e| Error::io(&to, e))?;
+        Ok(to)
     }
 
     /// Writes down the tags and origins of what came. With `all`, how far the library was taken.
@@ -2321,6 +2352,13 @@ impl Writer<'_> {
         }
         write_project_state(self.root, &state)
     }
+}
+
+/// Puts the fetched file `held` in place of the one at `to`, if that is still what it `was`.
+fn replace(held: &Path, to: &Path, was: &str) -> Result<(), Error> {
+    let bytes = fs::read(held).map_err(|e| Error::io(held, e))?;
+    let same = || hash_file_sha256(to, &mut |_| {}).as_deref() == Some(was);
+    replace_same(to, &bytes, same).map_err(|e| Error::io(to, e))
 }
 
 /// Gives the item at `to` the tags that `next` has for `from`.
@@ -2371,7 +2409,7 @@ pub fn link_by_name(
         list.library = Some(ListVersion {
             library: library.to_owned(),
             id: id.clone(),
-            version: 0,
+            version: Version::default(),
             at: 0,
             parts,
             base: keep_base(root, &base)?,
@@ -2405,7 +2443,9 @@ pub fn link_by_name(
             ..LibraryOrigin::default()
         });
         // What was linked is compared with this version too.
-        origin.version = origin.version.min(stock.version.saturating_sub(1));
+        let older = summary.info.releases.iter().map(|release| release.version);
+        let older = older.filter(|version| *version < stock.version).max();
+        origin.version = origin.version.min(older.unwrap_or_default());
     }
     write_project_state(root, &state)?;
     drop(lock);
@@ -2438,7 +2478,7 @@ fn same_parts(list: &Checklist, mother: &Checklist) -> BTreeMap<String, PartVers
     let mut add = |here: &str, there: &str| {
         let part = PartVersion {
             id: there.to_owned(),
-            version: 0,
+            version: Version::default(),
             at: 0,
         };
         out.insert(here.to_owned(), part);

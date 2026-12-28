@@ -25,13 +25,11 @@ pub(super) struct Unlock {
 }
 
 /// Keys (path relative to the project root) of the checklists a sign-off keeps from changing.
-#[must_use]
-pub fn locked_lists(root: &Path) -> BTreeSet<String> {
-    read_locked(root).unwrap_or_default()
-}
-
-/// [`locked_lists`], or why the sign-offs cannot be read.
-pub(super) fn read_locked(root: &Path) -> Result<BTreeSet<String>, Error> {
+///
+/// # Errors
+///
+/// Fails when the sign-offs cannot be read: any checklist may be signed then.
+pub fn locked_lists(root: &Path) -> Result<BTreeSet<String>, Error> {
     let file = read_signoffs(root)?;
     Ok(file
         .items
@@ -42,10 +40,11 @@ pub(super) fn read_locked(root: &Path) -> Result<BTreeSet<String>, Error> {
         .collect())
 }
 
-/// Whether a sign-off keeps the checklist at `path` from changing.
+/// Whether a sign-off keeps the checklist at `path` from changing, or may do so because the
+/// sign-offs cannot be read.
 #[must_use]
 pub fn list_is_locked(root: &Path, path: &Path) -> bool {
-    locked_lists(root).contains(&signoff_key(root, path))
+    locked_lists(root).map_or(true, |locked| locked.contains(&signoff_key(root, path)))
 }
 
 /// Whether `actor` may unlock a checklist with these sign-offs.
@@ -223,7 +222,11 @@ pub fn archive_project(root: &Path, actor: &Actor) -> Result<ProjectState, Error
     let _lock = lock_shared(root, PROJECT_LOCK)?;
     let mut project = load_writable(root)?;
     if !may_archive(&project.state, actor) {
-        return Err(Error::NotAdmin);
+        return Err(match project.state.member(&actor.account) {
+            None => Error::NotMember,
+            Some(member) if member.status != MemberStatus::Approved => Error::RolePending,
+            Some(_) => Error::ArchiveRefused,
+        });
     }
     project.state.archived = Some(crate::Archived {
         account: actor.account.clone(),

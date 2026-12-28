@@ -35,7 +35,7 @@ pub(super) fn library(folder: &Path, name: &str) -> PathBuf {
     arke_project::create_library(folder, name, &project_actor()).unwrap()
 }
 
-fn version(root: &Path) -> u32 {
+fn version(root: &Path) -> arke_project::Version {
     let state = arke_project::load_project(root).unwrap().state;
     state.library.unwrap().version
 }
@@ -157,6 +157,8 @@ fn a_library_is_always_edited_and_keeps_no_answers(cx: &mut TestAppContext) {
     arke_project::add_step(&list, None, &me).unwrap();
     let made = arke_project::add_step(&list, None, &me).unwrap();
     let [step, other] = [0, 1].map(|ix| made.groups[0].steps[ix].id.clone());
+    let kind = arke_project::AnswerType::YesNo;
+    arke_project::update_step(&list, &step, "1", "Any?", kind, &me).unwrap();
     let (_ws, _view, _shell, cx) = open_design(cx, dir.path());
     wait_for_row(cx, "library-row-0");
     press_drawn(cx, "library-open-0".into());
@@ -173,6 +175,7 @@ fn a_library_is_always_edited_and_keeps_no_answers(cx: &mut TestAppContext) {
     );
     wait_for_row(cx, "library-trial");
     let before = std::fs::read(&list).unwrap();
+    press_drawn(cx, format!("{step}-yes"));
     press_drawn(cx, format!("done-{step}"));
     wait_for(cx, "the tick to be tried out", || {
         let mut held = arke_project::load_checklist(&list).unwrap();
@@ -241,15 +244,15 @@ fn publishing_gives_every_item_its_version(cx: &mut TestAppContext) {
     press_drawn(cx, "bar-publish".into());
     wait_for_row(cx, "library-change-1");
     press_drawn(cx, "library-publish-now".into());
-    wait_for(cx, "version 1", || version(&root) == 1);
+    wait_for(cx, "version 1", || version(&root).to_string() == "1.0.0.0");
     wait_for(cx, "the version in the document", || {
         let file = std::fs::File::open(&letter).unwrap();
         arke_core::office_properties::read(file)
             .and_then(|props| props.library)
-            .is_some_and(|mark| mark.version == "1" && mark.name == "Audit")
+            .is_some_and(|mark| mark.version == "1.0.0.0" && mark.name == "Audit")
     });
     let shown = crate::workspace::project::preview_markdown(&list).unwrap();
-    assert!(shown.contains("Audit · Version 1"), "{shown}");
+    assert!(shown.contains("Audit · Version 1.0.0.0"), "{shown}");
 
     // Its properties say so too, and Escape closes them.
     cx.run_until_parked();
@@ -262,12 +265,54 @@ fn publishing_gives_every_item_its_version(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(cx.debug_bounds("item-version").is_none());
 
+    assert!(
+        cx.debug_bounds("bar-library-origin").is_none(),
+        "the library itself"
+    );
     // With nothing changed there is nothing to publish.
     press_drawn(cx, "bar-publish".into());
     wait_for_row(cx, "library-box-close");
     cx.run_until_parked();
     assert!(cx.debug_bounds("library-publish-now").is_none());
-    assert_eq!(version(&root), 1);
+    assert_eq!(version(&root).to_string(), "1.0.0.0");
+}
+
+#[gpui::test]
+fn the_version_to_publish_can_be_typed(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = library(dir.path(), "Audit");
+    let docs = arke_project::docs_dir(&root);
+    let made = arke_project::create_checklist(&root, &docs, "Scope", &project_actor()).unwrap();
+    let step = arke_project::add_step(&made, None, &project_actor()).unwrap();
+    let step = step.groups[0].steps[0].id.clone();
+    let (_ws, _view, _shell, cx) = open_design(cx, dir.path());
+    wait_for_row(cx, "library-row-0");
+    press_drawn(cx, "library-open-0".into());
+    wait_for_row(cx, "bar-publish");
+    let typed = |cx: &mut VisualTestContext, text: &str| {
+        press_drawn(cx, "bar-publish".into());
+        wait_for_row(cx, "library-change-0");
+        press_drawn(cx, "library-version-field".into());
+        cx.simulate_keystrokes("ctrl-a");
+        cx.simulate_input(text);
+        press_drawn(cx, "library-publish-now".into());
+    };
+    for wrong in ["one", "0.0.0.0"] {
+        typed(cx, wrong);
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("library-publish-now").is_some(), "{wrong}");
+        assert!(!version(&root).is_published());
+        press_drawn(cx, "library-box-close".into());
+    }
+    typed(cx, "2.1");
+    wait_for(cx, "version 2.1", || {
+        version(&root).to_string() == "2.1.0.0"
+    });
+    // Each step says which version it is.
+    cx.run_until_parked();
+    wait_for_row(cx, "project-row-Scope.list");
+    open_row(cx, "project-row-Scope.list");
+    wait_for_row(cx, drawn(format!("project-part-version-{step}")));
 }
 
 #[gpui::test]
@@ -381,6 +426,8 @@ fn what_is_tried_out_goes_along_when_the_tab_moves_to_another_window(cx: &mut Te
     let list = arke_project::create_checklist(&root, &docs, "Scope", &me).unwrap();
     let made = arke_project::add_step(&list, None, &me).unwrap();
     let step = made.groups[0].steps[0].id.clone();
+    let kind = arke_project::AnswerType::YesNo;
+    arke_project::update_step(&list, &step, "1", "Any?", kind, &me).unwrap();
     let (ws, _view, _shell, cx) = open_design(cx, dir.path());
     wait_for_row(cx, "library-row-0");
     press_drawn(cx, "library-open-0".into());
@@ -392,6 +439,7 @@ fn what_is_tried_out_goes_along_when_the_tab_moves_to_another_window(cx: &mut Te
     };
     open_row(cx, "project-row-Scope.list");
     wait_for_row(cx, drawn(format!("project-step-{step}")));
+    press_drawn(cx, format!("{step}-yes"));
     press_drawn(cx, format!("done-{step}"));
     for _ in 0..200 {
         cx.run_until_parked();

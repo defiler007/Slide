@@ -81,6 +81,10 @@ impl RuleEdit {
             ("empty", t!("project.rule_empty"), RuleWhen::Empty),
             ("filled", t!("project.rule_filled"), RuleWhen::Filled),
         ] {
+            // A step is complete only with an answer: only a rule of before can say "empty".
+            if when == RuleWhen::Empty && self.when != when {
+                continue;
+            }
             out.push((id.into(), label.into_owned(), when));
         }
         if self.answer == Some(AnswerType::Text) {
@@ -577,12 +581,55 @@ impl ProjectPane {
     }
 
     fn hidden_text(&self, id: &str) -> String {
-        self.reason_lines(id, |reason| {
-            let (list, step) = self.names(reason.list, reason.group, reason.step);
-            let hidden = || t!("project.step_hidden_by", list = list, step = step).into_owned();
-            reason.hides.then(hidden)
-        })
-        .unwrap_or_else(|| t!("project.step_hidden").into_owned())
+        self.reason_lines(id, |reason| reason.hides.then(|| self.hidden_line(reason)))
+            .unwrap_or_else(|| t!("project.step_hidden").into_owned())
+    }
+
+    /// Where the rule that hides something is, and what it says.
+    fn hidden_line(&self, reason: &Reason<'_>) -> String {
+        let (list, step) = self.names(reason.list, reason.group, reason.step);
+        let from = t!("project.step_hidden_by", list = list, step = step);
+        let tags = self.project.as_ref().map(|project| &project.state.tags);
+        let tags = tags.map_or(&[][..], Vec::as_slice);
+        let mut lists = self.lists.iter();
+        let path = lists.find(|(_, held)| held.id == reason.list.id);
+        let path = path.map(|(path, _)| path.as_path());
+        let steps = &self.project_steps;
+        let rule = rule_line_with(reason.rule, reason.list, path, steps, &self.lists, tags);
+        format!("{from}\n{rule}")
+    }
+
+    /// The mark of a file, folder or checklist that is hidden, and why it is.
+    pub(super) fn hidden_item_mark(path: &Path, cx: &Context<Self>) -> (Icon, gpui::Rgba, MarkTip) {
+        let (pane, path) = (cx.entity().downgrade(), path.to_path_buf());
+        let tip = Box::new(move |cx: &App| {
+            pane.upgrade()
+                .map_or_default(|pane| pane.read(cx).hidden_item_text(&path))
+                .into()
+        });
+        (Icon::EyeOff, theme::text_muted(), tip)
+    }
+
+    fn hidden_item_text(&self, path: &Path) -> String {
+        let Some(project) = &self.project else {
+            return String::new();
+        };
+        let tags = arke_project::tags_over(&project.root, &project.state.file_tags, path);
+        let own = self.lists.iter().find(|(held, _)| held == path);
+        let own = own.map(|(_, list)| list.id.as_str());
+        let open = self.checklist_with_drafts();
+        let mut lines: Vec<String> = self.with_placed(open.as_ref(), |lists| {
+            let verdict = Verdict::of(lists);
+            let reasons = arke_project::reasons_for_tags(lists, &verdict, &tags, own);
+            let lines = reasons.iter().map(|reason| self.hidden_line(reason));
+            lines.collect()
+        });
+        let mut said = HashSet::new();
+        lines.retain(|line| said.insert(line.clone()));
+        if lines.is_empty() {
+            return t!("project.step_hidden").into_owned();
+        }
+        lines.join("\n")
     }
 
     /// What `say` makes of each rule that acts on the step or group, a line each.

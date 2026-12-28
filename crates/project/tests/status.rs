@@ -11,14 +11,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, Role, RuleWhen, StepPatch, StepRule,
-    add_group, add_step, adopt_dropped_lists, approve_member, archive_project, checks_lost,
-    copy_item, create_checklist, create_project, docs_dir, forget_missing, import_library,
-    list_is_locked, list_libraries, list_tree, load_checklist, load_history, load_project,
-    load_signoffs, missing_files, move_item, note_project_open, open_project, place_item,
-    place_step, project_summary, rebuild_checks, rename_item, request_role, reseal_project_opens,
-    save_answers, save_setup, scan_integrity, set_checklist_title, set_group_rules, set_sign_mark,
-    set_step_rules, set_step_tags, unlock_checklist,
+    Actor, AnswerType, AnswerValue, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, Role,
+    RuleWhen, StepPatch, StepRule, add_group, add_step, adopt_dropped_lists, approve_member,
+    archive_project, checks_lost, copy_item, create_checklist, create_project, docs_dir,
+    forget_missing, import_library, list_is_locked, list_libraries, list_tree, load_checklist,
+    load_history, load_project, load_signoffs, locked_lists, missing_files, move_item,
+    note_deleted, note_project_open, open_project, place_item, place_step, project_summary,
+    rebuild_checks, rename_item, request_role, reseal_project_opens, save_answers,
+    save_project_tag, save_setup, scan_integrity, set_checklist_title, set_file_tags,
+    set_group_rules, set_sign_mark, set_step_rules, set_step_tags, unlock_checklist, update_step,
 };
 
 struct Held {
@@ -374,7 +375,7 @@ fn an_archived_project_takes_no_changes() {
     let held = held_with(|policies| policies.archive_anyone = false);
     assert!(matches!(
         archive_project(&held.root, &held.other),
-        Err(Error::NotAdmin)
+        Err(Error::ArchiveRefused)
     ));
     archive_project(&held.root, &held.me).unwrap();
     let archived = |result: Result<(), Error>| assert!(matches!(result, Err(Error::Archived)));
@@ -1203,4 +1204,122 @@ fn library_lists_that_differ_in_capitals_are_both_imported() {
     .unwrap();
     assert!(held.docs.join("a").join("Cash.list").is_file());
     assert!(held.docs.join("b").join("cash.list").is_file());
+}
+
+/// Runs `work` while someone else holds the lock file `name` of the project at `root`.
+fn while_held<T>(root: &Path, name: &str, work: impl FnOnce() -> T) -> T {
+    let lock = root.join(DATA_DIR).join("locks").join(name);
+    fs::write(&lock, "someone else").unwrap();
+    let done = work();
+    fs::remove_file(&lock).unwrap();
+    done
+}
+
+#[test]
+fn a_checklist_whose_signoffs_cannot_follow_stays_where_it_is() {
+    let held = held();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    let renamed = while_held(&held.root, "signoff.lock", || {
+        rename_item(&held.root, &held.list, "Plan", &held.me)
+    });
+    assert!(matches!(renamed, Err(Error::Busy)), "{renamed:?}");
+    let moved = while_held(&held.root, "signoff.lock", || {
+        move_item(&held.root, &held.list, &held.docs, &held.me)
+    });
+    assert!(matches!(moved, Err(Error::Busy)), "{moved:?}");
+    assert!(held.list.exists());
+    assert!(signed(&held, &held.list));
+    assert!(list_is_locked(&held.root, &held.list));
+    let moved = move_item(&held.root, &held.list, &held.docs, &held.me).unwrap();
+    assert!(list_is_locked(&held.root, &moved));
+}
+
+#[test]
+fn an_item_whose_tags_cannot_follow_stays_where_it_is() {
+    let held = held();
+    let tag = save_project_tag(&held.root, &held.me, None, "Bank", "", 0).unwrap();
+    let ids = [tag.tags[0].id];
+    set_file_tags(&held.root, &held.list, &ids, None, &held.me).unwrap();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    let renamed = while_held(&held.root, "project.lock", || {
+        rename_item(&held.root, &held.list, "Plan", &held.me)
+    });
+    assert!(matches!(renamed, Err(Error::Busy)), "{renamed:?}");
+    assert!(held.list.exists() && signed(&held, &held.list));
+    let tagged = |path: &Path| {
+        let tags = load_project(&held.root).unwrap().state.file_tags;
+        tags.get(&key(&held.root, path)).cloned()
+    };
+    assert_eq!(tagged(&held.list), Some(ids.to_vec()));
+    let renamed = rename_item(&held.root, &held.list, "Plan", &held.me).unwrap();
+    assert_eq!(tagged(&renamed), Some(ids.to_vec()));
+}
+
+#[test]
+fn a_deleted_checklists_signoffs_are_not_lost_or_passed_on() {
+    let held = held();
+    let list = create_checklist(&held.root, &held.docs, "Extra", &held.me).unwrap();
+    set_sign_mark(&held.root, &list, &held.me, "preparer", true).unwrap();
+    let bytes = fs::read(&list).unwrap();
+    fs::remove_file(&list).unwrap();
+    let noted = while_held(&held.root, "signoff.lock", || {
+        note_deleted(&held.root, &list, &held.me).map(|_| ())
+    });
+    assert!(matches!(noted, Err(Error::Busy)), "{noted:?}");
+    // Undoing the delete finds it signed as it was.
+    fs::write(&list, bytes).unwrap();
+    assert!(list_is_locked(&held.root, &list));
+    fs::remove_file(&list).unwrap();
+    // Nothing new comes under its name while the old sign-off cannot be taken off.
+    let made = while_held(&held.root, "signoff.lock", || {
+        create_checklist(&held.root, &held.docs, "Extra", &held.me)
+    });
+    assert!(matches!(made, Err(Error::Busy)), "{made:?}");
+    let made = create_checklist(&held.root, &held.docs, "Extra", &held.me).unwrap();
+    assert_eq!(made, list);
+    assert!(!list_is_locked(&held.root, &made));
+}
+
+#[test]
+fn signoffs_that_cannot_be_read_lock_every_checklist() {
+    let held = held();
+    fs::write(held.root.join(DATA_DIR).join("signoff.json"), "{ broken").unwrap();
+    assert!(locked_lists(&held.root).is_err());
+    assert!(list_is_locked(&held.root, &held.list));
+}
+
+#[test]
+fn only_the_one_who_may_not_archive_is_told_so() {
+    let held = held_with(|policies| policies.archive_anyone = false);
+    let refused = archive_project(&held.root, &held.other);
+    assert!(matches!(refused, Err(Error::ArchiveRefused)), "{refused:?}");
+    let stranger = archive_project(&held.root, &person("nikos", "NI"));
+    assert!(matches!(stranger, Err(Error::NotMember)), "{stranger:?}");
+}
+
+#[test]
+fn a_step_is_complete_only_with_an_answer() {
+    let held = held();
+    add_step(&held.list, None, &held.me).unwrap();
+    let step = load_checklist(&held.list).unwrap().groups[0].steps[0].clone();
+    let save = |value: Option<AnswerValue>, complete| {
+        let now = load_checklist(&held.list).unwrap();
+        let patch = StepPatch {
+            step_id: step.id.clone(),
+            expected_revision: now.step(&step.id).unwrap().answer.revision,
+            value,
+            comment: String::new(),
+            complete,
+        };
+        save_answers(&held.list, &[patch], &held.me).map(|_| ())
+    };
+    let kind = |kind| {
+        update_step(&held.list, &step.id, "S", "Say", kind, &held.me).unwrap();
+    };
+    kind(AnswerType::YesNo);
+    assert!(matches!(save(None, true), Err(Error::AnswerMissing)));
+    kind(AnswerType::Text);
+    let blank = Some(AnswerValue::Text(" \n".into()));
+    assert!(matches!(save(blank, true), Err(Error::AnswerMissing)));
+    save(Some(AnswerValue::Text("Done".into())), true).unwrap();
 }

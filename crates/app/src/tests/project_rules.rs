@@ -267,6 +267,25 @@ fn everything_shows_what_is_hidden_with_a_mark(cx: &mut TestAppContext) {
     assert!(is_drawn(cx, "project-hidden-stock.txt".into()));
     assert!(is_drawn(cx, "project-hidden-Papers".into()));
     assert!(!is_drawn(cx, "project-hidden-cash.txt".into()));
+    // Resting on the mark says which rule hides it, and where that is.
+    super::screen::connect(cx);
+    let mark = cx.debug_bounds("project-hidden-stock.txt").unwrap();
+    cx.simulate_mouse_move(mark.center(), None, gpui::Modifiers::none());
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(800));
+    cx.run_until_parked();
+    assert!(is_drawn(cx, "tooltip-card".into()));
+    let heard: Vec<String> = super::screen::Screen::read(cx)
+        .with_role("Tooltip")
+        .map(|tip| tip.label().to_owned())
+        .collect();
+    let [tip] = heard.as_slice() else {
+        panic!("{heard:?}")
+    };
+    assert!(
+        tip.contains("Hidden by Scope") && tip.contains('\n'),
+        "{tip}"
+    );
     pick(cx, "steps-rules");
     assert!(!shows_group(cx, &audit.stock_group));
     assert!(!is_drawn(cx, "project-row-stock.txt".into()));

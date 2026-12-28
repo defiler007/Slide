@@ -15,12 +15,25 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, Checklist, Cut, Error, ImportInto, Imported, Need, Pick, RuleWhen, StepRule, add_file,
-    add_missing, add_step, create_checklist, create_folder, create_library, create_project,
-    cut_rules, docs_dir, duplicate_library, import_items, item_origin, load_checklist,
-    load_project, move_item, note_deleted, publish_library, read_library, rename_item,
-    restore_deleted, save_project_tag, set_file_tags, set_step_rules, set_step_tags,
+    Actor, Checklist, Cut, Error, ImportInto, Imported, MarkFile, Need, Pick, Published, RuleWhen,
+    StepRule, Version, add_file, add_missing, add_step, create_checklist, create_folder,
+    create_library, create_project, cut_rules, docs_dir, duplicate_library, import_items,
+    import_library, item_origin, load_checklist, load_project, move_item, note_deleted,
+    publish_library, read_library, rename_item, restore_deleted, save_project_tag, set_file_tags,
+    set_step_rules, set_step_tags,
 };
+
+/// The version `number`.0.0.0.
+const fn v(number: u32) -> Version {
+    Version::new([number, 0, 0, 0])
+}
+
+/// Publishes `root` as the next whole version.
+fn publish_next(root: &Path, note: &str, mark: MarkFile<'_>) -> Result<Published, Error> {
+    let last = load_project(root)?.state.library.unwrap().version;
+    let next = (1..99).map(v).find(|next| *next > last).unwrap();
+    publish_library(root, next, note, &me(), mark)
+}
 
 fn me() -> Actor {
     Actor {
@@ -96,7 +109,7 @@ fn make_tag(root: &Path, name: &str, color: u32) -> u64 {
 
 impl Held {
     fn publish(&self) {
-        publish_library(&self.library, "", &me(), &|_, _| Ok(None)).unwrap();
+        publish_next(&self.library, "", &|_, _| Ok(None)).unwrap();
     }
 
     fn pick(&self, needs: &[(&Path, Option<&str>)]) -> Pick {
@@ -280,7 +293,7 @@ fn what_came_says_which_version_of_what_it_is() {
     let list = load_checklist(&held.here(&held.loans)).unwrap();
     let mother = load_checklist(&held.loans).unwrap();
     let is = list.library.unwrap();
-    assert_eq!((is.id.as_str(), is.version), (mother.id.as_str(), 0));
+    assert_eq!((is.id.as_str(), is.version), (mother.id.as_str(), v(0)));
     assert_eq!(item_origin(&held.here(&held.letter)), None);
 
     held.publish();
@@ -289,8 +302,8 @@ fn what_came_says_which_version_of_what_it_is() {
     let bank = load_checklist(&held.here(&held.bank)).unwrap();
     let mother = load_checklist(&held.bank).unwrap();
     let is = bank.library.clone().unwrap();
-    assert_eq!(is.version, 2);
-    let versions = |list: &Checklist, is: &arke_project::ListVersion| -> Vec<(String, u32)> {
+    assert_eq!(is.version, v(2));
+    let versions = |list: &Checklist, is: &arke_project::ListVersion| -> Vec<(String, Version)> {
         let steps = list.groups.iter().flat_map(|group| &group.steps);
         let part = |id: &String| (is.parts[id].id.clone(), is.parts[id].version);
         steps.map(|step| part(&step.id)).collect()
@@ -300,7 +313,7 @@ fn what_came_says_which_version_of_what_it_is() {
         .iter()
         .map(|step| step.id.clone())
         .collect();
-    let expected: Vec<_> = ids.into_iter().zip([1, 1, 1, 2]).collect();
+    let expected: Vec<_> = ids.into_iter().zip([v(1), v(1), v(1), v(2)]).collect();
     assert_eq!(versions(&bank, &is), expected);
     let base = held
         .client
@@ -310,11 +323,12 @@ fn what_came_says_which_version_of_what_it_is() {
 
     let letter = held.here(&held.letter).with_file_name("Letter 2.txt");
     let (name, origin) = item_origin(&letter).unwrap();
-    assert_eq!((name.as_str(), origin.version), ("Audit", 1));
+    assert_eq!((name.as_str(), origin.version), ("Audit", v(1)));
     let state = load_project(&held.client).unwrap().state;
     let library = state.origins.libraries.values().next().unwrap();
     assert_eq!(
-        library.version, 0,
+        library.version,
+        v(0),
         "the news since the first import are still open"
     );
 
@@ -429,7 +443,8 @@ fn a_damaged_checklist_and_a_client_s_project_stay_behind() {
     assert_eq!(Pick::all(&stock).items, BTreeSet::new());
     let shelf = held.dir.path().join("Shelf");
     let docs = docs_dir(&held.client);
-    assert!(arke_project::import_library(&held.client, &shelf, "Old", &me()).is_err());
+    let left = import_library(&held.client, &shelf, "Old", &me()).unwrap();
+    assert_eq!(left.unread, [shelf.join("Old").join("Broken.list")]);
     assert!(docs.join("Bank.list").is_file() && !docs.join("Broken.list").exists());
     let list = load_checklist(&docs.join("Bank.list")).unwrap();
     assert!(list.library.is_none(), "a plain folder has no versions");
@@ -446,14 +461,17 @@ fn one_library_can_take_from_another() {
     let guid = |root: &Path| load_project(root).unwrap().state.tags[0].guid.clone();
     assert_ne!(guid(&copy), guid(&held.library));
     let other = create_library(held.dir.path(), "Tax", &me()).unwrap();
-    arke_project::import_library(&other, held.dir.path(), "Audit", &me()).unwrap();
+    import_library(&other, held.dir.path(), "Audit", &me()).unwrap();
     let state = load_project(&other).unwrap().state;
     assert!(state.origins.is_empty());
     assert_ne!(state.tags[0].guid, guid(&held.library));
     let bank = docs_dir(&other).join("Cash").join("Bank.list");
     assert!(load_checklist(&bank).unwrap().library.is_none());
-    publish_library(&other, "", &me(), &|_, _| Ok(None)).unwrap();
-    assert_eq!(load_checklist(&bank).unwrap().library.unwrap().version, 1);
+    publish_next(&other, "", &|_, _| Ok(None)).unwrap();
+    assert_eq!(
+        load_checklist(&bank).unwrap().library.unwrap().version,
+        v(1)
+    );
 }
 
 #[test]
@@ -526,4 +544,16 @@ fn a_tag_on_a_deleted_file_cuts_no_rule() {
     let stock = read_library(&library).unwrap();
     let cuts = cut_rules(&stock, &Pick::all(&stock), false);
     assert!(cuts.iter().all(|cut| cut.missing.is_empty()), "{cuts:?}");
+}
+
+#[test]
+fn a_library_checklist_that_cannot_be_read_is_named_and_the_rest_comes() {
+    let held = held();
+    fs::write(&held.loans, "{ broken").unwrap();
+    let project = create_project(held.dir.path(), "Fresh", &me()).unwrap();
+    let left = import_library(&project.root, held.dir.path(), "Audit", &me()).unwrap();
+    assert_eq!(left.unread, std::slice::from_ref(&held.loans));
+    assert!(left.failed.is_none());
+    let inner = held.bank.strip_prefix(docs_dir(&held.library)).unwrap();
+    assert!(docs_dir(&project.root).join(inner).exists());
 }

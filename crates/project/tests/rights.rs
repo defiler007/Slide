@@ -215,6 +215,14 @@ fn answering_and_completing_are_separate_rights() {
         Err(Error::AnswerLocked)
     ));
     let done = patch(&completes.list, &step, None, true);
+    assert!(matches!(
+        save_answers(&completes.list, &[done], &completes.member),
+        Err(Error::AnswerMissing)
+    ));
+    let mut answered = patch(&completes.list, &step, None, false);
+    answered.value = Some(AnswerValue::Choice("yes".into()));
+    save_answers(&completes.list, &[answered], &completes.admin).unwrap();
+    let done = patch(&completes.list, &step, None, true);
     save_answers(&completes.list, &[done], &completes.member).unwrap();
 }
 
@@ -222,7 +230,8 @@ fn answering_and_completing_are_separate_rights() {
 fn saving_a_completed_step_unchanged_keeps_who_completed_it() {
     let team = team(Role::Preparer, |_| {});
     let step = first_step(&team.list);
-    let done = patch(&team.list, &step, None, true);
+    let mut done = patch(&team.list, &step, None, true);
+    done.value = Some(AnswerValue::Choice("yes".into()));
     save_answers(&team.list, &[done], &team.admin).unwrap();
     let again = patch(&team.list, &step, None, true);
     let SaveOutcome::Saved(list) = save_answers(&team.list, &[again], &team.member).unwrap();

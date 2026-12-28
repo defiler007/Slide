@@ -17,6 +17,7 @@ mod ids;
 mod lock;
 mod rules;
 mod store;
+mod version;
 
 pub use error::Error;
 pub use format::{
@@ -28,7 +29,7 @@ pub use format::{
 };
 pub use rules::{
     CircleLink, Placed, Reason, Shown, Verdict, circles, for_answer, for_groups, reasons,
-    rule_matches, ruled,
+    reasons_for_tags, rule_matches, ruled,
 };
 pub use store::ItemSignOff;
 pub use store::StepRef;
@@ -55,8 +56,8 @@ pub use store::{
     rename_library, save_library_info, set_up_library, show_trial,
 };
 pub use store::{
-    Cut, CutRule, ImportInto, Imported, LibraryStock, Need, Pick, add_missing, cut_rules,
-    import_items, import_library, item_origin, read_library,
+    Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
+    cut_rules, import_items, import_library, item_origin, read_library,
 };
 pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
 pub use store::{
@@ -69,6 +70,7 @@ pub use store::{
     locked_lists, may_archive, may_unlock, missing_files, project_summary, rebuild_checks,
     unlock_checklist,
 };
+pub use version::{NotVersion, Version};
 
 /// Hidden folder Slide keeps beside the visible project tree.
 pub const DATA_DIR: &str = ".slide-data";
