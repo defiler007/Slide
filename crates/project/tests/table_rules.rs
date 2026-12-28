@@ -206,6 +206,49 @@ fn a_cell_hides_a_row_of_its_own_table_at_once() {
     }
 }
 
+/// Rules and formulas go by the steps, not by their codes: new codes change nothing, not even
+/// one that another step had, and formulas say the new ones.
+#[test]
+fn steps_can_be_given_other_codes() {
+    let sheet = sheet();
+    sheet.write("A", &[("A1", "7")]);
+    sheet.write("B", &[("B2", "='A'!A1*2")]);
+    sheet.hide("Q", None, RuleWhen::No, &["'A'!6"], &["B"]);
+    let ids: Vec<String> = ["Q", "A", "B"].map(|code| sheet.step(code).id).to_vec();
+    let rename = |id: &String, code: &str| {
+        let held = sheet.now();
+        let step = held.step(id).unwrap();
+        let answer = step.answer_type;
+        update_step(&sheet.list, id, code, &step.text, answer, &me()).unwrap();
+    };
+    // The two tables change places, so for a while both have the same code.
+    rename(&ids[1], "B");
+    rename(&ids[2], "PLN-003");
+    rename(&ids[0], "PLN-001");
+    let say = |choice: &str| {
+        let value = Some(AnswerValue::Choice(choice.into()));
+        sheet.answer("PLN-001", value, choice == "no").unwrap();
+    };
+    say("yes");
+    assert_eq!(sheet.step("PLN-003").id, ids[2]);
+    assert_eq!(sheet.shown("PLN-003", "B2"), "14");
+    assert!(sheet.shows("PLN-003"));
+    assert_eq!(sheet.hidden("B"), "");
+    say("no");
+    assert!(!sheet.shows("PLN-003"), "the rule still means this step");
+    assert_eq!(sheet.hidden("B"), "A6 B6 C6");
+    let held = sheet.now();
+    let table = step_in(&held, "PLN-003");
+    let text = whole(&table)
+        .cell(&sheet.cell("PLN-003", "B2"))
+        .unwrap()
+        .text
+        .clone();
+    let (book, style) = (Book::of_lists([&held]), NumberStyle::default());
+    let typed = book.typed(&table.id, &sheet.cell("PLN-003", "B2"), &text, &style);
+    assert_eq!(typed, "='B'!A1*2");
+}
+
 #[test]
 fn conditions_on_a_cell() {
     let sheet = sheet();

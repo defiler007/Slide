@@ -1079,7 +1079,7 @@ const MENUS: &str = "\
     rule-when-at-least rule-when-at-most rule-when-complete rule-when-contains \
     rule-when-differs rule-when-empty rule-when-equals rule-when-filled rule-when-less \
     rule-when-more rule-when-no rule-when-yes step-menu-complete step-menu-delete \
-    step-menu-down step-menu-rules step-menu-tags step-menu-up";
+    step-menu-down step-menu-rules step-menu-table-bar step-menu-tags step-menu-up";
 
 const KEYS: &str = "enter escape tab shift-tab delete f2 up down left right shift-down shift-right \
     ctrl-a ctrl-c ctrl-x ctrl-v ctrl-z ctrl-end ctrl-home shift-f10 backspace home end space";
@@ -1514,6 +1514,38 @@ fn users_see_the_formula_bar_once_its_author_shows_it(cx: &mut TestAppContext) {
     write(cx, "*3");
     press_drawn(cx, "builder-save".into());
     assert_eq!(sheet.shown(cx, "B2"), "12.00");
+}
+
+/// The step's own menu has the setting too, only where there is a table and for its author.
+#[gpui::test]
+fn the_menu_of_a_table_step_shows_users_the_formula_bar(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let plain = arke_project::add_step(&sheet.list, None, &project_actor()).unwrap();
+    let plain = plain.groups[0].steps.last().unwrap().id.clone();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let row = "step-menu-table-bar";
+    let menu = |cx: &mut VisualTestContext, step: &str| {
+        cx.simulate_keystrokes("escape");
+        // Before the code, whose field has a menu of its own.
+        let row = drawn(format!("project-step-{step}"));
+        let at = cx.debug_bounds(row).unwrap().origin + gpui::point(gpui::px(3.), gpui::px(9.));
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+    };
+    menu(cx, &sheet.step);
+    assert!(cx.debug_bounds(row).is_none(), "a user does not set it");
+    press_drawn(cx, "bar-author-mode".into());
+    menu(cx, &plain);
+    assert!(cx.debug_bounds("step-menu-rules").is_some());
+    assert!(cx.debug_bounds(row).is_none(), "it has no table");
+    for shown in [true, false] {
+        menu(cx, &sheet.step);
+        press_drawn(cx, row.into());
+        wait_for(cx, "the setting to be saved", || {
+            sheet.now().table.unwrap().shows_formulas == shown
+        });
+    }
 }
 
 #[gpui::test]
