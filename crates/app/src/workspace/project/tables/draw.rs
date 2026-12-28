@@ -290,11 +290,11 @@ impl ProjectPane {
                 )
                 .on_mouse_down(
                     MouseButton::Right,
-                    cx.listener(|pane, _: &MouseDownEvent, _, cx| {
-                        cx.stop_propagation();
-                        pane.tables.keep();
-                    }),
+                    cx.listener(|pane, _: &MouseDownEvent, _, _| pane.tables.keep()),
                 )
+                // Beside the cells it is the step as anywhere else.
+                .id(SharedString::from(format!("table-around-{}", step.id)))
+                .on_click(Self::picks_step(&step.id, cx))
                 .children(bar_over)
                 .child(
                     div()
@@ -436,6 +436,7 @@ impl ProjectPane {
     ) -> gpui::Stateful<gpui::Div> {
         let selector = id.clone();
         let menu = picked.clone();
+        let step = picked.step.clone();
         head.id(SharedString::from(id))
             .debug_selector(move || selector)
             .on_mouse_down(
@@ -453,6 +454,26 @@ impl ProjectPane {
                     pane.open_cell_menu(&step, event.position, menu.clone(), window, cx);
                 }),
             )
+            .on_click(Self::picks_step(&step, cx))
+    }
+
+    /// Selects the step of a table that was clicked. Not on the press: the step opens under its
+    /// table then, which moves what is below.
+    fn picks_step(
+        step: &str,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static {
+        let step = step.to_owned();
+        cx.listener(move |pane, event: &ClickEvent, _, cx| {
+            let held = event.modifiers();
+            if pane.tables.editor.is_some() || held.shift {
+                return;
+            }
+            if held.control || !pane.selected_steps.contains(&step) {
+                pane.select_step_click(step.clone(), held.control, false);
+                cx.notify();
+            }
+        })
     }
 
     fn press_cells(
@@ -827,7 +848,7 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let picked = Picked::one(step, held.id.clone());
-        let (drag, menu, open) = (picked.clone(), picked.clone(), picked.clone());
+        let (drag, menu) = (picked.clone(), picked.clone());
         let selector = id.clone();
         let writing = self
             .tables
@@ -891,16 +912,7 @@ impl ProjectPane {
                 cx.notify();
             }
         }))
-        .on_click(cx.listener(move |pane, event: &ClickEvent, _, cx| {
-            // Not on the press: the step opens under its table then, which moves what is below.
-            if pane.tables.editor.is_none()
-                && !event.modifiers().modified()
-                && !pane.selected_steps.contains(&open.step)
-            {
-                pane.select_step_click(open.step.clone(), false, false);
-                cx.notify();
-            }
-        }))
+        .on_click(Self::picks_step(step, cx))
     }
 
     /// Notes where the picked cell is, and scrolls it into view if it was gone to.

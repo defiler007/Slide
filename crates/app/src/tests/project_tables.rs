@@ -1367,3 +1367,56 @@ fn no_key_changes_a_checklist_that_a_search_covers(cx: &mut TestAppContext) {
         tables(&arke_project::load_checklist(&sheet.list).unwrap()) == tables(&before) + 1
     });
 }
+
+/// Wherever a table step is clicked, it is selected as any other step.
+#[gpui::test]
+fn a_table_step_is_selected_by_a_click(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let other = arke_project::add_step(&sheet.list, None, &project_actor()).unwrap();
+    let other = other
+        .groups
+        .last()
+        .unwrap()
+        .steps
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let bounds = |cx: &mut VisualTestContext, id: String| cx.debug_bounds(drawn(id)).unwrap();
+    for author in [false, true] {
+        if author {
+            press_drawn(cx, "bar-author-mode".into());
+        }
+        for spot in ["words", "table edge", "column", "row", "cell"] {
+            let at = bounds(cx, format!("project-step-{other}")).origin;
+            cx.simulate_click(
+                at + gpui::point(gpui::px(4.), gpui::px(5.)),
+                Modifiers::none(),
+            );
+            cx.run_until_parked();
+            let picked = ws.update(cx, |ws, cx| ws.selected_steps_for_test(cx));
+            assert_eq!(picked, [other.as_str()], "{spot}, author mode {author}");
+            let row = bounds(cx, format!("project-step-{}", sheet.step));
+            let table = bounds(cx, format!("project-table-{}", sheet.step));
+            let cell = cx.debug_bounds(sheet.at("A1")).unwrap();
+            let at = |x: gpui::Pixels, y: gpui::Pixels| gpui::point(x, y);
+            let near = gpui::px(5.);
+            let place = match spot {
+                "words" => row.origin + at(near, near),
+                "table edge" => at(row.right() - near * 4., table.bottom() - gpui::px(1.)),
+                "column" => at(cell.center().x, cell.top() - near),
+                "row" => at(cell.left() - near, cell.center().y),
+                _ => cell.center(),
+            };
+            cx.simulate_click(place, Modifiers::none());
+            cx.run_until_parked();
+            let picked = ws.update(cx, |ws, cx| ws.selected_steps_for_test(cx));
+            assert_eq!(
+                picked,
+                [sheet.step.as_str()],
+                "{spot}, author mode {author}"
+            );
+        }
+    }
+}
