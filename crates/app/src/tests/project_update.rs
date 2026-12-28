@@ -40,6 +40,8 @@ fn hide(list: &Path, from: usize, to: usize) {
         when: RuleWhen::No,
         targets: vec![steps[to].id.clone()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     let me = project_actor();
     arke_project::set_step_rules(list, &steps[from].id, &[], vec![rule], &me).unwrap();

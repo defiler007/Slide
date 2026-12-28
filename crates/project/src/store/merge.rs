@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::Checklist;
 use super::import::ListBase;
 use crate::format::{AnswerType, AnswerValue, Group, RuleWhen, Step, StepRule};
-use crate::table::Table;
+use crate::table::{Spot, Table};
 
 /// The groups of a checklist with their steps, by id and in order.
 pub(super) type Skeleton = Vec<(String, Vec<String>)>;
@@ -29,11 +29,34 @@ pub(super) struct Rule {
     pub(super) raw: StepRule,
     pub(super) targets: BTreeSet<String>,
     pub(super) tags: BTreeSet<String>,
+    pub(super) spots: BTreeSet<Spot>,
 }
 
 impl Rule {
+    /// `target` says the id that a step or group is told by.
+    pub(super) fn of(
+        rule: &StepRule,
+        target: &dyn Fn(&str) -> String,
+        tags: BTreeSet<String>,
+    ) -> Self {
+        let spot = |spot: &Spot| Spot {
+            step: target(&spot.step),
+            ..spot.clone()
+        };
+        Self {
+            raw: rule.clone(),
+            targets: rule.targets.iter().map(|id| target(id)).collect(),
+            tags,
+            spots: rule.spots.iter().map(spot).collect(),
+        }
+    }
+
     fn says(&self, other: &Self) -> bool {
-        self.raw.when == other.raw.when && self.targets == other.targets && self.tags == other.tags
+        self.raw.when == other.raw.when
+            && self.raw.cell == other.raw.cell
+            && self.targets == other.targets
+            && self.tags == other.tags
+            && self.spots == other.spots
     }
 
     fn is_in(&self, rules: &[Self]) -> bool {
@@ -41,7 +64,9 @@ impl Rule {
     }
 
     fn shares(&self, other: &Self) -> bool {
-        !self.targets.is_disjoint(&other.targets) || !self.tags.is_disjoint(&other.tags)
+        !self.targets.is_disjoint(&other.targets)
+            || !self.tags.is_disjoint(&other.tags)
+            || !self.spots.is_disjoint(&other.spots)
     }
 
     /// Without what `there` does not have. `None` if nothing is left.
@@ -49,7 +74,9 @@ impl Rule {
         let mut out = self.clone();
         out.targets.retain(|id| there.parts.contains(id));
         out.tags.retain(|tag| there.tags.contains(tag));
-        (!out.targets.is_empty() || !out.tags.is_empty()).then_some(out)
+        out.spots.retain(|spot| there.parts.contains(&spot.step));
+        let idle = out.targets.is_empty() && out.tags.is_empty() && out.spots.is_empty();
+        (!idle).then_some(out)
     }
 }
 
@@ -124,11 +151,7 @@ pub(super) struct Names<'a> {
 pub(super) fn form(list: &Checklist, names: &Names<'_>) -> Form {
     let tags = |tags: &[u64]| tags.iter().filter_map(|&tag| (names.tag)(tag)).collect();
     let rules = |rules: &[StepRule]| {
-        let rule = |rule: &StepRule| Rule {
-            raw: rule.clone(),
-            targets: rule.targets.iter().map(|id| (names.target)(id)).collect(),
-            tags: tags(&rule.tags),
-        };
+        let rule = |rule: &StepRule| Rule::of(rule, names.target, tags(&rule.tags));
         rules.iter().map(rule).collect()
     };
     let mut out = Form::default();
@@ -584,7 +607,20 @@ pub(super) fn apart(
 
 /// Whether two conditions between them always match, so that rules with them hide for good what
 /// both hide.
-pub(super) fn are_opposed(a: &RuleWhen, b: &RuleWhen, answer: Option<AnswerType>) -> bool {
+pub(super) fn are_opposed(a: &StepRule, b: &StepRule, answer: Option<AnswerType>) -> bool {
+    if a.cell != b.cell {
+        return false;
+    }
+    let (a, b) = (&a.when, &b.when);
+    let compared = |x: &RuleWhen, y: &RuleWhen| match (x, y) {
+        (RuleWhen::Equals(x), RuleWhen::Differs(y))
+        | (RuleWhen::Less(x), RuleWhen::AtLeast(y))
+        | (RuleWhen::AtMost(x), RuleWhen::More(y)) => x == y,
+        _ => false,
+    };
+    if compared(a, b) || compared(b, a) {
+        return true;
+    }
     let pair = |x: &RuleWhen, y: &RuleWhen| (a == x && b == y) || (a == y && b == x);
     pair(&RuleWhen::Complete, &RuleWhen::Incomplete)
         || pair(&RuleWhen::Empty, &RuleWhen::Filled)
@@ -593,7 +629,9 @@ pub(super) fn are_opposed(a: &RuleWhen, b: &RuleWhen, answer: Option<AnswerType>
 
 /// Whether two rules hide the same thing.
 pub(super) fn meet(a: &StepRule, b: &StepRule) -> bool {
-    a.targets.iter().any(|id| b.targets.contains(id)) || a.tags.iter().any(|t| b.tags.contains(t))
+    a.targets.iter().any(|id| b.targets.contains(id))
+        || a.tags.iter().any(|tag| b.tags.contains(tag))
+        || a.spots.iter().any(|spot| b.spots.contains(spot))
 }
 
 /// What of `theirs` is decided on now goes into the base: the parts in `decided`, new ones among
@@ -762,9 +800,12 @@ mod tests {
                 when,
                 targets: Vec::new(),
                 tags: Vec::new(),
+                cell: None,
+                spots: Vec::new(),
             },
             targets: ids(targets).into_iter().collect(),
             tags: BTreeSet::new(),
+            spots: BTreeSet::new(),
         }
     }
 

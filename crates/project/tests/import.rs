@@ -90,6 +90,8 @@ fn rule(list: &Path, step: &str, targets: &[&str], tags: &[u64]) {
         when: RuleWhen::No,
         targets: targets.iter().map(|&id| id.to_owned()).collect(),
         tags: tags.to_vec(),
+        cell: None,
+        spots: Vec::new(),
     };
     let was = load_checklist(list)
         .unwrap()
@@ -538,6 +540,8 @@ fn a_tag_on_a_deleted_file_cuts_no_rule() {
         when: RuleWhen::No,
         targets: Vec::new(),
         tags: vec![tag],
+        cell: None,
+        spots: Vec::new(),
     };
     set_step_rules(&list, &step.id, &[], vec![rule], &me).unwrap();
     fs::remove_file(&letter).unwrap();

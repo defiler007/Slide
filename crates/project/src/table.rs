@@ -18,7 +18,7 @@ mod entries;
 mod figures;
 mod formula;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +27,7 @@ pub use entries::{AddedRow, Pasted, TableEntries};
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};
 
 pub use formula::{BadFormula, Book, Fault, Leaf, Results};
-pub(crate) use formula::{aim_list, by_mother};
+pub(crate) use formula::{Look, aim_list, by_mother};
 
 /// The most columns a table has.
 pub const MAX_COLUMNS: usize = 26;
@@ -253,11 +253,94 @@ pub struct GridColumn {
     pub width: Option<u16>,
 }
 
+/// Part of a table: all of it, a row, a column or a cell.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Spot {
+    /// The step with the table.
+    pub step: String,
+    /// The row's id. Without one, all rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row: Option<String>,
+    /// The column's id. Without one, all columns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<String>,
+}
+
+impl Spot {
+    /// Whether the cell is in it.
+    #[must_use]
+    pub fn covers(&self, cell: &CellId) -> bool {
+        self.row.as_ref().is_none_or(|row| *row == cell.row)
+            && self
+                .column
+                .as_ref()
+                .is_none_or(|column| *column == cell.column)
+    }
+}
+
+/// Part of a table that a rule hides, and the cells in it that stay: those the rule goes by.
+type One = (Spot, BTreeSet<CellId>);
+
+/// What rules hide in tables.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hidden {
+    /// By step.
+    spots: BTreeMap<String, BTreeSet<One>>,
+}
+
+impl Hidden {
+    /// Whether nothing is hidden.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.spots.is_empty()
+    }
+
+    /// Whether something in the table of this step is hidden.
+    #[must_use]
+    pub fn is_in(&self, step: &str) -> bool {
+        self.spots.contains_key(step)
+    }
+
+    /// Whether a cell in the table of `step` is hidden. `like` is the row that this one, which a
+    /// user added, is one more of.
+    #[must_use]
+    pub fn hides(&self, step: &str, cell: &CellId, like: Option<&str>) -> bool {
+        self.spots.get(step).is_some_and(|spots| {
+            spots.iter().any(|(spot, stays)| {
+                let as_like =
+                    || like.is_some_and(|like| spot.covers(&CellId::new(like, &cell.column)));
+                !stays.contains(cell) && (spot.covers(cell) || as_like())
+            })
+        })
+    }
+
+    pub(crate) fn add(&mut self, spot: Spot, stays: BTreeSet<CellId>) {
+        let held = self.spots.entry(spot.step.clone()).or_default();
+        held.insert((spot, stays));
+    }
+
+    pub(crate) fn holds(&self, one: &One) -> bool {
+        self.spots
+            .get(&one.0.step)
+            .is_some_and(|held| held.contains(one))
+    }
+
+    /// Keeps what `other` hides too.
+    pub(crate) fn keep_common(&mut self, other: &Self) {
+        for held in self.spots.values_mut() {
+            held.retain(|one| other.holds(one));
+        }
+        self.spots.retain(|_, held| !held.is_empty());
+    }
+}
+
 /// A row of a [`Grid`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct GridRow {
     /// Its id.
     pub id: String,
+    /// The author's row that it is one more of.
+    pub like: Option<String>,
     /// Whether a user added it.
     pub added: bool,
     /// Whether it is one of many alike, which users may delete and add more of: it has something to
@@ -280,6 +363,8 @@ pub struct GridCell {
     pub setup: Setup,
     /// What that comes to.
     pub figure: Figure,
+    /// A rule hides it: it counts as empty, and nobody can fill it in.
+    pub hidden: bool,
 }
 
 impl GridCell {
@@ -294,13 +379,14 @@ impl GridCell {
             } else {
                 Figure::read(text)
             },
+            hidden: false,
         }
     }
 
     /// Whether users may change it.
     #[must_use]
     pub fn is_open(&self) -> bool {
-        self.setup.locked != Some(true)
+        self.setup.locked != Some(true) && !self.hidden
     }
 
     /// What the cell is for.
@@ -308,7 +394,7 @@ impl GridCell {
     pub fn kind(&self) -> CellKind {
         if is_formula(&self.text) {
             CellKind::Formula
-        } else if self.is_open() {
+        } else if self.setup.locked != Some(true) {
             CellKind::Input
         } else {
             CellKind::Title
@@ -446,6 +532,7 @@ impl Table {
             .collect();
         GridRow {
             id: row.id.clone(),
+            like: None,
             added: false,
             repeats: self.repeats(row),
             cells,
@@ -470,6 +557,22 @@ impl Table {
 }
 
 impl Grid {
+    /// Empties the cells of the table of `step` that rules hide.
+    pub fn hide(&mut self, step: &str, hidden: &Hidden) {
+        if !hidden.is_in(step) {
+            return;
+        }
+        for row in &mut self.rows {
+            for cell in &mut row.cells {
+                if hidden.hides(step, &cell.id, row.like.as_deref()) {
+                    cell.hidden = true;
+                    cell.figure = Figure::Empty;
+                    cell.text.clear();
+                }
+            }
+        }
+    }
+
     /// The cell `id`, if it is there.
     #[must_use]
     pub fn cell(&self, id: &CellId) -> Option<&GridCell> {
@@ -508,7 +611,8 @@ impl Grid {
         };
         let out: Vec<OpenCell> = cells().filter_map(open).collect();
         let mut inputs = cells().filter(|cell| cell.is_open() && !is_formula(&cell.text));
-        let mut required = cells().filter(|cell| cell.is_open());
+        // One that rules hide counts here: the author asked for no more than those.
+        let mut required = cells().filter(|cell| cell.setup.locked != Some(true));
         if !out.is_empty() || required.any(|cell| cell.setup.required == Some(true)) {
             return out;
         }

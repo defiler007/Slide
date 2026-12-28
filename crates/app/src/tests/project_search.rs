@@ -166,6 +166,8 @@ fn tags_find_their_items_and_hidden_ones_stay_out(cx: &mut TestAppContext) {
         when: RuleWhen::Incomplete,
         targets: Vec::new(),
         tags: vec![tag],
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_step_rules(&list, &first_step(&list).id, &[], vec![rule], &me).unwrap();
     let deadline = Instant::now() + Duration::from_secs(20);

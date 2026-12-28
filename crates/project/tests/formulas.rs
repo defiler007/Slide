@@ -13,9 +13,9 @@
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, NumberStyle,
-    Shape, Step, TableEdit, TableEntries, add_table_step, copy_checklist, create_checklist,
-    create_project, docs_dir, edit_table, load_checklist, update_step,
+    Actor, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, Hidden,
+    NumberStyle, Shape, Step, TableEdit, TableEntries, add_table_step, copy_checklist,
+    create_checklist, create_project, docs_dir, edit_table, load_checklist, update_step,
 };
 
 fn me() -> Actor {
@@ -91,11 +91,9 @@ fn figure(lists: &[&Path], code: &str, place: &str) -> Figure {
         .map(|list| load_checklist(list).unwrap())
         .collect();
     let step = step(&held[0], code);
-    let results = Book::of_lists(&held).work_out(&[&step.id]);
+    let results = Book::of_lists(&held).work_out(&[&step.id], &Hidden::default());
     let mut grid = grid(&step);
-    if let Some(results) = results.get(&step.id) {
-        grid.fill_in(results);
-    }
+    results.put_in(&step.id, &mut grid);
     grid.cell(&id(&step, place)).unwrap().figure.clone()
 }
 
@@ -277,6 +275,7 @@ fn rows_of_users_count_in_the_sums() {
     }
     let total = id(&step, "C4");
     let own = CellId::new(&new, &total.column);
+    let step_id = step.id.clone();
     let mut worked = |entries: &TableEntries| {
         step.answer.value = Some(AnswerValue::Table(entries.clone()));
         held.groups
@@ -287,20 +286,23 @@ fn rows_of_users_count_in_the_sums() {
                     held.clone_from(&step);
                 }
             });
-        Book::of_lists([&held])
-            .work_out(&[&step.id])
-            .remove(&step.id)
-            .unwrap()
+        Book::of_lists([&held]).work_out(&[&step.id], &Hidden::default())
     };
     let results = worked(&entries);
-    assert_eq!(results[&own], Figure::Number(40., Shape::General));
-    assert_eq!(results[&total], Figure::Number(141., Shape::General));
+    assert_eq!(
+        results.figure(&step_id, &own),
+        Some(&Figure::Number(40., Shape::General))
+    );
+    assert_eq!(
+        results.figure(&step_id, &total),
+        Some(&Figure::Number(141., Shape::General))
+    );
     // Deleted rows are left out, and are nothing to complain about.
     let gone = [row_of(&table, 1), row_of(&table, 2), new];
     assert_eq!(entries.delete_rows(&table, &gone), 3);
     assert_eq!(
-        worked(&entries)[&total],
-        Figure::Number(51., Shape::General)
+        worked(&entries).figure(&step_id, &total),
+        Some(&Figure::Number(51., Shape::General))
     );
 }
 

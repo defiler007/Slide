@@ -379,6 +379,8 @@ fn answers_in_a_library_try_out_its_rules(cx: &mut TestAppContext) {
         when: arke_project::RuleWhen::No,
         targets: vec![stock.clone()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_step_rules(&list, &ask, &[], vec![rule], &me).unwrap();
     let opened = arke_project::load_project(&root).unwrap();

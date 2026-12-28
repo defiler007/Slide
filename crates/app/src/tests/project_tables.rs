@@ -5,7 +5,8 @@
 //! Steps that are answered in a table: making one, filling it in, its keys and its menu.
 
 use arke_project::{
-    AnswerValue, CellId, Change, GridCell, Part, Preset, Shape, Step, TableEdit, TableEntries,
+    AnswerType, AnswerValue, CellId, Change, GridCell, Part, Preset, RuleWhen, Shape, Spot, Step,
+    StepRule, TableEdit, TableEntries,
 };
 use gpui::{ClipboardItem, Modifiers, MouseButton};
 
@@ -125,7 +126,7 @@ fn keys(cx: &mut VisualTestContext, keys: &str) {
 
 fn clipboard(cx: &mut VisualTestContext) -> String {
     let item = cx.update(|_, cx| cx.read_from_clipboard());
-    item.unwrap().text().unwrap()
+    item.unwrap().text().unwrap_or_default()
 }
 
 #[gpui::test]
@@ -672,4 +673,283 @@ fn a_formula_fills_a_column_and_follows_what_users_enter(cx: &mut TestAppContext
         &arke_project::NumberStyle::default(),
     );
     assert!(shown.unwrap().contains("| 42.00 |"));
+}
+
+impl Sheet {
+    fn rules(&self) -> Vec<StepRule> {
+        self.now().rules
+    }
+
+    /// Whether the cell is drawn with the sign that rules can hide it. Without a row or a column
+    /// it is the one at the letter or the number.
+    fn is_marked(
+        &self,
+        cx: &mut VisualTestContext,
+        row: Option<&str>,
+        column: Option<&str>,
+    ) -> bool {
+        let (row, column) = (row.unwrap_or_default(), column.unwrap_or_default());
+        let id = drawn(format!("table-hides-{}-{row}.{column}", self.step));
+        cx.debug_bounds(id).is_some()
+    }
+}
+
+/// The rule for a row is written from the row's menu, and does its work when a user fills in the
+/// table.
+#[gpui::test]
+fn a_row_gets_a_rule_from_its_menu(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let required = Part::Cells(vec![sheet.id("B4")]);
+    sheet.edit(&[TableEdit::Set(required, Change::Required(true))]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let menu = |cx: &mut VisualTestContext| {
+        right_click(cx, sheet.at("B4"));
+        press_drawn(cx, "cell-menu-row".into());
+        press_drawn(cx, "cell-menu-row-rules".into());
+    };
+    menu(cx);
+    // Nothing was written, so there is nothing to save.
+    press_drawn(cx, "rule-save".into());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("project-rule-edit").is_none());
+    assert!(sheet.rules().is_empty());
+
+    menu(cx);
+    press_drawn(cx, "rule-add".into());
+    assert!(
+        cx.debug_bounds("rule-problem").is_some(),
+        "its own table needs a cell"
+    );
+    press_drawn(cx, "rule-cell".into());
+    write(cx, "Z9");
+    press_drawn(cx, "rule-when-at-most".into());
+    press_drawn(cx, "rule-value".into());
+    write(cx, "5%");
+    press_drawn(cx, "rule-save".into());
+    assert!(cx.debug_bounds("rule-problem").is_some(), "no such cell");
+    press_drawn(cx, "rule-cell".into());
+    keys(cx, "ctrl-a");
+    write(cx, "b2");
+    press_drawn(cx, "rule-save".into());
+    wait_for(cx, "the rule to be saved", || !sheet.rules().is_empty());
+    cx.run_until_parked();
+    let last = sheet.id("B4");
+    let rules = sheet.rules();
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0].when, RuleWhen::AtMost("5%".into()));
+    assert_eq!(rules[0].cell, Some(sheet.id("B2")));
+    let row = Spot {
+        step: sheet.step.clone(),
+        row: Some(last.row.clone()),
+        column: None,
+    };
+    assert_eq!(rules[0].spots, [row]);
+    assert!(sheet.is_marked(cx, Some(&last.row), None));
+    assert!(!sheet.is_marked(cx, Some(&last.row), Some(&last.column)));
+
+    // Changing it again: what was written is there.
+    menu(cx);
+    press_drawn(cx, "rule-change-0".into());
+    press_drawn(cx, "rule-when-less".into());
+    press_drawn(cx, "rule-save".into());
+    wait_for(cx, "the rule to be changed", || {
+        sheet.rules()[0].when == RuleWhen::Less("5%".into())
+    });
+    assert_eq!(sheet.rules().len(), 1);
+    assert_eq!(sheet.rules()[0].cell, Some(sheet.id("B2")));
+
+    press_drawn(cx, "bar-author-mode".into());
+    assert!(!sheet.is_marked(cx, Some(&last.row), None));
+    sheet.click(cx, "A4");
+    write(cx, "Other");
+    keys(cx, "enter");
+    sheet.wait(cx, "A4", "Other");
+    assert_eq!(sheet.shown(cx, "A4"), "Other");
+    let done = format!("done-{}", sheet.step);
+    press_drawn(cx, done.clone());
+    assert!(!sheet.done(), "a cell of the row has to be filled in");
+    sheet.click(cx, "B2");
+    write(cx, "4%");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "4%");
+    // The row is empty now, and nobody can write in it.
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("before".into())));
+    assert_eq!(sheet.shown(cx, "A4"), "");
+    sheet.click(cx, "A4");
+    write(cx, "x");
+    keys(cx, "enter delete");
+    let_refresh(cx);
+    assert_eq!(sheet.text("A4"), "Other", "it is only out of sight");
+    press_drawn(cx, done);
+    wait_for(cx, "the step to be complete", || sheet.done());
+}
+
+/// A question's rule hides parts of tables that are written as formulas call them.
+#[gpui::test]
+fn a_question_hides_a_column_of_a_table(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    let made = arke_project::add_step(&sheet.list, None, &me).unwrap();
+    let steps = || made.groups.iter().flat_map(|group| &group.steps);
+    let ask = steps().last().unwrap().id.clone();
+    let update = |id: &str, code: &str, answer| {
+        arke_project::update_step(&sheet.list, id, code, "Do it", answer, &me).unwrap();
+    };
+    update(&ask, "ASK", AnswerType::YesNo);
+    update(&sheet.step, "MAT, 4", AnswerType::Table);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    super::project_rules::open_rules(cx, &ask);
+    assert!(
+        cx.debug_bounds("rule-cell").is_none(),
+        "it has no table of its own"
+    );
+    press_drawn(cx, "rule-when-no".into());
+    press_drawn(cx, "rule-spot".into());
+    write(cx, "'MAT, 4'!Q");
+    press_drawn(cx, "rule-spot-add".into());
+    assert!(cx.debug_bounds("rule-problem").is_some());
+    press_drawn(cx, "rule-spot".into());
+    keys(cx, "ctrl-a");
+    write(cx, "'MAT, 4'!B, 'MAT, 4'!A3");
+    keys(cx, "enter");
+    assert!(cx.debug_bounds("rule-spot-1").is_some());
+    press_drawn(cx, "rule-spot-1".into());
+    press_drawn(cx, "rule-save".into());
+    let rules = || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        list.step(&ask).unwrap().rules.clone()
+    };
+    wait_for(cx, "the rule to be saved", || !rules().is_empty());
+    cx.run_until_parked();
+    let column = sheet.id("B1").column;
+    let spots = rules().remove(0).spots;
+    assert_eq!(spots.len(), 1, "one of the two was unticked");
+    assert_eq!(spots[0].column.as_ref(), Some(&column));
+    assert!(sheet.is_marked(cx, None, Some(&column)));
+}
+
+impl Sheet {
+    /// Hides `spots`, each a row, a column or both, by the number in `B2`.
+    fn hide_by_b2(&self, when: RuleWhen, spots: &[(Option<&str>, Option<&str>)]) {
+        let spots = spots.iter().map(|(row, column)| Spot {
+            step: self.step.clone(),
+            row: row.map(|place| self.id(place).row),
+            column: column.map(|place| self.id(place).column),
+        });
+        let rule = StepRule {
+            id: "b2".into(),
+            when,
+            targets: Vec::new(),
+            tags: Vec::new(),
+            cell: Some(self.id("B2")),
+            spots: spots.collect(),
+        };
+        let was = self.rules();
+        arke_project::set_step_rules(&self.list, &self.step, &was, vec![rule], &project_actor())
+            .unwrap();
+    }
+
+    fn preview(&self) -> String {
+        let style = arke_project::NumberStyle::default();
+        crate::workspace::project::preview_markdown(&self.list, &style).unwrap()
+    }
+}
+
+/// Who may change steps but not rules cannot open them from a cell.
+#[gpui::test]
+fn rules_of_a_cell_need_the_right_to_write_them(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    super::projects::become_role(&sheet.project, arke_project::Role::Author);
+    let mut state = arke_project::load_project(&sheet.project.root)
+        .unwrap()
+        .state;
+    let author = arke_project::Role::Author;
+    state
+        .policies
+        .set_right(arke_project::ChecklistRight::RulesTags, author, false);
+    let data = sheet.project.root.join(arke_project::DATA_DIR);
+    let text = serde_json::to_vec(&state).unwrap();
+    std::fs::write(data.join(arke_project::PROJECT_STATE), text).unwrap();
+    let project = arke_project::load_project(&sheet.project.root).unwrap();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, sheet.dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &sheet.step);
+    press_drawn(cx, "bar-author-mode".into());
+    right_click(cx, sheet.at("B2"));
+    press_drawn(cx, "cell-menu-cells-rules".into());
+    assert!(cx.debug_bounds("rule-cell").is_none());
+    press_drawn(cx, "cell-menu-cells-required".into());
+    wait_for(cx, "the cell to be required", || {
+        sheet.cell("B2").setup.required == Some(true)
+    });
+}
+
+/// What is hidden comes back as it was, is not in the preview, and formulas follow at once, before
+/// anything is saved.
+#[gpui::test]
+fn what_a_rule_hides_comes_back_as_it_was(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (b4, a4) = (sheet.id("B4"), sheet.id("A4"));
+    let list = arke_project::load_checklist(&sheet.list).unwrap();
+    let book = arke_project::Book::of_lists([&list]);
+    let style = arke_project::NumberStyle::default();
+    let sum = book.read(&sheet.step, &b4, "=B2+B3", &style).unwrap();
+    sheet.edit(&[TableEdit::Write(vec![(b4, sum), (a4, "Total".into())])]);
+    sheet.hide_by_b2(RuleWhen::More("100".into()), &[(Some("B3"), None)]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    for (place, text) in [("B2", "50"), ("B3", "7")] {
+        sheet.click(cx, place);
+        write(cx, text);
+        keys(cx, "enter");
+        sheet.wait(cx, place, text);
+    }
+    assert_eq!(sheet.shown(cx, "B4"), "57.00");
+    assert!(sheet.preview().contains("7.00"), "{}", sheet.preview());
+    sheet.click(cx, "B2");
+    write(cx, "150");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "150");
+    assert_eq!(sheet.shown(cx, "B4"), "150.00", "hidden, it adds nothing");
+    assert_eq!(sheet.shown(cx, "B3"), "");
+    assert!(!sheet.preview().contains(" 7.00"), "{}", sheet.preview());
+    // Pasting over all of it leaves what cannot be seen.
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("120\r\n8".into())));
+    sheet.click(cx, "B2");
+    keys(cx, "ctrl-v");
+    let_refresh(cx);
+    assert_eq!(sheet.text("B3"), "7");
+    sheet.click(cx, "B2");
+    write(cx, "60");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "60");
+    assert_eq!(sheet.shown(cx, "B3"), "7.00");
+    assert_eq!(sheet.shown(cx, "B4"), "67.00");
+}
+
+/// A rule stays when its row is deleted, and works again when that is undone.
+#[gpui::test]
+fn a_deleted_row_comes_back_with_its_rule(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    sheet.hide_by_b2(RuleWhen::Filled, &[(Some("B3"), None)]);
+    let row = sheet.id("B3").row;
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    assert!(sheet.is_marked(cx, Some(&row), None));
+    right_click(cx, sheet.at("A3"));
+    press_drawn(cx, "cell-menu-row".into());
+    press_drawn(cx, "cell-menu-row-delete".into());
+    wait_for(cx, "the row to go", || sheet.rows() == 3);
+    cx.run_until_parked();
+    assert!(!sheet.is_marked(cx, Some(&row), None));
+    // The dialog still opens, and tells of what is gone.
+    super::project_rules::open_rules(cx, &sheet.step);
+    assert!(cx.debug_bounds("rule-change-0").is_some());
+    press_drawn(cx, "rule-close".into());
+    sheet.click(cx, "A2");
+    keys(cx, "ctrl-z");
+    wait_for(cx, "the row to be back", || sheet.rows() == 4);
+    let_refresh(cx);
+    assert!(sheet.is_marked(cx, Some(&row), None));
 }

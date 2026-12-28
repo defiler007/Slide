@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use arke_project::{
     Align, AnswerType, CellId, Change, ChecklistRight, Grid, Paint, Part, Preset, Setup, Shape,
-    Step, TableEdit, column_name,
+    Spot, Step, TableEdit, column_name,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Point,
@@ -17,6 +17,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use super::super::rules::Offer;
 use super::super::{
     ProjectPane, color_choices, menu_bounds_canvas, menu_split, project_menu, tag_color,
 };
@@ -95,6 +96,31 @@ impl Scope {
         }
     }
 
+    /// What a new rule from here is about.
+    fn offer(self, picked: &Picked, grid: &Grid, block: Block) -> Offer {
+        let spots = self.parts(picked, grid, block).into_iter();
+        let spots = spots.flat_map(|part| {
+            let spot = |row: Option<String>, column: Option<String>| Spot {
+                step: picked.step.clone(),
+                row,
+                column,
+            };
+            match part {
+                Part::Cells(cells) => cells
+                    .into_iter()
+                    .map(|cell| spot(Some(cell.row), Some(cell.column)))
+                    .collect(),
+                Part::Row(row) => vec![spot(Some(row), None)],
+                Part::Column(column) => vec![spot(None, Some(column))],
+                Part::Table => vec![spot(None, None)],
+            }
+        });
+        Offer {
+            spots: spots.collect(),
+            cell: grid.name(&picked.from),
+        }
+    }
+
     /// All its cells, by those picked.
     fn block(self, grid: &Grid, picked: Block) -> Block {
         let mut out = picked;
@@ -136,6 +162,7 @@ impl Scope {
 enum Act {
     Set(Scope, Change),
     Formula(Scope),
+    Rules(Scope),
     Style(Scope),
     Copy,
     Cut,
@@ -269,6 +296,10 @@ impl ProjectPane {
                 let block = scope.block(&grid, block);
                 self.write_formula(&picked, &grid, block, window, cx);
             }
+            Act::Rules(scope) => {
+                let offer = scope.offer(&picked, &grid, block);
+                self.open_rule_edit_for(step, offer, window, cx);
+            }
             Act::Style(scope) => {
                 self.tables.styling = menu.map(|menu| Styling { at: menu.at, scope });
             }
@@ -315,7 +346,8 @@ impl ProjectPane {
     }
 
     /// What can be set for the cells of `scope`, which are `setup` now.
-    fn set_rows(scope: Scope, setup: Setup) -> Vec<Entry> {
+    /// `rules` is whether the user may write rules.
+    fn set_rows(scope: Scope, setup: Setup, rules: bool) -> Vec<Entry> {
         let id = scope.id();
         let open = setup.locked != Some(true);
         let required = setup.required == Some(true);
@@ -340,6 +372,15 @@ impl ProjectPane {
                 Act::Style(scope),
             ),
         ];
+        out.push(
+            Entry::new(
+                format!("cell-menu-{id}-rules"),
+                t!("table.rules"),
+                Icon::Rule,
+                Act::Rules(scope),
+            )
+            .only_if(rules),
+        );
         // One for all cells of a table would only be in its own way.
         if scope != Scope::Table {
             let label = t!("table.formula");
@@ -366,7 +407,8 @@ impl ProjectPane {
         let writes = author || (access == Access::Fill && cells.iter().any(|cell| cell.is_open()));
         let mut rows = project_menu("project-cell-menu");
         if author {
-            for entry in Self::set_rows(Scope::Cells, setup) {
+            let rules = self.may_author(ChecklistRight::RulesTags, cx);
+            for entry in Self::set_rows(Scope::Cells, setup, rules) {
                 rows = rows.child(Self::cell_menu_row(entry, cx));
             }
             rows = rows.child(menu_split());
@@ -404,7 +446,7 @@ impl ProjectPane {
         if let Some(scope) = menu.sub.filter(|_| author) {
             let row = *self.tables.sub_rows[scope.slot()].borrow();
             let at = row.map_or(menu.at, |row| row.top_right());
-            let rows = Self::cell_submenu(scope, setup, &grid, block, cx);
+            let rows = self.cell_submenu(scope, setup, &grid, block, cx);
             out.push(
                 deferred(anchored().position(at).snap_to_window().child(rows))
                     .with_priority(1)
@@ -470,6 +512,7 @@ impl ProjectPane {
     }
 
     fn cell_submenu(
+        &self,
         scope: Scope,
         setup: Setup,
         grid: &Grid,
@@ -477,7 +520,8 @@ impl ProjectPane {
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
         let mut menu = project_menu("project-cell-submenu");
-        for entry in Self::set_rows(scope, setup) {
+        let rules = self.may_author(ChecklistRight::RulesTags, cx);
+        for entry in Self::set_rows(scope, setup, rules) {
             menu = menu.child(Self::cell_menu_row(entry, cx));
         }
         menu = menu.child(menu_split());

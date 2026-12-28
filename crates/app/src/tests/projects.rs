@@ -1929,6 +1929,8 @@ fn steps_hidden_by_a_rule_are_listed_when_the_project_says_so(cx: &mut TestAppCo
         when: arke_project::RuleWhen::Incomplete,
         targets: vec![steps[1].id.clone()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_step_rules(&list, &steps[0].id, &[], vec![rule], &project_actor()).unwrap();
     set_policies(&project, |policies| policies.hide_skipped = true);
@@ -2443,6 +2445,8 @@ fn select_all_leaves_out_the_steps_that_are_not_shown(cx: &mut TestAppContext) {
         when: arke_project::RuleWhen::Incomplete,
         targets: vec![steps[1].id.clone()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_step_rules(&list, &steps[0].id, &[], vec![rule], &project_actor()).unwrap();
     set_policies(&project, |policies| policies.hide_skipped = true);
@@ -3704,9 +3708,18 @@ fn a_rule_reads_choices_in_the_interface_language_and_names_its_group() {
         when: arke_project::RuleWhen::Equals("see_comment".to_owned()),
         targets: vec![group.id.clone()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
-    let line =
-        crate::workspace::project::rules::rule_line_with(&rule, &list, Some(&path), &[], &[], &[]);
+    let line = crate::workspace::project::rules::rule_line_with(
+        &rule,
+        &list,
+        Some(&path),
+        &[],
+        &[],
+        &[],
+        &arke_project::NumberStyle::default(),
+    );
     rust_i18n::set_locale("en");
     assert!(line.contains("δείτε το σχόλιο"), "{line}");
     assert!(line.contains(&group.title), "{line}");
@@ -3731,6 +3744,8 @@ fn a_folder_closes_after_a_hidden_file_was_searched_for(cx: &mut TestAppContext)
         when: arke_project::RuleWhen::Incomplete,
         targets: Vec::new(),
         tags: vec![tag],
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_step_rules(&list, &first_step(&list).id, &[], vec![rule], &me).unwrap();
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);

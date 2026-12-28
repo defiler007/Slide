@@ -16,10 +16,16 @@
 //!   checklist, or the answer that hid them could not be taken back.
 //! - Rules that hide each other in a circle hide none of those that make up the circle. [`circles`]
 //!   finds them, so that whoever writes the rules can be told.
+//! - A rule can also hide parts of tables: what is in them counts as empty until they show again.
+//! - A rule of a step with a table can go by a cell in it. In that table it acts at once, on
+//!   anything else once the step is complete, as other answers do. An empty cell meets only the
+//!   condition that it is empty; a formula without a result meets none. The rule leaves the cell,
+//!   and those that it is worked out from: it could not be changed back without them.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use crate::format::{AnswerType, AnswerValue, Checklist, Group, RuleWhen, Step, StepRule};
+use crate::table::{Book, CellId, Figure, Hidden, Look, NumberStyle, Spot};
 
 /// A checklist with the tags that stand for all of it: its own and those of the folders it is in.
 #[derive(Clone, Copy, Debug)]
@@ -54,13 +60,14 @@ pub struct Verdict {
     groups: HashSet<String>,
     lists: HashSet<String>,
     tags: HashSet<u64>,
+    cells: Hidden,
 }
 
 impl Verdict {
     /// Works out what the rules in `lists`, all the checklists of a project, hide.
     #[must_use]
     pub fn of(lists: &[Placed<'_>]) -> Self {
-        let sources = sources(lists);
+        let (sources, book) = sources(lists);
         if sources.is_empty() {
             return Self::default();
         }
@@ -69,7 +76,14 @@ impl Verdict {
         // Each round takes the rules of what the last one hid out, until that changes nothing. A
         // chain of rules needs a round for each of its links.
         loop {
-            let next = pass(lists, &sources, &seen[seen.len() - 1], &free);
+            let last = &seen[seen.len() - 1];
+            let next = pass(
+                lists,
+                &sources,
+                last,
+                &figures(&sources, &book, last),
+                &free,
+            );
             if seen.last() == Some(&next) {
                 return next;
             }
@@ -81,7 +95,7 @@ impl Verdict {
                 continue;
             };
             // Those that hide each other stay, and the rest is judged again with them.
-            if free.add_circle(lists, &sources, &seen[from..]) {
+            if free.add_circle(lists, &sources, &book, &seen[from..]) {
                 seen = vec![Self::default()];
                 continue;
             }
@@ -98,6 +112,13 @@ impl Verdict {
         self.groups.retain(|id| other.groups.contains(id));
         self.lists.retain(|id| other.lists.contains(id));
         self.tags.retain(|tag| other.tags.contains(tag));
+        self.cells.keep_common(&other.cells);
+    }
+
+    /// What is hidden in tables.
+    #[must_use]
+    pub const fn cells(&self) -> &Hidden {
+        &self.cells
     }
 
     /// What `list` shows. A hidden checklist that is open all the same shows its steps as any other.
@@ -145,7 +166,7 @@ impl Verdict {
 /// The most circles that [`circles`] tells of.
 pub(crate) const MAX_CIRCLES: usize = 20;
 
-/// A step or group with rules of its own.
+/// Rules of a step or group. Each one that goes by a cell is a source of its own.
 struct Source<'a> {
     /// Which checklist it is in.
     list: usize,
@@ -153,6 +174,17 @@ struct Source<'a> {
     /// The step, unless the rules are the group's.
     step: Option<&'a Step>,
     rules: &'a [StepRule],
+    /// The cell its rule goes by, and those that it is worked out from.
+    looks: Vec<Look>,
+}
+
+/// What a rule does now.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Acts {
+    Not,
+    /// It hides only what is in its own table.
+    AtHome,
+    Everywhere,
 }
 
 impl Source<'_> {
@@ -168,6 +200,7 @@ impl Source<'_> {
             group: self.group,
             step: Some(step),
             rules: &[],
+            looks: Vec::new(),
         }
     }
 
@@ -184,33 +217,105 @@ impl Source<'_> {
             }
     }
 
-    fn matches(&self, when: &RuleWhen, hidden: &Verdict) -> bool {
-        match self.step {
-            Some(step) => rule_matches(step, when),
-            None => group_matches(self.group, when, hidden),
-        }
+    /// What `rule` does while its own step or group counts. `figure` is what its cell comes to.
+    fn acts(&self, rule: &StepRule, hidden: &Verdict, figure: &Figure) -> Acts {
+        let matches = match (self.step, &rule.cell) {
+            (None, None) => group_matches(self.group, &rule.when, hidden),
+            (None, Some(_)) => false,
+            (Some(step), None) => rule_matches(step, &rule.when),
+            (Some(step), Some(cell)) => {
+                let matches = has_cell(step, cell)
+                    && !hidden.cells.hides(&step.id, cell, None)
+                    && cell_matches(figure, &rule.when);
+                if matches && !step.answer.complete {
+                    return Acts::AtHome;
+                }
+                matches
+            }
+        };
+        if matches { Acts::Everywhere } else { Acts::Not }
+    }
+
+    /// The parts of tables that `rule` hides when it `acts`. A table is not hidden by whether its
+    /// own step is complete: filling it in would come and go with that.
+    fn spots<'r>(&self, rule: &'r StepRule, acts: Acts) -> impl Iterator<Item = &'r Spot> {
+        let (home, by_cell) = (self.step.map(|step| step.id.as_str()), rule.cell.is_some());
+        rule.spots.iter().filter(move |spot| match acts {
+            Acts::Not => false,
+            _ if home == Some(spot.step.as_str()) => by_cell,
+            Acts::AtHome => false,
+            Acts::Everywhere => true,
+        })
+    }
+
+    /// The cells of the table of `step` that its rule goes by.
+    fn stays(&self, step: &str) -> BTreeSet<CellId> {
+        let looks = self.looks.iter().filter(|look| look.step == step);
+        looks.map(|look| look.cell.clone()).collect()
     }
 }
 
-fn sources<'a>(lists: &[Placed<'a>]) -> Vec<Source<'a>> {
-    let mut out = Vec::new();
+/// Whether the table of `step` has this cell, one of its author's.
+fn has_cell(step: &Step, cell: &CellId) -> bool {
+    let table = step.table.as_ref();
+    let table = table.filter(|_| step.answer_type == AnswerType::Table);
+    table
+        .is_some_and(|table| table.row(&cell.row).is_some() && table.column(&cell.column).is_some())
+}
+
+/// The rules of all steps and groups, and the tables if there are rules that go by cells.
+fn sources<'a>(lists: &[Placed<'a>]) -> (Vec<Source<'a>>, Book) {
+    let mut out: Vec<Source<'a>> = Vec::new();
     for (list, placed) in lists.iter().enumerate() {
         for group in placed.list.groups.iter().filter(|g| !g.steps.is_empty()) {
             let own = (None, group.rules.as_slice());
             let steps = group.steps.iter().map(|s| (Some(s), s.rules.as_slice()));
             for (step, rules) in std::iter::once(own).chain(steps) {
-                if !rules.is_empty() {
+                for rules in rules.chunk_by(|a, b| a.cell.is_none() && b.cell.is_none()) {
                     out.push(Source {
                         list,
                         group,
                         step,
                         rules,
+                        looks: Vec::new(),
                     });
                 }
             }
         }
     }
-    out
+    if out.iter().all(|source| source.cell().is_none()) {
+        return (out, Book::default());
+    }
+    let book = Book::of_lists(lists.iter().map(|placed| placed.list));
+    for source in &mut out {
+        if let Some((step, cell)) = source.cell() {
+            source.looks = book.needs(step, cell);
+        }
+    }
+    (out, book)
+}
+
+impl<'a> Source<'a> {
+    /// The cell its rule goes by, with its step.
+    fn cell(&self) -> Option<(&'a str, &'a CellId)> {
+        let cell = self.rules.first()?.cell.as_ref()?;
+        Some((&self.step?.id, cell))
+    }
+}
+
+/// What the cell of each source comes to while `hidden` is hidden.
+fn figures(sources: &[Source<'_>], book: &Book, hidden: &Verdict) -> Vec<Figure> {
+    let cells: Vec<(&str, &CellId)> = sources.iter().filter_map(Source::cell).collect();
+    let mut found = if cells.is_empty() {
+        Vec::new().into_iter()
+    } else {
+        book.figures(&cells, &hidden.cells).into_iter()
+    };
+    let figure = |source: &Source<'_>| {
+        let figure = source.cell().and_then(|_| found.next());
+        figure.unwrap_or_default()
+    };
+    sources.iter().map(figure).collect()
 }
 
 /// For each target the sources that hide it, by their place among all sources.
@@ -218,18 +323,28 @@ fn sources<'a>(lists: &[Placed<'a>]) -> Vec<Source<'a>> {
 struct Causes<'a> {
     ids: HashMap<&'a str, Vec<usize>>,
     tags: HashMap<u64, Vec<usize>>,
+    cells: Hidden,
 }
 
 impl<'a> Causes<'a> {
-    fn of(lists: &[Placed<'_>], sources: &[Source<'a>], hidden: &Verdict) -> Self {
+    fn of(
+        lists: &[Placed<'_>],
+        sources: &[Source<'a>],
+        hidden: &Verdict,
+        figures: &[Figure],
+    ) -> Self {
         let mut out = Self::default();
-        for (ix, source) in sources.iter().enumerate() {
+        for (ix, (source, figure)) in sources.iter().zip(figures).enumerate() {
             if !source.counts(lists, hidden) {
                 continue;
             }
             for rule in source.rules {
-                if source.matches(&rule.when, hidden) {
+                let acts = source.acts(rule, hidden, figure);
+                if acts == Acts::Everywhere {
                     out.add(rule, ix);
+                }
+                for spot in source.spots(rule, acts) {
+                    out.cells.add(spot.clone(), source.stays(&spot.step));
                 }
             }
         }
@@ -292,24 +407,28 @@ impl<'a> Free<'a> {
         &mut self,
         lists: &[Placed<'_>],
         sources: &[Source<'a>],
+        book: &Book,
         rounds: &[Verdict],
     ) -> bool {
-        let acts = |source: &Source<'_>, rule: &StepRule, round: &Verdict| {
-            source.counts(lists, round) && source.matches(&rule.when, round)
+        let figures: Vec<Vec<Figure>> = rounds
+            .iter()
+            .map(|round| figures(sources, book, round))
+            .collect();
+        let acts = |ix: usize, rule: &StepRule, round: usize| {
+            let (source, hidden) = (&sources[ix], &rounds[round]);
+            source.counts(lists, hidden)
+                && source.acts(rule, hidden, &figures[round][ix]) != Acts::Not
         };
         let turning: HashSet<usize> = (0..sources.len())
             .filter(|&ix| {
-                let source = &sources[ix];
-                source.rules.iter().any(|rule| {
-                    let first = acts(source, rule, &rounds[0]);
-                    rounds
-                        .iter()
-                        .any(|round| acts(source, rule, round) != first)
+                sources[ix].rules.iter().any(|rule| {
+                    let first = acts(ix, rule, 0);
+                    (0..rounds.len()).any(|round| acts(ix, rule, round) != first)
                 })
             })
             .collect();
-        let mut links = links(lists, sources, &|source, rule| {
-            rounds.iter().any(|round| acts(source, rule, round))
+        let mut links = links(lists, sources, &|ix, rule| {
+            (0..rounds.len()).any(|round| acts(ix, rule, round))
         });
         links.retain(|from, _| turning.contains(from));
         for to in links.values_mut() {
@@ -375,11 +494,16 @@ type Links<'a> = HashMap<usize, Vec<(usize, Vec<&'a StepRule>)>>;
 fn links<'a>(
     lists: &[Placed<'_>],
     sources: &[Source<'a>],
-    takes: &impl Fn(&Source<'_>, &StepRule) -> bool,
+    takes: &impl Fn(usize, &StepRule) -> bool,
 ) -> Links<'a> {
     let mut by_id: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut by_tag: HashMap<u64, Vec<usize>> = HashMap::new();
+    // By the tables with the cells they go by.
+    let mut by_table: HashMap<&str, BTreeSet<usize>> = HashMap::new();
     for (ix, source) in sources.iter().enumerate() {
+        for look in &source.looks {
+            by_table.entry(&look.step).or_default().insert(ix);
+        }
         by_id.entry(&source.group.id).or_default().push(ix);
         // Whether a group is complete depends on which of its steps show.
         let steps = source.step.map_or(source.group.steps.as_slice(), |step| {
@@ -397,12 +521,15 @@ fn links<'a>(
     let mut out = Links::new();
     for (ix, source) in sources.iter().enumerate() {
         let mut to: BTreeMap<usize, Vec<&StepRule>> = BTreeMap::new();
-        for rule in source.rules.iter().filter(|rule| takes(source, rule)) {
+        for rule in source.rules.iter().filter(|rule| takes(ix, rule)) {
             let named = rule.targets.iter().filter_map(|id| by_id.get(id.as_str()));
             let tagged = rule.tags.iter().filter_map(|tag| by_tag.get(tag));
-            let reached: BTreeSet<usize> = named.chain(tagged).flatten().copied().collect();
+            let mut reached: BTreeSet<usize> = named.chain(tagged).flatten().copied().collect();
+            let tables = rule.spots.iter().map(|spot| spot.step.as_str());
+            reached.extend(tables.filter_map(|step| by_table.get(step)).flatten());
             for at in reached {
-                if reaches(rule, source, &sources[at], lists) {
+                if reaches(rule, source, &sources[at], lists) || blanks(rule, source, &sources[at])
+                {
                     to.entry(at).or_default().push(rule);
                 }
             }
@@ -439,6 +566,18 @@ fn reaches(rule: &StepRule, from: &Source<'_>, to: &Source<'_>, lists: &[Placed<
         // Its own step stays, and with it the heading.
         None => (group && !same_group) || to.group.steps.iter().any(step),
     }
+}
+
+/// Whether `rule` of `from` can hide a cell that `to` goes by.
+fn blanks(rule: &StepRule, from: &Source<'_>, to: &Source<'_>) -> bool {
+    from.spots(rule, Acts::Everywhere).any(|spot| {
+        to.looks.iter().any(|look| {
+            let row = |row: &str| spot.covers(&CellId::new(row, &look.cell.column));
+            look.step == spot.step
+                && (spot.covers(&look.cell) || look.like.as_deref().is_some_and(row))
+                && !from.looks.contains(look)
+        })
+    })
 }
 
 /// The shortest way from `start` along `links` to `end`, of one link at least: the place of each
@@ -539,7 +678,7 @@ pub struct CircleLink<'a> {
 /// that the rules of this step or group are part of. At most 20.
 #[must_use]
 pub fn circles<'a>(lists: &[Placed<'a>], about: Option<&str>) -> Vec<Vec<CircleLink<'a>>> {
-    let sources = sources(lists);
+    let (sources, _) = sources(lists);
     let mut links = links(lists, &sources, &|_, _| true);
     let shared = components(&links);
     for (from, to) in &mut links {
@@ -601,11 +740,13 @@ fn pass(
     lists: &[Placed<'_>],
     sources: &[Source<'_>],
     hidden: &Verdict,
+    figures: &[Figure],
     free: &Free<'_>,
 ) -> Verdict {
-    let causes = Causes::of(lists, sources, hidden);
+    let mut causes = Causes::of(lists, sources, hidden, figures);
     let mut out = Verdict {
         tags: causes.tags.keys().copied().collect(),
+        cells: std::mem::take(&mut causes.cells),
         ..Verdict::default()
     };
     for (at, placed) in lists.iter().enumerate() {
@@ -650,7 +791,7 @@ pub struct Reason<'a> {
     pub step: Option<&'a Step>,
     /// The rule.
     pub rule: &'a StepRule,
-    /// It hides the step or group now.
+    /// It hides the step or group now. A rule that only hides something in its table does not.
     pub hides: bool,
 }
 
@@ -676,7 +817,9 @@ pub fn reasons<'a>(lists: &[Placed<'a>], verdict: &Verdict, id: &str) -> Vec<Rea
         .copied()
         .collect();
     let mut out = Vec::new();
-    for source in sources(lists) {
+    let (sources, book) = sources(lists);
+    let figures = figures(&sources, &book, verdict);
+    for (source, figure) in sources.iter().zip(&figures) {
         // Nothing hides itself; a group's rule can still hide a step in it.
         let own_group = source.step.is_none() && source.group.id == group.id;
         if source.is_step(id) || (own_group && step.is_none()) {
@@ -688,16 +831,56 @@ pub fn reasons<'a>(lists: &[Placed<'a>], verdict: &Verdict, id: &str) -> Vec<Rea
         for rule in source.rules {
             let named = |to: &String| to == id || (!own_group && *to == group.id);
             let named = rule.targets.iter().any(named);
-            if !named && !rule.tags.iter().any(|tag| tags.contains(tag)) {
+            let whole = named || rule.tags.iter().any(|tag| tags.contains(tag));
+            if !whole && !rule.spots.iter().any(|spot| spot.step == id) {
                 continue;
             }
+            let acts = || source.acts(rule, verdict, figure) == Acts::Everywhere;
             out.push(Reason {
                 list: lists[source.list].list,
                 group: source.group,
                 step: source.step,
                 rule,
-                hides: counts && source.matches(&rule.when, verdict),
+                hides: whole && counts && acts(),
             });
+        }
+    }
+    out
+}
+
+/// The rules in `lists` that hide a cell in the table of `step` now. `like` is the row that its
+/// row, which a user added, is one more of.
+#[must_use]
+pub fn reasons_for_cell<'a>(
+    lists: &[Placed<'a>],
+    verdict: &Verdict,
+    step: &str,
+    cell: &CellId,
+    like: Option<&str>,
+) -> Vec<Reason<'a>> {
+    let mut out = Vec::new();
+    let (sources, book) = sources(lists);
+    let figures = figures(&sources, &book, verdict);
+    for (source, figure) in sources.iter().zip(&figures) {
+        if !source.counts(lists, verdict) || source.stays(step).contains(cell) {
+            continue;
+        }
+        for rule in source.rules {
+            let as_like = like.map(|like| CellId::new(like, &cell.column));
+            let covers = |spot: &Spot| {
+                spot.step == step
+                    && (spot.covers(cell) || as_like.as_ref().is_some_and(|like| spot.covers(like)))
+            };
+            let acts = source.acts(rule, verdict, figure);
+            if source.spots(rule, acts).any(covers) {
+                out.push(Reason {
+                    list: lists[source.list].list,
+                    group: source.group,
+                    step: source.step,
+                    rule,
+                    hides: true,
+                });
+            }
         }
     }
     out
@@ -713,14 +896,16 @@ pub fn reasons_for_tags<'a>(
     own: Option<&str>,
 ) -> Vec<Reason<'a>> {
     let mut out = Vec::new();
-    for source in sources(lists) {
+    let (sources, book) = sources(lists);
+    let figures = figures(&sources, &book, verdict);
+    for (source, figure) in sources.iter().zip(&figures) {
         let list = lists[source.list].list;
         if own == Some(list.id.as_str()) || !source.counts(lists, verdict) {
             continue;
         }
         for rule in source.rules {
             let named = rule.tags.iter().any(|tag| tags.contains(tag));
-            if named && source.matches(&rule.when, verdict) {
+            if named && source.acts(rule, verdict, figure) == Acts::Everywhere {
                 out.push(Reason {
                     list,
                     group: source.group,
@@ -737,12 +922,18 @@ pub fn reasons_for_tags<'a>(
 /// Ids of the steps and groups in `list` that rules in `lists` act on.
 #[must_use]
 pub fn ruled(lists: &[Placed<'_>], list: &Checklist) -> HashSet<String> {
-    let sources = sources(lists);
+    let (sources, _) = sources(lists);
     let mut all = Causes::default();
-    for (ix, source) in sources.iter().enumerate() {
-        source.rules.iter().for_each(|rule| all.add(rule, ix));
-    }
     let mut out = HashSet::new();
+    for (ix, source) in sources.iter().enumerate() {
+        for rule in source.rules {
+            all.add(rule, ix);
+            // A table's own rules are told with its step's.
+            let others = rule.spots.iter().filter(|spot| !source.is_step(&spot.step));
+            let here = others.filter(|spot| list.step(&spot.step).is_some());
+            out.extend(here.map(|spot| spot.step.clone()));
+        }
+    }
     for group in &list.groups {
         let whole = all.of_group(group, &sources);
         if !whole.is_empty() {
@@ -780,11 +971,7 @@ fn group_matches(group: &Group, when: &RuleWhen, hidden: &Verdict) -> bool {
         _ if !complete => false,
         RuleWhen::Empty => steps().all(|step| !is_filled(step)),
         RuleWhen::Filled => steps().all(is_filled),
-        RuleWhen::Yes
-        | RuleWhen::No
-        | RuleWhen::Na
-        | RuleWhen::Equals(_)
-        | RuleWhen::Contains(_) => false,
+        _ => false,
     }
 }
 
@@ -805,6 +992,58 @@ pub fn rule_matches(step: &Step, when: &RuleWhen) -> bool {
             let want = fold(want);
             !want.is_empty() && fold(answer_text(step)).contains(&want)
         }
+        RuleWhen::Differs(_)
+        | RuleWhen::Less(_)
+        | RuleWhen::AtMost(_)
+        | RuleWhen::More(_)
+        | RuleWhen::AtLeast(_) => false,
+    }
+}
+
+/// Whether what a cell comes to meets a condition.
+fn cell_matches(figure: &Figure, when: &RuleWhen) -> bool {
+    let blank = match figure {
+        Figure::Empty => true,
+        Figure::Text(text) => text.trim().is_empty(),
+        Figure::Number(..) => false,
+        Figure::Fault(_) => return false,
+    };
+    if blank {
+        return *when == RuleWhen::Empty;
+    }
+    // Sums of cents are seldom exact.
+    let same = |a: f64, b: f64| (a - b).abs() <= 1e-9_f64.max(1e-14 * a.abs().max(b.abs()));
+    let equals = |want: &str| match (figure, Figure::read(want)) {
+        (Figure::Number(number, _), Figure::Number(want, _)) => same(*number, want),
+        (Figure::Text(text), _) => fold(text) == fold(want.strip_prefix('\'').unwrap_or(want)),
+        _ => false,
+    };
+    let compared = |want: &str, holds: fn(std::cmp::Ordering) -> bool| {
+        let (Figure::Number(number, _), Figure::Number(want, _)) = (figure, Figure::read(want))
+        else {
+            return false;
+        };
+        let order = if same(*number, want) {
+            Some(std::cmp::Ordering::Equal)
+        } else {
+            number.partial_cmp(&want)
+        };
+        order.is_some_and(holds)
+    };
+    match when {
+        RuleWhen::Filled => true,
+        RuleWhen::Equals(want) => equals(want),
+        RuleWhen::Differs(want) => !equals(want),
+        RuleWhen::Contains(want) => {
+            let want = fold(want.strip_prefix('\'').unwrap_or(want));
+            let text = figure.shown(None, &NumberStyle::default());
+            !want.is_empty() && fold(&text).contains(&want)
+        }
+        RuleWhen::Less(want) => compared(want, std::cmp::Ordering::is_lt),
+        RuleWhen::AtMost(want) => compared(want, std::cmp::Ordering::is_le),
+        RuleWhen::More(want) => compared(want, std::cmp::Ordering::is_gt),
+        RuleWhen::AtLeast(want) => compared(want, std::cmp::Ordering::is_ge),
+        _ => false,
     }
 }
 
@@ -815,14 +1054,21 @@ fn fold(text: &str) -> String {
     small.map(|c| if c == 'ς' { 'σ' } else { c }).collect()
 }
 
-/// Whether a step answered with `answer` can ever meet this condition.
+/// Whether a step answered with `answer` can ever meet the condition of this rule.
 #[must_use]
-pub fn for_answer(answer: AnswerType, when: &RuleWhen) -> bool {
+pub fn can_match(answer: AnswerType, rule: &StepRule) -> bool {
+    if rule.cell.is_none() {
+        return for_answer(answer, &rule.when);
+    }
+    let for_cells =
+        rule.when.value().is_some() || matches!(rule.when, RuleWhen::Empty | RuleWhen::Filled);
+    answer == AnswerType::Table && for_cells
+}
+
+fn for_answer(answer: AnswerType, when: &RuleWhen) -> bool {
     let has = |choice: &str| answer == AnswerType::Text || answer.choices().contains(&choice);
     match when {
         RuleWhen::Complete | RuleWhen::Incomplete | RuleWhen::Filled => true,
-        // A step is complete only with an answer.
-        RuleWhen::Empty => false,
         RuleWhen::Yes => has("yes"),
         RuleWhen::No => has("no"),
         RuleWhen::Na => has("na"),
@@ -832,6 +1078,13 @@ pub fn for_answer(answer: AnswerType, when: &RuleWhen) -> bool {
             let mut choices = answer.choices().iter();
             answer == AnswerType::Text || choices.any(|choice| choice.contains(&want))
         }
+        // A step is complete only with an answer, and the others are for cells.
+        RuleWhen::Empty
+        | RuleWhen::Differs(_)
+        | RuleWhen::Less(_)
+        | RuleWhen::AtMost(_)
+        | RuleWhen::More(_)
+        | RuleWhen::AtLeast(_) => false,
     }
 }
 
@@ -884,6 +1137,8 @@ mod tests {
             when,
             targets: targets.iter().map(|&id| id.to_owned()).collect(),
             tags: tags.to_vec(),
+            cell: None,
+            spots: Vec::new(),
         }
     }
 

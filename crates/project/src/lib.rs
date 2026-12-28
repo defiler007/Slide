@@ -29,8 +29,8 @@ pub use format::{
     SignRole, SignRules, Step, StepRule, TagOrigin,
 };
 pub use rules::{
-    CircleLink, Placed, Reason, Shown, Verdict, circles, for_answer, for_groups, reasons,
-    reasons_for_tags, rule_matches, ruled,
+    CircleLink, Placed, Reason, Shown, Verdict, can_match, circles, for_groups, reasons,
+    reasons_for_cell, reasons_for_tags, rule_matches, ruled,
 };
 pub use store::ItemSignOff;
 pub use store::StepRef;
@@ -75,9 +75,9 @@ pub use store::{
 pub use store::{edit_table, replace_table, set_table};
 pub use table::{
     AddedRow, Align, BadFormula, Book, CellId, CellKind, Change, DateOrder, Fault, Figure, Grid,
-    GridCell, GridColumn, GridRow, Leaf, MAX_COLUMNS, MAX_ROWS, NumberStyle, OpenCell, Paint, Part,
-    Pasted, Preset, Results, Setup, Shape, Table, TableCell, TableColumn, TableEdit, TableEntries,
-    TableRow, clipboard_cells, clipboard_text, column_name, is_formula,
+    GridCell, GridColumn, GridRow, Hidden, Leaf, MAX_COLUMNS, MAX_ROWS, NumberStyle, OpenCell,
+    Paint, Part, Pasted, Preset, Results, Setup, Shape, Spot, Table, TableCell, TableColumn,
+    TableEdit, TableEntries, TableRow, clipboard_cells, clipboard_text, column_name, is_formula,
 };
 pub use version::{NotVersion, Version};
 

@@ -1012,6 +1012,8 @@ fn project_details_summary_and_step_rules_round_trip() {
             when: RuleWhen::Incomplete,
             targets: vec![target.clone()],
             tags: Vec::new(),
+            cell: None,
+            spots: Vec::new(),
         }],
         &admin,
     )

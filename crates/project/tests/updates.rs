@@ -97,6 +97,8 @@ fn hide(list: &Path, at: usize, when: RuleWhen, targets: &[usize]) {
         when,
         targets: targets.iter().map(|&at| steps[at].id.clone()).collect(),
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     });
     set_step_rules(list, &steps[at].id, &steps[at].rules, rules, &me()).unwrap();
 }
@@ -900,6 +902,58 @@ fn a_table_comes_over_unless_it_would_lose_figures() {
     assert_eq!(steps(&here).len(), 3);
 }
 
+/// The cells that a library's rules go by and hide are those of the tables in the project.
+#[test]
+fn rules_for_cells_come_from_a_library() {
+    let world = world();
+    let ids: Vec<String> = steps(&world.bank).into_iter().map(|step| step.id).collect();
+    for id in &ids[..2] {
+        set_table(&world.bank, id, 1, 3, &me()).unwrap();
+    }
+    let held = load_checklist(&world.bank).unwrap();
+    let book = arke_project::Book::of_lists([&held]);
+    let spot = |name: &str| book.spot(&ids[0], name).unwrap();
+    let cell = spot("A1");
+    let rule = StepRule {
+        id: "cell".into(),
+        when: RuleWhen::Less("10".into()),
+        targets: Vec::new(),
+        tags: Vec::new(),
+        cell: Some(CellId::new(&cell.row.unwrap(), &cell.column.unwrap())),
+        spots: vec![spot("3"), spot("'B1'!2")],
+    };
+    set_step_rules(&world.bank, &ids[0], &[], vec![rule], &me()).unwrap();
+    world.publish();
+    world.take_all(Take::Merge);
+    let here = world.here(&world.bank);
+    let names = || {
+        let held = load_checklist(&here).unwrap();
+        let book = arke_project::Book::of_lists([&held]);
+        let step = steps(&here).remove(0);
+        let name = |spot: &arke_project::Spot| book.spot_name(&step.id, spot).unwrap();
+        let rules = step.rules.iter();
+        // They are kept in the order of the steps' ids, which are different each time.
+        rules
+            .map(|rule| (rule.when.clone(), rule.spots.iter().map(name).collect()))
+            .collect::<Vec<(RuleWhen, std::collections::BTreeSet<_>)>>()
+    };
+    let three = (None, "3".to_owned());
+    let two = (Some("B1".to_owned()), "2".to_owned());
+    let less = |than: &str| RuleWhen::Less(than.into());
+    let both = || [three.clone(), two.clone()].into();
+    assert_eq!(names(), [(less("10"), both())]);
+    assert!(world.all_news().is_empty(), "nothing is left to take");
+    // The library changes what its rule goes by: one rule here is changed, none is added.
+    let was = steps(&world.bank).remove(0).rules;
+    let mut rules = was.clone();
+    rules[0].when = less("20");
+    set_step_rules(&world.bank, &ids[0], &was, rules, &me()).unwrap();
+    world.publish();
+    world.take_all(Take::Merge);
+    assert_eq!(names(), [(less("20"), both())]);
+    assert!(world.all_news().is_empty());
+}
+
 /// A formula in a library names the library's steps. In a project it takes from the ones made of
 /// them, whether these come with it, later, or are the project's own word for the same thing.
 #[test]
@@ -929,9 +983,10 @@ fn formulas_of_a_library_work_in_a_project() {
         let step = steps(list).remove(1);
         let table = step.table.as_ref().unwrap();
         let cell = CellId::new(&table.rows[row].id, &table.columns[0].id);
-        let results = arke_project::Book::of_lists([&held]).work_out(&[&step.id]);
+        let results = arke_project::Book::of_lists([&held])
+            .work_out(&[&step.id], &arke_project::Hidden::default());
         let style = arke_project::NumberStyle::default();
-        results[&step.id][&cell].shown(None, &style)
+        results.figure(&step.id, &cell).unwrap().shown(None, &style)
     };
     write(&world.bank, 0, 0, "21");
     write(&world.bank, 1, 0, "='B0'!A1*2");

@@ -529,6 +529,7 @@ impl ProjectPane {
                 &steps,
                 &stock.lists,
                 &stock.tags,
+                &arke_project::NumberStyle::default(),
             );
             let names: Vec<String> = cut
                 .missing

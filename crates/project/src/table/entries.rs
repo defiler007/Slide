@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use super::formula::for_row;
 use super::{
-    CellId, Grid, GridCell, GridRow, MAX_ROWS, Setup, Table, TableColumn, TableRow, free_id,
-    is_formula,
+    CellId, Grid, GridCell, GridRow, Hidden, MAX_ROWS, Setup, Table, TableColumn, TableRow,
+    free_id, is_formula,
 };
 
 /// What users entered in a [`Table`]: the answer to its step.
@@ -111,6 +111,7 @@ impl TableEntries {
         });
         GridRow {
             id: added.id.clone(),
+            like: like.map(|like| like.id.clone()),
             added: true,
             repeats: true,
             cells: cells.collect(),
@@ -148,11 +149,18 @@ impl TableEntries {
         true
     }
 
-    /// Writes a block of cells with its first one in `at`. Locked cells stay as they are. Among
+    /// Writes a block of cells with its first one in `at`. Locked cells stay as they are, and so do
+    /// those that `hidden` has in this table, which is the one of `step`. Among
     /// rows that are many alike, and where users may add rows, there is room for all of it: rows
     /// are added for what goes past the last one of them. So they are at the end of a table whose
     /// last row is one of many.
-    pub fn paste(&mut self, table: &Table, at: &CellId, cells: &[Vec<String>]) -> Pasted {
+    pub fn paste(
+        &mut self,
+        table: &Table,
+        at: &CellId,
+        cells: &[Vec<String>],
+        (step, hidden): (&str, &Hidden),
+    ) -> Pasted {
         let mut done = Pasted::default();
         let grid = table.grid(Some(self));
         let Some((top, left)) = grid.place(at) else {
@@ -180,6 +188,10 @@ impl TableEntries {
                 let column = table.columns.get(left + right);
                 let id = rows.get(down).zip(column);
                 let id = id.map(|(row, column)| CellId::new(row, &column.id));
+                let id = id.filter(|id| {
+                    let added = self.added.iter().find(|added| added.id == id.row);
+                    !hidden.hides(step, id, added.and_then(|added| added.like.as_deref()))
+                });
                 if id.is_some_and(|id| self.write(table, &id, text)) {
                     done.filled += 1;
                 } else if !text.is_empty() {

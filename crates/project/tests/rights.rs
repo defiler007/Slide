@@ -130,6 +130,8 @@ fn each_editing_right_is_enforced_on_its_own() {
             when: RuleWhen::Yes,
             targets: vec![],
             tags: vec![],
+            cell: None,
+            spots: Vec::new(),
         };
         let results = [
             (

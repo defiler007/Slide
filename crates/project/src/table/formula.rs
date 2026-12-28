@@ -12,15 +12,20 @@
 //!   library's formulas need no change in a project, whichever of its checklists come first.
 //! - A [`Book`] has the tables of a project as they are at the moment, and works out the formulas.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
+use std::sync::{Arc, LazyLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use parking_lot::Mutex;
 
 use ironcalc_base::Model;
 use ironcalc_base::cell::CellValue;
 use ironcalc_base::types::CellType;
 
 use super::{
-    CellId, Figure, Grid, NumberStyle, Shape, Table, TableEntries, column_name, is_formula,
+    CellId, Figure, Grid, GridCell, GridRow, Hidden, NumberStyle, Shape, Spot, Table, TableEntries,
+    column_name, is_formula,
 };
 use crate::format::{AnswerValue, Checklist, Step};
 
@@ -477,8 +482,38 @@ enum Area {
     Gone,
 }
 
-/// What the formulas of some tables come to: by step and cell.
-pub type Results = HashMap<String, HashMap<CellId, Figure>>;
+/// What the formulas of some tables come to, and which cells of any table rules hide.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Results {
+    /// By step and cell.
+    figures: HashMap<String, HashMap<CellId, Figure>>,
+    hidden: Hidden,
+}
+
+impl Results {
+    /// What a formula comes to.
+    #[must_use]
+    pub fn figure(&self, step: &str, cell: &CellId) -> Option<&Figure> {
+        self.figures.get(step)?.get(cell)
+    }
+
+    /// Puts the results in the table of `step`, and takes out what rules hide.
+    pub fn put_in(&self, step: &str, grid: &mut Grid) {
+        if let Some(figures) = self.figures.get(step) {
+            grid.fill_in(figures);
+        }
+        grid.hide(step, &self.hidden);
+    }
+}
+
+/// A cell that a rule goes by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Look {
+    pub(crate) step: String,
+    pub(crate) cell: CellId,
+    /// The author's row that its row is one more of.
+    pub(crate) like: Option<String>,
+}
 
 /// The tables of a project as they are at the moment.
 #[derive(Default)]
@@ -684,70 +719,239 @@ impl Book {
 
     /// Works out the formulas in the tables of these steps, and in those that they need.
     #[must_use]
-    pub fn work_out(&self, steps: &[&str]) -> Results {
+    pub fn work_out(&self, steps: &[&str], hidden: &Hidden) -> Results {
         let needed = self.needed(steps);
         let mut formulas = needed.iter().flat_map(|ix| self.sheets[*ix].formulas());
-        if formulas.next().is_none() {
-            return Results::new();
+        let any = formulas.next().is_some();
+        Results {
+            figures: if any {
+                self.run(&needed, hidden)
+            } else {
+                HashMap::new()
+            },
+            hidden: hidden.clone(),
         }
-        with_room(|| self.run(&needed)).unwrap_or_default()
     }
 
-    fn run(&self, needed: &[usize]) -> Result<Results, String> {
-        let mut model = Model::new_empty("book", "en", "UTC", "en")?;
-        for ix in needed {
-            model.add_sheet(&format!("T{ix}"))?;
-        }
+    fn run(&self, needed: &[usize], hidden: &Hidden) -> HashMap<String, HashMap<CellId, Figure>> {
+        let is_hidden = |ix: usize, line: &GridRow, cell: &GridCell| {
+            hidden.hides(&self.sheets[ix].step, &cell.id, line.like.as_deref())
+        };
+        let mut puts = Vec::new();
         let mut missing = HashSet::new();
+        let mut made = Vec::new();
         // The sheet that is there from the start stays empty.
         for (ix, page) in needed.iter().zip(1..) {
             for (line, row) in self.sheets[*ix].grid.rows.iter().zip(1..) {
                 for (cell, column) in line.cells.iter().zip(1..) {
-                    if is_formula(&cell.text) {
-                        let (formula, lacks) = self.plain(*ix, &line.id, &cell.text);
-                        if lacks {
-                            missing.insert((page, row, column));
-                        }
-                        model.set_user_input(page, row, column, formula)?;
-                    } else {
-                        match &cell.figure {
-                            Figure::Number(number, _) => {
-                                model.update_cell_with_number(page, row, column, *number)?;
-                            }
-                            Figure::Text(text) => {
-                                model.update_cell_with_text(page, row, column, text)?;
-                            }
-                            Figure::Empty | Figure::Fault(_) => {}
-                        }
-                    }
-                }
-            }
-        }
-        model.evaluate();
-        let mut out = Results::new();
-        for (ix, page) in needed.iter().zip(1..) {
-            let sheet = &self.sheets[*ix];
-            let mut held = HashMap::new();
-            for (line, row) in sheet.grid.rows.iter().zip(1..) {
-                for (cell, column) in line.cells.iter().zip(1..) {
-                    if !is_formula(&cell.text) {
+                    if is_hidden(*ix, line, cell) {
                         continue;
                     }
-                    let figure = match result(&model, page, row, column)? {
-                        Figure::Fault(_) if missing.contains(&(page, row, column)) => {
-                            Figure::Fault(Fault::NoTable)
+                    let what = if is_formula(&cell.text) {
+                        let (formula, lacks) = self.plain(*ix, &line.id, &cell.text);
+                        if lacks {
+                            missing.insert(made.len());
                         }
-                        Figure::Number(number, _) => {
-                            Figure::Number(number, self.shape_of(*ix, &line.id, &cell.text))
+                        made.push((*ix, line, cell));
+                        Put::Formula(formula)
+                    } else {
+                        match &cell.figure {
+                            Figure::Number(number, _) => Put::Number(*number),
+                            Figure::Text(text) => Put::Text(text.clone()),
+                            Figure::Empty | Figure::Fault(_) => continue,
                         }
-                        figure => figure,
                     };
-                    held.insert(cell.id.clone(), figure);
+                    puts.push(((page, row, column), what));
                 }
             }
-            out.insert(sheet.step.clone(), held);
         }
-        Ok(out)
+        let names = needed.iter().map(|ix| format!("T{ix}")).collect();
+        let Some(figures) = figures_of(names, puts) else {
+            return HashMap::new();
+        };
+        let mut out: HashMap<String, HashMap<CellId, Figure>> = needed
+            .iter()
+            .map(|ix| (self.sheets[*ix].step.clone(), HashMap::new()))
+            .collect();
+        for (at, ((ix, line, cell), figure)) in made.into_iter().zip(figures.iter()).enumerate() {
+            let figure = match figure {
+                Figure::Fault(_) if missing.contains(&at) => Figure::Fault(Fault::NoTable),
+                Figure::Number(number, _) => {
+                    Figure::Number(*number, self.shape_of(ix, &line.id, &cell.text))
+                }
+                figure => figure.clone(),
+            };
+            if let Some(held) = out.get_mut(&self.sheets[ix].step) {
+                held.insert(cell.id.clone(), figure);
+            }
+        }
+        out
+    }
+
+    /// What the cells come to that `wanted` names with their steps. One that is hidden or not there
+    /// comes to nothing.
+    pub(crate) fn figures(&self, wanted: &[(&str, &CellId)], hidden: &Hidden) -> Vec<Figure> {
+        let place = |step: &str, cell: &CellId| {
+            let sheet = &self.sheets[*self.steps.get(step)?];
+            let (row, column) = sheet.grid.place(cell)?;
+            let line = &sheet.grid.rows[row];
+            (!hidden.hides(step, cell, line.like.as_deref())).then(|| &line.cells[column])
+        };
+        let made = |(step, cell): &(&str, &CellId)| {
+            place(step, cell).is_some_and(|held| is_formula(&held.text))
+        };
+        let steps: BTreeSet<&str> = wanted
+            .iter()
+            .filter(|one| made(one))
+            .map(|(step, _)| *step)
+            .collect();
+        let steps: Vec<&str> = steps.into_iter().collect();
+        let results = self.work_out(&steps, hidden);
+        let figure = |(step, cell): &(&str, &CellId)| {
+            let Some(held) = place(step, cell) else {
+                return Figure::Empty;
+            };
+            let result = results.figure(step, cell);
+            result.unwrap_or(&held.figure).clone()
+        };
+        wanted.iter().map(figure).collect()
+    }
+
+    /// The cells that the result of a cell depends on, with itself.
+    pub(crate) fn needs(&self, step: &str, cell: &CellId) -> Vec<Look> {
+        let mut seen = HashSet::new();
+        let start = self.steps.get(step).and_then(|ix| {
+            let place = self.sheets[*ix].grid.place(cell)?;
+            Some((*ix, place.0, place.1))
+        });
+        let mut wait: Vec<(usize, usize, usize)> = start.into_iter().collect();
+        while let Some(at) = wait.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let line = &self.sheets[at.0].grid.rows[at.1];
+            for link in links(&line.cells[at.2].text) {
+                let Some(target) = self.target(at.0, &link) else {
+                    continue;
+                };
+                let own = (target == at.0).then_some(line.id.as_str());
+                if let Area::Cells {
+                    top,
+                    bottom,
+                    left,
+                    right,
+                } = self.sheets[target].area(&link, own)
+                {
+                    wait.extend(
+                        (top..=bottom).flat_map(|row| {
+                            (left..=right).map(move |column| (target, row, column))
+                        }),
+                    );
+                }
+            }
+        }
+        let name = |(ix, row, column): (usize, usize, usize)| {
+            let sheet = &self.sheets[ix];
+            let line = &sheet.grid.rows[row];
+            Look {
+                step: sheet.step.clone(),
+                cell: line.cells[column].id.clone(),
+                like: line.like.clone(),
+            }
+        };
+        seen.into_iter().map(name).collect()
+    }
+
+    /// The part of a table that `text` names, such as `B3`, the row `3`, the column `B`, in another
+    /// table `'MAT-004'!3`, or `MAT-004` for all of it, as [`Self::spot_name`] calls them. `None`
+    /// if there is none.
+    #[must_use]
+    pub fn spot(&self, step: &str, text: &str) -> Option<Spot> {
+        let own = self.steps.get(step).copied();
+        let table = |name: &str| {
+            let name = name.trim();
+            let bare = name.strip_prefix('\'');
+            let bare = bare.and_then(|name| name.strip_suffix('\''));
+            let name = bare.map_or_else(|| name.to_owned(), |name| name.replace("''", "'"));
+            if let Some(own) = own {
+                return self.find(own, &name);
+            }
+            let name = name.to_lowercase();
+            let mut names = self.sheets.iter().map(|sheet| sheet.name.to_lowercase());
+            names.position(|held| held == name)
+        };
+        let whole = |at: usize| Spot {
+            step: self.sheets[at].step.clone(),
+            row: None,
+            column: None,
+        };
+        let text = text.trim();
+        let (at, place) = match text.rsplit_once('!') {
+            Some((name, "")) => return table(name).map(whole),
+            Some((name, place)) => (table(name)?, place.trim()),
+            // A step can be called 3 as well: the row goes first.
+            None => {
+                let here = own.and_then(|own| self.place_in(own, text));
+                return here.or_else(|| table(text).filter(|_| !text.is_empty()).map(whole));
+            }
+        };
+        self.place_in(at, place)
+    }
+
+    /// `B3`, the row `3` or the column `B` of a table.
+    fn place_in(&self, at: usize, place: &str) -> Option<Spot> {
+        let sheet = &self.sheets[at];
+        let letters = place.trim_end_matches(|c: char| c.is_ascii_digit());
+        let digits = &place[letters.len()..];
+        if place.is_empty() {
+            return None;
+        }
+        let row = match digits {
+            "" => None,
+            digits => {
+                let at: usize = digits.parse().ok()?;
+                // What users add comes and goes.
+                let row = sheet.grid.rows.get(at.checked_sub(1)?)?;
+                Some((!row.added).then(|| row.id.clone())?)
+            }
+        };
+        let column = match letters {
+            "" => None,
+            letters => {
+                let mut columns = sheet.grid.columns.iter().enumerate();
+                let named = |ix: usize| column_name(ix).eq_ignore_ascii_case(letters);
+                Some(columns.find(|(ix, _)| named(*ix))?.1.id.clone())
+            }
+        };
+        Some(Spot {
+            step: sheet.step.clone(),
+            row,
+            column,
+        })
+    }
+
+    /// The table and the place in it of a part of one, as formulas of `step` call them: `MAT-004`
+    /// and `B3`, the row `3` or the column `B`. The table is `None` if it is the step's own, and
+    /// the place empty for all of it. `None` if the part is not there any more.
+    #[must_use]
+    pub fn spot_name(&self, step: &str, spot: &Spot) -> Option<(Option<String>, String)> {
+        let to = *self.steps.get(&spot.step)?;
+        let from = self.steps.get(step).copied();
+        let grid = &self.sheets[to].grid;
+        let mut place = String::new();
+        if let Some(column) = &spot.column {
+            let at = grid.columns.iter().position(|held| held.id == *column)?;
+            place.push_str(&column_name(at));
+        }
+        if let Some(row) = &spot.row {
+            let at = grid.rows.iter().position(|held| held.id == *row)?;
+            let _ = write!(place, "{}", at + 1);
+        }
+        let table = (from != Some(to)).then(|| {
+            let name = from.map(|from| self.called(from, to));
+            name.unwrap_or(&self.sheets[to].name).to_owned()
+        });
+        Some((table, place))
     }
 
     /// How a result is written if its cell does not say: as the cell it is simply taken from.
@@ -942,6 +1146,78 @@ fn with_room<T: Send>(work: impl FnOnce() -> Result<T, String> + Send) -> Result
             .join()
             .unwrap_or_else(|_| Err("the engine failed".to_owned()))
     })
+}
+
+/// What the engine gets in a cell.
+#[derive(Clone, Debug, PartialEq)]
+enum Put {
+    Formula(String),
+    Number(f64),
+    Text(String),
+}
+
+/// All that the engine gets: the names of its sheets, and what is in their cells.
+#[derive(PartialEq)]
+struct Asked {
+    sheets: Vec<String>,
+    puts: Vec<((u32, i32, i32), Put)>,
+    /// The minute it was asked in: some functions are about the time.
+    minute: u64,
+}
+
+type Known = VecDeque<(Asked, Arc<Vec<Figure>>)>;
+
+/// What was worked out last. A window asks for the same with every frame it draws.
+static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Mutex::default);
+/// How much of that is kept.
+const MOST_KNOWN: usize = 12;
+
+/// What the formulas among `puts` come to, in their order. `None` if the engine fails.
+fn figures_of(sheets: Vec<String>, puts: Vec<((u32, i32, i32), Put)>) -> Option<Arc<Vec<Figure>>> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let asked = Asked {
+        sheets,
+        puts,
+        minute: now.map_or(0, |now| now.as_secs() / 60),
+    };
+    let known = |held: &Known| {
+        let held = held.iter().find(|(was, _)| *was == asked)?;
+        Some(Arc::clone(&held.1))
+    };
+    let before = known(&KNOWN.lock());
+    if before.is_some() {
+        return before;
+    }
+    let figures = Arc::new(with_room(|| engine(&asked)).ok()?);
+    let mut held = KNOWN.lock();
+    held.truncate(MOST_KNOWN - 1);
+    held.push_front((asked, Arc::clone(&figures)));
+    drop(held);
+    Some(figures)
+}
+
+fn engine(asked: &Asked) -> Result<Vec<Figure>, String> {
+    let mut model = Model::new_empty("book", "en", "UTC", "en")?;
+    for name in &asked.sheets {
+        model.add_sheet(name)?;
+    }
+    for ((page, row, column), what) in &asked.puts {
+        match what {
+            Put::Formula(formula) => {
+                model.set_user_input(*page, *row, *column, formula.clone())?;
+            }
+            Put::Number(number) => {
+                model.update_cell_with_number(*page, *row, *column, *number)?;
+            }
+            Put::Text(text) => model.update_cell_with_text(*page, *row, *column, text)?,
+        }
+    }
+    model.evaluate();
+    let formulas = asked.puts.iter();
+    let formulas = formulas.filter(|(_, what)| matches!(what, Put::Formula(_)));
+    formulas
+        .map(|((page, row, column), _)| result(&model, *page, *row, *column))
+        .collect()
 }
 
 /// The id as far from `id` as `to` is from `from`. One that means nothing if there is none.
