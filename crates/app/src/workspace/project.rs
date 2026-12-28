@@ -28,6 +28,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+mod frame;
 pub(crate) mod library;
 mod password;
 pub(crate) mod rules;
@@ -213,7 +214,7 @@ pub(crate) struct ProjectPane {
     history_scroll: ScrollHandle,
     history_bar: crate::scrollbar::ScrollbarDrag,
 
-    tag_scroll: ScrollHandle,
+    tag_frame: frame::Frame,
     tag_bar: crate::scrollbar::ScrollbarDrag,
     group_drag: Option<String>,
     group_drop: Option<String>,
@@ -333,11 +334,7 @@ pub(crate) struct ProjectPane {
     sign_names: Vec<Entity<TextInput>>,
     sign_colors: Vec<Entity<TextInput>>,
     sign_color_subs: Vec<Subscription>,
-    rule_w: f32,
-    rule_h: f32,
-    rule_scroll: ScrollHandle,
-    rule_bar: crate::scrollbar::ScrollbarDrag,
-    rule_resize: Option<(Point<Pixels>, f32, f32)>,
+    rule_frame: frame::Frame,
     integrity: std::collections::BTreeMap<String, arke_project::ItemIntegrity>,
     integrity_token: u64,
     integrity_running: bool,
@@ -1491,7 +1488,7 @@ impl ProjectPane {
             history_scroll: ScrollHandle::new(),
             history_bar: crate::scrollbar::ScrollbarDrag::default(),
 
-            tag_scroll: ScrollHandle::new(),
+            tag_frame: frame::Frame::default(),
             tag_bar: crate::scrollbar::ScrollbarDrag::default(),
             group_drag: None,
             group_drop: None,
@@ -1582,11 +1579,7 @@ impl ProjectPane {
             sign_names: Vec::new(),
             sign_colors: Vec::new(),
             sign_color_subs: Vec::new(),
-            rule_w: 460.,
-            rule_h: 560.,
-            rule_scroll: ScrollHandle::new(),
-            rule_bar: crate::scrollbar::ScrollbarDrag::default(),
-            rule_resize: None,
+            rule_frame: frame::Frame::default(),
             integrity: std::collections::BTreeMap::new(),
             integrity_token: 0,
             integrity_running: false,
@@ -5826,7 +5819,6 @@ impl ProjectPane {
                     .px(theme::s_4())
                     .rounded(theme::r_8())
                     .text_size(theme::fs_12())
-                    .text_color(tag_color(tag.color))
                     .child(
                         div()
                             .flex_none()
@@ -5835,7 +5827,7 @@ impl ProjectPane {
                             .rounded(theme::r_8())
                             .bg(tag_color(tag.color)),
                     )
-                    .child(format!("{} {}", tag.emoji, tag.name)),
+                    .child(project_tag(&tag)),
             );
         }
         row.into_any_element()
@@ -5908,14 +5900,8 @@ impl ProjectPane {
         let mut row = div().flex().flex_wrap().gap(theme::s_4());
         for id in &step.tags {
             if let Some(tag) = tags.state.tags.iter().find(|tag| tag.id == *id) {
-                row = row.child(
-                    div()
-                        .px(theme::s_6())
-                        .rounded(theme::r_8())
-                        .text_size(theme::fs_12())
-                        .text_color(tag_color(tag.color))
-                        .child(format!("{} {}", tag.emoji, tag.name)),
-                );
+                let look = project_tag(tag);
+                row = row.child(look.px(theme::s_6()).text_size(theme::fs_12()));
             }
         }
         Some(row.into_any_element())
@@ -5967,6 +5953,13 @@ impl ProjectPane {
             input
         });
         window.focus(&name.read(cx).focus_handle(cx), cx);
+        let tags = self.project.iter().flat_map(|held| &held.state.tags);
+        let widest = tags
+            .map(|tag| field_text_width(&tag.name, window))
+            .fold(px(0.), Pixels::max);
+        let scale = f32::from(theme::scaled_px(1.)).max(0.1);
+        self.tag_frame
+            .open((f32::from(widest) / scale + 100.).max(460.));
         self.tag_dialog = Some(TagDialog {
             target,
             selected,
@@ -6049,21 +6042,9 @@ impl ProjectPane {
         let close = this.clone();
         let add = this.clone();
         let mut card = div()
-            .id("project-tag-dialog")
-            .occlude()
-            .w(theme::scaled_px(420.))
-            .max_h(theme::scaled_px(560.))
-            .overflow_y_scroll()
-            .track_scroll(&self.tag_scroll)
-            .p(theme::s_16())
-            .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
             .flex()
             .flex_col()
             .gap(theme::s_8())
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(t!("project.tags_title").to_string())
             .child(grown_project_field(
                 &dialog.name,
                 focused,
@@ -6157,16 +6138,22 @@ impl ProjectPane {
                         .child(t!("project.tags_empty").to_string()),
                 );
             }
+            let mut tags = div()
+                .flex()
+                .flex_wrap()
+                .gap_x(theme::s_16())
+                .gap_y(theme::s_8());
             for tag in &project.state.tags {
                 let on = dialog.selected.contains(&tag.id);
                 let id = tag.id;
                 let toggle = this.clone();
-                card = card.child(
+                tags = tags.child(
                     Checkbox::new(
                         SharedString::from(format!("tag-pick-{id}")),
-                        format!("{} {}", tag.emoji, tag.name),
+                        tag.name.clone(),
                         on,
                     )
+                    .child(project_tag(tag))
                     .key_stop()
                     .on_toggle(move |checked, _, cx| {
                         let _ = toggle.update(cx, |pane, cx| {
@@ -6183,48 +6170,39 @@ impl ProjectPane {
                     }),
                 );
             }
+            card = card.child(tags);
         }
-        card = card.child(
-            div()
-                .flex()
-                .gap(theme::s_8())
-                .child(
-                    Button::new("tag-save", t!("project.tags_apply").to_string())
-                        .key_stop()
-                        .variant(ButtonVariant::Primary)
-                        .on_click(move |_, window, cx| {
-                            let _ = save.update(cx, |pane, cx| pane.save_tag_dialog(window, cx));
-                        }),
-                )
-                .child(
-                    Button::new("tag-close", t!("project.cancel").to_string())
-                        .key_stop()
-                        .on_click(move |_, _, cx| {
-                            let _ = close.update(cx, |pane, cx| {
-                                pane.tag_dialog = None;
-                                cx.notify();
-                            });
-                        }),
-                ),
-        );
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    div()
-                        .relative()
-                        .child(card)
-                        .child(crate::scrollbar::scrollbar(
-                            self.tag_scroll.clone(),
-                            Rc::clone(&self.tag_bar),
-                        )),
-                )
-                .into_any_element(),
-        )
+        let foot = div()
+            .flex()
+            .gap(theme::s_8())
+            .child(
+                Button::new("tag-save", t!("project.tags_apply").to_string())
+                    .key_stop()
+                    .variant(ButtonVariant::Primary)
+                    .on_click(move |_, window, cx| {
+                        let _ = save.update(cx, |pane, cx| pane.save_tag_dialog(window, cx));
+                    }),
+            )
+            .child(
+                Button::new("tag-close", t!("project.cancel").to_string())
+                    .key_stop()
+                    .on_click(move |_, _, cx| {
+                        let _ = close.update(cx, |pane, cx| {
+                            pane.tag_dialog = None;
+                            cx.notify();
+                        });
+                    }),
+            );
+        let head = div()
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .child(t!("project.tags_title").to_string());
+        let parts = [
+            head.into_any_element(),
+            card.into_any_element(),
+            foot.into_any_element(),
+        ];
+        let (of, name) = (frame::FrameOf::Tags, "project-tag-dialog");
+        Some(Self::framed(of, &self.tag_frame, name, parts, cx).into_any_element())
     }
 
     fn render_tag_gallery(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -7851,10 +7829,7 @@ impl ProjectPane {
             out.extend(self.part_version(&group.id));
         }
         for tag in self.tags_named(&group.tags) {
-            let tag = div()
-                .text_color(tag_color(tag.color))
-                .child(format!("{} {}", tag.emoji, tag.name));
-            out.push(tag.into_any_element());
+            out.push(project_tag(&tag).into_any_element());
         }
         out
     }
@@ -13730,6 +13705,13 @@ fn sign_swatches(
         );
     }
     row.into_any_element()
+}
+
+/// A tag of the project as it looks everywhere: its emoji and its name in its color.
+fn project_tag(tag: &ProjectTag) -> gpui::Div {
+    div()
+        .text_color(tag_color(tag.color))
+        .child(format!("{} {}", tag.emoji, tag.name))
 }
 
 fn tag_overlay(card: impl IntoElement) -> AnyElement {

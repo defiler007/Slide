@@ -18,7 +18,7 @@ use gpui::{
 use rust_i18n::t;
 
 use super::super::{ProjectPane, grown_project_field};
-use super::{MarkTip, RuleEdit, small_line};
+use super::{MarkTip, RuleEdit, look, small_line};
 use crate::components::{Button, ButtonSize};
 use crate::text_input::TextInput;
 use crate::theme;
@@ -466,23 +466,20 @@ impl ProjectPane {
             return Vec::new();
         }
         let own = self.checklist.as_ref().map_or("", |list| &list.id);
-        let mut out = vec![
-            div()
-                .child(t!("table.rule_parts").into_owned())
-                .into_any_element(),
-        ];
+        let mut out = vec![look::heading(t!("table.rule_parts").into_owned()).into_any_element()];
         for (ix, spot) in edit.tables.listed.iter().enumerate() {
             let label = spot_label(lists(), own, spot);
             let label = label.unwrap_or_else(|| t!("project.rule_gone").into_owned());
             let (on, spot) = (edit.spots.contains(spot), spot.clone());
-            let row =
-                Self::rule_checkbox(format!("rule-spot-{ix}"), label, on, cx, move |edit, on| {
-                    if on {
-                        edit.spots.insert(spot.clone());
-                    } else {
-                        edit.spots.remove(&spot);
-                    }
-                });
+            let look = look::spot_look(label.clone());
+            let set = move |edit: &mut RuleEdit, on| {
+                if on {
+                    edit.spots.insert(spot.clone());
+                } else {
+                    edit.spots.remove(&spot);
+                }
+            };
+            let row = Self::rule_checkbox(format!("rule-spot-{ix}"), label, look, on, cx, set);
             out.push(row.into_any_element());
         }
         let pane = cx.entity().downgrade();

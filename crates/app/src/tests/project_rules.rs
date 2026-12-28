@@ -713,3 +713,63 @@ fn a_typed_condition_opens_as_the_choice_it_names(cx: &mut TestAppContext) {
     press_drawn(cx, "rule-save".into());
     wait_for(cx, "it is saved", || audit.rules()[0].when == RuleWhen::No);
 }
+
+/// The dialog opens as wide as the longest step's name, and its edges resize it.
+#[gpui::test]
+fn the_rule_dialog_fits_its_contents_and_is_resized(cx: &mut TestAppContext) {
+    let audit = audit();
+    let me = project_actor();
+    let short = arke_project::load_checklist(&audit.list).unwrap();
+    let step = short.step(&audit.cash_steps[0]).unwrap().clone();
+    let cx = audit.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let name = "project-rule-edit";
+    let size = |cx: &mut VisualTestContext| cx.debug_bounds(name).unwrap();
+    open_rules(cx, &audit.ask);
+    let narrow = size(cx).size.width;
+    cx.simulate_keystrokes("escape");
+    let long =
+        "A step with a name that is a good deal longer than those of all the other steps are";
+    arke_project::update_step(
+        &audit.list,
+        &step.id,
+        &step.code,
+        long,
+        step.answer_type,
+        &me,
+    )
+    .unwrap();
+    wait_for(cx, "the page has the name", || true);
+    let_refresh(cx);
+    open_rules(cx, &audit.ask);
+    let wide = size(cx);
+    let page = cx.update(|window, _| window.viewport_size());
+    assert!(wide.size.width > narrow, "{narrow:?} {wide:?}");
+    assert!(wide.right() <= page.width && wide.bottom() <= page.height);
+    let row = cx
+        .debug_bounds(drawn(format!("rule-target-{}", step.id)))
+        .unwrap();
+    assert!(
+        row.size.height < crate::theme::h_row_list() * 1.5,
+        "the name is on one line: {row:?}"
+    );
+    for (side, by) in [("bottom-right", -40.), ("left", 30.)] {
+        let before = size(cx);
+        let edge = drawn(format!("{name}-resize-{side}"));
+        let from = cx.debug_bounds(edge).unwrap().center();
+        let to = from + gpui::point(gpui::px(by), gpui::px(by));
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_move(to, Some(gpui::MouseButton::Left), gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_move(from, None, gpui::Modifiers::none());
+        cx.run_until_parked();
+        let (after, moved) = (size(cx), cx.debug_bounds(edge).unwrap().center());
+        assert!(after.size.width < before.size.width, "{side}");
+        assert!(
+            (moved.x - to.x).abs() < gpui::px(2.),
+            "it is at the pointer"
+        );
+        assert_eq!(side == "left", after.size.height == before.size.height);
+    }
+}
