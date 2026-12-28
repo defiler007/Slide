@@ -876,6 +876,55 @@ fn a_question_hides_a_column_of_a_table(cx: &mut TestAppContext) {
     assert!(sheet.is_marked(cx, None, Some(&column)));
 }
 
+/// A rule for the cells of a whole row, from the menu at its number, is one for the row. The
+/// number also has the sign if each cell has a rule of its own.
+#[gpui::test]
+fn the_number_of_a_row_shows_that_it_has_rules(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let row = sheet.id("A3").row;
+    right_click(cx, drawn(format!("table-row-{}-{row}", sheet.step)));
+    press_drawn(cx, "cell-menu-cells-rules".into());
+    press_drawn(cx, "rule-cell".into());
+    write(cx, "B2");
+    press_drawn(cx, "rule-when-empty".into());
+    press_drawn(cx, "rule-save".into());
+    wait_for(cx, "the rule to be saved", || !sheet.rules().is_empty());
+    cx.run_until_parked();
+    let spots = sheet.rules().remove(0).spots;
+    assert_eq!(spots.len(), 1);
+    assert_eq!(
+        (spots[0].row.as_ref(), &spots[0].column),
+        (Some(&row), &None)
+    );
+    assert!(sheet.is_marked(cx, Some(&row), None));
+
+    let table = sheet.now().table.unwrap();
+    let last = sheet.id("A4").row;
+    let cell = |column: &str| Spot {
+        step: sheet.step.clone(),
+        row: Some(last.clone()),
+        column: Some(column.to_owned()),
+    };
+    let mut cells: Vec<Spot> = table.columns.iter().map(|held| cell(&held.id)).collect();
+    let spare = cells.pop().unwrap();
+    for (more, whole) in [(cells, false), (vec![spare], true)] {
+        let mut rules = sheet.rules();
+        let rule = StepRule {
+            id: String::new(),
+            spots: more,
+            ..rules[0].clone()
+        };
+        rules.push(rule);
+        let held = sheet.rules();
+        arke_project::set_step_rules(&sheet.list, &sheet.step, &held, rules, &project_actor())
+            .unwrap();
+        let_refresh(cx);
+        assert_eq!(sheet.is_marked(cx, Some(&last), None), whole);
+    }
+}
+
 impl Sheet {
     /// Hides `spots`, each a row, a column or both, by the number in `B2`.
     fn hide_by_b2(&self, when: RuleWhen, spots: &[(Option<&str>, Option<&str>)]) {

@@ -2555,6 +2555,13 @@ fn applying_tags_to_several_steps_leaves_untouched_tags_alone(cx: &mut TestAppCo
     cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
     wait_for_row(cx, "step-menu-tags");
     press_drawn(cx, "step-menu-tags".into());
+    assert!(cx.debug_bounds("project-tag-dialog").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(cx.debug_bounds("project-tag-dialog").is_none());
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    wait_for_row(cx, "step-menu-tags");
+    press_drawn(cx, "step-menu-tags".into());
     press_drawn(cx, "tag-pick-2".into());
     press_drawn(cx, "tag-save".into());
     let tags = || -> Vec<Vec<u64>> {

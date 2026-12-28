@@ -529,6 +529,7 @@ impl ProjectPane {
             .border_1()
             .border_color(theme::line())
             .rounded(theme::r_8())
+            .bg(theme::surface())
             .text_size(theme::fs_12())
             .child(
                 part()

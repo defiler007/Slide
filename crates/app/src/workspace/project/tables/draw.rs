@@ -4,6 +4,7 @@
 
 //! How a step's table is drawn, and what the mouse does in it.
 
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use arke_project::{
@@ -145,6 +146,42 @@ pub(super) fn auto_widths(grid: &Grid, style: &NumberStyle) -> Vec<f32> {
         .collect()
 }
 
+/// These marks, with one for each row and column whose cells all have one of their own.
+fn with_whole_lines(grid: &Grid, mut marks: Vec<(Spot, String)>) -> Vec<(Spot, String)> {
+    let mut cells: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
+    for (spot, tip) in &marks {
+        if let (Some(row), Some(column)) = (&spot.row, &spot.column) {
+            cells.entry((row, column)).or_default().push(tip);
+        }
+    }
+    let Some((some, _)) = marks.first().filter(|_| !cells.is_empty()) else {
+        return marks;
+    };
+    let step = &some.step;
+    let spot = |row, column| Spot {
+        step: step.clone(),
+        row,
+        column,
+    };
+    let mut out = Vec::new();
+    let mut add = |line: &mut dyn Iterator<Item = (&str, &str)>, spot: Spot| {
+        let tips: Option<Vec<&Vec<&str>>> = line.map(|cell| cells.get(&cell)).collect();
+        let tips: BTreeSet<&str> = tips.into_iter().flatten().flatten().copied().collect();
+        let tips = tips.into_iter();
+        out.extend(tips.map(|tip| (spot.clone(), tip.to_owned())));
+    };
+    for row in &grid.rows {
+        let mut line = grid.columns.iter().map(|column| (&*row.id, &*column.id));
+        add(&mut line, spot(Some(row.id.clone()), None));
+    }
+    for column in &grid.columns {
+        let mut line = grid.rows.iter().map(|row| (&*row.id, &*column.id));
+        add(&mut line, spot(None, Some(column.id.clone())));
+    }
+    marks.extend(out);
+    marks
+}
+
 /// What drawing the cells of a table needs to know of it.
 struct Frame<'a> {
     step: &'a str,
@@ -227,7 +264,7 @@ impl ProjectPane {
         // What a formula says is of no use without the names of the cells.
         let headed = defines || grid.shows_formulas;
         let marks = if defines {
-            self.hiding_rules(&step.id)
+            with_whole_lines(&grid, self.hiding_rules(&step.id))
         } else {
             Vec::new()
         };
