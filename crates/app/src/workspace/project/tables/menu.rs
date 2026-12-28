@@ -98,7 +98,8 @@ impl Scope {
 
     /// What a new rule from here is about.
     fn offer(self, picked: &Picked, grid: &Grid, block: Block) -> Offer {
-        let spots = self.parts(picked, grid, block).into_iter();
+        let spots = self.widened(picked, grid, block);
+        let spots = spots.parts(picked, grid, block).into_iter();
         let spots = spots.flat_map(|part| {
             let spot = |row: Option<String>, column: Option<String>| Spot {
                 step: picked.step.clone(),
@@ -118,6 +119,22 @@ impl Scope {
         Offer {
             spots: spots.collect(),
             cell: grid.name(&picked.from),
+        }
+    }
+
+    /// Cells that are whole rows or columns are those: a rule for them goes on for what is added,
+    /// and its sign is at the number or the letter.
+    fn widened(self, picked: &Picked, grid: &Grid, block: Block) -> Self {
+        if !matches!(self, Self::Cells) || picked.from == picked.to {
+            return self;
+        }
+        let across = block == Self::Row.block(grid, block);
+        let down = block == Self::Column.block(grid, block);
+        match (across, down) {
+            (true, true) => Self::Table,
+            (true, false) => Self::Row,
+            (false, true) => Self::Column,
+            (false, false) => self,
         }
     }
 

@@ -5953,6 +5953,14 @@ impl ProjectPane {
             input.set_text(format!("#{:06X}", theme::ACCENT_PRESETS[0].1), cx);
             input
         });
+        for input in [&name, &hex] {
+            cx.subscribe_in(input, window, |pane, _, event, window, cx| {
+                if matches!(event, InputEvent::Cancel) {
+                    pane.close_tag_dialog(window, cx);
+                }
+            })
+            .detach();
+        }
         window.focus(&name.read(cx).focus_handle(cx), cx);
         let tags = self.project.iter().flat_map(|held| &held.state.tags);
         let widest = tags
@@ -6203,7 +6211,20 @@ impl ProjectPane {
             foot.into_any_element(),
         ];
         let (of, name) = (frame::FrameOf::Tags, "project-tag-dialog");
-        Some(Self::framed(of, &self.tag_frame, name, parts, cx).into_any_element())
+        let dialog = Self::framed(of, &self.tag_frame, name, parts, cx);
+        let dialog = dialog.on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
+            if event.keystroke.key == "escape" {
+                cx.stop_propagation();
+                pane.close_tag_dialog(window, cx);
+            }
+        }));
+        Some(dialog.into_any_element())
+    }
+
+    fn close_tag_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.tag_dialog = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
     }
 
     fn render_tag_gallery(&self, cx: &mut Context<Self>) -> AnyElement {
