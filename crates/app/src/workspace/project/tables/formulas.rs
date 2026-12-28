@@ -535,11 +535,18 @@ impl ProjectPane {
                     .min_w(theme::scaled_px(44.))
                     .child(name.unwrap_or_default()),
             )
-            .child(Self::formula_button(
-                &step.id,
-                writes || editor.is_some(),
-                cx,
-            ))
+            .child(
+                // The cell being written keeps the keyboard, and so stays open until the builder
+                // takes over what was typed there.
+                div()
+                    .flex_none()
+                    .capture_any_mouse_down(|_, window, _| window.prevent_default())
+                    .child(Self::formula_button(
+                        &step.id,
+                        writes || editor.is_some(),
+                        cx,
+                    )),
+            )
             .child(
                 div()
                     .id("formula-text")

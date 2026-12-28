@@ -238,9 +238,10 @@ fn number(text: &str, style: &NumberStyle) -> usize {
         rest.map_or(text.len(), |long| from + long)
     };
     let mut end = digits(0);
-    let after = text[end..].strip_prefix(['.', style.decimal]);
-    if after.is_some_and(|after| after.starts_with(|c: char| c.is_ascii_digit())) {
-        end = digits(end + 1);
+    if let Some(after) = text[end..].strip_prefix(['.', style.decimal])
+        && after.starts_with(|c: char| c.is_ascii_digit())
+    {
+        end = digits(text.len() - after.len());
     }
     if let Some(after) = text[end..].strip_prefix(['e', 'E']) {
         let sign = usize::from(after.starts_with(['+', '-']));
@@ -341,6 +342,12 @@ mod tests {
             ("IF", "IF(A1>=2;\"a;b\";-1)")
         );
         assert_eq!(parts("=[Plan 1]A!B2*2", '.')[1].0, "[Plan 1]A!B2");
+    }
+
+    #[test]
+    fn a_decimal_mark_may_be_a_long_letter() {
+        let found = parts("=1\u{66B}5+2", '\u{66B}');
+        assert_eq!(found[1], ("1\u{66B}5", "1\u{66B}5"));
     }
 
     #[test]

@@ -543,6 +543,13 @@ fn an_answer_is_a_number_if_it_reads_as_one() {
         ("1.234.567", 1_234_567.),
         ("-€ 12 000", -12000.),
         ("2,5%", 0.025),
+        ("4.125%", 0.04125),
+        ("4,125 %", 0.04125),
+        ("(1,500)", -1500.),
+        ("€ (1.500,25)", -1500.25),
+        ("(€1,500)", -1500.),
+        ("€-1,500", -1500.),
+        ("\u{2212}3", -3.),
         ("5 %", 0.05),
         ("$3", 3.),
     ] {
@@ -561,6 +568,9 @@ fn an_answer_is_a_number_if_it_reads_as_one() {
         "1.2.3",
         "five",
         "12 apples",
+        "(1)(2)",
+        "(-5)",
+        "()",
         "-",
         "%",
         ".",
@@ -600,4 +610,5 @@ fn each_part_of_a_formula_says_what_it_comes_to() {
     assert_eq!(part("C1+1").unwrap(), "2.5", "itself, as it is written");
     assert_eq!(part("A2"), Ok("20".into()));
     assert!(part("SUM(").is_err());
+    assert_eq!(part("A1:A3*2"), Err(BadFormula::ManyValues), "not one");
 }

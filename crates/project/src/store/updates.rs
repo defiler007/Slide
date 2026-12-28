@@ -2499,10 +2499,21 @@ fn same_parts(list: &Checklist, mother: &Checklist) -> BTreeMap<String, PartVers
         out.insert(here.to_owned(), part);
     };
     let text = |step: &Step| step.text.trim().to_lowercase();
+    // What Slide calls a new step says nothing: both may have begun one of their own.
+    let begun = [&list.title, &mother.title].map(|title| super::step_code(title, 0));
+    let begun = begun.iter().map(String::as_str).chain(["NEW-000"]);
+    let begun: Vec<String> = begun
+        .map(|code| code.trim_end_matches('0').to_lowercase())
+        .collect();
     let code = |step: &Step| {
         let code = step.code.trim().to_lowercase();
-        // What Slide calls a new step says nothing.
-        (!code.is_empty() && !code.starts_with("new-")).then_some(code)
+        let given = begun.iter().any(|begin| {
+            let number = code.strip_prefix(begin.as_str());
+            number.is_some_and(|number| {
+                number.len() >= 3 && number.bytes().all(|c| c.is_ascii_digit())
+            })
+        });
+        (!code.is_empty() && !given).then_some(code)
     };
     let ways: [Same<'_>; 3] = [
         &|a, b| text(a) == text(b) && a.code.trim() == b.code.trim(),

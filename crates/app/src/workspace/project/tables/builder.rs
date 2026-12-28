@@ -252,7 +252,8 @@ impl ProjectPane {
         };
         let typed = builder.input.read(cx).text().trim().to_owned();
         let step = builder.step.clone();
-        if !typed.is_empty() && typed != "=" {
+        // Nothing at all empties the cell, as it does there.
+        if typed != "=" {
             let grid = self.open_step(&step);
             let grid = grid.and_then(|step| self.table_grid(step, builder.defines));
             let Some(grid) = grid else {

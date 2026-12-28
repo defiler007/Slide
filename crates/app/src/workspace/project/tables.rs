@@ -527,6 +527,10 @@ impl ProjectPane {
 
     /// Goes to the next cell in reading order that can be written in. Whether there was one.
     fn step_cell(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // There it goes from one control to the next.
+        if self.tables.builds() {
+            return false;
+        }
         let typing = self.tables.typing(window, cx);
         if !typing && (!self.focus.is_focused(window) || self.steps_covered(cx)) {
             return false;

@@ -84,15 +84,21 @@ pub enum Figure {
 }
 
 fn answered_number(text: &str) -> Option<Figure> {
-    let (text, less) = match text.strip_prefix('-') {
-        Some(rest) => (rest, "-"),
-        None => (text.strip_prefix('+').unwrap_or(text), ""),
+    let is_money = |c: char| c.is_whitespace() || "€$£¥".contains(c);
+    let text = text.trim_matches(is_money);
+    // Books write what is less than nothing in brackets.
+    let inner = text
+        .strip_prefix('(')
+        .and_then(|text| text.strip_suffix(')'));
+    let (text, less) = match (inner, text.strip_prefix(['-', '\u{2212}'])) {
+        (Some(inner), _) => (inner, "-"),
+        (None, Some(rest)) => (rest, "-"),
+        (None, None) => (text.strip_prefix('+').unwrap_or(text), ""),
     };
-    let (text, percent) = match text.strip_suffix('%') {
+    let (text, percent) = match text.trim_matches(is_money).strip_suffix('%') {
         Some(rest) => (rest, "%"),
         None => (text, ""),
     };
-    let is_money = |c: char| c.is_whitespace() || "€$£¥".contains(c);
     let text = text.trim_matches(is_money);
     let marks: Vec<(usize, char)> = text
         .char_indices()
@@ -103,7 +109,9 @@ fn answered_number(text: &str) -> Option<Figure> {
     let decimals = last.filter(|(at, last)| {
         let mixed = marks.iter().any(|(_, mark)| mark != last);
         let many = marks.iter().filter(|(_, mark)| mark == last).count() > 1;
-        !many && (mixed || text.len() - at != 4 || !whole(*at))
+        // Nobody writes thousands of percent: 4.125% has decimals.
+        let thousands = text.len() - at == 4 && whole(*at) && percent.is_empty();
+        !many && (mixed || !thousands)
     });
     let (before, after) =
         decimals.map_or((text, None), |(at, _)| (&text[..at], Some(&text[at + 1..])));
@@ -141,7 +149,7 @@ impl Figure {
     /// What was written as the answer of a step without a table: a number if it reads as one, else
     /// a text. Nobody knows how the one who wrote it writes numbers, and it has to be the same for
     /// all: with both signs in it the last is before the decimals, and one alone is that too unless
-    /// three digits follow, as in `1,500`.
+    /// three digits follow, as in `1,500`, and it is no percentage.
     #[must_use]
     pub fn answered(text: &str) -> Self {
         let text = text.trim();
