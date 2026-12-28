@@ -5959,8 +5959,8 @@ impl ProjectPane {
             .map(|tag| field_text_width(&tag.name, window))
             .fold(px(0.), Pixels::max);
         let scale = f32::from(theme::scaled_px(1.)).max(0.1);
-        self.tag_frame
-            .open((f32::from(widest) / scale + 100.).max(460.));
+        let width = (f32::from(widest) / scale + 100.).clamp(460., 720.);
+        self.open_frame(frame::FrameOf::Tags, width, cx);
         self.tag_dialog = Some(TagDialog {
             target,
             selected,

@@ -1436,6 +1436,8 @@ pub(crate) struct Settings {
     pub(crate) project_tree_column_widths: Vec<String>,
     /// Project tree columns whose width was set by hand; the others fit their contents.
     pub(crate) project_tree_sized_columns: Vec<String>,
+    /// Size and place of the project windows made by hand, as `name:width:height:opened:x:y`.
+    pub(crate) project_windows: Vec<String>,
     /// Recent custom colors chosen for project tags and sign-off ticks.
     #[serde(default)]
     pub(crate) project_recent_colors: Vec<u32>,
@@ -1777,6 +1779,7 @@ impl Default for Settings {
             project_tree_group: "folder".into(),
             project_tree_column_widths: Vec::new(),
             project_tree_sized_columns: Vec::new(),
+            project_windows: Vec::new(),
             project_recent_colors: Vec::new(),
             project_sign_admin: true,
             project_sign_author: false,

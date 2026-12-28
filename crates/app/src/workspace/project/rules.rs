@@ -1107,7 +1107,7 @@ impl ProjectPane {
             edit.when = first;
         }
         let width = self.rule_width(&edit, window);
-        self.rule_frame.open(width);
+        self.open_frame(FrameOf::Rules, width, cx);
         self.rule_edit = Some(edit);
         self.check_rule_circles();
         cx.notify();

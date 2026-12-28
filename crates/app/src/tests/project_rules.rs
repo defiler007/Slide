@@ -771,5 +771,88 @@ fn the_rule_dialog_fits_its_contents_and_is_resized(cx: &mut TestAppContext) {
             "it is at the pointer"
         );
         assert_eq!(side == "left", after.size.height == before.size.height);
+        let opposite = |bounds: gpui::Bounds<gpui::Pixels>| {
+            if side == "left" {
+                bounds.right()
+            } else {
+                bounds.left()
+            }
+        };
+        let (now, then) = (opposite(after), opposite(before));
+        assert!((now - then).abs() < gpui::px(2.), "the other edge stays");
     }
+}
+
+/// However long the names are, the dialog opens no wider than its limit. It opens the next time
+/// with the size and at the place that it was given by hand, and a double click resets both.
+#[gpui::test]
+fn the_rule_dialog_has_a_limit_and_is_where_it_was_left(cx: &mut TestAppContext) {
+    let audit = audit();
+    let step = arke_project::load_checklist(&audit.list).unwrap();
+    let step = step.step(&audit.cash_steps[0]).unwrap().clone();
+    let long = "A name with a great many words in it ".repeat(12);
+    arke_project::update_step(
+        &audit.list,
+        &step.id,
+        &step.code,
+        &long,
+        step.answer_type,
+        &project_actor(),
+    )
+    .unwrap();
+    let cx = audit.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let name = "project-rule-edit";
+    let size = |cx: &mut VisualTestContext| cx.debug_bounds(name).unwrap();
+    let drag = |cx: &mut VisualTestContext, part: &'static str, x: f32, y: f32| {
+        let from = cx.debug_bounds(part).unwrap().center();
+        let to = from + gpui::point(gpui::px(x), gpui::px(y));
+        cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.simulate_mouse_move(to, Some(gpui::MouseButton::Left), gpui::Modifiers::none());
+        cx.run_until_parked();
+        cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+        cx.run_until_parked();
+    };
+    open_rules(cx, &audit.ask);
+    let first = size(cx);
+    assert_eq!(first.size.width, crate::theme::scaled_px(720.));
+    drag(cx, "project-rule-edit-resize-left", -60., 0.);
+    let wide = size(cx);
+    assert!(wide.size.width > first.size.width, "by hand it goes beyond");
+    drag(cx, "project-rule-edit-resize-bottom", 0., -40.);
+    drag(cx, "project-rule-edit-head", 25., 15.);
+    let left = size(cx);
+    assert!(left.left() > wide.left() && left.top() > wide.top());
+    assert!((left.size.width - wide.size.width).abs() < gpui::px(1.));
+    cx.simulate_keystrokes("escape");
+    open_rules(cx, &audit.ask);
+    let again = size(cx);
+    for (now, then) in [
+        (again.left(), left.left()),
+        (again.top(), left.top()),
+        (again.size.width, left.size.width),
+        (again.size.height, left.size.height),
+    ] {
+        assert!((now - then).abs() < gpui::px(2.), "{again:?} {left:?}");
+    }
+    drag(cx, "project-rule-edit-head", 5000., 5000.);
+    let page = cx.update(|window, _| window.viewport_size());
+    let far = size(cx);
+    assert!(far.right() <= page.width && far.bottom() <= page.height);
+    let head = cx.debug_bounds("project-rule-edit-head").unwrap().center();
+    cx.simulate_event(gpui::MouseDownEvent {
+        position: head,
+        modifiers: gpui::Modifiers::none(),
+        button: gpui::MouseButton::Left,
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_mouse_up(head, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.run_until_parked();
+    let reset = size(cx);
+    assert!(
+        (reset.left() - first.left()).abs() < gpui::px(2.),
+        "{reset:?}"
+    );
+    assert!((reset.size.height - first.size.height).abs() < gpui::px(2.));
 }
