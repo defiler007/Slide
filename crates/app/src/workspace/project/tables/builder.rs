@@ -194,12 +194,12 @@ impl ProjectPane {
         let find = field(t!("table.builder_find").into_owned(), cx);
         input.update(cx, |input, cx| {
             input.set_text(begun.unwrap_or_else(|| "=".to_owned()), cx);
-            input.set_wrap(Some(5), cx);
+            input.set_wrap_left(Some(5), cx);
         });
         cx.subscribe_in(&input, window, |pane, _, event, window, cx| match event {
             InputEvent::Confirm => pane.save_builder(window, cx),
             InputEvent::Cancel => pane.close_builder(window, cx),
-            InputEvent::Changed => pane.builder_changed(cx),
+            InputEvent::Changed => pane.builder_typed(cx),
         })
         .detach();
         cx.subscribe_in(&find, window, |pane, _, event, window, cx| {
@@ -332,6 +332,28 @@ impl ProjectPane {
         {
             builder.place = place;
         }
+        self.builder_changed(cx);
+    }
+
+    /// Something was typed. The field begins with a `=`, so one more from a formula that was
+    /// typed or pasted whole goes.
+    fn builder_typed(&mut self, cx: &mut Context<Self>) {
+        let Some(builder) = &self.tables.builder else {
+            return;
+        };
+        builder.input.clone().update(cx, |input, cx| {
+            let text = input.text();
+            let Some(rest) = text.strip_prefix('=').map(str::trim_start) else {
+                return;
+            };
+            if rest.starts_with('=') {
+                let gone = text.len() - rest.len();
+                let at = input.selection();
+                let at = at.start.saturating_sub(gone).max(1)..at.end.saturating_sub(gone).max(1);
+                input.replace_text(rest.to_owned(), cx);
+                input.select_range(at, cx);
+            }
+        });
         self.builder_changed(cx);
     }
 
@@ -574,7 +596,7 @@ impl ProjectPane {
         project_field(focused)
             .w_full()
             .debug_selector(move || id.to_owned())
-            .child(input.clone())
+            .child(div().w_full().min_w_0().child(input.clone()))
     }
 
     /// Whose formula it is, the formula, and what its parts come to.

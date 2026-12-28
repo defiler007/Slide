@@ -176,6 +176,8 @@ pub struct TextInput {
     scroll_x: Pixels,
     /// The most rows a wrapping box grows to ([`Self::set_wrap`]); `None`: one line.
     wrap_lines: Option<usize>,
+    /// Whether the rows of a wrapped text start at the left ([`TextInput::set_wrap_left`]).
+    rows_left: bool,
     /// A wrapping box's rows as drawn last.
     last_wrap: Option<Wrapped>,
     /// How far a wrapping box's rows are scrolled up, so the caret's row stays in view once the
@@ -330,6 +332,7 @@ impl TextInput {
             last_bounds: None,
             scroll_x: Pixels::ZERO,
             wrap_lines: None,
+            rows_left: false,
             last_wrap: None,
             scroll_y: Pixels::ZERO,
             caret_row: None,
@@ -378,6 +381,12 @@ impl TextInput {
         self.scroll_y = Pixels::ZERO;
         self.caret_row = None;
         cx.notify();
+    }
+
+    /// As [`Self::set_wrap`], but the rows start at the left, as in a page of text.
+    pub fn set_wrap_left(&mut self, max_lines: Option<usize>, cx: &mut Context<Self>) {
+        self.rows_left = true;
+        self.set_wrap(max_lines, cx);
     }
 
     /// The row the caret was put on, if it is still where it was put ([`Self::caret_row`]).
@@ -1635,7 +1644,7 @@ struct WrapRow {
     start: usize,
     /// Its text, shaped on its own: offsets in it are from `start`.
     line: ShapedLine,
-    /// Where it starts from the box's left edge: rows are centered.
+    /// Where it starts from the box's left edge: rows are centered, or all start there.
     left: Pixels,
 }
 
@@ -2306,7 +2315,11 @@ fn prepaint_wrapped(
                 &runs_in(runs, &(start..end)),
                 None,
             );
-            let left = ((bounds.size.width - line.width()) / 2.).max(Pixels::ZERO);
+            let left = if input.rows_left {
+                Pixels::ZERO
+            } else {
+                ((bounds.size.width - line.width()) / 2.).max(Pixels::ZERO)
+            };
             WrapRow { start, line, left }
         })
         .collect();
@@ -3707,6 +3720,24 @@ mod wrap_tests {
         input.update(cx, |input, cx| input.set_wrap(None, cx));
         cx.run_until_parked();
         assert_eq!(drawn(&input, cx), (1, one));
+    }
+
+    /// Rows start at the left where that is asked for, and are centered otherwise.
+    #[gpui::test]
+    fn rows_start_at_the_left_if_asked(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = narrow(cx, 6);
+        input.update(cx, |input, cx| input.set_text("aaa", cx));
+        cx.run_until_parked();
+        let left = |cx: &mut gpui::VisualTestContext| {
+            input.read_with(cx, |input, _| {
+                input.last_wrap.as_ref().unwrap().rows[0].left
+            })
+        };
+        assert!(left(cx) > Pixels::ZERO);
+        input.update(cx, |input, cx| input.set_wrap_left(Some(6), cx));
+        input.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        assert_eq!(left(cx), Pixels::ZERO);
     }
 
     /// Up and Down move the caret between the rows, under where it was; a click on a row puts it

@@ -691,7 +691,7 @@ impl ProjectPane {
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
             input.set_text(text, cx);
-            input.set_wrap(Some(8), cx);
+            input.set_wrap_left(Some(8), cx);
             input
         });
         let handle = input.focus_handle(cx);

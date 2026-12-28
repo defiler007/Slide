@@ -1299,7 +1299,7 @@ impl Book {
     /// Has the engine read a formula, with all cells empty.
     fn try_out(&self, at: usize, cell: &CellId, formula: &str) -> Result<(), BadFormula> {
         let (plain, _) = self.plain(at, &cell.row, formula);
-        let tried = || -> Result<(Figure, bool), String> {
+        let tried = || -> Result<(Figure, bool, bool), String> {
             let mut model = Model::new_empty("try", "en", "UTC", "en")?;
             let mut targets: Vec<usize> = links(formula)
                 .filter_map(|link| self.target(at, &link))
@@ -1315,13 +1315,15 @@ impl Book {
                 let value = model.get_cell_value_by_index(0, row, column);
                 !matches!(value, Ok(CellValue::None))
             });
-            Ok((result(&model, 0, 1, 1)?, more))
+            // Outside, one sign stands for this and for functions that are not known.
+            let value = model.get_cell_value_by_index(0, 1, 1)?;
+            let broken = matches!(value, CellValue::String(sign) if sign == "#ERROR!");
+            Ok((result(&model, 0, 1, 1)?, more, broken))
         };
-        // The signs for these two are one and the same outside.
         match with_room(tried) {
-            Err(_) => Err(BadFormula::Unreadable),
-            Ok((_, true)) => Err(BadFormula::ManyValues),
-            Ok((Figure::Fault(Fault::Unreadable), _)) => Err(BadFormula::NoFunction),
+            Ok((_, true, _)) => Err(BadFormula::ManyValues),
+            Err(_) | Ok((Figure::Fault(Fault::Unreadable), _, true)) => Err(BadFormula::Unreadable),
+            Ok((Figure::Fault(Fault::Unreadable), ..)) => Err(BadFormula::NoFunction),
             Ok(_) => Ok(()),
         }
     }

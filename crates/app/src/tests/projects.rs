@@ -350,6 +350,26 @@ pub(super) fn open_ready_project<'a>(
     opened
 }
 
+/// The settings of a new project that were closed stay away while its checklists are used.
+#[gpui::test]
+fn closed_setup_does_not_come_back(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = arke_project::create_project(dir.path(), "New", &project_actor()).unwrap();
+    let (ws, _view, _shell, cx) = open_parent(cx, dir.path(), Arc::new(RealFs));
+    let slide = project.root.join("New.slide");
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_project_tab(0, slide, window, cx);
+    });
+    wait_for_row(cx, "project-setup-close");
+    press_drawn(cx, "project-setup-close".into());
+    wait_for_row(cx, "project-row-Planning");
+    let me = project_actor();
+    let docs = arke_project::docs_dir(&project.root);
+    arke_project::create_checklist(&project.root, &docs, "Later", &me).unwrap();
+    wait_for_row(cx, "project-row-Later.list");
+    assert!(cx.debug_bounds("project-setup-close").is_none());
+}
+
 /// A window on `parent`, with a shell that copies and moves real files.
 pub(super) fn open_parent<'a>(
     cx: &'a mut TestAppContext,

@@ -401,7 +401,7 @@ impl ProjectPane {
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         div()
             .debug_selector(move || id.to_owned())
-            .child(grown_project_field(input, focused, 120., 420., window, cx))
+            .child(grown_project_field(input, focused, 230., 420., window, cx))
     }
 
     /// Which cell of the step's table the rule goes by.
