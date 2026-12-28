@@ -3389,6 +3389,7 @@ impl ProjectPane {
         let visibility_menu = self.render_visibility_menu(cx);
         let confirm = self.render_confirm_delete(cx);
         let rules = self.render_rule_edit(window, cx);
+        let builder = self.render_builder(window, cx);
         let circles = self.render_circles(cx);
         let tags = self.render_tag_dialog(window, cx);
         let library_box = self.render_library_box(window, cx);
@@ -3407,6 +3408,7 @@ impl ProjectPane {
             .children(confirm)
             .children(circles)
             .children(rules)
+            .children(builder)
             .children(tags)
             .children(library_box)
             .into_any_element()
@@ -9129,6 +9131,7 @@ impl ProjectPane {
             || self.confirm_archive
             || self.confirm_delete.is_some()
             || self.rule_edit.is_some()
+            || self.tables.builds()
             || self.circles_open
             || self.tag_dialog.is_some()
             || self.library_box.is_some()

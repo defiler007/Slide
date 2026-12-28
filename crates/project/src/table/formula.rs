@@ -8,6 +8,8 @@
 //!   the cells in it are kept by their ids, between `⟦` and `⟧`: `⟦row.column⟧`, `⟦from:to⟧`, and
 //!   `⟦step!row.column⟧` for a cell in the table of another step. So it means the same cells
 //!   wherever they go. A `$` before a row or a column says that it stays when the formula is copied.
+//! - `⟦step!answer.answer⟧` is the answer of a step without a table: such a step is a table of one
+//!   cell, which is typed as `'MAT-001'!ANSWER`.
 //! - The step in `⟦step!…⟧` can also be a library's: it stands for the step that came from it. So a
 //!   library's formulas need no change in a project, whichever of its checklists come first.
 //! - A [`Book`] has the tables of a project as they are at the moment, and works out the formulas.
@@ -24,10 +26,10 @@ use ironcalc_base::cell::CellValue;
 use ironcalc_base::types::CellType;
 
 use super::{
-    CellId, Figure, Grid, GridCell, GridRow, Hidden, NumberStyle, Shape, Spot, Table, TableEntries,
-    column_name, is_formula,
+    CellId, Figure, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle, Setup, Shape, Spot,
+    Table, TableEntries, column_name, is_formula,
 };
-use crate::format::{AnswerValue, Checklist, Step};
+use crate::format::{AnswerType, AnswerValue, Checklist, NO_EXCEPTIONS, SEE_COMMENT, Step};
 
 const OPEN: char = '⟦';
 const CLOSE: char = '⟧';
@@ -42,6 +44,9 @@ const STACK: usize = 128 << 20;
 const DEEPEST: usize = 40;
 /// A cell that is always empty: no table goes that far.
 const NOWHERE: &str = "$AZ$2000";
+/// What the answer of a step without a table is called in formulas. In lower case it is the id of
+/// its row and column.
+pub const ANSWER: &str = "ANSWER";
 /// What stands for a cell that is not there any more.
 const GONE: &str = "#REF!";
 
@@ -106,6 +111,8 @@ pub enum BadFormula {
     NoCell(String),
     /// There is no such table.
     NoTable(String),
+    /// The step has no table: only its answer can be asked for.
+    NoAnswer(String),
     /// A word in it means nothing.
     NoWord(String),
     /// A function in it is not known.
@@ -372,6 +379,8 @@ pub struct Leaf<'a> {
 struct Sheet {
     step: String,
     list: String,
+    /// The step has no table: the one cell is its answer.
+    answer: bool,
     /// What formulas in its own checklist call it. Empty if more than one there is called that.
     code: String,
     /// What formulas in other checklists call it.
@@ -382,6 +391,9 @@ struct Sheet {
 
 impl Sheet {
     fn of(leaf: &Leaf<'_>) -> Option<Self> {
+        if leaf.step.answer_type != AnswerType::Table {
+            return Some(Self::of_answer(leaf));
+        }
         let table = leaf.step.table.as_ref()?;
         let none = TableEntries::default();
         let entries = match leaf.value {
@@ -405,11 +417,55 @@ impl Sheet {
         Some(Self {
             step: leaf.step.id.clone(),
             list: leaf.list.id.clone(),
+            answer: false,
             code: leaf.step.code.trim().to_owned(),
             name: String::new(),
             rows,
             grid,
         })
+    }
+
+    /// The answer of a step without a table, as the one cell of a table.
+    fn of_answer(leaf: &Leaf<'_>) -> Self {
+        let id = answer_cell();
+        let figure = leaf.value.map_or(Figure::Empty, answer_figure);
+        let row = RowAt {
+            id: id.row.clone(),
+            added: false,
+            like: None,
+            at: Some(0),
+        };
+        let column = GridColumn {
+            id: id.column.clone(),
+            width: None,
+        };
+        Self {
+            step: leaf.step.id.clone(),
+            list: leaf.list.id.clone(),
+            answer: true,
+            code: leaf.step.code.trim().to_owned(),
+            name: String::new(),
+            rows: vec![row],
+            grid: Grid {
+                columns: vec![column],
+                rows: vec![GridRow {
+                    id: id.row.clone(),
+                    like: None,
+                    added: false,
+                    repeats: false,
+                    cells: vec![GridCell {
+                        id,
+                        text: String::new(),
+                        entered: false,
+                        setup: Setup::default(),
+                        figure,
+                        hidden: false,
+                    }],
+                }],
+                fixed_rows: true,
+                shows_formulas: false,
+            },
+        }
     }
 
     fn formulas(&self) -> impl Iterator<Item = &super::GridCell> {
@@ -468,6 +524,39 @@ impl Sheet {
     }
 }
 
+/// The cell that stands for the answer of a step without a table.
+#[must_use]
+pub fn answer_cell() -> CellId {
+    let id = ANSWER.to_lowercase();
+    CellId::new(&id, &id)
+}
+
+/// What the answer of a step without a table is in formulas: a number if it is one. The choices
+/// are the same words for all people of a project, whatever their language is.
+fn answer_figure(value: &AnswerValue) -> Figure {
+    match value {
+        AnswerValue::Text(text) => Figure::answered(text),
+        AnswerValue::Choice(choice) => {
+            let word = choice_word(choice);
+            Figure::Text(word.map_or_else(|| choice.clone(), str::to_owned))
+        }
+        AnswerValue::Table(_) => Figure::Empty,
+    }
+}
+
+/// What formulas call the choice that is stored as `choice`.
+#[must_use]
+pub fn choice_word(choice: &str) -> Option<&'static str> {
+    Some(match choice {
+        "yes" => "Yes",
+        "no" => "No",
+        "na" => "N/A",
+        NO_EXCEPTIONS => "No exceptions",
+        SEE_COMMENT => "See comment",
+        _ => return None,
+    })
+}
+
 /// Which cells a link is about, by their places.
 enum Area {
     Cells {
@@ -515,6 +604,16 @@ pub(crate) struct Look {
     pub(crate) like: Option<String>,
 }
 
+/// A part of a formula to work out beside the tables.
+struct Extra<'a> {
+    /// The table and the cell that the formula is written in.
+    at: usize,
+    cell: &'a CellId,
+    part: &'a str,
+    /// All of it, if it can be read.
+    whole: Option<&'a str>,
+}
+
 /// The tables of a project as they are at the moment.
 #[derive(Default)]
 pub struct Book {
@@ -532,7 +631,7 @@ impl std::fmt::Debug for Book {
 }
 
 impl Book {
-    /// The tables of these steps. Steps without one are left out.
+    /// The tables of these steps, and the answers of those without one.
     #[must_use]
     pub fn new<'a>(leaves: impl IntoIterator<Item = Leaf<'a>>) -> Self {
         let mut out = Self::default();
@@ -564,6 +663,7 @@ impl Book {
             }
         }
         let mut taken = HashSet::new();
+        let mut last: HashMap<String, usize> = HashMap::new();
         for (sheet, (code, title)) in out.sheets.iter_mut().zip(names) {
             let alone = !code.is_empty() && uses.get(&code.to_lowercase()) == Some(&1);
             let name = if alone {
@@ -572,10 +672,11 @@ impl Book {
                 format!("[{title}]{code}")
             };
             let mut free = name.clone();
-            let mut number = 2;
+            // Many steps can be without a code: each goes on from the number before.
+            let number = last.entry(name.to_lowercase()).or_insert(1);
             while !taken.insert(free.to_lowercase()) {
+                *number += 1;
                 free = format!("{name} ({number})");
-                number += 1;
             }
             sheet.name = free;
         }
@@ -725,7 +826,7 @@ impl Book {
         let any = formulas.next().is_some();
         Results {
             figures: if any {
-                self.run(&needed, hidden)
+                self.run(&needed, hidden, None).0
             } else {
                 HashMap::new()
             },
@@ -733,7 +834,91 @@ impl Book {
         }
     }
 
-    fn run(&self, needed: &[usize], hidden: &Hidden) -> HashMap<String, HashMap<CellId, Figure>> {
+    /// What `part` of a formula that is being written in a cell of `step` comes to, as both are
+    /// typed. For cells from one to another that is what each of them has.
+    ///
+    /// # Errors
+    ///
+    /// Says what cannot be read, and why.
+    pub fn part(
+        &self,
+        step: &str,
+        cell: &CellId,
+        [part, whole]: [&str; 2],
+        style: &NumberStyle,
+        hidden: &Hidden,
+    ) -> Result<Vec<Figure>, BadFormula> {
+        let at = *self.steps.get(step).ok_or(BadFormula::Unreadable)?;
+        let part = part.trim().trim_start_matches('=');
+        let read = |typed: &str| self.read(step, cell, &format!("={typed}"), style);
+        let stored = match read(part) {
+            // More than one value by itself is what a range is.
+            Err(BadFormula::ManyValues) => self.stored(at, &format!("={part}"), style)?,
+            read => read?,
+        };
+        let whole = read(whole.trim().trim_start_matches('=')).ok();
+        let targets = |formula: &str| -> Vec<usize> {
+            let links = links(formula);
+            links.filter_map(|link| self.target(at, &link)).collect()
+        };
+        let mut steps = vec![step];
+        for formula in std::iter::once(&stored).chain(&whole) {
+            let more = targets(formula);
+            steps.extend(more.into_iter().map(|ix| self.sheets[ix].step.as_str()));
+        }
+        let needed = self.needed(&steps);
+        let extra = Extra {
+            at,
+            cell,
+            part: &stored,
+            whole: whole.as_deref(),
+        };
+        let (figures, value) = self.run(&needed, hidden, Some(&extra));
+        let mut pieces = pieces(&stored).into_iter();
+        let area = match (pieces.next(), pieces.next(), pieces.next()) {
+            (Some(Piece::Text("=")), Some(Piece::Link(link)), Some(Piece::Text("")))
+                if link.to.is_some() =>
+            {
+                self.target(at, &link).map(|target| {
+                    let own = (target == at).then_some(cell.row.as_str());
+                    (target, self.sheets[target].area(&link, own))
+                })
+            }
+            _ => None,
+        };
+        let Some((
+            target,
+            Area::Cells {
+                top,
+                bottom,
+                left,
+                right,
+            },
+        )) = area
+        else {
+            return Ok(vec![value.unwrap_or(Figure::Fault(Fault::Value))]);
+        };
+        let sheet = &self.sheets[target];
+        let made = figures.get(&sheet.step);
+        let rows = sheet.grid.rows[top..=bottom].iter();
+        let cells = rows.flat_map(|line| line.cells[left..=right].iter().map(move |c| (line, c)));
+        let figure = |(line, held): (&GridRow, &GridCell)| {
+            if hidden.hides(&sheet.step, &held.id, line.like.as_deref()) {
+                return Figure::Empty;
+            }
+            let made = made.and_then(|made| made.get(&held.id));
+            made.unwrap_or(&held.figure).clone()
+        };
+        Ok(cells.map(figure).collect())
+    }
+
+    /// The results of the formulas in the `needed` tables, and that of `extra`.
+    fn run(
+        &self,
+        needed: &[usize],
+        hidden: &Hidden,
+        extra: Option<&Extra<'_>>,
+    ) -> (HashMap<String, HashMap<CellId, Figure>>, Option<Figure>) {
         let is_hidden = |ix: usize, line: &GridRow, cell: &GridCell| {
             hidden.hides(&self.sheets[ix].step, &cell.id, line.like.as_deref())
         };
@@ -747,13 +932,21 @@ impl Book {
                     if is_hidden(*ix, line, cell) {
                         continue;
                     }
-                    let what = if is_formula(&cell.text) {
-                        let (formula, lacks) = self.plain(*ix, &line.id, &cell.text);
+                    // The cell being written has what is written so far.
+                    let written = extra.filter(|extra| extra.at == *ix && *extra.cell == cell.id);
+                    let text = match written {
+                        Some(extra) => extra.whole.unwrap_or_default(),
+                        None => &cell.text,
+                    };
+                    let what = if is_formula(text) {
+                        let (formula, lacks) = self.plain(*ix, &line.id, text);
                         if lacks {
                             missing.insert(made.len());
                         }
                         made.push((*ix, line, cell));
                         Put::Formula(formula)
+                    } else if written.is_some() {
+                        continue;
                     } else {
                         match &cell.figure {
                             Figure::Number(number, _) => Put::Number(*number),
@@ -765,10 +958,23 @@ impl Book {
                 }
             }
         }
+        if let Some(extra) = extra {
+            let (formula, _) = self.plain(extra.at, &extra.cell.row, extra.part);
+            puts.push(((0, 1, 1), Put::Formula(formula)));
+        }
         let names = needed.iter().map(|ix| format!("T{ix}")).collect();
         let Some(figures) = figures_of(names, puts) else {
-            return HashMap::new();
+            return (HashMap::new(), None);
         };
+        let value = extra.and_then(|extra| {
+            Some(match figures.last()? {
+                Figure::Number(number, _) => {
+                    let shape = self.shape_of(extra.at, &extra.cell.row, extra.part);
+                    Figure::Number(*number, shape)
+                }
+                figure => figure.clone(),
+            })
+        });
         let mut out: HashMap<String, HashMap<CellId, Figure>> = needed
             .iter()
             .map(|ix| (self.sheets[*ix].step.clone(), HashMap::new()))
@@ -785,7 +991,7 @@ impl Book {
                 held.insert(cell.id.clone(), figure);
             }
         }
-        out
+        (out, value)
     }
 
     /// What the cells come to that `wanted` names with their steps. One that is hidden or not there
@@ -873,12 +1079,15 @@ impl Book {
             let bare = name.strip_prefix('\'');
             let bare = bare.and_then(|name| name.strip_suffix('\''));
             let name = bare.map_or_else(|| name.to_owned(), |name| name.replace("''", "'"));
-            if let Some(own) = own {
-                return self.find(own, &name);
-            }
-            let name = name.to_lowercase();
-            let mut names = self.sheets.iter().map(|sheet| sheet.name.to_lowercase());
-            names.position(|held| held == name)
+            let found = if let Some(own) = own {
+                self.find(own, &name)
+            } else {
+                let name = name.to_lowercase();
+                let mut names = self.sheets.iter().map(|sheet| sheet.name.to_lowercase());
+                names.position(|held| held == name)
+            };
+            // An answer has no parts, and is hidden with its step.
+            found.filter(|at| !self.sheets[*at].answer)
         };
         let whole = |at: usize| Spot {
             step: self.sheets[at].step.clone(),
@@ -982,9 +1191,13 @@ impl Book {
     #[must_use]
     pub fn cell_name(&self, step: &str, other: &str, cell: &CellId) -> Option<String> {
         let (from, to) = (*self.steps.get(step)?, *self.steps.get(other)?);
-        let name = self.sheets[to].grid.name(cell)?;
+        let sheet = &self.sheets[to];
+        let mut name = sheet.grid.name(cell)?;
         if from == to {
             return Some(name);
+        }
+        if sheet.answer {
+            ANSWER.clone_into(&mut name);
         }
         let table = self.called(from, to).replace('\'', "''");
         Some(format!("'{table}'!{name}"))
@@ -1032,6 +1245,10 @@ impl Book {
         if target != at {
             let _ = write!(out, "'{}'!", self.called(at, target).replace('\'', "''"));
         }
+        if sheet.answer {
+            out.push_str(ANSWER);
+            return out;
+        }
         out.push_str(&name(&link.from, top, left));
         if let Some(to) = &link.to {
             let _ = write!(out, ":{}", name(to, bottom, right));
@@ -1052,6 +1269,18 @@ impl Book {
         style: &NumberStyle,
     ) -> Result<String, BadFormula> {
         let at = *self.steps.get(step).ok_or(BadFormula::Unreadable)?;
+        let out = self.stored(at, typed, style)?;
+        if out.chars().count() > LONGEST
+            || self.spelled(at, &cell.row, &out).0.len() > LONGEST_PLAIN
+        {
+            return Err(BadFormula::TooLong);
+        }
+        self.try_out(at, cell, &out)?;
+        Ok(out)
+    }
+
+    /// What was typed in the table `at`, with the cells in it by their ids.
+    fn stored(&self, at: usize, typed: &str, style: &NumberStyle) -> Result<String, BadFormula> {
         if typed.trim() == "=" {
             return Err(BadFormula::Unreadable);
         }
@@ -1064,14 +1293,7 @@ impl Book {
             out: String::new(),
         };
         reader.run()?;
-        let out = reader.out;
-        if out.chars().count() > LONGEST
-            || self.spelled(at, &cell.row, &out).0.len() > LONGEST_PLAIN
-        {
-            return Err(BadFormula::TooLong);
-        }
-        self.try_out(at, cell, &out)?;
-        Ok(out)
+        Ok(reader.out)
     }
 
     /// Has the engine read a formula, with all cells empty.
@@ -1119,6 +1341,9 @@ impl Book {
             let Some(target) = self.target(at, link) else {
                 return;
             };
+            if self.sheets[target].answer {
+                return;
+            }
             let grid = &self.sheets[target].grid;
             for corner in link.corners() {
                 if !corner.stays_row {
@@ -1520,7 +1745,14 @@ impl Reader<'_> {
             self.ix += 1;
         }
         let word: String = self.text[from..self.ix].iter().collect();
-        let place = cell_name(&word);
+        let place = if self.book.sheets[target].answer {
+            if !word.eq_ignore_ascii_case(ANSWER) || self.peek() == Some(':') {
+                return Err(BadFormula::NoAnswer(word));
+            }
+            cell_name("A1")
+        } else {
+            cell_name(&word)
+        };
         let grid = &self.book.sheets[target].grid;
         let held = place.and_then(|place| {
             Some(Corner {

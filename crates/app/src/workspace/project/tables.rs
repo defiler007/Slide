@@ -8,8 +8,10 @@
 //! In author mode a table is shown as its author made it, and every change goes to the checklist;
 //! in user mode it is shown with what was entered, and that is saved as the step's answer.
 
+mod builder;
 mod draw;
 mod formulas;
+mod functions;
 mod menu;
 
 use std::cell::{Cell, RefCell};
@@ -27,6 +29,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+use self::builder::Builder;
 pub(super) use self::formulas::table_steps;
 use self::formulas::{Copied, Pointed, Sums, bad_text};
 use self::menu::{CellMenu, Sizing, Styling};
@@ -231,6 +234,10 @@ pub(super) struct Tables {
     editor: Option<Editor>,
     /// The field it was typed in, until the keyboard went on from there.
     field: Option<gpui::FocusHandle>,
+    builder: Option<Builder>,
+    pub(super) builder_frame: super::frame::Frame,
+    /// Those of the builder, until the keyboard went on from there.
+    fields: Vec<gpui::FocusHandle>,
     menu: Option<CellMenu>,
     styling: Option<Styling>,
     sizing: Option<Sizing>,
@@ -266,6 +273,9 @@ impl Tables {
             dragging: false,
             editor: None,
             field: None,
+            builder: None,
+            builder_frame: super::frame::Frame::default(),
+            fields: Vec::new(),
             menu: None,
             styling: None,
             sizing: None,
@@ -329,6 +339,7 @@ impl Tables {
     /// Nothing is picked or open any more.
     pub(super) fn dismiss(&mut self) {
         self.close_menus();
+        self.builder = None;
         self.picked = None;
         self.before = None;
     }
@@ -354,6 +365,7 @@ impl Tables {
     pub(super) fn typing(&self, window: &Window, cx: &App) -> bool {
         let editor = self.editor.as_ref();
         editor.is_some_and(|held| held.input.focus_handle(cx).is_focused(window))
+            || self.building(window, cx)
     }
 
     /// The changes that did not get to the file yet.
@@ -726,6 +738,7 @@ impl ProjectPane {
     /// Takes the keyboard from the field of a cell that is not written in any more, whatever it
     /// was closed by. One in a step that a rule hides now is closed too.
     pub(super) fn leave_closed_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.check_builder(window, cx);
         let step = self.tables.editor.as_ref().map(|editor| &editor.step);
         if step.is_some_and(|id| !self.show_all_steps && !self.judged().shows_step(id)) {
             self.finish_cell(cx);

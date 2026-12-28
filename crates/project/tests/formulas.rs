@@ -13,8 +13,8 @@
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, Hidden,
-    NumberStyle, Shape, Step, TableEdit, TableEntries, add_table_step, copy_checklist,
+    Actor, AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid,
+    Hidden, NumberStyle, Shape, Step, TableEdit, TableEntries, add_table_step, copy_checklist,
     create_checklist, create_project, docs_dir, edit_table, load_checklist, update_step,
 };
 
@@ -433,4 +433,167 @@ fn a_copied_checklist_takes_from_its_own_tables() {
         (shown(&all, "ALL", "A1"), shown(&all, "ALL", "A2")),
         ("5".into(), "50".into())
     );
+}
+
+/// Adds a step without a table, answered with `value`.
+fn ask(path: &Path, code: &str, kind: AnswerType, value: Option<AnswerValue>) {
+    let made = arke_project::add_step(path, None, &me()).unwrap();
+    let step = made.groups.last().unwrap().steps.last().unwrap();
+    update_step(path, &step.id, code, "Ask", kind, &me()).unwrap();
+    let given = arke_project::StepPatch {
+        step_id: step.id.clone(),
+        value,
+        comment: String::new(),
+        complete: false,
+        expected_revision: load_checklist(path)
+            .unwrap()
+            .step(&step.id)
+            .unwrap()
+            .answer
+            .revision,
+    };
+    arke_project::save_answers(path, &[given], &me()).unwrap();
+}
+
+#[test]
+fn formulas_take_the_answers_of_steps_without_a_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let own = list(&root, "Materiality", &["MAT"]);
+    let other = list(&root, "Planning", &[]);
+    let text = |text: &str| Some(AnswerValue::Text(text.into()));
+    ask(&own, "BASE-1", AnswerType::Text, text("€ 1.250.000,50"));
+    ask(&own, "NOTE", AnswerType::Text, text("about 5"));
+    ask(&own, "NONE", AnswerType::Text, None);
+    let yes = Some(AnswerValue::Choice("yes".into()));
+    ask(&other, "RISK", AnswerType::YesNoNa, yes);
+    let lists = [own.as_path(), other.as_path()];
+    write(
+        &lists,
+        "MAT",
+        &[
+            ("A1", "='BASE-1'!ANSWER*2%"),
+            ("A2", "=IF(RISK!answer=\"yes\",1,2)"),
+            ("A3", "='NOTE'!ANSWER*2"),
+            ("A4", "=NONE!ANSWER+1"),
+        ],
+    );
+    assert_eq!(shown(&lists, "MAT", "A1"), "25000.01");
+    assert_eq!(shown(&lists, "MAT", "A2"), "1");
+    assert_eq!(
+        figure(&lists, "MAT", "A3"),
+        Figure::Fault(Fault::Value),
+        "words are no number"
+    );
+    assert_eq!(shown(&lists, "MAT", "A4"), "1", "no answer is nothing");
+    assert_eq!(
+        typed(&lists, "MAT", "A2", &GREEK),
+        "=IF('RISK'!ANSWER=\"yes\";1;2)"
+    );
+    // The answer stays the same one wherever the formula or the step's code goes.
+    let edit = {
+        let held = [load_checklist(&own).unwrap()];
+        let step = step(&held[0], "MAT");
+        let (from, to) = (id(&step, "A1"), id(&step, "B3"));
+        let text = grid(&step).cell(&from).unwrap().text.clone();
+        let text = Book::of_lists(&held).copied(&step.id, &text, &from, &to);
+        (step.id, TableEdit::Write(vec![(to, text)]))
+    };
+    edit_table(&own, &edit.0, &[edit.1], &me()).unwrap();
+    assert_eq!(shown(&lists, "MAT", "B3"), "25000.01");
+    let asked = step(&load_checklist(&own).unwrap(), "BASE-1");
+    update_step(&own, &asked.id, "SALES", "Ask", AnswerType::Text, &me()).unwrap();
+    assert_eq!(typed(&lists, "MAT", "B3", &PLAIN), "='SALES'!ANSWER*2%");
+    // A copy takes from its own steps.
+    let copy = docs_dir(&root).join("Copy.list");
+    copy_checklist(&own, &copy, &me()).unwrap();
+    let lists = [copy.as_path(), own.as_path(), other.as_path()];
+    assert_eq!(typed(&lists, "MAT", "B3", &PLAIN), "='SALES'!ANSWER*2%");
+    let held = [load_checklist(&own).unwrap()];
+    let table = step(&held[0], "MAT");
+    let book = Book::of_lists(&held);
+    let read = |typed: &str| book.read(&table.id, &id(&table, "C1"), typed, &PLAIN);
+    for typed in ["='SALES'!A1", "='SALES'!ANSWER:ANSWER"] {
+        assert!(
+            matches!(read(typed), Err(BadFormula::NoAnswer(_))),
+            "{typed}"
+        );
+    }
+    assert!(
+        book.spot(&table.id, "SALES").is_none(),
+        "no part of a table"
+    );
+}
+
+#[test]
+fn an_answer_is_a_number_if_it_reads_as_one() {
+    for (answer, number) in [
+        ("1500", 1500.),
+        ("1,500", 1500.),
+        ("1.500", 1500.),
+        ("1,5", 1.5),
+        ("1.50", 1.5),
+        ("0,125", 0.125),
+        ("1.234,5", 1234.5),
+        ("1,234.567", 1234.567),
+        ("1.234.567", 1_234_567.),
+        ("-€ 12 000", -12000.),
+        ("2,5%", 0.025),
+        ("5 %", 0.05),
+        ("$3", 3.),
+    ] {
+        let Figure::Number(found, _) = Figure::answered(answer) else {
+            panic!("{answer} is a number");
+        };
+        assert!((found - number).abs() < 1e-9, "{answer}: {found}");
+    }
+    assert!(matches!(
+        Figure::answered("2026-12-31"),
+        Figure::Number(_, Shape::Date)
+    ));
+    for text in [
+        "12/2026",
+        "1,23,4",
+        "1.2.3",
+        "five",
+        "12 apples",
+        "-",
+        "%",
+        ".",
+        "1e5",
+        "12,34.5,6",
+    ] {
+        assert_eq!(Figure::answered(text), Figure::Text(text.into()));
+    }
+    assert_eq!(Figure::answered("  "), Figure::Empty);
+}
+
+#[test]
+fn each_part_of_a_formula_says_what_it_comes_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let own = list(&root, "Materiality", &["MAT", "TM"]);
+    let lists = [own.as_path()];
+    write(&lists, "MAT", &[("A1", "10"), ("A2", "=A1*2"), ("A4", "x")]);
+    write(&lists, "TM", &[("B1", "5%")]);
+    let held = [load_checklist(&own).unwrap()];
+    let table = step(&held[0], "MAT");
+    let book = Book::of_lists(&held);
+    let whole = "=SUM(A1:A3)*'TM'!B1";
+    let part = |part: &str| {
+        let cell = id(&table, "C1");
+        let hidden = Hidden::default();
+        let found = book.part(&table.id, &cell, [part, whole], &PLAIN, &hidden);
+        found.map(|figures| {
+            let shown = figures.iter().map(|figure| figure.shown(None, &PLAIN));
+            shown.collect::<Vec<_>>().join("|")
+        })
+    };
+    assert_eq!(part("A1:A4").unwrap(), "10|20||x");
+    assert_eq!(part("SUM(A1:A3)").unwrap(), "30");
+    assert_eq!(part("'TM'!B1").unwrap(), "5%");
+    assert_eq!(part(whole).unwrap(), "1.5");
+    assert_eq!(part("C1+1").unwrap(), "2.5", "itself, as it is written");
+    assert_eq!(part("A2"), Ok("20".into()));
+    assert!(part("SUM(").is_err());
 }

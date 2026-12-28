@@ -10,17 +10,18 @@ use std::rc::Rc;
 
 use arke_project::{
     AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, GridCell,
-    Hidden, Leaf, Results, Shape, Step, Table, is_formula,
+    Hidden, Leaf, NumberStyle, Results, Shape, Step, Table, is_formula,
 };
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px};
 use rust_i18n::t;
 
 use super::super::ProjectPane;
 use super::{Access, Block, Editor, Picked};
+use crate::components::{Button, ButtonSize};
 use crate::theme;
 
 /// All tables of the project, with what their formulas come to.
-pub(super) struct Worked {
+pub(in crate::workspace::project) struct Worked {
     made_of: Vec<Source>,
     pub(super) book: Book,
     /// Of the open checklist's tables, and of those that these need.
@@ -30,28 +31,48 @@ pub(super) struct Worked {
     minute: u64,
 }
 
-/// A table as it was when the formulas were worked out.
+impl Worked {
+    /// What a part of a formula that is being written comes to.
+    pub(super) fn part(
+        &self,
+        step: &str,
+        cell: &CellId,
+        part: [&str; 2],
+        style: &NumberStyle,
+    ) -> Result<Vec<Figure>, BadFormula> {
+        self.book.part(step, cell, part, style, &self.hidden)
+    }
+
+    /// Puts the results in the table of any step of the project.
+    pub(super) fn put_in(&self, step: &str, grid: &mut Grid) {
+        let results = self.book.work_out(&[step], &self.hidden);
+        results.put_in(step, grid);
+    }
+}
+
+/// A table, or an answer, as it was when the formulas were worked out.
 struct Source {
     list: String,
     title: String,
     revision: u64,
     step: String,
     code: String,
-    table: Table,
+    /// `None` for a step without one.
+    table: Option<Table>,
     value: Option<AnswerValue>,
 }
 
 impl Source {
-    fn of(leaf: &Leaf<'_>) -> Option<Self> {
-        Some(Self {
+    fn of(leaf: &Leaf<'_>) -> Self {
+        Self {
             list: leaf.list.id.clone(),
             title: leaf.list.title.clone(),
             revision: leaf.list.revision,
             step: leaf.step.id.clone(),
             code: leaf.step.code.clone(),
-            table: leaf.step.table.clone()?,
+            table: table_of(leaf.step).cloned(),
             value: leaf.value.cloned(),
-        })
+        }
     }
 
     fn is(&self, leaf: &Leaf<'_>) -> bool {
@@ -60,7 +81,7 @@ impl Source {
             && self.list == leaf.list.id
             && self.title == leaf.list.title
             && self.code == leaf.step.code
-            && Some(&self.table) == leaf.step.table.as_ref()
+            && self.table.as_ref() == table_of(leaf.step)
             && self.value.as_ref() == leaf.value
     }
 }
@@ -85,8 +106,8 @@ impl Sums {
 /// What clicked cells put in the formula being typed.
 pub(super) struct Pointed {
     /// Where it is in the text.
-    at: Range<usize>,
-    from: Picked,
+    pub(super) at: Range<usize>,
+    pub(super) from: Picked,
     /// The mouse button is still down.
     pub(super) dragging: bool,
 }
@@ -121,6 +142,13 @@ pub(super) fn bad_text(bad: &BadFormula) -> String {
         BadFormula::Unreadable => t!("table.bad_formula"),
         BadFormula::NoCell(name) => t!("table.bad_cell", name = name),
         BadFormula::NoTable(name) => t!("table.bad_table", name = name),
+        BadFormula::NoAnswer(name) => {
+            t!(
+                "table.bad_answer",
+                name = name,
+                answer = arke_project::ANSWER
+            )
+        }
         BadFormula::NoWord(name) => t!("table.bad_word", name = name),
         BadFormula::NoFunction => t!("table.bad_function"),
         BadFormula::ManyValues => t!("table.bad_many"),
@@ -129,18 +157,24 @@ pub(super) fn bad_text(bad: &BadFormula) -> String {
     .into_owned()
 }
 
+/// The table that the step is answered in. One that is answered in another way can still keep one.
+pub(super) fn table_of(step: &Step) -> Option<&Table> {
+    let table = step.table.as_ref();
+    table.filter(|_| step.answer_type == AnswerType::Table)
+}
+
 /// The ids of a checklist's steps with a table.
 pub(in crate::workspace::project) fn table_steps(list: &Checklist) -> impl Iterator<Item = &str> {
     let steps = list.groups.iter().flat_map(|group| &group.steps);
     steps
-        .filter(|step| step.table.is_some() && step.answer_type == AnswerType::Table)
+        .filter(|step| table_of(step).is_some())
         .map(|step| step.id.as_str())
 }
 
 impl ProjectPane {
-    /// The tables of the project's checklists. In the open one they have what is typed so far, or
-    /// with `defines` nothing that was entered.
-    fn leaves(&self, defines: bool) -> Vec<Leaf<'_>> {
+    /// The steps of the project's checklists, if any of them has a table. In the open one they have
+    /// what is typed so far, or with `defines` nothing that was entered.
+    pub(super) fn leaves(&self, defines: bool) -> Vec<Leaf<'_>> {
         let open_path = self.checklist_path.as_ref();
         let open = self.checklist.as_ref();
         let mut lists: Vec<(&Checklist, bool)> = self
@@ -157,14 +191,17 @@ impl ProjectPane {
             lists.push((open, true));
         }
         let mut out = Vec::new();
+        if !lists
+            .iter()
+            .any(|(list, _)| table_steps(list).next().is_some())
+        {
+            return out;
+        }
         for (list, open) in lists {
             for step in list.groups.iter().flat_map(|group| &group.steps) {
-                if step.table.is_none() || step.answer_type != AnswerType::Table {
-                    continue;
-                }
                 let draft = self.drafts.get(&step.id).filter(|_| open);
                 let value = match draft {
-                    _ if open && defines => None,
+                    _ if open && defines && table_of(step).is_some() => None,
                     Some(draft) => draft.value.as_ref(),
                     None => step.answer.value.as_ref(),
                 };
@@ -212,7 +249,7 @@ impl ProjectPane {
             None => Results::default(),
         };
         let worked = Rc::new(Worked {
-            made_of: leaves.iter().filter_map(Source::of).collect(),
+            made_of: leaves.iter().map(Source::of).collect(),
             book,
             results,
             hidden,
@@ -295,25 +332,60 @@ impl ProjectPane {
         let step = self.open_step(&editor.step)?;
         let grid = self.table_grid(step, editor.defines)?;
         let cell = grid.cell(&editor.cell)?;
-        let text = match self.stored_text(&editor.step, cell, typed, editor.defines) {
-            Ok(text) => text,
+        let cells = self.for_cells(&editor.step, cell, typed, &editor.fill, editor.defines);
+        let all = match cells {
+            Ok(cells) => cells.into_iter(),
             Err(bad) => return Some(Err(bad)),
         };
-        let worked = self.worked(editor.defines);
-        let others = editor.fill.iter().map(|id| {
+        let new: Vec<_> = all
+            .filter(|(id, text)| grid.cell(id).is_some_and(|cell| cell.text != *text))
+            .collect();
+        (!new.is_empty()).then_some(Ok(new))
+    }
+
+    /// What was typed for `cell` as it is stored there and in the cells of `fill`, in each with its
+    /// own cells in the formula.
+    pub(super) fn for_cells(
+        &self,
+        step: &str,
+        cell: &GridCell,
+        typed: &str,
+        fill: &[CellId],
+        defines: bool,
+    ) -> Result<Vec<(CellId, String)>, BadFormula> {
+        let text = self.stored_text(step, cell, typed, defines)?;
+        let worked = self.worked(defines);
+        let others = fill.iter().map(|id| {
             let text = if is_formula(&text) {
-                worked.book.copied(&editor.step, &text, &editor.cell, id)
+                worked.book.copied(step, &text, &cell.id, id)
             } else {
                 text.clone()
             };
             (id.clone(), text)
         });
-        let first = (editor.cell.clone(), text.clone());
-        let all = std::iter::once(first).chain(others);
-        let new: Vec<_> = all
-            .filter(|(id, text)| grid.cell(id).is_some_and(|cell| cell.text != *text))
-            .collect();
-        (!new.is_empty()).then_some(Ok(new))
+        let first = (cell.id.clone(), text.clone());
+        Ok(std::iter::once(first).chain(others).collect())
+    }
+
+    /// What picked cells, which are in `grid`, are called in a formula of the step `own`.
+    pub(super) fn picked_name(
+        &self,
+        own: &str,
+        grid: &Grid,
+        picked: &Picked,
+        defines: bool,
+    ) -> Option<String> {
+        let block = Block::of(grid, picked)?;
+        let corner = |row: usize, column: usize| &grid.rows[row].cells[column].id;
+        let first = corner(block.top, block.left);
+        let last = corner(block.bottom, block.right);
+        let book = &self.worked(defines).book;
+        let mut name = book.cell_name(own, &picked.step, first)?;
+        if first != last {
+            name.push(':');
+            name.push_str(&grid.name(last)?);
+        }
+        Some(name)
     }
 
     /// Opens the picked cell for a formula. With more of them picked it goes in all that are empty
@@ -367,17 +439,7 @@ impl ProjectPane {
         }
         let name = || {
             let grid = self.table_grid(self.open_step(&picked.step)?, editor.defines)?;
-            let block = Block::of(&grid, picked)?;
-            let corner = |row: usize, column: usize| &grid.rows[row].cells[column].id;
-            let first = corner(block.top, block.left);
-            let last = corner(block.bottom, block.right);
-            let book = &self.worked(editor.defines).book;
-            let mut name = book.cell_name(&editor.step, &picked.step, first)?;
-            if first != last {
-                name.push(':');
-                name.push_str(&grid.name(last)?);
-            }
-            Some(name)
+            self.picked_name(&editor.step, &grid, picked, editor.defines)
         };
         let Some(name) = name() else {
             return false;
@@ -422,7 +484,8 @@ impl ProjectPane {
         self.point_at(&picked, cx);
     }
 
-    /// The bar over a table for its author: the picked cell, and what is in it as it is typed.
+    /// The bar over a table, for its author and for users who are to see it: the picked cell, and
+    /// what is in it as it is typed.
     pub(super) fn formula_bar(
         &self,
         step: &Step,
@@ -436,7 +499,7 @@ impl ProjectPane {
         let editor = editor.filter(|editor| editor.step == step.id);
         let text = match (editor, cell) {
             (Some(editor), _) => editor.input.read(cx).text().to_owned(),
-            (None, Some(cell)) => self.typed_text(&step.id, cell, true),
+            (None, Some(cell)) => self.typed_text(&step.id, cell, self.defines_tables(cx)),
             _ => String::new(),
         };
         let mut name = cell.and_then(|cell| grid.name(&cell.id));
@@ -446,6 +509,11 @@ impl ProjectPane {
                 name = name.map(|first| format!("{first}–{last}"));
             }
         }
+        let writes = match access {
+            Access::Define => cell.is_some(),
+            Access::Fill => cell.is_some_and(GridCell::is_open),
+            Access::Look => false,
+        };
         let empty = is_formula(text.trim()) && text.trim() == "=";
         let selector = format!("table-formula-{}", step.id);
         let part = || div().flex_none().text_color(theme::text_subtle());
@@ -467,9 +535,14 @@ impl ProjectPane {
                     .min_w(theme::scaled_px(44.))
                     .child(name.unwrap_or_default()),
             )
-            .child(part().italic().child("fx"))
+            .child(Self::formula_button(
+                &step.id,
+                writes || editor.is_some(),
+                cx,
+            ))
             .child(
                 div()
+                    .id("formula-text")
                     .flex_1()
                     .min_w(px(0.))
                     .truncate()
@@ -478,14 +551,30 @@ impl ProjectPane {
                         t!("table.formula_hint").into_owned()
                     } else {
                         text.replace(['\r', '\n'], " ")
+                    })
+                    .when(writes && editor.is_none(), |d| {
+                        d.cursor_text()
+                            .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                                pane.write_cell(None, window, cx);
+                            }))
                     }),
             )
-            .when(access == Access::Define && editor.is_none(), |d| {
-                d.cursor_text()
-                    .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
-                        pane.write_cell(None, window, cx);
-                    }))
-            })
             .into_any_element()
+    }
+
+    /// Opens the formula builder for the picked cell.
+    fn formula_button(step: &str, on: bool, cx: &mut Context<Self>) -> Button {
+        let id = step.to_owned();
+        Button::new(SharedString::from(format!("table-fx-{step}")), "fx")
+            .key_stop()
+            .size(ButtonSize::Small)
+            .disabled(!on)
+            .tooltip(crate::workspace::tooltip(
+                t!("table.builder_open").into_owned(),
+            ))
+            .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                pane.open_builder(&id, window, cx);
+            }))
     }
 }

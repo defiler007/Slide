@@ -222,8 +222,10 @@ impl ProjectPane {
         let picked = picked.filter(|picked| picked.step == step.id);
         let picked =
             picked.and_then(|picked| Some((Block::of(&grid, picked)?, grid.place(&picked.from)?)));
-        let headed = self.defines_tables(cx);
-        let marks = if headed {
+        let defines = self.defines_tables(cx);
+        // What a formula says is of no use without the names of the cells.
+        let headed = defines || grid.shows_formulas;
+        let marks = if defines {
             self.hiding_rules(&step.id)
         } else {
             Vec::new()
