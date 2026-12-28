@@ -1911,20 +1911,14 @@ impl ProjectPane {
                     self.show_all(!hide);
                 }
                 self.preview_loaded(found_again, window, cx);
-                let admin = loaded
-                    .project
-                    .state
-                    .member(&actor.account)
-                    .is_some_and(|m| m.role == Role::Admin && m.status == MemberStatus::Approved);
+
                 // Ticks not saved yet stay while the settings are open.
                 if !self.settings_showing() {
                     self.setup = loaded.project.state.policies.clone();
                     self.setup_details = loaded.project.state.details.clone();
                 }
-                self.setup_needed = admin
-                    && !self.setup_put_off
-                    && !loaded.project.state.setup_done
-                    && loaded.project.state.archived.is_none();
+                self.setup_needed =
+                    !self.setup_put_off && wants_setup(&loaded.project.state, &actor.account);
                 self.project = Some(loaded.project);
                 self.guard_library(window, cx);
                 if loaded.list_gone {
@@ -13071,6 +13065,14 @@ impl Unsaved {
         }
         result
     }
+}
+
+/// Whether this is a new project whose settings its admin has not gone through yet.
+fn wants_setup(state: &arke_project::ProjectState, account: &str) -> bool {
+    let admin = state
+        .member(account)
+        .is_some_and(|m| m.role == Role::Admin && m.status == MemberStatus::Approved);
+    admin && !state.setup_done && state.archived.is_none()
 }
 
 fn project_field(focused: bool) -> gpui::Div {
