@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use arke_project::{
-    Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, StepPatch, adopt_dropped_lists,
-    append_library_checklist, copy_item, create_checklist, create_project, docs_dir,
+    Actor, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, StepPatch,
+    adopt_dropped_lists, copy_item, create_checklist, create_project, docs_dir, import_items,
     load_checklist, load_project, load_signoffs, note_deleted, rename_item, restore_deleted,
     save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags, set_sign_mark,
     stamp_new_files,
@@ -210,12 +210,15 @@ fn a_damaged_sign_off_file_is_reported_and_left_as_it_is() {
 #[test]
 fn answers_survive_steps_added_from_the_library_at_the_same_time() {
     let held = held();
-    let source = held.dir.path().join("source.list");
-    fs::copy(&held.list, &source).unwrap();
+    let source = held.dir.path().join("source");
+    fs::create_dir(&source).unwrap();
+    fs::copy(&held.list, source.join("source.list")).unwrap();
+    let pick = Pick::all(&arke_project::read_library(&source).unwrap());
     thread::scope(|scope| {
         let added = scope.spawn(|| {
             for _ in 0..20 {
-                append_library_checklist(&held.list, &source, &held.me).unwrap();
+                let into = ImportInto::Checklist(&held.list);
+                import_items(&held.root, &source, &pick, into, &held.me).unwrap();
             }
         });
         for n in 0..20 {

@@ -300,8 +300,8 @@ fn a_plain_folder_of_checklists_becomes_a_library() {
     assert!(set_up_library(&plain, &me()).is_err());
     // A project can still take its checklists from it.
     let client = held.dir.path().join("Client");
-    arke_project::import_library(&client, held.dir.path(), "Old").unwrap();
-    assert!(docs_dir(&client).join("Bank.list").exists());
+    arke_project::import_library(&client, held.dir.path(), "Old", &me()).unwrap();
+    assert!(docs_dir(&client).join("Cash").join("Bank.list").exists());
 }
 
 #[test]
@@ -384,12 +384,10 @@ fn checklists_of_a_client_leave_their_answers_behind_in_a_library() {
     // A client's project is no library to take anything from.
     let names = arke_project::list_libraries(held.dir.path());
     assert_eq!(names, ["Audit", "Old"]);
-    let found = arke_project::list_library_checklists(held.dir.path());
-    assert!(
-        found
-            .iter()
-            .all(|(_, path)| !path.starts_with(&client.root))
-    );
+    fs::rename(&client.root, plain.join("Client")).unwrap();
+    let stock = arke_project::read_library(&plain).unwrap();
+    assert_eq!(stock.lists.len(), 1);
+    assert!(arke_project::read_library(&plain.join("Client")).is_err());
 }
 
 #[test]

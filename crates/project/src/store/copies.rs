@@ -19,7 +19,7 @@ pub(super) struct NewIds {
 
 impl NewIds {
     /// Gives `list`'s groups and steps new ids. Its own rules are pointed at them by [`Self::aim`].
-    fn renew(&mut self, list: &mut Checklist) -> HashMap<String, String> {
+    pub(super) fn renew(&mut self, list: &mut Checklist) -> HashMap<String, String> {
         let mut own = HashMap::new();
         let mut renew = |id: &mut String| {
             let next = new_id();
@@ -37,7 +37,12 @@ impl NewIds {
 
     /// Points the rules of a copy at the copies of what they were about. A target that was not
     /// copied stays only if it is `known` in the project the copy is in.
-    fn aim(&self, list: &mut Checklist, own: &HashMap<String, String>, known: &HashSet<String>) {
+    pub(super) fn aim(
+        &self,
+        list: &mut Checklist,
+        own: &HashMap<String, String>,
+        known: &HashSet<String>,
+    ) {
         let aim = |rules: &mut Vec<StepRule>| {
             for rule in rules.iter_mut() {
                 rule.id = new_id();
@@ -204,6 +209,7 @@ pub(super) fn reidentify_all(
         list.revision = 1;
         list.sign_off = None;
         list.library = None;
+        list.taken.clear();
         for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
             step.answer.complete = false;
             step.answer.initials = None;

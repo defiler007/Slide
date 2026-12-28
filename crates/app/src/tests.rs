@@ -117,6 +117,7 @@ mod preview_shelf;
 mod preview_text;
 mod program_marks;
 mod project_files;
+mod project_import;
 mod project_library;
 mod project_password;
 mod project_rules;

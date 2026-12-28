@@ -12,12 +12,12 @@ use std::path::{Path, PathBuf};
 
 use arke_project::{
     Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, Role, RuleWhen, StepPatch, StepRule,
-    add_group, add_step, adopt_dropped_lists, append_library_checklist, approve_member,
-    archive_project, check_library_updates, checks_lost, copy_item, create_checklist,
-    create_project, docs_dir, forget_missing, import_library, list_is_locked, list_libraries,
-    list_tree, load_checklist, load_history, load_project, load_signoffs, missing_files, move_item,
-    note_project_open, open_project, place_item, place_step, project_summary, rebuild_checks,
-    rename_item, request_role, reseal_project_opens, save_answers, save_setup, scan_integrity,
+    add_group, add_step, adopt_dropped_lists, approve_member, archive_project,
+    check_library_updates, checks_lost, copy_item, create_checklist, create_project, docs_dir,
+    forget_missing, import_library, list_is_locked, list_libraries, list_tree, load_checklist,
+    load_history, load_project, load_signoffs, missing_files, move_item, note_project_open,
+    open_project, place_item, place_step, project_summary, rebuild_checks, rename_item,
+    request_role, reseal_project_opens, save_answers, save_setup, scan_integrity,
     set_checklist_title, set_group_rules, set_sign_mark, set_step_rules, set_step_tags,
     unlock_checklist,
 };
@@ -694,13 +694,13 @@ fn a_rule_an_import_leaves_out_is_no_library_update() {
     fs::create_dir_all(shelf.join("Audit")).unwrap();
     fs::copy(&held.list, shelf.join("Audit").join("Planning.list")).unwrap();
     let other = create_project(held.dir.path(), "Other", &held.me).unwrap();
-    arke_project::import_library(&other.root, &shelf, "Audit").unwrap();
+    arke_project::import_library(&other.root, &shelf, "Audit", &held.me).unwrap();
     let news = arke_project::check_library_updates(&other.root, &shelf);
     assert_eq!(news, []);
 }
 
 #[test]
-fn a_library_checklist_brings_its_rules_and_not_its_tags() {
+fn a_plain_checklist_brings_its_rules_and_not_its_tags() {
     let held = held();
     let steps = load_checklist(&held.list).unwrap().groups[0].steps.clone();
     set_step_rules(
@@ -719,9 +719,13 @@ fn a_library_checklist_brings_its_rules_and_not_its_tags() {
         &held.me,
     )
     .unwrap();
-    let library = held.dir.path().join("Library.list");
-    fs::copy(&held.list, &library).unwrap();
-    let list = append_library_checklist(&held.list, &library, &held.me).unwrap();
+    let library = held.dir.path().join("Plain");
+    fs::create_dir(&library).unwrap();
+    fs::copy(&held.list, library.join("Library.list")).unwrap();
+    let pick = arke_project::Pick::all(&arke_project::read_library(&library).unwrap());
+    let into = arke_project::ImportInto::Checklist(&held.list);
+    let done = arke_project::import_items(&held.root, &library, &pick, into, &held.me).unwrap();
+    let list = done.list.unwrap();
     let added = &list.groups[1].steps;
     assert_eq!(added[0].rules[0].targets, [added[1].id.clone()]);
     assert!(added[0].tags.is_empty());
@@ -869,7 +873,7 @@ fn a_library_with_nothing_in_it_says_so() {
     assert_eq!(list_libraries(&libraries), ["Empty"]);
     for name in ["Empty", "Pack.slidelib"] {
         assert!(matches!(
-            import_library(&held.root, &libraries, name),
+            import_library(&held.root, &libraries, name, &held.me),
             Err(Error::EmptyLibrary(_))
         ));
     }
@@ -1127,7 +1131,13 @@ fn an_imported_library_checklist_starts_unanswered() {
     };
     save_answers(&held.list, &[patch], &held.me).unwrap();
     fs::copy(&held.list, library.join("Cash.list")).unwrap();
-    import_library(&held.root, &held.dir.path().join("Libraries"), "Audit").unwrap();
+    import_library(
+        &held.root,
+        &held.dir.path().join("Libraries"),
+        "Audit",
+        &held.me,
+    )
+    .unwrap();
     let list = load_checklist(&held.docs.join("Cash.list")).unwrap();
     assert_ne!(list.id, load_checklist(&held.list).unwrap().id);
     assert_eq!(
@@ -1220,7 +1230,13 @@ fn library_lists_that_differ_in_capitals_are_both_imported() {
         fs::create_dir_all(library.join(folder)).unwrap();
         fs::copy(&held.list, library.join(folder).join(name)).unwrap();
     }
-    import_library(&held.root, &held.dir.path().join("Libraries"), "Audit").unwrap();
-    assert!(held.docs.join("Cash.list").is_file());
-    assert!(held.docs.join("cash 2.list").is_file());
+    import_library(
+        &held.root,
+        &held.dir.path().join("Libraries"),
+        "Audit",
+        &held.me,
+    )
+    .unwrap();
+    assert!(held.docs.join("a").join("Cash.list").is_file());
+    assert!(held.docs.join("b").join("cash.list").is_file());
 }

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::changed::{FileFacts, file_facts};
 use crate::format::{
-    AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, Member, MemberStatus,
+    AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, ItemOrigin, Member, MemberStatus,
     ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role, RuleWhen,
     SignRules, Step, StepRule,
 };
@@ -31,6 +31,7 @@ use crate::{
 mod checks;
 mod copies;
 mod history;
+mod import;
 mod library;
 mod password;
 mod signing;
@@ -38,8 +39,12 @@ mod trial;
 
 use checks::{Record, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
-use copies::{outline, renew_alone, retag};
+use copies::{outline, renew_alone};
 pub use history::{HistoryCache, load_history};
+pub use import::{
+    Cut, CutRule, ImportInto, Imported, LibraryStock, Need, Pick, add_missing, cut_rules,
+    import_items, import_library, item_origin, read_library,
+};
 pub use library::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
     Published, check_library_name, create_library, duplicate_library, item_version, join_library,
@@ -282,6 +287,7 @@ pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenPr
         file_tags: std::collections::BTreeMap::new(),
         library: None,
         password: None,
+        origins: crate::Origins::default(),
     };
     write_json(&root.join(format!("{name}.slide")), &slide)?;
     write_json(&data.join(PROJECT_STATE), &state)?;
@@ -330,6 +336,7 @@ fn sample_checklist() -> Checklist {
         sign_off: None,
         tag_source: None,
         library: None,
+        taken: Vec::new(),
     }
 }
 
@@ -397,55 +404,6 @@ pub fn list_libraries(folder: &Path) -> Vec<String> {
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
     names
-}
-
-/// Copies `.list` files from a library into the project folder.
-///
-/// # Errors
-///
-/// Fails when the library has no checklists, or when it or the project cannot be read or written.
-pub fn import_library(root: &Path, libraries: &Path, name: &str) -> Result<(), Error> {
-    let source = libraries.join(name);
-    load_writable(root)?;
-    ensure_docs(root)?;
-    let mut lists = list_library_checklists(&source);
-    if is_list_path(&source) && source.is_file() {
-        lists.push((key_name(&source), source.clone()));
-    }
-    if lists.is_empty() {
-        return Err(Error::EmptyLibrary(source));
-    }
-    let docs = docs_dir(root);
-    let mut made: Vec<PathBuf> = Vec::new();
-    for (name, from) in lists {
-        let mut to = docs.join(name);
-        // Windows takes "Cash" and "cash" for one name.
-        let taken = |made: &PathBuf| {
-            made.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase()
-        };
-        if made.iter().any(taken) {
-            // Two folders of the library hold one of this name.
-            let stem = to.file_stem().unwrap_or_default().to_string_lossy();
-            to = unique_child(&docs, &stem, "list");
-        }
-        if to.exists() {
-            continue;
-        }
-        forget_former(root, &to);
-        if let Ok(mut list) = load_checklist(&from) {
-            for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
-                step.answer = crate::Answer::default();
-            }
-            // The tags stay behind.
-            retag(&mut list, &std::collections::HashMap::new());
-            write_json(&to, &list)?;
-        } else {
-            fs::copy(&from, &to).map_err(|e| Error::io(&to, e))?;
-            stamp_path(root, &to, &Actor::nobody());
-        }
-        made.push(to);
-    }
-    copies::reidentify_all(root, made, None, None)
 }
 
 /// Writes the administrator's first-open setup and marks it done.
@@ -745,6 +703,7 @@ pub fn copy_checklist(source: &Path, dest: &Path, actor: &Actor) -> Result<Check
     list.revision = 1;
     list.sign_off = None;
     list.library = None;
+    list.taken.clear();
     let known = find_project_root(dest).map_or_default(|root| project_target_ids(&root));
     renew_alone(&mut list, &known);
     for group in &mut list.groups {
@@ -1372,6 +1331,7 @@ pub fn create_checklist(
         sign_off: None,
         tag_source: None,
         library: None,
+        taken: Vec::new(),
     };
     write_json(&path, &list)?;
     stamp_path(root, &path, actor);
@@ -1624,6 +1584,7 @@ pub struct DeletedMarks {
     unlocked: BTreeMap<String, Unlock>,
     stamps: BTreeMap<String, FileStamp>,
     tags: BTreeMap<String, Vec<u64>>,
+    origins: BTreeMap<String, ItemOrigin>,
 }
 
 /// Records that `path` has left the project after a recycle or a permanent delete, and returns
@@ -1634,11 +1595,13 @@ pub struct DeletedMarks {
 /// Fails when the history cannot be written.
 pub fn note_deleted(root: &Path, path: &Path, actor: &Actor) -> Result<DeletedMarks, Error> {
     let signs = relocate_signoffs(root, path, None);
+    let (tags, origins) = relocate_file_tags(root, path, None);
     let marks = DeletedMarks {
         signoffs: signs.items,
         unlocked: signs.unlocked,
         stamps: relocate_stamps(root, path, None),
-        tags: relocate_file_tags(root, path, None),
+        tags,
+        origins,
     };
     append_history(root, actor, "delete", &key_name(path), "deleted an item")?;
     Ok(marks)
@@ -1674,7 +1637,7 @@ pub fn restore_deleted(root: &Path, marks: &DeletedMarks, actor: &Actor) -> Resu
             write_checksums(root, &mut file);
         }
     }
-    if !marks.tags.is_empty() {
+    if !marks.tags.is_empty() || !marks.origins.is_empty() {
         let _lock = lock_shared(root, PROJECT_LOCK)?;
         let mut project = load_project(root)?;
         for (key, held) in &marks.tags {
@@ -1683,6 +1646,10 @@ pub fn restore_deleted(root: &Path, marks: &DeletedMarks, actor: &Actor) -> Resu
                 .file_tags
                 .entry(key.clone())
                 .or_insert_with(|| held.clone());
+        }
+        for (key, held) in &marks.origins {
+            let items = &mut project.state.origins.items;
+            items.entry(key.clone()).or_insert_with(|| held.clone());
         }
         write_project_state(root, &project.state)?;
     }
@@ -3885,6 +3852,7 @@ pub fn save_project_tag(
             .saturating_add(1);
         project.state.tags.push(ProjectTag {
             id: next,
+            guid: new_id(),
             name: name.to_owned(),
             emoji: emoji.trim().to_owned(),
             color,
@@ -3976,20 +3944,28 @@ fn key_name(path: &Path) -> String {
         .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
 }
 
-/// Moves the tags of `from` to `to`, or takes them out and returns them.
-fn relocate_file_tags(root: &Path, from: &Path, to: Option<&Path>) -> BTreeMap<String, Vec<u64>> {
+type TagsAndOrigins = (BTreeMap<String, Vec<u64>>, BTreeMap<String, ItemOrigin>);
+
+/// Moves the tags of `from`, and what it came from, to `to`, or takes them out and returns them.
+fn relocate_file_tags(root: &Path, from: &Path, to: Option<&Path>) -> TagsAndOrigins {
+    let none = TagsAndOrigins::default;
     let Ok(_lock) = lock_shared(root, PROJECT_LOCK) else {
-        return BTreeMap::new();
+        return none();
     };
     let Ok(mut project) = load_project(root) else {
-        return BTreeMap::new();
+        return none();
     };
-    if project.state.file_tags.is_empty() {
-        return BTreeMap::new();
+    let state = &mut project.state;
+    if state.file_tags.is_empty() && state.origins.items.is_empty() {
+        return none();
     }
-    let gone = relocate_keys(&mut project.state.file_tags, root, from, to);
-    let _ = write_project_state(root, &project.state);
-    gone
+    let was = (state.file_tags.clone(), state.origins.items.clone());
+    let tags = relocate_keys(&mut state.file_tags, root, from, to);
+    let origins = relocate_keys(&mut state.origins.items, root, from, to);
+    if (&was.0, &was.1) != (&state.file_tags, &state.origins.items) {
+        let _ = write_project_state(root, state);
+    }
+    (tags, origins)
 }
 
 fn copy_file_tags(dest_root: &Path, source: &Path, dest: &Path) {
@@ -4536,44 +4512,6 @@ fn collect_list_paths(path: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Appends the groups of a library checklist into `dest`, with new ids and empty answers.
-///
-/// # Errors
-///
-/// Fails when the role cannot use the library or either file cannot be read or written.
-pub fn append_library_checklist(
-    dest: &Path,
-    source: &Path,
-    actor: &Actor,
-) -> Result<Checklist, Error> {
-    let root = find_project_root(dest).ok_or_else(|| Error::NotProject(dest.to_path_buf()))?;
-    require_library(&root, actor)?;
-    require_right(dest, actor, ChecklistRight::EditSteps)?;
-    let mut incoming = load_checklist(source)?;
-    renew_alone(&mut incoming, &std::collections::HashSet::new());
-    // Its tags are ids of the project it was made in, and mean other tags here.
-    retag(&mut incoming, &std::collections::HashMap::new());
-    let _lock = lock_checklist(dest, &root)?;
-    let mut list = load_checklist(dest)?;
-    for mut group in incoming.groups {
-        for step in &mut group.steps {
-            step.answer = crate::Answer::default();
-        }
-        list.groups.push(group);
-    }
-    list.revision = list.revision.saturating_add(1);
-    write_list(&root, dest, &mut list)?;
-    stamp_path(&root, dest, actor);
-    append_history(
-        &root,
-        actor,
-        "add_from_library",
-        &incoming.title,
-        "added steps from a library",
-    )?;
-    Ok(list)
-}
-
 /// One difference between a project and its library.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LibraryDelta {
@@ -4582,15 +4520,6 @@ pub struct LibraryDelta {
     /// `missing` when the project has no such list, `changed` when they ask different things.
     /// Answers and comments do not count.
     pub kind: String,
-}
-
-/// `.list` files in a library folder, including nested folders.
-#[must_use]
-pub fn list_library_checklists(folder: &Path) -> Vec<(String, PathBuf)> {
-    let mut found = Vec::new();
-    collect_lists(folder, &mut found);
-    found.sort_by_key(|a| a.0.to_lowercase());
-    found
 }
 
 fn collect_lists(folder: &Path, found: &mut Vec<(String, PathBuf)>) {
