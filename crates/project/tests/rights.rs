@@ -242,3 +242,27 @@ fn a_pending_member_holds_no_rights() {
         assert!(!project.state.may(&waiting.account, right));
     }
 }
+
+#[test]
+fn who_may_update_from_a_library_is_a_right_of_its_own() {
+    let mut policies = ProjectPolicies::default();
+    // Until it is set, whoever may add from a library.
+    assert!(policies.may_update(Role::Author) && !policies.may_update(Role::Reviewer));
+    policies.set_may_update(Role::Reviewer, true);
+    policies.library_author = false;
+    assert!(policies.may_update(Role::Author) && policies.may_update(Role::Reviewer));
+    policies.set_may_update(Role::Author, false);
+    assert!(!policies.may_update(Role::Author));
+    assert!(policies.may_update(Role::Admin) && !policies.may_update(Role::Viewer));
+
+    let allowed = |held: &Team| {
+        let picks = arke_project::Picks::new();
+        let folder = held.root.parent().unwrap();
+        let done = arke_project::apply_update(&held.root, folder, "none", &picks, "", &held.member);
+        !matches!(done, Err(Error::UpdateLocked))
+    };
+    let only_update = |p: &mut ProjectPolicies| p.set_may_update(Role::Reviewer, true);
+    assert!(allowed(&team(Role::Reviewer, only_update)));
+    let only_add = |p: &mut ProjectPolicies| p.set_may_update(Role::Author, false);
+    assert!(!allowed(&team(Role::Author, only_add)));
+}

@@ -79,6 +79,12 @@ pub enum Error {
     /// This role cannot use the project library.
     #[error("your role cannot use the project library")]
     LibraryLocked,
+    /// This role cannot update the project from a library.
+    #[error("your role cannot update from a library")]
+    UpdateLocked,
+    /// The project or the library is no longer what the update was worked out for.
+    #[error("the project or the library changed meanwhile")]
+    UpdateChanged,
     /// A user still has this checklist open.
     #[error("this checklist is open; close it before renaming")]
     ChecklistOpen,

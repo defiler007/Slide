@@ -33,13 +33,15 @@ mod copies;
 mod history;
 mod import;
 mod library;
+mod merge;
 mod password;
 mod signing;
 mod trial;
+mod updates;
 
 use checks::{Record, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
-use copies::{outline, renew_alone};
+use copies::renew_alone;
 pub use history::{HistoryCache, load_history};
 pub use import::{
     Cut, CutRule, ImportInto, Imported, LibraryStock, Need, Pick, add_missing, cut_rules,
@@ -57,8 +59,13 @@ pub use signing::{
     archive_project, list_is_locked, locked_lists, may_archive, may_unlock, unlock_checklist,
 };
 
+pub use merge::{Field, FieldNews, Value};
 pub use password::{check_password, set_password};
 pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
+pub use updates::{
+    Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take, UpdatePreview, Updated,
+    apply_update, library_news, link_by_name, preview_update, tags_over,
+};
 
 /// Who is saving: Windows account plus the name and initials from settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3956,13 +3963,22 @@ fn relocate_file_tags(root: &Path, from: &Path, to: Option<&Path>) -> TagsAndOri
         return none();
     };
     let state = &mut project.state;
-    if state.file_tags.is_empty() && state.origins.items.is_empty() {
-        return none();
-    }
-    let was = (state.file_tags.clone(), state.origins.items.clone());
+    let was = (state.file_tags.clone(), state.origins.clone());
     let tags = relocate_keys(&mut state.file_tags, root, from, to);
     let origins = relocate_keys(&mut state.origins.items, root, from, to);
-    if (&was.0, &was.1) != (&state.file_tags, &state.origins.items) {
+    // Where what is new in a library goes follows its folder. A deleted one can come back.
+    if let Some(to) = to {
+        for library in state.origins.libraries.values_mut() {
+            let place = root.join(&library.place);
+            if let Ok(inner) = place.strip_prefix(from)
+                && !library.place.is_empty()
+            {
+                let next = to.components().chain(inner.components());
+                library.place = signoff_key(root, &next.collect::<PathBuf>());
+            }
+        }
+    }
+    if (&was.0, &was.1) != (&state.file_tags, &state.origins) {
         let _ = write_project_state(root, state);
     }
     (tags, origins)
@@ -4510,73 +4526,6 @@ fn collect_list_paths(path: &Path, out: &mut Vec<PathBuf>) {
     if is_list_path(path) {
         out.push(path.to_path_buf());
     }
-}
-
-/// One difference between a project and its library.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LibraryDelta {
-    /// Checklist file name.
-    pub name: String,
-    /// `missing` when the project has no such list, `changed` when they ask different things.
-    /// Answers and comments do not count.
-    pub kind: String,
-}
-
-fn collect_lists(folder: &Path, found: &mut Vec<(String, PathBuf)>) {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        // A library keeps its checklists where a project does.
-        if name.starts_with('.') && name != DOCS_DIR {
-            continue;
-        }
-        if path.is_dir() {
-            if !library::is_client_project(&path) {
-                collect_lists(&path, found);
-            }
-        } else if is_list_path(&path) {
-            found.push((name, path));
-        }
-    }
-}
-
-/// Compares project checklists with every library under `libraries`.
-#[must_use]
-pub fn check_library_updates(root: &Path, libraries: &Path) -> Vec<LibraryDelta> {
-    let mut library = Vec::new();
-    for name in list_libraries(libraries) {
-        collect_lists(&libraries.join(name), &mut library);
-    }
-    let mut project = Vec::new();
-    collect_lists(&docs_dir(root), &mut project);
-    let mut deltas = Vec::new();
-    for (name, lib_path) in library {
-        match project
-            .iter()
-            .find(|(held, _)| held.eq_ignore_ascii_case(&name))
-        {
-            None => deltas.push(LibraryDelta {
-                name,
-                kind: "missing".into(),
-            }),
-            Some((_, path)) => {
-                let same = load_checklist(&lib_path)
-                    .ok()
-                    .zip(load_checklist(path).ok())
-                    .is_some_and(|(a, b)| outline(&a) == outline(&b));
-                if !same {
-                    deltas.push(LibraryDelta {
-                        name,
-                        kind: "changed".into(),
-                    });
-                }
-            }
-        }
-    }
-    deltas
 }
 
 fn require_identity(actor: &Actor) -> Result<(), Error> {

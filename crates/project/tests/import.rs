@@ -474,3 +474,56 @@ fn ticking_follows_what_is_in_a_group() {
     }
     assert!(pick.is_empty());
 }
+
+#[test]
+fn a_checklist_leaves_behind_what_it_took_from_another_library() {
+    let dir = tempfile::tempdir().unwrap();
+    let me = me();
+    let first = create_library(dir.path(), "First", &me).unwrap();
+    create_checklist(&first, &docs_dir(&first), "Bank", &me).unwrap();
+    let client = create_project(dir.path(), "Client", &me).unwrap().root;
+    let plan = create_checklist(&client, &docs_dir(&client), "Plan", &me).unwrap();
+    let pick = Pick::all(&read_library(&first).unwrap());
+    import_items(&client, &first, &pick, ImportInto::Checklist(&plan), &me).unwrap();
+    assert_eq!(load_checklist(&plan).unwrap().taken.len(), 1);
+    let second = dir.path().join("Second");
+    fs::create_dir(&second).unwrap();
+    fs::copy(&plan, second.join("Plan.list")).unwrap();
+    let other = create_project(dir.path(), "Other", &me).unwrap().root;
+    let pick = Pick::all(&read_library(&second).unwrap());
+    let into = docs_dir(&other);
+    import_items(&other, &second, &pick, ImportInto::Folder(&into), &me).unwrap();
+    assert!(
+        load_checklist(&into.join("Plan.list"))
+            .unwrap()
+            .taken
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_tag_on_a_deleted_file_cuts_no_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let me = me();
+    let library = create_library(dir.path(), "Audit", &me).unwrap();
+    let docs = docs_dir(&library);
+    let list = create_checklist(&library, &docs, "Bank", &me).unwrap();
+    let from = dir.path().join("Letter.txt");
+    fs::write(&from, "Dear bank").unwrap();
+    let letter = add_file(&library, &docs, &from, &me).unwrap();
+    let state = save_project_tag(&library, &me, None, "Risk", "", 1).unwrap();
+    let tag = state.tags[0].id;
+    set_file_tags(&library, &letter, &[tag], None, &me).unwrap();
+    let step = load_checklist(&list).unwrap().groups[0].steps[0].clone();
+    let rule = StepRule {
+        id: "rule".into(),
+        when: RuleWhen::No,
+        targets: Vec::new(),
+        tags: vec![tag],
+    };
+    set_step_rules(&list, &step.id, &[], vec![rule], &me).unwrap();
+    fs::remove_file(&letter).unwrap();
+    let stock = read_library(&library).unwrap();
+    let cuts = cut_rules(&stock, &Pick::all(&stock), false);
+    assert!(cuts.iter().all(|cut| cut.missing.is_empty()), "{cuts:?}");
+}

@@ -4,7 +4,7 @@
 
 //! Visibility rules in a project: what they hide now, why, and the dialog they are written in.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -277,19 +277,6 @@ impl Judged {
 /// The words of a mark, put together when they are asked for.
 pub(super) type MarkTip = Box<dyn Fn(&App) -> SharedString>;
 
-/// The tag ids of `path` and of each folder above it, up to the project's own.
-fn tags_over(root: &Path, held: &BTreeMap<String, Vec<u64>>, path: &Path) -> Vec<u64> {
-    if held.is_empty() {
-        return Vec::new();
-    }
-    path.ancestors()
-        .take_while(|above| above.starts_with(root))
-        .filter_map(|above| held.get(&item_key(root, above)))
-        .flatten()
-        .copied()
-        .collect()
-}
-
 /// The projects open now, with whether hidden items are listed all the same. The preview, which
 /// knows only its file, asks here.
 fn shows_all() -> &'static Mutex<HashMap<PathBuf, bool>> {
@@ -315,7 +302,7 @@ pub(super) fn shown_on_disk(path: &Path, list: &Checklist) -> Option<Shown> {
     let lists = super::library::with_trials(arke_project::list_checklists(&root));
     let tags: Vec<Vec<u64>> = lists
         .iter()
-        .map(|(path, _)| tags_over(&root, &state.file_tags, path))
+        .map(|(path, _)| arke_project::tags_over(&root, &state.file_tags, path))
         .collect();
     let placed: Vec<Placed<'_>> = lists
         .iter()
@@ -375,7 +362,7 @@ impl ProjectPane {
             .iter()
             .map(|(path, _)| {
                 self.project.as_ref().map_or_default(|project| {
-                    tags_over(&project.root, &project.state.file_tags, path)
+                    arke_project::tags_over(&project.root, &project.state.file_tags, path)
                 })
             })
             .collect();
@@ -664,14 +651,8 @@ impl ProjectPane {
 
     /// The checklist, code and text of the step whose rule it is, or the title of the group.
     fn full_name(&self, link: &CircleLink<'_>) -> String {
-        let (list, mut name) = self.names(link.list, link.group, link.step);
-        if let Some(step) = link.step.filter(|step| !step.code.trim().is_empty()) {
-            name = format!("{name} {}", step.text);
-        }
-        if name.chars().count() > NAME_CHARS {
-            name = name.chars().take(NAME_CHARS).chain(['…']).collect();
-        }
-        format!("“{list} / {}”", name.trim())
+        let (list, _) = self.names(link.list, link.group, link.step);
+        quoted_name(&list, link.group, link.step)
     }
 
     /// Looks for circles again after the rules in the dialog changed.
@@ -1496,8 +1477,33 @@ fn gather_hidden(
     hidden && all
 }
 
+/// The checklist, code and text of a step, or the title of the group without one.
+fn quoted_name(list: &str, group: &Group, step: Option<&Step>) -> String {
+    let mut name = step.map_or_else(
+        || group.title.clone(),
+        |step| format!("{} {}", step.code, step.text),
+    );
+    if name.chars().count() > NAME_CHARS {
+        name = name.chars().take(NAME_CHARS).chain(['…']).collect();
+    }
+    format!("“{list} / {}”", name.trim())
+}
+
+/// What the step or group `source` of the checklist at `path` is called.
+pub(super) fn source_name(lists: &[(PathBuf, Checklist)], path: &Path, source: &str) -> String {
+    let list = lists.iter().find(|(held, _)| held == path);
+    let found = list.and_then(|(_, list)| {
+        let name = list_label(path, &list.title);
+        list.groups.iter().find_map(|group| {
+            let step = group.steps.iter().find(|step| step.id == source);
+            (group.id == source || step.is_some()).then(|| quoted_name(&name, group, step))
+        })
+    });
+    found.unwrap_or_else(|| list_label(path, ""))
+}
+
 /// The circles of rules, with what comes of them and what to do.
-fn circle_text(circles: &[Vec<String>]) -> gpui::Div {
+pub(super) fn circle_text(circles: &[Vec<String>]) -> gpui::Div {
     let mut out = div().flex().flex_col().gap(theme::s_8()).child(
         div()
             .text_color(theme::danger())

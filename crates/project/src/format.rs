@@ -82,6 +82,8 @@ pub struct Origins {
     pub items: BTreeMap<String, ItemOrigin>,
     /// Tags.
     pub tags: Vec<TagOrigin>,
+    /// Checklists that were asked about by their name: library id, `/`, checklist id.
+    pub asked: BTreeSet<String>,
 }
 
 impl Origins {
@@ -102,6 +104,10 @@ pub struct LibraryOrigin {
     pub version: u32,
     /// The ids of what it had then, taken or not: anything else is new.
     pub known: BTreeSet<String>,
+    /// The project folder it was put in, keyed as [`ProjectState::file_tags`]. Empty for the
+    /// project's own.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
 }
 
 /// The library item that a folder or file is.
@@ -306,15 +312,18 @@ pub struct ProjectPolicies {
     /// Reviewers may add, change, or remove checklist steps and groups.
     #[serde(default)]
     pub edit_reviewer: bool,
-    /// Authors may add checklists from a library and check for library updates.
+    /// Authors may add checklists from a library.
     #[serde(default = "yes")]
     pub library_author: bool,
-    /// Preparers may add checklists from a library and check for library updates.
+    /// Preparers may add checklists from a library.
     #[serde(default)]
     pub library_preparer: bool,
-    /// Reviewers may add checklists from a library and check for library updates.
+    /// Reviewers may add checklists from a library.
     #[serde(default)]
     pub library_reviewer: bool,
+    /// Who may take over what is new in a library. `None`: whoever may add from one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_roles: Option<Vec<Role>>,
     /// Who may do what in checklists. `None` in projects saved before these rights existed: see
     /// [`Self::rights`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -428,6 +437,33 @@ impl ChecklistRights {
 }
 
 impl ProjectPolicies {
+    /// Whether `role` may update the project from a library. Administrators always may, viewers
+    /// never.
+    #[must_use]
+    pub fn may_update(&self, role: Role) -> bool {
+        match (role, &self.update_roles) {
+            (Role::Admin, _) => true,
+            (Role::Viewer, _) => false,
+            (_, Some(roles)) => roles.contains(&role),
+            (Role::Author, None) => self.library_author,
+            (Role::Preparer, None) => self.library_preparer,
+            (Role::Reviewer, None) => self.library_reviewer,
+        }
+    }
+
+    /// Lets `role` update the project from a library, or not.
+    pub fn set_may_update(&mut self, role: Role, on: bool) {
+        let mut roles = vec![Role::Author, Role::Preparer, Role::Reviewer];
+        roles.retain(|held| {
+            if *held == role {
+                on
+            } else {
+                self.may_update(*held)
+            }
+        });
+        self.update_roles = Some(roles);
+    }
+
     /// The checklist rights in force. A project saved before they existed keeps the edit rights it
     /// gave each role, and everyone but viewers may answer and complete.
     #[must_use]
@@ -586,6 +622,7 @@ impl Default for ProjectPolicies {
             library_author: true,
             library_preparer: false,
             library_reviewer: false,
+            update_roles: None,
             checklist_rights: None,
         }
     }
@@ -945,6 +982,15 @@ impl ProjectState {
             && self.member(account).is_some_and(|member| {
                 member.status == MemberStatus::Approved
                     && self.policies.rights().allows(right, member.role)
+            })
+    }
+
+    /// Whether the approved member `account` may update the project from a library.
+    #[must_use]
+    pub fn may_update(&self, account: &str) -> bool {
+        self.archived.is_none()
+            && self.member(account).is_some_and(|member| {
+                member.status == MemberStatus::Approved && self.policies.may_update(member.role)
             })
     }
 
