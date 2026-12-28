@@ -10990,7 +10990,8 @@ impl ProjectPane {
     fn close_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
         let pane = cx.entity_id();
-        cx.defer_in(window, move |_, window, cx| {
+        // Not `defer_in`, which holds the project while it runs: closing a tab reads its project.
+        window.defer(cx, move |window, cx| {
             let _ = workspace.update(cx, |ws, cx| {
                 let shows = |tab: &super::Tab| {
                     let project = tab.project.as_ref();
