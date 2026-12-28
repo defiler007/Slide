@@ -5,6 +5,7 @@
 //! Visibility rules in a project: what they hide now, why, and the dialog they are written in.
 
 mod cells;
+mod look;
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -18,16 +19,17 @@ use arke_project::{
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, Focusable as _, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, SharedString, Window, anchored, deferred, div,
-    prelude::*,
+    MouseDownEvent, SharedString, Window, anchored, deferred, div, prelude::*,
 };
 use parking_lot::Mutex;
 use rust_i18n::t;
 
 pub(super) use self::cells::Offer;
 use self::cells::Tables;
+use super::frame::FrameOf;
 use super::{
     ProjectPane, actor, choice_label, error_text, grown_project_field, item_key, list_label,
+    project_tag,
 };
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, Checkbox, MenuRow};
@@ -1104,6 +1106,8 @@ impl ProjectPane {
         if let Some((_, _, first)) = edit.conditions().into_iter().next() {
             edit.when = first;
         }
+        let width = self.rule_width(&edit, window);
+        self.rule_frame.open(width);
         self.rule_edit = Some(edit);
         self.check_rule_circles();
         cx.notify();
@@ -1139,21 +1143,14 @@ impl ProjectPane {
         let list = self.checklist.as_ref()?;
         let field = |input: &Entity<TextInput>, cx: &mut Context<Self>| {
             let focused = input.read(cx).focus_handle(cx).is_focused(window);
-            grown_project_field(input, focused, 240., 420., window, cx)
+            grown_project_field(input, focused, 240., 420., window, cx).w_full()
         };
-        // Its buttons stay in sight, however long the list of steps is.
         let fields = div()
-            .id("rule-fields")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.rule_scroll)
-            .p(theme::s_16())
             .flex()
             .flex_col()
             .gap(theme::s_8())
-            .child(t!("project.step_rules").to_string())
-            .children(self.saved_rule_rows(edit, cx))
-            .child(t!("project.rule_when").to_string())
+            .children(self.saved_rule_rows(edit, window, cx))
+            .child(look::heading(t!("project.rule_when").to_string()))
             .children(Self::rule_cell_rows(edit, window, cx))
             .child(Self::rule_when_chips(edit, cx))
             .children(edit.wants_text().then(|| {
@@ -1161,85 +1158,61 @@ impl ProjectPane {
                     .debug_selector(|| "rule-value".to_owned())
                     .child(field(&edit.value, cx))
             }))
-            .child(format!(
+            .child(look::heading(format!(
                 "{}: {}",
                 t!("project.rule_action"),
                 t!("project.rule_hide")
-            ))
+            )))
             .children(self.rule_spot_rows(edit, window, cx))
             .children(self.rule_tag_rows(edit, cx))
-            .child(t!("project.rule_targets").to_string())
+            .child(look::heading(t!("project.rule_targets").to_string()))
             .child(
                 div()
                     .debug_selector(|| "rule-find".to_owned())
                     .child(field(&edit.find, cx)),
             )
-            .children(self.rule_target_rows(edit, list, cx));
-        let card = div()
-            .id("project-rule-edit")
-            .debug_selector(|| "project-rule-edit".to_owned())
-            .occlude()
-            .relative()
-            .w(theme::scaled_px(self.rule_w))
-            .h(theme::scaled_px(self.rule_h))
-            .max_w_full()
-            .max_h_full()
-            .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
+            .children(self.rule_target_rows(edit, list, window, cx));
+        let parts = [
+            Self::rule_head(edit, list).into_any_element(),
+            fields.into_any_element(),
+            Self::rule_foot(edit, cx).into_any_element(),
+        ];
+        let name = "project-rule-edit";
+        let dialog = Self::framed(FrameOf::Rules, &self.rule_frame, name, parts, cx);
+        let dialog = dialog.on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
+            if event.keystroke.key == "escape" {
+                cx.stop_propagation();
+                pane.close_rule_edit(window, cx);
+            }
+        }));
+        Some(dialog.into_any_element())
+    }
+
+    /// Whose rules these are.
+    fn rule_head(edit: &RuleEdit, list: &Checklist) -> gpui::Div {
+        let group = list.groups.iter().find(|group| group.id == edit.source);
+        let whose = match (list.step(&edit.source), group) {
+            (Some(step), _) => Some(look::step_look(&step.code, &step.text, step.answer_type)),
+            (None, Some(group)) => Some(look::group_look(&group.title)),
+            (None, None) => None,
+        };
+        div()
             .flex()
-            .flex_col()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    pane.close_rule_edit(window, cx);
-                }
-            }))
-            .child(div().relative().flex_1().min_h_0().child(fields).child(
-                crate::scrollbar::scrollbar(self.rule_scroll.clone(), Rc::clone(&self.rule_bar)),
-            ))
-            .child(Self::rule_foot(edit, cx))
-            .child(Self::rule_resize_corner(cx));
-        Some(
-            div()
-                .absolute()
-                .inset_0()
-                .occlude()
-                .flex()
-                .items_center()
-                .justify_center()
-                .on_mouse_move(cx.listener(|pane, event: &MouseMoveEvent, _, cx| {
-                    let Some((from, width, height)) = pane.rule_resize else {
-                        return;
-                    };
-                    let scale = f32::from(theme::scaled_px(1.)).max(0.1);
-                    pane.rule_w =
-                        (width + f32::from(event.position.x - from.x) / scale).clamp(320., 900.);
-                    pane.rule_h =
-                        (height + f32::from(event.position.y - from.y) / scale).clamp(280., 900.);
-                    cx.notify();
-                }))
-                .on_mouse_up(
-                    MouseButton::Left,
-                    cx.listener(|pane, _: &MouseUpEvent, _, cx| {
-                        pane.rule_resize = None;
-                        cx.notify();
-                    }),
-                )
-                .child(card)
-                .into_any_element(),
-        )
+            .items_center()
+            .gap(theme::s_8())
+            .child(look::sign(Icon::Rule))
+            .child(
+                div()
+                    .flex_none()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(t!("project.step_rules").to_string()),
+            )
+            .children(whose.map(|whose| whose.flex_1().text_color(theme::text_muted())))
     }
 
     /// What is wrong with the rules, and the buttons.
     fn rule_foot(edit: &RuleEdit, cx: &mut Context<Self>) -> gpui::Div {
         div()
-            .flex_none()
-            .px(theme::s_16())
-            .py(theme::s_12())
-            .border_t_1()
-            .border_color(theme::line())
             .flex()
             .flex_col()
             .gap(theme::s_8())
@@ -1258,26 +1231,6 @@ impl ProjectPane {
                     .child(circle_text(&edit.circles))
             }))
             .child(Self::rule_buttons(!edit.circles.is_empty(), cx))
-    }
-
-    fn rule_resize_corner(cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        div()
-            .id("rule-resize")
-            .absolute()
-            .right(theme::s_2())
-            .bottom(theme::s_2())
-            .w(theme::s_12())
-            .h(theme::s_12())
-            .cursor_pointer()
-            .bg(theme::line_strong())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|pane, event: &MouseDownEvent, _, cx| {
-                    cx.stop_propagation();
-                    pane.rule_resize = Some((event.position, pane.rule_w, pane.rule_h));
-                    cx.notify();
-                }),
-            )
     }
 
     fn rule_buttons(circle: bool, cx: &mut Context<Self>) -> gpui::Div {
@@ -1326,7 +1279,12 @@ impl ProjectPane {
     }
 
     /// The rules so far, each with what changes it and what takes it away.
-    fn saved_rule_rows(&self, edit: &RuleEdit, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn saved_rule_rows(
+        &self,
+        edit: &RuleEdit,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let button = |ix: usize,
                       id: &'static str,
                       label: String,
@@ -1349,14 +1307,18 @@ impl ProjectPane {
                 .flex()
                 .items_center()
                 .gap(theme::s_8())
-                .px(theme::s_4())
+                .p(theme::s_8())
                 .rounded(theme::r_8())
-                .when(edit.editing == Some(ix), |d| d.bg(theme::signal_wash()))
+                .border_1()
+                .border_color(theme::line())
+                .when(edit.editing == Some(ix), |d| {
+                    d.bg(theme::signal_wash()).border_color(theme::signal())
+                })
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(self.rule_line(rule))
+                        .child(self.rule_look(rule, window, cx))
                         .children(edit.never(rule).then(|| {
                             div()
                                 .debug_selector(move || format!("rule-never-{ix}"))
@@ -1398,8 +1360,13 @@ impl ProjectPane {
             .px(theme::s_8())
             .py(theme::s_4())
             .rounded(theme::r_8())
+            .border_1()
+            .border_color(theme::line_strong())
             .cursor_pointer()
-            .when(on, |d| d.bg(theme::signal_wash()))
+            .hover(|d| d.bg(theme::wash()))
+            .when(on, |d| {
+                d.bg(theme::signal_wash()).border_color(theme::signal())
+            })
             .child(label)
             .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                 pane.change_rule(cx, |edit, _| pick(edit));
@@ -1426,6 +1393,7 @@ impl ProjectPane {
     fn rule_checkbox(
         id: String,
         label: String,
+        look: gpui::Div,
         on: bool,
         cx: &mut Context<Self>,
         set: impl Fn(&mut RuleEdit, bool) + 'static,
@@ -1434,13 +1402,14 @@ impl ProjectPane {
         let set = Rc::new(set);
         let boxed = Checkbox::new(SharedString::from(id.clone()), label, on)
             .key_stop()
+            .child(look)
             .on_toggle(move |checked, _, cx| {
                 let set = Rc::clone(&set);
                 let _ = pane.update(cx, |pane, cx| {
                     pane.change_rule(cx, |edit, _| set(edit, checked));
                 });
             });
-        div().debug_selector(move || id).child(boxed)
+        div().min_w_0().debug_selector(move || id).child(boxed)
     }
 
     fn rule_tag_rows(&self, edit: &RuleEdit, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -1452,37 +1421,37 @@ impl ProjectPane {
             .tags
             .iter()
             .filter(|id| tags.iter().all(|tag| tag.id != **id))
-            .map(|id| (*id, t!("project.rule_gone").into_owned()));
-        let tags: Vec<(u64, String)> = tags
+            .map(|id| {
+                let label = t!("project.rule_gone").into_owned();
+                (*id, label.clone(), div().child(label))
+            });
+        let tags: Vec<_> = tags
             .iter()
-            .map(|tag| (tag.id, format!("{} {}", tag.emoji, tag.name)))
+            .map(|tag| (tag.id, tag.name.clone(), project_tag(tag)))
             .chain(gone)
             .collect();
-        let title = (!tags.is_empty()).then(|| {
-            div()
-                .child(t!("project.rule_tags").into_owned())
-                .into_any_element()
-        });
-        let mut rows: Vec<AnyElement> = title.into_iter().collect();
-        for (id, label) in tags {
-            rows.push(
-                Self::rule_checkbox(
-                    format!("rule-tag-{id}"),
-                    label,
-                    edit.tags.contains(&id),
-                    cx,
-                    move |edit, on| {
-                        if on {
-                            edit.tags.insert(id);
-                        } else {
-                            edit.tags.remove(&id);
-                        }
-                    },
-                )
-                .into_any_element(),
-            );
+        if tags.is_empty() {
+            return Vec::new();
         }
-        rows
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .gap_x(theme::s_16())
+            .gap_y(theme::s_8());
+        for (id, label, look) in tags {
+            let on = edit.tags.contains(&id);
+            let set = move |edit: &mut RuleEdit, on| {
+                if on {
+                    edit.tags.insert(id);
+                } else {
+                    edit.tags.remove(&id);
+                }
+            };
+            let tag = Self::rule_checkbox(format!("rule-tag-{id}"), label, look, on, cx, set);
+            row = row.child(tag);
+        }
+        let title = look::heading(t!("project.rule_tags").into_owned());
+        vec![title.into_any_element(), row.into_any_element()]
     }
 
     /// The groups and steps a rule can act on, those of the open checklist first. The search
@@ -1492,15 +1461,12 @@ impl ProjectPane {
         &self,
         edit: &RuleEdit,
         list: &Checklist,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let needle = edit.find.read(cx).text().trim().to_lowercase();
-        let open = self.checklist_path.as_deref();
-        let others = self.lists.iter().map(|(path, held)| (path.as_path(), held));
-        let lists = open
-            .map(|path| (path, list))
-            .into_iter()
-            .chain(others.filter(|(path, _)| Some(*path) != open));
+        let lists = self.placed_lists(list);
+        let lists = lists.filter_map(|(path, held)| Some((path?, held)));
         let (mut rows, mut listed, mut left) = (Vec::new(), 0_usize, 0_usize);
         let mut gone = edit.targets.clone();
         for (path, held) in lists {
@@ -1509,12 +1475,12 @@ impl ProjectPane {
             let mut heading = Some(title);
             for group in &held.groups {
                 let all = whole || group.title.to_lowercase().contains(&needle);
-                let own = std::iter::once((&group.id, group.title.clone(), false));
+                let own = std::iter::once((&group.id, group.title.clone(), None));
                 let steps = group
                     .steps
                     .iter()
-                    .map(|step| (&step.id, format!("{} {}", step.code, step.text), true));
-                for (id, label, inner) in own.chain(steps) {
+                    .map(|step| (&step.id, format!("{} {}", step.code, step.text), Some(step)));
+                for (id, label, step) in own.chain(steps) {
                     let on = gone.remove(id);
                     let found = all || label.to_lowercase().contains(&needle);
                     if *id == edit.source || !(on || found) {
@@ -1526,12 +1492,18 @@ impl ProjectPane {
                     }
                     listed += 1;
                     if let Some(title) = heading.take() {
-                        rows.push(small_line(title));
+                        let title = look::list_look(path, title, window, cx);
+                        rows.push(title.pt(theme::s_4()).into_any_element());
                     }
                     let target = id.clone();
+                    let look = step.map_or_else(
+                        || look::group_look(&group.title),
+                        |step| look::step_look(&step.code, &step.text, step.answer_type),
+                    );
                     let row = Self::rule_checkbox(
                         format!("rule-target-{id}"),
                         label,
+                        look,
                         on,
                         cx,
                         move |edit, on| {
@@ -1542,8 +1514,8 @@ impl ProjectPane {
                             }
                         },
                     );
-                    let row = row.when(inner, |row| row.pl(theme::s_16()));
-                    rows.push(row.into_any_element());
+                    let inner = if step.is_some() { 2. } else { 1. };
+                    rows.push(row.pl(theme::s_16() * inner).into_any_element());
                 }
             }
         }
@@ -1552,9 +1524,11 @@ impl ProjectPane {
         gone.sort_unstable();
         for id in gone {
             let label = t!("project.rule_gone").into_owned();
+            let look = div().child(label.clone());
             let row = Self::rule_checkbox(
                 format!("rule-target-{id}"),
                 label,
+                look,
                 true,
                 cx,
                 move |edit, on| {
@@ -1724,25 +1698,14 @@ pub(super) fn circle_text(circles: &[Vec<String>]) -> gpui::Div {
     out.child(small_line(t!("project.rule_circle_effect").into_owned()))
 }
 
-/// What a rule says, in one line.
-pub(crate) fn rule_line_with(
+/// The condition of a rule in words, with the cell it goes by.
+fn rule_when_line<'a>(
     rule: &StepRule,
-    list: &Checklist,
-    list_path: Option<&Path>,
-    steps: &[StepRef],
-    lists: &[(PathBuf, Checklist)],
-    tags: &[ProjectTag],
+    lists: impl Iterator<Item = &'a Checklist>,
     style: &NumberStyle,
 ) -> String {
     let when = match &rule.when {
         when if rule.cell.is_some() => cells::when_text(when, Some(style)),
-        RuleWhen::Yes => t!("project.yes").to_string(),
-        RuleWhen::No => t!("project.no").to_string(),
-        RuleWhen::Na => t!("project.na").to_string(),
-        RuleWhen::Complete => t!("project.complete").to_string(),
-        RuleWhen::Incomplete => t!("project.rule_incomplete").to_string(),
-        RuleWhen::Empty => t!("project.rule_empty").to_string(),
-        RuleWhen::Filled => t!("project.rule_filled").to_string(),
         RuleWhen::Equals(value) => {
             // Text that was typed stays as it is, even "no".
             let choice = [arke_project::NO_EXCEPTIONS, arke_project::SEE_COMMENT];
@@ -1755,15 +1718,26 @@ pub(crate) fn rule_line_with(
         }
         when => cells::when_text(when, None),
     };
-    let all = || std::iter::once(list).chain(lists.iter().map(|(_, list)| list));
-    let when = match &rule.cell {
-        Some(cell) => {
-            let name = cells::cell_name(all(), cell);
-            let name = name.unwrap_or_else(|| t!("project.rule_gone").into_owned());
-            format!("{name}: {when}")
-        }
-        None => when,
+    let Some(cell) = &rule.cell else {
+        return when;
     };
+    let name = cells::cell_name(lists, cell);
+    let name = name.unwrap_or_else(|| t!("project.rule_gone").into_owned());
+    format!("{name}: {when}")
+}
+
+/// What a rule says, in one line.
+pub(crate) fn rule_line_with(
+    rule: &StepRule,
+    list: &Checklist,
+    list_path: Option<&Path>,
+    steps: &[StepRef],
+    lists: &[(PathBuf, Checklist)],
+    tags: &[ProjectTag],
+    style: &NumberStyle,
+) -> String {
+    let all = || std::iter::once(list).chain(lists.iter().map(|(_, list)| list));
+    let when = rule_when_line(rule, all(), style);
     let action = t!("project.rule_hide");
     let named = |path: Option<&Path>, title: &str| {
         path.map_or_else(|| title.to_owned(), |path| list_label(path, title))

@@ -1025,8 +1025,8 @@ const MENUS: &str = "\
     cell-style-bold cell-style-close cell-style-italic group-menu-down group-menu-rename \
     group-menu-rules group-menu-tags group-menu-up rule-add rule-cell rule-cell-picked \
     rule-change rule-change-0 rule-circle rule-circles rule-circles-close rule-circles-list \
-    rule-close rule-delete-0 rule-fields rule-find rule-problem rule-remove rule-remove-0 \
-    rule-resize rule-save rule-spot rule-spot-0 rule-spot-1 rule-spot-add rule-value \
+    rule-close rule-delete-0 project-rule-edit-body rule-find rule-problem rule-remove rule-remove-0 \
+    project-rule-edit-resize-bottom-right project-rule-edit-resize-left rule-save rule-spot rule-spot-0 rule-spot-1 rule-spot-add rule-value \
     rule-when-at-least rule-when-at-most rule-when-complete rule-when-contains \
     rule-when-differs rule-when-empty rule-when-equals rule-when-filled rule-when-less \
     rule-when-more rule-when-no rule-when-yes step-menu-complete step-menu-delete \
