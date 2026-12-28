@@ -53,6 +53,8 @@ pub(super) struct RuleEdit {
     /// The place in `rules` of the one being changed; a new one goes at their end.
     editing: Option<usize>,
     when: RuleWhen,
+    /// A condition was chosen for the rule being written.
+    chosen: bool,
     pub(super) value: Entity<TextInput>,
     /// Which steps and groups are listed as targets.
     pub(super) find: Entity<TextInput>,
@@ -130,6 +132,7 @@ impl RuleEdit {
     /// Puts `rule` in the fields, or clears them for a new one.
     fn fill(&mut self, rule: Option<&StepRule>, cx: &mut App) {
         self.problem = None;
+        self.chosen = false;
         let known = self.fill_tables(rule, cx);
         let when = rule.map(|rule| match &rule.when {
             when if rule.cell.is_some() => when.clone(),
@@ -191,6 +194,12 @@ impl RuleEdit {
             || !self.tags.is_empty()
             || self.begun_tables(cx)
             || (self.wants_text() && !self.value.read(cx).text().trim().is_empty())
+    }
+
+    /// Whether saving has to take the rule being written along, or tell what it lacks: also one
+    /// that only got its condition, for the parts it was opened with or as all that was done.
+    fn begun_to_save(&self, cx: &App) -> bool {
+        self.begun(cx) || (self.chosen && (!self.spots.is_empty() || self.rules == self.was))
     }
 
     /// Takes up a rule to change it, after the one being written has its place.
@@ -1093,6 +1102,7 @@ impl ProjectPane {
             rules,
             editing: None,
             when: RuleWhen::Complete,
+            chosen: false,
             value,
             find,
             targets: HashSet::new(),
@@ -1384,6 +1394,7 @@ impl ProjectPane {
                 cx,
                 move |edit| {
                     edit.when = when.clone();
+                    edit.chosen = true;
                 },
             ));
         }
@@ -1554,7 +1565,7 @@ impl ProjectPane {
         let told = edit.circles.clone();
         cx.notify();
         // A rule that is filled in but was not added to the list yet is meant to be saved too.
-        if edit.begun(cx) && !edit.add(cx) {
+        if edit.begun_to_save(cx) && !edit.add(cx) {
             return;
         }
         self.check_rule_circles();

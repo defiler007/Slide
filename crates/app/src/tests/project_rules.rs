@@ -783,6 +783,28 @@ fn the_rule_dialog_fits_its_contents_and_is_resized(cx: &mut TestAppContext) {
     }
 }
 
+/// A dialog that a low window cut off has its full height again once there is room.
+#[gpui::test]
+fn the_rule_dialog_gets_its_height_back(cx: &mut TestAppContext) {
+    let audit = audit();
+    let cx = audit.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let page = cx.update(|window, _| window.viewport_size());
+    open_rules(cx, &audit.ask);
+    let height = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        cx.debug_bounds("project-rule-edit").unwrap().size.height
+    };
+    let full = height(cx);
+    cx.simulate_resize(gpui::size(page.width, gpui::px(420.)));
+    assert!(height(cx) < full);
+    cx.simulate_resize(page);
+    assert_eq!(height(cx), full);
+}
+
 /// However long the names are, the dialog opens no wider than its limit. It opens the next time
 /// with the size and at the place that it was given by hand, and a double click resets both.
 #[gpui::test]

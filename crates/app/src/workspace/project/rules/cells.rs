@@ -301,7 +301,10 @@ impl RuleEdit {
 impl ProjectPane {
     /// The parts of the table of `step` that rules of the project can hide, with where such a rule
     /// is and what it says.
-    pub(in crate::workspace::project) fn hiding_rules(&self, step: &str) -> Vec<(Spot, String)> {
+    pub(in crate::workspace::project) fn hiding_rules(
+        &self,
+        step: &str,
+    ) -> Vec<(Spot, SharedString)> {
         let open_path = self.checklist_path.as_ref();
         let others = self.lists.iter();
         let others = others.filter(|(path, _)| Some(path) != open_path);
@@ -313,11 +316,15 @@ impl ProjectPane {
                 for (source, rules) in std::iter::once((None, &group.rules)).chain(steps) {
                     for rule in rules {
                         let spots = rule.spots.iter().filter(|spot| spot.step == step);
-                        let tip = || {
-                            let (list, from) = self.names(list, group, source);
-                            format!("{list} / {from}: {}", self.rule_line(rule))
-                        };
-                        out.extend(spots.map(|spot| (spot.clone(), tip())));
+                        let mut spots = spots.peekable();
+                        if spots.peek().is_none() {
+                            continue;
+                        }
+                        // Once for all of them: it names each one.
+                        let (list, from) = self.names(list, group, source);
+                        let tip = format!("{list} / {from}: {}", self.rule_line(rule));
+                        let tip = SharedString::from(tip);
+                        out.extend(spots.map(|spot| (spot.clone(), tip.clone())));
                     }
                 }
             }
