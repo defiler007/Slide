@@ -26,7 +26,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::tables::{table_rows, table_steps, worked_out};
+use super::tables::{table_rows, table_steps};
 use super::{ProjectPane, choice_label, item_key};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -135,6 +135,8 @@ struct Search {
     hidden: HashSet<PathBuf>,
     /// Steps that rules hide.
     hidden_steps: HashSet<String>,
+    /// What rules hide in tables.
+    hidden_cells: arke_project::Hidden,
     /// How the numbers of tables are written.
     numbers: arke_project::NumberStyle,
     fs: Arc<dyn Fs>,
@@ -173,7 +175,7 @@ impl Search {
             count: 0,
             sent: Instant::now(),
             to,
-            sums: arke_project::Results::new(),
+            sums: arke_project::Results::default(),
         };
         let mut matches = entry_matcher(&self.query);
         out.sums = self.results();
@@ -188,7 +190,8 @@ impl Search {
             .iter()
             .flat_map(|(_, list)| table_steps(list))
             .collect();
-        worked_out(lists.iter().map(|(_, list)| *list), &steps)
+        arke_project::Book::of_lists(lists.iter().map(|(_, list)| *list))
+            .work_out(&steps, &self.hidden_cells)
     }
 
     fn done(&self, out: &Results) -> bool {
@@ -443,6 +446,7 @@ impl ProjectPane {
                 HashSet::new()
             },
             hidden_steps,
+            hidden_cells: judged.cells().clone(),
             numbers: self.tables.numbers(),
             fs: Arc::clone(&self.fs),
             cancel: Arc::clone(&self.finding.cancel),

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use arke_project::{
     Align, CellKind, ChecklistRight, Fault, Figure, Grid, GridCell, GridRow, NumberStyle, Paint,
-    Preset, Step, TableEdit, column_name, is_formula,
+    Preset, Spot, Step, TableEdit, column_name, is_formula,
 };
 use gpui::accesskit::Role;
 use gpui::{
@@ -64,6 +64,16 @@ fn ink_on(rgb: u32) -> Rgba {
 
 impl Look {
     fn of(cell: &GridCell) -> Self {
+        if cell.hidden {
+            return Self {
+                fill: None,
+                color: theme::text(),
+                bold: false,
+                italic: false,
+                side: Align::Left,
+                total: false,
+            };
+        }
         let setup = &cell.setup;
         let by_kind = match cell.kind() {
             CellKind::Title => Preset::Title,
@@ -142,6 +152,44 @@ struct Frame<'a> {
     access: Access,
     widths: &'a [f32],
     picked: Option<(Block, (usize, usize))>,
+    /// The parts of it that rules can hide, with these rules. For its author.
+    marks: &'a [(Spot, String)],
+}
+
+impl Frame<'_> {
+    /// The sign on just this part of the table that rules can hide it, with what they say.
+    fn sign(&self, row: Option<&str>, column: Option<&str>) -> Option<AnyElement> {
+        let marks = self
+            .marks
+            .iter()
+            .filter(|(spot, _)| spot.row.as_deref() == row && spot.column.as_deref() == column);
+        let tips: Vec<&str> = marks.map(|(_, tip)| tip.as_str()).collect();
+        if tips.is_empty() {
+            return None;
+        }
+        let id = format!(
+            "table-hides-{}-{}.{}",
+            self.step,
+            row.unwrap_or_default(),
+            column.unwrap_or_default()
+        );
+        Some(
+            div()
+                .id(SharedString::from(id.clone()))
+                .debug_selector(move || id)
+                .absolute()
+                .top_0()
+                .left_0()
+                .child(
+                    gpui::svg()
+                        .path(Icon::EyeOff.path())
+                        .size(theme::scaled_px(11.))
+                        .text_color(theme::text_muted()),
+                )
+                .tooltip_below(tips.join("\n"))
+                .into_any_element(),
+        )
+    }
 }
 
 impl ProjectPane {
@@ -174,14 +222,20 @@ impl ProjectPane {
         let picked = picked.filter(|picked| picked.step == step.id);
         let picked =
             picked.and_then(|picked| Some((Block::of(&grid, picked)?, grid.place(&picked.from)?)));
+        let headed = self.defines_tables(cx);
+        let marks = if headed {
+            self.hiding_rules(&step.id)
+        } else {
+            Vec::new()
+        };
         let frame = Frame {
             step: &step.id,
             grid: &grid,
             access,
             widths: &widths,
             picked,
+            marks: &marks,
         };
-        let headed = self.defines_tables(cx);
         let (scroll, bar) = self
             .tables
             .scrolls
@@ -319,7 +373,8 @@ impl ProjectPane {
 
     /// The letters of the columns, for the author. They pick a column and make it wider.
     fn table_letters(&self, frame: &Frame<'_>, cx: &mut Context<Self>) -> AnyElement {
-        let corner = Self::head_cell(NUMBERS_WIDTH, false);
+        let sign = frame.sign(None, None);
+        let corner = Self::head_cell(NUMBERS_WIDTH, false).children(sign);
         let mut line = div().flex().child(corner);
         for (ix, column) in frame.grid.columns.iter().enumerate() {
             let on = frame
@@ -335,7 +390,9 @@ impl ProjectPane {
                 to: last.cells[ix].id.clone(),
             };
             let id = format!("table-column-{}-{}", frame.step, column.id);
-            let head = Self::head_cell(frame.widths[ix], on).child(column_name(ix));
+            let head = Self::head_cell(frame.widths[ix], on)
+                .children(frame.sign(None, Some(&column.id)))
+                .child(column_name(ix));
             let mut head = Self::picks(id, head, picked, cx);
             if frame.access == Access::Define {
                 head = head.child(self.cell_width_handle(
@@ -601,7 +658,9 @@ impl ProjectPane {
                 to: last.id.clone(),
             };
             let id = format!("table-row-{}-{}", frame.step, row.id);
-            let head = Self::head_cell(NUMBERS_WIDTH, on).child((ix + 1).to_string());
+            let head = Self::head_cell(NUMBERS_WIDTH, on)
+                .children(frame.sign(Some(&row.id), None))
+                .child((ix + 1).to_string());
             line = line.child(Self::picks(id, head, picked, cx));
         }
         for (column, cell) in row.cells.iter().enumerate() {
@@ -663,6 +722,7 @@ impl ProjectPane {
                     .child(text),
             );
         }
+        out = out.children(frame.sign(Some(&cell.id.row), Some(&cell.id.column)));
         let wanted = cell.setup.required == Some(true)
             && cell.is_open()
             && (frame.access == Access::Define || cell.figure == Figure::Empty);
@@ -703,6 +763,13 @@ impl ProjectPane {
                 d.tooltip_below(t!("table.not_number").into_owned())
             })
             .when_some(fault, |d, fault| d.tooltip_below(fault_text(fault)))
+            .when(
+                cell.hidden && (self.show_all_steps || self.tables.trying),
+                |d| {
+                    let like = frame.grid.rows[place.0].like.clone();
+                    d.tooltip_below_with(Self::hidden_cell_tip(cx, frame.step, &cell.id, like))
+                },
+            )
             .into_any_element()
     }
 

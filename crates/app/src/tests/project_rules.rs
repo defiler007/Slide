@@ -95,6 +95,8 @@ impl Audit {
             when,
             targets: targets.iter().map(|id| (*id).clone()).collect(),
             tags: tags.to_vec(),
+            cell: None,
+            spots: Vec::new(),
         };
         arke_project::set_step_rules(&self.list, &self.ask, &[], vec![rule], &project_actor())
             .unwrap();
@@ -228,6 +230,8 @@ fn a_finished_group_hides_what_its_rule_names(cx: &mut TestAppContext) {
         when: RuleWhen::Complete,
         targets: vec![audit.stock_group.clone()],
         tags: vec![audit.stock],
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_group_rules(
         &audit.list,
@@ -326,7 +330,7 @@ fn completing_all_steps_leaves_the_hidden_ones(cx: &mut TestAppContext) {
 }
 
 /// Opens the rule dialog of a step, from its menu.
-fn open_rules(cx: &mut VisualTestContext, step: &str) {
+pub(super) fn open_rules(cx: &mut VisualTestContext, step: &str) {
     let row = drawn(format!("project-step-{step}"));
     let place = cx.debug_bounds(row).unwrap();
     let at = place.origin + gpui::point(gpui::px(3.), gpui::px(3.));
@@ -357,6 +361,8 @@ fn a_circle_of_rules_is_told_of(cx: &mut TestAppContext) {
         when: RuleWhen::Yes,
         targets: Vec::new(),
         tags: vec![audit.stock],
+        cell: None,
+        spots: Vec::new(),
     };
     let cash = &audit.cash_steps[0];
     arke_project::set_step_rules(&audit.list, cash, &[], vec![rule], &me).unwrap();
@@ -528,6 +534,8 @@ fn what_is_made_out_of_sight_is_shown(cx: &mut TestAppContext) {
         when: RuleWhen::Yes,
         targets: vec![cash.clone()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_step_rules(&audit.list, step, &[], vec![rule], &project_actor()).unwrap();
     let cx = audit.open(cx);
@@ -572,6 +580,8 @@ fn past_a_hidden_step(
         when: RuleWhen::Yes,
         targets: vec![audit.cash_steps[0].clone()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     let hides = &audit.stock_steps[0];
     arke_project::set_step_rules(&audit.list, hides, &[], vec![rule], &project_actor()).unwrap();

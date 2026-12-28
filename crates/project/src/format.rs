@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::Version;
-use crate::table::{Grid, Table, TableEntries};
+use crate::table::{CellId, Grid, Hidden, Spot, Table, TableEntries};
 
 /// Format version written in every project and checklist file.
 pub const FORMAT_VERSION: u32 = 1;
@@ -799,6 +799,18 @@ pub struct StepRule {
     pub targets: Vec<String>,
     /// Tag ids: it hides the files, folders, checklists, groups and steps with any of these.
     pub tags: Vec<u64>,
+    /// The cell in the step's own table that `when` is about, in place of its answer.
+    pub cell: Option<CellId>,
+    /// The parts of tables that it hides.
+    pub spots: Vec<Spot>,
+}
+
+impl StepRule {
+    /// Whether it hides nothing.
+    #[must_use]
+    pub const fn is_idle(&self) -> bool {
+        self.targets.is_empty() && self.tags.is_empty() && self.spots.is_empty()
+    }
 }
 
 /// A rule as it is in the file. Slide up to 0.15 also had rules that showed their targets.
@@ -811,6 +823,10 @@ struct StoredRule {
     targets: Vec<String>,
     #[serde(default)]
     tags: Vec<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cell: Option<CellId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    spots: Vec<Spot>,
 }
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
@@ -818,16 +834,26 @@ struct StoredRule {
 enum StoredAction {
     Show,
     Hide,
+    /// Also parts of tables, or by a cell. An older Slide cannot open such a checklist: it would
+    /// leave out what it doesn't know the next time it saves.
+    HideParts,
 }
 
 impl From<StepRule> for StoredRule {
     fn from(rule: StepRule) -> Self {
+        let for_tables = rule.cell.is_some() || !rule.spots.is_empty();
         Self {
             id: rule.id,
             when: rule.when,
-            action: StoredAction::Hide,
+            action: if for_tables {
+                StoredAction::HideParts
+            } else {
+                StoredAction::Hide
+            },
             targets: rule.targets,
             tags: rule.tags,
+            cell: rule.cell,
+            spots: rule.spots,
         }
     }
 }
@@ -837,12 +863,14 @@ fn hide_rules<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<StepRule>
     let stored = Vec::<StoredRule>::deserialize(from)?;
     Ok(stored
         .into_iter()
-        .filter(|rule| rule.action == StoredAction::Hide)
+        .filter(|rule| rule.action != StoredAction::Show)
         .map(|rule| StepRule {
             id: rule.id,
             when: rule.when,
             targets: rule.targets,
             tags: rule.tags,
+            cell: rule.cell,
+            spots: rule.spots,
         })
         .collect())
 }
@@ -869,6 +897,33 @@ pub enum RuleWhen {
     Equals(String),
     /// The answer contains this text.
     Contains(String),
+    /// A cell has something else than this. The conditions from here on are for cells only.
+    Differs(String),
+    /// The number in a cell is less than this.
+    Less(String),
+    /// The number in a cell is this or less.
+    AtMost(String),
+    /// The number in a cell is more than this.
+    More(String),
+    /// The number in a cell is this or more.
+    AtLeast(String),
+}
+
+impl RuleWhen {
+    /// What it compares with, if there is such a thing.
+    #[must_use]
+    pub const fn value(&self) -> Option<&String> {
+        match self {
+            Self::Equals(value)
+            | Self::Contains(value)
+            | Self::Differs(value)
+            | Self::Less(value)
+            | Self::AtMost(value)
+            | Self::More(value)
+            | Self::AtLeast(value) => Some(value),
+            _ => None,
+        }
+    }
 }
 
 /// How a step is answered.
@@ -933,7 +988,14 @@ impl Step {
     /// its author requires is filled in.
     #[must_use]
     pub fn is_answered(&self, value: Option<&AnswerValue>) -> bool {
-        if let Some(grid) = self.grid(value) {
+        self.is_answered_with(value, &Hidden::default())
+    }
+
+    /// As [`Step::is_answered`]. Cells that are `hidden` need nothing.
+    #[must_use]
+    pub fn is_answered_with(&self, value: Option<&AnswerValue>, hidden: &Hidden) -> bool {
+        if let Some(mut grid) = self.grid(value) {
+            grid.hide(&self.id, hidden);
             return grid.open_cells().is_empty();
         }
         let blank = matches!(value, Some(AnswerValue::Text(text)) if text.trim().is_empty());

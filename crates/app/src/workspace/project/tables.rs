@@ -27,8 +27,8 @@ use gpui::{
 };
 use rust_i18n::t;
 
+pub(super) use self::formulas::table_steps;
 use self::formulas::{Copied, Pointed, Sums, bad_text};
-pub(super) use self::formulas::{table_steps, worked_out};
 use self::menu::{CellMenu, Sizing, Styling};
 use super::{ProjectPane, actor, error_text};
 use crate::text_input::{InputEvent, TextInput};
@@ -443,9 +443,7 @@ impl ProjectPane {
             return Some(Rc::clone(&made.shown));
         }
         let mut grid = table.grid(entries);
-        if let Some(results) = worked.results.get(&step.id) {
-            grid.fill_in(results);
-        }
+        worked.results.put_in(&step.id, &mut grid);
         let shown = Rc::new(Shown {
             worked,
             widths: draw::auto_widths(&grid, &self.tables.style),
@@ -1037,8 +1035,10 @@ impl ProjectPane {
                 self.edit_step_table(&picked.step, vec![TableEdit::Paste { at, cells }], cx);
             }
             Access::Fill => {
+                let judged = self.judged();
+                let hidden = (picked.step.as_str(), judged.cells());
                 let done = self.enter(&picked.step, |entries, table| {
-                    entries.paste(table, &at, &cells)
+                    entries.paste(table, &at, &cells, hidden)
                 });
                 if let Some(done) = done.filter(|done| done.left_out > 0) {
                     self.notice =
@@ -1234,12 +1234,14 @@ impl ProjectPane {
         self.pull_comments(cx);
         let step = self.checklist.as_ref()?.step(step_id)?;
         let value = self.drafts.get(step_id)?.value.as_ref();
-        if step.is_answered(value) {
+        let judged = self.judged();
+        if step.is_answered_with(value, judged.cells()) {
             return None;
         }
-        let Some(grid) = step.grid(value) else {
+        let Some(mut grid) = step.grid(value) else {
             return Some(t!("project.answer_first").into_owned());
         };
+        grid.hide(step_id, judged.cells());
         let open = grid.open_cells();
         let named = |misfit: bool| {
             let cells = open.iter().filter(|cell| cell.misfit == misfit);
@@ -1270,9 +1272,7 @@ pub(super) fn table_rows(
     style: &NumberStyle,
 ) -> Option<Vec<Vec<String>>> {
     let mut grid = step.grid(value)?;
-    if let Some(results) = results.get(&step.id) {
-        grid.fill_in(results);
-    }
+    results.put_in(&step.id, &mut grid);
     let rows = grid.rows.iter().map(|row| {
         let cells = row.cells.iter();
         cells

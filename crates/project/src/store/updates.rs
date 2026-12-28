@@ -33,8 +33,8 @@ use super::{
 use crate::format::{
     AnswerType, ItemOrigin, LibraryOrigin, ListVersion, PartVersion, Release, Step, StepRule,
 };
-use crate::rules::{MAX_CIRCLES, Placed, circles, for_answer};
-use crate::{ChangeKind, ItemKind, ProjectTag, Version};
+use crate::rules::{MAX_CIRCLES, Placed, can_match, circles};
+use crate::{ChangeKind, ItemKind, ProjectTag, Spot, Version};
 
 /// What is new in one library.
 #[derive(Clone, Debug)]
@@ -1318,15 +1318,23 @@ impl Work<'_> {
 
     /// The library's rule with the ids of the project, for the part `at` of the checklist `list`.
     fn rule_here(&mut self, list: &str, at: &str, rule: &merge::Rule) -> StepRule {
-        let targets = rule.targets.iter();
-        let targets = targets.filter_map(|id| match id.strip_prefix("own:") {
+        let here = |id: &String| match id.strip_prefix("own:") {
             Some(own) => Some(own.to_owned()),
             None => self.after.id(list, id).cloned(),
-        });
+        };
+        let spot = |spot: &Spot| {
+            let step = here(&spot.step)?;
+            Some(Spot {
+                step,
+                ..spot.clone()
+            })
+        };
         StepRule {
             id: derived(&[at, &rule.raw.id]),
             when: rule.raw.when.clone(),
-            targets: targets.collect(),
+            targets: rule.targets.iter().filter_map(here).collect(),
+            cell: rule.raw.cell.clone(),
+            spots: rule.spots.iter().filter_map(spot).collect(),
             tags: self.tag_ids(&rule.tags, &[]),
         }
     }
@@ -1384,11 +1392,7 @@ impl Work<'_> {
         let depot = self.depot;
         let mut out = Vec::new();
         for rule in rules {
-            let rule = merge::Rule {
-                raw: rule.clone(),
-                targets: rule.targets.iter().cloned().collect(),
-                tags: depot.guids(&rule.tags),
-            };
+            let rule = merge::Rule::of(rule, &str::to_owned, depot.guids(&rule.tags));
             if let Some(rule) = rule.within(there) {
                 out.push(self.rule_here(list, &at, &rule));
             }
@@ -1595,7 +1599,7 @@ impl Work<'_> {
         for own in &rules.own {
             for new in added.iter().filter(|new| {
                 let kind = theirs.answer.as_ref().map(|asks| asks.kind);
-                meet(&own.raw, new) && are_opposed(&own.raw.when, &new.when, kind)
+                meet(&own.raw, new) && are_opposed(&own.raw, new, kind)
             }) {
                 self.plan.issues.push(RuleIssue::Opposed {
                     own: rule_at(vec![own.raw.clone()]),
@@ -1841,16 +1845,23 @@ fn rule_issues(before: &World, after: &World, to_delete: &[PathBuf]) -> Vec<Rule
                         source: id.clone(),
                         rules: vec![rule.clone()],
                     };
-                    let gone = rule.targets.iter().map(String::as_str);
-                    let gone = gone.filter(|target| !here.contains(target));
+                    let spots = rule.spots.iter().map(|spot| spot.step.as_str());
+                    let gone: BTreeSet<&str> = rule
+                        .targets
+                        .iter()
+                        .map(String::as_str)
+                        .chain(spots)
+                        .filter(|target| !here.contains(target))
+                        .collect();
                     let targets: Vec<String> = gone
+                        .into_iter()
                         .filter_map(|target| names.get(target).cloned())
                         .collect();
                     let was = types.get(id.as_str()).copied();
                     let never = answer.is_some_and(|answer| {
                         Some(answer) != was
-                            && !for_answer(answer, &rule.when)
-                            && was.is_none_or(|was| for_answer(was, &rule.when))
+                            && !can_match(answer, rule)
+                            && was.is_none_or(|was| can_match(was, rule))
                     });
                     if never {
                         out.push(RuleIssue::Never(at.clone()));

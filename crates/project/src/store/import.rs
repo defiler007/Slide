@@ -476,7 +476,8 @@ pub fn cut_rules(stock: &LibraryStock, pick: &Pick, parts_only: bool) -> Vec<Cut
                 let comes = taken(&source);
                 for rule in rules {
                     let mut needs = BTreeSet::new();
-                    for target in &rule.targets {
+                    let spots = rule.spots.iter().map(|spot| &spot.step);
+                    for target in rule.targets.iter().chain(spots) {
                         let at = places.get(target.as_str()).map_or(&[][..], Vec::as_slice);
                         // The same id twice: the rule means the one in its own checklist.
                         let own = at.iter().find(|held| **held == path.as_path());

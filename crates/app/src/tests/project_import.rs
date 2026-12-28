@@ -26,6 +26,8 @@ fn shelf(folder: &Path) -> PathBuf {
         when: arke_project::RuleWhen::No,
         targets: vec![second],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     arke_project::set_step_rules(&list, &first, &[], vec![rule], &me).unwrap();
     std::fs::write(docs.join("Letter.txt"), "Dear bank").unwrap();

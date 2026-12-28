@@ -9,7 +9,7 @@ use super::{
     load_project, new_id, project_target_ids, stamp_path, write_list,
 };
 use crate::format::TagSource;
-use crate::table::{aim_list, by_mother};
+use crate::table::{Spot, aim_list, by_mother};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The ids of a set of copied checklists, old to new.
@@ -52,18 +52,22 @@ impl NewIds {
         let aim = |rules: &mut Vec<StepRule>| {
             for rule in rules.iter_mut() {
                 rule.id = new_id();
-                rule.targets = rule
-                    .targets
-                    .drain(..)
-                    .filter_map(|target| {
-                        own.get(&target)
-                            .or_else(|| self.all.get(&target))
-                            .cloned()
-                            .or_else(|| known.contains(&target).then_some(target))
+                let here = |target: String| {
+                    own.get(&target)
+                        .or_else(|| self.all.get(&target))
+                        .cloned()
+                        .or_else(|| known.contains(&target).then_some(target))
+                };
+                rule.targets = rule.targets.drain(..).filter_map(here).collect();
+                let spots = rule.spots.drain(..);
+                rule.spots = spots
+                    .filter_map(|spot| {
+                        let step = here(spot.step)?;
+                        Some(Spot { step, ..spot })
                     })
                     .collect();
             }
-            rules.retain(|rule| !rule.targets.is_empty() || !rule.tags.is_empty());
+            rules.retain(|rule| !rule.is_idle());
         };
         for group in &mut list.groups {
             aim(&mut group.rules);
@@ -190,11 +194,10 @@ pub(super) fn take_tags(list: &mut Checklist, state: &ProjectState, new_here: bo
         return false;
     }
     retag(list, &ids);
-    let empty = |rule: &StepRule| rule.targets.is_empty() && rule.tags.is_empty();
     for group in &mut list.groups {
-        group.rules.retain(|rule| !empty(rule));
+        group.rules.retain(|rule| !rule.is_idle());
         for step in &mut group.steps {
-            step.rules.retain(|rule| !empty(rule));
+            step.rules.retain(|rule| !rule.is_idle());
         }
     }
     true

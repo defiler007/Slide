@@ -119,6 +119,8 @@ fn hide(target: &str) -> StepRule {
         when: RuleWhen::Yes,
         targets: vec![target.into()],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     }
 }
 

@@ -4,14 +4,17 @@
 
 //! Visibility rules in a project: what they hide now, why, and the dialog they are written in.
 
-use std::collections::{HashMap, HashSet};
+mod cells;
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
 use arke_project::{
-    AnswerType, Checklist, ChecklistRight, CircleLink, Group, Placed, ProjectTag, Reason, RuleWhen,
-    Shown, Step, StepRef, StepRule, TreeItem, Verdict,
+    AnswerType, CellId, Checklist, ChecklistRight, CircleLink, Group, Hidden, NumberStyle, Placed,
+    ProjectTag, Reason, RuleWhen, Shown, Spot, Step, StepRef, StepRule, TreeItem, Verdict,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, Focusable as _, KeyDownEvent, MouseButton,
@@ -21,6 +24,8 @@ use gpui::{
 use parking_lot::Mutex;
 use rust_i18n::t;
 
+pub(super) use self::cells::Offer;
+use self::cells::Tables;
 use super::{
     ProjectPane, actor, choice_label, error_text, grown_project_field, item_key, list_label,
 };
@@ -51,6 +56,10 @@ pub(super) struct RuleEdit {
     pub(super) find: Entity<TextInput>,
     targets: HashSet<String>,
     tags: HashSet<u64>,
+    /// The parts of tables it hides.
+    spots: BTreeSet<Spot>,
+    /// The cell it goes by and the parts of tables, as they are written.
+    tables: Tables,
     /// Why the rule being written cannot be added, or the rules not saved.
     problem: Option<String>,
     /// The circles of rules that `rules` are part of, each as the lines that tell of it.
@@ -60,12 +69,15 @@ pub(super) struct RuleEdit {
 
 impl RuleEdit {
     fn wants_text(&self) -> bool {
-        self.answer == Some(AnswerType::Text)
-            && matches!(self.when, RuleWhen::Equals(_) | RuleWhen::Contains(_))
+        (self.tables.by_cell || self.answer == Some(AnswerType::Text))
+            && self.when.value().is_some()
     }
 
     /// The conditions this step or group can meet, with their names.
     fn conditions(&self) -> Vec<(SharedString, String, RuleWhen)> {
+        if self.tables.by_cell {
+            return cells::conditions();
+        }
         let choices = self.answer.map_or(&[][..], AnswerType::choices);
         let mut out: Vec<_> = choices
             .iter()
@@ -107,7 +119,7 @@ impl RuleEdit {
     }
 
     fn is_when(&self, when: &RuleWhen) -> bool {
-        if self.answer == Some(AnswerType::Text) {
+        if self.tables.by_cell || self.answer == Some(AnswerType::Text) {
             return std::mem::discriminant(&self.when) == std::mem::discriminant(when);
         }
         self.when == *when
@@ -115,7 +127,10 @@ impl RuleEdit {
 
     /// Puts `rule` in the fields, or clears them for a new one.
     fn fill(&mut self, rule: Option<&StepRule>, cx: &mut App) {
+        self.problem = None;
+        let known = self.fill_tables(rule, cx);
         let when = rule.map(|rule| match &rule.when {
+            when if rule.cell.is_some() => when.clone(),
             RuleWhen::Equals(choice) if self.answer != Some(AnswerType::Text) => {
                 choice_when(&choice.trim().to_lowercase())
             }
@@ -128,33 +143,43 @@ impl RuleEdit {
             },
             when => when.clone(),
         });
-        let text = match &when {
-            Some(RuleWhen::Equals(text) | RuleWhen::Contains(text)) => text.clone(),
-            _ => String::new(),
-        };
+        let text = when.as_ref().and_then(RuleWhen::value);
+        let text = text.map_or_default(|text| {
+            if self.tables.by_cell {
+                self.tables.style.typed(text)
+            } else {
+                text.clone()
+            }
+        });
         self.value.update(cx, |input, cx| input.set_text(text, cx));
         self.targets = rule.map_or_default(|rule| rule.targets.iter().cloned().collect());
         self.tags = rule.map_or_default(|rule| rule.tags.iter().copied().collect());
-        self.problem = None;
         if let Some(when) = when {
             self.when = when;
         }
         // An old rule can have a condition that is not to be met any more.
-        let conditions = self.conditions();
-        if !conditions.iter().any(|(_, _, when)| self.is_when(when))
-            && let Some((_, _, first)) = conditions.into_iter().next()
-        {
-            self.when = first;
-            if rule.is_some() {
-                self.problem = Some(t!("project.rule_never").into_owned());
-            }
+        if (self.settle_when() || !known) && rule.is_some() {
+            self.problem = Some(t!("project.rule_never").into_owned());
         }
+    }
+
+    /// Takes the first condition if the one it has is not among them. Whether it was not.
+    fn settle_when(&mut self) -> bool {
+        let conditions = self.conditions();
+        if conditions.iter().any(|(_, _, when)| self.is_when(when)) {
+            return false;
+        }
+        if let Some((_, _, first)) = conditions.into_iter().next() {
+            self.when = first;
+        }
+        true
     }
 
     /// Whether the condition of `rule` can no longer be met: the step has other answers now.
     fn never(&self, rule: &StepRule) -> bool {
         self.answer
-            .is_some_and(|answer| !arke_project::for_answer(answer, &rule.when))
+            .is_some_and(|answer| !arke_project::can_match(answer, rule))
+            || self.lost_cell(rule)
     }
 
     /// Whether a rule is being written that is not among the others yet.
@@ -162,6 +187,7 @@ impl RuleEdit {
         self.editing.is_some()
             || !self.targets.is_empty()
             || !self.tags.is_empty()
+            || self.begun_tables(cx)
             || (self.wants_text() && !self.value.read(cx).text().trim().is_empty())
     }
 
@@ -178,23 +204,48 @@ impl RuleEdit {
 
     /// Puts the rule being written among the others. `false` if something is missing in it.
     fn add(&mut self, cx: &mut App) -> bool {
-        if self.targets.is_empty() && self.tags.is_empty() {
-            self.problem = Some(t!("project.rule_need_target").into_owned());
-            return false;
+        match self.written(cx) {
+            Ok((when, cell)) => {
+                self.put(when, cell, cx);
+                true
+            }
+            Err(problem) => {
+                self.problem = Some(problem);
+                false
+            }
         }
-        let when = if self.wants_text() {
-            let text = self.value.read(cx).text().trim().to_owned();
-            if text.is_empty() {
-                self.problem = Some(t!("project.rule_need_value").into_owned());
-                return false;
-            }
-            match self.when {
-                RuleWhen::Contains(_) => RuleWhen::Contains(text),
-                _ => RuleWhen::Equals(text),
-            }
+    }
+
+    /// The condition of the rule being written, and the cell it goes by. What is missing in the
+    /// rule, if something is.
+    fn written(&mut self, cx: &mut App) -> Result<(RuleWhen, Option<CellId>), String> {
+        self.take_spot(cx)?;
+        let cell = self.written_cell(cx)?;
+        if self.targets.is_empty() && self.tags.is_empty() && self.spots.is_empty() {
+            return Err(t!("project.rule_need_target").into_owned());
+        }
+        if cell.is_none() && self.spots.iter().any(|spot| spot.step == self.source) {
+            return Err(t!("table.rule_needs_cell").into_owned());
+        }
+        if !self.wants_text() {
+            return Ok((self.when.clone(), cell));
+        }
+        let text = self.value.read(cx).text().trim().to_owned();
+        if text.is_empty() {
+            return Err(t!("project.rule_need_value").into_owned());
+        }
+        let when = if cell.is_some() {
+            cells::when_cell(&self.when, &text, &self.tables.style)?
+        } else if matches!(self.when, RuleWhen::Contains(_)) {
+            RuleWhen::Contains(text)
         } else {
-            self.when.clone()
+            RuleWhen::Equals(text)
         };
+        Ok((when, cell))
+    }
+
+    /// Puts the rule being written among the others.
+    fn put(&mut self, when: RuleWhen, cell: Option<CellId>, cx: &mut App) {
         let held = self.editing.take().filter(|ix| *ix < self.rules.len());
         let mut targets: Vec<String> = self.targets.iter().cloned().collect();
         targets.sort_unstable();
@@ -206,13 +257,14 @@ impl RuleEdit {
             when,
             targets,
             tags,
+            cell,
+            spots: self.spots.iter().cloned().collect(),
         };
         match held {
             Some(ix) => self.rules[ix] = rule,
             None => self.rules.push(rule),
         }
         self.fill(None, cx);
-        true
     }
 
     fn remove(&mut self, ix: usize, cx: &mut App) {
@@ -241,18 +293,33 @@ fn choice_when(choice: &str) -> RuleWhen {
     }
 }
 
+/// The last verdict on the project, kept because each frame asks for it.
+struct Found {
+    /// The checklists with their tags, and whether circles were asked for.
+    made_of: Vec<(Checklist, Vec<u64>)>,
+    authoring: bool,
+    /// Formulas can ask for the time.
+    minute: u64,
+    verdict: Verdict,
+    ruled: HashSet<String>,
+    circles: usize,
+}
+
+/// Where the last verdict is kept.
+#[derive(Default)]
+pub(super) struct LastFound(RefCell<Option<Rc<Found>>>);
+
 /// What the answers as typed so far come to in the whole project.
 pub(super) struct Judged {
-    verdict: Verdict,
+    /// Has the steps and groups of the open checklist that rules act on, and how many circles of
+    /// rules that hide each other there are. The latter in author mode only.
+    found: Rc<Found>,
     /// What the open checklist shows.
     shown: Shown,
-    /// Steps and groups of the open checklist that rules act on.
-    ruled: HashSet<String>,
+
     /// Hidden files, folders and checklists, with all that is in a hidden folder.
     items: HashSet<PathBuf>,
     pub(super) any_complete: bool,
-    /// How many circles of rules that hide each other there are. Told in author mode only.
-    pub(super) circles: usize,
 }
 
 impl Judged {
@@ -274,7 +341,16 @@ impl Judged {
 
     /// Whether the rules hide this step, of any checklist.
     pub(super) fn hides_step(&self, id: &str) -> bool {
-        !self.verdict.shows_step(id)
+        !self.found.verdict.shows_step(id)
+    }
+
+    pub(super) fn circles(&self) -> usize {
+        self.found.circles
+    }
+
+    /// What the rules hide in tables.
+    pub(super) fn cells(&self) -> &Hidden {
+        self.found.verdict.cells()
     }
 }
 
@@ -304,16 +380,25 @@ pub(super) fn shown_on_disk(path: &Path, list: &Checklist) -> Option<Shown> {
         return None;
     }
     let lists = super::library::with_trials(arke_project::list_checklists(&root));
+    Some(verdict_of(&root, &state, &lists).shown(list))
+}
+
+/// What the rules in `lists`, all the checklists of the project at `root`, hide.
+pub(super) fn verdict_of(
+    root: &Path,
+    state: &arke_project::ProjectState,
+    lists: &[(PathBuf, Checklist)],
+) -> Verdict {
     let tags: Vec<Vec<u64>> = lists
         .iter()
-        .map(|(path, _)| arke_project::tags_over(&root, &state.file_tags, path))
+        .map(|(path, _)| arke_project::tags_over(root, &state.file_tags, path))
         .collect();
     let placed: Vec<Placed<'_>> = lists
         .iter()
         .zip(&tags)
         .map(|((_, list), tags)| Placed { list, tags })
         .collect();
-    Some(Verdict::of(&placed).shown(list))
+    Verdict::of(&placed)
 }
 
 /// Takes the hidden items out of `item`.
@@ -390,28 +475,56 @@ impl ProjectPane {
 
     pub(super) fn judge(&self) -> Judged {
         let open = self.checklist_with_drafts();
-        let (verdict, ruled, circles) = self.with_placed(open.as_ref(), |lists| {
-            let circles = if self.in_author_mode() {
-                arke_project::circles(lists, None).len()
-            } else {
-                0
-            };
-            let ruled = open
-                .as_ref()
-                .map_or_default(|open| arke_project::ruled(lists, open));
-            (Verdict::of(lists), ruled, circles)
-        });
+        let found = self.found(open.as_ref());
         let steps = open.iter().flat_map(|list| &list.groups);
         Judged {
-            shown: open.as_ref().map_or_default(|list| verdict.shown(list)),
+            shown: open
+                .as_ref()
+                .map_or_default(|list| found.verdict.shown(list)),
             any_complete: steps
                 .flat_map(|group| &group.steps)
                 .any(|step| step.answer.complete),
-            items: self.hidden_items(&verdict),
-            circles,
-            ruled,
-            verdict,
+            items: self.hidden_items(&found.verdict),
+            found,
         }
+    }
+
+    /// What the rules come to with `open` as it is. Only worked out anew if something is different.
+    fn found(&self, open: Option<&Checklist>) -> Rc<Found> {
+        let authoring = self.in_author_mode();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let minute = now.map_or(0, |now| now.as_secs() / 60);
+        self.with_placed(open, |lists| {
+            let mut last = self.last_found.0.borrow_mut();
+            if let Some(held) = &*last
+                && (held.authoring, held.minute) == (authoring, minute)
+                && held.made_of.len() == lists.len()
+                && held
+                    .made_of
+                    .iter()
+                    .zip(lists)
+                    .all(|((list, tags), now)| tags == now.tags && list == now.list)
+            {
+                return Rc::clone(held);
+            }
+            let found = Rc::new(Found {
+                made_of: lists
+                    .iter()
+                    .map(|placed| (placed.list.clone(), placed.tags.to_vec()))
+                    .collect(),
+                authoring,
+                minute,
+                verdict: Verdict::of(lists),
+                ruled: open.map_or_default(|open| arke_project::ruled(lists, open)),
+                circles: if authoring {
+                    arke_project::circles(lists, None).len()
+                } else {
+                    0
+                },
+            });
+            *last = Some(Rc::clone(&found));
+            found
+        })
     }
 
     /// What was judged for the frame being drawn, or is judged now.
@@ -533,7 +646,7 @@ impl ProjectPane {
             let tip = Self::mark_tip(cx, id, Self::own_rules_text);
             return Some((Icon::Rule, theme::signal(), tip));
         }
-        self.judged().ruled.contains(id).then(|| {
+        self.judged().found.ruled.contains(id).then(|| {
             let tip = Self::mark_tip(cx, id, Self::acting_rules_text);
             (Icon::RuleTarget, theme::text_muted(), tip)
         })
@@ -565,7 +678,7 @@ impl ProjectPane {
         let mut lines = Vec::new();
         for rule in rules.into_iter().flatten() {
             lines.push(self.rule_line(rule));
-            if step.is_some_and(|step| !arke_project::for_answer(step.answer_type, &rule.when)) {
+            if step.is_some_and(|step| !arke_project::can_match(step.answer_type, rule)) {
                 lines.push(t!("project.rule_never").into_owned());
             }
         }
@@ -595,7 +708,15 @@ impl ProjectPane {
         let path = lists.find(|(_, held)| held.id == reason.list.id);
         let path = path.map(|(path, _)| path.as_path());
         let steps = &self.project_steps;
-        let rule = rule_line_with(reason.rule, reason.list, path, steps, &self.lists, tags);
+        let rule = rule_line_with(
+            reason.rule,
+            reason.list,
+            path,
+            steps,
+            &self.lists,
+            tags,
+            &self.tables.numbers(),
+        );
         format!("{from}\n{rule}")
     }
 
@@ -726,7 +847,7 @@ impl ProjectPane {
     /// The alert in the bar that rules hide each other in a circle.
     pub(super) fn circle_alert(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let count = if self.authoring(cx) {
-            self.judged().circles
+            self.judged().circles()
         } else {
             0
         };
@@ -814,7 +935,16 @@ impl ProjectPane {
             .as_ref()
             .map_or(&[][..], |project| project.state.tags.as_slice());
         let path = self.checklist_path.as_deref();
-        rule_line_with(rule, list, path, &self.project_steps, &self.lists, tags)
+        let style = self.tables.numbers();
+        rule_line_with(
+            rule,
+            list,
+            path,
+            &self.project_steps,
+            &self.lists,
+            tags,
+            &style,
+        )
     }
 
     /// The control in the bar that says whether hidden items are left out, and changes it.
@@ -903,6 +1033,17 @@ impl ProjectPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_rule_edit_for(source, Offer::default(), window, cx);
+    }
+
+    /// The same, with parts of the step's table picked for a new rule.
+    pub(super) fn open_rule_edit_for(
+        &mut self,
+        source: String,
+        offer: Offer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.group_menu = None;
         if self.author_refused(ChecklistRight::RulesTags, cx) {
             return;
@@ -930,7 +1071,19 @@ impl ProjectPane {
         };
         let value = field(t!("project.rule_value").into_owned(), window, cx);
         let find = field(t!("project.rule_find").into_owned(), window, cx);
-        window.focus(&find.read(cx).focus_handle(cx), cx);
+        let cell = field("B3".to_owned(), window, cx);
+        let spot = field(t!("table.rule_part_hint").into_owned(), window, cx);
+        cx.observe(&cell, |pane, _, cx| pane.rule_cell_written(cx))
+            .detach();
+        cx.subscribe(&spot, |pane, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Confirm) {
+                pane.add_rule_spot(cx);
+            }
+        })
+        .detach();
+        let first = if offer.spots.is_empty() { &find } else { &cell };
+        window.focus(&first.read(cx).focus_handle(cx), cx);
+        let tables = Tables::new(self.author_book(), self.tables.numbers(), cell, spot, offer);
         let mut edit = RuleEdit {
             source,
             answer,
@@ -942,6 +1095,8 @@ impl ProjectPane {
             find,
             targets: HashSet::new(),
             tags: HashSet::new(),
+            spots: tables.offer.spots.iter().cloned().collect(),
+            tables,
             problem: None,
             circles: Vec::new(),
             saving: false,
@@ -999,13 +1154,19 @@ impl ProjectPane {
             .child(t!("project.step_rules").to_string())
             .children(self.saved_rule_rows(edit, cx))
             .child(t!("project.rule_when").to_string())
+            .children(Self::rule_cell_rows(edit, window, cx))
             .child(Self::rule_when_chips(edit, cx))
-            .children(edit.wants_text().then(|| field(&edit.value, cx)))
+            .children(edit.wants_text().then(|| {
+                div()
+                    .debug_selector(|| "rule-value".to_owned())
+                    .child(field(&edit.value, cx))
+            }))
             .child(format!(
                 "{}: {}",
                 t!("project.rule_action"),
                 t!("project.rule_hide")
             ))
+            .children(self.rule_spot_rows(edit, window, cx))
             .children(self.rule_tag_rows(edit, cx))
             .child(t!("project.rule_targets").to_string())
             .child(
@@ -1571,8 +1732,10 @@ pub(crate) fn rule_line_with(
     steps: &[StepRef],
     lists: &[(PathBuf, Checklist)],
     tags: &[ProjectTag],
+    style: &NumberStyle,
 ) -> String {
     let when = match &rule.when {
+        when if rule.cell.is_some() => cells::when_text(when, Some(style)),
         RuleWhen::Yes => t!("project.yes").to_string(),
         RuleWhen::No => t!("project.no").to_string(),
         RuleWhen::Na => t!("project.na").to_string(),
@@ -1590,7 +1753,16 @@ pub(crate) fn rule_line_with(
             };
             format!("{} {value}", t!("project.rule_equals"))
         }
-        RuleWhen::Contains(value) => format!("{} {value}", t!("project.rule_contains")),
+        when => cells::when_text(when, None),
+    };
+    let all = || std::iter::once(list).chain(lists.iter().map(|(_, list)| list));
+    let when = match &rule.cell {
+        Some(cell) => {
+            let name = cells::cell_name(all(), cell);
+            let name = name.unwrap_or_else(|| t!("project.rule_gone").into_owned());
+            format!("{name}: {when}")
+        }
+        None => when,
     };
     let action = t!("project.rule_hide");
     let named = |path: Option<&Path>, title: &str| {
@@ -1626,6 +1798,10 @@ pub(crate) fn rule_line_with(
                 .unwrap_or_else(|| t!("project.rule_gone").into_owned())
         })
         .collect();
+    parts.extend(rule.spots.iter().map(|spot| {
+        let name = cells::spot_label(all(), &list.id, spot);
+        name.unwrap_or_else(|| t!("project.rule_gone").into_owned())
+    }));
     for tag in &rule.tags {
         let held = tags.iter().find(|held| held.id == *tag);
         parts.push(held.map_or_else(

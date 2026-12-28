@@ -256,6 +256,8 @@ fn a_copy_is_a_library_of_its_own() {
         when: RuleWhen::No,
         targets: vec![target],
         tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
     };
     set_step_rules(&held.list, &step, &[], vec![rule], &me()).unwrap();
     publish(&held.root);

@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use arke_project::{
     AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, GridCell,
-    Leaf, Results, Shape, Step, Table, is_formula,
+    Hidden, Leaf, Results, Shape, Step, Table, is_formula,
 };
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px};
 use rust_i18n::t;
@@ -25,6 +25,9 @@ pub(super) struct Worked {
     pub(super) book: Book,
     /// Of the open checklist's tables, and of those that these need.
     pub(super) results: Results,
+    hidden: Hidden,
+    /// When they were worked out: they can ask for the time.
+    minute: u64,
 }
 
 /// A table as it was when the formulas were worked out.
@@ -126,19 +129,6 @@ pub(super) fn bad_text(bad: &BadFormula) -> String {
     .into_owned()
 }
 
-/// The formulas in the tables of `lists`, worked out with what is saved.
-pub(in crate::workspace::project) fn worked_out<'a>(
-    lists: impl IntoIterator<Item = &'a Checklist>,
-    of: &[&str],
-) -> Results {
-    let book = Book::of_lists(lists);
-    if book.has_formulas() {
-        book.work_out(of)
-    } else {
-        Results::new()
-    }
-}
-
 /// The ids of a checklist's steps with a table.
 pub(in crate::workspace::project) fn table_steps(list: &Checklist) -> impl Iterator<Item = &str> {
     let steps = list.groups.iter().flat_map(|group| &group.steps);
@@ -196,7 +186,17 @@ impl ProjectPane {
         }
         sums.seen[at] = true;
         let leaves = self.leaves(defines);
+        // Its author sees all of a table.
+        let hidden = if defines {
+            Hidden::default()
+        } else {
+            self.judged().cells().clone()
+        };
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let minute = now.map_or(0, |now| now.as_secs() / 60);
         if let Some(held) = &sums.held[at]
+            && held.hidden == hidden
+            && held.minute == minute
             && held.made_of.len() == leaves.len()
             && held
                 .made_of
@@ -208,15 +208,15 @@ impl ProjectPane {
         }
         let book = Book::new(leaves.iter().copied());
         let results = match &self.checklist {
-            Some(open) if book.has_formulas() => {
-                book.work_out(&table_steps(open).collect::<Vec<_>>())
-            }
-            _ => Results::new(),
+            Some(open) => book.work_out(&table_steps(open).collect::<Vec<_>>(), &hidden),
+            None => Results::default(),
         };
         let worked = Rc::new(Worked {
             made_of: leaves.iter().filter_map(Source::of).collect(),
             book,
             results,
+            hidden,
+            minute,
         });
         sums.held[at] = Some(Rc::clone(&worked));
         worked

@@ -16,12 +16,12 @@ use serde::{Deserialize, Serialize};
 use crate::changed::{FileFacts, file_facts};
 use crate::format::{
     AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, ItemOrigin, Member, MemberStatus,
-    ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role, RuleWhen,
-    SignRules, Step, StepRule,
+    ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role, SignRules, Step,
+    StepRule,
 };
 use crate::ids::new_id;
 use crate::lock::FileLock;
-use crate::rules::for_groups;
+use crate::rules::{Placed, Verdict, for_groups};
 use crate::table::Table;
 use sha2::{Digest, Sha256};
 
@@ -646,6 +646,7 @@ pub fn save_answers(
         }
     }
     let now = unix_now();
+    let relieved = relieved_steps(&root, path, &latest, patches);
     for patch in patches {
         let Some(step) = latest.step_mut(&patch.step_id) else {
             return Err(Error::Format {
@@ -670,7 +671,11 @@ pub fn save_answers(
         if step.answer.complete && answered {
             return Err(Error::StepComplete);
         }
-        if marked && patch.complete && !step.is_answered(value.as_ref()) {
+        if marked
+            && patch.complete
+            && !step.is_answered(value.as_ref())
+            && !relieved.contains(&patch.step_id)
+        {
             return Err(Error::AnswerMissing);
         }
         step.answer.revision = step.answer.revision.saturating_add(1);
@@ -705,6 +710,57 @@ pub fn save_answers(
         .join(", ");
     append_history(&root, actor, "save_answers", &latest.id, &detail)?;
     Ok(SaveOutcome::Saved(latest))
+}
+
+/// Those steps to be completed whose tables ask for more than was entered, but only in cells that
+/// rules hide once these `patches` of `list` are saved.
+fn relieved_steps(
+    root: &Path,
+    path: &Path,
+    list: &Checklist,
+    patches: &[StepPatch],
+) -> std::collections::HashSet<String> {
+    let mut next = list.clone();
+    let mut open = Vec::new();
+    for patch in patches {
+        let Some(step) = next.step_mut(&patch.step_id) else {
+            continue;
+        };
+        let value = tables::allowed(step, patch.value.as_ref());
+        let is_table = step.answer_type == crate::AnswerType::Table;
+        if patch.complete && is_table && !step.is_answered(value.as_ref()) {
+            open.push(patch.step_id.clone());
+        }
+        if step.answer_type.takes(value.as_ref()) {
+            step.answer.value = value;
+        }
+        step.answer.complete = patch.complete;
+    }
+    if open.is_empty() {
+        return std::collections::HashSet::new();
+    }
+    let mut lists = list_checklists(root);
+    for (held, list) in &mut lists {
+        show_trial(held, list);
+    }
+    lists.retain(|(held, _)| held != path);
+    lists.push((path.to_path_buf(), next.clone()));
+    let file_tags = load_project(root).map_or_default(|project| project.state.file_tags);
+    let tags: Vec<Vec<u64>> = lists
+        .iter()
+        .map(|(path, _)| tags_over(root, &file_tags, path))
+        .collect();
+    let placed: Vec<Placed<'_>> = lists
+        .iter()
+        .zip(&tags)
+        .map(|((_, list), tags)| Placed { list, tags })
+        .collect();
+    let verdict = Verdict::of(&placed);
+    open.retain(|id| {
+        let step = next.step(id);
+        step.is_some_and(|step| step.is_answered_with(step.answer.value.as_ref(), verdict.cells()))
+    });
+    open.into_iter().collect()
 }
 
 /// Copies a checklist to `dest`, with a new id. Answers stay; completion marks are cleared.
@@ -3761,6 +3817,8 @@ fn clean_rules(
     rules: Vec<StepRule>,
 ) -> Vec<StepRule> {
     let mut known = project_target_ids(root);
+    let spots = held.iter().flat_map(|rule| &rule.spots);
+    known.extend(spots.map(|spot| spot.step.clone()));
     known.extend(held.iter().flat_map(|rule| rule.targets.iter().cloned()));
     let mut tags: std::collections::HashSet<u64> = load_project(root)
         .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
@@ -3771,11 +3829,11 @@ fn clean_rules(
         rule.targets
             .retain(|target| known.contains(target) && target != source_id);
         rule.tags.retain(|tag| tags.contains(tag));
-        let says_nothing = matches!(
-            &rule.when,
-            RuleWhen::Equals(text) | RuleWhen::Contains(text) if text.trim().is_empty()
-        );
-        if says_nothing || (rule.targets.is_empty() && rule.tags.is_empty()) {
+        let by_cell = rule.cell.is_some();
+        rule.spots
+            .retain(|spot| known.contains(&spot.step) && (by_cell || spot.step != source_id));
+        let value = rule.when.value();
+        if value.is_some_and(|value| value.trim().is_empty()) || rule.is_idle() {
             continue;
         }
         if rule.id.trim().is_empty() || !ids.insert(rule.id.clone()) {
@@ -3813,7 +3871,8 @@ pub fn set_group_rules(
         })?;
     let rules = merge_rules(&group.rules, was, rules);
     group.rules = clean_rules(&root, group_id, &group.rules, rules);
-    group.rules.retain(|rule| for_groups(&rule.when));
+    let fits = |rule: &StepRule| rule.cell.is_none() && for_groups(&rule.when);
+    group.rules.retain(fits);
     list.revision = list.revision.saturating_add(1);
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);

@@ -34,7 +34,7 @@ pub(crate) mod rules;
 mod search_panel;
 pub(crate) mod tables;
 
-use self::rules::{Judged, MarkTip, RuleEdit};
+use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
 use self::tables::Tables;
 use super::TooltipBelowExt as _;
@@ -369,6 +369,7 @@ pub(crate) struct ProjectPane {
     /// What the open checklist's rules and answers come to, worked out once for each frame.
     /// What the rules come to, for the frame being drawn.
     judged: Option<Rc<Judged>>,
+    last_found: LastFound,
     collapsed: HashSet<PathBuf>,
     tree_scroll: ScrollHandle,
     tree_bar: crate::scrollbar::ScrollbarDrag,
@@ -687,7 +688,7 @@ impl Render for ProjectPane {
         self.judged = Some(Rc::new(self.judge()));
         self.tables.draw(true);
         // The last circle is gone, or nobody may change the rules any more.
-        self.circles_open &= self.authoring(cx) && self.judged().circles > 0;
+        self.circles_open &= self.authoring(cx) && self.judged().circles() > 0;
         self.leave_hidden_item();
         let drawn = self.draw(window, cx);
         self.judged = None;
@@ -1622,6 +1623,7 @@ impl ProjectPane {
             steps_painted_at: Rc::default(),
             step_window: StepWindow::default(),
             judged: None,
+            last_found: LastFound::default(),
             collapsed: HashSet::new(),
             tree_scroll: ScrollHandle::new(),
             tree_bar: crate::scrollbar::ScrollbarDrag::default(),
@@ -11499,10 +11501,18 @@ impl ProjectPane {
                 draft.value = Some(AnswerValue::Choice(choice.to_owned()));
             }
             if !draft.complete && !step.is_answered(draft.value.as_ref()) {
-                open += 1;
-                continue;
+                let value = draft.value.clone();
+                // Rules may hide what is left to fill in.
+                if step.table.is_none()
+                    || !step.is_answered_with(value.as_ref(), judge(self).cells())
+                {
+                    open += 1;
+                    continue;
+                }
             }
-            draft.complete = true;
+            if let Some(draft) = self.drafts.get_mut(&id) {
+                draft.complete = true;
+            }
             done.push(id);
             if decides && verdict.is_some() {
                 verdict = Some(judge(self));
@@ -12525,22 +12535,23 @@ fn list_preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Op
     Some(out)
 }
 
-/// What the formulas in the checklist at `path` come to. The other checklists of its project are
-/// only read if it needs their tables. Disk I/O: call off the UI thread.
+/// What the formulas in the checklist at `path` come to, and what rules hide in its tables. The
+/// other checklists of its project are only read if it has any. Disk I/O: call off the UI thread.
 fn results_on_disk(path: &Path, list: &Checklist) -> arke_project::Results {
-    let book = arke_project::Book::of_lists([list]);
-    if !book.has_formulas() {
-        return arke_project::Results::new();
-    }
     let steps: Vec<&str> = tables::table_steps(list).collect();
-    let root = arke_project::find_project_root(path).filter(|_| book.needs_more());
-    let Some(root) = root else {
-        return book.work_out(&steps);
-    };
-    let lists = library::with_trials(arke_project::list_checklists(&root));
-    let others = lists.iter().filter(|(held, _)| held != path);
-    let all = std::iter::once(list).chain(others.map(|(_, list)| list));
-    tables::worked_out(all, &steps)
+    if steps.is_empty() {
+        return arke_project::Results::default();
+    }
+    let project = arke_project::find_project_root(path)
+        .and_then(|root| arke_project::load_project(&root).ok());
+    let mut lists = project.as_ref().map_or_default(|project| {
+        library::with_trials(arke_project::list_checklists(&project.root))
+    });
+    lists.retain(|(held, _)| held != path);
+    lists.insert(0, (path.to_path_buf(), list.clone()));
+    let verdict = project.map(|project| rules::verdict_of(&project.root, &project.state, &lists));
+    let hidden = verdict.map_or_default(|verdict| verdict.cells().clone());
+    arke_project::Book::of_lists(lists.iter().map(|(_, list)| list)).work_out(&steps, &hidden)
 }
 
 fn slide_preview_markdown(path: &Path) -> Option<String> {

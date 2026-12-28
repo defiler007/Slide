@@ -306,7 +306,18 @@ impl Side<'_> {
             return String::new();
         };
         let steps = arke_project::steps_in(self.lists);
-        let line = |rule| rule_line_with(rule, list, Some(path), &steps, self.lists, self.tags);
+        let style = arke_project::NumberStyle::default();
+        let line = |rule| {
+            rule_line_with(
+                rule,
+                list,
+                Some(path),
+                &steps,
+                self.lists,
+                self.tags,
+                &style,
+            )
+        };
         let lines: Vec<String> = rules.iter().map(line).collect();
         lines.join("; ")
     }

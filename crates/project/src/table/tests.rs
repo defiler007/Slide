@@ -345,7 +345,12 @@ fn a_pasted_block_makes_room_among_rows_that_are_alike() {
     let table = sheet();
     let at = id(&table, "A2");
     let mut entries = TableEntries::default();
-    let done = entries.paste(&table, &at, &block("a\t1\nb\t2\nc\t3\nd\t4"));
+    let done = entries.paste(
+        &table,
+        &at,
+        &block("a\t1\nb\t2\nc\t3\nd\t4"),
+        ("", &Hidden::default()),
+    );
     assert_eq!((done.filled, done.left_out), (8, 0));
     assert_eq!(
         texts(&table, &entries),
@@ -354,7 +359,12 @@ fn a_pasted_block_makes_room_among_rows_that_are_alike() {
     let mut fixed = table.clone();
     fixed.fixed_rows = true;
     let mut entries = TableEntries::default();
-    let done = entries.paste(&fixed, &at, &block("a\t1\nb\t2\nc\t3\nd\t4"));
+    let done = entries.paste(
+        &fixed,
+        &at,
+        &block("a\t1\nb\t2\nc\t3\nd\t4"),
+        ("", &Hidden::default()),
+    );
     assert_eq!((done.filled, done.left_out), (4, 4));
     // A form is filled in place, past what is locked.
     let mut form = Table::new(2, 3);
@@ -368,7 +378,12 @@ fn a_pasted_block_makes_room_among_rows_that_are_alike() {
         set(&mut form, name, Change::Locked(true));
     }
     let mut entries = TableEntries::default();
-    entries.paste(&form, &id(&form, "B1"), &block("1\n2\n3\n4"));
+    entries.paste(
+        &form,
+        &id(&form, "B1"),
+        &block("1\n2\n3\n4"),
+        ("", &Hidden::default()),
+    );
     assert_eq!(texts(&form, &entries), ["Profit|1", "Share|=x", "Sum|3"]);
 }
 
