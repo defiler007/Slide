@@ -675,6 +675,52 @@ fn a_formula_fills_a_column_and_follows_what_users_enter(cx: &mut TestAppContext
     assert!(shown.unwrap().contains("| 42.00 |"));
 }
 
+/// The builder takes over the open cell with all that it writes, and leaves it as it was.
+#[gpui::test]
+fn the_builder_goes_on_with_the_open_cell(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let builder = format!("table-fx-{}", sheet.step);
+    for (place, text) in [("B2", "3"), ("B3", "4"), ("B4", "5"), ("A3", "old")] {
+        sheet.click(cx, place);
+        write(cx, text);
+        keys(cx, "enter");
+        sheet.wait(cx, place, text);
+    }
+    // A whole formula over an old text: closing the window and the cell keeps the old one.
+    sheet.click(cx, "A3");
+    write(cx, "=B2");
+    press_drawn(cx, builder.clone());
+    keys(cx, "escape");
+    assert!(cx.debug_bounds("formula-builder").is_none());
+    keys(cx, "escape");
+    let_refresh(cx);
+    assert_eq!(sheet.text("A3"), "old");
+    sheet.click(cx, "A3");
+    keys(cx, "delete");
+    sheet.wait(cx, "A3", "");
+    // In all empty rows: the window writes it in each.
+    right_click(cx, sheet.at("A2"));
+    press_drawn(cx, "cell-menu-column".into());
+    press_drawn(cx, "cell-menu-column-formula".into());
+    press_drawn(cx, builder.clone());
+    write(cx, "B3*2");
+    // Tab goes on to the search of the window.
+    keys(cx, "tab");
+    write(cx, "xlook");
+    assert!(cx.debug_bounds("builder-fn-SUM").is_none());
+    assert!(cx.debug_bounds("builder-fn-XLOOKUP").is_some());
+    press_drawn(cx, "builder-save".into());
+    sheet.wait_formula(cx, "A4", "=B4*2");
+    // A formula that is taken away is gone.
+    sheet.click(cx, "A4");
+    press_drawn(cx, builder);
+    keys(cx, "ctrl-a backspace enter");
+    sheet.wait(cx, "A4", "");
+    assert_eq!(sheet.formula("A3"), "=B3*2");
+}
+
 impl Sheet {
     fn rules(&self) -> Vec<StepRule> {
         self.now().rules

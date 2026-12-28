@@ -851,10 +851,10 @@ impl Book {
         let at = *self.steps.get(step).ok_or(BadFormula::Unreadable)?;
         let part = part.trim().trim_start_matches('=');
         let read = |typed: &str| self.read(step, cell, &format!("={typed}"), style);
-        let stored = match read(part) {
+        let (stored, many) = match read(part) {
             // More than one value by itself is what a range is.
-            Err(BadFormula::ManyValues) => self.stored(at, &format!("={part}"), style)?,
-            read => read?,
+            Err(BadFormula::ManyValues) => (self.stored(at, &format!("={part}"), style)?, true),
+            read => (read?, false),
         };
         let whole = read(whole.trim().trim_start_matches('=')).ok();
         let targets = |formula: &str| -> Vec<usize> {
@@ -896,6 +896,9 @@ impl Book {
             },
         )) = area
         else {
+            if many {
+                return Err(BadFormula::ManyValues);
+            }
             return Ok(vec![value.unwrap_or(Figure::Fault(Fault::Value))]);
         };
         let sheet = &self.sheets[target];

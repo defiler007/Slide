@@ -1360,3 +1360,41 @@ fn no_update_loses_what_was_done() {
         }
     }
 }
+
+#[test]
+fn new_steps_of_both_are_not_taken_for_one() {
+    let world = world();
+    let here = world.here(&world.bank);
+    let mut list = mine(&here);
+    list.library = None;
+    fs::write(&here, serde_json::to_vec(&list).unwrap()).unwrap();
+    let at = world.client.join(".slide-data").join("project.json");
+    let mut state = load_project(&world.client).unwrap().state;
+    state.origins = arke_project::Origins::default();
+    state.notes_origins = false;
+    fs::write(&at, serde_json::to_vec(&state).unwrap()).unwrap();
+    for (list, text) in [
+        (&here, "Count the cash"),
+        (&world.bank, "Confirm receivables"),
+    ] {
+        add_step(list, None, &me()).unwrap();
+        say(list, 3, text);
+    }
+    assert_eq!(steps(&here)[3].code, steps(&world.bank)[3].code);
+    world.publish();
+    let news = world.news();
+    let folder = world.dir.path();
+    link_by_name(&world.client, folder, &news.id, &news.matches, &[], &me()).unwrap();
+    let news = world.news();
+    world.apply(&news, &all(&news, Take::Library));
+    let mut found = texts(&here);
+    found.sort_unstable();
+    let wanted = [
+        "Confirm receivables",
+        "Count the cash",
+        "One",
+        "Three",
+        "Two",
+    ];
+    assert_eq!(found, wanted);
+}
