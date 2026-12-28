@@ -11,7 +11,7 @@ use super::projects::{
 };
 use super::*;
 
-fn type_in(cx: &mut VisualTestContext, field: &str, text: &str) {
+pub(super) fn type_in(cx: &mut VisualTestContext, field: &str, text: &str) {
     press_drawn(cx, field.into());
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input(text);

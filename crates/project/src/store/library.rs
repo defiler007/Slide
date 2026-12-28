@@ -122,22 +122,22 @@ pub enum MarkRefused {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct Items {
+pub(super) struct Items {
     format: u32,
-    items: BTreeMap<String, Item>,
+    pub(super) items: BTreeMap<String, Item>,
 }
 
 /// An item as it was published.
 #[derive(Clone, Serialize, Deserialize)]
-struct Item {
+pub(super) struct Item {
     /// Relative to the library's folder, and followed when Slide moves it.
-    path: String,
+    pub(super) path: String,
     /// Something else has its place by now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    gone: bool,
-    kind: ItemKind,
-    version: u32,
-    at: u64,
+    pub(super) gone: bool,
+    pub(super) kind: ItemKind,
+    pub(super) version: u32,
+    pub(super) at: u64,
     /// What it held, to know a file again that another program moved.
     content: String,
     /// Everything that makes it another version: name, folder, tags and content.
@@ -217,7 +217,7 @@ fn record_path(root: &Path) -> PathBuf {
     root.join(DATA_DIR).join(RECORD)
 }
 
-fn read_record(root: &Path) -> Result<Items, Error> {
+pub(super) fn read_record(root: &Path) -> Result<Items, Error> {
     match read_json(&record_path(root)) {
         Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
             Ok(Items::default())
@@ -226,7 +226,7 @@ fn read_record(root: &Path) -> Result<Items, Error> {
     }
 }
 
-fn load_library(root: &Path) -> Result<(OpenProject, LibraryInfo), Error> {
+pub(super) fn load_library(root: &Path) -> Result<(OpenProject, LibraryInfo), Error> {
     let project = load_project(root)?;
     let info = project
         .state
@@ -272,6 +272,7 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
             ..LibraryInfo::default()
         }),
         password: None,
+        origins: crate::Origins::default(),
     };
     write_project_state(root, &state)?;
     let slide = ProjectFile {
@@ -511,6 +512,9 @@ pub fn duplicate_library(root: &Path, name: &str, actor: &Actor) -> Result<PathB
         copy_tree(&docs_dir(root), &docs_dir(&dest))?;
         let mut state = load_project(&dest)?.state;
         state.tags = project.state.tags;
+        for tag in &mut state.tags {
+            tag.guid = new_id();
+        }
         state.file_tags = project.state.file_tags;
         state.password = project.state.password;
         state.library = Some(LibraryInfo {
@@ -902,7 +906,9 @@ fn mark_list(root: &Path, item: &Seen, is: &ItemVersion, actor: &Actor) -> Resul
         version: is.version,
         at: is.at,
         parts: parts.collect(),
+        base: String::new(),
     });
+    list.taken.clear();
     super::write_list(root, &item.path, &mut list)?;
     stamp_path(root, &item.path, actor);
     Ok(())

@@ -4,7 +4,7 @@
 
 //! JSON shapes of a `.slide` project, a `.list` checklist, and `project.json`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -66,6 +66,72 @@ pub struct ProjectState {
     /// Asked for before a library is edited, and before author mode in a project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<Password>,
+    /// What of it was taken from which library.
+    #[serde(default, skip_serializing_if = "Origins::is_empty")]
+    pub origins: Origins,
+}
+
+/// Which items of a project came from which library. Checklists say so themselves, in
+/// [`Checklist::library`] and [`Checklist::taken`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Origins {
+    /// The libraries, by id.
+    pub libraries: BTreeMap<String, LibraryOrigin>,
+    /// Folders and files, keyed as [`ProjectState::file_tags`].
+    pub items: BTreeMap<String, ItemOrigin>,
+    /// Tags.
+    pub tags: Vec<TagOrigin>,
+}
+
+impl Origins {
+    /// Whether nothing came from a library.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// A library that something was taken from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibraryOrigin {
+    /// Its name then.
+    pub name: String,
+    /// The version whose news were all taken or decided on.
+    pub version: u32,
+    /// The ids of what it had then, taken or not: anything else is new.
+    pub known: BTreeSet<String>,
+}
+
+/// The library item that a folder or file is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ItemOrigin {
+    /// The library's id.
+    pub library: String,
+    /// The item's id in it.
+    pub id: String,
+    /// The library version it last changed in.
+    pub version: u32,
+    /// When that was published, in Unix seconds.
+    pub at: u64,
+    /// The SHA-256 of the file as it was taken. Empty for a folder.
+    pub content: String,
+    /// The permanent ids of the tags it had in the library.
+    pub tags: Vec<String>,
+}
+
+/// The library tag that a tag is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TagOrigin {
+    /// The library's id.
+    pub library: String,
+    /// The tag's permanent id in it.
+    pub id: String,
+    /// Its id here.
+    pub here: u64,
 }
 
 /// What a password is known by. The password itself is kept nowhere.
@@ -130,8 +196,11 @@ pub struct Release {
 /// One project tag: a name, an emoji and a color.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectTag {
-    /// Stable tag id.
+    /// Its id in this project.
     pub id: u64,
+    /// Its permanent id, which no other tag anywhere has. Empty in one made by Slide up to 0.15.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub guid: String,
     /// Display name.
     pub name: String,
     /// Emoji shown with the name.
@@ -585,6 +654,9 @@ pub struct Checklist {
     /// The published library version it is, if it was published in one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub library: Option<ListVersion>,
+    /// The library checklists that groups in it were added from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<ListVersion>,
 }
 
 /// Which version of a library's checklist this is.
@@ -601,6 +673,9 @@ pub struct ListVersion {
     /// The same for its groups and steps, by the id they have here.
     #[serde(default)]
     pub parts: BTreeMap<String, PartVersion>,
+    /// Where the project keeps that version, to tell later what changed since. Empty in a library.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub base: String,
 }
 
 /// Which version of a library's group or step this is.

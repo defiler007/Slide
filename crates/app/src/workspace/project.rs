@@ -210,8 +210,7 @@ pub(crate) struct ProjectPane {
     body_bar: crate::scrollbar::ScrollbarDrag,
     history_scroll: ScrollHandle,
     history_bar: crate::scrollbar::ScrollbarDrag,
-    library_scroll: ScrollHandle,
-    library_bar: crate::scrollbar::ScrollbarDrag,
+
     tag_scroll: ScrollHandle,
     tag_bar: crate::scrollbar::ScrollbarDrag,
     group_drag: Option<String>,
@@ -225,8 +224,7 @@ pub(crate) struct ProjectPane {
     tree_menu_bounds: Rc<RefCell<Option<gpui::Bounds<Pixels>>>>,
     open_row_bounds: Rc<RefCell<Option<gpui::Bounds<Pixels>>>>,
     sign_row_bounds: Rc<RefCell<Option<gpui::Bounds<Pixels>>>>,
-    library_pick: bool,
-    library_lists: Vec<(String, PathBuf)>,
+
     notice: Option<String>,
     pending_rename: Option<PathBuf>,
     pending_scroll: Option<PathBuf>,
@@ -1471,8 +1469,7 @@ impl ProjectPane {
             body_bar: crate::scrollbar::ScrollbarDrag::default(),
             history_scroll: ScrollHandle::new(),
             history_bar: crate::scrollbar::ScrollbarDrag::default(),
-            library_scroll: ScrollHandle::new(),
-            library_bar: crate::scrollbar::ScrollbarDrag::default(),
+
             tag_scroll: ScrollHandle::new(),
             tag_bar: crate::scrollbar::ScrollbarDrag::default(),
             group_drag: None,
@@ -1486,8 +1483,7 @@ impl ProjectPane {
             tree_menu_bounds: Rc::new(RefCell::new(None)),
             open_row_bounds: Rc::new(RefCell::new(None)),
             sign_row_bounds: Rc::new(RefCell::new(None)),
-            library_pick: false,
-            library_lists: Vec::new(),
+
             notice: None,
             pending_rename: None,
             pending_scroll: None,
@@ -3084,9 +3080,7 @@ impl ProjectPane {
                     pane.column_group_open = false;
                     pane.tree_sub = None;
                     pane.tree_sub_at = None;
-                    let library = pane.library_pick;
-                    pane.library_pick = false;
-                    if closed || library {
+                    if closed {
                         cx.notify();
                     }
                 }),
@@ -3172,7 +3166,7 @@ impl ProjectPane {
                     .collect()
             });
         let close = self.close_bar(cx);
-        let library = self.library_pick.then(|| self.library_picker(cx));
+
         body =
             body.child(self.menu_bar(cx)).child(
                 div()
@@ -3282,8 +3276,7 @@ impl ProjectPane {
         let circles = self.render_circles(cx);
         let tags = self.render_tag_dialog(window, cx);
         let library_box = self.render_library_box(window, cx);
-        body.children(library)
-            .children(menu)
+        body.children(menu)
             .children(flyout)
             .children(bar_menu)
             .children(step_menu)
@@ -8803,7 +8796,6 @@ impl ProjectPane {
         self.rename_token = self.rename_token.wrapping_add(1);
         self.pending_rename = None;
         self.rename_starting = false;
-        self.library_pick = false;
         self.error = None;
         self.confirm_archive = false;
         self.notice = None;
@@ -9051,7 +9043,6 @@ impl ProjectPane {
         self.rule_edit = None;
         self.tag_dialog = None;
         self.renaming_group = None;
-        self.library_pick = false;
         self.step_drag = None;
         self.step_drop = None;
         self.step_drop_group = None;
@@ -10649,6 +10640,12 @@ impl ProjectPane {
                         t!("project.menu_add_file").to_string(),
                         Icon::Plus,
                         Self::add_file_here,
+                    ))
+                    .child(row(
+                        "bar-import-library",
+                        t!("library.import_menu").to_string(),
+                        Icon::SlideLibrary,
+                        Self::open_import_items,
                     ));
             }
             BarMenu::Add => {
@@ -10669,7 +10666,7 @@ impl ProjectPane {
                         "bar-add-library",
                         t!("project.add_from_library").to_string(),
                         Icon::SlideLibrary,
-                        Self::open_library_pick,
+                        Self::open_import_steps,
                     ));
             }
             BarMenu::Select => {
@@ -10823,7 +10820,6 @@ impl ProjectPane {
         self.step_drop = None;
         self.step_drop_group = None;
         self.history_open = false;
-        self.library_pick = false;
         cx.notify();
     }
 
@@ -11420,29 +11416,6 @@ impl ProjectPane {
         .detach();
     }
 
-    fn open_library_pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let libraries = SettingsStore::try_global(cx)
-            .map_or_default(|store| store.read(cx).settings.project_libraries.clone());
-        self.library_pick = true;
-        cx.notify();
-        if libraries.trim().is_empty() {
-            self.library_lists.clear();
-            return;
-        }
-        cx.spawn_in(window, async move |this, cx| {
-            let lists = cx
-                .background_spawn(async move {
-                    arke_project::list_library_checklists(Path::new(&libraries))
-                })
-                .await;
-            let _ = this.update(cx, |pane, cx| {
-                pane.library_lists = lists;
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     fn check_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.may_use_library(cx) {
             self.error = Some(t!("project.library_locked").to_string());
@@ -11484,112 +11457,6 @@ impl ProjectPane {
                     t!("project.library_updates", names = names).into_owned()
                 });
                 cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    fn library_picker(&self, cx: &mut Context<Self>) -> AnyElement {
-        let lists = self.library_lists.clone();
-        let this = cx.entity().downgrade();
-        let mut col = div()
-            .id("project-library-pick")
-            .occlude()
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .w(theme::scaled_px(280.))
-            .max_h(theme::scaled_px(320.))
-            .overflow_y_scroll()
-            .track_scroll(&self.library_scroll)
-            .p(theme::s_8())
-            .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_3())
-            .flex()
-            .flex_col()
-            .gap(theme::s_4())
-            .child(t!("project.add_from_library").to_string());
-        if lists.is_empty() {
-            col = col.child(
-                div()
-                    .text_color(theme::text_muted())
-                    .child(t!("project.library_unset").to_string()),
-            );
-        }
-        for (name, path) in lists {
-            let this = this.clone();
-            col = col.child(
-                div()
-                    .id(SharedString::from(format!("lib-{name}-{}", path.display())))
-                    .px(theme::s_8())
-                    .py(theme::s_4())
-                    .rounded(theme::r_8())
-                    .cursor_pointer()
-                    .hover(|s| s.bg(theme::wash()))
-                    .child(name)
-                    .on_click(move |_, window, cx| {
-                        let path = path.clone();
-                        let _ = this.update(cx, |pane, cx| {
-                            pane.library_pick = false;
-                            pane.append_from_library(path, window, cx);
-                        });
-                    }),
-            );
-        }
-        let close = this;
-        col = col.child(
-            Button::new("library-pick-close", t!("project.close_setup").to_string())
-                .key_stop()
-                .on_click(move |_, _, cx| {
-                    let _ = close.update(cx, |pane, cx| {
-                        pane.library_pick = false;
-                        cx.notify();
-                    });
-                }),
-        );
-        div()
-            .absolute()
-            .right(theme::s_16())
-            .top(theme::scaled_px(48.))
-            .max_h(theme::scaled_px(360.))
-            .child(col)
-            .child(crate::scrollbar::scrollbar(
-                self.library_scroll.clone(),
-                Rc::clone(&self.library_bar),
-            ))
-            .into_any_element()
-    }
-
-    fn append_from_library(
-        &mut self,
-        source: PathBuf,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self.may_use_library(cx) || !self.may_author(ChecklistRight::EditSteps, cx) {
-            self.error = Some(t!("project.library_locked").to_string());
-            cx.notify();
-            return;
-        }
-        let Some(dest) = self.checklist_path.clone() else {
-            return;
-        };
-        let who = actor(cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let edited = cx
-                .background_spawn(async move {
-                    arke_project::append_library_checklist(&dest, &source, &who)
-                        .map(|list| (dest, list))
-                })
-                .await;
-            let _ = this.update_in(cx, |pane, window, cx| match edited {
-                Ok((path, list)) => {
-                    pane.show_edited(path, list, window, cx);
-                    cx.notify();
-                }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
-                }
             });
         })
         .detach();
@@ -12351,7 +12218,7 @@ fn make_project(
         arke_project::save_details(&project.root, actor, details).map(|_| ())
     };
     let imported = library.map_or(Ok(()), |(folder, name)| {
-        arke_project::import_library(&project.root, &folder, &name)
+        arke_project::import_library(&project.root, &folder, &name, actor)
     });
     let missing = saved.and(imported).err();
     Ok((project, missing))

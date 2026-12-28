@@ -871,6 +871,7 @@ mod tests {
             sign_off: None,
             tag_source: None,
             library: None,
+            taken: Vec::new(),
         }
     }
 

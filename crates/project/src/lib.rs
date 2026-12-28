@@ -21,9 +21,10 @@ mod store;
 pub use error::Error;
 pub use format::{
     Answer, AnswerType, AnswerValue, Archived, Checklist, ChecklistRight, ChecklistRights,
-    FORMAT_VERSION, Group, LibraryInfo, ListVersion, Member, MemberStatus, NO_EXCEPTIONS,
-    PartVersion, Password, ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag,
-    Release, Role, RuleWhen, SEE_COMMENT, SignOff, SignRole, SignRules, Step, StepRule,
+    FORMAT_VERSION, Group, ItemOrigin, LibraryInfo, LibraryOrigin, ListVersion, Member,
+    MemberStatus, NO_EXCEPTIONS, Origins, PartVersion, Password, ProjectDetails, ProjectFile,
+    ProjectPolicies, ProjectState, ProjectTag, Release, Role, RuleWhen, SEE_COMMENT, SignOff,
+    SignRole, SignRules, Step, StepRule, TagOrigin,
 };
 pub use rules::{
     CircleLink, Placed, Reason, Shown, Verdict, circles, for_answer, for_groups, reasons,
@@ -33,17 +34,17 @@ pub use store::ItemSignOff;
 pub use store::StepRef;
 pub use store::{
     Actor, LibraryDelta, OpenProject, SaveOutcome, StepPatch, account_name, add_file, add_group,
-    add_step, adopt_dropped_lists, append_library_checklist, approve_member, can_change_structure,
-    can_edit_checklist, can_use_library, check_delete, check_library_updates, check_password,
-    checklists_in, clear_list_open, clear_open_for_pid, copy_checklist, copy_item, copy_items,
-    create_checklist, create_folder, create_project, delete_item, delete_steps, docs_dir,
-    docs_fingerprint, find_project_root, import_library, is_list_path, is_slide_path, item_is_busy,
-    landing_index, list_checklists, list_is_open, list_libraries, list_library_checklists,
-    list_tree, load_checklist, load_history, load_project, load_signoffs, mark_list_open,
-    move_group, move_item, move_step, note_deleted, note_project_open, open_project, place_arrived,
-    place_group, place_item, place_step, project_steps, rename_group, rename_item, request_role,
-    reseal_project_open, reseal_project_opens, restore_deleted, restore_steps, save_answers,
-    save_details, save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
+    add_step, adopt_dropped_lists, approve_member, can_change_structure, can_edit_checklist,
+    can_use_library, check_delete, check_library_updates, check_password, checklists_in,
+    clear_list_open, clear_open_for_pid, copy_checklist, copy_item, copy_items, create_checklist,
+    create_folder, create_project, delete_item, delete_steps, docs_dir, docs_fingerprint,
+    find_project_root, is_list_path, is_slide_path, item_is_busy, landing_index, list_checklists,
+    list_is_open, list_libraries, list_tree, load_checklist, load_history, load_project,
+    load_signoffs, mark_list_open, move_group, move_item, move_step, note_deleted,
+    note_project_open, open_project, place_arrived, place_group, place_item, place_step,
+    project_steps, rename_group, rename_item, request_role, reseal_project_open,
+    reseal_project_opens, restore_deleted, restore_steps, save_answers, save_details,
+    save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
     scan_integrity_counted, scan_integrity_progress, set_checklist_title, set_file_tags,
     set_group_rules, set_group_tags, set_member_initials, set_password, set_sign_mark, set_signoff,
     set_step_rules, set_step_tags, stamp_new_files, steps_in, update_step,
@@ -53,6 +54,10 @@ pub use store::{
     Published, check_library_name, create_library, duplicate_library, forget_trial, hold_trial,
     item_version, join_library, libraries, library_changes, publish_library, release_trial,
     rename_library, save_library_info, set_up_library, show_trial,
+};
+pub use store::{
+    Cut, CutRule, ImportInto, Imported, LibraryStock, Need, Pick, add_missing, cut_rules,
+    import_items, import_library, item_origin, read_library,
 };
 pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
 pub use store::{

@@ -4,6 +4,8 @@
 
 //! Libraries: the box that lists them, their details and publishing, and an item's properties.
 
+mod import;
+
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -805,6 +807,8 @@ pub(super) enum LibraryBox {
     Ask(Entity<TextInput>),
     /// Sets, changes or removes the password.
     Password(PasswordFields),
+    /// Takes items out of a library.
+    Import(Box<import::ImportPage>),
 }
 
 /// What is shown of an item.
@@ -838,7 +842,7 @@ impl OpenBox {
                 vec![input.clone()]
             }
             LibraryBox::Password(fields) => fields.inputs(),
-            LibraryBox::Item(_) => Vec::new(),
+            LibraryBox::Item(_) | LibraryBox::Import(_) => Vec::new(),
         };
         let fields = fields
             .iter()
@@ -904,8 +908,22 @@ fn version_of(path: &Path, list: Option<&Checklist>) -> Option<ItemVersion> {
     })
 }
 
-/// The version an item says it is of itself, wherever it is.
+/// The version an item says it is of itself, or that was noted when it was taken from a library.
 fn version_inside(path: &Path, list: Option<&Checklist>) -> Option<ItemVersion> {
+    let published = |is: &ItemVersion| is.version > 0;
+    version_in_file(path, list).filter(published).or_else(|| {
+        let (library_name, is) = arke_project::item_origin(path)?;
+        Some(ItemVersion {
+            library_name,
+            library: is.library,
+            id: is.id,
+            version: is.version,
+            at: is.at,
+        })
+    })
+}
+
+fn version_in_file(path: &Path, list: Option<&Checklist>) -> Option<ItemVersion> {
     if let Some(is) = list.and_then(|list| list.library.as_ref()) {
         return Some(ItemVersion {
             library_name: String::new(),
@@ -1202,6 +1220,22 @@ impl ProjectPane {
         cx.notify();
     }
 
+    /// What can be done in the box, the main thing first, and Close.
+    fn box_buttons(acts: Vec<Button>, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let mut acts: Vec<Button> = acts.into_iter().map(Button::key_stop).collect();
+        if !acts.is_empty() {
+            let main = acts.remove(0);
+            acts.insert(0, main.variant(ButtonVariant::Primary));
+        }
+        let close = Button::new("library-box-close", t!("project.close_setup").to_string());
+        acts.push(close.key_stop().disabled(busy).on_click(cx.listener(
+            |pane, _: &ClickEvent, window, cx| {
+                pane.close_library_box(window, cx);
+            },
+        )));
+        row_of(acts)
+    }
+
     /// The box that is open over the page.
     pub(super) fn render_library_box(
         &self,
@@ -1210,18 +1244,18 @@ impl ProjectPane {
     ) -> Option<AnyElement> {
         let open = self.library_box.as_ref()?;
         let this = cx.entity().downgrade();
-        let (id, title, mut body, act) = match &open.shows {
+        let (id, title, mut body, acts) = match &open.shows {
             LibraryBox::Info(inputs) => (
                 "library-info",
                 t!("library.info"),
                 self.info_rows(inputs, window, cx),
-                Some(
+                vec![
                     Button::new("library-info-save", t!("workspaces.save").to_string())
                         .disabled(open.busy)
                         .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
                             pane.save_library_info(window, cx);
                         })),
-                ),
+                ],
             ),
             LibraryBox::Publish { changes, note } => {
                 let any = matches!(changes, Some(Ok(changes)) if !changes.is_empty());
@@ -1235,55 +1269,49 @@ impl ProjectPane {
                             .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
                                 pane.publish(window, cx);
                             }))
-                    }),
+                    })
+                    .into_iter()
+                    .collect(),
                 )
+            }
+            LibraryBox::Import(page) => {
+                let (rows, acts) = Self::import_rows(page, open.busy, cx);
+                ("library-import", t!("project.library_pick"), rows, acts)
             }
             LibraryBox::Item(facts) => (
                 "item-properties",
                 t!("menu.properties"),
                 self.fact_rows(facts),
-                None,
+                Vec::new(),
             ),
             LibraryBox::Ask(input) => (
                 "password-box",
                 t!("library.password"),
                 self.ask_rows(input, window, cx),
-                Some(
+                vec![
                     Button::new("password-ok", t!("library.password_unlock").to_string())
                         .disabled(open.busy)
                         .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
                             pane.try_password(window, cx);
                         })),
-                ),
+                ],
             ),
             LibraryBox::Password(fields) => (
                 "password-settings",
                 t!("library.password"),
                 self.password_rows(fields, window, cx),
-                Some(
+                vec![
                     Button::new("password-save", t!("library.password_set").to_string())
                         .disabled(open.busy)
                         .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
                             pane.save_password(false, window, cx);
                         })),
-                ),
+                ],
             ),
         };
         body.insert(0, heading(title.into_owned()));
         let mut below: Vec<AnyElement> = open.error.as_deref().map(failed).into_iter().collect();
-        below.push(row_of(
-            act.map(|act| act.key_stop().variant(ButtonVariant::Primary))
-                .into_iter()
-                .chain([
-                    Button::new("library-box-close", t!("project.close_setup").to_string())
-                        .key_stop()
-                        .disabled(open.busy)
-                        .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
-                            pane.close_library_box(window, cx);
-                        })),
-                ])
-                .collect(),
-        ));
+        below.push(Self::box_buttons(acts, open.busy, cx));
         let close = move |window: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |pane, cx| {
                 // The page behind it is empty then: closing the tab takes more than a slip.
@@ -1293,7 +1321,7 @@ impl ProjectPane {
             });
         };
         Some(
-            boxed(id, 520., &open.scroll, &open.bar, close, body, below)
+            boxed(id, 560., &open.scroll, &open.bar, close, body, below)
                 .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
                         pane.close_library_box(window, cx);
@@ -1414,8 +1442,9 @@ impl ProjectPane {
         };
         rows.push(heading(t!("library.steps").to_string()));
         let part = |id: &str| {
-            let part = list.library.as_ref()?.parts.get(id)?;
-            Some(t!("library.version", version = part.version).into_owned())
+            let mut from = list.library.iter().chain(&list.taken);
+            let part = from.find_map(|is| is.parts.get(id))?;
+            (part.version > 0).then(|| t!("library.version", version = part.version).into_owned())
         };
         for group in &list.groups {
             rows.push(part_row(&group.title, part(&group.id), false));
