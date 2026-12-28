@@ -8844,7 +8844,13 @@ impl ProjectPane {
                     Icon::Tag,
                     StepAct::Tags,
                     rules,
-                ));
+                ))
+                .children(self.table_bar_shown(&step_id, cx).map(|(shown, on)| {
+                    let label = t!("table.user_bar").to_string();
+                    let act = StepAct::TableBar(!shown);
+                    let row = row("step-menu-table-bar", label, Icon::ViewGrid, act, on);
+                    div().child(menu_split()).child(row.checked(shown))
+                }));
         }
         Some(deferred(anchored().position(at).child(rows)).into_any_element())
     }
@@ -8876,6 +8882,7 @@ impl ProjectPane {
                     self.open_tag_dialog(TagTarget::Step(step_id), window, cx);
                 }
             }
+            StepAct::TableBar(on) => self.show_table_bar(&step_id, on, cx),
         }
     }
 
@@ -10542,6 +10549,8 @@ enum StepAct {
     Delete,
     Rules,
     Tags,
+    /// Whether users see the formula bar of the step's table.
+    TableBar(bool),
 }
 
 impl ProjectPane {

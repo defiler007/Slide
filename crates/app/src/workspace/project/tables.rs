@@ -434,6 +434,19 @@ impl ProjectPane {
         self.checklist.as_ref()?.step(id)
     }
 
+    /// Whether users see the formula bar of the step's table, if it has one, and whether that can
+    /// be changed now.
+    pub(super) fn table_bar_shown(&self, step: &str, cx: &App) -> Option<(bool, bool)> {
+        let step = self.open_step(step)?;
+        let table = step.table.as_ref()?;
+        let changes = self.table_access(step, cx) == Access::Define;
+        Some((table.shows_formulas, changes))
+    }
+
+    pub(super) fn show_table_bar(&mut self, step: &str, on: bool, cx: &mut Context<Self>) {
+        self.edit_step_table(step, vec![TableEdit::ShowFormulas(on)], cx);
+    }
+
     /// The step's table as its author made it, or with what was entered.
     fn table_grid(&self, step: &Step, defines: bool) -> Option<Rc<Grid>> {
         Some(Rc::clone(&self.shown_table(step, defines)?.grid))

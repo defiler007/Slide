@@ -83,7 +83,7 @@ impl Look {
         let preset = setup.preset.unwrap_or(by_kind);
         let own = match preset {
             Preset::Title => Some(theme::wash_strong()),
-            Preset::Input => Some(tint(0xF9_A825, 0.16)),
+            Preset::Input => Some(theme::signal_tint()),
             Preset::Total => Some(theme::wash()),
             Preset::Plain if setup.preset.is_none() => Some(tint(0x2E_7D32, 0.12)),
             Preset::Plain => None,
@@ -157,7 +157,8 @@ struct Frame<'a> {
 }
 
 impl Frame<'_> {
-    /// The sign on just this part of the table that rules can hide it, with what they say.
+    /// The sign that this part of the table has rules, with what they say: those that can hide
+    /// just this part. It is before the number, the letter, or in the corner, and small in a cell.
     fn sign(&self, row: Option<&str>, column: Option<&str>) -> Option<AnyElement> {
         let marks = self
             .marks
@@ -173,18 +174,18 @@ impl Frame<'_> {
             row.unwrap_or_default(),
             column.unwrap_or_default()
         );
+        let head = row.is_none() || column.is_none();
         Some(
             div()
                 .id(SharedString::from(id.clone()))
                 .debug_selector(move || id)
-                .absolute()
-                .top_0()
-                .left_0()
+                .when(head, gpui::Styled::flex_none)
+                .when(!head, |d| d.absolute().top_0().left_0())
                 .child(
                     gpui::svg()
-                        .path(Icon::EyeOff.path())
-                        .size(theme::scaled_px(11.))
-                        .text_color(theme::text_muted()),
+                        .path(Icon::Rule.path())
+                        .size(theme::scaled_px(if head { 13. } else { 11. }))
+                        .text_color(theme::signal()),
                 )
                 .tooltip_below(tips.join("\n"))
                 .into_any_element(),
@@ -251,6 +252,8 @@ impl ProjectPane {
             .flex_col()
             .flex_none()
             .w(theme::scaled_px(width) + px(1.))
+            // Nothing of the look of a selected step comes through the cells.
+            .bg(theme::surface())
             .border_l_1()
             .border_t_1()
             .border_color(theme::line_strong());
@@ -417,6 +420,7 @@ impl ProjectPane {
             .flex()
             .items_center()
             .justify_center()
+            .gap(theme::s_2())
             .border_r_1()
             .border_b_1()
             .border_color(theme::line_strong())
