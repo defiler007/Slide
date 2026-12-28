@@ -12,14 +12,13 @@ use std::path::{Path, PathBuf};
 
 use arke_project::{
     Actor, DATA_DIR, Error, ItemIntegrity, ProjectPolicies, Role, RuleWhen, StepPatch, StepRule,
-    add_group, add_step, adopt_dropped_lists, approve_member, archive_project,
-    check_library_updates, checks_lost, copy_item, create_checklist, create_project, docs_dir,
-    forget_missing, import_library, list_is_locked, list_libraries, list_tree, load_checklist,
-    load_history, load_project, load_signoffs, missing_files, move_item, note_project_open,
-    open_project, place_item, place_step, project_summary, rebuild_checks, rename_item,
-    request_role, reseal_project_opens, save_answers, save_setup, scan_integrity,
-    set_checklist_title, set_group_rules, set_sign_mark, set_step_rules, set_step_tags,
-    unlock_checklist,
+    add_group, add_step, adopt_dropped_lists, approve_member, archive_project, checks_lost,
+    copy_item, create_checklist, create_project, docs_dir, forget_missing, import_library,
+    list_is_locked, list_libraries, list_tree, load_checklist, load_history, load_project,
+    load_signoffs, missing_files, move_item, note_project_open, open_project, place_item,
+    place_step, project_summary, rebuild_checks, rename_item, request_role, reseal_project_opens,
+    save_answers, save_setup, scan_integrity, set_checklist_title, set_group_rules, set_sign_mark,
+    set_step_rules, set_step_tags, unlock_checklist,
 };
 
 struct Held {
@@ -678,28 +677,6 @@ fn tags_put_on_meanwhile_stay() {
 }
 
 #[test]
-fn a_rule_an_import_leaves_out_is_no_library_update() {
-    let held = held();
-    let state = arke_project::save_project_tag(&held.root, &held.me, None, "Tax", "", 1).unwrap();
-    let rules = vec![
-        StepRule {
-            targets: Vec::new(),
-            tags: vec![state.tags[0].id],
-            ..hide("")
-        },
-        hide("in-no-checklist-of-the-library"),
-    ];
-    set_step_rules(&held.list, &first_step(&held.list).id, &[], rules, &held.me).unwrap();
-    let shelf = held.dir.path().join("Libraries");
-    fs::create_dir_all(shelf.join("Audit")).unwrap();
-    fs::copy(&held.list, shelf.join("Audit").join("Planning.list")).unwrap();
-    let other = create_project(held.dir.path(), "Other", &held.me).unwrap();
-    arke_project::import_library(&other.root, &shelf, "Audit", &held.me).unwrap();
-    let news = arke_project::check_library_updates(&other.root, &shelf);
-    assert_eq!(news, []);
-}
-
-#[test]
 fn a_plain_checklist_brings_its_rules_and_not_its_tags() {
     let held = held();
     let steps = load_checklist(&held.list).unwrap().groups[0].steps.clone();
@@ -849,19 +826,6 @@ fn a_file_placed_above_the_checklists_is_the_first_file() {
     .unwrap();
     assert_eq!(placed, ["d.txt", "b.txt"]);
     assert_eq!(names(), ["Top.list", "a.txt", "d.txt", "b.txt", "c.txt"]);
-}
-
-#[test]
-fn library_updates_look_past_answers() {
-    let held = held();
-    let libraries = held.dir.path().join("Libraries");
-    let library = libraries.join("Audit");
-    fs::create_dir_all(&library).unwrap();
-    fs::copy(&held.list, library.join("Planning.list")).unwrap();
-    comment(&held.list, "answered", &held.me).unwrap();
-    assert!(check_library_updates(&held.root, &libraries).is_empty());
-    add_step(&held.list, None, &held.me).unwrap();
-    assert_eq!(check_library_updates(&held.root, &libraries).len(), 1);
 }
 
 #[test]

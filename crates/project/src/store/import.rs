@@ -125,10 +125,34 @@ pub(super) struct ListBase {
     /// The tags on the checklist itself, by permanent id.
     #[serde(default)]
     pub(super) own: Vec<String>,
+    /// The groups and steps of which it is not known what they were when they were taken, by id.
+    /// An empty one is the checklist itself.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub(super) undecided: BTreeSet<String>,
+    /// Which version the library's checklist is, as it is there now.
+    #[serde(skip)]
+    pub(super) is: Option<ListVersion>,
+}
+
+/// Where the base called `name` is. `None` if that is no name Slide gives one.
+fn base_path(root: &Path, name: &str) -> Option<PathBuf> {
+    let fits = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    let folder = root.join(DATA_DIR).join("origins");
+    (!name.is_empty() && name.chars().all(fits)).then(|| folder.join(format!("{name}.json")))
+}
+
+pub(super) fn read_base(root: &Path, name: &str) -> Option<ListBase> {
+    super::read_json(&base_path(root, name)?).ok()
+}
+
+pub(super) fn remove_base(root: &Path, name: &str) {
+    if let Some(path) = base_path(root, name) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 /// Keeps `base` in the project. Its name, for [`ListVersion::base`].
-fn keep_base(root: &Path, base: &ListBase) -> Result<String, Error> {
+pub(super) fn keep_base(root: &Path, base: &ListBase) -> Result<String, Error> {
     let folder = root.join(DATA_DIR).join("origins");
     fs::create_dir_all(&folder).map_err(|e| Error::io(&folder, e))?;
     let name = new_id();
@@ -208,6 +232,8 @@ pub fn read_library(root: &Path) -> Result<LibraryStock, Error> {
         match load_checklist(&path) {
             Ok(mut list) => {
                 clear_answers(&mut list);
+                // Where it was before, it may have had parts of another library.
+                list.taken.clear();
                 match &state {
                     // Dropped in with another program, it still has the tags of where it was.
                     Some((OpenProject { state, .. }, _)) => {
@@ -240,7 +266,7 @@ pub fn read_library(root: &Path) -> Result<LibraryStock, Error> {
 }
 
 impl LibraryStock {
-    fn tags_of(&self, path: &Path) -> &[u64] {
+    pub(super) fn tags_of(&self, path: &Path) -> &[u64] {
         self.file_tags.get(path).map_or(&[], Vec::as_slice)
     }
 
@@ -251,9 +277,9 @@ impl LibraryStock {
         held.map(|(_, list)| list)
     }
 
-    fn base_of(&self, path: &Path, list: &Checklist) -> ListBase {
+    pub(super) fn base_of(&self, path: &Path, list: &Checklist) -> ListBase {
         let mut list = list.clone();
-        list.library = None;
+        let is = list.library.take();
         list.tag_source = None;
         let guids: BTreeMap<u64, String> = self
             .tags
@@ -268,12 +294,14 @@ impl LibraryStock {
                 .collect(),
             list,
             tags: guids,
+            undecided: BTreeSet::new(),
+            is,
         }
     }
 }
 
 /// The ids of all groups and steps of `list`.
-fn part_ids(list: &Checklist) -> BTreeSet<String> {
+pub(super) fn part_ids(list: &Checklist) -> BTreeSet<String> {
     let of_group = |group: &crate::Group| -> Vec<String> {
         let steps = group.steps.iter().map(|step| step.id.clone());
         std::iter::once(group.id.clone()).chain(steps).collect()
@@ -414,7 +442,10 @@ pub fn cut_rules(stock: &LibraryStock, pick: &Pick, parts_only: bool) -> Vec<Cut
     };
     let mut places: HashMap<&str, Vec<&Path>> = HashMap::new();
     let mut carriers: HashMap<u64, Vec<Need>> = HashMap::new();
-    for (path, tags) in &stock.file_tags {
+    // What was deleted with another program still has its tags.
+    let all = Pick::all(stock);
+    let is_there = |path: &PathBuf| all.items.contains(path) || all.lists.contains_key(path);
+    for (path, tags) in stock.file_tags.iter().filter(|(path, _)| is_there(path)) {
         for tag in tags {
             let item = Need {
                 path: path.clone(),
@@ -602,7 +633,7 @@ impl Import<'_> {
         let tree = &self.stock.tree;
         self.place(tree, folder, false);
         self.bring_lists(&keep);
-        self.note_items(&keep)?;
+        self.note_items(&keep, folder)?;
         stamp_files(self.root, &self.done.made, self.actor, true);
         let tree = list_tree(self.root)?;
         for (folder, names) in &self.arrived {
@@ -716,6 +747,7 @@ impl Import<'_> {
             ids.aim(&mut list, &own, &HashSet::new());
             let is = versions(&self.stock.id, &list, &own);
             list.library = None;
+            list.taken.clear();
             out.push((path, list, is));
         }
         out
@@ -769,7 +801,7 @@ impl Import<'_> {
     }
 
     /// Writes down the tags of what came, and where it is from.
-    fn note_items(&self, keep: &HashMap<u64, u64>) -> Result<(), Error> {
+    fn note_items(&self, keep: &HashMap<u64, u64>, into: &Path) -> Result<(), Error> {
         let origins: Vec<_> = self
             .placed
             .iter()
@@ -794,25 +826,39 @@ impl Import<'_> {
             state.origins.items.entry(key).or_insert(origin);
         }
         if self.tracked {
-            self.note_library(&mut state);
+            self.note_library(&mut state, signoff_key(self.root, into));
         }
         write_project_state(self.root, &state)
     }
 
-    fn note_library(&self, state: &mut ProjectState) {
+    fn note_library(&self, state: &mut ProjectState, place: String) {
         let held = state.origins.libraries.entry(self.stock.id.clone());
-        held.or_insert_with(|| LibraryOrigin {
-            name: self.stock.name.clone(),
-            version: self.stock.version,
-            known: self.stock.known.clone(),
+        let held = held.or_insert_with(|| {
+            // What is not published yet has no id, and is not new later all the same.
+            let all = Pick::all(self.stock);
+            let all = all.items.iter().chain(all.lists.keys());
+            let early = all.filter(|path| !self.stock.published.contains_key(*path));
+            let mut known = self.stock.known.clone();
+            known.extend(early.map(|path| early_id(&self.stock.root, path)));
+            LibraryOrigin {
+                name: self.stock.name.clone(),
+                version: self.stock.version,
+                known,
+                place: String::new(),
+            }
         });
+        // Steps for a checklist are put nowhere: the first folder that is chosen counts.
+        if held.place.is_empty() {
+            held.place = place;
+        }
     }
 
     fn origin_of(&self, from: &Path, to: &Path) -> Option<(PathBuf, ItemOrigin)> {
         if is_list_path(from) {
             return None;
         }
-        let (id, version, at) = self.stock.published.get(from)?;
+        let early = (early_id(&self.stock.root, from), 0, 0);
+        let (id, version, at) = self.stock.published.get(from).unwrap_or(&early);
         let content = if to.is_dir() {
             String::new()
         } else {
@@ -855,11 +901,18 @@ impl Import<'_> {
         if self.tracked {
             let _lock = lock_shared(&root, PROJECT_LOCK)?;
             let mut state = load_writable(&root)?.state;
-            self.note_library(&mut state);
+            self.note_library(&mut state, String::new());
             write_project_state(&root, &state)?;
         }
         Ok(())
     }
+}
+
+pub(super) const EARLY: &str = "early:";
+
+/// Stands for the id of an item that the library was not published with yet.
+pub(super) fn early_id(root: &Path, path: &Path) -> String {
+    format!("{EARLY}{}", signoff_key(root, path))
 }
 
 /// Makes these tags of the library `library` in the project, unless it has one of the name, or
@@ -998,7 +1051,8 @@ pub(super) fn copy_file(
 pub fn item_origin(path: &Path) -> Option<(String, ItemOrigin)> {
     let root = find_project_root(path)?;
     let state = load_project(&root).ok()?.state;
-    let origin = state.origins.items.get(&signoff_key(&root, path))?;
+    let origin = state.origins.items.get(&signoff_key(&root, path));
+    let origin = origin.filter(|origin| !origin.id.starts_with(EARLY))?;
     let library = state.origins.libraries.get(&origin.library);
     let name = library.map_or_else(String::new, |library| library.name.clone());
     Some((name, origin.clone()))

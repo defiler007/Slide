@@ -5,6 +5,7 @@
 //! Libraries: the box that lists them, their details and publishing, and an item's properties.
 
 mod import;
+mod update;
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -20,6 +21,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+pub(super) use self::update::{follow_libraries, update_error};
 use super::password::{PasswordFields, password_field, password_row};
 use super::{
     ProjectPane, actor, error_text, format_unix, grown_project_field, item_key, item_name,
@@ -425,18 +427,20 @@ impl Workspace {
         let Some(desk) = self.library_desk.as_mut().filter(|desk| !desk.busy) else {
             return;
         };
-        if !desk.protects(&root) {
-            run(self, window, cx);
-            return;
-        }
-        let text = desk.password.read(cx).text().to_owned();
-        window.focus(&desk.password.read(cx).focus_handle(cx), cx);
-        if text.is_empty() {
-            return;
+        let known = desk.protects(&root);
+        let mut text = String::new();
+        if known {
+            desk.password.read(cx).text().clone_into(&mut text);
+            window.focus(&desk.password.read(cx).focus_handle(cx), cx);
+            if text.is_empty() {
+                return;
+            }
         }
         desk.busy = true;
         desk.error = None;
         cx.spawn_in(window, async move |this, cx| {
+            let library = root.clone();
+            // It may have got one since the list was made.
             let held = cx
                 .background_spawn(async move { arke_project::check_password(&root, &text) })
                 .await;
@@ -447,6 +451,13 @@ impl Workspace {
                 desk.busy = false;
                 match held {
                     Ok(_) => run(this, window, cx),
+                    Err(arke_project::Error::WrongPassword) if !known => {
+                        let mut held = desk.held.iter_mut().flatten();
+                        if let Some(held) = held.find(|held| held.root == library) {
+                            held.protected = true;
+                        }
+                        desk.error = Some(t!("library.password_needed").into_owned());
+                    }
                     Err(error) => {
                         desk.error = Some(error_text(&error));
                         desk.password.update(cx, |input, cx| input.set_text("", cx));
@@ -509,7 +520,11 @@ impl Workspace {
 
     fn delete_library(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.with_password(root.clone(), window, cx, move |this, window, cx| {
-            this.recycle_library(root, window, cx);
+            let desk = this.library_desk.as_ref();
+            // Cancelled meanwhile, it stays.
+            if desk.is_some_and(|desk| desk.deleting.as_ref() == Some(&root)) {
+                this.recycle_library(root, window, cx);
+            }
         });
     }
 
@@ -809,6 +824,8 @@ pub(super) enum LibraryBox {
     Password(PasswordFields),
     /// Takes items out of a library.
     Import(Box<import::ImportPage>),
+    /// Takes over what is new in a library.
+    Update(Box<update::UpdatePage>),
 }
 
 /// What is shown of an item.
@@ -825,6 +842,8 @@ pub(super) struct OpenBox {
     /// Escape in one of its fields closes it.
     _fields: Vec<Subscription>,
     pub(super) busy: bool,
+    /// What it is busy with: the end of anything else is not its own.
+    run: u64,
     pub(super) error: Option<String>,
     scroll: ScrollHandle,
     bar: crate::scrollbar::ScrollbarDrag,
@@ -842,7 +861,7 @@ impl OpenBox {
                 vec![input.clone()]
             }
             LibraryBox::Password(fields) => fields.inputs(),
-            LibraryBox::Item(_) | LibraryBox::Import(_) => Vec::new(),
+            LibraryBox::Item(_) | LibraryBox::Import(_) | LibraryBox::Update(_) => Vec::new(),
         };
         let fields = fields
             .iter()
@@ -866,6 +885,7 @@ impl OpenBox {
             shows,
             _fields: fields,
             busy: false,
+            run: 0,
             error: None,
             scroll: ScrollHandle::new(),
             bar: crate::scrollbar::ScrollbarDrag::default(),
@@ -1113,11 +1133,11 @@ impl ProjectPane {
 
     pub(super) fn close_library_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // What it is doing is waited for: only the box can say how it went.
-        if self.library_box.take_if(|open| !open.busy).is_none() {
+        let Some(open) = self.library_box.take_if(|open| !open.busy) else {
             return;
-        }
+        };
         window.focus(&self.focus, cx);
-        if self.password_wanted() {
+        if open.asks() && self.password_wanted() {
             // There is nothing to see of it without its password.
             self.close_project(window, cx);
         }
@@ -1150,6 +1170,22 @@ impl ProjectPane {
         })
         .detach();
         cx.notify();
+    }
+
+    /// The open box is busy from now on. Which work that is, for [`Self::stop_box`].
+    fn start_box(&mut self) -> u64 {
+        self.box_runs += 1;
+        if let Some(open) = &mut self.library_box {
+            open.busy = true;
+            open.run = self.box_runs;
+        }
+        self.box_runs
+    }
+
+    /// The work `run` is done. Whether the box that waited for it is still there.
+    fn stop_box(&mut self, run: u64) -> bool {
+        let open = self.library_box.as_mut().filter(|open| open.run == run);
+        open.map(|open| open.busy = false).is_some()
     }
 
     /// Says in the open box why it could not be done.
@@ -1212,6 +1248,7 @@ impl ProjectPane {
                         said.push_str(&t!("library.unmarked", names = names.join(", ")));
                     }
                     pane.notice = Some(said);
+                    cx.set_global(update::Published);
                 });
                 pane.box_done(done, window, cx);
             });
@@ -1278,6 +1315,10 @@ impl ProjectPane {
                 let (rows, acts) = Self::import_rows(page, open.busy, cx);
                 ("library-import", t!("project.library_pick"), rows, acts)
             }
+            LibraryBox::Update(page) => {
+                let (rows, acts) = self.update_rows(page, open.busy, cx);
+                ("library-updates", t!("library.updates"), rows, acts)
+            }
             LibraryBox::Item(facts) => (
                 "item-properties",
                 t!("menu.properties"),
@@ -1320,8 +1361,9 @@ impl ProjectPane {
                 }
             });
         };
+        let width = if id == "library-updates" { 720. } else { 560. };
         Some(
-            boxed(id, 560., &open.scroll, &open.bar, close, body, below)
+            boxed(id, width, &open.scroll, &open.bar, close, body, below)
                 .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
                         pane.close_library_box(window, cx);

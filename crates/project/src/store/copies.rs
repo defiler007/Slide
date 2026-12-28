@@ -5,8 +5,8 @@
 //! New ids for copied checklists, with their rules following the copies.
 
 use super::{
-    Actor, BTreeMap, Checklist, Error, Path, PathBuf, ProjectState, ProjectTag, StepRule,
-    load_checklist, load_project, new_id, project_target_ids, stamp_path, write_list,
+    Actor, Checklist, Error, Path, PathBuf, ProjectState, ProjectTag, StepRule, load_checklist,
+    load_project, new_id, project_target_ids, stamp_path, write_list,
 };
 use crate::format::TagSource;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -247,58 +247,4 @@ fn translate_tags(list: &mut Checklist, here: Option<&ProjectState>, there: Opti
     if !taken {
         retag(list, &matching_tags(&there.tags, &here.tags));
     }
-}
-
-/// What a checklist asks, without ids, answers or tags: two copies of one library checklist are
-/// the same however much of either has been filled in. A rule about nothing in the checklist itself
-/// is left out, as an import does.
-pub(super) fn outline(list: &Checklist) -> String {
-    let places: BTreeMap<&str, String> = list
-        .groups
-        .iter()
-        .enumerate()
-        .flat_map(|(g, group)| {
-            std::iter::once((group.id.as_str(), format!("{g}"))).chain(
-                group
-                    .steps
-                    .iter()
-                    .enumerate()
-                    .map(move |(s, step)| (step.id.as_str(), format!("{g}.{s}"))),
-            )
-        })
-        .collect();
-    let rules = |rules: &[StepRule]| {
-        rules
-            .iter()
-            .filter_map(|rule| {
-                let targets: Vec<&str> = rule
-                    .targets
-                    .iter()
-                    .filter_map(|target| places.get(target.as_str()).map(String::as_str))
-                    .collect();
-                (!targets.is_empty()).then(|| format!("{:?} {targets:?}", rule.when))
-            })
-            .collect::<Vec<_>>()
-    };
-    let groups: Vec<_> = list
-        .groups
-        .iter()
-        .map(|group| {
-            let steps: Vec<_> = group
-                .steps
-                .iter()
-                .map(|step| {
-                    (
-                        &step.code,
-                        &step.text,
-                        step.answer_type,
-                        step.required,
-                        rules(&step.rules),
-                    )
-                })
-                .collect();
-            (&group.title, rules(&group.rules), steps)
-        })
-        .collect();
-    format!("{:?} {groups:?}", list.title.trim())
 }

@@ -88,17 +88,43 @@ impl ProjectPane {
         }
     }
 
-    /// Whether going to author mode has to wait for the password, which is then asked for.
-    pub(super) fn author_mode_waits(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let wanted = self.has_password() && !self.is_library();
-        if wanted && !self.box_busy() {
-            self.ask_password(window, cx);
+    /// Turns author mode on, once the password was typed where the project has one.
+    pub(super) fn enter_author_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_library() {
+            self.turn_author_mode(true, window, cx);
+            return;
         }
-        wanted
+        if self.box_busy() {
+            return;
+        }
+        if self.has_password() {
+            self.ask_password(window, cx);
+            return;
+        }
+        let Some(root) = self.project_folder() else {
+            return;
+        };
+        let list = self.checklist_path.clone();
+        // It may have got one since the page was read.
+        cx.spawn_in(window, async move |this, cx| {
+            let held = cx
+                .background_spawn(async move { arke_project::check_password(&root, "") })
+                .await;
+            let _ = this.update_in(cx, |pane, window, cx| {
+                if pane.checklist_path != list || pane.box_busy() {
+                    return;
+                }
+                match held {
+                    Ok(_) => pane.turn_author_mode(true, window, cx),
+                    Err(arke_project::Error::WrongPassword) => pane.ask_password(window, cx),
+                    Err(error) => {
+                        pane.error = Some(super::error_text(&error));
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
     }
 
     fn ask_password(&mut self, window: &mut Window, cx: &mut Context<Self>) {

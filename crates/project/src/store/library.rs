@@ -7,7 +7,7 @@
 //! Publishing gives the library its next version. An item that is new or changed gets that number
 //! too; the others keep theirs, so an item's version is the library version it last changed in.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::{
     Actor, BTreeMap, Checklist, DATA_DIR, Deserialize, Error, FORMAT_VERSION, HISTORY_DIR,
@@ -204,7 +204,11 @@ pub(super) fn clear_answers(list: &mut Checklist) {
     list.sign_off = None;
 }
 
-fn hash_of(parts: &[&str]) -> String {
+pub(super) fn hash_bytes(bytes: &[u8]) -> String {
+    hex_bytes(&Sha256::digest(bytes))
+}
+
+pub(super) fn hash_of(parts: &[&str]) -> String {
     let mut hash = Sha256::new();
     for part in parts {
         hash.update(part.len().to_le_bytes());
@@ -548,7 +552,7 @@ fn as_published(list: &Checklist) -> Checklist {
 }
 
 /// What a checklist's groups and steps say, by id, and what it says itself.
-fn looks(list: &Checklist) -> (BTreeMap<String, String>, String) {
+pub(super) fn looks(list: &Checklist) -> (BTreeMap<String, String>, String) {
     let list = as_published(list);
     let mut parts = BTreeMap::new();
     let mut order = vec![list.title.clone()];
@@ -620,8 +624,58 @@ fn contents(
     }
 }
 
-/// Everything in the library, with what was published of it, and what is no longer there.
-fn survey(root: &Path, state: &ProjectState) -> Result<(Vec<Seen>, Vec<Item>), Error> {
+/// An item that still is as it was published.
+pub(super) struct Stable {
+    pub(super) path: PathBuf,
+    pub(super) kind: ItemKind,
+    pub(super) version: u32,
+    pub(super) at: u64,
+    /// The SHA-256 of a file, or how a checklist looks.
+    pub(super) content: String,
+}
+
+/// What a library offers.
+pub(super) struct PublishedItems {
+    pub(super) stable: BTreeMap<String, Stable>,
+    /// The ids of all that was published last.
+    pub(super) record: BTreeSet<String>,
+    /// What was changed since, by name.
+    pub(super) waiting: Vec<String>,
+}
+
+pub(super) fn published_items(root: &Path) -> Result<PublishedItems, Error> {
+    let (project, _) = load_library(root)?;
+    let (seen, gone) = survey(root, &project.state)?;
+    let mut out = PublishedItems {
+        stable: BTreeMap::new(),
+        record: read_record(root)?.items.into_keys().collect(),
+        waiting: Vec::new(),
+    };
+    for item in seen {
+        match (&item.was, item.change()) {
+            (Some(was), None) => {
+                let is = Stable {
+                    path: item.path,
+                    kind: item.kind,
+                    version: was.version,
+                    at: was.at,
+                    content: item.content,
+                };
+                out.stable.insert(item.id, is);
+            }
+            _ => out.waiting.push(super::key_name(&item.path)),
+        }
+    }
+    let gone = gone.iter().map(|(_, item)| Path::new(&item.path));
+    out.waiting.extend(gone.map(super::key_name));
+    Ok(out)
+}
+
+/// What was published and is no longer there, by id.
+type Gone = Vec<(String, Item)>;
+
+/// Everything in the library, with what was published of it, and what is no longer there, by id.
+fn survey(root: &Path, state: &ProjectState) -> Result<(Vec<Seen>, Gone), Error> {
     let mut held = read_record(root)?.items;
     let mut paths = Vec::new();
     walk(&docs_dir(root), &mut paths)?;
@@ -679,10 +733,10 @@ fn survey(root: &Path, state: &ProjectState) -> Result<(Vec<Seen>, Vec<Item>), E
             was,
         });
     }
-    Ok((seen, held.into_values().collect()))
+    Ok((seen, held.into_iter().collect()))
 }
 
-fn shown_key(key: &str) -> String {
+pub(super) fn shown_key(key: &str) -> String {
     let docs = format!("{}/", super::DOCS_DIR);
     key.strip_prefix(&docs).unwrap_or(key).to_owned()
 }
@@ -695,7 +749,7 @@ fn shown_key(key: &str) -> String {
 pub fn library_changes(root: &Path) -> Result<Vec<LibraryChange>, Error> {
     let (project, _) = load_library(root)?;
     let (seen, gone) = survey(root, &project.state)?;
-    let removed = gone.into_iter().map(|item| LibraryChange {
+    let removed = gone.into_iter().map(|(_, item)| LibraryChange {
         path: shown_key(&item.path),
         item: item.kind,
         change: ChangeKind::Removed,

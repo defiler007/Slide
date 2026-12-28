@@ -122,6 +122,7 @@ mod project_library;
 mod project_password;
 mod project_rules;
 mod project_search;
+mod project_update;
 mod projects;
 mod properties_card;
 mod properties_lost;

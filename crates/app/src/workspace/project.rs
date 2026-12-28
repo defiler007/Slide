@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use parking_lot::Mutex;
 
@@ -241,6 +241,13 @@ pub(crate) struct ProjectPane {
     author_mode: bool,
     /// The box about the library, or an item of it, that is open over the page.
     library_box: Option<library::OpenBox>,
+    /// The libraries with something new for this project, by id.
+    library_news: Vec<String>,
+    /// When that was looked up, and in which folder.
+    news_at: Option<(Instant, String)>,
+    _news: Vec<Subscription>,
+    /// How often a box over the page began something.
+    box_runs: u64,
     /// The library whose tried-out answers this page keeps, for as long as it is open.
     trial_held: Option<PathBuf>,
     step_drag: Option<String>,
@@ -393,7 +400,8 @@ struct Landing {
 struct DeletedItem {
     undo: Undo,
     root: PathBuf,
-    marks: arke_project::DeletedMarks,
+    /// One for each item that was deleted at once.
+    marks: Vec<arke_project::DeletedMarks>,
 }
 
 /// Items copied or cut from a project tree, shared by every window.
@@ -1497,6 +1505,10 @@ impl ProjectPane {
             step_type_menu: None,
             author_mode: false,
             library_box: None,
+            library_news: Vec::new(),
+            news_at: None,
+            box_runs: 0,
+            _news: library::follow_libraries(cx),
             trial_held: None,
             step_drag: None,
             step_drag_at: None,
@@ -1926,6 +1938,7 @@ impl ProjectPane {
                     self.keep_list_open(cx);
                 }
                 self.follow_project_folders(window, cx);
+                self.look_for_updates(cx);
                 // A signed or archived checklist has no fields: the keyboard goes to the project.
                 let closed = self.archived().is_some() || self.list_locked();
                 if closed && self.focused_field(window, cx).is_some() {
@@ -3548,6 +3561,32 @@ impl ProjectPane {
                     t!("project.setup_library_reviewer_desc").to_string(),
                     self.setup.library_reviewer,
                     |p, on| p.library_reviewer = on,
+                ))
+                .child(
+                    div()
+                        .text_color(theme::text_muted())
+                        .child(t!("library.setup_update_roles").to_string()),
+                )
+                .child(toggle(
+                    "setup-update-author",
+                    t!("project.role_author").to_string(),
+                    t!("library.setup_update_desc").to_string(),
+                    self.setup.may_update(Role::Author),
+                    |p, on| p.set_may_update(Role::Author, on),
+                ))
+                .child(toggle(
+                    "setup-update-preparer",
+                    t!("project.role_preparer").to_string(),
+                    t!("library.setup_update_desc").to_string(),
+                    self.setup.may_update(Role::Preparer),
+                    |p, on| p.set_may_update(Role::Preparer, on),
+                ))
+                .child(toggle(
+                    "setup-update-reviewer",
+                    t!("project.role_reviewer").to_string(),
+                    t!("library.setup_update_desc").to_string(),
+                    self.setup.may_update(Role::Reviewer),
+                    |p, on| p.set_may_update(Role::Reviewer, on),
                 ))
             });
         let admin = self.is_admin(cx);
@@ -9021,13 +9060,11 @@ impl ProjectPane {
     }
 
     fn set_author_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if on
-            && (!self.may_in_list(ChecklistRight::AuthorMode, cx)
-                || self.author_mode_waits(window, cx))
-        {
-            return;
+        if !on {
+            self.turn_author_mode(false, window, cx);
+        } else if self.may_in_list(ChecklistRight::AuthorMode, cx) {
+            self.enter_author_mode(window, cx);
         }
-        self.turn_author_mode(on, window, cx);
     }
 
     /// Switches the mode once the password was typed, where there is one.
@@ -10540,14 +10577,7 @@ impl ProjectPane {
                         cx.notify();
                     },
                 ))
-                .child(Self::bar_button(
-                    "bar-library-check",
-                    Icon::SlideLibrary,
-                    t!("project.library_check").to_string(),
-                    self.may_use_library(cx),
-                    cx,
-                    Self::check_library,
-                ))
+                .children(self.updates_button(cx))
             };
             bar = bar
                 .child(menu_bar_split())
@@ -10825,9 +10855,16 @@ impl ProjectPane {
 
     fn close_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
+        let pane = cx.entity_id();
         cx.defer_in(window, move |_, window, cx| {
             let _ = workspace.update(cx, |ws, cx| {
-                ws.close_tab(ws.active, window, cx);
+                let shows = |tab: &super::Tab| {
+                    let project = tab.project.as_ref();
+                    project.is_some_and(|project| project.entity_id() == pane)
+                };
+                if let Some(ix) = ws.tabs.iter().position(shows) {
+                    ws.close_tab(ix, window, cx);
+                }
             });
         });
     }
@@ -11416,52 +11453,6 @@ impl ProjectPane {
         .detach();
     }
 
-    fn check_library(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.may_use_library(cx) {
-            self.error = Some(t!("project.library_locked").to_string());
-            cx.notify();
-            return;
-        }
-        let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
-            return;
-        };
-        let libraries = SettingsStore::try_global(cx)
-            .map_or_default(|store| store.read(cx).settings.project_libraries.clone());
-        if libraries.trim().is_empty() {
-            self.notice = Some(t!("project.library_unset").to_string());
-            cx.notify();
-            return;
-        }
-        cx.spawn_in(window, async move |this, cx| {
-            let deltas = cx
-                .background_spawn(async move {
-                    arke_project::check_library_updates(&root, Path::new(&libraries))
-                })
-                .await;
-            let _ = this.update(cx, |pane, cx| {
-                pane.notice = Some(if deltas.is_empty() {
-                    t!("project.library_current").to_string()
-                } else {
-                    let names = deltas
-                        .iter()
-                        .map(|delta| {
-                            let how = if delta.kind == "missing" {
-                                t!("project.library_missing")
-                            } else {
-                                t!("project.library_changed")
-                            };
-                            format!("{} ({how})", delta.name)
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    t!("project.library_updates", names = names).into_owned()
-                });
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
     fn arranged_tree(&self, mut tree: TreeItem) -> TreeItem {
         self.drop_hidden(&mut tree);
         if self.tree_group == "folder" {
@@ -11800,7 +11791,11 @@ impl ProjectPane {
                 let marks = arke_project::note_deleted(&root, &path, &who)?;
                 Ok::<_, arke_project::Error>(Some((
                     recycle,
-                    undo.map(|undo| DeletedItem { undo, root, marks }),
+                    undo.map(|undo| DeletedItem {
+                        undo,
+                        root,
+                        marks: vec![marks],
+                    }),
                 )))
             })();
             let _ = tx.send(result);
@@ -11901,7 +11896,11 @@ impl ProjectPane {
             // One that Windows did not do can be tried again.
             let result = match shell.undo(&deleted.undo, owner) {
                 Ok(OpOutcome::Done) => {
-                    arke_project::restore_deleted(&deleted.root, &deleted.marks, &who)
+                    let mut marks = deleted.marks.iter();
+                    marks
+                        .try_for_each(|marks| {
+                            arke_project::restore_deleted(&deleted.root, marks, &who)
+                        })
                         .map(|()| None)
                         .map_err(|error| (error.to_string(), None))
                 }
@@ -12538,6 +12537,8 @@ pub(crate) fn history_line(
             | "add_group"
             | "rename_group"
             | "add_from_library"
+            | "library_update"
+            | "link_library"
             | "save_tag"
     ) && !event.target.is_empty()
     {
@@ -12594,6 +12595,9 @@ fn place_past(ids: &[&str], id: &str, down: bool, listed: impl Fn(&str) -> bool)
 /// An error in the interface language, where it is about what the person did.
 fn error_text(error: &arke_project::Error) -> String {
     use arke_project::Error;
+    if let Some(text) = library::update_error(error) {
+        return text;
+    }
     match error {
         Error::ProjectExists(_) => t!("project.exists").to_string(),
         Error::SignedLocked => t!("project.list_signed").to_string(),
