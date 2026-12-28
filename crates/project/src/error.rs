@@ -76,6 +76,15 @@ pub enum Error {
     /// This role cannot complete or reopen steps.
     #[error("your role cannot complete steps")]
     CompleteLocked,
+    /// A step is complete only with an answer.
+    #[error("answer this step before completing it")]
+    AnswerMissing,
+    /// This role cannot archive the project.
+    #[error("your role cannot archive this project")]
+    ArchiveRefused,
+    /// A library's next version has a higher number than its last.
+    #[error("the new version must be higher than the last")]
+    VersionTooLow,
     /// This role cannot use the project library.
     #[error("your role cannot use the project library")]
     LibraryLocked,

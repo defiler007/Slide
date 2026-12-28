@@ -15,13 +15,26 @@ use std::path::{Path, PathBuf};
 
 use arke_project::{
     Actor, AnswerType, AnswerValue, ChangeKind, Checklist, Error, Field, Held, ItemNews,
-    LibraryNews, Picks, Role, RuleIssue, RuleWhen, Step, StepPatch, StepRule, Take, Updated,
-    add_file, add_group, add_step, apply_update, create_checklist, create_folder, create_library,
-    create_project, delete_item, delete_steps, docs_dir, duplicate_library, import_library,
-    item_origin, library_news, link_by_name, load_checklist, load_project, move_step, place_step,
-    preview_update, publish_library, rename_item, save_answers, save_project_tag, set_file_tags,
-    set_signoff, set_step_rules, set_step_tags, unlock_checklist, update_step,
+    LibraryNews, MarkFile, Picks, Published, Role, RuleIssue, RuleWhen, Step, StepPatch, StepRule,
+    Take, Updated, Version, add_file, add_group, add_step, apply_update, create_checklist,
+    create_folder, create_library, create_project, delete_item, delete_steps, docs_dir,
+    duplicate_library, import_library, item_origin, library_news, link_by_name, load_checklist,
+    load_project, move_step, place_step, preview_update, publish_library, rename_item,
+    save_answers, save_project_tag, set_file_tags, set_signoff, set_step_rules, set_step_tags,
+    unlock_checklist, update_step,
 };
+
+/// The version `number`.0.0.0.
+const fn v(number: u32) -> Version {
+    Version::new([number, 0, 0, 0])
+}
+
+/// Publishes `root` as the next whole version.
+fn publish_next(root: &Path, note: &str, mark: MarkFile<'_>) -> Result<Published, Error> {
+    let last = load_project(root)?.state.library.unwrap().version;
+    let next = (1..99).map(v).find(|next| *next > last).unwrap();
+    publish_library(root, next, note, &me(), mark)
+}
 
 fn me() -> Actor {
     Actor {
@@ -89,7 +102,7 @@ fn hide(list: &Path, at: usize, when: RuleWhen, targets: &[usize]) {
 }
 
 fn publish(library: &Path) {
-    publish_library(library, "", &me(), &|_, _| Ok(None)).unwrap();
+    publish_next(library, "", &|_, _| Ok(None)).unwrap();
 }
 
 /// A library of version 1, and a project made from it.
@@ -196,10 +209,10 @@ fn only_a_newer_version_of_the_same_library_is_news() {
     assert!(world.all_news().is_empty(), "another library");
     world.publish();
     let news = world.news();
-    assert_eq!((news.from, news.to, news.releases.len()), (1, 2, 1));
+    assert_eq!((news.from, news.to, news.releases.len()), (v(1), v(2), 2));
     assert_eq!(news.items.len(), 1);
     let part = &item(&news, "Bank.list").parts[0];
-    assert_eq!((part.from, part.to), (Some(1), 2));
+    assert_eq!((part.from, part.to), (Some(v(1)), v(2)));
     assert_eq!(part.fields[0].field, Field::Text);
     assert!(!part.fields[0].conflict);
 }
@@ -230,11 +243,11 @@ fn everything_new_comes_and_what_is_here_stays() {
         "Dear Bank"
     );
     let vat = docs_dir(&world.client).join("Tax").join("Vat.list");
-    assert_eq!(mine(&vat).library.unwrap().version, 2);
-    assert_eq!(mine(&here).library.unwrap().version, 2);
+    assert_eq!(mine(&vat).library.unwrap().version, v(2));
+    assert_eq!(mine(&here).library.unwrap().version, v(2));
     assert_eq!(
         item_origin(&world.here(&world.letter)).unwrap().1.version,
-        2
+        v(2)
     );
     assert!(world.all_news().is_empty());
 
@@ -341,10 +354,10 @@ fn what_is_not_taken_stays_on_offer_and_what_was_deleted_stays_gone() {
     world.apply(&news, &[(parts[1].key.clone(), Take::Merge)].into());
     assert_eq!(texts(&here), ["One", "Second"]);
     assert_eq!(world.news().items[0].parts.len(), 1);
-    assert_eq!(mine(&here).library.unwrap().version, 1);
+    assert_eq!(mine(&here).library.unwrap().version, v(1));
     world.take_all(Take::Merge);
     assert_eq!(texts(&here), ["First", "Second"]);
-    assert_eq!(mine(&here).library.unwrap().version, 2);
+    assert_eq!(mine(&here).library.unwrap().version, v(2));
 }
 
 #[test]
@@ -574,6 +587,7 @@ fn an_older_project_is_matched_by_name_once() {
     let at = world.client.join(".slide-data").join("project.json");
     let mut state = load_project(&world.client).unwrap().state;
     state.origins = arke_project::Origins::default();
+    state.notes_origins = false;
     fs::write(&at, serde_json::to_vec(&state).unwrap()).unwrap();
     answer(&here, 0, yes(), "Seen", false);
     say(&world.bank, 0, "First");
@@ -767,4 +781,58 @@ fn what_came_before_the_library_was_published_is_not_new() {
     let agreed = preview_update(&client, dir.path(), &news.id, &picks).unwrap();
     apply_update(&client, dir.path(), &news.id, &picks, &agreed.agreed, &me()).unwrap();
     assert!(library_news(&client, dir.path()).unwrap().is_empty());
+}
+
+#[test]
+fn an_update_whose_files_cannot_be_read_changes_nothing() {
+    let world = world();
+    let id = steps(&world.bank)[0].id.clone();
+    update_step(&world.bank, &id, "B0", "Changed", AnswerType::YesNo, &me()).unwrap();
+    let from = world.dir.path().join("Extra.txt");
+    fs::write(&from, "Extra").unwrap();
+    let folder = world.letter.parent().unwrap();
+    let extra = add_file(&world.library, folder, &from, &me()).unwrap();
+    world.publish();
+    let news = world.news();
+    let picks = all(&news, Take::Merge);
+    let agreed = preview_update(&world.client, world.dir.path(), &news.id, &picks).unwrap();
+    fs::write(&extra, "Saved since").unwrap();
+    let done = apply_update(
+        &world.client,
+        world.dir.path(),
+        &news.id,
+        &picks,
+        &agreed.agreed,
+        &me(),
+    );
+    assert!(done.is_err(), "{done:?}");
+    assert_eq!(steps(&world.here(&world.bank))[0].text, "One");
+    let left = fs::read_dir(world.client.join(".slide-data")).unwrap();
+    let left = left.flatten().map(|entry| entry.file_name());
+    assert!(
+        !left
+            .into_iter()
+            .any(|name| name.to_string_lossy().starts_with("update-")),
+        "what was fetched is cleared away"
+    );
+}
+
+#[test]
+fn a_project_that_notes_its_origins_is_not_asked_about_names() {
+    let world = world();
+    // A checklist with the name and a step of the library's, but not from it.
+    let other = create_project(world.dir.path(), "Own", &me()).unwrap().root;
+    let list = create_checklist(&other, &docs_dir(&other), "Bank", &me()).unwrap();
+    let id = steps(&list)[0].id.clone();
+    update_step(&list, &id, "X", "One", AnswerType::YesNo, &me()).unwrap();
+    assert!(library_news(&other, world.dir.path()).unwrap().is_empty());
+    // One made with Slide up to 0.15 may be.
+    let state = other.join(".slide-data/project.json");
+    let text = fs::read_to_string(&state).unwrap();
+    fs::write(
+        &state,
+        text.replace("\"notes_origins\": true", "\"notes_origins\": false"),
+    )
+    .unwrap();
+    assert_eq!(library_news(&other, world.dir.path()).unwrap().len(), 1);
 }

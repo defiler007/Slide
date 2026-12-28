@@ -7,12 +7,13 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use arke_project::{
     ChangeKind, Checklist, Error, Field, FieldNews, Held, ItemKind, ItemNews, LibraryNews,
-    PartNews, Picks, ProjectTag, RuleAt, RuleIssue, StepRule, Take, UpdatePreview, Value,
+    PartNews, Picks, ProjectTag, RuleAt, RuleIssue, StepRule, Take, UpdatePreview, Value, Version,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, MouseButton, SharedString, Subscription, Window, div,
@@ -21,8 +22,8 @@ use gpui::{
 use rust_i18n::t;
 
 use super::super::rules::{circle_text, rule_line_with, source_name};
-use super::super::{DeletedItem, ProjectPane, actor, error_text, item_name, type_label};
-use super::{LibraryBox, OpenBox, heading, libraries_folder, muted};
+use super::super::{DeletedItem, ProjectPane, actor, error_text, item_name, look_of, type_label};
+use super::{LibraryBox, OpenBox, format_unix, heading, libraries_folder, muted};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, CheckState, Checkbox};
 use crate::settings::SettingsStore;
@@ -31,6 +32,9 @@ use crate::theme;
 
 /// How long what is known of the libraries counts: looking reads all of a newer one.
 const LOOK_AGAIN: Duration = Duration::from_mins(1);
+
+/// How soon to look again after the libraries could not be read.
+const RETRY_AFTER: Duration = Duration::from_secs(30);
 
 /// Set each time a library is published here, for the open projects to hear of it.
 pub(super) struct Published;
@@ -65,6 +69,8 @@ pub(in crate::workspace::project) struct UpdatePage {
     news: Option<Vec<LibraryNews>>,
     /// They could not be: the box says why.
     failed: bool,
+    /// The library's versions show in place of what is new.
+    history: bool,
     /// Which of them is shown.
     at: usize,
     picks: Picks,
@@ -154,6 +160,7 @@ impl UpdatePage {
     fn choose(&mut self, at: usize) {
         self.at = at;
         self.check = None;
+        self.history = false;
         self.open.clear();
         self.picks = self.shown().map_or_else(Picks::new, first_picks);
         self.links = self.shown().map_or_else(BTreeSet::new, |news| {
@@ -263,13 +270,13 @@ const fn field_text(field: Field) -> &'static str {
 }
 
 /// How an item differs, and of which versions the two sides are.
-fn change_text(change: ChangeKind, from: Option<u32>, to: u32) -> String {
+fn change_text(change: ChangeKind, from: Option<Version>, to: Version) -> String {
     let what = match change {
         ChangeKind::New => t!("library.is_new"),
         ChangeKind::Changed => t!("library.is_changed"),
         ChangeKind::Removed => t!("library.is_removed"),
     };
-    let versions = match (change, from.filter(|from| *from > 0)) {
+    let versions = match (change, from.filter(|from| from.is_published())) {
         (ChangeKind::Removed, _) => return what.into_owned(),
         (ChangeKind::Changed, Some(from)) => {
             t!("library.version", version = format!("{from} → {to}"))
@@ -379,9 +386,27 @@ impl ProjectPane {
                     Ok(news) => {
                         pane.library_news = news.into_iter().map(|news| news.id).collect();
                     }
-                    Err(error) => log::warn!("looking for library updates: {error}"),
+                    // Such as a drive that is away for a moment: soon there is another look.
+                    Err(error) => {
+                        log::warn!("looking for library updates: {error}");
+                        Self::look_again_later(looked, cx);
+                    }
                 }
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Looks again in a while, unless something else did since the look at `looked`.
+    fn look_again_later(looked: (Instant, String), cx: &Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RETRY_AFTER).await;
+            let _ = this.update(cx, |pane, cx| {
+                if pane.news_at.as_ref() == Some(&looked) {
+                    pane.news_at = None;
+                    pane.look_for_updates(cx);
+                }
             });
         })
         .detach();
@@ -682,6 +707,9 @@ impl ProjectPane {
         if let Some(check) = &page.check {
             return Self::update_issues(check, busy, cx);
         }
+        if page.history {
+            return self.update_history(news, cx);
+        }
         let mut rows = Vec::new();
         if all.len() > 1 {
             let others = all.iter().enumerate().map(|(ix, news)| {
@@ -700,13 +728,7 @@ impl ProjectPane {
         if !news.matches.is_empty() {
             return Self::update_matches(page, news, rows, busy, cx);
         }
-        let versions = if news.from == 0 {
-            t!(
-                "library.update_from_unknown",
-                name = news.name,
-                to = news.to
-            )
-        } else {
+        let versions = if news.from.is_published() {
             let (from, to) = (news.from, news.to);
             t!(
                 "library.update_from_to",
@@ -714,13 +736,26 @@ impl ProjectPane {
                 from = from,
                 to = to
             )
+        } else {
+            t!(
+                "library.update_from_unknown",
+                name = news.name,
+                to = news.to
+            )
         };
         rows.push(heading(versions.into_owned()));
-        for release in news.releases.iter().filter(|r| !r.note.is_empty()) {
-            let version = t!("library.version", version = release.version);
-            rows.push(muted(format!("{version}: {}", release.note)));
+        if !news.releases.is_empty() {
+            let history = Button::new("update-history", t!("library.history").to_string())
+                .key_stop()
+                .size(ButtonSize::Small)
+                .icon(Icon::History)
+                .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
+                    pane.change_update(cx, |page| page.history = true);
+                }));
+            rows.push(super::row_of(vec![history]));
         }
         rows.push(muted(t!("library.update_pick").to_string()));
+        rows.push(Self::update_all(news, busy, cx));
         for (ix, item) in news.items.iter().enumerate() {
             rows.push(self.update_item(page, news, ix, item, busy, cx));
         }
@@ -736,6 +771,64 @@ impl ProjectPane {
                 pane.take_updates(false, window, cx);
             }));
         (rows, vec![act])
+    }
+
+    /// The buttons that take everything, or nothing.
+    fn update_all(news: &LibraryNews, busy: bool, cx: &mut Context<Self>) -> AnyElement {
+        let each: Rc<Vec<Ticks>> = Rc::new(news.items.iter().map(Ticks::of).collect());
+        let off = busy || each.iter().all(Ticks::is_empty);
+        let button = |id: &'static str, label: String, on: bool| {
+            let each = Rc::clone(&each);
+            Button::new(id, label)
+                .key_stop()
+                .size(ButtonSize::Small)
+                .disabled(off)
+                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
+                    pane.change_update(cx, |page| {
+                        for ticks in each.iter() {
+                            page.tick(ticks, on);
+                        }
+                    });
+                }))
+        };
+        super::row_of(vec![
+            button("update-all", t!("library.update_all").into_owned(), true),
+            button(
+                "update-none",
+                t!("library.update_clear").into_owned(),
+                false,
+            ),
+        ])
+    }
+
+    /// The library's versions with what was said of each, in place of what is new.
+    fn update_history(
+        &self,
+        news: &LibraryNews,
+        cx: &mut Context<Self>,
+    ) -> (Vec<AnyElement>, Vec<Button>) {
+        let mut rows = vec![heading(news.name.clone())];
+        for (ix, release) in news.releases.iter().enumerate() {
+            let when = format_unix(&*self.shell, release.at);
+            let version = t!("library.version", version = release.version);
+            let mut line = format!("{version} · {when} · {}", release.by);
+            if release.version > news.from {
+                line = format!("{line} · {}", t!("library.is_new"));
+            }
+            rows.push(
+                div()
+                    .debug_selector(move || format!("update-release-{ix}"))
+                    .child(line)
+                    .children((!release.note.is_empty()).then(|| muted(release.note.clone())))
+                    .into_any_element(),
+            );
+        }
+        let back = Button::new("update-back", t!("nav.back").to_string()).on_click(cx.listener(
+            |pane, _: &ClickEvent, _, cx| {
+                pane.change_update(cx, |page| page.history = false);
+            },
+        ));
+        (rows, vec![back])
     }
 
     fn update_matches(
@@ -862,6 +955,7 @@ impl ProjectPane {
             .items_start()
             .gap(theme::s_4())
             .child(div().flex_none().w(theme::s_16()).children(chevron))
+            .child(self.update_icon(ix, item, cx))
             .child(
                 div()
                     .flex_1()
@@ -878,6 +972,18 @@ impl ProjectPane {
                     .children(inner),
             )
             .into_any_element()
+    }
+
+    /// The icon the item has in the tree.
+    fn update_icon(&self, ix: usize, item: &ItemNews, cx: &Context<Self>) -> impl IntoElement {
+        let path = Path::new(&item.path);
+        let folder = item.kind == ItemKind::Folder;
+        let look = (!folder).then(|| look_of(path));
+        let icon = Self::tree_icon(path, folder, look, self.tree_icon_scale, cx);
+        div()
+            .debug_selector(move || format!("update-icon-{ix}"))
+            .flex_none()
+            .child(icon)
     }
 
     fn update_tick(

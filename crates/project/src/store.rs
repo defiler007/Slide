@@ -44,8 +44,8 @@ pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
 use copies::renew_alone;
 pub use history::{HistoryCache, load_history};
 pub use import::{
-    Cut, CutRule, ImportInto, Imported, LibraryStock, Need, Pick, add_missing, cut_rules,
-    import_items, import_library, item_origin, read_library,
+    Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
+    cut_rules, import_items, import_library, item_origin, read_library,
 };
 pub use library::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
@@ -295,6 +295,7 @@ pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenPr
         library: None,
         password: None,
         origins: crate::Origins::default(),
+        notes_origins: true,
     };
     write_json(&root.join(format!("{name}.slide")), &slide)?;
     write_json(&data.join(PROJECT_STATE), &state)?;
@@ -663,6 +664,9 @@ pub fn save_answers(
         }
         if step.answer.complete && answered {
             return Err(Error::StepComplete);
+        }
+        if marked && patch.complete && !step.answer_type.is_answered(value.as_ref()) {
+            return Err(Error::AnswerMissing);
         }
         step.answer.revision = step.answer.revision.saturating_add(1);
         step.answer.value = value;
@@ -1151,7 +1155,7 @@ fn lock_checklist(path: &Path, root: &Path) -> Result<FileLock, Error> {
     let lock_name = format!("{}.lock", load_checklist(path)?.id);
     let lock = FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(lock_name))?;
     // Sign-offs that cannot be read may well be there: then nothing is saved.
-    if signing::read_locked(root)?.contains(&signoff_key(root, path)) {
+    if signing::locked_lists(root)?.contains(&signoff_key(root, path)) {
         return Err(Error::SignedLocked);
     }
     Ok(lock)
@@ -1292,7 +1296,7 @@ pub fn create_folder(
     let parent = parent_dir(root, parent)?;
     let name = clean_name(name)?;
     let path = unique_child(&parent, &name, "");
-    forget_former(root, &path);
+    forget_former(root, &path)?;
     fs::create_dir(&path).map_err(|e| Error::io(&path, e))?;
     append_history(root, actor, "create_folder", &name, "created a folder")?;
     Ok(path)
@@ -1313,7 +1317,7 @@ pub fn create_checklist(
     let parent = parent_dir(root, parent)?;
     let title = clean_name(title)?;
     let path = unique_child(&parent, &title, "list");
-    forget_former(root, &path);
+    forget_former(root, &path)?;
     let list = Checklist {
         format: FORMAT_VERSION,
         id: new_id(),
@@ -1375,7 +1379,7 @@ pub fn add_file(
     let name = clean_name(&name)?;
     let (stem, ext) = split_name(&name);
     let dest = unique_child(&parent, stem, ext);
-    forget_former(root, &dest);
+    forget_former(root, &dest)?;
     fs::copy(source, &dest).map_err(|e| Error::io(&dest, e))?;
     stamp_path(root, &dest, actor);
     append_history(root, actor, "add_file", &name, "added a file")?;
@@ -1428,16 +1432,9 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
         return Err(Error::ChecklistOpen);
     }
     if !recase {
-        forget_former(root, &dest);
+        forget_former(root, &dest)?;
     }
-    // Publishing writes down where everything is: nothing may move meanwhile.
-    let items = library::lock_items(root)?;
-    fs::rename(path, &dest).map_err(|e| Error::io(path, e))?;
-    relocate_signoffs(root, path, Some(&dest));
-    relocate_stamps(root, path, Some(&dest));
-    relocate_file_tags(root, path, Some(&dest));
-    library::relocate_held(root, path, Some(&dest));
-    drop(items);
+    move_with_records(root, path, &dest)?;
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
     stamp_unknown(root, &dest, actor);
@@ -1599,17 +1596,10 @@ pub struct DeletedMarks {
 ///
 /// # Errors
 ///
-/// Fails when the history cannot be written.
+/// Fails when what the project holds about the item cannot be written. All of it is then still
+/// there: for the item, should it come back, but not for another that takes its name.
 pub fn note_deleted(root: &Path, path: &Path, actor: &Actor) -> Result<DeletedMarks, Error> {
-    let signs = relocate_signoffs(root, path, None);
-    let (tags, origins) = relocate_file_tags(root, path, None);
-    let marks = DeletedMarks {
-        signoffs: signs.items,
-        unlocked: signs.unlocked,
-        stamps: relocate_stamps(root, path, None),
-        tags,
-        origins,
-    };
+    let marks = Records::hold(root)?.relocate(path, None)?;
     append_history(root, actor, "delete", &key_name(path), "deleted an item")?;
     Ok(marks)
 }
@@ -1717,14 +1707,8 @@ pub fn move_item(
             message: "that name is already used".into(),
         });
     }
-    forget_former(root, &dest);
-    let items = library::lock_items(root)?;
-    fs::rename(path, &dest).map_err(|e| Error::io(path, e))?;
-    relocate_signoffs(root, path, Some(&dest));
-    relocate_stamps(root, path, Some(&dest));
-    relocate_file_tags(root, path, Some(&dest));
-    library::relocate_held(root, path, Some(&dest));
-    drop(items);
+    forget_former(root, &dest)?;
+    move_with_records(root, path, &dest)?;
     relocate_open_marks(root, path, &dest);
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
@@ -1836,7 +1820,7 @@ fn copy_one(dest_root: &Path, source: &Path, dest_dir: &Path) -> Result<PathBuf,
     } else {
         unique_child(&dest_dir, &stem_ext, "")
     };
-    forget_former(dest_root, &dest);
+    forget_former(dest_root, &dest)?;
     copy_tree(source, &dest)?;
     Ok(dest)
 }
@@ -2295,10 +2279,8 @@ fn ensure_docs(root: &Path) -> Result<(), Error> {
             split_name(&name)
         };
         let dest = unique_child(&docs, stem, ext);
-        if fs::rename(&path, &dest).is_ok() {
-            relocate_stamps(root, &path, Some(&dest));
-            relocate_signoffs(root, &path, Some(&dest));
-        }
+        // One that cannot be moved now is moved the next time.
+        let _ = move_with_records(root, &path, &dest);
     }
     Ok(())
 }
@@ -2728,12 +2710,95 @@ fn mark_inventoried(root: &Path) {
 
 /// Drops what is still recorded about an item that was at `path` before and is gone. A new item of
 /// the same name must not come up signed off, or tagged, as the old one was.
-fn forget_former(root: &Path, path: &Path) {
-    if !path.exists() {
-        relocate_signoffs(root, path, None);
-        relocate_stamps(root, path, None);
-        relocate_file_tags(root, path, None);
-        library::relocate_items(root, path, None);
+fn forget_former(root: &Path, path: &Path) -> Result<(), Error> {
+    if path.exists() {
+        return Ok(());
+    }
+    match Records::hold(root) {
+        Ok(records) => drop(records.relocate(path, None)?),
+        // What cannot be read cannot be cleared either, and keeps nobody from adding items.
+        Err(Error::Format { .. }) => {}
+        Err(error) => return Err(error),
+    }
+    library::relocate_items(root, path, None);
+    Ok(())
+}
+
+/// Moves what is at `from` to `to`, with all that the project holds about it by its place. If that
+/// cannot follow, the item stays where it is: a signed checklist must not come loose from its
+/// sign-offs.
+fn move_with_records(root: &Path, from: &Path, to: &Path) -> Result<(), Error> {
+    // Publishing writes down where everything is: nothing may move meanwhile.
+    let _items = library::lock_items(root)?;
+    let records = Records::hold(root)?;
+    fs::rename(from, to).map_err(|e| Error::io(from, e))?;
+    if let Err(error) = records.relocate(from, Some(to)) {
+        fs::rename(to, from).map_err(|e| Error::io(to, e))?;
+        return Err(error);
+    }
+    library::relocate_held(root, from, Some(to));
+    Ok(())
+}
+
+/// What the project holds about its items by their place, locked so that nobody else writes it.
+struct Records<'a> {
+    root: &'a Path,
+    signoffs: SignOffFile,
+    state: ProjectState,
+    _locks: [FileLock; 3],
+}
+
+impl<'a> Records<'a> {
+    fn hold(root: &'a Path) -> Result<Self, Error> {
+        let locks = [
+            lock_shared(root, SIGNOFF_LOCK)?,
+            lock_shared(root, CHECKSUM_LOCK)?,
+            lock_shared(root, PROJECT_LOCK)?,
+        ];
+        Ok(Self {
+            root,
+            signoffs: read_signoffs(root)?,
+            state: load_project(root)?.state,
+            _locks: locks,
+        })
+    }
+
+    /// Moves what is held about `from` to `to`, or takes it out and returns it. On an error all is
+    /// as it was.
+    fn relocate(mut self, from: &Path, to: Option<&Path>) -> Result<DeletedMarks, Error> {
+        let root = self.root;
+        let held = |key: &String| {
+            let place = root.join(key);
+            place == from || place.starts_with(from)
+        };
+        let signed = self.signoffs.items.keys().any(held);
+        let signed = signed || self.signoffs.unlocked.keys().any(held);
+        let before = if signed {
+            Some(fs::read(signoff_path(root)).map_err(|e| Error::io(signoff_path(root), e))?)
+        } else {
+            None
+        };
+        let mut marks = DeletedMarks {
+            signoffs: relocate_keys(&mut self.signoffs.items, root, from, to),
+            unlocked: relocate_keys(&mut self.signoffs.unlocked, root, from, to),
+            ..DeletedMarks::default()
+        };
+        if signed {
+            write_json(&signoff_path(root), &self.signoffs)?;
+        }
+        let was = (self.state.file_tags.clone(), self.state.origins.clone());
+        (marks.tags, marks.origins) = relocate_file_tags(&mut self.state, root, from, to);
+        if (&was.0, &was.1) != (&self.state.file_tags, &self.state.origins)
+            && let Err(error) = write_project_state(root, &self.state)
+        {
+            if let Some(before) = before {
+                let path = signoff_path(root);
+                fs::write(&path, before).map_err(|e| Error::io(&path, e))?;
+            }
+            return Err(error);
+        }
+        marks.stamps = relocate_stamps(root, from, to);
+        Ok(marks)
     }
 }
 
@@ -2766,11 +2831,9 @@ fn relocate_keys<V>(
     BTreeMap::new()
 }
 
-/// Moves the checksums of `from` to `to`, or takes them out and returns them.
+/// Moves the checksums of `from` to `to`, or takes them out and returns them. For whoever holds
+/// their lock.
 fn relocate_stamps(root: &Path, from: &Path, to: Option<&Path>) -> BTreeMap<String, FileStamp> {
-    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
-        return BTreeMap::new();
-    };
     let (mut file, trusted) = read_checksums(root);
     if !trusted || file.items.is_empty() {
         return BTreeMap::new();
@@ -3190,25 +3253,6 @@ fn integrity_mark(
     } else {
         ItemIntegrity::Clean
     }
-}
-
-/// Moves the sign-offs of `from` to `to`, or takes them out and returns them.
-fn relocate_signoffs(root: &Path, from: &Path, to: Option<&Path>) -> SignOffFile {
-    let Ok(_lock) = lock_shared(root, SIGNOFF_LOCK) else {
-        return SignOffFile::default();
-    };
-    let Ok(mut file) = read_signoffs(root) else {
-        return SignOffFile::default();
-    };
-    if file.items.is_empty() {
-        return SignOffFile::default();
-    }
-    let gone = SignOffFile {
-        items: relocate_keys(&mut file.items, root, from, to),
-        unlocked: relocate_keys(&mut file.unlocked, root, from, to),
-    };
-    let _ = write_json(&signoff_path(root), &file);
-    gone
 }
 
 /// Removes the steps with these ids. Empty groups stay.
@@ -3954,16 +3998,12 @@ fn key_name(path: &Path) -> String {
 type TagsAndOrigins = (BTreeMap<String, Vec<u64>>, BTreeMap<String, ItemOrigin>);
 
 /// Moves the tags of `from`, and what it came from, to `to`, or takes them out and returns them.
-fn relocate_file_tags(root: &Path, from: &Path, to: Option<&Path>) -> TagsAndOrigins {
-    let none = TagsAndOrigins::default;
-    let Ok(_lock) = lock_shared(root, PROJECT_LOCK) else {
-        return none();
-    };
-    let Ok(mut project) = load_project(root) else {
-        return none();
-    };
-    let state = &mut project.state;
-    let was = (state.file_tags.clone(), state.origins.clone());
+fn relocate_file_tags(
+    state: &mut ProjectState,
+    root: &Path,
+    from: &Path,
+    to: Option<&Path>,
+) -> TagsAndOrigins {
     let tags = relocate_keys(&mut state.file_tags, root, from, to);
     let origins = relocate_keys(&mut state.origins.items, root, from, to);
     // Where what is new in a library goes follows its folder. A deleted one can come back.
@@ -3977,9 +4017,6 @@ fn relocate_file_tags(root: &Path, from: &Path, to: Option<&Path>) -> TagsAndOri
                 library.place = signoff_key(root, &next.collect::<PathBuf>());
             }
         }
-    }
-    if (&was.0, &was.1) != (&state.file_tags, &state.origins) {
-        let _ = write_project_state(root, state);
     }
     (tags, origins)
 }
@@ -4356,18 +4393,22 @@ pub fn stamp_new_files(root: &Path, actor: &Actor) {
 ///
 /// Fails when a checklist cannot be read or written.
 pub fn adopt_dropped_lists(root: &Path) -> Result<(), Error> {
+    match adopt_all_lists(root) {
+        // Someone else is at it, or still copying: what they write is looked at after.
+        Err(Error::Busy) => Ok(()),
+        adopted => adopted,
+    }
+}
+
+/// As [`adopt_dropped_lists`], for work that cannot begin before it is done.
+fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     let mut seen = std::collections::HashMap::<String, PathBuf>::new();
     let mut lists = Vec::new();
     if is_archived(root) {
         return Ok(());
     }
     ensure_docs(root)?;
-    let _lock = match lock_shared(root, ADOPT_LOCK) {
-        Ok(lock) => lock,
-        // Someone else is at it, or still copying: what they write is looked at after.
-        Err(Error::Busy) => return Ok(()),
-        Err(error) => return Err(error),
-    };
+    let _lock = lock_shared(root, ADOPT_LOCK)?;
     collect_list_paths(&docs_dir(root), &mut lists);
     // The one Slide already knows is the original, or else the one that was here first. A name says
     // nothing: "Planning - Copy.list" sorts before "Planning.list".

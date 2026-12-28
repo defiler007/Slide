@@ -11,11 +11,11 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use arke_project::{
-    Actor, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, StepPatch,
-    adopt_dropped_lists, copy_item, create_checklist, create_project, docs_dir, import_items,
-    load_checklist, load_project, load_signoffs, note_deleted, rename_item, restore_deleted,
-    save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags, set_sign_mark,
-    stamp_new_files,
+    Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies,
+    StepPatch, adopt_dropped_lists, copy_item, create_checklist, create_project, docs_dir,
+    import_items, load_checklist, load_project, load_signoffs, note_deleted, rename_item,
+    restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags,
+    set_sign_mark, stamp_new_files,
 };
 
 struct Held {
@@ -88,7 +88,7 @@ fn comment(list: &Path, text: &str, complete: bool, me: &Actor) -> Result<(), Er
     let patch = StepPatch {
         step_id: step.id,
         expected_revision: step.answer.revision,
-        value: None,
+        value: complete.then(|| AnswerValue::Choice("yes".into())),
         comment: text.into(),
         complete,
     };
@@ -203,7 +203,10 @@ fn a_damaged_sign_off_file_is_reported_and_left_as_it_is() {
     let file = held.docs.join("file.txt");
     fs::write(&file, b"x").unwrap();
     assert!(set_sign_mark(&held.root, &file, &held.me, "preparer", true).is_err());
-    rename_item(&held.root, &file, "renamed", &held.me).unwrap();
+    // Nobody can tell whether it is signed: under another name it would come loose from that.
+    assert!(rename_item(&held.root, &file, "renamed", &held.me).is_err());
+    assert!(file.exists());
+    create_checklist(&held.root, &held.docs, "More", &held.me).unwrap();
     assert_eq!(fs::read(&stored).unwrap(), bytes);
 }
 

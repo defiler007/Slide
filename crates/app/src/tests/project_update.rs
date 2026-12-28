@@ -46,7 +46,9 @@ fn hide(list: &Path, from: usize, to: usize) {
 }
 
 fn publish(library: &Path) {
-    arke_project::publish_library(library, "", &project_actor(), &|_, _| Ok(None)).unwrap();
+    let state = arke_project::load_project(library).unwrap().state;
+    let next = state.library.unwrap().version.next();
+    arke_project::publish_library(library, next, "", &project_actor(), &|_, _| Ok(None)).unwrap();
 }
 
 /// A project that took the checklist of two steps of a library's first version.
@@ -116,11 +118,42 @@ fn updates_are_offered_picked_and_taken(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn everything_is_picked_at_once_but_what_both_changed(cx: &mut TestAppContext) {
+    let world = world();
+    say(&world.here, 0, "Mine");
+    say(&world.there, 0, "First");
+    say(&world.there, 1, "Second");
+    publish(&world.library);
+    let (_ws, _view, _shell, cx) = world.open(cx);
+    wait_for_row(cx, "bar-library-updates");
+    press_drawn(cx, "bar-library-updates".into());
+    wait_for_row(cx, "update-row-0");
+    assert!(cx.debug_bounds("update-icon-0").is_some());
+    // The notes of the versions are a page of their own.
+    assert!(cx.debug_bounds("update-release-0").is_none());
+    press_drawn(cx, "update-history".into());
+    wait_for_row(cx, "update-release-1");
+    assert!(cx.debug_bounds("update-row-0").is_none());
+    press_drawn(cx, "update-back".into());
+    wait_for_row(cx, "update-all");
+    press_drawn(cx, "update-none".into());
+    press_drawn(cx, "update-now".into());
+    assert!(cx.debug_bounds("library-updates").is_some(), "none picked");
+    press_drawn(cx, "update-all".into());
+    // Nobody but the user can say whose wording of the first step stays.
+    press_drawn(cx, "update-now".into());
+    wait_until_gone(cx, "library-updates");
+    let texts: Vec<_> = steps(&world.here).into_iter().map(|s| s.text).collect();
+    assert_eq!(texts, ["Mine", "Second"]);
+}
+
+#[gpui::test]
 fn nothing_new_shows_no_button(cx: &mut TestAppContext) {
     let world = world();
     let (_ws, _view, _shell, cx) = world.open(cx);
     let_refresh(cx);
     assert!(cx.debug_bounds("bar-library-updates").is_none());
+    wait_for_row(cx, "bar-library-origin");
 }
 
 #[gpui::test]
@@ -234,8 +267,8 @@ fn a_dropped_folder_is_ticked_with_all_that_is_in_it(cx: &mut TestAppContext) {
     std::fs::write(&from, "Dear bank").unwrap();
     arke_project::add_file(&world.library, &old, &from, &me).unwrap();
     publish(&world.library);
-    let shelf = world.dir.path().join("Libraries");
-    let news = |project: &Path| arke_project::library_news(project, &shelf).unwrap();
+    let held = world.dir.path().join("Libraries");
+    let news = |project: &Path| arke_project::library_news(project, &held).unwrap();
     let root = &world.project.root;
     let found = news(root).remove(0);
     let picks: arke_project::Picks = found
@@ -243,8 +276,8 @@ fn a_dropped_folder_is_ticked_with_all_that_is_in_it(cx: &mut TestAppContext) {
         .iter()
         .map(|item| (item.key.clone(), arke_project::Take::Merge))
         .collect();
-    let agreed = arke_project::preview_update(root, &shelf, &found.id, &picks).unwrap();
-    arke_project::apply_update(root, &shelf, &found.id, &picks, &agreed.agreed, &me).unwrap();
+    let agreed = arke_project::preview_update(root, &held, &found.id, &picks).unwrap();
+    arke_project::apply_update(root, &held, &found.id, &picks, &agreed.agreed, &me).unwrap();
     std::fs::remove_dir_all(&old).unwrap();
     publish(&world.library);
     let here = arke_project::docs_dir(root).join("Old");

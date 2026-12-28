@@ -14,6 +14,7 @@ use std::sync::Arc;
 use arke_core::library_mark::{self, LibraryMark, MarkError};
 use arke_project::{
     ChangeKind, Checklist, ItemVersion, LibraryChange, LibraryInfo, LibrarySummary, MarkRefused,
+    Version,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
@@ -27,12 +28,14 @@ use super::{
     ProjectPane, actor, error_text, format_unix, grown_project_field, item_key, item_name,
 };
 
+use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant};
 use crate::settings::SettingsStore;
 use crate::shell::{FileOp, OpProgress};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::Workspace;
+use crate::workspace::tooltips::TooltipBelowExt as _;
 
 /// What the name typed under the list of libraries is for.
 #[derive(Clone, PartialEq, Eq)]
@@ -85,10 +88,10 @@ fn libraries_folder(cx: &App) -> String {
 /// A library's version, and whether it has a password.
 fn version_text(library: &LibrarySummary) -> String {
     let version = library.info.version;
-    let said = if version == 0 {
-        t!("library.unpublished")
-    } else {
+    let said = if version.is_published() {
         t!("library.version", version = version)
+    } else {
+        t!("library.unpublished")
     };
     if library.protected {
         format!("{said} · {}", t!("library.protected"))
@@ -814,6 +817,7 @@ pub(super) enum LibraryBox {
     /// What the next version would change. `None` until it is known.
     Publish {
         changes: Option<Result<Vec<LibraryChange>, String>>,
+        version: Entity<TextInput>,
         note: Entity<TextInput>,
     },
     /// An item's properties.
@@ -857,9 +861,8 @@ impl OpenBox {
     pub(super) fn new(shows: LibraryBox, window: &Window, cx: &mut Context<ProjectPane>) -> Self {
         let fields = match &shows {
             LibraryBox::Info(inputs) => inputs.clone(),
-            LibraryBox::Publish { note: input, .. } | LibraryBox::Ask(input) => {
-                vec![input.clone()]
-            }
+            LibraryBox::Publish { version, note, .. } => vec![version.clone(), note.clone()],
+            LibraryBox::Ask(input) => vec![input.clone()],
             LibraryBox::Password(fields) => fields.inputs(),
             LibraryBox::Item(_) | LibraryBox::Import(_) | LibraryBox::Update(_) => Vec::new(),
         };
@@ -876,6 +879,8 @@ impl OpenBox {
                         (InputEvent::Confirm, Some(LibraryBox::Password(_))) => {
                             pane.save_password(false, window, cx);
                         }
+                        // What it says about the version follows what is typed.
+                        (InputEvent::Changed, Some(LibraryBox::Publish { .. })) => cx.notify(),
                         _ => {}
                     }
                 })
@@ -930,7 +935,7 @@ fn version_of(path: &Path, list: Option<&Checklist>) -> Option<ItemVersion> {
 
 /// The version an item says it is of itself, or that was noted when it was taken from a library.
 fn version_inside(path: &Path, list: Option<&Checklist>) -> Option<ItemVersion> {
-    let published = |is: &ItemVersion| is.version > 0;
+    let published = |is: &ItemVersion| is.version.is_published();
     version_in_file(path, list).filter(published).or_else(|| {
         let (library_name, is) = arke_project::item_origin(path)?;
         Some(ItemVersion {
@@ -1075,8 +1080,15 @@ impl ProjectPane {
         window.focus(&self.focus, cx);
         let note =
             cx.new(|cx| TextInput::new(t!("library.publish_note").to_string(), cx).key_stop());
+        let next = self.last_version().next().to_string();
+        let version = cx.new(|cx| {
+            let mut input = TextInput::new(t!("library.version_label").to_string(), cx).key_stop();
+            input.set_text(next, cx);
+            input
+        });
         let shows = LibraryBox::Publish {
             changes: None,
+            version,
             note,
         };
         self.library_box = Some(OpenBox::new(shows, window, cx));
@@ -1225,17 +1237,22 @@ impl ProjectPane {
         let Some(open) = self.library_box.as_mut().filter(|open| !open.busy) else {
             return;
         };
-        let LibraryBox::Publish { note, .. } = &open.shows else {
+        let LibraryBox::Publish { note, version, .. } = &open.shows else {
             return;
         };
         let note = note.read(cx).text().to_owned();
+        let Ok(version) = version.read(cx).text().parse::<Version>() else {
+            open.error = Some(t!("library.version_wrong").into_owned());
+            cx.notify();
+            return;
+        };
         open.busy = true;
         open.error = None;
         let who = actor(cx);
         cx.spawn_in(window, async move |this, cx| {
             let done = cx
                 .background_spawn(async move {
-                    arke_project::publish_library(&root, &note, &who, &marked)
+                    arke_project::publish_library(&root, version, &note, &who, &marked)
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
@@ -1294,12 +1311,16 @@ impl ProjectPane {
                         })),
                 ],
             ),
-            LibraryBox::Publish { changes, note } => {
+            LibraryBox::Publish {
+                changes,
+                version,
+                note,
+            } => {
                 let any = matches!(changes, Some(Ok(changes)) if !changes.is_empty());
                 (
                     "library-publish",
                     t!("library.publish"),
-                    self.publish_rows(changes.as_ref(), note, window, cx),
+                    self.publish_rows(changes.as_ref(), version, note, window, cx),
                     any.then(|| {
                         Button::new("library-publish-now", t!("library.publish").to_string())
                             .disabled(open.busy)
@@ -1411,6 +1432,7 @@ impl ProjectPane {
     fn publish_rows(
         &self,
         changes: Option<&Result<Vec<LibraryChange>, String>>,
+        version: &Entity<TextInput>,
         note: &Entity<TextInput>,
         window: &Window,
         cx: &mut Context<Self>,
@@ -1423,10 +1445,21 @@ impl ProjectPane {
             }
             Some(Ok(changes)) => changes,
         };
-        let next = self.library_info().map_or(0, |info| info.version) + 1;
-        let mut rows = vec![muted(
-            t!("library.publish_items", version = next).into_owned(),
-        )];
+        let last = self.last_version();
+        let next = version.read(cx).text().parse::<Version>().ok();
+        let next = next.filter(|next| *next > last);
+        let focused = version.focus_handle(cx).is_focused(window);
+        let mut rows = vec![
+            muted(t!("library.version_label").to_string()),
+            grown_project_field(version, focused, 120., 200., window, cx)
+                .debug_selector(|| "library-version-field".to_owned())
+                .into_any_element(),
+        ];
+        rows.push(match next {
+            Some(next) => muted(t!("library.publish_items", version = next).into_owned()),
+            None if last.is_published() => failed(&t!("library.version_above", version = last)),
+            None => failed(&t!("library.version_wrong")),
+        });
         for (ix, change) in changes.iter().enumerate() {
             let how = match change.change {
                 ChangeKind::New => t!("library.is_new"),
@@ -1479,23 +1512,84 @@ impl ProjectPane {
                 rows.push(fact("item-guid", t!("library.guid"), &list.id));
             }
         }
-        let Some(list) = &facts.list else {
-            return rows;
-        };
-        rows.push(heading(t!("library.steps").to_string()));
-        let part = |id: &str| {
-            let mut from = list.library.iter().chain(&list.taken);
-            let part = from.find_map(|is| is.parts.get(id))?;
-            (part.version > 0).then(|| t!("library.version", version = part.version).into_owned())
-        };
-        for group in &list.groups {
-            rows.push(part_row(&group.title, part(&group.id), false));
-            for step in &group.steps {
-                let text = format!("{} {}", step.code, step.text);
-                rows.push(part_row(text.trim(), part(&step.id), true));
-            }
-        }
         rows
+    }
+
+    fn last_version(&self) -> Version {
+        self.library_info().map_or_default(|info| info.version)
+    }
+
+    /// The version of a step or group of the open checklist, in a small box. In a library, one that
+    /// was not published yet has an empty one.
+    pub(super) fn part_version(&self, id: &str) -> Option<AnyElement> {
+        let list = self.checklist.as_ref()?;
+        let mut from = list.library.iter().chain(&list.taken);
+        let version = from
+            .find_map(|is| is.parts.get(id))
+            .map(|part| part.version)
+            .filter(|version| version.is_published());
+        if version.is_none() && !self.is_library() {
+            return None;
+        }
+        let selector = format!("project-part-version-{id}");
+        let (text, tip) = version.map_or_else(
+            || ("–".to_owned(), t!("library.unpublished").into_owned()),
+            |version| {
+                let tip = t!("library.version", version = version).into_owned();
+                (version.to_string(), tip)
+            },
+        );
+        Some(
+            div()
+                .id(SharedString::from(selector.clone()))
+                .debug_selector(move || selector)
+                .flex_none()
+                .px(theme::s_4())
+                .rounded(theme::r_4())
+                .border_1()
+                .border_color(theme::line())
+                .text_size(theme::fs_12())
+                .text_color(theme::text_subtle())
+                .child(text)
+                .tooltip_below(tip)
+                .into_any_element(),
+        )
+    }
+
+    /// At the end of the bar: which library the project was made from, and its version.
+    pub(super) fn origin_mark(&self) -> Option<AnyElement> {
+        let state = &self.project.as_ref()?.state;
+        let mut lines: Vec<String> = Vec::new();
+        for library in state.origins.libraries.values() {
+            let version = if library.version.is_published() {
+                t!("library.version", version = library.version)
+            } else {
+                t!("library.unpublished")
+            };
+            let name = &library.name;
+            lines.push(t!("library.origin", name = name, version = version).into_owned());
+        }
+        (!lines.is_empty()).then(|| {
+            div()
+                .flex_1()
+                .flex()
+                .justify_end()
+                .child(
+                    div()
+                        .id("bar-library-origin")
+                        .debug_selector(|| "bar-library-origin".to_owned())
+                        .flex_none()
+                        .px(theme::s_4())
+                        .tooltip_below(lines.join("\n"))
+                        .child(
+                            gpui::svg()
+                                .path(Icon::Info.path())
+                                .size(theme::icon())
+                                .text_color(theme::text_muted()),
+                        ),
+                )
+                .into_any_element()
+        })
     }
 
     /// Says that answers in a library only try out its rules.
@@ -1556,15 +1650,5 @@ fn fact(id: &'static str, label: impl Into<SharedString>, value: &str) -> AnyEle
                 .min_w_0()
                 .child(value.to_owned()),
         )
-        .into_any_element()
-}
-
-fn part_row(text: &str, version: Option<String>, step: bool) -> AnyElement {
-    div()
-        .flex()
-        .gap(theme::s_8())
-        .when(step, |row| row.pl(theme::s_16()))
-        .child(div().flex_1().min_w_0().child(text.to_owned()))
-        .children(version.map(muted))
         .into_any_element()
 }

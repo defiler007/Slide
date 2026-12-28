@@ -7,10 +7,9 @@
 
 use super::{
     Actor, BTreeMap, CHECKSUM_LOCK, ChecksumFile, Error, MemberStatus, PROJECT_LOCK, Path, PathBuf,
-    Role, SealedChecksums, append_history, checksum_path, collect_files, docs_dir, fs, hash_file,
-    load_project, load_writable, lock_shared, new_stamp, open_checksums, read_checksums,
-    relocate_file_tags, relocate_signoffs, relocate_stamps, require_structure, signoff_key,
-    write_checksums, write_project_state,
+    Records, Role, SealedChecksums, append_history, checksum_path, collect_files, docs_dir, fs,
+    hash_file, load_project, load_writable, lock_shared, new_stamp, open_checksums, read_checksums,
+    require_structure, signoff_key, write_checksums, write_project_state,
 };
 
 /// Documents Slide knows that are no longer there, though nobody moved or deleted them in Slide.
@@ -43,9 +42,7 @@ pub fn forget_missing(root: &Path, paths: &[PathBuf], actor: &Actor) -> Result<(
         if !matches!(path.try_exists(), Ok(false)) {
             continue;
         }
-        relocate_signoffs(root, path, None);
-        relocate_stamps(root, path, None);
-        relocate_file_tags(root, path, None);
+        Records::hold(root)?.relocate(path, None)?;
         append_history(
             root,
             actor,

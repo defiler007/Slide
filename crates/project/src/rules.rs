@@ -703,6 +703,37 @@ pub fn reasons<'a>(lists: &[Placed<'a>], verdict: &Verdict, id: &str) -> Vec<Rea
     out
 }
 
+/// The rules in `lists` that hide what has one of these tags: those of its own and of the folders
+/// above it. A checklist is not hidden by a rule in it: `own` is its id.
+#[must_use]
+pub fn reasons_for_tags<'a>(
+    lists: &[Placed<'a>],
+    verdict: &Verdict,
+    tags: &[u64],
+    own: Option<&str>,
+) -> Vec<Reason<'a>> {
+    let mut out = Vec::new();
+    for source in sources(lists) {
+        let list = lists[source.list].list;
+        if own == Some(list.id.as_str()) || !source.counts(lists, verdict) {
+            continue;
+        }
+        for rule in source.rules {
+            let named = rule.tags.iter().any(|tag| tags.contains(tag));
+            if named && source.matches(&rule.when, verdict) {
+                out.push(Reason {
+                    list,
+                    group: source.group,
+                    step: source.step,
+                    rule,
+                    hides: true,
+                });
+            }
+        }
+    }
+    out
+}
+
 /// Ids of the steps and groups in `list` that rules in `lists` act on.
 #[must_use]
 pub fn ruled(lists: &[Placed<'_>], list: &Checklist) -> HashSet<String> {
@@ -724,12 +755,13 @@ pub fn ruled(lists: &[Placed<'_>], list: &Checklist) -> HashSet<String> {
     out
 }
 
-/// Whether a group can ever meet this condition: it has no answer of its own.
+/// Whether a group can ever meet this condition: it has no answer of its own. A step is complete
+/// only with an answer, so none is complete and empty.
 #[must_use]
 pub const fn for_groups(when: &RuleWhen) -> bool {
     matches!(
         when,
-        RuleWhen::Complete | RuleWhen::Incomplete | RuleWhen::Empty | RuleWhen::Filled
+        RuleWhen::Complete | RuleWhen::Incomplete | RuleWhen::Filled
     )
 }
 
@@ -788,7 +820,9 @@ fn fold(text: &str) -> String {
 pub fn for_answer(answer: AnswerType, when: &RuleWhen) -> bool {
     let has = |choice: &str| answer == AnswerType::Text || answer.choices().contains(&choice);
     match when {
-        RuleWhen::Complete | RuleWhen::Incomplete | RuleWhen::Empty | RuleWhen::Filled => true,
+        RuleWhen::Complete | RuleWhen::Incomplete | RuleWhen::Filled => true,
+        // A step is complete only with an answer.
+        RuleWhen::Empty => false,
         RuleWhen::Yes => has("yes"),
         RuleWhen::No => has("no"),
         RuleWhen::Na => has("na"),
@@ -1268,6 +1302,7 @@ mod tests {
         assert!(!for_answer(AnswerType::YesNoNa, &equals("see_comment")));
         assert!(for_answer(AnswerType::Text, &equals("anything")));
         assert!(for_answer(AnswerType::Completion, &RuleWhen::Filled));
+        assert!(!for_answer(AnswerType::Text, &RuleWhen::Empty));
     }
 
     #[test]

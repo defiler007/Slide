@@ -22,6 +22,7 @@ use super::{
     require_right, require_structure, signoff_key, slide_file_in, stamp_files, unique_child,
     write_json, write_list, write_project_state,
 };
+use crate::Version;
 use crate::format::{ItemOrigin, LibraryOrigin, ListVersion, PartVersion, TagOrigin};
 
 /// What a library has to give.
@@ -34,7 +35,7 @@ pub struct LibraryStock {
     /// Its id. Empty for a plain folder of checklists.
     pub id: String,
     /// The version published last.
-    pub version: u32,
+    pub version: Version,
     /// Its folders and files.
     pub tree: TreeItem,
     /// Its checklists, without answers.
@@ -46,7 +47,7 @@ pub struct LibraryStock {
     /// The tags on its folders, files and checklists.
     pub file_tags: BTreeMap<PathBuf, Vec<u64>>,
     /// What was published of its folders and files, by place: id, version and when.
-    published: BTreeMap<PathBuf, (String, u32, u64)>,
+    published: BTreeMap<PathBuf, (String, Version, u64)>,
     /// The ids of all that was published.
     known: BTreeSet<String>,
 }
@@ -217,7 +218,7 @@ pub fn read_library(root: &Path) -> Result<LibraryStock, Error> {
         root: root.to_path_buf(),
         name: key_name(root),
         id: String::new(),
-        version: 0,
+        version: Version::default(),
         tree,
         lists: Vec::new(),
         unread: Vec::new(),
@@ -599,27 +600,36 @@ pub fn import_items(
     Ok(import.done)
 }
 
-/// Takes all of a library into a new project.
+/// What of a library could not be taken into a new project. The rest was.
+#[derive(Debug, Default)]
+pub struct LeftBehind {
+    /// Checklists that cannot be read.
+    pub unread: Vec<PathBuf>,
+    /// Why something else was not taken.
+    pub failed: Option<Error>,
+}
+
+/// Takes all of a library into a new project, and returns what could not be taken.
 ///
 /// # Errors
 ///
-/// Fails when the library is empty, or something in it could not be taken. The rest was.
+/// Fails when nothing was taken, such as when the library is empty.
 pub fn import_library(
     root: &Path,
     libraries: &Path,
     name: &str,
     actor: &Actor,
-) -> Result<(), Error> {
+) -> Result<LeftBehind, Error> {
     let library = libraries.join(name);
     let stock = read_library(&library)?;
     let into = ImportInto::Folder(Path::new(""));
     let done = import_items(root, &library, &Pick::all(&stock), into, actor)?;
-    if let Some(error) = done.failed {
-        return Err(error);
-    }
-    match stock.unread.first() {
-        Some(path) => load_checklist(path).map(|_| ()),
-        None => Ok(()),
+    match done.failed {
+        Some(error) if done.made.is_empty() => Err(error),
+        failed => Ok(LeftBehind {
+            unread: stock.unread,
+            failed,
+        }),
     }
 }
 
@@ -784,7 +794,7 @@ impl Import<'_> {
         mut is: ListVersion,
     ) -> Result<PathBuf, Error> {
         let to = free_name(into, from);
-        forget_former(self.root, &to);
+        forget_former(self.root, &to)?;
         if self.tracked {
             is.base = self.keep_base(from)?;
             list.library = Some(is);
@@ -857,7 +867,7 @@ impl Import<'_> {
         if is_list_path(from) {
             return None;
         }
-        let early = (early_id(&self.stock.root, from), 0, 0);
+        let early = (early_id(&self.stock.root, from), Version::default(), 0);
         let (id, version, at) = self.stock.published.get(from).unwrap_or(&early);
         let content = if to.is_dir() {
             String::new()
@@ -982,7 +992,7 @@ pub(super) fn versions(
         let part = was.and_then(|was| was.parts.get(mother));
         let part = PartVersion {
             id: mother.clone(),
-            version: part.map_or(0, |part| part.version),
+            version: part.map_or_default(|part| part.version),
             at: part.map_or(0, |part| part.at),
         };
         (here.clone(), part)
@@ -990,7 +1000,7 @@ pub(super) fn versions(
     ListVersion {
         library: library.to_owned(),
         id: list.id.clone(),
-        version: was.map_or(0, |was| was.version),
+        version: was.map_or_default(|was| was.version),
         at: was.map_or(0, |was| was.at),
         parts: parts.collect(),
         base: String::new(),
@@ -1016,7 +1026,7 @@ pub(super) fn open_folder(
     }
     let path = unique_child(into, &name, "");
     if !made {
-        forget_former(root, &path);
+        forget_former(root, &path)?;
     }
     fs::create_dir(&path).map_err(|e| Error::io(&path, e))?;
     Ok((path, true))
@@ -1040,7 +1050,7 @@ pub(super) fn copy_file(
 ) -> Result<PathBuf, Error> {
     let to = free_name(into, from);
     if !made {
-        forget_former(root, &to);
+        forget_former(root, &to)?;
     }
     fs::copy(from, &to).map_err(|e| Error::io(from, e))?;
     Ok(to)
