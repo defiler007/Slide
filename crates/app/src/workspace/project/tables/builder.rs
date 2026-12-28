@@ -224,7 +224,7 @@ impl ProjectPane {
             told: None,
             worked: self.worked(defines),
         });
-        self.tables.builder_frame.open(WIDTH);
+        self.open_frame(FrameOf::Builder, WIDTH, cx);
         self.builder_changed(cx);
     }
 
@@ -645,11 +645,12 @@ impl ProjectPane {
                 }));
             signs = signs.child(sign);
         }
+        let title = title.debug_selector(|| "formula-builder-title".to_owned());
         div()
             .flex()
             .flex_col()
             .gap(theme::s_8())
-            .child(title)
+            .child(Self::frame_grip(FrameOf::Builder, title, cx))
             .child(Self::builder_field(
                 &builder.input,
                 "builder-formula",

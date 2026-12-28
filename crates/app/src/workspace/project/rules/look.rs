@@ -20,6 +20,8 @@ use crate::theme;
 const MEASURED: usize = 6;
 /// The width that its buttons need, before scaling.
 const LEAST_WIDTH: f32 = 540.;
+/// The width that it opens with at most, before scaling. Longer names go on the next line.
+const MOST_WIDTH: f32 = 720.;
 /// What is beside a name: the box, the icon, the code's frame and the margins, before scaling.
 const BESIDE: f32 = 130.;
 
@@ -194,8 +196,8 @@ impl ProjectPane {
             .children(tags)
     }
 
-    /// How wide the dialog has to be so that each step's name is on one line, before scaling, as
-    /// far as the page has room for that.
+    /// How wide the dialog has to be so that each step's name is on one line, before scaling,
+    /// unless that is too wide.
     pub(super) fn rule_width(&self, edit: &RuleEdit, window: &Window) -> f32 {
         let Some(open) = &self.checklist else {
             return LEAST_WIDTH;
@@ -221,7 +223,6 @@ impl ProjectPane {
             .map(|text| f32::from(field_text_width(&text.replace('\n', " "), window)))
             .fold(0., f32::max);
         let scale = f32::from(theme::scaled_px(1.)).max(0.1);
-        let room = f32::from(window.viewport_size().width) / scale;
-        (widest / scale + BESIDE).max(LEAST_WIDTH).min(room)
+        (widest / scale + BESIDE).clamp(LEAST_WIDTH, MOST_WIDTH)
     }
 }

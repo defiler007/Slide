@@ -248,7 +248,7 @@ settings! {
         folder_sizes hide_dotfiles show_protected single_click pdf_in_app archives_as_folders point_to_select show_checkboxes
         project_user_name project_initials project_libraries project_open_here
         project_tree_width project_tree_columns project_tree_sort project_tree_sort_desc
-        project_tree_group project_tree_column_widths project_tree_sized_columns project_recent_colors
+        project_tree_group project_tree_column_widths project_tree_sized_columns project_windows project_recent_colors
         project_sign_admin project_sign_author project_sign_preparer project_sign_reviewer project_sign_viewer
         project_tick_admin project_tick_author project_tick_preparer project_tick_reviewer project_tick_viewer
         status_chip group_rows group_folders_own details_tree full_dates show_modified show_created column_widths
