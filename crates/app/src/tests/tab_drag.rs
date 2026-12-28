@@ -48,7 +48,7 @@ fn with_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings
 }
 
 /// Opens a tab on each of `paths` after the others and waits for it to list.
-fn open_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, paths: &[&str]) {
+pub(super) fn open_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, paths: &[&str]) {
     for path in paths {
         ws.update_in(cx, |ws, window, cx| {
             let at = ws.tab_views().count();

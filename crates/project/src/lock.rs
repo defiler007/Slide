@@ -7,6 +7,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -68,6 +69,43 @@ impl FileLock {
             }
         }
         Err(refused.map_or(Error::Busy, |error| Error::io(path, error)))
+    }
+}
+
+/// Keeps a lock from going stale during work that can take longer than [`STALE_AFTER`].
+pub(crate) struct KeptLock {
+    /// Its end stops the thread.
+    stop: Option<Sender<()>>,
+    thread: Option<thread::JoinHandle<()>>,
+    _lock: FileLock,
+}
+
+impl FileLock {
+    pub(crate) fn kept(self) -> KeptLock {
+        let (path, stamp) = (self.path.clone(), self.stamp.clone());
+        let (stop, stopped) = channel::<()>();
+        let thread = thread::spawn(move || {
+            while stopped.recv_timeout(STALE_AFTER / 5) == Err(RecvTimeoutError::Timeout) {
+                // Writing gives the file a new time. One that another took over is left alone.
+                if fs::read(&path).is_ok_and(|held| held == stamp.as_bytes()) {
+                    let _ = fs::write(&path, &stamp);
+                }
+            }
+        });
+        KeptLock {
+            stop: Some(stop),
+            thread: Some(thread),
+            _lock: self,
+        }
+    }
+}
+
+impl Drop for KeptLock {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
     }
 }
 

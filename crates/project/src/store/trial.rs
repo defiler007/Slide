@@ -59,6 +59,29 @@ pub fn show_trial(path: &Path, list: &mut Checklist) {
     }
 }
 
+/// How many pages show each library.
+static SHOWN: LazyLock<Mutex<HashMap<PathBuf, usize>>> = LazyLock::new(Mutex::default);
+
+/// Says that one more page shows the library at `root`: its answers last as long as one does.
+pub fn hold_trial(root: &Path) {
+    *SHOWN.lock().entry(root.to_path_buf()).or_default() += 1;
+}
+
+/// Says that a page that [`hold_trial`] was called for is closed. The last one takes the answers
+/// with it.
+pub fn release_trial(root: &Path) {
+    let mut shown = SHOWN.lock();
+    if let Some(count) = shown.get_mut(root) {
+        *count = count.saturating_sub(1);
+        if *count > 0 {
+            return;
+        }
+        shown.remove(root);
+    }
+    drop(shown);
+    forget_trial(root);
+}
+
 /// Forgets the answers tried out in the library at `root`. Whether there were any.
 pub fn forget_trial(root: &Path) -> bool {
     TRIALS.lock().remove(root).is_some()
