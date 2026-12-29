@@ -1,0 +1,237 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! What the cells of a report show.
+//!
+//! The formulas are those of Slide's tables, which only stand in tables. So the cells of the report
+//! become the rows of one: what is linked is put in as it was read, and what is worked out beside it.
+
+use std::collections::BTreeMap;
+
+use arke_project::{
+    Answer, AnswerType, BadFormula, Book, CellId, Checklist, Figure, Hidden, NumberStyle, Setup,
+    Shape, Step, Table, TableCell, TableColumn, TableRow,
+};
+
+use crate::record::{Held, Kind, Report, Value};
+use crate::source::{Gone, Snapshot};
+
+/// The ids of the table that stands for the report.
+const HOST: &str = "report";
+const COLUMN: &str = "value";
+
+/// What a cell shows, and why if that may be old.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    /// The cell's id.
+    pub id: String,
+    /// The text in the report.
+    pub text: String,
+    /// What it comes to, to keep for later.
+    pub held: Held,
+    /// Why this is the last value that was known. For a formula: that of a cell it works with.
+    pub gone: Option<Gone>,
+    /// A rule of the project hides it.
+    pub hidden: bool,
+}
+
+/// Works out all cells of `report`. Without a `source` links keep their last values, for the reason
+/// that is given in its place.
+pub fn work_out(
+    report: &Report,
+    source: Result<&Snapshot, Gone>,
+    style: &NumberStyle,
+) -> Vec<Shown> {
+    let mut now = report.clone();
+    let mut out: Vec<Shown> = now
+        .cells
+        .iter_mut()
+        .map(|cell| {
+            let (mut gone, mut hidden) = (None, false);
+            let read = match source {
+                Ok(source) => source.value(&cell.kind),
+                Err(why) => matches!(cell.kind, Kind::Link { .. }).then_some(Err(why)),
+            };
+            match read {
+                Some(Ok(read)) => (cell.last, hidden) = (read.held, read.hidden),
+                Some(Err(why)) => gone = Some(why),
+                None => {}
+            }
+            Shown {
+                id: cell.id.clone(),
+                text: String::new(),
+                held: cell.last.clone(),
+                gone,
+                hidden,
+            }
+        })
+        .collect();
+    let host = host(&now);
+    let results = Book::of_lists([&host]).work_out(&[HOST], &Hidden::default());
+    for (cell, shown) in now.cells.iter().zip(&mut out) {
+        if let Kind::Formula { .. } = cell.kind {
+            let figure = results.figure(HOST, &place(&cell.id));
+            shown.held = Held {
+                value: figure.map_or_else(Value::default, Into::into),
+                words: None,
+            };
+        }
+        shown.text = text(&shown.held, cell.shape, style);
+    }
+    let old: Vec<_> = now
+        .cells
+        .iter()
+        .map(|cell| reason(&now, &out, &cell.id))
+        .collect();
+    for (shown, old) in out.iter_mut().zip(old) {
+        shown.gone = old;
+    }
+    out
+}
+
+/// Why a cell may be old: for its own sake, or for one that its formula works with.
+fn reason(report: &Report, shown: &[Shown], id: &str) -> Option<Gone> {
+    let mut seen = vec![id];
+    let mut next = 0;
+    while let Some(id) = seen.get(next).copied() {
+        next += 1;
+        if let Some(why) = shown
+            .iter()
+            .find(|cell| cell.id == id)
+            .and_then(|cell| cell.gone)
+        {
+            return Some(why);
+        }
+        let Some(Kind::Formula { formula }) = report.cell(id).map(|cell| &cell.kind) else {
+            continue;
+        };
+        for used in used(report, formula) {
+            if !seen.contains(&used) {
+                seen.push(used);
+            }
+        }
+    }
+    None
+}
+
+/// The cells that a formula works with. An area such as `A1:A3` has all between its ends.
+fn used<'a>(report: &'a Report, formula: &str) -> Vec<&'a str> {
+    let at = |end: &str| {
+        let row = end.trim_start_matches('$').split('.').next()?;
+        report.cells.iter().position(|cell| cell.id == row)
+    };
+    let links = formula
+        .split('⟦')
+        .skip(1)
+        .filter_map(|rest| rest.split('⟧').next());
+    links
+        .filter_map(|link| {
+            let (from, to) = link.split_once(':').unwrap_or((link, link));
+            let (from, to) = (at(from)?, at(to)?);
+            Some(&report.cells[from.min(to)..=from.max(to)])
+        })
+        .flatten()
+        .map(|cell| cell.id.as_str())
+        .collect()
+}
+
+/// The words of a value in the report.
+fn text(held: &Held, shape: Option<Shape>, style: &NumberStyle) -> String {
+    match (&held.value, &held.words) {
+        (Value::Number(..), Some(words)) if shape.is_none() => words.clone(),
+        (Value::Number(number, own), _) => Figure::Number(*number, *own).shown(shape, style),
+        (Value::Text(text) | Value::Fault(text), _) => text.clone(),
+        (Value::Empty, _) => String::new(),
+    }
+}
+
+/// A formula that was typed in the cell `id`, as it is kept. The cells of the report are A1, A2 and
+/// so on.
+///
+/// # Errors
+///
+/// Says what cannot be read.
+pub fn read_formula(
+    report: &Report,
+    id: &str,
+    typed: &str,
+    style: &NumberStyle,
+) -> Result<String, BadFormula> {
+    Book::of_lists([&host(report)]).read(HOST, &place(id), typed, style)
+}
+
+/// A formula of the cell `id` as it is typed.
+pub fn typed_formula(report: &Report, id: &str, formula: &str, style: &NumberStyle) -> String {
+    Book::of_lists([&host(report)]).typed(HOST, &place(id), formula, style)
+}
+
+fn place(id: &str) -> CellId {
+    CellId::new(id, COLUMN)
+}
+
+/// The report as a checklist with one table, of one column and a row for each cell.
+fn host(report: &Report) -> Checklist {
+    let rows = report.cells.iter().map(|cell| {
+        let text = match &cell.kind {
+            Kind::Formula { formula } => formula.clone(),
+            Kind::Link { .. } => match &cell.last.value {
+                Value::Empty => String::new(),
+                Value::Text(text) => format!("'{text}"),
+                // As a formula it keeps all its digits: a number that is typed has fifteen.
+                Value::Number(number, _) => format!("={number}"),
+                Value::Fault(_) => "=NA()".to_owned(),
+            },
+        };
+        let own = match cell.last.value {
+            Value::Number(_, shape) if matches!(cell.kind, Kind::Link { .. }) => Some(shape),
+            _ => None,
+        };
+        let setup = Setup {
+            shape: cell.shape.or(own),
+            ..Setup::default()
+        };
+        TableRow {
+            id: cell.id.clone(),
+            cells: BTreeMap::from([(COLUMN.to_owned(), TableCell { text, setup })]),
+            ..TableRow::default()
+        }
+    });
+    let table = Table {
+        columns: vec![TableColumn {
+            id: COLUMN.to_owned(),
+            ..TableColumn::default()
+        }],
+        rows: rows.collect(),
+        ..Table::default()
+    };
+    let step = Step {
+        id: HOST.to_owned(),
+        code: HOST.to_owned(),
+        text: String::new(),
+        answer_type: AnswerType::Table,
+        table: Some(table),
+        required: false,
+        answer: Answer::default(),
+        rules: Vec::new(),
+        tags: Vec::new(),
+    };
+    Checklist {
+        format: arke_project::FORMAT_VERSION,
+        id: HOST.to_owned(),
+        title: String::new(),
+        revision: 0,
+        groups: vec![arke_project::Group {
+            id: "cells".to_owned(),
+            title: String::new(),
+            steps: vec![step],
+            rules: Vec::new(),
+            tags: Vec::new(),
+        }],
+        sign_off: None,
+        tag_source: None,
+        library: None,
+        taken: Vec::new(),
+        code_begin: String::new(),
+    }
+}

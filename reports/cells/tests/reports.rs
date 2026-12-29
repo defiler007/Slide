@@ -1,0 +1,480 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Reports over real projects in temporary folders.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    missing_docs,
+    reason = "a test may stop at the first thing that is not as it should be"
+)]
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
+
+use arke_project::{
+    Actor, AnswerType, AnswerValue, Book, Checklist, DateOrder, Renumber, RuleWhen, SaveOutcome,
+    Step, StepPatch, StepRule, TableEdit, add_step, add_table_step, create_checklist,
+    create_project, delete_steps, docs_dir, edit_table, load_checklist, load_project, rename_item,
+    renumber_steps, save_answers, set_step_rules, update_step,
+};
+use reports_cells::{
+    Cell, CellId, Gone, Held, Kind, Live, NumberStyle, ProjectRef, Report, Shape, Shown, Snapshot,
+    Update, Value, find_project, read_formula, typed_formula, work_out,
+};
+
+const GREEK: NumberStyle = NumberStyle {
+    decimal: ',',
+    group: '.',
+    order: DateOrder::DayMonthYear,
+    date: '/',
+};
+
+fn me() -> Actor {
+    Actor {
+        account: "maria".into(),
+        name: "Maria".into(),
+        initials: "MA".into(),
+    }
+}
+
+/// A project with one checklist: a text step, a yes or no, and a table with `=B1*B2` in B3.
+struct Client {
+    dir: tempfile::TempDir,
+    root: PathBuf,
+    path: PathBuf,
+    text: String,
+    choice: String,
+    table: String,
+}
+
+impl Client {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = create_project(dir.path(), "Client", &me()).unwrap().root;
+        let path = create_checklist(&root, &docs_dir(&root), "Planning", &me()).unwrap();
+        let first = load_checklist(&path).unwrap();
+        let group = first.groups[0].id.clone();
+        let add = |code: &str, kind| {
+            let list = add_step(&path, Some(&group), &me()).unwrap();
+            let id = list.groups[0].steps.last().unwrap().id.clone();
+            update_step(&path, &id, code, "Say", kind, &me()).unwrap();
+            id
+        };
+        let text = add("PLA-101", AnswerType::Text);
+        let choice = add("PLA-102", AnswerType::YesNo);
+        let made = add_table_step(&path, None, 2, 3, &me()).unwrap();
+        let table = made.groups.last().unwrap().steps.last().unwrap().id.clone();
+        let client = Self {
+            dir,
+            root,
+            path,
+            text,
+            choice,
+            table,
+        };
+        client.write("B1", "2400000");
+        client.write("B2", "5%");
+        client.write("B3", "=B1*B2");
+        client
+    }
+
+    fn list(&self) -> Checklist {
+        load_checklist(&self.path).unwrap()
+    }
+
+    fn step(&self, id: &str) -> Step {
+        self.list().step(id).unwrap().clone()
+    }
+
+    fn at(&self, place: &str) -> CellId {
+        let grid = self.step(&self.table).grid(None).unwrap();
+        let column = usize::from(place.as_bytes()[0] - b'A');
+        let row: usize = place[1..].parse().unwrap();
+        grid.rows[row - 1].cells[column].id.clone()
+    }
+
+    fn write(&self, place: &str, typed: &str) {
+        let (list, cell) = (self.list(), self.at(place));
+        let text = if typed.starts_with('=') {
+            let book = Book::of_lists([&list]);
+            book.read(&self.table, &cell, typed, &NumberStyle::default())
+                .unwrap()
+        } else {
+            typed.to_owned()
+        };
+        let edit = TableEdit::Write(vec![(cell, text)]);
+        edit_table(&self.path, &self.table, &[edit], &me()).unwrap();
+    }
+
+    fn answer(&self, step: &str, value: AnswerValue) {
+        let patch = StepPatch {
+            step_id: step.to_owned(),
+            expected_revision: self.step(step).answer.revision,
+            comment: String::new(),
+            // Rules go by a choice once its step is complete.
+            complete: matches!(value, AnswerValue::Choice(_)),
+            value: Some(value),
+        };
+        let done = save_answers(&self.path, &[patch], &me()).unwrap();
+        assert!(matches!(done, SaveOutcome::Saved(..)), "{done:?}");
+    }
+
+    fn say(&self, text: &str) {
+        self.answer(&self.text, AnswerValue::Text(text.into()));
+    }
+
+    fn link(&self, id: &str, step: &str, cell: Option<CellId>) -> Cell {
+        let kind = Kind::Link {
+            list: self.list().id,
+            step: step.to_owned(),
+            cell,
+        };
+        cell_of(id, kind)
+    }
+
+    fn report(&self, cells: Vec<Cell>) -> Report {
+        let project = load_project(&self.root).unwrap();
+        Report {
+            project: Some(ProjectRef {
+                id: project.file.id,
+                name: project.file.name,
+                path: self.root.clone(),
+            }),
+            cells,
+        }
+    }
+
+    fn shown(&self, report: &Report) -> Vec<Shown> {
+        let source = Snapshot::read(&self.root).unwrap();
+        work_out(report, Ok(&source), &GREEK)
+    }
+}
+
+fn cell_of(id: &str, kind: Kind) -> Cell {
+    Cell {
+        id: id.into(),
+        kind,
+        shape: None,
+        last: Held::default(),
+    }
+}
+
+/// Adds a cell with a formula, typed as in Greece.
+fn formula(report: &mut Report, id: &str, typed: &str) {
+    let empty = Kind::Formula {
+        formula: String::new(),
+    };
+    report.cells.push(cell_of(id, empty));
+    let formula = read_formula(report, id, typed, &GREEK).unwrap();
+    assert_eq!(typed_formula(report, id, &formula, &GREEK), typed);
+    report.cells.last_mut().unwrap().kind = Kind::Formula { formula };
+}
+
+/// A cell with a value that no project has.
+fn number(id: &str, number: f64, shape: Shape) -> Cell {
+    let kind = Kind::Link {
+        list: "none".into(),
+        step: "none".into(),
+        cell: None,
+    };
+    let mut cell = cell_of(id, kind);
+    cell.last.value = Value::Number(number, shape);
+    cell
+}
+
+fn texts(shown: &[Shown]) -> Vec<&str> {
+    shown.iter().map(|cell| cell.text.as_str()).collect()
+}
+
+#[test]
+fn links_show_answers_and_cells_of_tables() {
+    let client = Client::new();
+    client.say("€ 1.500,50");
+    client.answer(&client.choice, AnswerValue::Choice("yes".into()));
+    let mut report = client.report(vec![
+        client.link("a", &client.text, None),
+        client.link("b", &client.choice, None),
+        client.link("c", &client.table, Some(client.at("B2"))),
+        client.link("d", &client.table, Some(client.at("B3"))),
+        client.link("e", &client.table, Some(client.at("A1"))),
+    ]);
+    formula(&mut report, "f", "=A1*2");
+    formula(&mut report, "g", "=A4*0,05");
+    formula(&mut report, "h", "=IF(A2=\"Yes\";A6;0)");
+    let shown = client.shown(&report);
+    let want = [
+        "€ 1.500,50",
+        "Yes",
+        "5%",
+        "120000",
+        "",
+        "3001",
+        "6000",
+        "3001",
+    ];
+    assert_eq!(texts(&shown), want);
+    assert!(shown.iter().all(|cell| cell.gone.is_none() && !cell.hidden));
+}
+
+#[test]
+fn links_stay_when_steps_get_other_codes_and_the_file_another_name() {
+    let client = Client::new();
+    client.say("Alpha");
+    let report = client.report(vec![
+        client.link("a", &client.text, None),
+        client.link("b", &client.table, Some(client.at("B3"))),
+    ]);
+    let before = client.shown(&report);
+    let code = client.step(&client.text).code;
+    renumber_steps(&client.path, "NEW", Renumber::All, &me()).unwrap();
+    assert_ne!(client.step(&client.text).code, code);
+    rename_item(&client.root, &client.path, "Other", &me()).unwrap();
+    assert!(!client.path.exists());
+    assert_eq!(client.shown(&report), before);
+    assert_eq!(texts(&before), ["Alpha", "120000"]);
+}
+
+#[test]
+fn what_is_gone_keeps_its_last_value_and_says_why() {
+    let client = Client::new();
+    client.say("12");
+    let mut report = client.report(vec![
+        client.link("a", &client.text, None),
+        client.link("b", &client.table, Some(client.at("B2"))),
+    ]);
+    formula(&mut report, "c", "=A1*2");
+    formula(&mut report, "d", "=SUM(A2:A3)");
+    formula(&mut report, "e", "=A2*2");
+    for (cell, shown) in report.cells.clone().iter().zip(client.shown(&report)) {
+        let ix = report
+            .cells
+            .iter()
+            .position(|held| held.id == cell.id)
+            .unwrap();
+        report.cells[ix].last = shown.held;
+    }
+    delete_steps(&client.path, std::slice::from_ref(&client.text), &me()).unwrap();
+    let shown = client.shown(&report);
+    assert_eq!(texts(&shown), ["12", "5%", "24", "24,05", "0,1"]);
+    let gone: Vec<_> = shown.iter().map(|cell| cell.gone).collect();
+    let step = Some(Gone::Step);
+    assert_eq!(
+        gone,
+        [step, None, step, step, None],
+        "also what works with it"
+    );
+    let shown = work_out(&report, Err(Gone::Project), &GREEK);
+    assert_eq!(texts(&shown), ["12", "5%", "24", "24,05", "0,1"]);
+    assert!(shown.iter().all(|cell| cell.gone == Some(Gone::Project)));
+}
+
+#[test]
+fn what_a_rule_hides_counts_as_empty() {
+    let client = Client::new();
+    client.say("12");
+    client.answer(&client.choice, AnswerValue::Choice("no".into()));
+    let rule = StepRule {
+        id: String::new(),
+        when: RuleWhen::No,
+        targets: vec![client.text.clone()],
+        tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
+    };
+    set_step_rules(&client.path, &client.choice, &[], vec![rule], &me()).unwrap();
+    let report = client.report(vec![client.link("a", &client.text, None)]);
+    let shown = client.shown(&report);
+    assert_eq!(texts(&shown), [""]);
+    assert!(shown[0].hidden && shown[0].gone.is_none());
+}
+
+#[test]
+fn formulas_keep_all_digits_and_the_look_of_their_numbers() {
+    let mut report = Report {
+        project: None,
+        cells: vec![
+            number("a", 1. / 3., Shape::General),
+            number("b", 0.05, Shape::Percent(0)),
+            number("c", 46387., Shape::Date),
+            number("d", -1234.5, Shape::Number(2)),
+        ],
+    };
+    formula(&mut report, "e", "=A1*3");
+    formula(&mut report, "f", "=A2");
+    formula(&mut report, "g", "=A3+1");
+    formula(&mut report, "h", "=A4*2");
+    formula(&mut report, "i", "=A1/0");
+    formula(&mut report, "j", "=SUM(A1;A2)*0");
+    let shown = work_out(&report, Err(Gone::Project), &GREEK);
+    assert_eq!(shown[4].held.value, Value::Number(1., Shape::General));
+    let want = ["5%", "31/12/2026", "-1.234,50", "1", "5%"];
+    assert_eq!(texts(&shown)[1..6], want);
+    assert_eq!(shown[8].text, "#DIV/0!");
+    assert_eq!(shown[9].text, "0");
+}
+
+#[test]
+fn texts_that_look_like_formulas_and_circles_do_no_harm() {
+    let client = Client::new();
+    client.say("=1+1");
+    let mut report = client.report(vec![client.link("a", &client.text, None)]);
+    formula(&mut report, "b", "=A1");
+    let shown = client.shown(&report);
+    assert_eq!(texts(&shown), ["=1+1", "=1+1"]);
+    let own = Kind::Formula {
+        formula: "=⟦c.value⟧+1".into(),
+    };
+    report.cells.push(cell_of("c", own));
+    assert_eq!(client.shown(&report)[2].text, "#CIRC!");
+    assert!(read_formula(&report, "b", "=A9", &GREEK).is_err());
+    assert!(read_formula(&report, "b", "=SUM(A1", &GREEK).is_err());
+}
+
+#[test]
+fn a_report_comes_back_from_its_text() {
+    let client = Client::new();
+    let mut report = client.report(vec![
+        number("a", 1. / 3., Shape::Number(2)),
+        client.link("b", &client.table, Some(client.at("B3"))),
+    ]);
+    formula(&mut report, "c", "=A1*0,1");
+    let text = serde_json::to_string(&report).unwrap();
+    assert_eq!(serde_json::from_str::<Report>(&text).unwrap(), report);
+}
+
+fn files(dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.insert(path.clone(), Vec::new());
+            files(&path, out);
+        } else {
+            out.insert(path.clone(), std::fs::read(&path).unwrap());
+        }
+    }
+}
+
+#[test]
+fn reading_leaves_the_project_as_it_is() {
+    let client = Client::new();
+    // Opening a project in Slide would take this file in.
+    std::fs::write(client.root.join("loose.txt"), "x").unwrap();
+    let (mut before, mut after) = (BTreeMap::new(), BTreeMap::new());
+    files(client.dir.path(), &mut before);
+    let report = client.report(vec![client.link("a", &client.table, Some(client.at("B3")))]);
+    let (mut live, heard) = live();
+    live.follow(report, Vec::new());
+    next(&heard, |update| update.cells[0].text == "120000");
+    files(client.dir.path(), &mut after);
+    assert_eq!(before, after);
+}
+
+fn live() -> (Live, Receiver<Update>) {
+    let (tell, heard) = channel();
+    let live = Live::start(GREEK, move |update| {
+        let _ = tell.send(update);
+    });
+    (live.unwrap(), heard)
+}
+
+/// Waits for an update that is as `wanted`.
+fn next(heard: &Receiver<Update>, wanted: impl Fn(&Update) -> bool) -> Update {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        let update = heard.recv_timeout(left).unwrap();
+        if wanted(&update) {
+            return update;
+        }
+    }
+}
+
+#[test]
+fn what_is_saved_shows_at_once() {
+    let client = Client::new();
+    client.say("100");
+    let mut report = client.report(vec![client.link("a", &client.text, None)]);
+    formula(&mut report, "b", "=A1*0,05");
+    let (mut live, heard) = live();
+    let number = live.follow(report, Vec::new());
+    let first = next(&heard, |_| true);
+    assert_eq!(
+        (first.report, texts(&first.cells)),
+        (number, vec!["100", "5"])
+    );
+    let mut slowest = Duration::ZERO;
+    for value in 1..=20 {
+        client.say(&format!("{}", value * 200));
+        let saved = Instant::now();
+        let want = format!("{}", value * 10);
+        next(&heard, |update| update.cells[1].text == want);
+        slowest = slowest.max(saved.elapsed());
+    }
+    println!("slowest after a save: {slowest:?}");
+    assert!(slowest < Duration::from_secs(3), "{slowest:?}");
+}
+
+#[test]
+fn a_project_that_goes_and_comes_back_is_found_again() {
+    let client = Client::new();
+    client.say("100");
+    let report = client.report(vec![client.link("a", &client.text, None)]);
+    let (mut live, heard) = live();
+    let elsewhere = client.dir.path().join("Elsewhere");
+    live.follow(report, vec![elsewhere.join("report.docx")]);
+    next(&heard, |update| update.cells[0].text == "100");
+    client.say("200");
+    next(&heard, |update| update.cells[0].text == "200");
+    // Under another name, which the report does not know. A watcher must not keep that from Slide.
+    let away = client.dir.path().join("Away");
+    std::fs::rename(&client.root, &away).unwrap();
+    let update = next(&heard, |update| update.cells[0].gone.is_some());
+    assert_eq!(update.cells[0].text, "200", "the last value");
+    assert_eq!(update.cells[0].gone, Some(Gone::Project));
+    std::fs::rename(&away, &elsewhere).unwrap();
+    let update = next(&heard, |update| update.cells[0].gone.is_none());
+    assert_eq!(update.cells[0].text, "200");
+}
+
+#[test]
+fn another_project_in_the_same_place_is_not_taken_for_it() {
+    let client = Client::new();
+    let places = [client.root.clone(), client.path.clone()];
+    let id = load_project(&client.root).unwrap().file.id;
+    assert_eq!(find_project(&id, &places[1..]).unwrap().root, client.root);
+    assert!(find_project("another", &places).is_none());
+}
+
+/// Slide replaces its files. Whoever reads them all the time must not make a save fail.
+#[test]
+fn reading_all_the_time_keeps_no_save_back() {
+    let client = Client::new();
+    let root = client.root.clone();
+    let (stop, stopped) = channel::<()>();
+    let reader = std::thread::spawn(move || {
+        let (mut read, mut failed) = (0, 0);
+        while stopped.try_recv().is_err() {
+            match Snapshot::read(&root) {
+                Ok(_) => read += 1,
+                Err(_) => failed += 1,
+            }
+        }
+        (read, failed)
+    });
+    let mut slowest = Duration::ZERO;
+    for value in 0..60 {
+        let start = Instant::now();
+        client.say(&value.to_string());
+        slowest = slowest.max(start.elapsed());
+    }
+    stop.send(()).unwrap();
+    let (read, failed) = reader.join().unwrap();
+    println!("read {read} times, {failed} failed; slowest save {slowest:?}");
+    assert!(read > 0);
+    assert_eq!(failed, 0);
+}

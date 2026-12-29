@@ -1,0 +1,207 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Reading a Slide project, without changing anything in it.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use arke_project::{
+    AnswerValue, Book, CellId, Checklist, Error, Figure, OpenProject, Placed, Shape, Step,
+    TreeItem, Verdict, choice_word, is_list_path, list_tree, load_checklist, load_project,
+    tags_over,
+};
+
+use crate::record::{Held, Kind, Value};
+
+/// How often a file is tried that is just being replaced, and how long is waited in between.
+const TRIES: usize = 10;
+const TRY_AGAIN: Duration = Duration::from_millis(40);
+
+/// Why a link has no new value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gone {
+    /// The project is not where it was.
+    Project,
+    /// The project cannot be read at the moment.
+    Unreadable,
+    /// The project has no such checklist any more.
+    List,
+    /// The checklist has no such step any more.
+    Step,
+    /// The table has no such cell any more.
+    Cell,
+}
+
+/// What was read for a link.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Read {
+    /// The value.
+    pub held: Held,
+    /// A rule of the project hides it, so it counts as empty.
+    pub hidden: bool,
+}
+
+/// The first of `places` that is in, or is, the project with this id.
+pub fn find_project(id: &str, places: &[PathBuf]) -> Option<OpenProject> {
+    places.iter().find_map(|place| {
+        // Of a file that is not there, its folder still says which project it was in.
+        place
+            .ancestors()
+            .filter_map(|folder| load_project(folder).ok())
+            .find(|project| project.file.id == id)
+    })
+}
+
+/// The checklists of a project as they were at one moment.
+#[derive(Debug)]
+pub struct Snapshot {
+    lists: Vec<(Checklist, bool)>,
+    verdict: Verdict,
+    book: Book,
+}
+
+impl Snapshot {
+    /// Reads all checklists of the project at `root`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if one of them cannot be read: other checklists may work with what is in it, and would
+    /// come to something else.
+    pub fn read(root: &Path) -> Result<Self, Error> {
+        let project = load_project(root)?;
+        let mut paths = Vec::new();
+        list_paths(&list_tree(root)?, &mut paths);
+        let lists = paths
+            .iter()
+            .map(|path| patient(|| load_checklist(path)))
+            .collect::<Result<Vec<_>, _>>()?;
+        let tags: Vec<_> = paths
+            .iter()
+            .map(|path| tags_over(root, &project.state.file_tags, path))
+            .collect();
+        let placed: Vec<_> = lists
+            .iter()
+            .zip(&tags)
+            .map(|(list, tags)| Placed { list, tags })
+            .collect();
+        let verdict = Verdict::of(&placed);
+        let book = Book::of_lists(&lists);
+        let lists = lists
+            .into_iter()
+            .map(|list| {
+                let hidden = verdict.hides_list(&list.id);
+                (list, hidden)
+            })
+            .collect();
+        Ok(Self {
+            lists,
+            verdict,
+            book,
+        })
+    }
+
+    /// The checklists, for choosing what to link to.
+    pub fn lists(&self) -> impl Iterator<Item = &Checklist> {
+        self.lists.iter().map(|(list, _)| list)
+    }
+
+    /// The value of a link. `None` for a formula, which no project knows.
+    pub fn value(&self, kind: &Kind) -> Option<Result<Read, Gone>> {
+        match kind {
+            Kind::Link { list, step, cell } => Some(self.linked(list, step, cell.as_ref())),
+            Kind::Formula { .. } => None,
+        }
+    }
+
+    fn linked(&self, list: &str, step: &str, cell: Option<&CellId>) -> Result<Read, Gone> {
+        let found = self.lists.iter().find(|(held, _)| held.id == list);
+        let (list, hidden) = found.ok_or(Gone::List)?;
+        let group = list
+            .groups
+            .iter()
+            .find(|group| group.steps.iter().any(|held| held.id == step))
+            .ok_or(Gone::Step)?;
+        let step = list.step(step).ok_or(Gone::Step)?;
+        let shown = self.verdict.shown(list);
+        let hidden =
+            *hidden || !shown.groups.contains(&group.id) || !shown.steps.contains(&step.id);
+        let mut read = match cell {
+            Some(cell) => self.table_cell(step, cell)?,
+            None => Read {
+                held: answer(step),
+                hidden: false,
+            },
+        };
+        if hidden || read.hidden {
+            read = Read {
+                held: Held::default(),
+                hidden: true,
+            };
+        }
+        Ok(read)
+    }
+
+    fn table_cell(&self, step: &Step, cell: &CellId) -> Result<Read, Gone> {
+        let mut grid = step.grid(step.answer.value.as_ref()).ok_or(Gone::Cell)?;
+        self.book
+            .work_out(&[&step.id], self.verdict.cells())
+            .put_in(&step.id, &mut grid);
+        let cell = grid.cell(cell).ok_or(Gone::Cell)?;
+        let value = match (&cell.figure, cell.setup.shape) {
+            (Figure::Number(number, _), Some(shape)) if shape.is_number() => {
+                Value::Number(*number, shape)
+            }
+            (figure, _) => figure.into(),
+        };
+        Ok(Read {
+            held: Held { value, words: None },
+            hidden: cell.hidden,
+        })
+    }
+}
+
+/// The answer of a step without a table. One that reads as a number is one for formulas, and keeps
+/// its words, such as `€ 1.500`.
+fn answer(step: &Step) -> Held {
+    let text = match &step.answer.value {
+        None | Some(AnswerValue::Table(_)) => return Held::default(),
+        Some(AnswerValue::Choice(choice)) => {
+            let word = choice_word(choice).unwrap_or(choice);
+            return Held {
+                value: Value::Text(word.to_owned()),
+                words: None,
+            };
+        }
+        Some(AnswerValue::Text(text)) => text,
+    };
+    let figure = Figure::answered(text);
+    Held {
+        words: matches!(figure, Figure::Number(_, shape) if shape != Shape::Date)
+            .then(|| text.trim().to_owned()),
+        value: (&figure).into(),
+    }
+}
+
+fn list_paths(item: &TreeItem, out: &mut Vec<PathBuf>) {
+    if !item.is_dir && is_list_path(&item.path) {
+        out.push(item.path.clone());
+    }
+    for child in &item.children {
+        list_paths(child, out);
+    }
+}
+
+/// Slide replaces a file as it saves it, and for a moment it may not be read.
+fn patient<T>(read: impl Fn() -> Result<T, Error>) -> Result<T, Error> {
+    let mut last = read();
+    for _ in 1..TRIES {
+        if last.is_ok() {
+            break;
+        }
+        std::thread::sleep(TRY_AGAIN);
+        last = read();
+    }
+    last
+}

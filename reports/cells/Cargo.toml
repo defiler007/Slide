@@ -1,0 +1,21 @@
+[package]
+name = "reports-cells"
+description = "The cells of Slide Reports: links to checklists, and formulas over them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+arke-project = { path = "../../crates/project" }
+notify = "8"
+serde = { version = "1", features = ["derive"] }
+# Without `float_roundtrip` a number may come back as its neighbor.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
