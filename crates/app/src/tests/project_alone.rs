@@ -390,23 +390,36 @@ fn a_lone_checklist_says_that_its_file_is_gone(cx: &mut TestAppContext) {
     wait_for_row(cx, held.step);
     let text = std::fs::read(&held.list).unwrap();
     std::fs::remove_file(&held.list).unwrap();
-    for _ in 0..200 {
+    // Says what there is before the test runner gives up on it.
+    let state = |cx: &mut VisualTestContext| {
+        let docs = held.list.parent().unwrap();
+        let files = std::fs::read_dir(docs).unwrap();
+        let files: Vec<_> = files.map(|entry| entry.unwrap().file_name()).collect();
+        let note = cx.debug_bounds("project-alone-note");
+        let error = cx.debug_bounds("project-error");
+        format!(
+            "{files:?}, note {note:?}, error {error:?}, {:?}",
+            tabs(cx, 0)
+        )
+    };
+    for round in 0.. {
         cx.dispatch_action(crate::explorer::Refresh);
         let_refresh(cx);
         if cx.debug_bounds("project-alone-note").is_some() {
             break;
         }
+        assert!(round < 25, "the page goes on: {}", state(cx));
     }
     press_drawn(cx, "project-body".to_owned());
     let note = cx.debug_bounds("project-alone-note").unwrap();
     assert!(note.size.height > gpui::px(0.), "a click leaves the line");
     std::fs::write(&held.list, text).unwrap();
-    for _ in 0..200 {
+    for round in 0.. {
         cx.dispatch_action(crate::explorer::Refresh);
         let_refresh(cx);
         if cx.debug_bounds(held.step).is_some() {
             return;
         }
+        assert!(round < 25, "its page is not back: {}", state(cx));
     }
-    panic!("the checklist is back, and so is its page");
 }

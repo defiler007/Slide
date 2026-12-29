@@ -539,11 +539,12 @@ mod access_tests {
 
     /// On Linux, "Show in File Manager" in the languages where a row of the file menus has every
     /// letter of it: File Explorer's X, after the text (`access.reveal_linux`).
-    const LINUX_AFTER_THE_TEXT: [(&str, &str); 4] = [
+    const LINUX_AFTER_THE_TEXT: [(&str, &str); 5] = [
         ("en", "reveal"),
         ("de", "reveal"),
         ("fr", "reveal"),
         ("it", "reveal"),
+        ("el-GR", "reveal"),
     ];
 
     #[test]

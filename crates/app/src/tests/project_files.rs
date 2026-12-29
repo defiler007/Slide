@@ -897,7 +897,7 @@ fn the_folders_of_a_project_are_not_entered(cx: &mut TestAppContext) {
         let (path, error) = here(cx);
         assert_eq!(path.as_deref(), Some(root.as_path()), "{}", own.display());
         assert!(
-            error.is_some_and(|text| text.contains(".slide file")),
+            error.is_some_and(|text| text.contains(".slide or .slidelib file")),
             "{}",
             own.display()
         );
