@@ -332,26 +332,31 @@ impl Explorer {
                 _ => None,
             })
             .collect();
+        let rows = div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_4())
+            .child(section_label("vo-layout-title", t!("view.layout")))
+            .child(layouts)
+            .children(size_block)
+            .child(div().my(theme::s_4()).h(px(1.)).bg(theme::line()))
+            .children(toggles);
         div()
             .id("view-options-panel")
             .a11y(gpui::Role::Dialog, t!("view.options"))
             .map(|d| self.flyout_keys(self.view_options.open, d, window, cx))
             .occlude()
             .w(panel_w())
+            .max_h(window.viewport_size().height - theme::s_8() * 2.)
             .p(theme::s_8())
             .flex()
             .flex_col()
-            .gap(theme::s_4())
             .rounded(theme::r_12())
             .bg(theme::overlay())
             .shadow(theme::elev_3())
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(section_label("vo-layout-title", t!("view.layout")))
-            .child(layouts)
-            .children(size_block)
-            .child(div().my(theme::s_4()).h(px(1.)).bg(theme::line()))
-            .children(toggles)
+            .child(scrolled("vo-scroll", rows))
     }
 
     /// Icons: label with the current size, and the slider between a small and a large grid glyph.
@@ -457,6 +462,12 @@ const fn view_icon(mode: ViewMode) -> Icon {
     }
 }
 
+/// `content` of a flyout, scrolled where the window is too low for it (large text). In a `div` of
+/// its own, so that its parts keep their heights instead of giving way.
+pub(super) fn scrolled(id: &'static str, content: gpui::Div) -> gpui::Stateful<gpui::Div> {
+    div().id(id).min_h_0().overflow_y_scroll().child(content)
+}
+
 fn section_label(id: &'static str, text: std::borrow::Cow<'static, str>) -> impl IntoElement {
     div()
         .px(theme::s_8())
@@ -488,7 +499,7 @@ fn layout_tile(
         )
         .flex_1()
         .min_w_0()
-        .h(theme::s_32() + theme::s_20())
+        .h(theme::height_for_text(52., 1., 12.))
         .flex()
         .flex_col()
         .items_center()

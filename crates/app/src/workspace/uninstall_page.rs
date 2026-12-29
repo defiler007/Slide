@@ -134,41 +134,37 @@ impl SettingsPanel {
         };
         let machine = uninstall::Machine::detect(ask.service == Some(true))?;
         let steps = uninstall::plan(&machine, ask.keep_settings);
-        let items = steps
-            .iter()
-            .filter(|s| !matches!(s, Step::QuitArke))
-            .map(|step| {
-                let kept = matches!(
-                    step,
-                    Step::KeepSettings(_) | Step::KeepExe(_) | Step::LeaveToSetup
-                );
-                div()
-                    .flex()
-                    .gap(theme::s_8())
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(crate::theme::scaled_px(12.))
-                            .text_color(theme::text_subtle())
-                            .child(if kept { "–" } else { "•" }),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .when(kept, |d| d.text_color(theme::text_muted()))
-                            .child(uninstall::label(step)),
-                    )
-            })
-            .collect::<Vec<_>>();
         let has_service = steps.contains(&Step::RemoveService);
         let keep = ask.keep_settings;
+        let answers = DialogButtons::new(
+            Button::new("uninstall-cancel", t!("confirm.cancel").into_owned()).on_click(
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.cancel_uninstall(&CancelUninstall, window, cx);
+                }),
+            ),
+            Button::new("uninstall-confirm", t!("uninstall.ok").into_owned())
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.confirm_uninstall(cx))),
+        )
+        .danger(true);
+        // The error stands with the buttons, which stay in view where the rest scrolls.
+        let buttons = div()
+            .flex()
+            .flex_col()
+            .gap(theme::dialog_gap())
+            // Read out as it appears: the keyboard stays on the button.
+            .children(ask.error.clone().map(|error| {
+                error_line(error.clone())
+                    .id("uninstall-error")
+                    .a11y_live(gpui::Role::Alert, error)
+            }))
+            .child(answers);
         let dialog = Dialog::new(
             "uninstall-dialog",
             t!("uninstall.confirm_title").into_owned(),
         )
         .alert(true)
         .width(DialogWidth::Form)
+        .scrolls()
         .message(t!("uninstall.intro").into_owned())
         .leaving(leaving)
         .key_context(CONTEXT)
@@ -177,7 +173,13 @@ impl SettingsPanel {
         .on_dismiss(cx.listener(|this, _: &gpui::MouseDownEvent, window, cx| {
             this.cancel_uninstall(&CancelUninstall, window, cx);
         }))
-        .child(div().flex().flex_col().gap(theme::s_6()).children(items))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme::s_6())
+                .children(step_rows(&steps)),
+        )
         .child(
             div()
                 .pt(theme::s_4())
@@ -207,25 +209,37 @@ impl SettingsPanel {
                 })
                 .child(div().child(t!("uninstall.closes_note").into_owned())),
         )
-        // Read out as it appears: the keyboard stays on the button.
-        .children(ask.error.clone().map(|error| {
-            error_line(error.clone())
-                .id("uninstall-error")
-                .a11y_live(gpui::Role::Alert, error)
-        }))
-        .buttons(
-            DialogButtons::new(
-                Button::new("uninstall-cancel", t!("confirm.cancel").into_owned()).on_click(
-                    cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.cancel_uninstall(&CancelUninstall, window, cx);
-                    }),
-                ),
-                Button::new("uninstall-confirm", t!("uninstall.ok").into_owned()).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.confirm_uninstall(cx)),
-                ),
-            )
-            .danger(true),
-        );
+        .buttons(buttons);
         Some(dialog.into_any_element())
     }
+}
+
+/// What removing it does, line by line; what stays is muted.
+fn step_rows(steps: &[Step]) -> impl Iterator<Item = gpui::Div> {
+    steps
+        .iter()
+        .filter(|s| !matches!(s, Step::QuitArke))
+        .map(|step| {
+            let kept = matches!(
+                step,
+                Step::KeepSettings(_) | Step::KeepExe(_) | Step::LeaveToSetup
+            );
+            div()
+                .flex()
+                .gap(theme::s_8())
+                .child(
+                    div()
+                        .flex_none()
+                        .w(crate::theme::scaled_px(12.))
+                        .text_color(theme::text_subtle())
+                        .child(if kept { "–" } else { "•" }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(kept, |d| d.text_color(theme::text_muted()))
+                        .child(uninstall::label(step)),
+                )
+        })
 }

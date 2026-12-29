@@ -181,6 +181,7 @@ impl Render for ArchivePasswordDialog {
             t!("archive_password.title").into_owned(),
         )
         .appear(self.appear)
+        .scrolls()
         .leaving(self.leaving.then(|| "archive-password-leave".into()))
         .key_context(CONTEXT)
         .focus_scope(&self.focus)

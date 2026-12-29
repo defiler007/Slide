@@ -201,9 +201,17 @@ impl Layout {
         div()
             .relative()
             .flex_none()
-            .h(theme::scaled_px(FOOT_H))
             .px(theme::scaled_px(if self.narrow { 24. } else { TEXT_LEFT }))
             .flex()
+            .map(|d| {
+                let height = theme::scaled_px(FOOT_H);
+                if self.narrow {
+                    // Long names of the buttons, or larger text: they go onto a second line.
+                    d.flex_wrap().justify_end().min_h(height).py(theme::s_8())
+                } else {
+                    d.h(height)
+                }
+            })
             .items_center()
             .gap(theme::s_8())
             .border_t_1()

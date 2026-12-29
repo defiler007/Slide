@@ -11,7 +11,8 @@ use crate::theme;
 
 /// A dialog's buttons, at its bottom right: Cancel outlined, then OK filled with the accent (or
 /// the danger color for a dialog that deletes or removes), both at the dialog size and both Tab
-/// stops, with the ring while one has the keyboard.
+/// stops, with the ring while one has the keyboard. Where they don't fit side by side (a long
+/// language, large text), the last ones go on a line of their own instead of being cut off.
 ///
 /// Children given with `.child(...)` go at the start of the row, on the left (a link to another
 /// way of signing in).
@@ -42,8 +43,7 @@ impl DialogButtons {
         }
     }
 
-    /// A third answer, outlined, between Cancel and OK. Where a language's three don't fit side by
-    /// side, the last ones go on a line of their own instead of being cut off.
+    /// A third answer, outlined, between Cancel and OK.
     pub fn between(mut self, button: Button) -> Self {
         self.between = Some(button);
         self
@@ -119,7 +119,7 @@ impl RenderOnce for DialogButtons {
             })
             .pt(theme::s_8())
             .flex()
-            .when(three, gpui::Styled::flex_wrap)
+            .flex_wrap()
             .items_center()
             .justify_end()
             .gap(theme::s_8())
@@ -209,6 +209,28 @@ mod tests {
             (row.right() - ok.right()).abs() < gpui::px(0.5),
             "still at the right: {ok:?} in {row:?}"
         );
+    }
+
+    /// Two answers with no room side by side wrap as three do.
+    #[gpui::test]
+    fn two_buttons_wrap_rather_than_being_cut(cx: &mut TestAppContext) {
+        let cx = open(cx, || {
+            div()
+                .debug_selector(|| "row".to_owned())
+                .w(gpui::px(160.))
+                .child(DialogButtons::new(
+                    Button::new("ask-cancel", "Cancel this"),
+                    Button::new("ask-ok", "Delete all"),
+                ))
+                .into_any_element()
+        });
+        let [row, cancel, ok] = ["row", "ask-cancel", "ask-ok"].map(|id| {
+            cx.debug_bounds(id)
+                .unwrap_or_else(|| panic!("{id} is drawn"))
+        });
+        assert!(cancel.left() >= row.left(), "{cancel:?} in {row:?}");
+        assert!(ok.left() >= row.left(), "{ok:?} in {row:?}");
+        assert!(ok.top() >= cancel.bottom(), "{ok:?} under {cancel:?}");
     }
 
     #[gpui::test]

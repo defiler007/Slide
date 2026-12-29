@@ -188,7 +188,8 @@ impl ProjectPane {
             .into_iter()
             .map(|tag| framed_name().child(project_tag(&tag)).into_any_element())
             .chain((0..lost).map(|_| framed_name().child(gone_look()).into_any_element()));
-        row.child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(when))
+        let when = name(when).font_weight(gpui::FontWeight::SEMIBOLD);
+        row.child(when)
             .child(format!("→ {}:", t!("project.rule_hide")))
             .children(targets)
             .children(spots)

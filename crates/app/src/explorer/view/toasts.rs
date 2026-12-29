@@ -35,6 +35,25 @@ pub(crate) fn toast_width() -> gpui::Pixels {
     crate::theme::width_for_text(360.)
 }
 
+/// The corner the toasts stand in, one over the other: [`toast_width`] wide, but never past the
+/// window's left edge (large text). A component, as only that is given the window.
+#[derive(IntoElement)]
+struct ToastCorner(gpui::Div);
+
+impl RenderOnce for ToastCorner {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        self.0
+            .absolute()
+            .right(theme::s_16())
+            .bottom(theme::s_16())
+            .w(toast_width())
+            .max_w(window.viewport_size().width - theme::s_16() * 2. - theme::paper_gap())
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+    }
+}
+
 gpui::actions!(
     explorer,
     [
@@ -510,21 +529,16 @@ impl Explorer {
             return None;
         }
         Some(
-            div()
-                .absolute()
-                .right(theme::s_16())
-                .bottom(theme::s_16())
-                .w(toast_width())
-                .flex()
-                .flex_col()
-                .gap(theme::s_8())
-                // The toasts take their presses: what is under them (the list, its sideways scroll
-                // bar) doesn't hear them. The buttons run first, as the stack's listener is the
-                // outermost.
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .children(toasts)
-                .into_any_element(),
+            // The toasts take their presses: what is under them (the list, its sideways scroll
+            // bar) doesn't hear them. The buttons run first, as the stack's listener is the
+            // outermost.
+            ToastCorner(
+                div()
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .children(toasts),
+            )
+            .into_any_element(),
         )
     }
 
@@ -686,20 +700,13 @@ impl Explorer {
             None,
         );
         Some(
-            div()
-                .absolute()
-                .right(theme::s_16())
-                .bottom(theme::s_16())
-                .w(toast_width())
-                .flex()
-                .flex_col()
-                .child(crate::motion::leave(
-                    div().child(toast),
-                    ghost.id("toast-leave"),
-                    0.,
-                    crate::motion::NUDGE,
-                ))
-                .into_any_element(),
+            ToastCorner(div().child(crate::motion::leave(
+                div().child(toast),
+                ghost.id("toast-leave"),
+                0.,
+                crate::motion::NUDGE,
+            )))
+            .into_any_element(),
         )
     }
 }

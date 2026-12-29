@@ -858,12 +858,15 @@ impl Explorer {
                 Self::render_make_row(ix, &name, color, current == Some(ix), cx)
             }
         });
+        // In a low window with large text, room is left for the box above and the switch below.
+        let room =
+            (window.viewport_size().height - theme::h_ctl_md() * 5.).max(theme::h_ctl_md() * 2.);
         let shown = div()
             .id("tag-rows")
             .role(gpui::Role::ListBox)
             .aria_label(t!("tag.list"))
             .aria_size_of_set(count)
-            .max_h(theme::h_ctl_md() * ROWS)
+            .max_h((theme::h_ctl_md() * ROWS).min(room))
             .overflow_y_scroll()
             .track_scroll(&list.scroll)
             .children(drawn);

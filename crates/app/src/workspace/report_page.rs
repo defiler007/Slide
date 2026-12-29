@@ -807,6 +807,7 @@ pub(super) fn report_card(
         .gap(theme::s_8())
         .child(
             div()
+                .min_w_0()
                 .text_size(theme::fs_12())
                 .text_color(theme::text_subtle())
                 .child(readable(
@@ -927,10 +928,17 @@ pub(super) fn report_card(
                 .child(
                     svg()
                         .path(icon.path())
+                        .flex_none()
                         .size(theme::icon_sm())
                         .text_color(color),
                 )
-                .child(div().text_size(theme::fs_12()).child(text))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(theme::fs_12())
+                        .child(text),
+                )
         }))
         .into_any_element();
     expander(

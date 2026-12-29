@@ -28,6 +28,7 @@ pub(super) enum FrameOf {
     Rules,
     Tags,
     Builder,
+    Details,
 }
 
 impl FrameOf {
@@ -37,6 +38,7 @@ impl FrameOf {
             Self::Rules => "rules",
             Self::Tags => "tags",
             Self::Builder => "builder",
+            Self::Details => "details",
         }
     }
 }
@@ -277,6 +279,7 @@ impl ProjectPane {
             FrameOf::Rules => &mut self.rule_frame,
             FrameOf::Tags => &mut self.tag_frame,
             FrameOf::Builder => &mut self.tables.builder_frame,
+            FrameOf::Details => &mut self.details_frame,
         }
     }
 
@@ -295,6 +298,8 @@ impl ProjectPane {
         let placed = as_opened.is_some();
         // As high as the page it was only cut off: a page that gets higher has room for more.
         let as_opened = as_opened.filter(|height| *height + px(1.) < frame.page.get().size.height);
+        // The details get higher with the text that is typed.
+        let as_opened = as_opened.filter(|_| !matches!(of, FrameOf::Details));
         let height = frame
             .kept
             .height
@@ -310,7 +315,7 @@ impl ProjectPane {
             .debug_selector(move || format!("{name}-head"))
             .child(head);
         let head = match of {
-            FrameOf::Rules | FrameOf::Tags => Self::frame_grip(of, head, cx),
+            FrameOf::Rules | FrameOf::Tags | FrameOf::Details => Self::frame_grip(of, head, cx),
             // There is more in it than its title, which moves it.
             FrameOf::Builder => head,
         };

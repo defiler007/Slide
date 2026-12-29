@@ -1497,9 +1497,14 @@ impl Explorer {
         });
         let width = panel_width(box_width, window);
         let panel = panel_face(&self.panel, width)
-            .child(scope_section(segments, keys, status))
-            .child(self.render_filter_section(cursor, cx))
-            .child(Self::scope_footer(keyboard))
+            .child(panel_sections(
+                [
+                    scope_section(segments, keys, status).into_any_element(),
+                    self.render_filter_section(cursor, cx),
+                    Self::scope_footer(keyboard).into_any_element(),
+                ],
+                window,
+            ))
             // Last, so it covers what is below its button.
             .children(self.render_filter_menu(keyboard, window, cx));
         let panel = Self::bind_panel_actions(panel, cx);
@@ -1628,7 +1633,6 @@ pub(crate) fn panel_face(state: &SearchPanel, width: Pixels) -> gpui::Stateful<g
         .p(theme::s_16())
         .flex()
         .flex_col()
-        // Sections apart, their parts close: everything on one left edge.
         .gap(theme::s_16())
         // No border: GPUI draws it over the children, through an open filter menu.
         .rounded(theme::r_12())
@@ -1641,6 +1645,29 @@ pub(crate) fn panel_face(state: &SearchPanel, width: Pixels) -> gpui::Stateful<g
             cx.stop_propagation();
         })
         .child(super::filters::panel_measure(&state.geometry))
+}
+
+/// The panel's sections, scrolled where the window is too low for them (large text). An open
+/// filter's menu goes into the panel itself, beside them, so that it isn't cut.
+pub(crate) fn panel_sections(
+    sections: [AnyElement; 3],
+    window: &Window,
+) -> impl IntoElement + use<> {
+    // The window less the panel's margin and padding.
+    let room = window.viewport_size().height - (theme::s_8() + theme::s_16()) * 2.;
+    super::viewopts::scrolled(
+        "search-panel-sections",
+        // Sections apart, their parts close: everything on one left edge.
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_16())
+            .children(sections),
+    )
+    // The rows reach a little past their column, and only what is in the scrolled part is drawn.
+    .mx(-theme::s_8())
+    .px(theme::s_8())
+    .max_h(room)
 }
 
 /// The folder list and its search results, as the search box's interface sees them

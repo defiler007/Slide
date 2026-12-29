@@ -565,11 +565,21 @@ impl ProjectPane {
             .child(look::heading(t!("table.builder_values").into_owned()))
             .child(self.builder_way(builder, cx))
             .child(self.builder_values(builder, height, window, cx));
+        // All but the formula scrolls, so that a low window has room for the lists too.
         let body = div()
             .flex()
-            .gap(theme::s_16())
-            .child(functions)
-            .child(values);
+            .flex_col()
+            .gap(theme::s_8())
+            .child(Self::builder_signs(cx))
+            .child(self.builder_parts(builder, cx))
+            .child(Self::builder_result(builder, cx))
+            .child(
+                div()
+                    .flex()
+                    .gap(theme::s_16())
+                    .child(functions)
+                    .child(values),
+            );
         let parts = [
             self.builder_head(builder, step, window, cx)
                 .into_any_element(),
@@ -599,7 +609,7 @@ impl ProjectPane {
             .child(div().w_full().min_w_0().child(input.clone()))
     }
 
-    /// Whose formula it is, the formula, and what its parts come to.
+    /// Whose formula it is, and the formula.
     fn builder_head(
         &self,
         builder: &Builder,
@@ -627,8 +637,26 @@ impl ProjectPane {
             .child(
                 look::step_look(&step.code, &step.text, step.answer_type)
                     .flex_1()
+                    .line_clamp(2)
+                    .text_ellipsis()
                     .text_color(theme::text_muted()),
             );
+        let title = title.debug_selector(|| "formula-builder-title".to_owned());
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+            .child(Self::frame_grip(FrameOf::Builder, title, cx))
+            .child(Self::builder_field(
+                &builder.input,
+                "builder-formula",
+                window,
+                cx,
+            ))
+    }
+
+    /// What a click puts in the formula between its values.
+    fn builder_signs(cx: &mut Context<Self>) -> gpui::Div {
         let mut signs = div().flex().flex_wrap().gap(theme::s_4());
         for (id, sign) in SIGNS {
             let id = format!("builder-sign-{id}");
@@ -644,21 +672,7 @@ impl ProjectPane {
                 }));
             signs = signs.child(sign);
         }
-        let title = title.debug_selector(|| "formula-builder-title".to_owned());
-        div()
-            .flex()
-            .flex_col()
-            .gap(theme::s_8())
-            .child(Self::frame_grip(FrameOf::Builder, title, cx))
-            .child(Self::builder_field(
-                &builder.input,
-                "builder-formula",
-                window,
-                cx,
-            ))
-            .child(signs)
-            .child(self.builder_parts(builder, cx))
-            .child(Self::builder_result(builder, cx))
+        signs
     }
 
     /// The formula in pieces, each of which says what it comes to when the mouse is over it.
@@ -679,6 +693,7 @@ impl ProjectPane {
                 div()
                     .id(SharedString::from(selector.clone()))
                     .debug_selector(move || selector)
+                    .min_w_0()
                     .py(theme::s_2())
                     .when(spaced, |d| d.ml(theme::s_4()))
                     .when(on, |d| d.bg(theme::signal_wash()))
@@ -707,7 +722,7 @@ impl ProjectPane {
             .items_center()
             .gap(theme::s_6());
         if value.is_empty() && builder.told.is_none() {
-            return line.child(muted(t!("table.builder_hover").into_owned()));
+            return line.child(muted(t!("table.builder_hover").into_owned()).min_w_0());
         }
         line.children((!what.is_empty()).then(|| {
             div()

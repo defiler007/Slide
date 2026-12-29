@@ -406,6 +406,7 @@ impl ProjectPane {
     ) -> gpui::Div {
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         div()
+            .min_w_0()
             .debug_selector(move || id.to_owned())
             .child(grown_project_field(input, focused, 230., 420., window, cx))
     }

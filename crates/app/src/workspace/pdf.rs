@@ -104,6 +104,8 @@ pub(super) struct PdfPane {
     menu_keys: bool,
     /// The row the arrow keys are on, if any.
     menu_row: Option<usize>,
+    /// Where the open menu is scrolled to, in a window too low for it.
+    menu_scroll: gpui::ScrollHandle,
 }
 
 /// OCR availability for the open PDF. The ribbon button is shown only for [`Self::NoText`]
@@ -381,6 +383,7 @@ impl Workspace {
                 menu_focus: cx.focus_handle(),
                 menu_keys: false,
                 menu_row: None,
+                menu_scroll: gpui::ScrollHandle::new(),
             });
         }
         self.probe_pdf_text(ix, cx);
@@ -1356,6 +1359,7 @@ impl Workspace {
         }
         pdf.menu = Some(at);
         pdf.menu_row = None;
+        pdf.menu_scroll = gpui::ScrollHandle::new();
         cx.notify();
     }
 
@@ -1421,6 +1425,7 @@ impl Workspace {
             pdf.view.read(cx).reader_state(),
             pdf.menu_row,
             pdf.menu_focus.clone(),
+            &pdf.menu_scroll,
             window,
             cx,
         ))
@@ -1582,6 +1587,7 @@ impl Workspace {
             .and_then(|tab| tab.pdf.as_mut())
         {
             pdf.menu_row = Some(enabled[next]);
+            pdf.menu_scroll.scroll_to_item(enabled[next]);
         }
         cx.notify();
     }
@@ -1603,6 +1609,9 @@ impl Workspace {
             .and_then(|tab| tab.pdf.as_mut())
         {
             pdf.menu_row = row;
+            if let Some(row) = row {
+                pdf.menu_scroll.scroll_to_item(row);
+            }
         }
         cx.notify();
     }
@@ -1666,6 +1675,7 @@ impl Workspace {
         state: gpui_pdf::ReaderState,
         menu_row: Option<usize>,
         menu_focus: FocusHandle,
+        menu_scroll: &gpui::ScrollHandle,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1676,6 +1686,9 @@ impl Workspace {
             .role(gpui::Role::Menu)
             .occlude()
             .w(theme::menu_min_w())
+            .max_h(window.viewport_size().height - theme::s_8() * 2.)
+            .overflow_y_scroll()
+            .track_scroll(menu_scroll)
             .py(theme::menu_inset())
             .flex()
             .flex_col()
@@ -2064,6 +2077,7 @@ impl PdfPasswordDialog {
 impl gpui::Render for PdfPasswordDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl gpui::IntoElement {
         Dialog::new("pdf-password", t!("pdf.password_title").into_owned())
+            .scrolls()
             .appear(!self.wrong)
             .focus_scope(&self.focus)
             .on_dismiss(cx.listener(|_, _: &gpui::MouseDownEvent, _, cx| {

@@ -1468,6 +1468,7 @@ impl Render for NetDialog {
             )
         });
         Dialog::new("net-dialog", title)
+            .scrolls()
             .width(DialogWidth::Form)
             .leaving(self.leaving.then(|| "net-dialog-leave".into()))
             .key_context(CONTEXT)

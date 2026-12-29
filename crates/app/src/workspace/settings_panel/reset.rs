@@ -518,6 +518,7 @@ impl SettingsPanel {
             ),
         };
         let dialog = Dialog::new("settings-reset-dialog", title.into_owned())
+            .scrolls()
             .width(DialogWidth::Message)
             .message(message.into_owned())
             .leaving(leaving)

@@ -38,7 +38,8 @@ use crate::explorer::filters::{
 use crate::explorer::scope::{
     Move, PanelActivate, PanelClear, PanelClose, PanelDown, PanelEnd, PanelEnter, PanelHome,
     PanelItem, PanelLeft, PanelNext, PanelPrev, PanelRight, PanelUp, Scope, SearchPanel,
-    float_under_box, panel_face, panel_width, scope_section, scope_status, segment_face, step,
+    float_under_box, panel_face, panel_sections, panel_width, scope_section, scope_status,
+    segment_face, step,
 };
 use crate::page_filter::{SearchBox, SearchBoxEvent};
 use crate::workspace::{TitleSearchReveal, Workspace};
@@ -954,9 +955,14 @@ impl ProjectPane {
         };
         let width = panel_width(box_width, window);
         let panel = panel_face(state, width)
-            .child(scope_section(segments, keys, scope_status(hint)))
-            .child(self.render_filters(cursor, cx))
-            .child(Explorer::scope_footer(keyboard))
+            .child(panel_sections(
+                [
+                    scope_section(segments, keys, scope_status(hint)).into_any_element(),
+                    self.render_filters(cursor, cx),
+                    Explorer::scope_footer(keyboard).into_any_element(),
+                ],
+                window,
+            ))
             // Last, so it covers what is below its button.
             .children(self.render_filter_menu(keyboard, window, cx));
         let panel = Self::with_panel_keys(panel, cx);

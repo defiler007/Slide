@@ -261,6 +261,7 @@ impl Properties {
         let (dialog, ok) = match ask.about {
             About::Extension => (
                 Dialog::new("props-rename-ask", t!("confirm.ext_title").into_owned())
+                    .scrolls()
                     .message(t!("confirm.ext_body", name = new_name.as_str()).into_owned())
                     .on_dismiss(cx.listener(|this, _: &MouseDownEvent, _, cx| this.rename_no(cx))),
                 t!("confirm.ext_ok"),
@@ -268,6 +269,7 @@ impl Properties {
             // Only its buttons or Esc close it, as the list's.
             About::Admin { kind, waiting } => (
                 Dialog::new("props-rename-ask", elevate::sentence(&ask.op))
+                    .scrolls()
                     .child(admin_item(&ask.op, kind, waiting)),
                 t!("elevate.continue"),
             ),

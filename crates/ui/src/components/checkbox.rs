@@ -210,7 +210,7 @@ impl RenderOnce for Checkbox {
             .child(check_box(state, group))
             .map(|d| {
                 if children.is_empty() {
-                    d.child(label)
+                    d.child(div().min_w_0().child(label))
                 } else {
                     d.children(children)
                 }

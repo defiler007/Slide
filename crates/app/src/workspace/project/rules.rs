@@ -1216,7 +1216,13 @@ impl ProjectPane {
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .child(t!("project.step_rules").to_string()),
             )
-            .children(whose.map(|whose| whose.flex_1().text_color(theme::text_muted())))
+            .children(whose.map(|whose| {
+                whose
+                    .flex_1()
+                    .line_clamp(2)
+                    .text_ellipsis()
+                    .text_color(theme::text_muted())
+            }))
     }
 
     /// What is wrong with the rules, and the buttons.
@@ -1255,6 +1261,7 @@ impl ProjectPane {
         };
         div()
             .flex()
+            .flex_wrap()
             .gap(theme::s_8())
             .child(place(
                 "rule-add",
