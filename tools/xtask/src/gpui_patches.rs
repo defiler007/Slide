@@ -654,14 +654,17 @@ fn pristine(cache: &Path, krate: &str, version: &str) -> Result<PathBuf> {
     std::fs::create_dir_all(cache).with_context(|| format!("creating {}", cache.display()))?;
 
     // The sparse index lists one JSON line per version, with the package's SHA-256.
-    let index = crate::curl(&[
-        "-sSfL",
-        &format!(
-            "https://index.crates.io/{}/{}/{krate}",
-            &krate[..2],
-            &krate[2..4]
-        ),
-    ])
+    let index = crate::curl(
+        &[
+            "-sSfL",
+            &format!(
+                "https://index.crates.io/{}/{}/{krate}",
+                &krate[..2],
+                &krate[2..4]
+            ),
+        ],
+        None,
+    )
     .with_context(|| format!("reading the crates.io index entry of {krate}"))?;
     let cksum = index
         .lines()
@@ -673,12 +676,15 @@ fn pristine(cache: &Path, krate: &str, version: &str) -> Result<PathBuf> {
     let file = format!("{name}.crate");
     let path = cache.join(&file);
     println!("downloading {file}");
-    crate::curl(&[
-        "-sSfL",
-        "-o",
-        &path.to_string_lossy(),
-        &format!("https://static.crates.io/crates/{krate}/{file}"),
-    ])
+    crate::curl(
+        &[
+            "-sSfL",
+            "-o",
+            &path.to_string_lossy(),
+            &format!("https://static.crates.io/crates/{krate}/{file}"),
+        ],
+        None,
+    )
     .with_context(|| format!("downloading {file}"))?;
     let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
     let got = Sha256::digest(&bytes)

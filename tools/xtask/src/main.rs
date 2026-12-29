@@ -73,8 +73,9 @@
 )]
 
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use sha2::{Digest, Sha256};
@@ -1624,10 +1625,11 @@ fn cmd_publish(args: &[String]) -> Result<()> {
             "Accept: application/vnd.github+json",
             &url,
         ];
-        if let Some(body) = &body {
-            args.extend(["-d", body]);
+        if body.is_some() {
+            args.extend(["--data-binary", "@-"]);
         }
-        let answer = curl(&args).with_context(|| format!("{method} {path} on {repo}"))?;
+        let answer =
+            curl(&args, body.as_deref()).with_context(|| format!("{method} {path} on {repo}"))?;
         serde_json::from_str::<serde_json::Value>(&answer)
             .with_context(|| format!("parsing the GitHub response: {answer}"))
     };
@@ -1660,7 +1662,7 @@ fn cmd_publish(args: &[String]) -> Result<()> {
         .as_u64()
         .with_context(|| format!("creating the release failed: {release}"))?;
     for (file, name) in missing_uploads(uploads, &release["assets"])? {
-        let answer = curl(&[
+        let args = [
             "-sS",
             "-X",
             "POST",
@@ -1671,8 +1673,8 @@ fn cmd_publish(args: &[String]) -> Result<()> {
             "--data-binary",
             &format!("@{}", file.display()),
             &format!("https://uploads.github.com/repos/{repo}/releases/{id}/assets?name={name}"),
-        ])
-        .with_context(|| format!("uploading {}", file.display()))?;
+        ];
+        let answer = curl(&args, None).with_context(|| format!("uploading {}", file.display()))?;
         // GitHub's refusal is an answer too, not an error of curl's.
         let uploaded = serde_json::from_str::<serde_json::Value>(&answer)
             .is_ok_and(|asset| asset["state"] == "uploaded");
@@ -1695,10 +1697,23 @@ fn cmd_publish(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn curl(args: &[&str]) -> Result<String> {
+/// Runs curl. `body` goes to its input (`@-`): the notes of a release can be longer than a command
+/// line of Windows, which has room for 32,767 characters.
+fn curl(args: &[&str], body: Option<&str>) -> Result<String> {
     // Windows ships curl.exe; PowerShell's `curl` is an alias for Invoke-WebRequest.
     let program = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let out = Command::new(program).args(args).output().context("curl")?;
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("curl")?;
+    // curl reads all of its input before it writes. When it stops early, its own error says more.
+    if let (Some(mut stdin), Some(body)) = (child.stdin.take(), body) {
+        let _ = stdin.write_all(body.as_bytes());
+    }
+    let out = child.wait_with_output().context("curl")?;
     ensure!(
         out.status.success(),
         "{}",
@@ -1741,6 +1756,8 @@ fn main() -> ExitCode {
 #[cfg(test)]
 #[expect(clippy::unwrap_used, reason = "a failing test should stop right there")]
 mod tests {
+    use std::io::{BufRead as _, Read as _};
+
     use super::*;
 
     #[test]
@@ -1750,6 +1767,44 @@ mod tests {
         assert_eq!(apply(Bump::Major, (0, 1, 3)), (0, 2, 0));
         assert_eq!(apply(Bump::Major, (1, 2, 3)), (2, 0, 0));
         assert_eq!(apply(Bump::Minor, (1, 2, 3)), (1, 3, 0));
+    }
+
+    #[test]
+    fn a_body_can_be_longer_than_a_command_line() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        let heard = std::thread::spawn(move || {
+            let mut stream = std::io::BufReader::new(server.accept().unwrap().0);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                stream.read_line(&mut line).unwrap();
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+            }
+            let mut body = vec![0; length];
+            stream.read_exact(&mut body).unwrap();
+            let answer = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+            stream.get_mut().write_all(answer).unwrap();
+            String::from_utf8(body).unwrap()
+        });
+        let body = "Σ line\r\n".repeat(10_000);
+        let args = [
+            "-sS",
+            "--noproxy",
+            "*",
+            "-H",
+            "Expect:",
+            "--data-binary",
+            "@-",
+            &url,
+        ];
+        assert_eq!(curl(&args, Some(&body)).unwrap(), "ok");
+        assert_eq!(heard.join().unwrap(), body);
     }
 
     #[test]
