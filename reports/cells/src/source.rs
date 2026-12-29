@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arke_project::{
-    AnswerValue, Book, CellId, Checklist, Error, Figure, NumberStyle, OpenProject, Placed, Shape,
-    Step, TreeItem, Verdict, choice_word, column_name, is_list_path, list_tree, load_checklist,
-    load_project, tags_over,
+    AnswerType, AnswerValue, Book, CellId, Checklist, Error, Figure, Group, NumberStyle,
+    OpenProject, Placed, Shape, Step, TreeItem, Verdict, choice_word, column_name, is_list_path,
+    list_tree, load_checklist, load_project, tags_over,
 };
 
 use crate::record::{Held, Kind, Value};
@@ -76,9 +76,14 @@ pub fn find_project(id: &str, places: &[PathBuf]) -> Option<OpenProject> {
         // Of a file that is not there, its folder still says which project it was in.
         place
             .ancestors()
-            .filter_map(|folder| load_project(folder).ok())
+            .filter_map(|folder| project_at(folder).ok())
             .find(|project| project.file.id == id)
     })
+}
+
+/// The project whose folder is `root`, also if it is just being saved.
+pub(crate) fn project_at(root: &Path) -> Result<OpenProject, Error> {
+    patient(|| load_project(root))
 }
 
 /// The checklists of a project as they were at one moment.
@@ -90,24 +95,26 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    /// Reads all checklists of the project at `root`.
+    /// Reads all checklists of the project at `root`. As in Slide, files that hold no checklist are
+    /// left out.
     ///
     /// # Errors
     ///
-    /// Fails if one of them cannot be read: other checklists may work with what is in it, and would
-    /// come to something else.
+    /// Fails if one of them cannot be read now: other checklists may work with what is in it, and
+    /// would come to something else.
     pub fn read(root: &Path) -> Result<Self, Error> {
-        let project = load_project(root)?;
+        let project = project_at(root)?;
         let mut paths = Vec::new();
         list_paths(&list_tree(root)?, &mut paths);
-        let lists = paths
-            .iter()
-            .map(|path| patient(|| load_checklist(path)))
-            .collect::<Result<Vec<_>, _>>()?;
-        let tags: Vec<_> = paths
-            .iter()
-            .map(|path| tags_over(root, &project.state.file_tags, path))
-            .collect();
+        let (mut lists, mut tags) = (Vec::new(), Vec::new());
+        for path in &paths {
+            match patient(|| load_checklist(path)) {
+                Ok(list) => lists.push(list),
+                Err(Error::Format { .. }) => continue,
+                Err(why) => return Err(why),
+            }
+            tags.push(tags_over(root, &project.state.file_tags, path));
+        }
         let placed: Vec<_> = lists
             .iter()
             .zip(&tags)
@@ -150,7 +157,12 @@ impl Snapshot {
         step: &Step,
         style: &NumberStyle,
     ) -> Option<StepChoice> {
-        let read = self.linked(&list.id, &step.id, None).ok()?;
+        let (answer, hidden) = match self.linked(&list.id, &step.id, None) {
+            Ok(read) => (text(&read.held, None, style), read.hidden),
+            // One with a table has none of its own.
+            Err(Gone::Cell) => (String::new(), self.is_hidden(list, step)),
+            Err(_) => return None,
+        };
         let mut rows = Vec::new();
         if let Some(mut grid) = step.grid(step.answer.value.as_ref()) {
             self.book
@@ -164,11 +176,11 @@ impl Snapshot {
                 rows.push(cells.collect());
             }
         }
-        (!read.hidden).then(|| StepChoice {
+        (!hidden).then(|| StepChoice {
             id: step.id.clone(),
             code: step.code.clone(),
             text: step.text.clone(),
-            answer: text(&read.held, None, style),
+            answer,
             rows,
         })
     }
@@ -209,17 +221,12 @@ impl Snapshot {
     fn linked(&self, list: &str, step: &str, cell: Option<&CellId>) -> Result<Read, Gone> {
         let found = self.lists.iter().find(|(held, _)| held.id == list);
         let (list, hidden) = found.ok_or(Gone::List)?;
-        let group = list
-            .groups
-            .iter()
-            .find(|group| group.steps.iter().any(|held| held.id == step))
-            .ok_or(Gone::Step)?;
         let step = list.step(step).ok_or(Gone::Step)?;
-        let shown = self.verdict.shown(list);
-        let hidden =
-            *hidden || !shown.groups.contains(&group.id) || !shown.steps.contains(&step.id);
+        let hidden = *hidden || self.is_hidden(list, step);
         let mut read = match cell {
             Some(cell) => self.table_cell(step, cell)?,
+            // It had an answer when it was linked.
+            None if step.answer_type == AnswerType::Table => return Err(Gone::Cell),
             None => Read {
                 held: answer(step),
                 hidden: false,
@@ -232,6 +239,15 @@ impl Snapshot {
             };
         }
         Ok(read)
+    }
+
+    /// Whether a rule hides a step, or its group.
+    fn is_hidden(&self, list: &Checklist, step: &Step) -> bool {
+        let shown = self.verdict.shown(list);
+        let has = |group: &&Group| group.steps.iter().any(|held| held.id == step.id);
+        let group = list.groups.iter().find(has);
+        !group.is_some_and(|group| shown.groups.contains(&group.id))
+            || !shown.steps.contains(&step.id)
     }
 
     fn table_cell(&self, step: &Step, cell: &CellId) -> Result<Read, Gone> {
@@ -289,11 +305,12 @@ fn list_paths(item: &TreeItem, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Slide replaces a file as it saves it, and for a moment it may not be read.
+/// Slide replaces a file as it saves it, and for a moment it may not be read. One that is not as it
+/// should be stays so.
 fn patient<T>(read: impl Fn() -> Result<T, Error>) -> Result<T, Error> {
     let mut last = read();
     for _ in 1..TRIES {
-        if last.is_ok() {
+        if !matches!(last, Err(Error::Io { .. })) {
             break;
         }
         std::thread::sleep(TRY_AGAIN);

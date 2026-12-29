@@ -4,22 +4,24 @@
 
 //! Follows a project, so that a report shows what is saved in Slide at once.
 
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use arke_project::{
-    DATA_DIR, NumberStyle, PROJECT_STATE, docs_dir, docs_fingerprint, is_slide_path, load_project,
+    DATA_DIR, NumberStyle, OpenProject, PROJECT_STATE, docs_dir, is_list_path, is_slide_path,
 };
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
 use crate::record::Report;
-use crate::source::{Gone, Snapshot, find_project};
+use crate::source::{Gone, Snapshot, find_project, project_at};
 use crate::work_out::{Shown, work_out};
 
-/// A save changes several files: how long it has to be quiet, and how often that is waited for.
+/// A save changes several files: how long it has to be quiet, and how long that is waited for at
+/// most.
 const QUIET: Duration = Duration::from_millis(40);
-const QUIET_WAITS: usize = 10;
+const QUIET_WAIT: Duration = Duration::from_millis(400);
 /// How often the project is looked at in case nothing was said, as on some network drives.
 const LOOK: Duration = Duration::from_secs(5);
 
@@ -28,6 +30,8 @@ const LOOK: Duration = Duration::from_secs(5);
 pub struct Update {
     /// The number of the report that they belong to: see [`Live::follow`].
     pub report: u64,
+    /// Where the project is that was read.
+    pub root: Option<PathBuf>,
     /// In the order of the report.
     pub cells: Vec<Shown>,
 }
@@ -42,6 +46,9 @@ struct Job {
     number: u64,
     report: Report,
     places: Vec<PathBuf>,
+    /// The project was found at one of `places`. A copy of it, such as last year's, has the same id:
+    /// so the one where the report was last no longer stands for it.
+    is_own: bool,
 }
 
 /// Works out a report on a thread of its own, again after each change in its project. Ends when it
@@ -84,6 +91,7 @@ impl Live {
             number: self.last,
             report,
             places,
+            is_own: false,
         };
         // The thread only ends with this.
         let _ = self.words.send(Word::Follow(Box::new(job)));
@@ -101,7 +109,7 @@ impl Drop for Live {
 struct Watched {
     root: PathBuf,
     id: String,
-    /// Sums up its documents when they were last read.
+    /// Sums up its files when they were last read.
     print: u64,
     _watcher: Option<RecommendedWatcher>,
 }
@@ -128,7 +136,8 @@ impl Follower {
                     if !self.hear(word) {
                         return;
                     }
-                    for _ in 0..QUIET_WAITS {
+                    let until = Instant::now() + QUIET_WAIT;
+                    while Instant::now() < until {
                         match heard.recv_timeout(QUIET) {
                             Ok(word) => {
                                 if !self.hear(word) {
@@ -163,7 +172,7 @@ impl Follower {
     /// Whether nothing changed since the project was read.
     fn is_same(&self) -> bool {
         self.watched.as_ref().is_some_and(|held| {
-            is_at(&held.root, &held.id) && docs_fingerprint(&held.root) == held.print
+            is_at(&held.root, &held.id) && files_print(&held.root) == held.print
         })
     }
 
@@ -172,23 +181,28 @@ impl Follower {
         let job = self.job.as_mut()?;
         let project = job.report.project.as_ref();
         let id = project.map(|project| project.id.clone());
-        let stays = |held: &Watched| Some(&held.id) == id.as_ref() && is_at(&held.root, &held.id);
+        let last = project.map(|project| project.path.clone());
+        let found = id.and_then(|id| {
+            let own = find_project(&id, &job.places);
+            job.is_own |= own.is_some();
+            own.or_else(|| find_project(&id, last.as_slice()).filter(|_| !job.is_own))
+        });
+        let stays = |held: &Watched| {
+            let same = |found: &OpenProject| found.root == held.root && found.file.id == held.id;
+            found.as_ref().is_some_and(same)
+        };
         if !self.watched.as_ref().is_some_and(stays) {
-            let mut places = job.places.clone();
-            places.extend(project.map(|project| project.path.clone()));
-            self.watched = id
-                .and_then(|id| find_project(&id, &places))
-                .map(|project| Watched {
-                    _watcher: watch(&project.root, self.words.clone()),
-                    root: project.root,
-                    id: project.file.id,
-                    print: 0,
-                });
+            self.watched = found.map(|project| Watched {
+                _watcher: watch(&project.root, self.words.clone()),
+                root: project.root,
+                id: project.file.id,
+                print: 0,
+            });
         }
         let snapshot = match &mut self.watched {
             Some(held) => {
                 // Before it is read: what changes meanwhile is looked at again.
-                held.print = docs_fingerprint(&held.root);
+                held.print = files_print(&held.root);
                 Snapshot::read(&held.root).map_err(|_| {
                     held.print = 0;
                     Gone::Unreadable
@@ -208,6 +222,7 @@ impl Follower {
         }
         let update = Update {
             report: job.number,
+            root: self.watched.as_ref().map(|held| held.root.clone()),
             cells,
         };
         if self.told.as_ref() == Some(&update) {
@@ -219,7 +234,39 @@ impl Follower {
 }
 
 fn is_at(root: &Path, id: &str) -> bool {
-    load_project(root).is_ok_and(|project| project.file.id == id)
+    project_at(root).is_ok_and(|project| project.file.id == id)
+}
+
+/// Sums up the files that values come from: checklists, the project file, and its state, where the
+/// tags are that rules go by. Other documents may be many and change nothing.
+fn files_print(root: &Path) -> u64 {
+    let mut files = vec![root.join(DATA_DIR).join(PROJECT_STATE)];
+    let here = std::fs::read_dir(root).into_iter().flatten().flatten();
+    files.extend(
+        here.map(|entry| entry.path())
+            .filter(|path| is_slide_path(path)),
+    );
+    let mut folders = vec![docs_dir(root)];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(path);
+            } else if is_list_path(&path) {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    let mut sum = DefaultHasher::new();
+    for path in files {
+        let about = std::fs::metadata(&path).ok();
+        about
+            .map(|about| (about.len(), about.modified().ok()))
+            .hash(&mut sum);
+        path.hash(&mut sum);
+    }
+    sum.finish()
 }
 
 /// Watches the project's own folder with all in it. A watch of a folder further down would keep

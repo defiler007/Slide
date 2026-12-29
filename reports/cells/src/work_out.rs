@@ -148,7 +148,7 @@ fn reason(report: &Report, shown: &[Shown], id: &str) -> Option<(Gone, String)> 
 }
 
 /// The cells that a formula works with. An area such as `A1:A3` has all between its ends.
-fn used<'a>(report: &'a Report, formula: &str) -> Vec<&'a str> {
+pub(crate) fn used<'a>(report: &'a Report, formula: &str) -> Vec<&'a str> {
     let at = |end: &str| {
         let row = end.trim_start_matches('$').split('.').next()?;
         report.cells.iter().position(|cell| cell.id == row)
@@ -226,7 +226,15 @@ pub fn read_limit(
     } else if typed.starts_with('=') {
         read_formula(report, id, typed, style)
     } else {
-        Ok(style.stored(typed, None))
+        // As in a table, 5 is 5% for a cell in hundredths.
+        let is_percent = report.cell(id).is_some_and(|cell| {
+            let own = match cell.last.value {
+                Value::Number(_, shape) => Some(shape),
+                _ => None,
+            };
+            matches!(cell.shape.or(own), Some(Shape::Percent(_)))
+        });
+        Ok(style.stored(typed, is_percent.then_some(Shape::Percent(0))))
     }
 }
 

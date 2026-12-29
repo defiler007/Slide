@@ -8,9 +8,10 @@
 //! can type inside it, and a new value never moves the caret. What the cells are is kept as one text
 //! in the document's own properties, so any other program shows the last values and keeps the rest.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
-use reports_cells::{Cell, ProjectRef, Report, Shown};
+use reports_cells::{Cell, Kind, ProjectRef, Report, Shown};
 use serde_json::{Value, json};
 use wordcraft_doc::{
     CharProps, ContentControl, ControlLock, Document, InlineObject, Paragraph, Pos, RevisionKind,
@@ -21,6 +22,8 @@ use wordcraft_engine::{CmdError, CmdResult, Session};
 
 /// The property with all cells.
 const RECORD: &str = "Slide.Cells";
+/// How long a piece of that text is at most. In an OpenDocument file 4096 characters are read.
+const PIECE: usize = 4000;
 /// What the names of the properties with their texts begin with.
 const BEGIN: &str = "Slide.";
 
@@ -41,17 +44,108 @@ pub(crate) fn cell_of(object: &InlineObject) -> Option<&str> {
 ///
 /// Fails if there is a record that cannot be read. It must not be written over.
 pub(crate) fn report(doc: &Document) -> Result<Report, String> {
-    match doc.custom_prop(RECORD) {
-        Some(text) => serde_json::from_str(text)
-            .map_err(|why| format!("The Slide cells of this report cannot be read: {why}")),
-        None => Ok(Report::default()),
+    let Some(first) = doc.custom_prop(RECORD) else {
+        return Ok(Report::default());
+    };
+    let mut text = first.to_owned();
+    for number in 2.. {
+        match doc.custom_prop(&piece_name(number)) {
+            Some(piece) => text.push_str(piece),
+            None => break,
+        }
     }
+    serde_json::from_str(&text)
+        .map_err(|why| format!("The Slide cells of this report cannot be read: {why}"))
+}
+
+fn piece_name(number: usize) -> String {
+    format!("{RECORD}.{number}")
+}
+
+/// Cuts a text in pieces that no format shortens. None begins or ends with a space, which may get
+/// lost.
+fn pieces(mut text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    while let Some((end, _)) = text.char_indices().nth(PIECE) {
+        let is_good = |at: &usize| {
+            text.is_char_boundary(*at)
+                && !text[..*at].ends_with(char::is_whitespace)
+                && !text[*at..].starts_with(char::is_whitespace)
+        };
+        let end = (1..=end).rev().find(is_good).unwrap_or(end);
+        let (piece, rest) = text.split_at(end);
+        out.push(piece);
+        text = rest;
+    }
+    out.push(text);
+    out
 }
 
 fn keep(doc: &mut Document, report: &Report) -> Result<(), String> {
     let text = serde_json::to_string(report).map_err(|why| why.to_string())?;
-    doc.set_custom_prop(RECORD, &text);
+    let pieces = pieces(&text);
+    for (ix, piece) in pieces.iter().enumerate() {
+        let name = if ix == 0 {
+            RECORD.to_owned()
+        } else {
+            piece_name(ix + 1)
+        };
+        doc.set_custom_prop(&name, piece);
+    }
+    let surplus =
+        (pieces.len() + 1..).take_while(|number| doc.custom_prop(&piece_name(*number)).is_some());
+    let surplus: Vec<usize> = surplus.collect();
+    for number in surplus {
+        doc.remove_custom_prop(&piece_name(number));
+    }
     Ok(())
+}
+
+/// Keeps where the project of the report is, which is no change to save.
+pub(crate) fn keep_place(session: &mut Session, root: &Path) {
+    if let Ok(mut report) = report(&session.doc)
+        && let Some(project) = &mut report.project
+    {
+        project.path = root.to_path_buf();
+        // It was read from there, so it can be written.
+        let _ = keep(&mut session.doc, &report);
+    }
+}
+
+/// Forgets the cells that are no longer in the text, unless a formula works with them: nobody who
+/// gets the file should find their values. For a document that was just opened, as undo could bring
+/// them back.
+pub(crate) fn drop_deleted(session: &mut Session) {
+    let Ok(mut report) = report(&session.doc) else {
+        return;
+    };
+    if session.can_undo() {
+        return;
+    }
+    let mut wanted: HashSet<String> = places(&session.doc).into_iter().map(|(id, _)| id).collect();
+    loop {
+        let used: Vec<String> = report
+            .cells
+            .iter()
+            .filter(|cell| wanted.contains(&cell.id))
+            .flat_map(|cell| report.used_by(cell))
+            .map(str::to_owned)
+            .collect();
+        let count = wanted.len();
+        wanted.extend(used);
+        if wanted.len() == count {
+            break;
+        }
+    }
+    let count = report.cells.len();
+    report.cells.retain(|cell| wanted.contains(&cell.id));
+    if report.cells.len() < count && keep(&mut session.doc, &report).is_err() {
+        return;
+    }
+    session.doc.custom_props.retain(|prop| {
+        let id = prop.name.strip_prefix(BEGIN);
+        id.is_none_or(|id| prop.name.starts_with(RECORD) || wanted.contains(id))
+    });
 }
 
 /// Shows the values of cells as they are now. That is no change of the document: it adds no step to
@@ -62,6 +156,8 @@ pub(crate) fn show(session: &mut Session, cells: &[Shown]) -> bool {
     };
     let by_id: HashMap<&str, &Shown> = cells.iter().map(|cell| (cell.id.as_str(), cell)).collect();
     let was_clean = !clean(&mut session.doc, &report);
+    // It only fails where there is no paragraph, and all of these were just found.
+    let was_right = !fix_locks(session, &report).unwrap_or(true);
     let places = places(&session.doc);
     let mut news = false;
     let mut painted = Vec::new();
@@ -91,23 +187,28 @@ pub(crate) fn show(session: &mut Session, cells: &[Shown]) -> bool {
             session.doc.set_custom_prop(&name, &cell.text);
         }
     }
-    let text_of = |object: &InlineObject| {
-        let shown = by_id.get(cell_of(object)?)?;
-        Some(shown.text.as_str())
-    };
-    let is_old = |object: &InlineObject| match object {
-        InlineObject::Field { result, .. } => text_of(object).is_some_and(|text| text != result),
-        _ => false,
-    };
-    let mut changed = !painted.is_empty() || !was_clean;
-    session.doc.fill_objects(&is_old, &mut |object| {
-        let text = text_of(object).map(str::to_owned);
-        if let (InlineObject::Field { result, dirty, .. }, Some(text)) = (object, text) {
-            *result = text;
+    let mut changed = !painted.is_empty() || !was_clean || !was_right;
+    for (id, at) in &places {
+        let Some(shown) = by_id.get(id.as_str()) else {
+            continue;
+        };
+        let is_old = session.doc.para_at(at).is_some_and(|para| {
+            // One that is struck out says what was there, as in a comparison of two reports.
+            let is_struck = para.props_of_char(at.off).del.is_some();
+            let object = para.object_at(at.off);
+            !is_struck
+                && matches!(object, Some(InlineObject::Field { result, .. }) if *result != shown.text)
+        });
+        if is_old
+            && let Ok(para) = session.doc.para_mut(at.story, &at.path)
+            && let Some(InlineObject::Field { result, dirty, .. }) = para.object_at_mut(at.off)
+        {
+            result.clone_from(&shown.text);
             *dirty = false;
+            para.touch();
             changed = true;
         }
-    });
+    }
     if changed {
         let unsaved = session.dirty;
         session.touch();
@@ -149,9 +250,7 @@ fn clean(doc: &mut Document, report: &Report) -> bool {
     let own = first.filter(|first| own.all(|other| other == *first));
     let own = own.and_then(|name| TextColor::parse(name));
     let mut any = false;
-    let parts = doc.parts.keys().map(|part| StoryRef::Part(*part));
-    let stories: Vec<_> = std::iter::once(StoryRef::Body).chain(parts).collect();
-    for story in stories {
+    for story in stories(doc) {
         for path in doc.para_paths(story) {
             let Some(para) = doc.para(story, &path) else {
                 continue;
@@ -314,9 +413,8 @@ pub(crate) const MARK: usize = '\u{FFFC}'.len_utf8();
 
 /// Where cells are in the text, with tables, headers, footers, notes and text boxes.
 pub(crate) fn places(doc: &Document) -> Vec<(String, Pos)> {
-    let parts = doc.parts.keys().map(|part| StoryRef::Part(*part));
     let mut out = Vec::new();
-    for story in std::iter::once(StoryRef::Body).chain(parts) {
+    for story in stories(doc) {
         for path in doc.para_paths(story) {
             let Some(para) = doc.para(story, &path) else {
                 continue;
@@ -342,56 +440,131 @@ fn is_locked(para: &Paragraph, id: &str, off: usize) -> bool {
         && matches!(after, Some(InlineObject::ControlEnd))
 }
 
-/// Puts a lock around a cell wherever it is, or takes it off.
-fn lock(session: &mut Session, cell: &Cell) -> Result<(), CmdError> {
-    let places = places(&session.doc);
-    let mut controls = 0;
-    // From the last, so that the places before stay right.
-    for (_, at) in places.iter().rev().filter(|(id, _)| *id == cell.id) {
-        let para = session.doc.para_mut(at.story, &at.path)?;
-        if is_locked(para, &cell.id, at.off) == cell.locked {
-            continue;
-        }
-        if cell.locked {
-            let mut look = para.props_of_char(at.off).clone();
-            if is_ours(look.color) {
-                // Only the cell itself has the color of its condition.
-                let plain = cell.plain.first();
-                look.color = plain.and_then(|name| TextColor::parse(name));
-            }
-            controls += 1;
-            let control = ContentControl {
-                id: Some(control_id(&cell.id, controls)),
-                tag: format!("{BEGIN}{}", cell.id),
-                title: cell.label.chars().take(60).collect(),
-                lock: ControlLock::SdtContentLocked,
-                ..ContentControl::default()
-            };
-            let start = InlineObject::ControlStart {
-                control: Box::new(control),
-            };
-            para.insert_object(at.off + MARK, InlineObject::ControlEnd, &look)?;
-            para.insert_object(at.off, start, &look)?;
-        } else {
-            para.delete(at.off + MARK, at.off + 2 * MARK)?;
-            para.delete(at.off - MARK, at.off)?;
-        }
-        // The caret stays where it is in the text.
-        for end in [&mut session.sel.anchor, &mut session.sel.focus] {
-            if end.story != at.story || end.path != at.path {
+/// The stories of a document, with those that it does not show now.
+fn stories(doc: &Document) -> Vec<StoryRef> {
+    let parts = doc.parts.keys().map(|part| StoryRef::Part(*part));
+    std::iter::once(StoryRef::Body).chain(parts).collect()
+}
+
+/// What is left of locks that are no longer right: around another thing than their cell, or without
+/// their other end. What is put into the text beside a cell may be put into its lock.
+fn broken_locks(doc: &Document, report: &Report) -> Vec<Pos> {
+    let mut out = Vec::new();
+    for story in stories(doc) {
+        // The controls that are open, with the cell of those that are locks.
+        let mut open: Vec<(Pos, Option<String>)> = Vec::new();
+        let mut ends = Vec::new();
+        for path in doc.para_paths(story) {
+            let Some(para) = doc.para(story, &path) else {
                 continue;
-            }
-            if cell.locked {
-                if end.off > at.off {
-                    end.off += 2 * MARK;
+            };
+            for (off, object) in para.objects_with_offsets() {
+                let at = || Pos::new(story, path.clone(), off);
+                match object {
+                    InlineObject::ControlStart { control } => {
+                        let id = control.tag.strip_prefix(BEGIN).map(str::to_owned);
+                        open.push((at(), id));
+                    }
+                    InlineObject::ControlEnd => match open.pop() {
+                        Some((from, Some(id))) => {
+                            let is_right = from.path == path
+                                && from.off + 2 * MARK == off
+                                && para.object_at(from.off + MARK).and_then(cell_of) == Some(&id)
+                                && report.cell(&id).is_some_and(|cell| cell.locked);
+                            if !is_right {
+                                out.extend([from, at()]);
+                            }
+                        }
+                        Some((_, None)) => {}
+                        None => ends.push(at()),
+                    },
+                    _ => {}
                 }
-            } else {
-                let gone = [at.off - MARK, at.off + MARK];
-                end.off -= gone.into_iter().filter(|from| *from < end.off).count() * MARK;
             }
+        }
+        let is_other = open.iter().any(|(_, id)| id.is_none());
+        out.extend(
+            open.into_iter()
+                .filter(|(_, id)| id.is_some())
+                .map(|(at, _)| at),
+        );
+        if !is_other {
+            out.extend(ends);
         }
     }
-    Ok(())
+    out
+}
+
+/// Gives each cell that is locked its lock, wherever it is, and takes away all others. Whether that
+/// changed anything.
+fn fix_locks(session: &mut Session, report: &Report) -> Result<bool, CmdError> {
+    let mut broken = broken_locks(&session.doc, report);
+    // From the last, so that the places before stay right.
+    broken.sort();
+    for at in broken.iter().rev() {
+        let para = session.doc.para_mut(at.story, &at.path)?;
+        para.delete(at.off, at.off + MARK)?;
+        move_caret(
+            session,
+            at,
+            |off| if off > at.off { off - MARK } else { off },
+        );
+    }
+    let mut changed = !broken.is_empty();
+    for (id, at) in places(&session.doc).iter().rev() {
+        let Some(cell) = report.cell(id).filter(|cell| cell.locked) else {
+            continue;
+        };
+        let used = used_ids(&session.doc);
+        let para = session.doc.para_mut(at.story, &at.path)?;
+        if is_locked(para, id, at.off) {
+            continue;
+        }
+        let mut look = para.props_of_char(at.off).clone();
+        if is_ours(look.color) {
+            // Only the cell itself has the color of its condition.
+            let plain = cell.plain.first();
+            look.color = plain.and_then(|name| TextColor::parse(name));
+        }
+        let control = ContentControl {
+            id: (1..=i64::from(i32::MAX))
+                .map(|number| control_id(id, number))
+                .find(|id| !used.contains(id)),
+            tag: format!("{BEGIN}{id}"),
+            title: cell.label.chars().take(60).collect(),
+            lock: ControlLock::SdtContentLocked,
+            ..ContentControl::default()
+        };
+        let start = InlineObject::ControlStart {
+            control: Box::new(control),
+        };
+        para.insert_object(at.off + MARK, InlineObject::ControlEnd, &look)?;
+        para.insert_object(at.off, start, &look)?;
+        // The caret stays where it is in the text.
+        move_caret(
+            session,
+            at,
+            |off| if off > at.off { off + 2 * MARK } else { off },
+        );
+        changed = true;
+    }
+    Ok(changed)
+}
+
+fn move_caret(session: &mut Session, at: &Pos, to: impl Fn(usize) -> usize) {
+    for end in [&mut session.sel.anchor, &mut session.sel.focus] {
+        if end.story == at.story && end.path == at.path {
+            end.off = to(end.off);
+        }
+    }
+}
+
+/// The numbers of the content controls that there are.
+fn used_ids(doc: &Document) -> HashSet<i64> {
+    let ranges = stories(doc)
+        .into_iter()
+        .flat_map(|story| doc.control_ranges(story));
+    ranges.filter_map(|range| range.control.id).collect()
 }
 
 /// The number of a lock. Word wants each to have another one.
@@ -453,6 +626,22 @@ pub(crate) fn is_unchanged(doc: &Document, before: &Cell) -> bool {
     })
 }
 
+/// The project that the cells in the text are linked to, without the cell `except`.
+pub(crate) fn tied<'a>(
+    doc: &Document,
+    report: &'a Report,
+    except: Option<&str>,
+) -> Option<&'a ProjectRef> {
+    let is_link = |id: &str| {
+        let cell = report.cell(id);
+        cell.is_some_and(|cell| matches!(cell.kind, Kind::Link { .. }))
+    };
+    let is_tied = places(doc)
+        .iter()
+        .any(|(id, _)| Some(id.as_str()) != except && is_link(id));
+    report.project.as_ref().filter(|_| is_tied)
+}
+
 /// The parameters for [`put`].
 pub(crate) fn to_put(cell: &Cell, project: Option<&ProjectRef>, text: &str, place: bool) -> Value {
     json!({"cell": cell, "project": project, "text": text, "place": place})
@@ -467,8 +656,9 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     let text = value["text"].as_str().unwrap_or_default().to_owned();
     let mut report = report(&session.doc).map_err(CmdError::Failed)?;
     if let Some(project) = project {
-        let other = report.project.as_ref().filter(|held| held.id != project.id);
-        if let Some(other) = other {
+        // One that no cell in the text is linked to is no longer the project of this report.
+        let other = tied(&session.doc, &report, Some(&cell.id));
+        if let Some(other) = other.filter(|held| held.id != project.id) {
             let why = format!("This report is linked to the project “{}”.", other.name);
             return Err(CmdError::Failed(why));
         }
@@ -522,8 +712,7 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
         let after = session.doc.insert_object(&at, field, &look)?;
         session.sel = wordcraft_engine::Selection::caret(after);
     }
-    let held = report.cells.into_iter().find(|held| held.id == id);
-    lock(session, &held.unwrap_or(cell))?;
+    fix_locks(session, &report)?;
     Ok(json!({"cell": id}))
 }
 
@@ -533,9 +722,7 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     reason = "a test may stop at the first thing that is wrong"
 )]
 mod tests {
-    use reports_cells::{
-        ColorRule, Gone, Kind, NumberStyle, Shape, Value as Figure, When, work_out,
-    };
+    use reports_cells::{ColorRule, Gone, NumberStyle, Shape, Value as Figure, When, work_out};
 
     use super::*;
     use crate::commands;
@@ -1087,5 +1274,155 @@ mod tests {
         let params = to_put(&cell("a", 1.), None, "1", true);
         assert!(session.run(commands::PUT, &params).is_err());
         assert_eq!(session.doc.custom_prop(RECORD), Some("{\"cells\": 5}"));
+    }
+
+    fn save_and_open(held: &mut Session, name: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = json!({"path": dir.path().join(name)});
+        held.run("file.saveAs", &path).unwrap();
+        // Else it would only go to the one that is open.
+        *held = session();
+        held.run("file.open", &path).unwrap();
+    }
+
+    #[test]
+    fn a_long_record_is_whole_in_each_format() {
+        for name in ["a.report.docx", "a.report.odt"] {
+            let mut session = session();
+            for ix in 0..60 {
+                let mut cell = cell(&format!("{ix:032x}"), f64::from(ix));
+                cell.label = format!("Μια ετικέτα με κενά  {ix}");
+                add(&mut session, &cell, "1");
+            }
+            let before = report(&session.doc).unwrap();
+            save_and_open(&mut session, name);
+            assert_eq!(report(&session.doc).unwrap().cells.len(), 60, "{name}");
+            assert!(session.doc.custom_prop(&piece_name(3)).is_some());
+            assert_eq!(places(&session.doc).len(), 60, "{name}");
+            // A shorter one leaves no piece behind.
+            let few = Report {
+                cells: before.cells[..2].to_vec(),
+                ..before
+            };
+            keep(&mut session.doc, &few).unwrap();
+            assert_eq!(report(&session.doc).unwrap(), few);
+            assert_eq!(session.doc.custom_prop(&piece_name(2)), None);
+        }
+    }
+
+    #[test]
+    fn a_deleted_cell_is_not_in_the_file_for_ever() {
+        let mut session = session();
+        add(&mut session, &cell("secret", 1.), "SECRET");
+        add(&mut session, &cell("used", 2.), "2");
+        let mut sum = cell("sum", 3.);
+        sum.kind = Kind::Formula {
+            formula: "=⟦used.value⟧*2".into(),
+        };
+        add(&mut session, &sum, "4");
+        session.run("caret.docStart", &json!({})).unwrap();
+        for _ in "Materiality is ".chars() {
+            assert!(run(&mut session, "text.delete"));
+        }
+        assert!(run(&mut session, "text.delete") && run(&mut session, "text.delete"));
+        assert_eq!(places(&session.doc).len(), 1);
+        drop_deleted(&mut session);
+        let ids = |session: &Session| {
+            let report = report(&session.doc).unwrap();
+            let ids = report.cells.iter().map(|cell| cell.id.clone());
+            ids.collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(ids(&session), "secret used sum", "undo may want them");
+        save_and_open(&mut session, "a.report.docx");
+        drop_deleted(&mut session);
+        assert_eq!(ids(&session), "used sum");
+        assert!(!session.dirty);
+        assert_eq!(session.doc.custom_prop("Slide.secret"), None);
+        assert_eq!(session.doc.custom_prop("Slide.used"), Some("2"));
+    }
+
+    #[test]
+    fn a_report_leaves_a_project_with_its_last_link() {
+        let project = |id: &str| ProjectRef {
+            id: id.into(),
+            name: id.into(),
+            path: "somewhere".into(),
+        };
+        let mut session = session();
+        let first = cell("a", 1.);
+        let link = |session: &mut Session, cell: &Cell, to: &str, is_new: bool| {
+            let params = to_put(cell, Some(&project(to)), "1", is_new);
+            session.run(commands::PUT, &params).is_ok()
+        };
+        assert!(link(&mut session, &first, "one", true));
+        assert!(!link(&mut session, &cell("b", 1.), "two", true));
+        assert!(link(&mut session, &first, "two", false), "it is alone");
+        assert_eq!(report(&session.doc).unwrap().project.unwrap().id, "two");
+        assert!(run(&mut session, "text.backspace"));
+        assert!(places(&session.doc).is_empty());
+        assert!(link(&mut session, &cell("b", 1.), "three", true));
+    }
+
+    #[test]
+    fn a_struck_out_value_stays_what_it_was() {
+        let mut session = session();
+        add(&mut session, &cell("a", 100.), "100");
+        session.doc.settings.track_changes = true;
+        assert!(run(&mut session, "text.backspace"));
+        let now = shown(&session, 120.);
+        show(&mut session, &now);
+        let result = |session: &Session| {
+            let at = places(&session.doc)[0].1.clone();
+            let para = session.doc.para_at(&at).unwrap();
+            match para.object_at(at.off) {
+                Some(InlineObject::Field { result, .. }) => result.clone(),
+                _ => String::new(),
+            }
+        };
+        assert_eq!(result(&session), "100");
+        assert!(run(&mut session, "review.rejectAll"));
+        show(&mut session, &now);
+        assert_eq!(result(&session), "120");
+    }
+
+    #[test]
+    fn a_lock_stays_whole_whatever_is_put_beside_it() {
+        let locks = |session: &Session| {
+            let report = report(&session.doc).unwrap();
+            let places = places(&session.doc);
+            let is_right = places.iter().all(|(id, at)| {
+                let is_locked = is_locked(session.doc.para_at(at).unwrap(), id, at.off);
+                is_locked == report.cell(id).is_some_and(|cell| cell.locked)
+            });
+            (
+                places.len(),
+                is_right && broken_locks(&session.doc, &report).is_empty(),
+            )
+        };
+        let table = json!({"rows": 1, "cols": 2});
+        for (id, params) in [
+            ("insert.table", table),
+            ("review.newComment", json!({"text": "x"})),
+            ("references.footnote", json!({})),
+            ("text.backspace", json!({})),
+            ("text.delete", json!({})),
+        ] {
+            for step in 0..4 {
+                let mut session = session();
+                let mut locked = cell("a", 1.);
+                locked.locked = true;
+                add(&mut session, &locked, "1");
+                add(&mut session, &cell("b", 1.), "1");
+                session.run("caret.docStart", &json!({})).unwrap();
+                for _ in 0.."Materiality is ".len() + step {
+                    session.run("caret.right", &json!({})).unwrap();
+                }
+                let _ = session.run(id, &params);
+                let now = shown(&session, 1.);
+                show(&mut session, &now);
+                assert!(locks(&session).0 > 0 && locks(&session).1, "{id} {step}");
+                assert!(!show(&mut session, &now), "{id} {step}");
+            }
+        }
     }
 }

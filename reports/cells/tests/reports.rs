@@ -653,3 +653,96 @@ fn a_record_without_properties_is_read_as_before() {
     let again = serde_json::to_string(&report).unwrap();
     assert!(!again.contains("locked") && !again.contains("colors"));
 }
+
+/// Copies a project for the next year. It keeps its id.
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &to);
+        } else {
+            std::fs::copy(entry.path(), to).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_report_shows_its_own_copy_of_a_project_and_no_other() {
+    let client = Client::new();
+    client.say("2026");
+    let report = client.report(vec![client.link("a", &client.text, None)]);
+    let next_year = client.dir.path().join("Next year");
+    copy(&client.root, &next_year);
+    let old = client.root.clone();
+    let path = next_year.join(client.path.strip_prefix(&old).unwrap());
+    let client = Client {
+        root: next_year.clone(),
+        path,
+        ..client
+    };
+    client.say("2027");
+    let (mut live, heard) = live();
+    live.follow(report.clone(), vec![old.join("a.report.docx")]);
+    let update = next(&heard, |_| true);
+    assert_eq!(update.cells[0].text, "2026");
+    assert_eq!(update.root.as_ref(), Some(&old));
+    let second = live.follow(report.clone(), vec![next_year.join("a.report.docx")]);
+    let update = next(&heard, |update| update.report == second);
+    assert_eq!(update.cells[0].text, "2027");
+    assert_eq!(update.root.as_ref(), Some(&next_year));
+    // The other year's project is where the report was last, but it does not stand in for this one.
+    let away = client.dir.path().join("Away");
+    std::fs::rename(&next_year, &away).unwrap();
+    let update = next(&heard, |update| update.cells[0].gone.is_some());
+    assert_eq!(update.cells[0].gone, Some(Gone::Project));
+    assert_eq!(update.cells[0].text, "2027");
+    std::fs::rename(&away, &next_year).unwrap();
+    let update = next(&heard, |update| update.cells[0].gone.is_none());
+    assert_eq!(update.cells[0].text, "2027");
+}
+
+#[test]
+fn a_file_that_is_no_checklist_stops_nothing() {
+    let client = Client::new();
+    client.say("100");
+    let docs = docs_dir(&client.root);
+    std::fs::write(docs.join("Broken.list"), "").unwrap();
+    std::fs::write(docs.join("Newer.list"), "{\"format\": 99}").unwrap();
+    let report = client.report(vec![client.link("a", &client.text, None)]);
+    assert_eq!(texts(&client.shown(&report)), ["100"]);
+}
+
+#[test]
+fn a_step_that_got_a_table_no_longer_has_the_answer() {
+    let client = Client::new();
+    let report = client.report(vec![client.link("a", &client.table, None)]);
+    let shown = client.shown(&report);
+    assert_eq!(shown[0].gone, Some(Gone::Cell));
+    let source = Snapshot::read(&client.root).unwrap();
+    let choices = source.choices(&GREEK);
+    let steps = choices.iter().flat_map(|list| &list.steps);
+    assert_eq!(steps.filter(|step| !step.rows.is_empty()).count(), 1);
+}
+
+#[test]
+fn a_limit_for_a_percent_is_one_too() {
+    let mut report = Report {
+        project: None,
+        cells: vec![number("a", 0.07, Shape::Percent(0))],
+    };
+    let limit = read_limit(&report, "a", "5", &GREEK).unwrap();
+    assert_eq!(limit, "5%");
+    assert_eq!(typed_limit(&report, "a", &limit, &GREEK), "5%");
+    assert_eq!(read_limit(&report, "a", "5%", &GREEK).unwrap(), "5%");
+    report.cells[0].colors = vec![ColorRule {
+        when: When::Above,
+        limit,
+        color: [1, 2, 3],
+    }];
+    let shown = work_out(&report, Err(Gone::Project), &GREEK);
+    assert_eq!(shown[0].color, Some([1, 2, 3]));
+    report.cells[0].shape = Some(Shape::Number(0));
+    assert_eq!(read_limit(&report, "a", "5", &GREEK).unwrap(), "5");
+}

@@ -52,11 +52,11 @@ fn footer(ok: &str, enabled: bool) -> Vec<FooterButton> {
 /// Shows the body of a dialog in a space of one size. The dialog is measured before it is shown,
 /// and that must not run the body, or each control would be there twice.
 fn body(ui: &mut Ui, height: f32, show: impl FnOnce(&mut Ui)) {
-    let size = egui::vec2(WIDTH, height);
     if ui.is_sizing_pass() {
-        ui.allocate_space(size);
+        ui.allocate_space(egui::vec2(WIDTH, height));
         return;
     }
+    let size = egui::vec2(WIDTH.min(ui.available_width()), height);
     ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
         ui.set_min_size(size);
         show(ui);
@@ -65,12 +65,33 @@ fn body(ui: &mut Ui, height: f32, show: impl FnOnce(&mut Ui)) {
 
 /// The first line of a text, not too long for a list.
 fn short(text: &str) -> String {
+    cut(text, 90)
+}
+
+fn cut(text: &str, most: usize) -> String {
     let line = text.lines().next().unwrap_or_default();
-    let mut out: String = line.chars().take(90).collect();
+    let mut out: String = line.chars().take(most).collect();
     if out.len() < text.trim_end().len() {
         out.push('…');
     }
     out
+}
+
+/// A text as it is searched: capitals, accents and the sigma at the end of a word make no difference.
+fn fold(text: &str) -> String {
+    let small = text.chars().flat_map(char::to_lowercase);
+    let plain = small.map(|letter| match letter {
+        'ά' => 'α',
+        'έ' => 'ε',
+        'ή' => 'η',
+        'ί' | 'ϊ' | 'ΐ' => 'ι',
+        'ό' => 'ο',
+        'ύ' | 'ϋ' | 'ΰ' => 'υ',
+        'ώ' => 'ω',
+        'ς' => 'σ',
+        other => other,
+    });
+    plain.collect()
 }
 
 /// What was clicked in a step.
@@ -96,16 +117,17 @@ pub(crate) struct LinkDialog {
 }
 
 impl LinkDialog {
-    /// `near` is where the report is, or where the project was last.
+    /// `tied` is the project that other cells are linked to. `near` is where the report is, or where
+    /// the project was last.
     pub(crate) fn new(
         held: Option<Cell>,
-        report: &Report,
+        tied: Option<&ProjectRef>,
         near: &[PathBuf],
         style: NumberStyle,
     ) -> Self {
         let mut out = Self {
             held,
-            fixed: report.project.as_ref().map(|project| project.id.clone()),
+            fixed: tied.map(|project| project.id.clone()),
             project: None,
             choices: Vec::new(),
             trouble: None,
@@ -127,13 +149,16 @@ impl LinkDialog {
 
     /// Reads the project that `place` is in.
     fn open(&mut self, place: &Path) {
-        let project = place
-            .ancestors()
-            .find_map(find_project_root)
-            .and_then(|root| load_project(&root).ok());
-        let Some(project) = project else {
+        let Some(root) = place.ancestors().find_map(find_project_root) else {
             self.trouble = Some("There is no Slide project in this folder.".into());
             return;
+        };
+        let project = match load_project(&root) {
+            Ok(project) => project,
+            Err(why) => {
+                self.trouble = Some(format!("This project cannot be read: {why}"));
+                return;
+            }
         };
         if self.fixed.as_ref().is_some_and(|id| *id != project.file.id) {
             self.trouble = Some("The other cells are linked to another project.".into());
@@ -190,7 +215,7 @@ impl LinkDialog {
     }
 
     fn lists(&mut self, ui: &mut Ui) {
-        let search = self.search.trim().to_lowercase();
+        let search = fold(self.search.trim());
         let mut clicked = None;
         for list in &self.choices {
             let steps: Vec<_> = list
@@ -275,7 +300,7 @@ impl LinkDialog {
 }
 
 fn matches(step: &StepChoice, search: &str) -> bool {
-    let holds = |text: &str| text.to_lowercase().contains(search);
+    let holds = |text: &str| fold(text).contains(search);
     search.is_empty()
         || [&step.code, &step.text, &step.answer]
             .into_iter()
@@ -312,6 +337,7 @@ impl StackDialog for LinkDialog {
         };
         let shown = Dialog::new("Link to Slide".to_owned())
             .buttons(footer(ok, self.picked.is_some()))
+            .close_on_enter(self.picked.is_some())
             .show(ui, |ui, _| body(ui, HEIGHT, |ui| self.body(ui)));
         shown.output.result(|| {
             let (kind, label, text) = self.picked.clone()?;
@@ -319,6 +345,8 @@ impl StackDialog for LinkDialog {
             let cell = match self.held.clone() {
                 Some(held) => Cell {
                     label,
+                    // The number format was for what it showed before.
+                    shape: held.shape.filter(|_| held.kind == kind),
                     kind,
                     ..held
                 },
@@ -412,6 +440,8 @@ impl FormulaDialog {
 
     fn body(&mut self, ui: &mut Ui) {
         ui.label("Click a cell to put it in the formula.");
+        let field = ui.scope_id().with("formula");
+        let mut clicked = None;
         let shown = work_out(&self.report, Err(Gone::Project), &self.style);
         ScrollArea::vertical()
             .auto_shrink([false, true])
@@ -424,15 +454,19 @@ impl FormulaDialog {
                         }
                         let name = format!("A{}", row + 1);
                         if ui.button(&name).clicked() {
-                            self.typed.push_str(&name);
+                            clicked = Some(name);
                         }
-                        ui.label(short(&shown.text));
-                        ui.weak(short(&cell.label));
+                        ui.label(cut(&shown.text, 30));
+                        ui.weak(cut(&cell.label, 50));
                         ui.end_row();
                     }
                 });
             });
+        if let Some(name) = clicked {
+            type_in(ui, field, &mut self.typed, &name);
+        }
         let edit = egui::TextEdit::singleline(&mut self.typed)
+            .id(field)
             .desired_width(WIDTH)
             .font(egui::TextStyle::Monospace);
         ui.add(edit);
@@ -452,6 +486,27 @@ impl FormulaDialog {
             Err(why) => ui.colored_label(ui.visuals().error_fg_color, why),
         };
     }
+}
+
+/// Puts `new` where the caret of a field is, or over what is selected in it, and goes on from there.
+fn type_in(ui: &Ui, field: egui::Id, text: &mut String, new: &str) {
+    let count = text.chars().count();
+    let mut state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+    let range = state.cursor.char_range();
+    let (from, to) = range.map_or((count, count), |range| {
+        let ends = [range.primary.index, range.secondary.index].map(usize::from);
+        let ends = ends.map(|end| end.min(count));
+        (ends[0].min(ends[1]), ends[0].max(ends[1]))
+    });
+    let head: String = text.chars().take(from).collect();
+    let tail: String = text.chars().skip(to).collect();
+    *text = format!("{head}{new}{tail}");
+    let at = egui::text::CCursor::new(from + new.chars().count());
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::one(at)));
+    state.store(ui.ctx(), field);
+    ui.memory_mut(|memory| memory.request_focus(field));
 }
 
 /// What is wrong with a formula.
@@ -478,8 +533,10 @@ impl StackDialog for FormulaDialog {
 
     fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let ok = if self.is_new { "Insert" } else { "Change" };
+        let is_good = self.made().is_ok();
         let shown = Dialog::new("Formula Cell".to_owned())
-            .buttons(footer(ok, self.made().is_ok()))
+            .buttons(footer(ok, is_good))
+            .close_on_enter(is_good)
             .show(ui, |ui, _| body(ui, HEIGHT / 1.5, |ui| self.body(ui)));
         shown.output.result(|| {
             let (cell, text) = self.made().ok()?;
@@ -541,6 +598,10 @@ impl PropertiesDialog {
         let mut report = self.report.clone();
         let mut cell = self.cell.clone();
         cell.colors.clear();
+        // How a limit is read goes by the number format that is chosen now.
+        let place = report.cells.iter().position(|held| held.id == cell.id);
+        let place = place.ok_or("The cell is gone.")?;
+        report.cells[place].clone_from(&cell);
         for (ix, condition) in self.conditions.iter().enumerate() {
             let limit = if condition.when == When::Empty {
                 String::new()
@@ -557,8 +618,7 @@ impl PropertiesDialog {
                 color: condition.color,
             });
         }
-        let held = report.cells.iter_mut().find(|held| held.id == cell.id);
-        held.ok_or("The cell is gone.")?.clone_from(&cell);
+        report.cells[place].clone_from(&cell);
         let shown = work_out(&report, Err(Gone::Project), &self.style);
         let shown = shown.into_iter().find(|shown| shown.id == cell.id);
         Ok((cell, shown.ok_or("The cell is gone.")?))
@@ -667,7 +727,7 @@ impl PropertiesDialog {
     fn colors(&mut self, ui: &mut Ui) {
         let mut gone = None;
         for (ix, condition) in self.conditions.iter_mut().enumerate() {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let name_of = |when| CONDITIONS.iter().find(|(_, held)| *held == when);
                 egui::ComboBox::from_id_salt(("condition", ix))
                     .width(90.)
@@ -717,8 +777,10 @@ impl StackDialog for PropertiesDialog {
     }
 
     fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+        let is_good = self.made().is_ok();
         let shown = Dialog::new("Cell Properties".to_owned())
-            .buttons(footer("Change", self.made().is_ok()))
+            .buttons(footer("Change", is_good))
+            .close_on_enter(is_good)
             .show(ui, |ui, _| body(ui, HEIGHT, |ui| self.body(ui)));
         shown.output.result(|| {
             let (cell, shown) = self.made().ok()?;
@@ -763,8 +825,11 @@ impl ProjectDialog {
             count => format!("The report has {count} cells."),
         };
         ui.label(count);
+        if !self.overview.is_read {
+            ui.weak("They are still being read.");
+        }
         if self.overview.look_at.is_empty() {
-            if self.overview.cells > 0 {
+            if self.overview.cells > 0 && self.overview.is_read {
                 ui.label("All of them are up to date.");
             }
             return;
@@ -799,5 +864,39 @@ impl StackDialog for ProjectDialog {
             return Some(DialogResult::Ok(picked));
         }
         shown.output.result(String::new)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_search_goes_by_letters_not_by_accents() {
+        for typed in ["ΕΛΕΓΧΟΣ", "ελεγχος", "Έλεγχος", "έλεγχοσ"] {
+            assert_eq!(fold(typed), "ελεγχοσ");
+        }
+        assert!(fold("Προσωπικό").contains(&fold("ΠΡΟΣ")));
+        assert_eq!(fold("ΰΐ"), "υι");
+    }
+
+    #[test]
+    fn a_name_goes_where_the_caret_is() {
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let field = egui::Id::unique("field");
+            let mut text = "=SUM()".to_owned();
+            type_in(ui, field, &mut text, "A1");
+            assert_eq!(text, "=SUM()A1", "nothing was clicked in it yet");
+            let mut state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+            let at = egui::text::CCursor::new(5);
+            let range = egui::text::CCursorRange::one(at);
+            state.cursor.set_char_range(Some(range));
+            state.store(ui.ctx(), field);
+            type_in(ui, field, &mut text, "A2");
+            type_in(ui, field, &mut text, ";A3");
+            assert_eq!(text, "=SUM(A2;A3)A1");
+        });
+        out.textures_delta.clear();
     }
 }

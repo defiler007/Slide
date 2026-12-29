@@ -7,8 +7,10 @@
 use std::cmp::Ordering;
 use std::path::PathBuf;
 
-use arke_project::{CellId, Fault, Figure, Shape};
+use arke_project::{CellId, Fault, Figure, Shape, is_formula};
 use serde::{Deserialize, Serialize};
+
+use crate::work_out::used;
 
 /// All cells of a report, and the project they are linked to.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -25,6 +27,19 @@ impl Report {
     /// The cell with this id.
     pub fn cell(&self, id: &str) -> Option<&Cell> {
         self.cells.iter().find(|cell| cell.id == id)
+    }
+
+    /// The ids of the cells that the formulas of `cell` work with, also those of its colors.
+    pub fn used_by<'a>(&'a self, cell: &'a Cell) -> impl Iterator<Item = &'a str> {
+        let own = match &cell.kind {
+            Kind::Formula { formula } => Some(formula.as_str()),
+            Kind::Link { .. } => None,
+        };
+        let limits = cell.colors.iter().map(|rule| rule.limit.as_str());
+        let limits = limits.filter(|limit| is_formula(limit));
+        own.into_iter()
+            .chain(limits)
+            .flat_map(|formula| used(self, formula))
     }
 }
 

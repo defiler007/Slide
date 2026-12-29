@@ -29,6 +29,7 @@ use craft::dialogs::service::{FilePanels, FileService};
 use craft::host::target::{Backend, ShellInfo};
 use craft::host::{Host, Wake};
 use craft::platform::clipboard::{Clipboard, ClipboardImage, SystemClipboard};
+use craft::platform::logs::{self, LogNames, crash};
 use craft::platform::open::{DroppedFile, FileIntake, IntakeSender};
 use craft::print::spool::Spool;
 use craft::settings::SharedSettings;
@@ -52,7 +53,7 @@ const APP_ID: &str = "slide.reports";
 
 struct App {
     word: WordApp,
-    joint: Option<Joint>,
+    joint: Joint,
     about: About,
     style: NumberStyle,
     panels: FilePanels,
@@ -64,6 +65,12 @@ struct App {
 impl App {
     /// Opens the dialogs that were asked for, and does what they were answered.
     fn cells(&mut self) {
+        // Its settings can put the ribbon back as WordCraft has it, which knows no such tab.
+        if self.word.session.ribbon.ribbon_is_default()
+            && let Err(why) = commands::add_tab(&mut self.word.session)
+        {
+            log::warn!("ribbon: {why}");
+        }
         for ask in commands::asked() {
             if let Err(why) = self.ask(ask) {
                 self.word.status_long(why);
@@ -93,8 +100,7 @@ impl App {
         let session = &self.word.session;
         let report = doc_cells::report(&session.doc)?;
         if ask == Ask::Project {
-            let joint = self.joint.as_ref().ok_or("The cells are not followed.")?;
-            let dialog = ProjectDialog::new(joint.overview());
+            let dialog = ProjectDialog::new(self.joint.overview());
             self.word.dialog_host_mut().open(dialog);
             return Ok(());
         }
@@ -125,7 +131,9 @@ impl App {
         } else {
             let last = report.project.as_ref().map(|project| project.path.clone());
             let near: Vec<PathBuf> = session.path.iter().cloned().chain(last).collect();
-            let dialog = LinkDialog::new(held, &report, &near, self.style);
+            let except = held.as_ref().map(|cell| cell.id.as_str());
+            let tied = doc_cells::tied(&session.doc, &report, except);
+            let dialog = LinkDialog::new(held, tied, &near, self.style);
             self.word.dialog_host_mut().open(dialog);
         }
         Ok(())
@@ -173,9 +181,7 @@ impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.word.logic(ctx);
         self.cells();
-        if let Some(joint) = &mut self.joint {
-            joint.step(&mut self.word);
-        }
+        self.joint.step(&mut self.word);
         self.panels
             .pump_with(self.word.dialog_host_mut(), Some(&*frame));
         if self.word.quit_requested && !self.word.printing.busy() {
@@ -188,9 +194,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         embed::before_ui(ui.ctx(), frame);
         self.word.ui(ui);
-        if let Some(joint) = &self.joint {
-            joint.mark(&mut self.word, ui);
-        }
+        self.joint.mark(&mut self.word, ui);
         self.word.show_print_properties(ui.ctx());
         self.panels
             .pump_with(self.word.dialog_host_mut(), Some(&*frame));
@@ -303,6 +307,14 @@ fn main() -> eframe::Result {
         let _ = std::io::Write::write_fmt(&mut out, format_args!("{NAME}: {why}\n"));
         std::process::exit(2);
     }
+    let logger = logs::install(LogNames::new("slide-reports"));
+    let logs_dir = wordcraft_control_key::settings_dir().map(|dir| dir.join("logs"));
+    if let (Some(logger), Some(dir)) = (logger, &logs_dir)
+        && let Err(why) = logger.attach_dir(dir)
+    {
+        log::warn!("no log file: {why}");
+    }
+    crash::install(NAME, env!("CARGO_PKG_VERSION"), logs_dir);
     let files: Vec<String> = std::env::args().skip(1).collect();
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -415,6 +427,11 @@ impl Start {
         let mut app = WordApp::new(session, services)
             .with_host(host)
             .with_settings(settings.clone());
+        if let Some(state) = &cc.wgpu_render_state {
+            // Without a graphics card, animations would take the processor's time.
+            let kind = state.adapter.get_info().device_type;
+            app.set_software_drawing(kind == eframe::wgpu::DeviceType::Cpu);
+        }
         // Its updates would put WordCraft in the place of this program.
         app.disable_self_update();
         // An empty name is someone's choice.
@@ -427,6 +444,10 @@ impl Start {
             Ok(true) => app.ui.show_discord = false,
             Ok(false) => {}
             Err(why) => log::warn!("ribbon: {why}"),
+        }
+        if let Some(dir) = wordcraft_control_key::settings_dir() {
+            // For checking the spelling in other languages. One is only fetched when asked for.
+            wordcraft_engine::packs::use_font_store_in(dir.join("FontStore"), true);
         }
         let doc = app.session.normal_document();
         app.replace_startup_document(doc);
@@ -441,9 +462,7 @@ impl Start {
                 app.report_open_failure(file, &why);
             }
         }
-        let joint = Joint::new(&ctx, style)
-            .inspect_err(|why| log::error!("cells: {why}"))
-            .ok();
+        let joint = Joint::new(&ctx, style);
         Ok(App {
             word: app,
             joint,
