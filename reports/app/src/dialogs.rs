@@ -10,12 +10,15 @@ use std::sync::mpsc::{Receiver, channel};
 use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{Dialog, DialogId, DialogResult, DialogStack, StackDialog, dialog_id};
 use craft::ui::sections::{DialogRole, FooterButton};
-use egui::{RichText, ScrollArea, Ui};
+use egui::{Color32, RichText, ScrollArea, Ui};
 use reports_cells::{
-    BadFormula, Cell, CellId, Gone, Held, Kind, ListChoice, NumberStyle, ProjectRef, Report, Shape,
-    Snapshot, StepChoice, cell_name, find_project_root, load_project, read_formula, typed_formula,
-    work_out,
+    BadFormula, Cell, CellId, ColorRule, Gone, Kind, ListChoice, NumberStyle, ProjectRef, Report,
+    Shape, Shown, Snapshot, StepChoice, When, cell_name, find_project_root, load_project,
+    read_formula, read_limit, typed_formula, typed_limit, work_out,
 };
+
+use crate::doc_cells::COLORS;
+use crate::joint::Overview;
 
 const WIDTH: f32 = 620.;
 const HEIGHT: f32 = 460.;
@@ -28,6 +31,8 @@ pub(crate) struct Made {
     pub(crate) text: String,
     /// It is not in the text yet.
     pub(crate) is_new: bool,
+    /// What it was when the dialog opened.
+    pub(crate) before: Option<Cell>,
 }
 
 /// An id that no other cell has.
@@ -317,18 +322,13 @@ impl StackDialog for LinkDialog {
                     kind,
                     ..held
                 },
-                None => Cell {
-                    id: new_id()?,
-                    label,
-                    kind,
-                    shape: None,
-                    last: Held::default(),
-                },
+                None => Cell::new(new_id()?, label, kind),
             };
             Some(Made {
                 cell,
                 project: self.project.clone(),
                 text,
+                before: self.held.clone(),
                 is_new,
             })
         })
@@ -352,12 +352,14 @@ pub(crate) struct FormulaDialog {
     id: String,
     typed: String,
     is_new: bool,
+    before: Option<Cell>,
     style: NumberStyle,
 }
 
 impl FormulaDialog {
     /// Without `id` it is a new cell. `None` if the system gives no random numbers for its id.
     pub(crate) fn new(mut report: Report, id: Option<&str>, style: NumberStyle) -> Option<Self> {
+        let before = id.and_then(|id| report.cell(id)).cloned();
         let (id, typed, is_new) = if let Some(id) = id {
             let typed = match &report.cell(id)?.kind {
                 Kind::Formula { formula } => typed_formula(&report, id, formula, &style),
@@ -366,15 +368,12 @@ impl FormulaDialog {
             (id.to_owned(), typed, false)
         } else {
             let id = new_id()?;
-            report.cells.push(Cell {
-                id: id.clone(),
-                label: String::new(),
-                kind: Kind::Formula {
-                    formula: String::new(),
-                },
-                shape: None,
-                last: Held::default(),
-            });
+            let kind = Kind::Formula {
+                formula: String::new(),
+            };
+            report
+                .cells
+                .push(Cell::new(id.clone(), String::new(), kind));
             (id, "=".to_owned(), true)
         };
         Some(Self {
@@ -382,6 +381,7 @@ impl FormulaDialog {
             id,
             typed,
             is_new,
+            before,
             style,
         })
     }
@@ -488,7 +488,316 @@ impl StackDialog for FormulaDialog {
                 project: None,
                 text,
                 is_new: self.is_new,
+                before: self.before.clone(),
             })
         })
+    }
+}
+
+const CONDITIONS: [(&str, When); 5] = [
+    ("is below", When::Below),
+    ("is above", When::Above),
+    ("is", When::Equal),
+    ("is not", When::Other),
+    ("is empty", When::Empty),
+];
+
+/// The most decimals that a number can be written with here.
+const DECIMALS: u8 = 6;
+
+/// A condition as it is typed.
+struct Condition {
+    when: When,
+    limit: String,
+    color: [u8; 3],
+}
+
+/// Changes how a cell looks and behaves.
+pub(crate) struct PropertiesDialog {
+    report: Report,
+    cell: Cell,
+    conditions: Vec<Condition>,
+    style: NumberStyle,
+}
+
+impl PropertiesDialog {
+    pub(crate) fn new(report: Report, id: &str, style: NumberStyle) -> Option<Self> {
+        let cell = report.cell(id)?.clone();
+        let conditions = cell.colors.iter().map(|rule| Condition {
+            when: rule.when,
+            limit: typed_limit(&report, id, &rule.limit, &style),
+            color: rule.color,
+        });
+        Some(Self {
+            conditions: conditions.collect(),
+            report,
+            cell,
+            style,
+        })
+    }
+
+    /// The cell with what is chosen now, and what that shows.
+    fn made(&self) -> Result<(Cell, Shown), String> {
+        let mut report = self.report.clone();
+        let mut cell = self.cell.clone();
+        cell.colors.clear();
+        for (ix, condition) in self.conditions.iter().enumerate() {
+            let limit = if condition.when == When::Empty {
+                String::new()
+            } else {
+                read_limit(&report, &cell.id, &condition.limit, &self.style)
+                    .map_err(|why| format!("Condition {}: {}", ix + 1, say(&why)))?
+            };
+            if limit.is_empty() && condition.when != When::Empty {
+                return Err(format!("Condition {} has nothing to compare with.", ix + 1));
+            }
+            cell.colors.push(ColorRule {
+                when: condition.when,
+                limit,
+                color: condition.color,
+            });
+        }
+        let held = report.cells.iter_mut().find(|held| held.id == cell.id);
+        held.ok_or("The cell is gone.")?.clone_from(&cell);
+        let shown = work_out(&report, Err(Gone::Project), &self.style);
+        let shown = shown.into_iter().find(|shown| shown.id == cell.id);
+        Ok((cell, shown.ok_or("The cell is gone.")?))
+    }
+
+    fn body(&mut self, ui: &mut Ui) {
+        ui.label(RichText::new(short(&self.cell.label)).strong());
+        ui.horizontal(|ui| match self.made() {
+            Ok((_, shown)) => {
+                let text = if shown.text.is_empty() {
+                    "empty".to_owned()
+                } else {
+                    short(&shown.text)
+                };
+                ui.label("Shows:");
+                // On white, as on the page.
+                let [r, g, b] = shown.color.unwrap_or_default();
+                let text = RichText::new(text)
+                    .strong()
+                    .color(Color32::from_rgb(r, g, b));
+                egui::Frame::new()
+                    .fill(Color32::WHITE)
+                    .corner_radius(2)
+                    .inner_margin(egui::Margin::symmetric(6, 1))
+                    .show(ui, |ui| ui.label(text));
+            }
+            Err(why) => {
+                ui.colored_label(ui.visuals().error_fg_color, why);
+            }
+        });
+        ui.separator();
+        ui.label(RichText::new("Number format").strong());
+        self.format(ui);
+        ui.separator();
+        ui.label(RichText::new("Behaviour").strong());
+        ui.checkbox(
+            &mut self.cell.locked,
+            "Locked: it cannot be deleted, or given another link or formula. New values still come.",
+        );
+        ui.checkbox(
+            &mut self.cell.required,
+            "Must be filled in: it is marked in red while it is empty.",
+        );
+        ui.separator();
+        ui.label(RichText::new("Color by condition").strong());
+        ui.weak(
+            "The first that holds counts. Compare with a number, a text or a cell, such as A2.",
+        );
+        ScrollArea::vertical()
+            .auto_shrink([false, true])
+            .max_height(110.)
+            .show(ui, |ui| self.colors(ui));
+        if ui.button("Add condition").clicked() {
+            self.conditions.push(Condition {
+                when: When::Below,
+                limit: "0".into(),
+                color: COLORS[0].1,
+            });
+        }
+    }
+
+    fn format(&mut self, ui: &mut Ui) {
+        let shape = &mut self.cell.shape;
+        let mut decimals = match *shape {
+            Some(Shape::Number(decimals) | Shape::Percent(decimals)) => Some(decimals),
+            _ => None,
+        };
+        let now = decimals.unwrap_or(2);
+        ui.horizontal(|ui| {
+            let of_link = matches!(self.cell.kind, Kind::Link { .. });
+            let own = if of_link {
+                "As in the checklist"
+            } else {
+                "As it comes"
+            };
+            let shapes = [
+                (own, None, shape.is_none()),
+                (
+                    "Number",
+                    Some(Shape::Number(now)),
+                    matches!(shape, Some(Shape::Number(_))),
+                ),
+                (
+                    "Percent",
+                    Some(Shape::Percent(now)),
+                    matches!(shape, Some(Shape::Percent(_))),
+                ),
+                ("Date", Some(Shape::Date), *shape == Some(Shape::Date)),
+            ];
+            for (name, wanted, is_on) in shapes {
+                if ui.radio(is_on, name).clicked() {
+                    *shape = wanted;
+                }
+            }
+            if let Some(decimals) = &mut decimals {
+                ui.add(egui::DragValue::new(decimals).range(0..=DECIMALS));
+                ui.label("decimals");
+            }
+        });
+        if let (Some(chosen), Some(Shape::Number(held) | Shape::Percent(held))) = (decimals, shape)
+        {
+            *held = chosen;
+        }
+    }
+
+    fn colors(&mut self, ui: &mut Ui) {
+        let mut gone = None;
+        for (ix, condition) in self.conditions.iter_mut().enumerate() {
+            ui.horizontal(|ui| {
+                let name_of = |when| CONDITIONS.iter().find(|(_, held)| *held == when);
+                egui::ComboBox::from_id_salt(("condition", ix))
+                    .width(90.)
+                    .selected_text(name_of(condition.when).map_or("", |(name, _)| name))
+                    .show_ui(ui, |ui| {
+                        for (name, when) in CONDITIONS {
+                            ui.selectable_value(&mut condition.when, when, name);
+                        }
+                    });
+                let limit = egui::TextEdit::singleline(&mut condition.limit)
+                    .background_color(ui.visuals().widgets.inactive.bg_fill)
+                    .desired_width(120.);
+                ui.add_enabled(condition.when != When::Empty, limit);
+                for (name, color) in COLORS {
+                    let [r, g, b] = color;
+                    // White on the color is read in a light and in a dark window.
+                    let is_on = condition.color == color;
+                    let ring = if is_on {
+                        egui::Stroke::new(2., ui.visuals().strong_text_color())
+                    } else {
+                        egui::Stroke::NONE
+                    };
+                    let chip = egui::Button::new(RichText::new(name).color(Color32::WHITE))
+                        .fill(Color32::from_rgb(r, g, b))
+                        .stroke(ring)
+                        .selected(is_on);
+                    if ui.add(chip).clicked() {
+                        condition.color = color;
+                    }
+                }
+                if ui.button("Remove").clicked() {
+                    gone = Some(ix);
+                }
+            });
+        }
+        if let Some(gone) = gone {
+            self.conditions.remove(gone);
+        }
+    }
+}
+
+impl StackDialog for PropertiesDialog {
+    type Result = Option<Made>;
+
+    fn id(&self) -> DialogId {
+        dialog_id("slide.properties")
+    }
+
+    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+        let shown = Dialog::new("Cell Properties".to_owned())
+            .buttons(footer("Change", self.made().is_ok()))
+            .show(ui, |ui, _| body(ui, HEIGHT, |ui| self.body(ui)));
+        shown.output.result(|| {
+            let (cell, shown) = self.made().ok()?;
+            Some(Made {
+                cell,
+                project: None,
+                text: shown.text,
+                is_new: false,
+                before: self.report.cell(&self.cell.id).cloned(),
+            })
+        })
+    }
+}
+
+/// Says which project the report is tied to, and which cells need a look.
+pub(crate) struct ProjectDialog {
+    overview: Overview,
+    picked: Option<String>,
+}
+
+impl ProjectDialog {
+    pub(crate) const fn new(overview: Overview) -> Self {
+        Self {
+            overview,
+            picked: None,
+        }
+    }
+
+    fn body(&mut self, ui: &mut Ui) {
+        if let Some(project) = &self.overview.project {
+            ui.label(RichText::new(&project.name).strong());
+            let path = project.path.display().to_string();
+            ui.add(egui::Label::new(path).selectable(true).wrap());
+        } else {
+            ui.label("This report is not tied to a project yet.");
+            ui.weak("The first cell that is linked to a checklist ties it to that project.");
+        }
+        ui.separator();
+        let count = match self.overview.cells {
+            0 => "The report has no cells.".to_owned(),
+            1 => "The report has 1 cell.".to_owned(),
+            count => format!("The report has {count} cells."),
+        };
+        ui.label(count);
+        if self.overview.look_at.is_empty() {
+            if self.overview.cells > 0 {
+                ui.label("All of them are up to date.");
+            }
+            return;
+        }
+        ui.label("These need a look. Click one to go there:");
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            for (id, what, why) in &self.overview.look_at {
+                let is_picked = self.picked.as_ref() == Some(id);
+                if ui.selectable_label(is_picked, short(what)).clicked() {
+                    self.picked = Some(id.clone());
+                }
+                ui.weak(why);
+            }
+        });
+    }
+}
+
+impl StackDialog for ProjectDialog {
+    /// The cell to go to.
+    type Result = String;
+
+    fn id(&self) -> DialogId {
+        dialog_id("slide.project")
+    }
+
+    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+        let close = FooterButton::new("Close".to_owned(), DialogRole::Cancel);
+        let shown = Dialog::new("Project of This Report".to_owned())
+            .buttons(vec![close])
+            .show(ui, |ui, _| body(ui, HEIGHT / 1.5, |ui| self.body(ui)));
+        if let Some(picked) = self.picked.take() {
+            return Some(DialogResult::Ok(picked));
+        }
+        shown.output.result(String::new)
     }
 }

@@ -7,22 +7,62 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use egui::{Color32, PopupAnchor, Rect, Tooltip, Vec2};
-use reports_cells::{Gone, Held, Kind, Live, NumberStyle, Report, Shown, Update};
-use wordcraft_doc::Pos;
+use egui::{Color32, PopupAnchor, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId};
+use reports_cells::{Gone, Held, Kind, Live, NumberStyle, ProjectRef, Report, Shown, Update};
+use wordcraft_doc::{CharProps, Pos, StoryRef};
+use wordcraft_engine::Session;
 use wordcraft_ui_egui::{WordApp, canvas};
 
-use crate::doc_cells;
+use crate::{commands, doc_cells};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
 const OLD: Color32 = Color32::from_rgba_premultiplied(74, 48, 0, 80);
 
+/// The border of each cell, and of one that must be filled in.
+const BORDER: Color32 = Color32::from_rgb(47, 111, 208);
+const MISSING: Color32 = Color32::from_rgb(200, 32, 32);
+/// The least width of a cell on the page. One without a value has none of its own.
+const LEAST: f32 = 4.;
+const LEAST_MISSING: f32 = 24.;
+
+const NOT_FILLED: &str = "This must be filled in.";
 const HIDDEN: &str = "A rule of the project hides this, so it counts as empty.";
 
 /// What is followed for a document: all but the values, which change by themselves.
 type Followed = (u64, Option<PathBuf>, Report);
+
+/// What the open report is tied to, and which of its cells need a look.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Overview {
+    pub(crate) project: Option<ProjectRef>,
+    pub(crate) cells: usize,
+    /// The id of each cell, what it is, and what is wrong with it.
+    pub(crate) look_at: Vec<(String, String, String)>,
+}
+
+/// A cell on the screen.
+#[derive(Clone, Debug, PartialEq)]
+struct Mark {
+    rect: Rect,
+    fill: Color32,
+    border: Color32,
+    /// What there is to say, if the mouse is over it.
+    said: Option<(String, Option<String>)>,
+}
+
+/// The cells on the screen, within the view of the document.
+#[derive(Clone, Debug, PartialEq)]
+struct Marks {
+    view: Rect,
+    cells: Vec<Mark>,
+}
+
+/// The marks of a further window. What is drawn there is over once this program gets to draw, so
+/// they wait here for the next time.
+type Further = Arc<Mutex<Option<(ViewportId, Marks)>>>;
 
 /// Joins the open document to the thread that follows its project.
 pub(crate) struct Joint {
@@ -38,11 +78,27 @@ pub(crate) struct Joint {
     formulas: HashMap<String, bool>,
     /// What is wrong with the record.
     trouble: Option<String>,
+    /// The look that each document has waiting for what is typed beside a cell.
+    waiting: HashMap<u64, CharProps>,
+    further: Further,
 }
 
 impl Joint {
     pub(crate) fn new(ctx: &egui::Context, style: NumberStyle) -> std::io::Result<Self> {
         let (tell, updates) = channel();
+        let further = Further::default();
+        let waiting = Arc::clone(&further);
+        ctx.on_end_pass(
+            "slide cells",
+            Arc::new(move |ui| {
+                let held = waiting.lock().unwrap_or_else(PoisonError::into_inner);
+                if let Some((window, marks)) = &*held
+                    && *window == ui.ctx().viewport_id()
+                {
+                    marks.paint(ui);
+                }
+            }),
+        );
         let ctx = ctx.clone();
         let live = Live::start(style, move |update| {
             // It is only gone once the window is.
@@ -59,7 +115,31 @@ impl Joint {
             places: Vec::new(),
             formulas: HashMap::new(),
             trouble: None,
+            waiting: HashMap::new(),
+            further,
         })
+    }
+
+    fn project(&self) -> Option<&ProjectRef> {
+        let (.., report) = self.followed.as_ref()?;
+        report.project.as_ref()
+    }
+
+    pub(crate) fn overview(&self) -> Overview {
+        // One that was deleted is still in the record, as undo may bring it back.
+        let is_there = |cell: &&Shown| self.places.iter().any(|(id, _)| *id == cell.id);
+        let there = self.now.iter().filter(is_there);
+        let look_at = there.clone().filter_map(|cell| {
+            let (what, why) = self.about(&cell.id)?;
+            // Of one that a rule hides nothing is wrong.
+            let is_wrong = cell.gone.is_some() || cell.missing;
+            is_wrong.then(|| (cell.id.clone(), what, why.unwrap_or_default()))
+        });
+        Overview {
+            project: self.project().cloned(),
+            cells: there.count(),
+            look_at: look_at.collect(),
+        }
     }
 
     fn shown(&self, id: &str) -> Option<&Shown> {
@@ -78,7 +158,9 @@ impl Joint {
         }
         let shown = self.shown(id)?;
         let why = match shown.gone {
+            Some(gone) if shown.missing => Some(format!("{NOT_FILLED} {}", self.why(shown, gone))),
             Some(gone) => Some(self.why(shown, gone)),
+            None if shown.missing => Some(NOT_FILLED.to_owned()),
             None if shown.hidden => Some(HIDDEN.to_owned()),
             None => None,
         };
@@ -86,8 +168,7 @@ impl Joint {
     }
 
     fn why(&self, shown: &Shown, gone: Gone) -> String {
-        let project = self.followed.as_ref();
-        let project = project.and_then(|(.., report)| report.project.as_ref());
+        let project = self.project();
         let name = project.map_or("", |project| project.name.as_str());
         let why = match gone {
             Gone::Project => {
@@ -125,15 +206,18 @@ impl Joint {
         let id = session.document_id();
         let is_same = self.seen == Some((id, session.rev()));
         if is_same && !fresh {
+            self.keep_plain(session);
             return;
         }
         if !is_same {
             self.look(session);
+            commands::name_project(session, self.project().map(|held| held.name.as_str()));
         }
         doc_cells::show(session, &self.now);
         if !is_same {
-            self.places = doc_cells::places(&session.doc);
+            self.places = doc_cells::shown_places(&session.doc);
         }
+        self.keep_plain(session);
         self.seen = Some((session.document_id(), session.rev()));
         // Another document may have the same trouble.
         if before != (Some(id), self.trouble.clone())
@@ -143,13 +227,21 @@ impl Joint {
         }
     }
 
-    fn look(&mut self, session: &wordcraft_engine::Session) {
+    fn keep_plain(&mut self, session: &mut Session) {
+        let id = session.document_id();
+        let mut held = self.waiting.remove(&id);
+        doc_cells::keep_plain(session, &mut held);
+        self.waiting.extend(held.map(|held| (id, held)));
+    }
+
+    fn look(&mut self, session: &Session) {
         let read = doc_cells::report(&session.doc);
         self.trouble = read.as_ref().err().cloned();
         let report = read.unwrap_or_default();
         let mut bare = report.clone();
         for cell in &mut bare.cells {
             cell.last = Held::default();
+            cell.plain.clear();
             cell.label.clear();
         }
         let followed = (session.document_id(), session.path.clone(), bare);
@@ -170,46 +262,107 @@ impl Joint {
 
     /// Once after each frame: marks the cells on the page. Nothing of it is in the document.
     pub(crate) fn mark(&self, app: &mut WordApp, ui: &egui::Ui) {
-        if self.places.is_empty() || self.seen.is_none_or(|at| at.1 != app.session.rev()) {
-            return;
+        // The document is that of the window in use, which need not be the first.
+        let window = app.active_viewport();
+        let marks = self.marks(app, ui.ctx(), window);
+        let is_here = window == ui.ctx().viewport_id();
+        if is_here && let Some(marks) = &marks {
+            marks.paint(ui);
         }
-        let Some(view) = app.canvas.view_rect() else {
-            return;
-        };
-        let painter = ui.painter().with_clip_rect(view);
-        let (layout, page) = (app.session.layout(), app.session.page_hint);
-        // Nothing is said of a cell with a menu or a dialog over it.
-        let mouse = ui.input(|input| input.pointer.hover_pos());
-        let mouse = mouse
-            .filter(|at| view.contains(*at) && ui.ctx().layer_id_at(*at) == Some(ui.layer_id()));
-        let mut under = None;
+        let next = marks.filter(|_| !is_here).map(|marks| (window, marks));
+        let mut held = self.further.lock().unwrap_or_else(PoisonError::into_inner);
+        if *held != next {
+            *held = next;
+            ui.ctx().request_repaint();
+        }
+    }
+
+    fn marks(&self, app: &mut WordApp, ctx: &egui::Context, window: ViewportId) -> Option<Marks> {
+        // Then something else is drawn in the place of the page.
+        let is_covered = app.ui.backstage || app.session.md_source.is_some();
+        let is_old = self.seen.is_none_or(|at| at.1 != app.session.rev());
+        if is_covered || is_old || self.places.is_empty() {
+            return None;
+        }
+        let view = app.canvas.view_rect()?;
+        let mouse = ctx.input_for(window, |input| input.pointer.hover_pos());
+        let layout = app.session.layout();
+        let pages: Vec<usize> = app.canvas.page_rects().map(|(page, _)| page).collect();
+        let mut cells = Vec::new();
         for (id, from) in &self.places {
             let mut to = from.clone();
-            to.off += '\u{FFFC}'.len_utf8();
-            let gone = self.shown(id).and_then(|cell| cell.gone);
-            let color = match (gone, self.formulas.get(id)) {
+            to.off += doc_cells::MARK;
+            let doc = &app.session.doc;
+            let rects: Vec<_> = if from.story == StoryRef::Body {
+                layout.selection_rects(doc, from, &to, app.session.page_hint)
+            } else {
+                // A header is on many pages, and each time only that of one is told.
+                let on = |page: &usize| {
+                    let rects = layout.selection_rects(doc, from, &to, *page);
+                    let page = *page;
+                    rects.into_iter().filter(move |(on, _)| *on == page)
+                };
+                pages.iter().flat_map(on).collect()
+            };
+            let shown = self.shown(id);
+            let fill = match (shown.and_then(|cell| cell.gone), self.formulas.get(id)) {
                 (Some(_), _) | (None, None) => OLD,
                 (None, Some(true)) => WORKED_OUT,
                 (None, Some(false)) => LINKED,
             };
-            for (page, rect) in layout.selection_rects(&app.session.doc, from, &to, page) {
+            let is_missing = shown.is_some_and(|cell| cell.missing);
+            let (border, least) = if is_missing {
+                (MISSING, LEAST_MISSING)
+            } else {
+                (BORDER, LEAST)
+            };
+            for (page, rect) in rects {
                 let corners = [(rect.x, rect.y), (rect.x + rect.w, rect.y + rect.h)];
                 let [a, b] = corners.map(|(x, y)| canvas::page_to_screen(app, page, x, y));
-                if let (Some(a), Some(b)) = (a, b) {
-                    // One without a value has no width.
-                    let size = (b - a).max(Vec2::new(4., 0.));
-                    let rect = Rect::from_min_size(a, size);
-                    painter.rect_filled(rect, 2., color);
-                    if mouse.is_some_and(|at| rect.contains(at)) {
-                        under = Some((id, rect));
-                    }
+                let (Some(a), Some(b)) = (a, b) else {
+                    continue;
+                };
+                let rect = Rect::from_min_size(a, (b - a).max(Vec2::new(least, 0.)));
+                if rect.intersects(view) {
+                    let said = mouse.filter(|at| rect.contains(*at));
+                    cells.push(Mark {
+                        rect,
+                        fill,
+                        border,
+                        said: said.and_then(|_| self.about(id)),
+                    });
                 }
             }
         }
-        if let Some((id, rect)) = under
-            && let Some(about) = self.about(id)
+        Some(Marks { view, cells })
+    }
+}
+
+impl Marks {
+    fn paint(&self, ui: &egui::Ui) {
+        let painter = ui.painter().with_clip_rect(self.view);
+        for cell in &self.cells {
+            painter.rect(
+                cell.rect,
+                2.,
+                cell.fill,
+                Stroke::new(1., cell.border),
+                StrokeKind::Outside,
+            );
+        }
+        // Nothing is said of a cell with a menu or a dialog over it.
+        let mouse = ui.input(|input| input.pointer.hover_pos());
+        let mouse = mouse.filter(|at| {
+            self.view.contains(*at) && ui.ctx().layer_id_at(*at) == Some(ui.layer_id())
+        });
+        let under = self
+            .cells
+            .iter()
+            .rfind(|cell| cell.said.is_some() && mouse.is_some_and(|at| cell.rect.contains(at)));
+        if let Some(cell) = under
+            && let Some(said) = &cell.said
         {
-            tell(ui, rect, &about);
+            tell(ui, cell.rect, said);
         }
     }
 }
@@ -231,8 +384,6 @@ fn tell(ui: &egui::Ui, rect: Rect, (what, why): &(String, Option<String>)) {
     reason = "a test may stop at the first thing that is wrong"
 )]
 mod tests {
-    use reports_cells::ProjectRef;
-
     use super::*;
 
     fn shown(id: &str, label: &str, gone: Option<Gone>, at: Option<&str>) -> Shown {
@@ -244,6 +395,8 @@ mod tests {
             gone,
             gone_at: at.map(str::to_owned),
             hidden: false,
+            missing: false,
+            color: None,
         }
     }
 
@@ -286,6 +439,20 @@ mod tests {
         joint.now[2].gone = Some(Gone::Project);
         let why = joint.about("c").unwrap().1.unwrap();
         assert!(why.contains("“Client” was not found") && why.contains("somewhere"));
+        joint.now[2].hidden = false;
+        joint.now[2].gone = None;
+        let place = |id: &str| (id.to_owned(), Pos::body(0, 0));
+        joint.places = ["a", "c", "c"].map(place).into();
+        let overview = joint.overview();
+        let told = (overview.cells, overview.look_at.len());
+        assert_eq!(told, (2, 1), "one is no longer in the text");
+        joint.places.push(place("b"));
+        assert_eq!(joint.overview().look_at.len(), 2);
+        joint.now[2].missing = true;
+        assert_eq!(joint.about("c").unwrap().1.unwrap(), NOT_FILLED);
+        let overview = joint.overview();
+        assert_eq!(overview.project.unwrap().name, "Client");
+        assert_eq!((overview.cells, overview.look_at.len()), (3, 3));
         assert!(joint.about("other").unwrap().0.contains("not linked"));
         joint.trouble = Some("It cannot be read".into());
         assert_eq!(joint.about("a").unwrap().0, "It cannot be read");

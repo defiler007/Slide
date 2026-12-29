@@ -4,6 +4,7 @@
 
 //! The commands of Slide Reports, and their tab in the ribbon.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use wordcraft_engine::{CommandSpec, Registry, Session};
@@ -15,16 +16,25 @@ pub(crate) const PUT: &str = "slide.putCell";
 const LINK: &str = "slide.link";
 const FORMULA: &str = "slide.formula";
 const EDIT: &str = "slide.edit";
+const PROPERTIES: &str = "slide.properties";
+const PROJECT: &str = "slide.project";
 const ABOUT: &str = "slide.about";
 const TAB: &str = "Slide";
 /// The groups of the tab, with one command each: `WordCraft` stacks two or three as high as the whole
 /// ribbon, and then only the first is seen.
-const GROUPS: [(&str, &str); 4] = [
+const GROUPS: [(&str, &str); 6] = [
+    ("Project", PROJECT),
     ("Link", LINK),
     ("Formula", FORMULA),
     ("Cell", EDIT),
-    ("Help", ABOUT),
+    ("Properties", PROPERTIES),
+    (HELP, ABOUT),
 ];
+const HELP: &str = "Help";
+/// What the command says without a project.
+const NO_PROJECT: &str = "No project yet";
+/// The longest name of a project that fits in the ribbon.
+const NAME_LENGTH: usize = 28;
 
 /// What was asked for that needs a dialog. Commands are plain functions, so it waits here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,6 +45,10 @@ pub(crate) enum Ask {
     Formula,
     /// The cell at the caret.
     Edit,
+    /// How the cell at the caret looks and behaves.
+    Properties,
+    /// The project of the report.
+    Project,
     /// What this program is.
     About,
 }
@@ -60,6 +74,53 @@ fn no_cell(session: &Session) -> Option<&'static str> {
     none.then_some("Put the caret beside a Slide cell first")
 }
 
+/// The document that the name on the command is of. All windows have the same commands.
+static NAMED: AtomicU64 = AtomicU64::new(0);
+
+fn is_other(session: &Session) -> Option<&'static str> {
+    let named = NAMED.load(Ordering::Relaxed);
+    let other = named != 0 && named != session.document_id();
+    other.then_some("Click in this window to see its project")
+}
+
+/// Names the project of the open document on the tab.
+pub(crate) fn name_project(session: &mut Session, name: Option<&str>) {
+    NAMED.store(session.document_id(), Ordering::Relaxed);
+    let label = name.map_or(NO_PROJECT, label_of);
+    if session
+        .registry
+        .get(PROJECT)
+        .is_none_or(|held| held.label == label)
+    {
+        return;
+    }
+    let mut all = session.registry.all().to_vec();
+    for command in all.iter_mut().filter(|command| command.id == PROJECT) {
+        command.label = label;
+    }
+    session.registry = Arc::new(Registry::new(all));
+}
+
+/// The name of a project as a label, which has to last. Each name is kept once.
+fn label_of(name: &str) -> &'static str {
+    static HELD: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let name = name.trim();
+    let mut label: String = name.chars().take(NAME_LENGTH).collect();
+    if label.len() < name.len() {
+        label.push('…');
+    }
+    if label.is_empty() {
+        return "Project";
+    }
+    let mut held = HELD.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(held) = held.iter().find(|held| **held == label) {
+        return held;
+    }
+    let label = &*label.leak();
+    held.push(label);
+    label
+}
+
 /// Adds the commands to those of the word processor.
 pub(crate) fn add_to(session: &mut Session) {
     let place = "Slide › Cells";
@@ -71,6 +132,14 @@ pub(crate) fn add_to(session: &mut Session) {
         CommandSpec::new(EDIT, "Edit Cell", place, |_, _| ask(Ask::Edit))
             .pure()
             .when(no_cell),
+        CommandSpec::new(PROPERTIES, "Cell Properties", place, |_, _| {
+            ask(Ask::Properties)
+        })
+        .pure()
+        .when(no_cell),
+        CommandSpec::new(PROJECT, NO_PROJECT, place, |_, _| ask(Ask::Project))
+            .pure()
+            .when(is_other),
         CommandSpec::new(ABOUT, "About Slide Reports", place, |_, _| ask(Ask::About)).pure(),
     ]);
     session.registry = Arc::new(Registry::new(all));
@@ -82,7 +151,7 @@ pub(crate) fn add_tab(session: &mut Session) -> Result<bool, String> {
     let ribbon = &mut session.ribbon;
     let tabs = ribbon.tabs().into_owned();
     let held = tabs.iter().find(|tab| tab.custom && tab.name == TAB);
-    let is_new = held.is_none_or(|tab| tab.groups.len() < GROUPS.len());
+    let is_new = held.is_none_or(|tab| tab.groups.iter().all(|group| group.name != HELP));
     if is_new {
         // It has WordCraft's updates and community. What else is there is on this tab. Who wants
         // it back finds it among the tabs of the ribbon.
@@ -92,7 +161,7 @@ pub(crate) fn add_tab(session: &mut Session) -> Result<bool, String> {
         Some(tab) => tab.name.clone(),
         None => ribbon.new_tab(Some(TAB), Some("Home"))?,
     };
-    for (group, id) in GROUPS {
+    for (wanted, (group, id)) in GROUPS.into_iter().enumerate() {
         let tabs = ribbon.tabs().into_owned();
         let Some(entry) = tabs.iter().find(|held| held.name == tab) else {
             return Err("the tab is gone".into());
@@ -104,6 +173,14 @@ pub(crate) fn add_tab(session: &mut Session) -> Result<bool, String> {
                 Some(empty) => ribbon.rename(&tab, Some(&empty.name), group)?,
                 None => ribbon.new_group(&tab, Some(group))?,
             };
+            // A tab from an earlier version gets it where it belongs.
+            let tabs = ribbon.tabs().into_owned();
+            let entry = tabs.iter().find(|held| held.name == tab);
+            let at = entry
+                .and_then(|entry| entry.groups.iter().position(|held| held.name == group))
+                .unwrap_or(wanted);
+            let by = |index: usize| i64::try_from(index).unwrap_or_default();
+            ribbon.move_by(&tab, Some(group), None, by(wanted) - by(at))?;
         }
         ribbon.add(&registry, &tab, group, id, None)?;
     }
@@ -141,8 +218,35 @@ mod tests {
             .map(|group| (group.name.as_str(), group.commands.join(" ")));
         let wanted = GROUPS.map(|(group, id)| (group, id.to_owned()));
         assert_eq!(groups.collect::<Vec<_>>(), wanted);
+        // One from before some of the groups were there gets those, and nothing else.
+        session
+            .ribbon
+            .remove(TAB, Some("Project"), None)
+            .and_then(|()| session.ribbon.remove(TAB, Some("Properties"), None))
+            .unwrap();
+        assert!(!add_tab(&mut session).unwrap());
+        assert!(!hidden(&session));
+        assert_eq!(session.ribbon.tabs().into_owned(), once);
         session.run(LINK, &serde_json::json!({})).unwrap();
         assert_eq!(asked(), [Ask::Link]);
         assert!(session.run(EDIT, &serde_json::json!({})).is_err());
+        assert!(session.run(PROPERTIES, &serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn the_tab_names_the_project() {
+        let mut session = Session::new(wordcraft_doc::Document::new());
+        add_to(&mut session);
+        let label = |session: &Session| session.registry.get(PROJECT).unwrap().label;
+        assert_eq!(label(&session), NO_PROJECT);
+        name_project(&mut session, Some("Client 4"));
+        assert_eq!(label(&session), "Client 4");
+        let registry = Arc::clone(&session.registry);
+        name_project(&mut session, Some("Client 4"));
+        assert!(Arc::ptr_eq(&registry, &session.registry), "nothing is new");
+        name_project(&mut session, Some(&"Ω".repeat(40)));
+        assert_eq!(label(&session), "Ω".repeat(NAME_LENGTH) + "…");
+        name_project(&mut session, None);
+        assert_eq!(label(&session), NO_PROJECT);
     }
 }

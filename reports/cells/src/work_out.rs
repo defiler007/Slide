@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 
 use arke_project::{
     Answer, AnswerType, BadFormula, Book, CellId, Checklist, Figure, Hidden, NumberStyle, Setup,
-    Shape, Step, Table, TableCell, TableColumn, TableRow,
+    Shape, Step, Table, TableCell, TableColumn, TableRow, is_formula,
 };
 
-use crate::record::{Held, Kind, Report, Value};
+use crate::record::{ColorRule, Held, Kind, Report, Value};
 use crate::source::{Gone, Snapshot};
 
 /// The ids of the table that stands for the report.
@@ -38,6 +38,10 @@ pub struct Shown {
     pub gone_at: Option<String>,
     /// A rule of the project hides it.
     pub hidden: bool,
+    /// It must be filled in, and is not. What is hidden need not be.
+    pub missing: bool,
+    /// The color of its text, if a condition for one holds.
+    pub color: Option<[u8; 3]>,
 }
 
 /// Works out all cells of `report`. Without a `source` links keep their last values, for the reason
@@ -71,10 +75,13 @@ pub fn work_out(
                 gone_at: gone.map(|_| cell.id.clone()),
                 gone,
                 hidden,
+                missing: false,
+                color: None,
             }
         })
         .collect();
-    let host = host(&now);
+    let mut host = host(&now);
+    add_limits(&mut host, &now);
     let book = Book::of_lists([&host]);
     let results = book.work_out(&[HOST], &Hidden::default());
     for (cell, shown) in now.cells.iter().zip(&mut out) {
@@ -87,6 +94,21 @@ pub fn work_out(
             };
         }
         shown.text = text(&shown.held, cell.shape, style);
+        let is_filled =
+            !shown.held.value.is_blank() && !matches!(shown.held.value, Value::Fault(_));
+        shown.missing = cell.required && !shown.hidden && !is_filled;
+        let holds = |(number, rule): &(usize, &ColorRule)| {
+            // Only formulas have results.
+            let limit = if is_formula(&rule.limit) {
+                let limit = results.figure(HOST, &place(&limit_id(&cell.id, *number)));
+                limit.map_or_else(Value::default, Into::into)
+            } else {
+                (&Figure::read(&rule.limit)).into()
+            };
+            rule.when.holds(&shown.held.value, &limit)
+        };
+        let rule = cell.colors.iter().enumerate().find(holds);
+        shown.color = rule.map(|(_, rule)| rule.color);
     }
     let old: Vec<_> = now
         .cells
@@ -174,6 +196,79 @@ pub fn read_formula(
 /// A formula of the cell `id` as it is typed.
 pub fn typed_formula(report: &Report, id: &str, formula: &str, style: &NumberStyle) -> String {
     Book::of_lists([&host(report)]).typed(HOST, &place(id), formula, style)
+}
+
+/// The name of a cell such as `A2` or `$A$2`, if `typed` has that form. A Greek alpha looks the same,
+/// so it counts too.
+fn cell_name(typed: &str) -> Option<String> {
+    let rest = typed.strip_prefix('$').unwrap_or(typed);
+    let row = rest.strip_prefix(['A', 'a', 'Α', 'α'])?;
+    let row = row.strip_prefix('$').unwrap_or(row);
+    let is_row = !row.is_empty() && row.bytes().all(|byte| byte.is_ascii_digit());
+    is_row.then(|| format!("A{row}"))
+}
+
+/// The limit of a color that was typed for the cell `id`, as it is kept: a number, a date, a text or
+/// a formula. A cell of the report needs no `=` in front. A text that looks like one needs a `'`.
+///
+/// # Errors
+///
+/// Says what cannot be read of a formula.
+pub fn read_limit(
+    report: &Report,
+    id: &str,
+    typed: &str,
+    style: &NumberStyle,
+) -> Result<String, BadFormula> {
+    let typed = typed.trim();
+    if let Some(name) = cell_name(typed) {
+        read_formula(report, id, &format!("={name}"), style)
+    } else if typed.starts_with('=') {
+        read_formula(report, id, typed, style)
+    } else {
+        Ok(style.stored(typed, None))
+    }
+}
+
+/// The limit of a color of the cell `id` as it is typed.
+pub fn typed_limit(report: &Report, id: &str, limit: &str, style: &NumberStyle) -> String {
+    if is_formula(limit) {
+        typed_formula(report, id, limit, style)
+    } else {
+        let typed = style.typed(limit);
+        if cell_name(&typed).is_some() {
+            format!("'{typed}")
+        } else {
+            typed
+        }
+    }
+}
+
+/// The id of the row that works out the limit of a color.
+fn limit_id(id: &str, number: usize) -> String {
+    format!("{id}-limit-{number}")
+}
+
+/// Adds the limits of the colors below the cells. A formula that is typed must not find them there,
+/// so this is only for working out.
+fn add_limits(host: &mut Checklist, report: &Report) {
+    let mut steps = host.groups.iter_mut().flat_map(|group| &mut group.steps);
+    let Some(table) = steps.find_map(|step| step.table.as_mut()) else {
+        return;
+    };
+    for cell in &report.cells {
+        for (number, rule) in cell.colors.iter().enumerate() {
+            let limit = TableCell {
+                text: rule.limit.clone(),
+                ..TableCell::default()
+            };
+            table.rows.push(TableRow {
+                id: limit_id(&cell.id, number),
+                cells: BTreeMap::from([(COLUMN.to_owned(), limit)]),
+                ..TableRow::default()
+            });
+        }
+    }
 }
 
 fn place(id: &str) -> CellId {

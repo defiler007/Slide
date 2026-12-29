@@ -23,8 +23,9 @@ use arke_project::{
     renumber_steps, save_answers, set_step_rules, update_step,
 };
 use reports_cells::{
-    Cell, CellId, Gone, Held, Kind, Live, NumberStyle, ProjectRef, Report, Shape, Shown, Snapshot,
-    Update, Value, find_project, read_formula, typed_formula, work_out,
+    Cell, CellId, ColorRule, Gone, Kind, Live, NumberStyle, ProjectRef, Report, Shape, Shown,
+    Snapshot, Update, Value, When, find_project, read_formula, read_limit, typed_formula,
+    typed_limit, work_out,
 };
 
 const GREEK: NumberStyle = NumberStyle {
@@ -156,13 +157,7 @@ impl Client {
 }
 
 fn cell_of(id: &str, kind: Kind) -> Cell {
-    Cell {
-        id: id.into(),
-        label: String::new(),
-        kind,
-        shape: None,
-        last: Held::default(),
-    }
+    Cell::new(id.into(), String::new(), kind)
 }
 
 /// Adds a cell with a formula, typed as in Greece.
@@ -534,4 +529,127 @@ fn what_goes_after_it_got_another_code_keeps_the_new_one() {
     delete_steps(&client.path, std::slice::from_ref(&client.text), &me()).unwrap();
     let last = next(&heard, |update| update.cells[0].gone.is_some());
     assert_eq!(last.cells[0].label, label);
+}
+
+const RED: [u8; 3] = [192, 0, 0];
+const GREEN: [u8; 3] = [0, 128, 0];
+
+fn color(report: &mut Report, ix: usize, when: When, limit: &str, color: [u8; 3]) {
+    let id = report.cells[ix].id.clone();
+    let limit = read_limit(report, &id, limit, &GREEK).unwrap();
+    let rule = ColorRule { when, limit, color };
+    report.cells[ix].colors.push(rule);
+}
+
+#[test]
+fn a_color_goes_by_its_limit() {
+    let general = Shape::General;
+    let mut report = Report {
+        project: None,
+        cells: vec![
+            number("a", -5., general),
+            number("b", 6000., general),
+            number("c", 9000.5, general),
+        ],
+    };
+    formula(&mut report, "d", "=A3*2");
+    color(&mut report, 0, When::Below, "0", RED);
+    color(&mut report, 1, When::Above, "A3", RED);
+    color(&mut report, 1, When::Below, "9.000,5", GREEN);
+    color(&mut report, 2, When::Above, "=A2*1,5", RED);
+    color(&mut report, 3, When::Equal, "18001", GREEN);
+    let typed: Vec<_> = report
+        .cells
+        .iter()
+        .flat_map(|cell| cell.colors.iter().map(move |rule| (cell, rule)))
+        .map(|(cell, rule)| typed_limit(&report, &cell.id, &rule.limit, &GREEK))
+        .collect();
+    assert_eq!(typed, ["0", "=A3", "9000,5", "=A2*1,5", "18001"]);
+    let colors = |report: &Report| {
+        let shown = work_out(report, Err(Gone::Project), &GREEK);
+        shown.iter().map(|cell| cell.color).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        colors(&report),
+        [Some(RED), Some(GREEN), Some(RED), Some(GREEN)]
+    );
+    report.cells[1].last.value = Value::Number(10000., general);
+    report.cells[0].last.value = Value::Text("none".into());
+    assert_eq!(colors(&report), [None, Some(RED), None, Some(GREEN)]);
+    // The limits are no cells: a formula does not find them.
+    assert!(read_formula(&report, "d", "=A5", &GREEK).is_err());
+    let text = serde_json::to_string(&report).unwrap();
+    assert_eq!(serde_json::from_str::<Report>(&text).unwrap(), report);
+}
+
+#[test]
+fn a_condition_holds_for_what_it_can_be_compared_with() {
+    let number = |number| Value::Number(number, Shape::General);
+    let text = |text: &str| Value::Text(text.into());
+    let sum = number(0.1 + 0.2);
+    assert!(When::Equal.holds(&sum, &number(0.3)));
+    assert!(!When::Above.holds(&sum, &number(0.3)));
+    // Shown as 0, so it is 0.
+    let rest = number(1000.3 - 1000. - 0.3);
+    assert_ne!(rest, number(0.));
+    assert!(When::Equal.holds(&rest, &number(0.)));
+    assert!(!When::Below.holds(&rest, &number(0.)));
+    assert!(!When::Other.holds(&rest, &number(0.)));
+    assert!(When::Above.holds(&number(1e-10), &number(0.)));
+    assert!(When::Equal.holds(&text("Yes "), &text("yes")));
+    assert!(When::Other.holds(&text("No"), &text("yes")));
+    assert!(When::Other.holds(&text("No"), &number(1.)));
+    assert!(!When::Below.holds(&text("No"), &number(1.)));
+    assert!(!When::Below.holds(&Value::Empty, &number(1.)));
+    assert!(!When::Other.holds(&Value::Fault("#REF!".into()), &number(1.)));
+    assert!(When::Empty.holds(&text(" "), &Value::Empty));
+    assert!(!When::Empty.holds(&number(0.), &Value::Empty));
+}
+
+#[test]
+fn a_limit_is_typed_again_as_it_was_meant() {
+    let cells = vec![
+        number("a", 1., Shape::General),
+        number("b", 2., Shape::General),
+    ];
+    let report = Report {
+        project: None,
+        cells,
+    };
+    let read = |typed: &str| read_limit(&report, "a", typed, &GREEK);
+    let cell = read("A2").unwrap();
+    // The second has a Greek alpha.
+    for same in ["a2", "Α2", "$A$2", "=A2"] {
+        assert_eq!(read(same).as_ref(), Ok(&cell), "{same}");
+    }
+    assert!(read("A9").is_err(), "there is no such cell");
+    for typed in ["'A2", "'A9", "'Α2", "High", "'5", "A", "AB2", "9000,5"] {
+        let kept = read(typed).unwrap();
+        assert_eq!(typed_limit(&report, "a", &kept, &GREEK), typed);
+        assert_eq!(read(typed).unwrap(), kept);
+    }
+}
+
+#[test]
+fn what_must_be_filled_in_is_missing_while_it_is_empty() {
+    let client = Client::new();
+    let mut report = client.report(vec![client.link("a", &client.text, None)]);
+    let missing = |report: &Report| client.shown(report)[0].missing;
+    assert!(!missing(&report));
+    report.cells[0].required = true;
+    assert!(missing(&report));
+    client.say("12");
+    assert!(!missing(&report));
+}
+
+#[test]
+fn a_record_without_properties_is_read_as_before() {
+    let text = r#"{"cells":[{"id":"a","kind":{"kind":"formula","formula":"=1"}}]}"#;
+    let report: Report = serde_json::from_str(text).unwrap();
+    let kind = Kind::Formula {
+        formula: "=1".into(),
+    };
+    assert_eq!(report.cells, [cell_of("a", kind)]);
+    let again = serde_json::to_string(&report).unwrap();
+    assert!(!again.contains("locked") && !again.contains("colors"));
 }

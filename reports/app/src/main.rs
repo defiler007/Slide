@@ -45,7 +45,7 @@ use wordcraft_ui_egui::{Services, WordApp};
 
 use brand::{About, NAME};
 use commands::Ask;
-use dialogs::{FormulaDialog, LinkDialog, Made};
+use dialogs::{FormulaDialog, LinkDialog, Made, ProjectDialog, PropertiesDialog};
 use joint::Joint;
 
 const APP_ID: &str = "slide.reports";
@@ -73,6 +73,16 @@ impl App {
         self.about.step(&mut self.word);
         self.answered::<LinkDialog>();
         self.answered::<FormulaDialog>();
+        self.answered::<PropertiesDialog>();
+        let chosen = self.word.dialog_host_mut().take::<ProjectDialog>();
+        if let Some(DialogResult::Ok(id)) = chosen {
+            let gone = || "This cell is no longer in the text.".to_owned();
+            let at = doc_cells::to_go(&self.word.session.doc, &id).ok_or_else(gone);
+            // The command also scrolls there.
+            if let Err(why) = at.and_then(|at| self.word.run("caret.set", at)) {
+                self.word.status_long(why);
+            }
+        }
     }
 
     fn ask(&mut self, ask: Ask) -> Result<(), String> {
@@ -82,13 +92,29 @@ impl App {
         }
         let session = &self.word.session;
         let report = doc_cells::report(&session.doc)?;
-        let held = match ask {
-            Ask::Edit => doc_cells::at_caret(session).and_then(|id| report.cell(&id).cloned()),
-            Ask::Link | Ask::Formula | Ask::About => None,
-        };
+        if ask == Ask::Project {
+            let joint = self.joint.as_ref().ok_or("The cells are not followed.")?;
+            let dialog = ProjectDialog::new(joint.overview());
+            self.word.dialog_host_mut().open(dialog);
+            return Ok(());
+        }
+        let is_at = matches!(ask, Ask::Edit | Ask::Properties);
+        let held = is_at
+            .then(|| doc_cells::at_caret(session))
+            .flatten()
+            .and_then(|id| report.cell(&id).cloned());
         let is_formula = match &held {
+            Some(cell) if ask == Ask::Properties => {
+                let dialog = PropertiesDialog::new(report.clone(), &cell.id, self.style);
+                let dialog = dialog.ok_or("This cell cannot be changed.")?;
+                self.word.dialog_host_mut().open(dialog);
+                return Ok(());
+            }
+            Some(cell) if cell.locked => {
+                return Err("This cell is locked. Unlock it in Cell Properties first.".into());
+            }
             Some(cell) => matches!(cell.kind, Kind::Formula { .. }),
-            None if ask == Ask::Edit => return Err("This cell has no source.".into()),
+            None if is_at => return Err("This cell has no source.".into()),
             None => ask == Ask::Formula,
         };
         if is_formula {
@@ -110,6 +136,14 @@ impl App {
         let Some(DialogResult::Ok(Some(made))) = answer else {
             return;
         };
+        // A dialog only stops its own window, and the report may be in another too.
+        if let Some(before) = &made.before
+            && !doc_cells::is_unchanged(&self.word.session.doc, before)
+        {
+            let why = "This cell was changed meanwhile. Open it again to change it.";
+            self.word.status_long(why);
+            return;
+        }
         let project = made.project.as_ref();
         let params = doc_cells::to_put(&made.cell, project, &made.text, made.is_new);
         if let Err(why) = self.word.run(commands::PUT, params) {
