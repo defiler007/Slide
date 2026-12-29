@@ -1639,6 +1639,7 @@ impl ProjectPane {
         arke_project::forget_trial(&root);
         // What is typed but not saved goes too.
         self.drafts.clear();
+        self.release_list_open(cx);
         self.checklist_path = None;
         self.checklist = None;
         self.pending_open = Some(path);

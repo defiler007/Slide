@@ -242,6 +242,10 @@ pub(crate) struct ProjectPane {
     pending_open: Option<PathBuf>,
     /// The page of one checklist, without the tree of its project.
     alone: bool,
+    /// Why such a page has no checklist to show.
+    alone_note: Option<String>,
+    /// The checklist this page is counted for, among those that show it.
+    list_held: Option<PathBuf>,
     rename_starting: bool,
     undo_steps_last: bool,
     step_codes: HashMap<String, Entity<TextInput>>,
@@ -803,6 +807,7 @@ impl Workspace {
         self.pages.close_owned_by(pane_view.entity_id());
         pane_view.update(cx, |e, _| {
             e.enter_project(&path);
+            e.set_lone_list(&path, alone);
         });
         let workspace = cx.entity().downgrade();
         let shell = Arc::clone(&self.services.shell);
@@ -1546,6 +1551,8 @@ impl ProjectPane {
             pending_scroll: None,
             pending_open: None,
             alone: false,
+            alone_note: None,
+            list_held: None,
             rename_starting: false,
             undo_steps_last: false,
             step_codes: HashMap::new(),
@@ -1673,9 +1680,7 @@ impl ProjectPane {
                         arke_project::release_trial(&root);
                     }
                     // For everyone else it is closed now, too.
-                    if let Some(path) = pane.checklist_path.take() {
-                        Self::release_list_open(&path, cx);
-                    }
+                    pane.release_list_open(cx);
                 }),
                 cx.on_app_quit(|pane, cx| {
                     pane.save_before_closing(cx);
@@ -1968,7 +1973,7 @@ impl ProjectPane {
                 if loaded.list_gone {
                     self.open_list_gone(cx);
                 } else if let Some(error) = &loaded.list_error {
-                    self.error = Some(error_text(error));
+                    self.say_unread(error_text(error));
                 }
                 if let Some((path, list)) = loaded.checklist {
                     if self.checklist_path.as_ref() == Some(&path)
@@ -2058,7 +2063,7 @@ impl ProjectPane {
             .find(|(_, list)| Some(&list.id) == id.as_ref())
             .map(|(path, _)| path.clone());
         if let Some(next) = moved {
-            self.follow_moved(&path, &next);
+            self.follow_moved(&path, &next, cx);
             return;
         }
         // There is no file left to save into.
@@ -2068,7 +2073,16 @@ impl ProjectPane {
     }
 
     fn list_gone_error(&mut self, path: &Path) {
-        self.error = Some(t!("project.list_gone", name = item_name(path)).into_owned());
+        self.say_unread(t!("project.list_gone", name = item_name(path)).into_owned());
+    }
+
+    /// Says why the checklist can't be shown. A page with nothing else keeps saying it.
+    fn say_unread(&mut self, why: String) {
+        if self.alone && self.checklist.is_none() {
+            self.alone_note = Some(why);
+        } else {
+            self.error = Some(why);
+        }
     }
 
     /// Something in `dir` changed. Documents are looked at again, and new ones taken in. Anything
@@ -2413,12 +2427,11 @@ impl ProjectPane {
         if self.checklist_path.as_ref() != Some(&path) {
             self.author_mode = false;
             self.history_open = false;
-            if let Some(previous) = self.checklist_path.clone() {
-                Self::release_list_open(&previous, cx);
-            }
         }
         self.selected = Some(path.clone());
         self.checklist_path = Some(path.clone());
+        self.alone_note = None;
+        self.hold_list_open(cx);
         self.checklist = Some(list.clone());
         self.show_jobs();
         self.bind_title(&path, &list, window, cx);
@@ -2647,11 +2660,29 @@ impl ProjectPane {
         self.step_texts.insert(step.id.clone(), text);
     }
 
-    fn release_list_open(path: &Path, cx: &App) {
-        let path = path.to_path_buf();
+    /// Counts this page among those that show the open checklist.
+    fn hold_list_open(&mut self, cx: &App) {
+        if self.list_held != self.checklist_path {
+            self.release_list_open(cx);
+            if let Some(path) = &self.checklist_path {
+                arke_project::hold_list(path);
+            }
+            self.list_held.clone_from(&self.checklist_path);
+        }
+    }
+
+    /// This page shows its checklist no more. For everyone else it is closed with the last page
+    /// that does.
+    fn release_list_open(&mut self, cx: &App) {
+        let Some(path) = self.list_held.take() else {
+            return;
+        };
+        arke_project::release_list(&path);
         let who = actor(cx);
         crate::explorer::spawn_thread("project-list-close", move || {
-            arke_project::clear_list_open(&path, &who);
+            if !arke_project::list_held(&path) {
+                arke_project::clear_list_open(&path, &who);
+            }
         });
     }
 
@@ -2808,7 +2839,7 @@ impl ProjectPane {
 
     /// Saves what the checklist being left still holds, off the UI thread.
     fn save_before_leaving(&mut self, cx: &mut Context<Self>) {
-        let Some(unsaved) = self.unsaved(cx) else {
+        let Some(mut unsaved) = self.unsaved(cx) else {
             return;
         };
         let left = unsaved.path.clone();
@@ -2828,7 +2859,7 @@ impl ProjectPane {
     /// The tab or the window is going away with the pane: what is unsaved is written now, as
     /// nothing is left to wait for a save in the background.
     fn save_before_closing(&mut self, cx: &App) {
-        if let Some(unsaved) = self.unsaved(cx)
+        if let Some(mut unsaved) = self.unsaved(cx)
             && let Err(error) = unsaved.save()
         {
             log::warn!("saving a checklist while closing it: {error}");
@@ -3864,7 +3895,7 @@ impl ProjectPane {
                                             pane.setup_open = false;
                                             let unsaved = pane.unsaved(cx);
                                             pane.change_project(window, cx, |root, who| {
-                                                if let Some(unsaved) = unsaved {
+                                                if let Some(mut unsaved) = unsaved {
                                                     unsaved.save()?;
                                                 }
                                                 arke_project::archive_project(root, who).map(|_| ())
@@ -7071,7 +7102,7 @@ impl ProjectPane {
         cx.spawn_in(window, async move |this, cx| {
             let signed = cx
                 .background_spawn(async move {
-                    if let Some(unsaved) = unsaved {
+                    if let Some(mut unsaved) = unsaved {
                         unsaved.save()?;
                     }
                     arke_project::set_sign_mark(&root, &path, &who, &sign_role, on)
@@ -7337,7 +7368,12 @@ impl ProjectPane {
             return self.render_checklist(window, cx);
         }
         if self.alone {
-            return div().into_any_element();
+            let note = self.alone_note.clone().filter(|_| !self.loading);
+            return div()
+                .debug_selector(|| "project-alone-note".to_owned())
+                .text_color(theme::text_muted())
+                .children(note)
+                .into_any_element();
         }
         if let Some(path) = self.selected.clone() {
             if !self.path_is_dir(&path) {
@@ -7507,9 +7543,13 @@ impl ProjectPane {
                         .rounded(theme::r_8())
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::wash()))
+                        .debug_selector({
+                            let name = child.name.clone();
+                            move || format!("project-child-{name}")
+                        })
                         .child(child.name.clone())
                         .on_click(cx.listener(move |pane, event: &ClickEvent, window, cx| {
-                            pane.on_tree_click(
+                            pane.on_listed_click(
                                 &child_path,
                                 is_dir,
                                 event.click_count(),
@@ -7602,14 +7642,12 @@ impl ProjectPane {
                         pane.end_search(cx);
                         window.focus(&pane.focus, cx);
                         if pane.alone {
-                            if pane.checklist_path.as_ref() != Some(&path) {
-                                pane.show_in_project(path.clone(), true, window, cx);
-                            }
+                            pane.on_alone_hit(path.clone(), window, cx);
                             return;
                         }
                         pane.reveal_tree_path(&path);
                         pane.pending_scroll = Some(path.clone());
-                        pane.on_tree_click(&path, is_dir, event.click_count(), window, cx);
+                        pane.on_listed_click(&path, is_dir, event.click_count(), window, cx);
                     })),
             );
         }
@@ -9706,7 +9744,7 @@ impl ProjectPane {
         cx.spawn_in(window, async move |this, cx| {
             let renamed = cx
                 .background_spawn(async move {
-                    if let Some(unsaved) = unsaved {
+                    if let Some(mut unsaved) = unsaved {
                         unsaved.save()?;
                     }
                     arke_project::rename_item(&root, &path, &name, &who)
@@ -9714,7 +9752,7 @@ impl ProjectPane {
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match renamed {
                 Ok(next) => {
-                    pane.follow_moved(&renamed_from, &next);
+                    pane.follow_moved(&renamed_from, &next, cx);
                     if pane.selected.as_ref() == Some(&renamed_from) {
                         pane.selected = Some(next.clone());
                     }
@@ -9879,7 +9917,7 @@ impl ProjectPane {
             let _ = this.update_in(cx, |pane, window, cx| match moved {
                 Ok(next) => {
                     if moving {
-                        pane.follow_moved(&from_moved, &next);
+                        pane.follow_moved(&from_moved, &next, cx);
                     }
                     pane.selected = Some(next);
                     pane.reload_and_check(window, cx);
@@ -9907,7 +9945,7 @@ impl ProjectPane {
         })
     }
 
-    fn follow_moved(&mut self, from: &Path, to: &Path) {
+    fn follow_moved(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
         let Some(open) = self.checklist_path.clone() else {
             return;
         };
@@ -9923,8 +9961,16 @@ impl ProjectPane {
             return;
         };
         self.checklist_path = Some(next.clone());
+        // The mark is the checklist's, wherever its file is.
+        if let Some(held) = self.list_held.replace(next.clone()) {
+            arke_project::release_list(&held);
+        }
+        arke_project::hold_list(&next);
         if self.alone {
             self.path.clone_from(&next);
+            if let Some(explorer) = &self.explorer {
+                explorer.update(cx, |explorer, _| explorer.lone_list_moved(&open, &next));
+            }
         }
         if self.selected.as_ref() == Some(&open) {
             self.selected = Some(next);
@@ -11094,8 +11140,8 @@ impl ProjectPane {
     fn leave_checklist(&mut self, cx: &mut Context<Self>) {
         self.open_token = self.open_token.wrapping_add(1);
         self.unlock_reason = None;
+        self.release_list_open(cx);
         if let Some(path) = self.checklist_path.clone() {
-            Self::release_list_open(&path, cx);
             // What its answers hide stays hidden until the checklists are read again.
             if let Some(list) = self.checklist_with_drafts()
                 && let Some((_, held)) = self.lists.iter_mut().find(|(held, _)| *held == path)
@@ -11266,7 +11312,7 @@ impl ProjectPane {
                         *project_clip().lock() = None;
                         for from in &cut_from {
                             let name = from.file_name().unwrap_or_default();
-                            pane.follow_moved(from, &paste_dest.join(name));
+                            pane.follow_moved(from, &paste_dest.join(name), cx);
                         }
                     }
                     pane.selected = Some(next);
@@ -12153,6 +12199,7 @@ impl ProjectPane {
                     pane.last_undo = undo;
                     pane.undo_steps_last = false;
                     if pane.checklist_path.as_ref() == Some(&gone) {
+                        pane.release_list_open(cx);
                         pane.checklist_path = None;
                         pane.checklist = None;
                     }
@@ -13171,14 +13218,35 @@ impl Unsaved {
         save(&draft.patch(patch.step_id.clone())).map(|_| ())
     }
 
+    /// Whether these are the same edits, with nothing for a table among them.
+    fn same_as(&self, other: &Self) -> bool {
+        let patches = |held: &Self| -> Vec<StepPatch> {
+            held.answers
+                .iter()
+                .map(|(patch, _)| patch.clone())
+                .collect()
+        };
+        self.tables.is_empty()
+            && self.path == other.path
+            && patches(self) == patches(other)
+            && self.wording == other.wording
+            && self.title == other.title
+    }
+
     /// Saves every edit on its own, so that one that is refused does not hold back the others.
-    fn save(&self) -> Result<(), arke_project::Error> {
+    /// Only the changes of tables that were refused are left in `tables`.
+    fn save(&mut self) -> Result<(), arke_project::Error> {
         let mut result = Ok(());
-        for job in &self.tables {
-            if let Err(error) = job.run(&self.who) {
-                result = Err(error);
-            }
-        }
+        let who = &self.who;
+        self.tables.retain(|job| {
+            job.run(who).map_or_else(
+                |error| {
+                    result = Err(error);
+                    true
+                },
+                |_| false,
+            )
+        });
         for (patch, was) in &self.answers {
             if let Err(error) = self.save_answer(patch, was) {
                 result = Err(error);

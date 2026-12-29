@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{AnyElement, App, ClickEvent, Context, EntityId, KeyDownEvent, Window, div, prelude::*};
 
-use super::{ProjectPane, TreeAct, error_text, item_name, shown_title};
+use super::{ProjectPane, TreeAct, Unsaved, error_text, item_name, shown_title};
 use crate::assets::Icon;
 use crate::components::MenuRow;
 use crate::settings::{ChecklistOpen, SessionTab, SettingsStore};
@@ -64,23 +64,29 @@ impl ProjectPane {
         let path = path.to_path_buf();
         // One that is still being read for this page isn't shown here any more.
         self.open_token = self.open_token.wrapping_add(1);
-        let open_here = self.checklist_path.as_ref() == Some(&path);
-        let unsaved = open_here.then(|| self.unsaved(cx)).flatten();
-        if open_here {
-            self.leave_checklist(cx);
-        }
         cx.notify();
         let page = cx.entity_id();
         let workspace = self.workspace.clone();
         cx.spawn_in(window, async move |this, cx| {
-            if let Some(unsaved) = unsaved {
-                let saved = cx.background_spawn(async move { unsaved.save() }).await;
-                if let Err(error) = saved {
-                    let _ = this.update(cx, |pane, cx| {
+            let mut saved = None;
+            // Until there is nothing more to save: typing goes on meanwhile. The page is gone if
+            // its tab was closed, which saved it.
+            while let Ok(Some(mut unsaved)) = this.update(cx, |pane, cx| {
+                pane.leave_if_saved(&path, saved.as_ref(), cx)
+            }) {
+                let (result, done) = cx
+                    .background_spawn(async move { (unsaved.save(), unsaved) })
+                    .await;
+                if let Err(error) = result {
+                    // It stays open here, with what was typed.
+                    let _ = this.update_in(cx, |pane, window, cx| {
                         pane.error = Some(format!("{}: {}", item_name(&path), error_text(&error)));
-                        cx.notify();
+                        pane.tables.put_back(done.tables);
+                        pane.reload(window, cx);
                     });
+                    return;
                 }
+                saved = Some(done);
             }
             let _ = workspace.update_in(cx, |ws, window, cx| {
                 if place == ChecklistOpen::Window {
@@ -91,6 +97,64 @@ impl ProjectPane {
             });
         })
         .detach();
+    }
+
+    /// Closes the checklist at `path` if it is the open one and nothing in it is left to save
+    /// after `saved`. Otherwise gives what to save first.
+    fn leave_if_saved(
+        &mut self,
+        path: &Path,
+        saved: Option<&Unsaved>,
+        cx: &mut Context<Self>,
+    ) -> Option<Unsaved> {
+        if self.checklist_path.as_deref() != Some(path) {
+            return None;
+        }
+        let unsaved = self.unsaved(cx);
+        if let Some(unsaved) = unsaved
+            && !saved.is_some_and(|saved| unsaved.same_as(saved))
+        {
+            return Some(unsaved);
+        }
+        self.leave_checklist(cx);
+        None
+    }
+
+    /// A click on an item listed beside the tree, or found by a search. The list makes way for the
+    /// item with the first click, so that one opens a checklist wherever it is to open.
+    pub(super) fn on_listed_click(
+        &mut self,
+        path: &Path,
+        is_dir: bool,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let apart = double_click_opens(cx) != ChecklistOpen::Pane;
+        let clicks = if apart && arke_project::is_list_path(path) {
+            2
+        } else {
+            clicks
+        };
+        self.on_tree_click(path, is_dir, clicks, window, cx);
+    }
+
+    /// A click on `path`, found by a search from the page of one checklist.
+    pub(super) fn on_alone_hit(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.checklist_path.as_ref() == Some(&path) {
+            return;
+        }
+        let place = double_click_opens(cx);
+        if place == ChecklistOpen::Pane || !arke_project::is_list_path(&path) {
+            self.show_in_project(path, true, window, cx);
+        } else {
+            self.open_checklist_apart(&path, place, window, cx);
+        }
     }
 
     /// Over the look at a selected checklist: where a double click opens it, if not here.
@@ -244,7 +308,8 @@ impl Workspace {
         })
     }
 
-    /// Shows the checklist at `path` in a tab of its own, beside the tab of the project's `page`.
+    /// Shows the checklist at `path` in a tab of its own, beside the tab of the project's `page`:
+    /// the one that has it, in any window, or a new one.
     fn open_checklist_tab(
         &mut self,
         page: EntityId,
@@ -256,34 +321,32 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
-        // The project was closed while the checklist was being saved.
-        let opener = self.tab_with_page(page).unwrap_or(self.active);
-        if self.add_project_tab(opener, path, true, window, cx) {
-            self.remember_project_opener(opener, cx);
-        }
+        let here = window.window_handle().downcast::<Self>();
+        // Other windows come forward outside this window's event handling.
+        cx.defer(move |cx| {
+            if come_to_checklist(&path, cx) {
+                return;
+            }
+            let Some(here) = here else {
+                return;
+            };
+            let _ = here.update(cx, |ws, window, cx| {
+                // The project was closed while the checklist was being saved.
+                let opener = ws.tab_with_page(page).unwrap_or(ws.active);
+                if ws.add_project_tab(opener, path, true, window, cx) {
+                    ws.remember_project_opener(opener, cx);
+                }
+            });
+        });
     }
 
     /// Shows the checklist at `path` in a window of its own: the one that has it, or a new one.
     fn open_checklist_window(&self, path: PathBuf, cx: &mut Context<Self>) {
         let services = self.services.clone();
-        let here = cx.entity_id();
         // Windows open and come forward outside this window's event handling.
         cx.defer(move |cx| {
-            for handle in crate::app_windows::windows_last_used_first(cx) {
-                let shown = handle.update(cx, |ws, window, cx| {
-                    if cx.entity_id() == here {
-                        return false;
-                    }
-                    let Some(ix) = ws.alone_tab(&path, cx) else {
-                        return false;
-                    };
-                    ws.activate(ix, window, cx);
-                    crate::app_windows::bring_to_front(window, None);
-                    true
-                });
-                if shown.unwrap_or(false) {
-                    return;
-                }
+            if come_to_checklist(&path, cx) {
+                return;
             }
             let Some(folder) = path.parent().map(Path::to_path_buf) else {
                 return;
@@ -314,6 +377,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if open && let Some(ix) = self.alone_tab(&path, cx) {
+            self.activate(ix, window, cx);
+            return;
+        }
         let Some(from) = self.tab_with_page(page) else {
             return;
         };
@@ -352,6 +419,24 @@ impl Workspace {
             pane.update(cx, |pane, cx| pane.show_item(path, open, cx));
         }
     }
+}
+
+/// Brings the tab that the checklist at `path` has to itself to the front, whichever window it is in.
+/// Whether there is one.
+fn come_to_checklist(path: &Path, cx: &mut App) -> bool {
+    crate::app_windows::windows_last_used_first(cx)
+        .into_iter()
+        .any(|handle| {
+            let shown = handle.update(cx, |ws, window, cx| {
+                let Some(ix) = ws.alone_tab(path, cx) else {
+                    return false;
+                };
+                ws.activate(ix, window, cx);
+                crate::app_windows::bring_to_front(window, None);
+                true
+            });
+            shown.unwrap_or(false)
+        })
 }
 
 /// The folder of the project that `tab` shows.

@@ -286,10 +286,12 @@ impl Workspace {
                 cx.notify();
             }
             ExplorerEvent::ProjectShown { path, kind } => {
-                if self
-                    .tabs
-                    .get(tab_ix)
-                    .is_some_and(|tab| tab.opened_from.is_some())
+                let alone = source.read(cx).is_lone_list(path);
+                if !alone
+                    && self
+                        .tabs
+                        .get(tab_ix)
+                        .is_some_and(|tab| tab.opened_from.is_some())
                 {
                     source.update(cx, |explorer, cx| {
                         explorer.leave_project_cover();
@@ -300,7 +302,7 @@ impl Workspace {
                 if self.active_view() != source {
                     self.activate_pane(tab_ix, pane_ix, window, cx);
                 }
-                self.attach_project_page(tab_ix, path.clone(), false, window, cx);
+                self.attach_project_page(tab_ix, path.clone(), alone, window, cx);
                 self.focus_active(window, cx);
                 self.history_landed(source.entity_id(), *kind, cx);
                 cx.notify();

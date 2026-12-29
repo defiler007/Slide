@@ -122,7 +122,7 @@ impl ProjectPane {
                 .background_spawn({
                     let path = path.clone();
                     async move {
-                        if let Some(unsaved) = unsaved {
+                        if let Some(mut unsaved) = unsaved {
                             unsaved.save()?;
                         }
                         arke_project::renumber_steps(&path, &begin, which, &who)

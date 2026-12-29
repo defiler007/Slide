@@ -820,12 +820,45 @@ impl Explorer {
 
     /// Back would leave this tab for the project it was opened from.
     fn project_back_held(&self) -> bool {
-        self.hold_back
-            && (self.on_pdf()
-                || matches!(
-                    self.history.back_target(),
-                    Some(arke_core::Location::Project(_))
-                ))
+        // Under a checklist with a tab of its own is only the project's folder of documents.
+        self.on_lone_list()
+            || self.hold_back
+                && (self.on_pdf()
+                    || matches!(
+                        self.history.back_target(),
+                        Some(Location::Project(path)) if !self.is_lone_list(path)
+                    ))
+    }
+
+    fn on_lone_list(&self) -> bool {
+        matches!(&self.cover, Some(Location::Project(path)) if self.is_lone_list(path))
+    }
+
+    /// Whether `path` is the checklist this tab was opened for, shown without its project's tree.
+    pub(crate) fn is_lone_list(&self, path: &Path) -> bool {
+        self.lone_list.as_deref() == Some(path)
+    }
+
+    /// The page of `path` was opened here, with only the checklist if `alone`.
+    pub(crate) fn set_lone_list(&mut self, path: &Path, alone: bool) {
+        if alone {
+            self.lone_list = Some(path.to_path_buf());
+        } else if self.is_lone_list(path) {
+            self.lone_list = None;
+        }
+    }
+
+    /// The file of the checklist shown alone went from `old` to `new`.
+    pub(crate) fn lone_list_moved(&mut self, old: &Path, new: &Path) {
+        if !self.is_lone_list(old) {
+            return;
+        }
+        if self.on_lone_list() {
+            self.cover = Some(Location::Project(new.to_path_buf()));
+        }
+        self.lone_list = Some(new.to_path_buf());
+        self.history
+            .rebase(|path| (path == old).then(|| new.to_path_buf()));
     }
 
     pub(crate) fn go_back(&mut self, _: &GoBack, _: &mut Window, cx: &mut Context<Self>) {
