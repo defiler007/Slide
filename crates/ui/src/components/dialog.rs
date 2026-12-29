@@ -5,10 +5,13 @@
 //! A dialog over the window: the veil that keeps the rest from being used, and the panel with its
 //! title, message, content and buttons.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui::{
     AnimationExt as _, AnyElement, App, ElementId, FocusHandle, Interactivity, KeyBinding,
-    MouseButton, MouseDownEvent, Pixels, Role, SharedString, Size, Stateful, StyleRefinement,
-    Window, actions, div, prelude::*, svg,
+    MouseButton, MouseDownEvent, Pixels, Role, ScrollHandle, SharedString, Size, Stateful,
+    StyleRefinement, Window, actions, canvas, div, prelude::*, svg,
 };
 
 use crate::a11y::A11yExt as _;
@@ -130,6 +133,7 @@ pub struct Dialog {
     viewport: Option<Size<Pixels>>,
     leaving: Option<ElementId>,
     appear: bool,
+    scrolls: bool,
     veil_id: ElementId,
 }
 
@@ -149,6 +153,7 @@ impl Dialog {
             viewport: None,
             leaving: None,
             appear: true,
+            scrolls: false,
             veil_id: SharedString::from(format!("{id}-veil")).into(),
         }
     }
@@ -215,6 +220,14 @@ impl Dialog {
         self.appear = appear;
         self
     }
+
+    /// Its message and content scroll where the window is too low for them (large text), with the
+    /// title and the buttons still in view. Not for a dialog with a list of its own that gives
+    /// way.
+    pub fn scrolls(mut self) -> Self {
+        self.scrolls = true;
+        self
+    }
 }
 
 impl InteractiveElement for Dialog {
@@ -251,6 +264,76 @@ fn snapping(buttons: AnyElement, out: bool, window: &mut Window, cx: &mut App) -
         .into_any_element()
 }
 
+/// The message and the content, between the title and the buttons: as they are, or (`scrolls`) in
+/// one scrolling part, which Tab moves along to the control it goes to.
+fn body(
+    message: Option<SharedString>,
+    children: Vec<AnyElement>,
+    scrolls: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Vec<AnyElement> {
+    let message = message.map(|message| {
+        div()
+            .flex_none()
+            .text_color(theme::text_muted())
+            .child(message)
+            .into_any_element()
+    });
+    let parts: Vec<AnyElement> = message.into_iter().chain(children).collect();
+    if !scrolls || parts.is_empty() {
+        return parts;
+    }
+    let scroll = window
+        .use_keyed_state("dialog-scroll", cx, |_, _| ScrollHandle::new())
+        .read(cx)
+        .clone();
+    let page = Rc::new(RefCell::new(None));
+    let inner = div()
+        .flex()
+        .flex_col()
+        .gap(theme::dialog_gap())
+        .child(tab_view(Some(scroll.clone()), &page))
+        .children(parts)
+        .child(tab_view(None, &page));
+    vec![
+        div()
+            .id("dialog-body")
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&scroll)
+            .child(inner)
+            .into_any_element(),
+    ]
+}
+
+/// From here on a control that Tab goes to is scrolled into view in `scroll`; without one, again
+/// in `page`, which held it before.
+fn tab_view(
+    scroll: Option<ScrollHandle>,
+    page: &Rc<RefCell<Option<ScrollHandle>>>,
+) -> impl IntoElement + use<> {
+    let page = Rc::clone(page);
+    canvas(
+        move |_, _, _| {
+            if let Some(scroll) = scroll {
+                *page.borrow_mut() = crate::keynav::swap_view(Some(scroll));
+            } else {
+                crate::keynav::set_view(page.borrow_mut().take());
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_0()
+}
+
+/// Over a panel that fades out: its controls can't be used. Inside the panel, so that the panel's
+/// height is still measured from the veil.
+fn leaving_cover() -> impl IntoElement {
+    div().id("leaving-cover").absolute().inset_0().occlude()
+}
+
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -266,9 +349,11 @@ impl RenderOnce for Dialog {
             viewport,
             leaving,
             appear,
+            scrolls,
             veil_id,
         } = self;
         let out = leaving.is_some();
+        let body = body(message.clone(), children, scrolls, window, cx);
         // The caller's styles refine the panel's own.
         let refine = std::mem::take(panel.style());
         let mut panel = panel
@@ -276,7 +361,7 @@ impl RenderOnce for Dialog {
                 if alert { Role::AlertDialog } else { Role::Dialog },
                 title.clone(),
             )
-            .when_some(message.clone(), gpui::StatefulInteractiveElement::aria_description)
+            .when_some(message, gpui::StatefulInteractiveElement::aria_description)
             .when_some(scope, |d, scope| {
                 let back = scope.clone();
                 d.on_action(move |_: &DialogNext, window, cx| {
@@ -293,6 +378,7 @@ impl RenderOnce for Dialog {
                 DialogWidth::Form => theme::dialog_w_wide(),
             })
             .max_w_full()
+            .when(scrolls, gpui::Styled::max_h_full)
             .p(theme::dialog_pad())
             .flex()
             .flex_col()
@@ -304,14 +390,9 @@ impl RenderOnce for Dialog {
             .text_size(theme::fs_14())
             .text_color(theme::text())
             .child(theme::type_dialog_title(div().flex_none()).child(title))
-            .children(message.map(|message| {
-                div()
-                    .flex_none()
-                    .text_color(theme::text_muted())
-                    .child(message)
-            }))
-            .children(children)
-            .children(buttons.map(|buttons| snapping(buttons, out, window, cx)));
+            .children(body)
+            .children(buttons.map(|buttons| snapping(buttons, out, window, cx)))
+            .when(out, |d| d.child(leaving_cover()));
         panel.style().refine(&refine);
         let veil = div()
             .id(veil_id)
@@ -329,7 +410,7 @@ impl RenderOnce for Dialog {
                 if out {
                     // Fading out, it lets presses through to what is under it, and its controls
                     // can't be used.
-                    d.child(motion::inert(panel))
+                    d.child(panel)
                 } else {
                     // Open, it takes every press, hover and wheel turn, so nothing behind it can
                     // be clicked or changed.
@@ -458,6 +539,26 @@ mod tests {
         let aria = aria(cx, "Delete permanently?");
         assert!(aria.contains("\"role\": \"AlertDialog\""), "{aria}");
         assert!(aria.contains("can't be undone"), "{aria}");
+    }
+
+    /// Content higher than the window scrolls: the title and the buttons stay in the window.
+    #[gpui::test]
+    fn a_scrolling_dialog_keeps_its_buttons_in_the_window(cx: &mut TestAppContext) {
+        let cx = open(cx, || {
+            Dialog::new("ask", "Delete permanently?")
+                .message("This can't be undone.")
+                .scrolls()
+                .child(div().h(gpui::px(9000.)))
+                .buttons(DialogButtons::new(
+                    Button::new("ask-cancel", "Cancel"),
+                    Button::new("ask-ok", "Delete"),
+                ))
+                .into_any_element()
+        });
+        let height = cx.update(|window, _| window.viewport_size().height);
+        let ok = cx.debug_bounds("ask-ok").expect("the button is drawn");
+        assert!(ok.top() > gpui::px(0.), "{ok:?}");
+        assert!(ok.bottom() <= height, "{ok:?} in {height:?}");
     }
 
     /// Tab goes from button to button and round, and Space presses the one it is on.

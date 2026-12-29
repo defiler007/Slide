@@ -658,6 +658,7 @@ impl Editor {
             _ => t!("tag_editor.title"),
         };
         let dialog = Dialog::new("tag-editor", title.into_owned())
+            .scrolls()
             .viewport(window.viewport_size())
             .key_context(CONTEXT)
             .focus_scope(&self.scope)

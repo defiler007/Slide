@@ -1111,8 +1111,9 @@ fn layout_bin(dragging: Option<Item>, cx: &Context<Workspace>) -> Stateful<Div> 
         .debug_selector(|| "layout-tray".to_owned())
         .a11y(gpui::Role::Group, t!("layout.tray_empty"))
         .flex_none()
-        .w(theme::scaled_px(132.))
-        .h(theme::scaled_px(86.))
+        .w(theme::width_for_text(132.))
+        // Grows for a third line of the text.
+        .min_h(theme::scaled_px(86.))
         .flex()
         .flex_col()
         .items_center()

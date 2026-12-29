@@ -16,6 +16,7 @@ use crate::workspace::Workspace;
 /// The question, with a warning about what overwriting may do to the file.
 pub(super) fn dialog(focus: &FocusHandle, cx: &mut Context<Workspace>) -> AnyElement {
     Dialog::new("pdf-ocr-save-ask", t!("pdf.ocr_save_title").into_owned())
+        .scrolls()
         .alert(true)
         .message(t!("pdf.ocr_save_intro").into_owned())
         .focus_scope(focus)

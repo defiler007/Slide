@@ -211,6 +211,7 @@ fn about_actions(cx: &mut Context<SettingsPanel>) -> AnyElement {
     div()
         .pt(theme::s_8())
         .flex()
+        .flex_wrap()
         .gap(theme::s_8())
         .child(text_button(
             "about-star",
@@ -463,7 +464,6 @@ impl SettingsPanel {
                     .into_any_element()
             }
         };
-        let viewport = window.viewport_size();
         let width = ask.width;
         let height = ask.height;
         Some(
@@ -472,8 +472,9 @@ impl SettingsPanel {
                 .relative()
                 .w(width)
                 .h(height)
-                .max_w(viewport.width - theme::s_32())
-                .max_h(viewport.height - theme::s_32())
+                // Of the settings page, which it is drawn over.
+                .max_w_full()
+                .max_h_full()
                 .focus_scope(&ask.focus)
                 .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                     this.resize_details(event, window, cx);
@@ -570,8 +571,11 @@ impl SettingsPanel {
         let viewport = window.viewport_size();
         let min_w = theme::scaled_px(420.);
         let min_h = theme::scaled_px(320.);
-        let max_w = (viewport.width - theme::s_32()).max(min_w);
-        let max_h = (viewport.height - theme::s_32()).max(min_h);
+        // The room in the settings page, inside the veil's padding.
+        let room_w = viewport.width - theme::sidebar_width() - theme::paper_gap() - theme::s_32();
+        let room_h = viewport.height - theme::h_bar() - theme::paper_gap() - theme::s_32();
+        let max_w = room_w.max(min_w);
+        let max_h = room_h.max(min_h);
         ask.width = (drag.width + (event.position.x - drag.start.x)).clamp(min_w, max_w);
         ask.height = (drag.height + (event.position.y - drag.start.y)).clamp(min_h, max_h);
         cx.notify();

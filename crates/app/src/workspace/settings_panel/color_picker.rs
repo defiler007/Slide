@@ -332,7 +332,7 @@ impl Spectrum {
     ) -> gpui::Div {
         let hex = crate::components::field(input, window, cx)
             .debug_selector(move || selector.to_owned())
-            .w(theme::scaled_px(88.))
+            .w(theme::width_for_text(88.))
             .h(theme::h_ctl_sm())
             .text_size(theme::fs_12());
         div()

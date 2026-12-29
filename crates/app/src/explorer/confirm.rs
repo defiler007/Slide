@@ -993,6 +993,7 @@ impl Explorer {
         let some_fit = bin.is_some_and(|ask| ask.question.fitting() > 0);
         let dialog = Dialog::new("confirm", confirm.title.clone())
             .alert(true)
+            .scrolls()
             .when(admin.is_none() && !some_fit, |d| {
                 d.message(confirm.body.clone())
             })

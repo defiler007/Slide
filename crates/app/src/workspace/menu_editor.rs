@@ -1483,6 +1483,8 @@ fn title_row(
         .id("menu-editor-back")
         .debug_selector(|| "menu-editor-back".to_owned())
         .a11y(gpui::Role::Link, t!("settings.context_menu"))
+        .min_w_0()
+        .truncate()
         .cursor_pointer()
         .text_color(theme::text_muted())
         .hover(|style| style.text_color(theme::text()))

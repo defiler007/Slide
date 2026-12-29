@@ -258,6 +258,8 @@ pub(crate) struct ProjectPane {
     author_mode: bool,
     /// The box about the library, or an item of it, that is open over the page.
     library_box: Option<library::OpenBox>,
+    /// The window of a library's details.
+    details_frame: frame::Frame,
     /// The libraries with something new for this project, by id.
     library_news: Vec<String>,
     /// When that was looked up, and in which folder.
@@ -1260,21 +1262,13 @@ impl Workspace {
     }
 
     /// Draws the New project name box over the window.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the new-project box draws name, location, template and libraries"
-    )]
     pub(super) fn render_project_ask(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let ask = self.project_ask.as_ref()?;
-        let name_focused = ask.name.focus_handle(cx).is_focused(window);
-        let location_focused = ask.location.focus_handle(cx).is_focused(window);
         let this = cx.entity().downgrade();
-        let create = this.clone();
-        let dismiss = this.clone();
         let import_label = ask.import.clone().unwrap_or_else(|| {
             if ask.libraries.is_empty() {
                 t!("project.library_none").to_string()
@@ -1282,186 +1276,87 @@ impl Workspace {
                 t!("project.library_pick").to_string()
             }
         });
-        let libraries = ask.libraries.clone();
-        Some(
+        let labelled = |ext: &'static str, label: String| {
+            let kind = arke_core::filetype::kind_for_extension(ext);
+            let look = arke_core::file_look::Look::of(kind, ext);
             div()
-                .id("project-ask")
-                .absolute()
-                .inset_0()
                 .flex()
                 .items_center()
-                .justify_center()
-                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                    let _ = dismiss.update(cx, |this, cx| {
-                        this.project_ask = None;
+                .gap(theme::s_8())
+                .child(crate::file_icons::icon(look, theme::scaled_px(16.)))
+                .child(div().min_w_0().child(label))
+                .into_any_element()
+        };
+        let mut body = vec![t!("project.new").to_string().into_any_element()];
+        for (label, input) in [
+            (t!("project.name"), &ask.name),
+            (t!("project.location"), &ask.location),
+        ] {
+            let focused = input.focus_handle(cx).is_focused(window);
+            body.push(library::muted(label.into_owned()));
+            body.push(
+                grown_project_field(input, focused, 280., 420., window, cx).into_any_element(),
+            );
+        }
+        body.extend(detail_ask_rows(ask, window, cx));
+        body.push(library::muted(t!("project.template").into_owned()));
+        body.push(
+            div()
+                .text_color(theme::text_subtle())
+                .child(t!("project.template_desc").to_string())
+                .into_any_element(),
+        );
+        body.push(labelled(
+            "slidetemplate",
+            t!("project.template_default").into_owned(),
+        ));
+        body.push(library::muted(t!("project.library_import").into_owned()));
+        body.push(labelled("slidelib", import_label));
+        body.extend(ask.libraries.iter().map(|library| {
+            let picked = library.clone();
+            let id = SharedString::from(format!("project-lib-{library}"));
+            Button::new(id, library.clone())
+                .key_stop()
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(ask) = &mut this.project_ask {
+                        ask.import = Some(picked.clone());
                         cx.notify();
-                    });
-                })
-                .child(
-                    div()
-                        .relative()
-                        .w(theme::scaled_px(460.))
-                        .max_w(theme::scaled_px(460.))
-                        .max_h(theme::scaled_px(640.))
-                        .child(
-                            div()
-                                .id("project-ask-card")
-                                .occlude()
-                                .size_full()
-                                .max_h(theme::scaled_px(640.))
-                                .overflow_y_scroll()
-                                .track_scroll(&ask.scroll)
-                                .flex_none()
-                                .p(theme::s_16())
-                                .rounded(theme::r_8())
-                                .bg(theme::overlay())
-                                .shadow(theme::elev_3())
-                                .flex()
-                                .flex_col()
-                                .gap(theme::s_8())
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                                    cx.stop_propagation();
-                                })
-                                .child(t!("project.new").to_string())
-                                .children(ask.error.clone().map(|error| {
-                                    div()
-                                        .debug_selector(|| "project-ask-error".to_owned())
-                                        .text_color(theme::danger())
-                                        .child(error)
-                                }))
-                                .child(
-                                    div()
-                                        .text_color(theme::text_muted())
-                                        .child(t!("project.name").to_string()),
-                                )
-                                .child(grown_project_field(
-                                    &ask.name,
-                                    name_focused,
-                                    240.,
-                                    420.,
-                                    window,
-                                    cx,
-                                ))
-                                .child(
-                                    div()
-                                        .text_color(theme::text_muted())
-                                        .child(t!("project.location").to_string()),
-                                )
-                                .child(grown_project_field(
-                                    &ask.location,
-                                    location_focused,
-                                    280.,
-                                    420.,
-                                    window,
-                                    cx,
-                                ))
-                                .children(detail_ask_rows(ask, window, cx))
-                                .child(
-                                    div()
-                                        .text_color(theme::text_muted())
-                                        .child(t!("project.template").to_string()),
-                                )
-                                .child(
-                                    div()
-                                        .text_color(theme::text_subtle())
-                                        .child(t!("project.template_desc").to_string()),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(theme::s_8())
-                                        .child(crate::file_icons::icon(
-                                            arke_core::file_look::Look::of(
-                                                arke_core::filetype::kind_for_extension(
-                                                    "slidetemplate",
-                                                ),
-                                                "slidetemplate",
-                                            ),
-                                            theme::scaled_px(16.),
-                                        ))
-                                        .child(t!("project.template_default").to_string()),
-                                )
-                                .child(
-                                    div()
-                                        .text_color(theme::text_muted())
-                                        .child(t!("project.library_import").to_string()),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .items_center()
-                                        .gap(theme::s_8())
-                                        .child(crate::file_icons::icon(
-                                            arke_core::file_look::Look::of(
-                                                arke_core::filetype::kind_for_extension("slidelib"),
-                                                "slidelib",
-                                            ),
-                                            theme::scaled_px(16.),
-                                        ))
-                                        .child(import_label),
-                                )
-                                .children(libraries.into_iter().map(|library| {
-                                    let this = this.clone();
-                                    let picked = library.clone();
-                                    Button::new(
-                                        SharedString::from(format!("project-lib-{library}")),
-                                        library,
-                                    )
-                                    .key_stop()
-                                    .on_click(
-                                        move |_, _, cx| {
-                                            let picked = picked.clone();
-                                            let _ = this.update(cx, |this, cx| {
-                                                if let Some(ask) = &mut this.project_ask {
-                                                    ask.import = Some(picked);
-                                                    cx.notify();
-                                                }
-                                            });
-                                        },
-                                    )
-                                }))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .gap(theme::s_8())
-                                        .child(
-                                            Button::new(
-                                                "project-create",
-                                                t!("project.create").to_string(),
-                                            )
-                                            .key_stop()
-                                            .variant(ButtonVariant::Primary)
-                                            .on_click(
-                                                move |_, window, cx| {
-                                                    let _ = create.update(cx, |this, cx| {
-                                                        this.confirm_new_project(window, cx);
-                                                    });
-                                                },
-                                            ),
-                                        )
-                                        .child(
-                                            Button::new(
-                                                "project-cancel",
-                                                t!("project.cancel").to_string(),
-                                            )
-                                            .key_stop()
-                                            .on_click(
-                                                move |_, _, cx| {
-                                                    let _ = this.update(cx, |this, cx| {
-                                                        this.project_ask = None;
-                                                        cx.notify();
-                                                    });
-                                                },
-                                            ),
-                                        ),
-                                ),
-                        )
-                        .child(crate::scrollbar::scrollbar(
-                            ask.scroll.clone(),
-                            Rc::clone(&ask.bar),
-                        )),
-                )
+                    }
+                }))
+                .into_any_element()
+        }));
+        let create = Button::new("project-create", t!("project.create").to_string())
+            .key_stop()
+            .variant(ButtonVariant::Primary)
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.confirm_new_project(window, cx);
+            }));
+        let cancel = Button::new("project-cancel", t!("project.cancel").to_string())
+            .key_stop()
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.project_ask = None;
+                cx.notify();
+            }));
+        let error = ask.error.clone().map(|error| {
+            div()
+                .debug_selector(|| "project-ask-error".to_owned())
+                .text_color(theme::danger())
+                .child(error)
+                .into_any_element()
+        });
+        let below = error
+            .into_iter()
+            .chain([library::row_of(vec![create, cancel])])
+            .collect();
+        let dismiss = move |_: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| {
+                this.project_ask = None;
+                cx.notify();
+            });
+        };
+        let (scroll, bar) = (&ask.scroll, &ask.bar);
+        Some(
+            library::boxed("project-ask", 460., scroll, bar, dismiss, body, below)
                 .into_any_element(),
         )
     }
@@ -1571,6 +1466,7 @@ impl ProjectPane {
             menu_subs: Vec::new(),
             author_mode: false,
             library_box: None,
+            details_frame: frame::Frame::default(),
             library_news: Vec::new(),
             news_at: None,
             box_runs: 0,
@@ -3543,6 +3439,7 @@ impl ProjectPane {
         let tab = self.setup_tab;
         let mut tabs = div()
             .flex()
+            .flex_wrap()
             .gap(theme::s_4())
             .px(theme::s_16())
             .pt(theme::s_8());
@@ -3601,11 +3498,6 @@ impl ProjectPane {
             );
         }
         let form = div()
-            .id("project-setup")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.setup_scroll)
-            .p(theme::s_16())
             .flex()
             .flex_col()
             .gap(theme::s_8())
@@ -3801,7 +3693,15 @@ impl ProjectPane {
                     .relative()
                     .flex_1()
                     .min_h(theme::scaled_px(0.))
-                    .child(form)
+                    .child(
+                        div()
+                            .id("project-setup")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&self.setup_scroll)
+                            .p(theme::s_16())
+                            .child(form),
+                    )
                     .child(crate::scrollbar::scrollbar(
                         self.setup_scroll.clone(),
                         Rc::clone(&self.setup_bar),
@@ -3883,6 +3783,7 @@ impl ProjectPane {
                     div()
                         .occlude()
                         .w(theme::scaled_px(360.))
+                        .max_w_full()
                         .p(theme::s_16())
                         .rounded(theme::r_8())
                         .bg(theme::overlay())
@@ -3894,6 +3795,7 @@ impl ProjectPane {
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .gap(theme::s_8())
                                 .child(
                                     Button::new(
@@ -4062,6 +3964,7 @@ impl ProjectPane {
                 .gap(theme::s_8())
                 .child(
                     div()
+                        .min_w_0()
                         .text_color(theme::text_muted())
                         .child(t!("project.list_signed").to_string()),
                 )
@@ -4656,7 +4559,7 @@ impl ProjectPane {
                     .flex()
                     .items_center()
                     .gap(theme::s_8())
-                    .child(format!("{name} ({account})"))
+                    .child(div().min_w_0().child(format!("{name} ({account})")))
                     .child(
                         Button::new(
                             SharedString::from(format!("approve-{account}")),
@@ -6247,6 +6150,7 @@ impl ProjectPane {
                         on,
                     )
                     .child(project_tag(tag))
+                    .min_w_0()
                     .key_stop()
                     .on_toggle(move |checked, _, cx| {
                         let _ = toggle.update(cx, |pane, cx| {
@@ -7586,10 +7490,11 @@ impl ProjectPane {
                 .child(
                     gpui::svg()
                         .path(Icon::ArrowLeft.path())
+                        .flex_none()
                         .size(theme::scaled_px(16.))
                         .text_color(theme::text_subtle()),
                 )
-                .child(text)
+                .child(div().min_w_0().child(text))
         };
         div()
             .flex()
@@ -7680,6 +7585,7 @@ impl ProjectPane {
             grown_project_field(&input, focused, 240., 420., window, cx).into_any_element()
         } else {
             div()
+                .min_w_0()
                 .text_size(theme::fs_15())
                 .child(self.title_input.as_ref().map_or_else(
                     || list.title.clone(),
@@ -7718,6 +7624,7 @@ impl ProjectPane {
                 }))
                 .child(
                     div()
+                        .flex_1()
                         .min_w_0()
                         .overflow_hidden()
                         .text_ellipsis()
@@ -7890,7 +7797,7 @@ impl ProjectPane {
                     pane.finish_step_drag_on_group(&drop_id, window, cx);
                 }),
             )
-            .h(theme::h_row())
+            .min_h(theme::h_row())
             .flex()
             .items_center()
             .gap(theme::s_6())
@@ -7941,13 +7848,19 @@ impl ProjectPane {
         if hidden.is_some() {
             out.push(step_mark(format!("group-hidden-{}", group.id), hidden).into_any_element());
         }
-        out.push(group.title.clone().into_any_element());
-        if self.authoring(cx) {
-            out.extend(self.part_version(&group.id));
-        }
-        for tag in self.tags_named(&group.tags) {
-            out.push(project_tag(&tag).into_any_element());
-        }
+        let version = self.authoring(cx).then(|| self.part_version(&group.id));
+        // What does not fit goes on the next line, beside the marks and not under them.
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_6())
+            .child(div().min_w_0().child(group.title.clone()))
+            .children(version.flatten())
+            .children(self.tags_named(&group.tags).iter().map(project_tag));
+        out.push(words.into_any_element());
         out
     }
 
@@ -8007,9 +7920,10 @@ impl ProjectPane {
             line = line.child(Self::step_type_button(step, edit, cx));
         }
         let done = self.step_done(step, draft.complete, cx);
+        // The end goes under the words rather than leave them too little room.
+        line = line.flex_wrap();
         line = if answers {
-            // The end goes under the words rather than leave them too little room.
-            line.flex_wrap().child(
+            line.child(
                 div()
                     .flex()
                     .items_center()
@@ -8021,7 +7935,7 @@ impl ProjectPane {
                     .child(done),
             )
         } else {
-            line.child(done)
+            line.child(done.ml_auto())
         };
         let details = if answers {
             self.step_details(step, &draft, open, window, cx)
@@ -8440,11 +8354,18 @@ impl ProjectPane {
             fields.push(
                 div()
                     .flex_1()
-                    .min_w_0()
+                    .min_w(theme::scaled_px(STEP_WORDS_WIDTH))
                     .flex()
                     .flex_col()
                     .items_start()
-                    .child(Self::step_field(selector, &step.id, field, cx))
+                    // In a row it is as high as its text is at the width that it is left with,
+                    // not at the one it asks for.
+                    .child(
+                        div()
+                            .w_full()
+                            .flex()
+                            .child(Self::step_field(selector, &step.id, field, cx).min_w_0()),
+                    )
                     .children(self.step_tag_row(step))
                     .into_any_element(),
             );
@@ -8463,19 +8384,22 @@ impl ProjectPane {
         let label = type_label(step.answer_type);
         if !edit {
             return div()
-                .flex_none()
+                .min_w_0()
+                .max_w_full()
                 .text_size(theme::fs_12())
                 .text_color(theme::text_subtle())
                 .child(label)
                 .into_any_element();
         }
         step_control(format!("project-step-types-{}", step.id))
-            .flex_none()
+            .min_w_0()
+            .max_w_full()
             .child(
                 Button::new(
                     SharedString::from(format!("step-type-{}", step.id)),
                     format!("{label} \u{25be}"),
                 )
+                .max_w_full()
                 .key_stop()
                 .size(ButtonSize::Small)
                 .on_click(move |event, _, cx| {
@@ -12344,6 +12268,7 @@ impl ProjectPane {
                     div()
                         .occlude()
                         .w(theme::scaled_px(360.))
+                        .max_w_full()
                         .p(theme::s_16())
                         .rounded(theme::r_8())
                         .bg(theme::overlay())
@@ -12360,6 +12285,7 @@ impl ProjectPane {
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .gap(theme::s_8())
                                 .child(
                                     Button::new(
@@ -13353,10 +13279,8 @@ fn grown_project_field(
     } else {
         min_w
     };
-    let wrap = measured + pad > max_w;
-    input.update(cx, |input, cx| {
-        input.set_wrap_left(wrap.then_some(6), cx);
-    });
+    // Always, as there can be less room than it asks for: on one line the rest would not be seen.
+    input.update(cx, |input, cx| input.set_wrap_left(Some(6), cx));
     project_field(focused)
         .w(width)
         .max_w_full()
@@ -13935,6 +13859,7 @@ fn sign_swatches(
 /// A tag of the project as it looks everywhere: its emoji and its name in its color.
 fn project_tag(tag: &ProjectTag) -> gpui::Div {
     div()
+        .min_w_0()
         .text_color(tag_color(tag.color))
         .child(format!("{} {}", tag.emoji, tag.name))
 }

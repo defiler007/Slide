@@ -966,6 +966,7 @@ fn notice_card(
                 d.child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .justify_end()
                         .gap(theme::s_8())
                         .children(actions),

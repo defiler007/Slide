@@ -2965,6 +2965,28 @@ fn the_arrow_keys_move_through_the_steps_in_both_modes(cx: &mut TestAppContext) 
     }
 }
 
+/// Where the page has less room than the text of a step takes, its field gets higher.
+#[gpui::test]
+fn the_text_of_a_step_is_seen_whole_in_a_narrow_window(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Narrow");
+    let ids = step_ids(&planning_list(&project));
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    open_planning(cx, &ids[0]);
+    press_drawn(cx, "bar-author-mode".into());
+    let field = drawn(format!("project-step-text-wrap-{}", ids[0]));
+    let mut heights = Vec::new();
+    for width in [1800., 1184.] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.)));
+        cx.run_until_parked();
+        let row = cx.debug_bounds(drawn(format!("project-step-{}", ids[0])));
+        let (row, field) = (row.unwrap(), cx.debug_bounds(field).unwrap());
+        assert!(field.right() <= row.right() && field.bottom() <= row.bottom());
+        heights.push(field.size.height);
+    }
+    assert!(heights[1] > heights[0] * 1.4, "{heights:?}");
+}
+
 #[gpui::test]
 fn arrows_in_a_step_field_go_to_the_field_of_the_next_step(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -2972,6 +2994,8 @@ fn arrows_in_a_step_field_go_to_the_field_of_the_next_step(cx: &mut TestAppConte
     let list = planning_list(&project);
     let ids = step_ids(&list);
     let (ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    // Wide enough for each text to be on one line: in a higher field they go by its lines first.
+    cx.simulate_resize(gpui::size(gpui::px(1800.), gpui::px(800.)));
     cx.update(|window, _| window.activate_window());
     open_planning(cx, &ids[0]);
     press_drawn(cx, "bar-author-mode".into());

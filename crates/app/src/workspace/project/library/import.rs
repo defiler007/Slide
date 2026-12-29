@@ -426,18 +426,21 @@ impl ProjectPane {
         let line = |(ix, library): (usize, &LibrarySummary)| {
             let root = library.root.clone();
             let id = format!("import-lib-{ix}");
+            let version = library.is_set_up().then(|| muted(version_text(library)));
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
                 .gap(theme::s_8())
                 .child(
                     Button::new(SharedString::from(id), library.name.clone())
+                        .max_w_full()
                         .key_stop()
                         .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                             pane.choose_library(root.clone(), cx);
                         })),
                 )
-                .children(library.is_set_up().then(|| muted(version_text(library))))
+                .children(version.map(|version| div().min_w_0().child(version)))
                 .into_any_element()
         };
         held.iter().enumerate().map(line).collect()

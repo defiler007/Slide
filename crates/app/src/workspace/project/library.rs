@@ -23,9 +23,11 @@ use gpui::{
 
 pub(super) use self::update::{follow_libraries, update_error};
 use super::codes::CodesPage;
+use super::frame::FrameOf;
 use super::password::{PasswordFields, password_field, password_row};
 use super::{
-    ProjectPane, actor, error_text, format_unix, grown_project_field, item_key, item_name,
+    ProjectPane, actor, error_text, field_text_width, format_unix, grown_project_field, item_key,
+    item_name, project_field,
 };
 
 use crate::assets::Icon;
@@ -36,6 +38,12 @@ use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 use crate::workspace::Workspace;
 use crate::workspace::tooltips::TooltipBelowExt as _;
+
+/// The least and the most that the details of a library open to, before scaling.
+const DETAILS_WIDTH: (f32, f32) = (520., 760.);
+
+/// How many lines of a detail are seen before it scrolls.
+const DETAILS_LINES: usize = 12;
 
 /// What the name typed under the list of libraries is for.
 #[derive(Clone, PartialEq, Eq)]
@@ -102,7 +110,7 @@ fn version_text(library: &LibrarySummary) -> String {
 
 /// A box in the middle of what it is over, with `below` always in sight under its scrolling `body`.
 /// Clicking beside it does what `close` says.
-fn boxed(
+pub(super) fn boxed(
     id: &'static str,
     width: f32,
     scroll: &ScrollHandle,
@@ -146,10 +154,15 @@ fn boxed(
                                 .overflow_y_scroll()
                                 .track_scroll(scroll)
                                 .p(theme::s_16())
-                                .flex()
-                                .flex_col()
-                                .gap(theme::s_8())
-                                .children(body),
+                                // One child as high as all of it: rows of their own would be
+                                // squeezed to the height that is left, and their text not.
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(theme::s_8())
+                                        .children(body),
+                                ),
                         )
                         .child(crate::scrollbar::scrollbar(scroll.clone(), Rc::clone(bar))),
                 )
@@ -1097,6 +1110,13 @@ impl ProjectPane {
         if let Some(first) = inputs.first() {
             window.focus(&first.read(cx).focus_handle(cx), cx);
         }
+        let widest = inputs
+            .iter()
+            .map(|input| field_text_width(input.read(cx).text(), window))
+            .fold(gpui::px(0.), gpui::Pixels::max);
+        let scale = f32::from(theme::scaled_px(1.)).max(0.1);
+        let width = (f32::from(widest) / scale + 80.).clamp(DETAILS_WIDTH.0, DETAILS_WIDTH.1);
+        self.open_frame(FrameOf::Details, width, cx);
         self.library_box = Some(OpenBox::new(LibraryBox::Info(inputs), window, cx));
         cx.notify();
     }
@@ -1347,18 +1367,9 @@ impl ProjectPane {
         let open = self.library_box.as_ref()?;
         let this = cx.entity().downgrade();
         let (id, title, mut body, acts) = match &open.shows {
-            LibraryBox::Info(inputs) => (
-                "library-info",
-                t!("library.info"),
-                self.info_rows(inputs, window, cx),
-                vec![
-                    Button::new("library-info-save", t!("workspaces.save").to_string())
-                        .disabled(open.busy)
-                        .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
-                            pane.save_library_info(window, cx);
-                        })),
-                ],
-            ),
+            LibraryBox::Info(inputs) => {
+                return Some(self.render_library_info(open, inputs, window, cx));
+            }
             LibraryBox::Publish {
                 changes,
                 version,
@@ -1447,6 +1458,52 @@ impl ProjectPane {
         )
     }
 
+    /// The details of the library, in a window of their own size.
+    fn render_library_info(
+        &self,
+        open: &OpenBox,
+        inputs: &[Entity<TextInput>],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let save = Button::new("library-info-save", t!("workspaces.save").to_string())
+            .disabled(open.busy)
+            .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                pane.save_library_info(window, cx);
+            }));
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_12())
+            .children(self.info_rows(inputs, window, cx));
+        let foot = div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_8())
+            .children(open.error.as_deref().map(failed))
+            .child(Self::box_buttons(vec![save], open.busy, cx));
+        let head = div()
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .child(t!("library.info").to_string());
+        let parts = [
+            head.into_any_element(),
+            body.into_any_element(),
+            foot.into_any_element(),
+        ];
+        let (of, name) = (FrameOf::Details, "library-info");
+        Self::framed(of, &self.details_frame, name, parts, cx)
+            .text_color(theme::text())
+            .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    pane.close_library_box(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .into_any_element()
+    }
+
+    /// The first and the last field have a row each, the short ones between them share theirs
+    /// where there is room.
     fn info_rows(
         &self,
         inputs: &[Entity<TextInput>],
@@ -1457,13 +1514,40 @@ impl ProjectPane {
         if let Some(project) = &self.project {
             rows.push(fact("library-id", t!("library.guid"), &project.state.id));
         }
-        for (ix, input) in inputs.iter().enumerate() {
+        let mut fields = inputs.iter().enumerate().map(|(ix, input)| {
             let focused = input.focus_handle(cx).is_focused(window);
-            rows.push(muted(field_label(ix)));
-            rows.push(
-                grown_project_field(input, focused, 280., 480., window, cx).into_any_element(),
-            );
-        }
+            // However narrow the window is made, all of the text is seen.
+            input.update(cx, |input, cx| input.set_wrap_left(Some(DETAILS_LINES), cx));
+            div()
+                .debug_selector(move || format!("library-field-{ix}"))
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(theme::s_4())
+                .child(muted(field_label(ix)))
+                .child(
+                    project_field(focused)
+                        .debug_selector(move || format!("library-field-box-{ix}"))
+                        .w_full()
+                        .child(input.clone()),
+                )
+        });
+        rows.extend(fields.next().map(IntoElement::into_any_element));
+        let mut short: Vec<_> = fields.collect();
+        let last = short.pop();
+        let short = short
+            .into_iter()
+            .map(|field| field.flex_grow(1.).flex_basis(theme::scaled_px(200.)));
+        rows.push(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(theme::s_16())
+                .gap_y(theme::s_12())
+                .children(short)
+                .into_any_element(),
+        );
+        rows.extend(last.map(IntoElement::into_any_element));
         let releases = self.library_info().map_or(&[][..], |info| &info.releases);
         if !releases.is_empty() {
             rows.push(heading(t!("library.releases").to_string()));

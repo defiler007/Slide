@@ -1691,6 +1691,7 @@ impl Explorer {
                     };
                     let line = (item.group && ix > 0).then(|| {
                         div()
+                            .flex_none()
                             .h(px(1.))
                             .my(theme::s_4())
                             .mx(theme::s_8())

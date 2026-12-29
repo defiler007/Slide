@@ -349,6 +349,111 @@ fn details_of_a_library_are_kept(cx: &mut TestAppContext) {
     });
 }
 
+/// Long texts are seen whole in their fields, with nothing over what comes under them, however
+/// large the page and the window are.
+#[gpui::test]
+fn no_detail_of_a_library_is_cut_off(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = library(dir.path(), "Audit");
+    let me = project_actor();
+    let long = "Rules only hide. Answer and complete each optimizer question so hide rules take \
+                effect. Core work and areas that always apply stay visible. This library is a \
+                working paper aid; it does not replace professional judgement or the text of the \
+                standards.";
+    let info = arke_project::LibraryInfo {
+        description: long.into(),
+        author: "Ippo".into(),
+        framework: "ISA, IFRS, ISQM 1, IESBA Code".into(),
+        notes: long.into(),
+        ..Default::default()
+    };
+    arke_project::save_library_info(&root, info, &me).unwrap();
+    let (_ws, _view, _shell, cx) = open_design(cx, dir.path());
+    wait_for_row(cx, "library-row-0");
+    press_drawn(cx, "library-open-0".into());
+    wait_for_row(cx, "bar-library-info");
+    let fields = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let one = |cx: &mut VisualTestContext, name: String| cx.debug_bounds(drawn(name)).unwrap();
+        (0..9)
+            .map(|ix| {
+                let all = one(cx, format!("library-field-{ix}"));
+                (all, one(cx, format!("library-field-box-{ix}")))
+            })
+            .collect::<Vec<_>>()
+    };
+    let check = |cx: &mut VisualTestContext, what: &str| {
+        let fields = fields(cx);
+        let line = fields[1].1.size.height;
+        for ix in [0, 8] {
+            let height = fields[ix].1.size.height;
+            assert!(height > line * 1.5, "{what}: field {ix} is {height} high");
+        }
+        for (ix, (all, own)) in fields.iter().enumerate() {
+            assert!(own.bottom() <= all.bottom() + gpui::px(1.), "{what}: {ix}");
+            for (other, (next, _)) in fields.iter().enumerate().skip(ix + 1) {
+                let apart = next.top() >= all.bottom() || next.left() >= all.right();
+                assert!(apart, "{what}: field {other} is over field {ix}");
+            }
+        }
+        fields
+    };
+    for height in [1400., 900., 500.] {
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(height)));
+        press_drawn(cx, "bar-library-info".into());
+        wait_for_row(cx, "library-id");
+        let fields = check(cx, &format!("page {height} high"));
+        assert_eq!(fields[1].0.top(), fields[2].0.top(), "two in a row");
+        let card = cx.debug_bounds("library-info").unwrap();
+        let save = cx.debug_bounds("library-info-save").unwrap();
+        assert!(save.bottom() <= card.bottom(), "Save stays in sight");
+        press_drawn(cx, "library-box-close".into());
+        wait_until_gone(cx, "library-info");
+    }
+    // Typing more makes the field and the window higher.
+    let page = gpui::size(gpui::px(1400.), gpui::px(1400.));
+    cx.simulate_resize(page);
+    press_drawn(cx, "bar-library-info".into());
+    wait_for_row(cx, "library-id");
+    let before = check(cx, "before typing");
+    press_drawn(cx, "library-field-box-8".into());
+    cx.simulate_input(long);
+    let after = check(cx, "after typing");
+    assert!(after[8].1.size.height > before[8].1.size.height);
+    let body = cx.debug_bounds("library-info-body").unwrap();
+    assert!(
+        after[8].1.bottom() <= body.bottom(),
+        "what is typed is seen"
+    );
+    press_drawn(cx, "library-box-close".into());
+    wait_until_gone(cx, "library-info");
+    // Made as narrow as it can be, everything still fits, one under the other.
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+    press_drawn(cx, "bar-library-info".into());
+    wait_for_row(cx, "library-id");
+    let wide = cx.debug_bounds("library-info").unwrap();
+    let from = cx.debug_bounds("library-info-resize-right").unwrap();
+    let (from, held) = (from.center(), Some(gpui::MouseButton::Left));
+    let to = from - gpui::point(gpui::px(900.), gpui::px(0.));
+    cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(to, held, gpui::Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::none());
+    let fields = check(cx, "narrow");
+    let narrow = cx.debug_bounds("library-info").unwrap();
+    assert!(narrow.size.width < wide.size.width);
+    assert!(fields[2].0.top() > fields[1].0.top());
+    // The next time it opens as it was left.
+    press_drawn(cx, "library-box-close".into());
+    wait_until_gone(cx, "library-info");
+    press_drawn(cx, "bar-library-info".into());
+    wait_for_row(cx, "library-id");
+    cx.run_until_parked();
+    let again = cx.debug_bounds("library-info").unwrap();
+    assert_eq!(again.size.width, narrow.size.width);
+}
+
 #[gpui::test]
 fn a_project_is_no_library(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

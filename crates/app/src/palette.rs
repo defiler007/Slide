@@ -24,7 +24,8 @@ use std::sync::Arc;
 use arke_core::filter::rank_paths;
 use gpui::{
     App, ClickEvent, Context, Entity, EventEmitter, FocusHandle, Focusable, HighlightStyle,
-    KeyBinding, SharedString, StyledText, Subscription, Window, actions, div, prelude::*, svg,
+    KeyBinding, ScrollHandle, SharedString, StyledText, Subscription, Window, actions, div,
+    prelude::*, svg,
 };
 
 use crate::a11y::A11yExt as _;
@@ -42,6 +43,8 @@ const MAX_ROWS: usize = 8;
 const COMMAND_ROWS: usize = 10;
 /// Height of the result list before it scrolls.
 const LIST_MAX: f32 = 320.;
+/// The same for commands: all [`COMMAND_ROWS`] fit.
+const LIST_COMMANDS: f32 = 368.;
 /// Height of the result list when every recent location is shown.
 const LIST_ALL: f32 = 480.;
 
@@ -202,6 +205,7 @@ pub(crate) struct LocationPalette {
     shell: Arc<dyn Shell>,
     rows: Vec<Row>,
     pub(crate) highlighted: usize,
+    scroll: ScrollHandle,
     /// Show every recent location, not only the first [`MAX_ROWS`].
     show_all: bool,
     filter: Filter,
@@ -235,6 +239,7 @@ impl LocationPalette {
             shell,
             rows: Vec::new(),
             highlighted: 0,
+            scroll: ScrollHandle::new(),
             show_all: false,
             filter: Filter::All,
             _subscriptions: vec![subscription],
@@ -288,8 +293,7 @@ impl LocationPalette {
                 }
             })
             .collect();
-        self.highlighted = 0;
-        cx.notify();
+        self.highlight(0, cx);
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -360,8 +364,7 @@ impl LocationPalette {
                 .take(limit.saturating_sub(rows.len())),
         );
         self.rows = rows;
-        self.highlighted = 0;
-        cx.notify();
+        self.highlight(0, cx);
     }
 
     fn choose(&mut self, split: bool, _: &mut Window, cx: &mut Context<Self>) {
@@ -378,14 +381,20 @@ impl LocationPalette {
         });
     }
 
-    fn up(&mut self, _: &PaletteUp, _: &mut Window, cx: &mut Context<Self>) {
-        self.highlighted = self.highlighted.saturating_sub(1);
+    /// Highlights row `ix` and scrolls it into view.
+    fn highlight(&mut self, ix: usize, cx: &mut Context<Self>) {
+        self.highlighted = ix;
+        self.scroll.scroll_to_item(ix);
         cx.notify();
     }
 
+    fn up(&mut self, _: &PaletteUp, _: &mut Window, cx: &mut Context<Self>) {
+        self.highlight(self.highlighted.saturating_sub(1), cx);
+    }
+
     fn down(&mut self, _: &PaletteDown, _: &mut Window, cx: &mut Context<Self>) {
-        self.highlighted = (self.highlighted + 1).min(self.rows.len().saturating_sub(1));
-        cx.notify();
+        let last = self.rows.len().saturating_sub(1);
+        self.highlight((self.highlighted + 1).min(last), cx);
     }
 
     fn split(&mut self, _: &PaletteSplit, window: &mut Window, cx: &mut Context<Self>) {
@@ -431,6 +440,7 @@ impl LocationPalette {
             .aria_selected(on)
             .aria_position_in_set(ix)
             .relative()
+            .flex_none()
             .h(height)
             .mx(theme::s_4())
             .px(theme::s_12())
@@ -491,6 +501,7 @@ impl LocationPalette {
     /// Filter and "show all recent" above the result list.
     fn render_tools(filter: Filter, show_all: bool, cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .flex_none()
             .px(theme::s_12())
             .py(theme::s_4())
             .flex()
@@ -538,6 +549,7 @@ impl LocationPalette {
                 .child(text)
         };
         div()
+            .flex_none()
             .h(theme::s_32() + theme::s_4())
             .px(theme::s_16())
             .flex()
@@ -673,7 +685,13 @@ impl Render for LocationPalette {
         let show_all = !self.command_mode && !self.show_all && recents > MAX_ROWS;
         let filter = self.filter;
         let commands = self.command_mode;
-        let list_h = if self.show_all { LIST_ALL } else { LIST_MAX };
+        let list_h = if commands {
+            LIST_COMMANDS
+        } else if self.show_all {
+            LIST_ALL
+        } else {
+            LIST_MAX
+        };
         div()
             .id("location-palette")
             .debug_selector(|| "location-palette".to_owned())
@@ -688,6 +706,8 @@ impl Render for LocationPalette {
             .on_action(cx.listener(Self::split))
             .w(crate::theme::width_for_text(640.))
             .max_w(window.viewport_size().width - theme::s_16() * 2.)
+            // In a short window the list gives way, not the footer.
+            .max_h(window.viewport_size().height - theme::s_8() * 2.)
             .flex()
             .flex_col()
             .rounded(theme::r_12())
@@ -701,6 +721,7 @@ impl Render for LocationPalette {
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
+                    .flex_none()
                     .h(crate::theme::height_for_text(52., 1., 15.))
                     .px(theme::s_16())
                     .flex()
@@ -730,6 +751,7 @@ impl Render for LocationPalette {
                     .flex_col()
                     .max_h(theme::scaled_px(list_h))
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .when(rows.is_empty(), |d| {
                         d.child(
                             div()

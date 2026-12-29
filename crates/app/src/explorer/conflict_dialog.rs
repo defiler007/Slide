@@ -67,8 +67,40 @@ actions!(
 
 const CONTEXT: &str = "ConflictDialog";
 
+/// The dialog's width at 100%, and the width under which a row has its choices under its text.
+const DIALOG_W: f32 = 640.;
+const STACK_W: f32 = 560.;
+
 /// Rows shown at most before the list scrolls.
 const ROWS_SHOWN: usize = 7;
+
+/// Whether the dialog in a window of `viewport` is too narrow for the choices beside the text.
+fn stacked(viewport: gpui::Size<gpui::Pixels>) -> bool {
+    theme::width_for_text(DIALOG_W).min(viewport.width - theme::s_24() * 2.)
+        < theme::width_for_text(STACK_W)
+}
+
+/// One side of a conflict in its row: its details, shortened to fit, and "newer" where `newer`.
+fn detail_line(label: String, newer: bool) -> gpui::Div {
+    div()
+        .flex()
+        .min_w_0()
+        .gap(theme::s_4())
+        .text_size(theme::fs_12())
+        .text_color(theme::text_muted())
+        .whitespace_nowrap()
+        .overflow_hidden()
+        .child(div().min_w_0().truncate().child(label))
+        .when(newer, |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .text_color(theme::signal())
+                    .font_weight(theme::FW_STRONG)
+                    .child(t!("conflict.newer").into_owned()),
+            )
+        })
+}
 
 pub(crate) fn bind_keys(cx: &mut App) {
     let at = Some(CONTEXT);
@@ -91,10 +123,15 @@ pub(crate) fn bind_keys(cx: &mut App) {
 }
 
 /// A row's height: the name and a line for each side.
-fn row_h() -> gpui::Pixels {
+fn row_h(stacked: bool) -> gpui::Pixels {
     // The name and two detail lines, with room above and below so that a row's last line
     // doesn't read as the first of the next.
-    theme::height_for_text(76., 3., 12.)
+    let words = theme::height_for_text(76., 3., 12.);
+    if stacked {
+        words + super::viewopts::segment_h() + theme::s_2() * 2. + theme::s_4()
+    } else {
+        words
+    }
 }
 
 /// A button of the dialog, as the keyboard presses it.
@@ -563,18 +600,18 @@ impl Explorer {
     ) -> Option<gpui::AnyElement> {
         let open = self.confirm_dialog.conflicts.open.as_ref()?;
         let viewport = window.viewport_size();
-        let margin = theme::s_24();
+        let stacked = stacked(viewport);
         let count = open.choices.len();
         let list = uniform_list(
             "conflict-rows",
             count,
             cx.processor(move |this, range: Range<usize>, _, cx| {
-                this.render_conflict_rows(range, cx)
+                this.render_conflict_rows(range, stacked, cx)
             }),
         )
         .track_scroll(&open.scroll)
         .size_full();
-        let list_h = row_h() * count.min(ROWS_SHOWN) as f32;
+        let list_h = row_h(stacked) * count.min(ROWS_SHOWN) as f32;
         let all = |id: &'static str, choice: Choice, label: String| {
             Button::new(id, label)
                 .key_stop()
@@ -621,9 +658,11 @@ impl Explorer {
                 this.choose_all(Choice::Skip, window, cx);
             }))
             // Wider than a form: each row has its name, both sides' details and its choices.
-            .w(theme::width_for_text(640.))
-            .max_w(viewport.width - margin * 2.)
-            .max_h(viewport.height - margin * 2.)
+            .w(theme::width_for_text(DIALOG_W))
+            .max_w(viewport.width - theme::s_24() * 2.)
+            .max_h(viewport.height - theme::s_24() * 2.)
+            // The list gives way first, down to one row; only then does the dialog scroll.
+            .overflow_y_scroll()
             .child(
                 div()
                     .id("conflict-all")
@@ -664,7 +703,7 @@ impl Explorer {
                     .relative()
                     .w_full()
                     .h(list_h)
-                    .min_h(row_h())
+                    .min_h(row_h(stacked))
                     .flex_shrink(1.)
                     .border_t_1()
                     .border_b_1()
@@ -704,6 +743,7 @@ impl Explorer {
     fn render_conflict_rows(
         &mut self,
         range: Range<usize>,
+        stacked: bool,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::AnyElement> {
         let Some(open) = self.confirm_dialog.conflicts.open.as_ref() else {
@@ -721,26 +761,6 @@ impl Explorer {
                     let shown = |side: &Side| side.modified.map(&time);
                     shown(&conflict.incoming) != shown(&conflict.existing)
                 });
-                let line = |label: String, mark: bool| {
-                    div()
-                        .flex()
-                        .min_w_0()
-                        .gap(theme::s_4())
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_muted())
-                        .whitespace_nowrap()
-                        .overflow_hidden()
-                        .child(div().min_w_0().truncate().child(label))
-                        .when(mark, |d| {
-                            d.child(
-                                div()
-                                    .flex_none()
-                                    .text_color(theme::signal())
-                                    .font_weight(theme::FW_STRONG)
-                                    .child(t!("conflict.newer").into_owned()),
-                            )
-                        })
-                };
                 let incoming = t!(
                     "conflict.incoming",
                     details = details(&conflict.incoming, &time)
@@ -762,7 +782,7 @@ impl Explorer {
                     .debug_selector(move || format!("conflict-row-{ix}"))
                     .a11y_item(ix, false, at_cursor, label)
                     .w_full()
-                    .h(row_h())
+                    .h(row_h(stacked))
                     .px(theme::s_8())
                     .flex()
                     .items_center()
@@ -772,32 +792,48 @@ impl Explorer {
                     .when(!at_cursor, |d| d.hover(|s| s.bg(theme::wash())))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.conflict_cursor(|_, _| ix, cx);
-                    }))
-                    .child(if conflict.incoming.is_dir {
-                        folder_icon(&self.media, conflict.source.as_path(), theme::icon_lg())
-                            .into_any_element()
-                    } else {
-                        super::path_icon(std::path::Path::new(&*conflict.rel), theme::icon_lg())
-                    })
+                    }));
+                let icon = if conflict.incoming.is_dir {
+                    folder_icon(&self.media, conflict.source.as_path(), theme::icon_lg())
+                        .into_any_element()
+                } else {
+                    super::path_icon(std::path::Path::new(&*conflict.rel), theme::icon_lg())
+                };
+                let words = div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(theme::s_2())
                     .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap(theme::s_2())
-                            .child(
-                                div()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    // A long path keeps its end: the item's own name.
-                                    .text_ellipsis_start()
-                                    .child(SharedString::from(conflict.rel.to_string())),
-                            )
-                            .child(line(incoming, newer == Some(true)))
-                            .child(line(existing, newer == Some(false))),
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            // A long path keeps its end: the item's own name.
+                            .text_ellipsis_start()
+                            .child(SharedString::from(conflict.rel.to_string())),
                     )
-                    .child(Self::render_choices(ix, conflict, choice, open, cx));
+                    .child(detail_line(incoming, newer == Some(true)))
+                    .child(detail_line(existing, newer == Some(false)));
+                let choices = Self::render_choices(ix, conflict, choice, open, stacked, cx);
+                let row = if stacked {
+                    row.flex_col()
+                        .items_start()
+                        .justify_center()
+                        .gap(theme::s_4())
+                        .child(
+                            div()
+                                .w_full()
+                                .flex()
+                                .items_center()
+                                .gap(theme::s_12())
+                                .child(icon)
+                                .child(words),
+                        )
+                        .child(choices)
+                } else {
+                    row.child(icon).child(words).child(choices)
+                };
                 Some(row.into_any_element())
             })
             .collect()
@@ -810,6 +846,7 @@ impl Explorer {
         conflict: &Conflict,
         current: Choice,
         open: &Dialog,
+        stacked: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         crate::components::Segmented::new()
@@ -818,6 +855,8 @@ impl Explorer {
             .key_context(crate::components::dialog::BUTTONS_CONTEXT)
             .flex_none()
             .items_center()
+            // On a line of their own, very large text is shortened instead of running out.
+            .when(stacked, gpui::Styled::max_w_full)
             .children(Choice::ALL.into_iter().enumerate().map(|(k, choice)| {
                 let active = choice == current;
                 let enabled = conflict.allows(choice);
@@ -853,7 +892,13 @@ impl Explorer {
                         ))
                     })
                     .when(!enabled, |d| d.text_color(theme::text_disabled()))
-                    .child(label)
+                    .map(|d| {
+                        if stacked {
+                            d.min_w_0().child(div().min_w_0().truncate().child(label))
+                        } else {
+                            d.child(label)
+                        }
+                    })
             }))
     }
 }
