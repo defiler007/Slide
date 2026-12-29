@@ -627,6 +627,8 @@ struct HeldChecklistEdits {
 }
 
 struct Loaded {
+    /// The project's or library's own file: opening an older library renames it.
+    entry: Option<PathBuf>,
     /// Why this person can only look at the library.
     read_only: Option<arke_project::Error>,
     project: OpenProject,
@@ -725,10 +727,16 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A folder holds one project: its file may have been renamed since the tab was opened.
+        let place = |path: &Path| {
+            let folder = path.parent().filter(|_| arke_project::is_slide_path(path));
+            arke_core::path::key(folder.unwrap_or(path))
+        };
+        let wanted = place(&path);
         if let Some(ix) = self.tabs.iter().position(|tab| {
-            tab.project.as_ref().is_some_and(|pane| {
-                arke_core::path::key(&pane.read(cx).path) == arke_core::path::key(&path)
-            })
+            tab.project
+                .as_ref()
+                .is_some_and(|pane| place(&pane.read(cx).path) == wanted)
         }) {
             self.activate(ix, window, cx);
             return;
@@ -1028,7 +1036,7 @@ impl Workspace {
         }
         let middle = Self::page_title_middle(
             pane.read(cx).title(),
-            Icon::SlideProject,
+            pane.read(cx).page_icon(),
             self.project_search_box(window, cx),
             ["project-drag", "project-drag-end"],
             &cx.entity().downgrade(),
@@ -1144,9 +1152,8 @@ impl Workspace {
                     }
                     let folder = folder?;
                     if arke_project::find_project_root(&folder).is_some() {
-                        arke_project::open_project(&folder).ok().map(|project| {
-                            project.root.join(format!("{}.slide", project.file.name))
-                        })
+                        let project = arke_project::open_project(&folder).ok()?;
+                        arke_project::slide_file(&project.root)
                     } else {
                         None
                     }
@@ -1752,6 +1759,12 @@ impl ProjectPane {
                     loaded.checklist = None;
                     loaded.list_gone = false;
                     loaded.list_error = None;
+                }
+                if let Ok(loaded) = &mut loaded
+                    && arke_project::is_slide_path(&pane.path)
+                    && let Some(entry) = loaded.entry.take()
+                {
+                    pane.path = entry;
                 }
                 pane.apply_loaded(loaded, &actor, window, cx);
                 match after {
@@ -3549,7 +3562,7 @@ impl ProjectPane {
             (
                 "setup-tab-access",
                 t!("project.setup_tab_access").to_string(),
-                Icon::Settings,
+                Icon::SlideSettings,
                 SetupTab::Access,
             ),
             (
@@ -10005,7 +10018,7 @@ impl ProjectPane {
                 "project-menu-checklist",
                 t!("project.menu_new_checklist").to_string(),
                 "Ctrl+Shift+L".to_string(),
-                Icon::SlideProject,
+                Icon::SlideChecklist,
                 TreeAct::Checklist,
             ));
             rows.push(row(
@@ -10841,7 +10854,7 @@ impl ProjectPane {
             bar = if self.is_library() {
                 bar.child(Self::bar_button(
                     "bar-library-info",
-                    Icon::Settings,
+                    Icon::SlideLibrary,
                     t!("library.info").to_string(),
                     true,
                     cx,
@@ -10866,7 +10879,7 @@ impl ProjectPane {
             } else {
                 bar.child(Self::bar_button(
                     "bar-setup",
-                    Icon::Settings,
+                    Icon::SlideSettings,
                     t!("project.setup_project").to_string(),
                     true,
                     cx,
@@ -10968,7 +10981,7 @@ impl ProjectPane {
                     .child(row(
                         "bar-new-checklist",
                         t!("project.menu_new_checklist").to_string(),
-                        Icon::SlideProject,
+                        Icon::SlideChecklist,
                         |pane, window, cx| pane.create_here("checklist", window, cx),
                     ))
                     .child(row(
@@ -12659,6 +12672,7 @@ fn load_pane(
     });
     let project_root = project.root.clone();
     Ok(Loaded {
+        entry: arke_project::slide_file(&project_root),
         read_only,
         project,
         tree,

@@ -122,7 +122,7 @@ fn a_library_is_made_renamed_copied_and_deleted_from_its_design_box(cx: &mut Tes
     press_drawn(cx, "library-duplicate-0".into());
     cx.simulate_keystrokes("enter");
     let copy = dir.path().join("Audit 2");
-    wait_for(cx, "the copy", || copy.join("Audit 2.slide").is_file());
+    wait_for(cx, "the copy", || copy.join("Audit 2.slidelib").is_file());
     let id = |root: &Path| arke_project::load_project(root).unwrap().state.id;
     assert_ne!(id(&root), id(&copy));
 
@@ -134,7 +134,7 @@ fn a_library_is_made_renamed_copied_and_deleted_from_its_design_box(cx: &mut Tes
     cx.simulate_input("Tax");
     press_drawn(cx, "library-name-ok".into());
     let tax = dir.path().join("Tax");
-    wait_for(cx, "the new name", || tax.join("Tax.slide").is_file());
+    wait_for(cx, "the new name", || tax.join("Tax.slidelib").is_file());
 
     // It was open, and is again.
     wait_until_gone(cx, "library-close");
@@ -496,4 +496,31 @@ fn a_library_that_was_not_deleted_after_all_opens_again(cx: &mut TestAppContext)
     wait_until_gone(cx, "library-delete-yes");
     press_drawn(cx, "library-close".into());
     wait_for_row(cx, "bar-publish");
+}
+
+/// A library from before libraries had a file type: it opens by its old file, and gets the new one.
+#[gpui::test]
+fn an_older_library_opens_and_gets_its_own_file_type(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = library(dir.path(), "Audit");
+    let (old, new) = (root.join("Audit.slide"), root.join("Audit.slidelib"));
+    std::fs::rename(&new, &old).unwrap();
+    let (ws, _view, _shell, cx) = open_design(cx, dir.path());
+    press_drawn(cx, "library-close".into());
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_project_tab(0, old.clone(), window, cx);
+    });
+    wait_for_row(cx, "bar-library-info");
+    assert!(new.is_file() && !old.exists());
+
+    // By either name it is the same library, in the tab it has.
+    for path in [&new, &old] {
+        ws.update_in(cx, |ws, window, cx| {
+            ws.open_project_tab(0, path.clone(), window, cx);
+        });
+        wait_for_row(cx, "bar-library-info");
+    }
+    let tabs = ws.read_with(cx, |ws, cx| ws.session_snapshot(cx).tabs);
+    let shown: Vec<_> = tabs.into_iter().filter_map(|tab| tab.project).collect();
+    assert_eq!(shown, [new]);
 }

@@ -62,8 +62,10 @@
   #define ArchAllowed "x64compatible"
 #endif
 
-; Slide's class for .slide files (PROG_ID in crates/core/src/file_type.rs).
+; Slide's classes for the files of projects (.slide) and libraries (.slidelib): the types in
+; crates/core/src/file_type.rs.
 #define ProjectClass "Slide.Project"
+#define LibraryClass "Slide.Library"
 
 [Setup]
 AppId={{3593FF9D-559F-4CAF-98F5-21A310C846D4}
@@ -80,7 +82,7 @@ VersionInfoDescription=Slide setup
 DefaultDirName={autopf}\Slide
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
-; Setup tells File Explorer about the .slide file type when it is done.
+; Setup tells File Explorer about the .slide and .slidelib file types when it is done.
 ChangesAssociations=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -375,18 +377,22 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E33
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "AppID"; ValueData: "{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"""; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\AppID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Flags: uninsdeletekey; Check: IsAdminInstallMode
-; The .slide file type (crates/core/src/file_type.rs), for this user or for all users: project
-; files show the project icon and open with Slide. Not on an update that has it: one, which runs
+; The .slide and .slidelib file types (crates/core/src/file_type.rs), for this user or for all users:
+; the files show their icon and open with Slide. Not on an update that has the type: one, which runs
 ; unseen, must not bring back what the user turned off under Settings > Slide projects. Slide
 ; itself keeps the type right after that, at each start: it repairs it, adds it after an update
 ; from a version without it, and takes it away again when settings kept from an earlier install
-; have it off. Another program that has .slide files keeps them (`ProjectTypeIsFree`).
+; have it off. Another program that has such files keeps them (`TypeIsFree`).
 ; No uninstall flags: another copy of Slide or another program may have taken the type since, so
 ; `ForgetFileType` looks before it deletes.
 Root: HKA; Subkey: "Software\Classes\{#ProjectClass}"; ValueType: string; ValueName: ""; ValueData: "Slide project"; Check: RegistersProjectType
 Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"",-2"; Check: RegistersProjectType
 Root: HKA; Subkey: "Software\Classes\{#ProjectClass}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"" ""%1"""; Check: RegistersProjectType
-Root: HKA; Subkey: "Software\Classes\.slide"; ValueType: string; ValueName: ""; ValueData: "{#ProjectClass}"; Check: RegistersProjectType and ProjectTypeIsFree
+Root: HKA; Subkey: "Software\Classes\.slide"; ValueType: string; ValueName: ""; ValueData: "{#ProjectClass}"; Check: RegistersProjectType and TypeIsFree('.slide', '{#ProjectClass}')
+Root: HKA; Subkey: "Software\Classes\{#LibraryClass}"; ValueType: string; ValueName: ""; ValueData: "Slide library"; Check: RegistersLibraryType
+Root: HKA; Subkey: "Software\Classes\{#LibraryClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"",-3"; Check: RegistersLibraryType
+Root: HKA; Subkey: "Software\Classes\{#LibraryClass}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"" ""%1"""; Check: RegistersLibraryType
+Root: HKA; Subkey: "Software\Classes\.slidelib"; ValueType: string; ValueName: ""; ValueData: "{#LibraryClass}"; Check: RegistersLibraryType and TypeIsFree('.slidelib', '{#LibraryClass}')
 
 [Run]
 ; Each Arke started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself
@@ -415,10 +421,10 @@ var
   { An Arke of this install mode is there already (set before anything is installed: Setup writes
     its own entry at the end). }
   Updating: Boolean;
-  { Setup registers the .slide file type: on a first install, and for all users also on an update
-    from a version without it, or each account would register its own, which no uninstaller of
-    another account finds. }
-  NewProjectType: Boolean;
+  { Setup registers the .slide file type, and .slidelib: on a first install, and for all users also
+    on an update from a version without it, or each account would register its own, which no
+    uninstaller of another account finds. }
+  NewProjectType, NewLibraryType: Boolean;
 
 function HasParam(Name: String): Boolean;
 begin
@@ -438,18 +444,25 @@ begin
   Result := NewProjectType and Installed;
 end;
 
-{ For [Registry]: no other program opens .slide files. For all users only what is there for all of
-  them counts, which this account's own choice would hide in HKCR. }
-function ProjectTypeIsFree: Boolean;
+{ For [Registry]. }
+function RegistersLibraryType: Boolean;
+begin
+  Result := NewLibraryType and Installed;
+end;
+
+{ For [Registry]: no other program opens files with the extension Ext, Slide's class for which is
+  Ours. For all users only what is there for all of them counts, which this account's own choice
+  would hide in HKCR. }
+function TypeIsFree(Ext, Ours: String): Boolean;
 var
   Owner: String;
   Found: Boolean;
 begin
   if IsAdminInstallMode then
-    Found := RegQueryStringValue(HKLM, 'Software\Classes\.slide', '', Owner)
+    Found := RegQueryStringValue(HKLM, 'Software\Classes\' + Ext, '', Owner)
   else
-    Found := RegQueryStringValue(HKCR, '.slide', '', Owner);
-  Result := not Found or (Owner = '') or (CompareText(Owner, '{#ProjectClass}') = 0)
+    Found := RegQueryStringValue(HKCR, Ext, '', Owner);
+  Result := not Found or (Owner = '') or (CompareText(Owner, Ours) = 0)
     or not RegKeyExists(HKCR, Owner);
 end;
 
@@ -613,24 +626,24 @@ begin
   HandBackHome('{20D04FE0-3AEA-1069-A2D8-08002B30309D}');
 end;
 
-{ Removes the .slide file type Setup registered, while it still starts this program file. The
-  account's own was removed by `slide.exe --uninstall`; this is for all users', and for when there
-  is no program to run. }
-procedure ForgetFileType;
+{ Removes a file type Setup registered, while it still starts this program file. The account's own
+  was removed by `slide.exe --uninstall`; this is for all users', and for when there is no program
+  to run. }
+procedure ForgetFileType(Ours, Ext: String);
 var
   Command, Owner: String;
 begin
-  if not RegQueryStringValue(HKA, 'Software\Classes\{#ProjectClass}\shell\open\command', '', Command) then
+  if not RegQueryStringValue(HKA, 'Software\Classes\' + Ours + '\shell\open\command', '', Command) then
     Exit;
   if Pos(Lowercase('"' + Exe + '"'), Lowercase(Command)) <> 1 then
     Exit;
-  RegDeleteKeyIncludingSubkeys(HKA, 'Software\Classes\{#ProjectClass}');
-  RegDeleteValue(HKA, 'Software\Classes\.slide\OpenWithProgids', '{#ProjectClass}');
-  RegDeleteKeyIfEmpty(HKA, 'Software\Classes\.slide\OpenWithProgids');
-  if RegQueryStringValue(HKA, 'Software\Classes\.slide', '', Owner)
-    and (CompareText(Owner, '{#ProjectClass}') = 0) then
-    RegDeleteValue(HKA, 'Software\Classes\.slide', '');
-  RegDeleteKeyIfEmpty(HKA, 'Software\Classes\.slide');
+  RegDeleteKeyIncludingSubkeys(HKA, 'Software\Classes\' + Ours);
+  RegDeleteValue(HKA, 'Software\Classes\' + Ext + '\OpenWithProgids', Ours);
+  RegDeleteKeyIfEmpty(HKA, 'Software\Classes\' + Ext + '\OpenWithProgids');
+  if RegQueryStringValue(HKA, 'Software\Classes\' + Ext, '', Owner)
+    and (CompareText(Owner, Ours) = 0) then
+    RegDeleteValue(HKA, 'Software\Classes\' + Ext, '');
+  RegDeleteKeyIfEmpty(HKA, 'Software\Classes\' + Ext);
 end;
 
 { Ask a running Arke to quit. Nothing happens when none is running. }
@@ -644,6 +657,8 @@ begin
   Updating := RegKeyExists(HKA, UninstallKey);
   NewProjectType := not Updating or (IsAdminInstallMode
     and not RegKeyExists(HKLM, 'Software\Classes\{#ProjectClass}'));
+  NewLibraryType := not Updating or (IsAdminInstallMode
+    and not RegKeyExists(HKLM, 'Software\Classes\{#LibraryClass}'));
   if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion) then
     KeptVersion := '';
   if FileExists(Exe) then
@@ -711,7 +726,8 @@ begin
   if not Back then
   begin
     HandFoldersBack;
-    ForgetFileType;
+    ForgetFileType('{#ProjectClass}', '.slide');
+    ForgetFileType('{#LibraryClass}', '.slidelib');
   end;
   if KeptRuns or (not StartedByRun and Back and WizardSilent and HasParam('/LAUNCH')) then
   begin
@@ -795,7 +811,8 @@ begin
     if not FileExists(Exe) then
     begin
       HandFoldersBack;
-      ForgetFileType;
+      ForgetFileType('{#ProjectClass}', '.slide');
+      ForgetFileType('{#LibraryClass}', '.slidelib');
     end;
   end;
 end;

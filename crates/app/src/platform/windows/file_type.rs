@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Keeps the `.slide` file type (`arke_core::file_type`) in step with "Open .slide files with
-//! Slide".
+//! Keeps the file types of projects and libraries (`arke_core::file_type`) in step with "Open
+//! .slide and .slidelib files with Slide".
 //!
 //! Only an installed copy (the installer's, winget's, Scoop's) registers. It stays where it is; an
 //! exe run from where it was downloaded may be gone tomorrow, or run beside the installed copy
@@ -36,10 +36,10 @@ impl FileType {
         match file_type::sync(&*self.user, &*self.machine, &self.exe, wanted) {
             Ok(0) => {}
             Ok(values) => {
-                log::info!("file type: .slide on: {wanted}, {values} values changed");
+                log::info!("file type: .slide and .slidelib on: {wanted}, {values} values changed");
                 (self.changed)();
             }
-            Err(err) => log::warn!("file type: cannot register .slide: {err}"),
+            Err(err) => log::warn!("file type: cannot register .slide and .slidelib: {err}"),
         }
     }
 }
@@ -86,7 +86,7 @@ fn follow_with(store: &Entity<SettingsStore>, file_type: FileType, cx: &mut App)
         .detach();
 }
 
-/// Whether the account's `.slide` files open with this exe, and not with another copy of Slide.
+/// Whether the account's project files open with this exe, and not with another copy of Slide.
 pub(crate) fn opens_this_exe() -> bool {
     shell_allowed()
         && crate::paths::own_exe().is_ok_and(|exe| file_type::starts(&UserRegistry, &exe))
@@ -150,7 +150,10 @@ mod tests {
 
         cx.update(|cx| store.update(cx, SettingsStore::mark_loaded));
         wait_for(cx, "registered", told_by(1));
-        assert_eq!(user.text(EXT, "").as_deref(), Some(file_type::PROG_ID));
+        assert_eq!(
+            user.text(EXT, "").as_deref(),
+            Some(file_type::PROJECT.class)
+        );
 
         // The next start finds everything there.
         file_type().sync(true);

@@ -195,10 +195,12 @@ pub fn route_argument(arg: &str) -> Route {
         } else {
             std::borrow::Cow::Borrowed(parsing)
         };
-        // A project: Slide opens the type, so File Explorer would only hand it back.
+        // A project or a library: Slide opens the types, so File Explorer would only hand it back.
         let project = Path::new(&*parsing).extension();
         if is_listable_path(&parsing)
-            && project.is_some_and(|ext| ext.eq_ignore_ascii_case("slide"))
+            && project.is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("slide") || ext.eq_ignore_ascii_case("slidelib")
+            })
         {
             return Route::Arke(Target::Folder(PathBuf::from(&*parsing)));
         }
@@ -1238,6 +1240,12 @@ mod tests {
         assert_eq!(
             route_argument(r"C:\Work\a.cab\Audit.slide"),
             Route::Arke(Target::Folder(PathBuf::from(r"C:\Work\a.cab\Audit.slide")))
+        );
+        assert_eq!(
+            route_argument(r"C:\Work\a.cab\Audit.slidelib"),
+            Route::Arke(Target::Folder(PathBuf::from(
+                r"C:\Work\a.cab\Audit.slidelib"
+            )))
         );
     }
 

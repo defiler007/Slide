@@ -648,39 +648,39 @@ settings.project_checklist_open_window:
   uk: "У новому вікні"
   el-GR: "Σε νέο παράθυρο"
 settings.project_file_type:
-  en: Open .slide files with Slide
-  zh-TW: 用 Slide 開啟 .slide 檔案
-  zh-CN: 用 Slide 打开 .slide 文件
-  de: .slide-Dateien mit Slide öffnen
-  es: Abrir los archivos .slide con Slide
-  pt-BR: Abrir arquivos .slide com o Slide
-  ja: .slide ファイルを Slide で開く
-  ru: Открывать файлы .slide в Slide
-  fr: Ouvrir les fichiers .slide avec Slide
-  ko: .slide 파일을 Slide로 열기
-  th: เปิดไฟล์ .slide ด้วย Slide
-  vi: Mở tệp .slide bằng Slide
-  it: Apri i file .slide con Slide
-  pl: Otwieraj pliki .slide w Slide
-  uk: Відкривати файли .slide у Slide
-  el-GR: Άνοιγμα αρχείων .slide με το Slide
+  en: Open .slide and .slidelib files with Slide
+  zh-TW: 用 Slide 開啟 .slide 與 .slidelib 檔案
+  zh-CN: 用 Slide 打开 .slide 和 .slidelib 文件
+  de: .slide- und .slidelib-Dateien mit Slide öffnen
+  es: Abrir los archivos .slide y .slidelib con Slide
+  pt-BR: Abrir arquivos .slide e .slidelib com o Slide
+  ja: .slide と .slidelib ファイルを Slide で開く
+  ru: Открывать файлы .slide и .slidelib в Slide
+  fr: Ouvrir les fichiers .slide et .slidelib avec Slide
+  ko: .slide 및 .slidelib 파일을 Slide로 열기
+  th: เปิดไฟล์ .slide และ .slidelib ด้วย Slide
+  vi: Mở tệp .slide và .slidelib bằng Slide
+  it: Apri i file .slide e .slidelib con Slide
+  pl: Otwieraj pliki .slide i .slidelib w Slide
+  uk: Відкривати файли .slide та .slidelib у Slide
+  el-GR: Άνοιγμα αρχείων .slide και .slidelib με το Slide
 settings.project_file_type_desc:
-  en: Double-clicking a project file in File Explorer opens the project here, and the file shows the project icon
-  zh-TW: 在檔案總管中按兩下專案檔案，就會在這裡開啟專案，檔案也會顯示專案圖示
-  zh-CN: 在文件资源管理器中双击项目文件，就会在这里打开项目，文件也会显示项目图标
-  de: Ein Doppelklick auf eine Projektdatei im Datei-Explorer öffnet das Projekt hier, und die Datei zeigt das Projektsymbol
-  es: Al hacer doble clic en un archivo de proyecto en el Explorador de archivos, el proyecto se abre aquí y el archivo muestra el icono de proyecto
-  pt-BR: Clicar duas vezes em um arquivo de projeto no Explorador de Arquivos abre o projeto aqui, e o arquivo mostra o ícone de projeto
-  ja: エクスプローラーでプロジェクトファイルをダブルクリックするとここで開き、ファイルにはプロジェクトのアイコンが表示されます
-  ru: Двойной щелчок по файлу проекта в Проводнике открывает проект здесь, а у файла отображается значок проекта
-  fr: Un double-clic sur un fichier de projet dans l'Explorateur de fichiers ouvre le projet ici, et le fichier affiche l'icône de projet
-  ko: 파일 탐색기에서 프로젝트 파일을 두 번 클릭하면 여기에서 프로젝트가 열리고, 파일에 프로젝트 아이콘이 표시됩니다
-  th: ดับเบิลคลิกไฟล์โปรเจกต์ใน File Explorer เพื่อเปิดโปรเจกต์ที่นี่ และไฟล์จะแสดงไอคอนโปรเจกต์
-  vi: Nhấp đúp vào tệp dự án trong File Explorer sẽ mở dự án tại đây, và tệp hiển thị biểu tượng dự án
-  it: Un doppio clic su un file di progetto in Esplora file apre il progetto qui, e il file mostra l'icona del progetto
-  pl: Dwukrotne kliknięcie pliku projektu w Eksploratorze plików otwiera projekt tutaj, a plik ma ikonę projektu
-  uk: Подвійне клацання файлу проєкту в Провіднику відкриває проєкт тут, а файл має значок проєкту
-  el-GR: Το διπλό κλικ σε αρχείο έργου στην Εξερεύνηση αρχείων ανοίγει το έργο εδώ, και το αρχείο δείχνει το εικονίδιο έργου
+  en: Double-clicking the file of a project or a library in File Explorer opens it here, and the file shows its own icon
+  zh-TW: 在檔案總管中按兩下專案或資料庫的檔案，就會在這裡開啟，檔案也會顯示自己的圖示
+  zh-CN: 在文件资源管理器中双击项目或库的文件，就会在这里打开，文件也会显示自己的图标
+  de: Ein Doppelklick auf die Datei eines Projekts oder einer Bibliothek im Datei-Explorer öffnet sie hier, und die Datei zeigt ihr eigenes Symbol
+  es: Al hacer doble clic en el archivo de un proyecto o de una biblioteca en el Explorador de archivos, se abre aquí y el archivo muestra su propio icono
+  pt-BR: Clicar duas vezes no arquivo de um projeto ou de uma biblioteca no Explorador de Arquivos o abre aqui, e o arquivo mostra o próprio ícone
+  ja: エクスプローラーでプロジェクトまたはライブラリのファイルをダブルクリックするとここで開き、ファイルには専用のアイコンが表示されます
+  ru: Двойной щелчок по файлу проекта или библиотеки в Проводнике открывает его здесь, а у файла отображается собственный значок
+  fr: Un double-clic sur le fichier d'un projet ou d'une bibliothèque dans l'Explorateur de fichiers l'ouvre ici, et le fichier affiche sa propre icône
+  ko: 파일 탐색기에서 프로젝트나 라이브러리 파일을 두 번 클릭하면 여기에서 열리고, 파일에 고유한 아이콘이 표시됩니다
+  th: ดับเบิลคลิกไฟล์ของโปรเจกต์หรือไลบรารีใน File Explorer เพื่อเปิดที่นี่ และไฟล์จะแสดงไอคอนของตัวเอง
+  vi: Nhấp đúp vào tệp của dự án hoặc thư viện trong File Explorer sẽ mở tại đây, và tệp hiển thị biểu tượng riêng
+  it: Un doppio clic sul file di un progetto o di una libreria in Esplora file lo apre qui, e il file mostra la propria icona
+  pl: Dwukrotne kliknięcie pliku projektu lub biblioteki w Eksploratorze plików otwiera go tutaj, a plik ma własną ikonę
+  uk: Подвійне клацання файлу проєкту або бібліотеки в Провіднику відкриває його тут, а файл має власний значок
+  el-GR: Το διπλό κλικ στο αρχείο ενός έργου ή μιας βιβλιοθήκης στην Εξερεύνηση αρχείων το ανοίγει εδώ, και το αρχείο δείχνει το δικό του εικονίδιο
 settings.project_file_type_installed:
   en: Only available when Slide is installed, not in a portable or downloaded copy
   zh-TW: 只有安裝的 Slide 才能使用，可攜版或直接下載的程式檔無法使用
@@ -1532,22 +1532,22 @@ project.search_none:
   uk: Нічого не знайдено
   el-GR: Δεν υπάρχει αντιστοιχία
 project.own_folder:
-  en: "“%{name}” belongs to a Slide project. To work with its files, open the project instead: double-click its .slide file."
-  zh-TW: "「%{name}」屬於 Slide 專案。若要使用其中的檔案，請改為開啟專案：按兩下它的 .slide 檔案。"
-  zh-CN: "“%{name}”属于 Slide 项目。若要使用其中的文件，请改为打开项目：双击它的 .slide 文件。"
-  de: "„%{name}“ gehört zu einem Slide-Projekt. Um mit den Dateien zu arbeiten, öffnen Sie stattdessen das Projekt: Doppelklicken Sie auf die .slide-Datei."
-  es: "«%{name}» pertenece a un proyecto de Slide. Para trabajar con sus archivos, abra el proyecto: haga doble clic en su archivo .slide."
-  pt-BR: "“%{name}” pertence a um projeto do Slide. Para trabalhar com os arquivos, abra o projeto: clique duas vezes no arquivo .slide."
-  ja: "「%{name}」は Slide プロジェクトのフォルダーです。ファイルを扱うには、.slide ファイルをダブルクリックしてプロジェクトを開いてください。"
-  ru: "«%{name}» принадлежит проекту Slide. Чтобы работать с его файлами, откройте проект: дважды щёлкните его файл .slide."
-  fr: "« %{name} » appartient à un projet Slide. Pour travailler avec ses fichiers, ouvrez plutôt le projet : double-cliquez sur son fichier .slide."
-  ko: "“%{name}”은(는) Slide 프로젝트에 속합니다. 파일을 사용하려면 .slide 파일을 두 번 클릭하여 프로젝트를 여세요."
-  th: "“%{name}” เป็นของโปรเจกต์ Slide หากต้องการทำงานกับไฟล์ ให้เปิดโปรเจกต์แทน โดยดับเบิลคลิกไฟล์ .slide"
-  vi: "“%{name}” thuộc về một dự án Slide. Để làm việc với các tệp, hãy mở dự án: nhấp đúp vào tệp .slide của dự án."
-  it: "“%{name}” appartiene a un progetto Slide. Per lavorare con i suoi file, apri il progetto: fai doppio clic sul file .slide."
-  pl: "„%{name}” należy do projektu Slide. Aby pracować z jego plikami, otwórz projekt: kliknij dwukrotnie jego plik .slide."
-  uk: "«%{name}» належить проєкту Slide. Щоб працювати з його файлами, відкрийте проєкт: двічі клацніть його файл .slide."
-  el-GR: "Ο φάκελος «%{name}» ανήκει σε έργο Slide. Για να εργαστείτε με τα αρχεία του, ανοίξτε το έργο: κάντε διπλό κλικ στο αρχείο .slide."
+  en: "“%{name}” belongs to a Slide project. To work with its files, open the project instead: double-click its .slide or .slidelib file."
+  zh-TW: "「%{name}」屬於 Slide 專案。若要使用其中的檔案，請改為開啟專案：按兩下它的 .slide 或 .slidelib 檔案。"
+  zh-CN: "“%{name}”属于 Slide 项目。若要使用其中的文件，请改为打开项目：双击它的 .slide 或 .slidelib 文件。"
+  de: "„%{name}“ gehört zu einem Slide-Projekt. Um mit den Dateien zu arbeiten, öffnen Sie stattdessen das Projekt: Doppelklicken Sie auf die .slide- oder .slidelib-Datei."
+  es: "«%{name}» pertenece a un proyecto de Slide. Para trabajar con sus archivos, abra el proyecto: haga doble clic en su archivo .slide o .slidelib."
+  pt-BR: "“%{name}” pertence a um projeto do Slide. Para trabalhar com os arquivos, abra o projeto: clique duas vezes no arquivo .slide ou .slidelib."
+  ja: "「%{name}」は Slide プロジェクトのフォルダーです。ファイルを扱うには、.slide または .slidelib ファイルをダブルクリックしてプロジェクトを開いてください。"
+  ru: "«%{name}» принадлежит проекту Slide. Чтобы работать с его файлами, откройте проект: дважды щёлкните его файл .slide или .slidelib."
+  fr: "« %{name} » appartient à un projet Slide. Pour travailler avec ses fichiers, ouvrez plutôt le projet : double-cliquez sur son fichier .slide ou .slidelib."
+  ko: "“%{name}”은(는) Slide 프로젝트에 속합니다. 파일을 사용하려면 .slide 또는 .slidelib 파일을 두 번 클릭하여 프로젝트를 여세요."
+  th: "“%{name}” เป็นของโปรเจกต์ Slide หากต้องการทำงานกับไฟล์ ให้เปิดโปรเจกต์แทน โดยดับเบิลคลิกไฟล์ .slide หรือ .slidelib"
+  vi: "“%{name}” thuộc về một dự án Slide. Để làm việc với các tệp, hãy mở dự án: nhấp đúp vào tệp .slide hoặc .slidelib của dự án."
+  it: "“%{name}” appartiene a un progetto Slide. Per lavorare con i suoi file, apri il progetto: fai doppio clic sul file .slide o .slidelib."
+  pl: "„%{name}” należy do projektu Slide. Aby pracować z jego plikami, otwórz projekt: kliknij dwukrotnie jego plik .slide lub .slidelib."
+  uk: "«%{name}» належить проєкту Slide. Щоб працювати з його файлами, відкрийте проєкт: двічі клацніть його файл .slide або .slidelib."
+  el-GR: "Ο φάκελος «%{name}» ανήκει σε έργο Slide. Για να εργαστείτε με τα αρχεία του, ανοίξτε το έργο: κάντε διπλό κλικ στο αρχείο .slide ή .slidelib."
 project.locked:
   en: The project structure is locked for your role.
   zh-TW: 你的角色無法變更這個專案的結構。

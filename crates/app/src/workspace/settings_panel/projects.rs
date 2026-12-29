@@ -94,7 +94,7 @@ pub(super) fn checklist_open_options() -> [(ChecklistOpen, Cow<'static, str>); 3
 /// Where a double click opens a checklist of a project.
 pub(super) fn checklist_open(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
-        Icon::SlideProject,
+        Icon::SlideChecklist,
         t!("settings.project_checklist_open"),
         Some(t!("settings.project_checklist_open_desc")),
         choice(

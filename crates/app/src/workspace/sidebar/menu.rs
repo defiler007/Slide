@@ -173,7 +173,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowMaximize => Icon::WinMax,
         A::WindowRestore => Icon::WinRestore,
         A::WindowClose => Icon::WinClose,
-        A::OpenSettings | A::HomeSettings => Icon::Settings,
+        A::OpenSettings | A::HomeSettings => Icon::SlideSettings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::ToggleFollow(true)
         | A::FavoritesAsList(true)
@@ -1569,15 +1569,7 @@ impl Workspace {
                             "pdf",
                         ))
                     } else {
-                        tab.project.as_ref().map(|pane| {
-                            let path = &pane.read(cx).path;
-                            let name = path.file_name().map_or_default(|n| n.to_string_lossy());
-                            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("slide");
-                            arke_core::file_look::Look::of_name(
-                                arke_core::filetype::kind_for_extension(ext),
-                                &name,
-                            )
-                        })
+                        tab.project.as_ref().map(|pane| pane.read(cx).file_look())
                     }
                 }),
                 _ => None,

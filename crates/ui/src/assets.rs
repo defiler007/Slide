@@ -222,8 +222,14 @@ icons![
     WindowStart => "window-start",
     // Settings › Slide Projects, from the monochrome Slide project mark
     SlideProject => "slide-project",
-    // Settings › Slide Projects library folder, from the monochrome library mark
+    // Settings › Slide Projects library folder, from the monochrome library mark, and wherever a library is named
     SlideLibrary => "slide-library",
+    // A checklist of a project
+    SlideChecklist => "slide-checklist",
+    // Slide's settings, and those of a project
+    SlideSettings => "slide-settings",
+    // Slide itself
+    SlideApp => "slide-app",
     // A step that has visibility rules
     Rule => "rule",
     // A step whose visibility is controlled by another step's rules

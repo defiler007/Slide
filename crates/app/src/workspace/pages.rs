@@ -85,11 +85,11 @@ impl PageKind {
 
     const fn icon(self) -> Icon {
         match self {
-            Self::Settings => Icon::Settings,
+            Self::Settings => Icon::SlideSettings,
             Self::Recycle => Icon::Trash,
             Self::Home => Icon::KfHome,
             Self::WhatsNew => Icon::Bolt,
-            Self::Welcome => Icon::Explorer,
+            Self::Welcome => Icon::SlideApp,
         }
     }
 }

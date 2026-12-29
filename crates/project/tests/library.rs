@@ -565,3 +565,30 @@ fn the_next_version_is_chosen_and_higher_than_the_last() {
     let info = load_project(&held.root).unwrap().state.library.unwrap();
     assert_eq!(info.version, v(2));
 }
+
+/// Libraries used to have the file of a project. One gets the type of its own when it is opened.
+#[test]
+fn a_library_with_the_file_of_a_project_gets_its_own_type() {
+    let held = held();
+    let entry = held.root.join("Audit.slidelib");
+    assert_eq!(arke_project::slide_file(&held.root), Some(entry.clone()));
+    let old = held.root.join("Audit.slide");
+    fs::rename(&entry, &old).unwrap();
+
+    // Looking at it, or taking from it, changes nothing.
+    assert_eq!(libraries(held.dir.path()).len(), 1);
+    let client = arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
+    arke_project::import_library(&client.root, held.dir.path(), "Audit", &me()).unwrap();
+    assert!(old.is_file());
+
+    let id = load_project(&held.root).unwrap().state.id;
+    join_library(&held.root, &me()).unwrap();
+    assert!(entry.is_file() && !old.exists());
+    assert_eq!(load_project(&held.root).unwrap().state.id, id);
+    // A tab or a shortcut may still name the old file.
+    assert_eq!(arke_project::open_project(&old).unwrap().state.id, id);
+
+    // A project keeps its own.
+    assert!(join_library(&client.root, &me()).is_err());
+    assert!(client.root.join("Client.slide").is_file());
+}

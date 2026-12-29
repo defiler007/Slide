@@ -339,7 +339,7 @@ impl Workspace {
     }
 
     fn show_library(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let slide = root.join(format!("{}.slide", item_name(root)));
+        let slide = root.join(format!("{}.{}", item_name(root), arke_project::LIBRARY_EXT));
         self.open_project_tab(self.active, slide, window, cx);
     }
 
@@ -1032,6 +1032,45 @@ impl ProjectPane {
     /// Whether the page shows a library, which is always edited as in author mode.
     pub(super) fn is_library(&self) -> bool {
         self.library_info().is_some()
+    }
+
+    /// The icon of the whole project, or the library.
+    pub(super) fn project_icon(&self) -> Icon {
+        if self.is_library() {
+            Icon::SlideLibrary
+        } else {
+            Icon::SlideProject
+        }
+    }
+
+    /// The icon beside the title of this page.
+    pub(in crate::workspace) fn page_icon(&self) -> Icon {
+        if self.is_alone() {
+            Icon::SlideChecklist
+        } else {
+            self.project_icon()
+        }
+    }
+
+    /// How the file of this page looks in the list of tabs. A library's has a project's name, and
+    /// only the page knows what it is.
+    pub(in crate::workspace) fn file_look(&self) -> arke_core::file_look::Look {
+        let name = self
+            .path
+            .file_name()
+            .map_or_default(|n| n.to_string_lossy());
+        let ext = self.path.extension().and_then(|e| e.to_str());
+        let ext = if self.is_library() && !self.is_alone() {
+            "slidelib"
+        } else {
+            ext.unwrap_or("slide")
+        };
+        let kind = arke_core::filetype::kind_for_extension(ext);
+        if ext == "slidelib" {
+            arke_core::file_look::Look::of(kind, ext)
+        } else {
+            arke_core::file_look::Look::of_name(kind, &name)
+        }
     }
 
     fn library_info(&self) -> Option<&LibraryInfo> {

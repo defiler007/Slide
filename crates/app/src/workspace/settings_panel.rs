@@ -1455,7 +1455,7 @@ impl SettingsPanel {
             workspace.map_or_default(|ws| ws.update(cx, |ws, cx| ws.page_caption(window, cx)));
         let middle = Workspace::page_title_middle(
             t!("settings.title").into_owned(),
-            Icon::Settings,
+            Icon::SlideSettings,
             Some(search_box),
             ["settings-drag", "settings-drag-end"],
             &self.workspace,

@@ -7995,24 +7995,24 @@ uninstall.step_passwords:
   sk: Uložené heslá SFTP, WebDAV a FTP
   cs: Uložená hesla SFTP, WebDAV a FTP
 uninstall.step_file_type:
-  en: Slide as the program that opens .slide files
-  zh-TW: 以 Slide 開啟 .slide 檔案的設定
-  zh-CN: 用 Slide 打开 .slide 文件的设置
-  de: Slide als Programm zum Öffnen von .slide-Dateien
-  es: Slide como programa que abre los archivos .slide
-  pt-BR: O Slide como programa que abre arquivos .slide
-  ja: .slide ファイルを Slide で開く関連付け
-  ru: Slide как программа для открытия файлов .slide
-  fr: Slide comme programme qui ouvre les fichiers .slide
-  ko: .slide 파일을 여는 프로그램으로 등록된 Slide
-  th: การตั้งให้ Slide เป็นโปรแกรมที่เปิดไฟล์ .slide
-  vi: Slide là chương trình mở tệp .slide
-  it: Slide come programma che apre i file .slide
-  pl: Slide jako program otwierający pliki .slide
-  uk: Slide як програма, що відкриває файли .slide
-  el-GR: Το Slide ως πρόγραμμα που ανοίγει αρχεία .slide
-  sk: Slide ako program, ktorý otvára súbory .slide
-  cs: Slide jako program, který otevírá soubory .slide
+  en: Slide as the program that opens .slide and .slidelib files
+  zh-TW: 以 Slide 開啟 .slide 與 .slidelib 檔案的設定
+  zh-CN: 用 Slide 打开 .slide 和 .slidelib 文件的设置
+  de: Slide als Programm zum Öffnen von .slide- und .slidelib-Dateien
+  es: Slide como programa que abre los archivos .slide y .slidelib
+  pt-BR: O Slide como programa que abre arquivos .slide e .slidelib
+  ja: .slide と .slidelib ファイルを Slide で開く関連付け
+  ru: Slide как программа для открытия файлов .slide и .slidelib
+  fr: Slide comme programme qui ouvre les fichiers .slide et .slidelib
+  ko: .slide 및 .slidelib 파일을 여는 프로그램으로 등록된 Slide
+  th: การตั้งให้ Slide เป็นโปรแกรมที่เปิดไฟล์ .slide และ .slidelib
+  vi: Slide là chương trình mở tệp .slide và .slidelib
+  it: Slide come programma che apre i file .slide e .slidelib
+  pl: Slide jako program otwierający pliki .slide i .slidelib
+  uk: Slide як програма, що відкриває файли .slide та .slidelib
+  el-GR: Το Slide ως πρόγραμμα που ανοίγει αρχεία .slide και .slidelib
+  sk: Slide ako program, ktorý otvára súbory .slide a .slidelib
+  cs: Slide jako program, který otevírá soubory .slide a .slidelib
 uninstall.step_jump_list:
   en: "The taskbar jump list"
   zh-TW: "工作列的捷徑清單"

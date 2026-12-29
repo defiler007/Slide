@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! The `.slide` file type: a double click on a project file in File Explorer opens it in Slide,
-//! and the file shows the project icon.
+//! The `.slide` and `.slidelib` file types: a double click on the file of a project or a library in
+//! File Explorer opens it in Slide, and the file shows its own icon.
 //!
-//! What is written, all under `HKCU\Software\Classes`:
-//! - The class [`PROG_ID`]: its name, `DefaultIcon` (resource [`ICON_ID`] of the exe) and the
-//!   `open` command, `"<slide.exe>" "%1"`.
+//! What is written for each [`FileType`], all under `HKCU\Software\Classes`:
+//! - The class [`FileType::class`]: its name, `DefaultIcon` (resource [`FileType::icon`] of the exe)
+//!   and the `open` command, `"<slide.exe>" "%1"`.
 //! - `.slide\OpenWithProgids`, so Slide is always listed under "Open with".
 //! - The default value of `.slide`, only while no other program has the type. One that does keeps
 //!   it: Slide never replaces it, so there is nothing to put back. What the user picks under "Open
@@ -21,37 +21,36 @@ use std::path::Path;
 
 use crate::folder_handler::{CLASSES, Error, RegValue, Registry, registered_exe, same_exe};
 
-/// Slide's class for project files.
-pub const PROG_ID: &str = "Slide.Project";
-/// The resource id of the project icon in the exe (`crates/app/slide.rc`).
-pub const ICON_ID: u32 = 2;
-/// The type's name in File Explorer's "Type" column.
-const TYPE_NAME: &str = "Slide project";
-
-fn class_key(rest: &str) -> String {
-    format!(r"{CLASSES}\{PROG_ID}{rest}")
+/// One of Slide's file types.
+pub struct FileType {
+    /// Slide's class for these files.
+    pub class: &'static str,
+    /// The extension, with its dot.
+    pub ext: &'static str,
+    /// The resource id of the icon in the exe (`crates/app/slide.rc`).
+    pub icon: u32,
+    /// The type's name in File Explorer's "Type" column.
+    name: &'static str,
 }
 
-fn extension_key() -> String {
-    format!(r"{CLASSES}\.slide")
-}
+/// The file of a project.
+pub const PROJECT: FileType = FileType {
+    class: "Slide.Project",
+    ext: ".slide",
+    icon: 2,
+    name: "Slide project",
+};
 
-fn open_with_key() -> String {
-    format!(r"{CLASSES}\.slide\OpenWithProgids")
-}
+/// The file of a library.
+pub const LIBRARY: FileType = FileType {
+    class: "Slide.Library",
+    ext: ".slidelib",
+    icon: 3,
+    name: "Slide library",
+};
 
-/// The class's keys with their default values, for the exe at `exe`.
-fn class_values(exe: &Path) -> [(String, String); 3] {
-    let exe = exe.display();
-    [
-        (class_key(""), TYPE_NAME.to_owned()),
-        (class_key(r"\DefaultIcon"), format!(r#""{exe}",-{ICON_ID}"#)),
-        (
-            class_key(r"\shell\open\command"),
-            format!(r#""{exe}" "%1""#),
-        ),
-    ]
-}
+/// Every type Slide registers.
+pub const TYPES: [&FileType; 2] = [&PROJECT, &LIBRARY];
 
 /// Makes the account's registration match `wanted` for the exe at `exe`. `machine` is only read.
 /// Safe to repeat: only what differs is written, which also repairs a moved exe. Returns how many
@@ -65,26 +64,10 @@ pub fn sync(
     exe: &Path,
     wanted: bool,
 ) -> Result<usize, Error> {
-    let machine_wide = is_ours(machine.read(&extension_key(), "")?.as_ref());
-    if !wanted {
-        return remove(user, machine_wide);
-    }
-    if machine_wide && starts(machine, exe) && !has_other_owner(user, machine)? {
-        let changed = remove(user, false)?;
-        // What is left names a program that is gone, and would hide the machine-wide default.
-        let gone = delete(user, &extension_key(), "")?;
-        user.delete_key_if_empty(&extension_key())?;
-        return Ok(changed + gone);
-    }
-    let mut changed = 0;
-    for (key, text) in class_values(exe) {
-        changed += set(user, &key, "", &text)?;
-    }
-    changed += set(user, &open_with_key(), PROG_ID, "")?;
-    if !has_other_owner(user, machine)? {
-        changed += set(user, &extension_key(), "", PROG_ID)?;
-    }
-    Ok(changed)
+    TYPES
+        .iter()
+        .map(|kind| kind.sync(user, machine, exe, wanted))
+        .sum()
 }
 
 /// Removes the account's registration, for the uninstaller. Another program's values stay.
@@ -93,72 +76,139 @@ pub fn sync(
 /// # Errors
 /// A registry call failed.
 pub fn unregister(user: &dyn Registry) -> Result<usize, Error> {
-    remove(user, false)
+    TYPES.iter().map(|kind| kind.remove(user, false)).sum()
 }
 
 /// Whether the account's registration starts `exe`, and not another copy of Slide.
 pub fn starts(reg: &dyn Registry, exe: &Path) -> bool {
-    reg.read(&class_key(r"\shell\open\command"), "")
-        .ok()
-        .flatten()
-        .and_then(|value| value.as_sz())
-        .and_then(|command| registered_exe(&command))
-        .is_some_and(|path| same_exe(&path, exe))
+    TYPES.iter().any(|kind| kind.starts(reg, exe))
 }
 
-/// Removes what [`sync`] writes. With `hide`, the account's default stays empty, over the
-/// machine-wide one.
-fn remove(user: &dyn Registry, hide: bool) -> Result<usize, Error> {
-    let mut changed = 0;
-    for (key, _) in class_values(Path::new("")) {
-        changed += delete(user, &key, "")?;
+impl FileType {
+    fn class_key(&self, rest: &str) -> String {
+        format!(r"{CLASSES}\{}{rest}", self.class)
     }
-    changed += delete(user, &open_with_key(), PROG_ID)?;
-    let extension = extension_key();
-    let current = user.read(&extension, "")?;
-    if is_ours(current.as_ref()) || is_empty(current.as_ref()) {
-        changed += if hide {
-            set(user, &extension, "", "")?
-        } else {
-            delete(user, &extension, "")?
+
+    fn extension_key(&self) -> String {
+        format!(r"{CLASSES}\{}", self.ext)
+    }
+
+    fn open_with_key(&self) -> String {
+        format!(r"{CLASSES}\{}\OpenWithProgids", self.ext)
+    }
+
+    /// The class's keys with their default values, for the exe at `exe`.
+    fn class_values(&self, exe: &Path) -> [(String, String); 3] {
+        let exe = exe.display();
+        [
+            (self.class_key(""), self.name.to_owned()),
+            (
+                self.class_key(r"\DefaultIcon"),
+                format!(r#""{exe}",-{}"#, self.icon),
+            ),
+            (
+                self.class_key(r"\shell\open\command"),
+                format!(r#""{exe}" "%1""#),
+            ),
+        ]
+    }
+
+    /// [`sync`], for this type.
+    fn sync(
+        &self,
+        user: &dyn Registry,
+        machine: &dyn Registry,
+        exe: &Path,
+        wanted: bool,
+    ) -> Result<usize, Error> {
+        let extension = self.extension_key();
+        let machine_wide = self.is_ours(machine.read(&extension, "")?.as_ref());
+        if !wanted {
+            return self.remove(user, machine_wide);
+        }
+        if machine_wide && self.starts(machine, exe) && !self.has_other_owner(user, machine)? {
+            let changed = self.remove(user, false)?;
+            // What is left names a program that is gone, and would hide the machine-wide default.
+            let gone = delete(user, &extension, "")?;
+            user.delete_key_if_empty(&extension)?;
+            return Ok(changed + gone);
+        }
+        let mut changed = 0;
+        for (key, text) in self.class_values(exe) {
+            changed += set(user, &key, "", &text)?;
+        }
+        changed += set(user, &self.open_with_key(), self.class, "")?;
+        if !self.has_other_owner(user, machine)? {
+            changed += set(user, &extension, "", self.class)?;
+        }
+        Ok(changed)
+    }
+
+    /// [`starts`], for this type.
+    fn starts(&self, reg: &dyn Registry, exe: &Path) -> bool {
+        reg.read(&self.class_key(r"\shell\open\command"), "")
+            .ok()
+            .flatten()
+            .and_then(|value| value.as_sz())
+            .and_then(|command| registered_exe(&command))
+            .is_some_and(|path| same_exe(&path, exe))
+    }
+
+    /// Removes what [`sync`] writes. With `hide`, the account's default stays empty, over the
+    /// machine-wide one.
+    fn remove(&self, user: &dyn Registry, hide: bool) -> Result<usize, Error> {
+        let mut changed = 0;
+        for (key, _) in self.class_values(Path::new("")) {
+            changed += delete(user, &key, "")?;
+        }
+        changed += delete(user, &self.open_with_key(), self.class)?;
+        let extension = self.extension_key();
+        let current = user.read(&extension, "")?;
+        if self.is_ours(current.as_ref()) || is_empty(current.as_ref()) {
+            changed += if hide {
+                set(user, &extension, "", "")?
+            } else {
+                delete(user, &extension, "")?
+            };
+        }
+        // Deepest first; a key somebody else put something in stays.
+        for key in [
+            self.class_key(r"\shell\open\command"),
+            self.class_key(r"\shell\open"),
+            self.class_key(r"\shell"),
+            self.class_key(r"\DefaultIcon"),
+            self.class_key(""),
+            self.open_with_key(),
+            extension,
+        ] {
+            user.delete_key_if_empty(&key)?;
+        }
+        Ok(changed)
+    }
+
+    /// Whether another program has the type: the account's default counts before the machine's. A
+    /// class that is registered nowhere belongs to a program that is gone.
+    fn has_other_owner(&self, user: &dyn Registry, machine: &dyn Registry) -> Result<bool, Error> {
+        let extension = self.extension_key();
+        let mut default = user.read(&extension, "")?;
+        if is_empty(default.as_ref()) {
+            default = machine.read(&extension, "")?;
+        }
+        if is_empty(default.as_ref()) || self.is_ours(default.as_ref()) {
+            return Ok(false);
+        }
+        let Some(class) = default.and_then(|value| value.as_sz()) else {
+            return Ok(true);
         };
+        let key = format!(r"{CLASSES}\{class}");
+        Ok(user.key_exists(&key)? || machine.key_exists(&key)?)
     }
-    // Deepest first; a key somebody else put something in stays.
-    for key in [
-        class_key(r"\shell\open\command"),
-        class_key(r"\shell\open"),
-        class_key(r"\shell"),
-        class_key(r"\DefaultIcon"),
-        class_key(""),
-        open_with_key(),
-        extension,
-    ] {
-        user.delete_key_if_empty(&key)?;
-    }
-    Ok(changed)
-}
 
-/// Whether another program has the type: the account's default counts before the machine's. A
-/// class that is registered nowhere belongs to a program that is gone.
-fn has_other_owner(user: &dyn Registry, machine: &dyn Registry) -> Result<bool, Error> {
-    let mut default = user.read(&extension_key(), "")?;
-    if is_empty(default.as_ref()) {
-        default = machine.read(&extension_key(), "")?;
+    fn is_ours(&self, default: Option<&RegValue>) -> bool {
+        default
+            .and_then(RegValue::as_sz)
+            .is_some_and(|text| text.eq_ignore_ascii_case(self.class))
     }
-    if is_empty(default.as_ref()) || is_ours(default.as_ref()) {
-        return Ok(false);
-    }
-    let Some(class) = default.and_then(|value| value.as_sz()) else {
-        return Ok(true);
-    };
-    let key = format!(r"{CLASSES}\{class}");
-    Ok(user.key_exists(&key)? || machine.key_exists(&key)?)
-}
-
-fn is_ours(default: Option<&RegValue>) -> bool {
-    default
-        .and_then(RegValue::as_sz)
-        .is_some_and(|text| text.eq_ignore_ascii_case(PROG_ID))
 }
 
 /// No value, or an empty one: the type has no class.
@@ -204,7 +254,7 @@ mod tests {
     /// What the installer writes for all users.
     fn installed_for_all(exe: &str) -> MemoryRegistry {
         let machine = MemoryRegistry::default();
-        machine.put(EXT, "", PROG_ID);
+        machine.put(EXT, "", PROJECT.class);
         machine.put(COMMAND, "", &format!(r#""{exe}" "%1""#));
         machine
     }
@@ -212,30 +262,32 @@ mod tests {
     #[test]
     fn on_registers_once_and_off_leaves_nothing() {
         let (user, machine) = (MemoryRegistry::default(), MemoryRegistry::default());
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 5);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), true).unwrap(), 5);
         assert_eq!(user.text(EXT, "").as_deref(), Some("Slide.Project"));
-        assert_eq!(user.text(OPEN_WITH, PROG_ID).as_deref(), Some(""));
+        assert_eq!(user.text(OPEN_WITH, PROJECT.class).as_deref(), Some(""));
         assert_eq!(user.text(CLASS, "").as_deref(), Some("Slide project"));
         assert_eq!(user.text(ICON, ""), Some(format!(r#""{EXE}",-2"#)));
         assert_eq!(user.text(COMMAND, ""), Some(format!(r#""{EXE}" "%1""#)));
-        assert!(starts(&user, exe()));
+        assert!(PROJECT.starts(&user, exe()));
 
         let writes = user.writes();
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 0);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), true).unwrap(), 0);
         assert_eq!(user.writes(), writes, "nothing written again");
 
-        assert_eq!(sync(&user, &machine, exe(), false).unwrap(), 5);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), false).unwrap(), 5);
         assert!(user.snapshot().is_empty(), "{:?}", user.snapshot());
-        assert_eq!(sync(&user, &machine, exe(), false).unwrap(), 0);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), false).unwrap(), 0);
     }
 
     #[test]
     fn a_moved_exe_is_repaired() {
         let (user, machine) = (MemoryRegistry::default(), MemoryRegistry::default());
-        sync(&user, &machine, Path::new(r"C:\Old\slide.exe"), true).unwrap();
-        assert!(!starts(&user, exe()));
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 2);
-        assert!(starts(&user, exe()));
+        PROJECT
+            .sync(&user, &machine, Path::new(r"C:\Old\slide.exe"), true)
+            .unwrap();
+        assert!(!PROJECT.starts(&user, exe()));
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), true).unwrap(), 2);
+        assert!(PROJECT.starts(&user, exe()));
         assert_eq!(user.text(ICON, ""), Some(format!(r#""{EXE}",-2"#)));
     }
 
@@ -250,11 +302,11 @@ mod tests {
             theirs.put(r"Software\Classes\Other.Deck", "", "Deck");
             let before = (user.snapshot(), machine.snapshot());
 
-            sync(&user, &machine, exe(), true).unwrap();
-            assert_ne!(user.text(EXT, "").as_deref(), Some(PROG_ID));
-            assert_eq!(user.text(OPEN_WITH, PROG_ID).as_deref(), Some(""));
+            PROJECT.sync(&user, &machine, exe(), true).unwrap();
+            assert_ne!(user.text(EXT, "").as_deref(), Some(PROJECT.class));
+            assert_eq!(user.text(OPEN_WITH, PROJECT.class).as_deref(), Some(""));
 
-            sync(&user, &machine, exe(), false).unwrap();
+            PROJECT.sync(&user, &machine, exe(), false).unwrap();
             assert_eq!((user.snapshot(), machine.snapshot()), before);
         }
     }
@@ -263,13 +315,13 @@ mod tests {
     fn the_default_of_a_program_that_is_gone_is_taken() {
         let (user, machine) = (MemoryRegistry::default(), MemoryRegistry::default());
         user.put(EXT, "", "Gone.Deck");
-        sync(&user, &machine, exe(), true).unwrap();
-        assert_eq!(user.text(EXT, "").as_deref(), Some(PROG_ID));
+        PROJECT.sync(&user, &machine, exe(), true).unwrap();
+        assert_eq!(user.text(EXT, "").as_deref(), Some(PROJECT.class));
 
         // Installed for all users, it goes: it would hide what the installer registered.
         let (user, machine) = (MemoryRegistry::default(), installed_for_all(EXE));
         user.put(EXT, "", "Gone.Deck");
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 1);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), true).unwrap(), 1);
         assert!(user.snapshot().is_empty(), "{:?}", user.snapshot());
     }
 
@@ -279,9 +331,9 @@ mod tests {
         let (user, machine) = (MemoryRegistry::default(), installed_for_all(EXE));
         user.put(EXT, "", "Other.Deck");
         user.put(r"Software\Classes\Other.Deck", "", "Deck");
-        sync(&user, &machine, exe(), true).unwrap();
+        PROJECT.sync(&user, &machine, exe(), true).unwrap();
         assert_eq!(user.text(EXT, "").as_deref(), Some("Other.Deck"));
-        assert_eq!(user.text(OPEN_WITH, PROG_ID).as_deref(), Some(""));
+        assert_eq!(user.text(OPEN_WITH, PROJECT.class).as_deref(), Some(""));
     }
 
     /// Installed for all users: the account needs nothing, and off hides the machine-wide type.
@@ -290,14 +342,18 @@ mod tests {
         let user = MemoryRegistry::default();
         let machine = installed_for_all(EXE);
         let before = machine.snapshot();
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 0);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), true).unwrap(), 0);
         assert!(user.snapshot().is_empty());
 
-        assert_eq!(sync(&user, &machine, exe(), false).unwrap(), 1);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), false).unwrap(), 1);
         assert_eq!(user.text(EXT, "").as_deref(), Some(""));
-        assert_eq!(sync(&user, &machine, exe(), false).unwrap(), 0, "once");
+        assert_eq!(
+            PROJECT.sync(&user, &machine, exe(), false).unwrap(),
+            0,
+            "once"
+        );
 
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 1);
+        assert_eq!(PROJECT.sync(&user, &machine, exe(), true).unwrap(), 1);
         assert!(user.snapshot().is_empty());
         assert_eq!(machine.snapshot(), before, "never written");
     }
@@ -307,9 +363,9 @@ mod tests {
     fn a_copy_beside_an_install_for_all_users_registers_itself() {
         let user = MemoryRegistry::default();
         let machine = installed_for_all(r"C:\Program Files\Slide\slide.exe");
-        sync(&user, &machine, exe(), true).unwrap();
-        assert!(starts(&user, exe()));
-        assert_eq!(user.text(EXT, "").as_deref(), Some(PROG_ID));
+        PROJECT.sync(&user, &machine, exe(), true).unwrap();
+        assert!(PROJECT.starts(&user, exe()));
+        assert_eq!(user.text(EXT, "").as_deref(), Some(PROJECT.class));
     }
 
     #[test]
@@ -317,19 +373,69 @@ mod tests {
         let (user, machine) = (MemoryRegistry::default(), installed_for_all(EXE));
         user.put(OPEN_WITH, "Other.Deck", "");
         let before = user.snapshot();
-        sync(&user, &machine, exe(), false).unwrap();
+        PROJECT.sync(&user, &machine, exe(), false).unwrap();
         unregister(&user).unwrap();
         assert_eq!(user.snapshot(), before, "the hidden default goes too");
+    }
+
+    /// Projects and libraries go together, each with its own icon; the one never takes the other's.
+    #[test]
+    fn libraries_are_registered_beside_projects() {
+        let (user, machine) = (MemoryRegistry::default(), MemoryRegistry::default());
+        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 10);
+        let text = |key: &str| user.text(key, "");
+        assert_eq!(text(EXT).as_deref(), Some("Slide.Project"));
+        assert_eq!(
+            text(r"Software\Classes\.slidelib").as_deref(),
+            Some("Slide.Library")
+        );
+        assert_eq!(
+            text(r"Software\Classes\Slide.Library\DefaultIcon"),
+            Some(format!(r#""{EXE}",-3"#))
+        );
+        assert_eq!(
+            text(r"Software\Classes\Slide.Library\shell\open\command"),
+            Some(format!(r#""{EXE}" "%1""#))
+        );
+        assert!(starts(&user, exe()));
+        assert_eq!(unregister(&user).unwrap(), 10);
+        assert!(user.snapshot().is_empty(), "{:?}", user.snapshot());
+    }
+
+    /// An install for all users from before libraries had a type: the account gets that one only.
+    #[test]
+    fn an_older_install_for_all_users_lacks_only_the_library_type() {
+        let (user, machine) = (MemoryRegistry::default(), installed_for_all(EXE));
+        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 5);
+        assert_eq!(user.text(EXT, ""), None);
+        assert_eq!(
+            user.text(r"Software\Classes\.slidelib", "").as_deref(),
+            Some("Slide.Library")
+        );
     }
 
     /// The installer and the exe's resources spell out the same names.
     #[test]
     fn the_installer_and_the_icon_agree() {
         let script = include_str!("../../../installer/slide.iss");
-        assert!(script.contains(&format!(r#"#define ProjectClass "{PROG_ID}""#)));
-        assert!(script.contains(&format!("slide.exe\"\",-{ICON_ID}\"")));
-        assert!(script.contains(&format!(r#"ValueData: "{TYPE_NAME}""#)));
         let resources = include_str!("../../app/slide.rc");
-        assert!(resources.contains(&format!("\n{ICON_ID} ICON ")));
+        for (kind, define) in TYPES.iter().zip(["ProjectClass", "LibraryClass"]) {
+            let FileType {
+                class,
+                ext,
+                icon,
+                name,
+            } = kind;
+            for line in [
+                format!(r#"#define {define} "{class}""#),
+                format!("slide.exe\"\",-{icon}\""),
+                format!(r#"ValueData: "{name}""#),
+                format!(r#"Subkey: "Software\Classes\{ext}";"#),
+                format!("ForgetFileType('{{#{define}}}', '{ext}')"),
+            ] {
+                assert!(script.contains(&line), "{line}");
+            }
+            assert!(resources.contains(&format!("\n{icon} ICON ")));
+        }
     }
 }
