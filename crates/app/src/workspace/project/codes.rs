@@ -23,7 +23,21 @@ use crate::theme;
 pub(super) struct CodesPage {
     /// What the codes begin with.
     pub(super) begin: Entity<TextInput>,
-    which: Renumber,
+    /// `None` until one is chosen: only the steps that need another code, if there are any.
+    which: Option<Renumber>,
+}
+
+impl CodesPage {
+    fn which(&self, list: &Checklist) -> Renumber {
+        self.which.unwrap_or_else(|| {
+            let begin = arke_project::code_begin(list);
+            if arke_project::new_codes(list, &begin, Renumber::Gaps).is_empty() {
+                Renumber::All
+            } else {
+                Renumber::Gaps
+            }
+        })
+    }
 }
 
 impl ProjectPane {
@@ -45,18 +59,13 @@ impl ProjectPane {
         } else {
             list.code_begin.clone()
         };
-        let which = if arke_project::new_codes(list, &begin, Renumber::Gaps).is_empty() {
-            Renumber::All
-        } else {
-            Renumber::Gaps
-        };
         let begin = cx.new(|cx| {
             let mut input = TextInput::new(t!("project.codes_begin").to_string(), cx).key_stop();
             input.set_text(begin, cx);
             input
         });
         window.focus(&begin.focus_handle(cx), cx);
-        let shows = LibraryBox::Codes(CodesPage { begin, which });
+        let shows = LibraryBox::Codes(CodesPage { begin, which: None });
         self.library_box = Some(OpenBox::new(shows, window, cx));
         cx.notify();
     }
@@ -74,14 +83,19 @@ impl ProjectPane {
     fn codes_to_give(&self, page: &CodesPage, cx: &gpui::App) -> Option<Vec<NewCode>> {
         let begin = arke_project::clean_code_begin(page.begin.read(cx).text())?;
         let list = self.checklist.as_ref()?;
-        Some(arke_project::new_codes(list, &begin, page.which))
+        Some(arke_project::new_codes(list, &begin, page.which(list)))
     }
 
     pub(super) fn give_codes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.author_refused(ChecklistRight::EditSteps, cx) {
             return;
         }
-        let Some(path) = self.checklist_path.clone() else {
+        // A code that is still being saved would come back over the new one.
+        let (Some(path), Some(list), 0) = (
+            self.checklist_path.clone(),
+            &self.checklist,
+            self.wording_saves,
+        ) else {
             return;
         };
         let Some(open) = self.library_box.as_ref().filter(|open| !open.busy) else {
@@ -96,7 +110,7 @@ impl ProjectPane {
         {
             return;
         }
-        let (begin, which) = (page.begin.read(cx).text().to_owned(), page.which);
+        let (begin, which) = (page.begin.read(cx).text().to_owned(), page.which(list));
         // What was typed before goes first: it would overwrite the new codes.
         let unsaved = self.unsaved(cx);
         if let Some(open) = &mut self.library_box {
@@ -144,7 +158,7 @@ impl ProjectPane {
         let typed = page.begin.read(cx).text().trim().to_owned();
         let focused = page.begin.focus_handle(cx).is_focused(window);
         let mut rows = vec![
-            Self::codes_choice(page.which, busy, cx),
+            Self::codes_choice(page.which(list), busy, cx),
             muted(t!("project.codes_begin").into_owned()),
             grown_project_field(&page.begin, focused, 120., 280., window, cx)
                 .debug_selector(|| "codes-begin".to_owned())
@@ -185,7 +199,7 @@ impl ProjectPane {
         }
         let none = codes.is_none_or(|codes| codes.is_empty());
         let give = Button::new("codes-give", t!("project.codes_give").to_string())
-            .disabled(busy || none)
+            .disabled(busy || none || self.wording_saves > 0)
             .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
                 pane.give_codes(window, cx);
             }));
@@ -216,7 +230,7 @@ impl ProjectPane {
                         if let Some(LibraryBox::Codes(page)) =
                             pane.library_box.as_mut().map(|open| &mut open.shows)
                         {
-                            page.which = which;
+                            page.which = Some(which);
                             cx.notify();
                         }
                     }))

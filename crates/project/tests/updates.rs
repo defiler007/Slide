@@ -15,13 +15,14 @@ use std::path::{Path, PathBuf};
 
 use arke_project::{
     Actor, AnswerType, AnswerValue, CellId, ChangeKind, Checklist, Error, Field, Held, ItemNews,
-    LibraryNews, MarkFile, Picks, Published, Role, RuleIssue, RuleWhen, Step, StepPatch, StepRule,
-    TableEdit, TableEntries, Take, Updated, Version, add_file, add_group, add_step, apply_update,
-    create_checklist, create_folder, create_library, create_project, delete_item, delete_steps,
-    docs_dir, duplicate_library, edit_table, import_library, item_origin, library_news,
-    link_by_name, load_checklist, load_project, move_step, place_step, preview_update,
-    publish_library, rename_item, save_answers, save_project_tag, set_file_tags, set_signoff,
-    set_step_rules, set_step_tags, set_table, unlock_checklist, update_step,
+    LibraryNews, MarkFile, Picks, Published, Renumber, Role, RuleIssue, RuleWhen, Step, StepPatch,
+    StepRule, TableEdit, TableEntries, Take, Updated, Version, add_file, add_group, add_step,
+    apply_update, create_checklist, create_folder, create_library, create_project, delete_item,
+    delete_steps, docs_dir, duplicate_library, edit_table, import_library, item_origin,
+    library_news, link_by_name, load_checklist, load_project, move_step, place_step,
+    preview_update, publish_library, rename_item, renumber_steps, save_answers, save_project_tag,
+    set_file_tags, set_signoff, set_step_rules, set_step_tags, set_table, unlock_checklist,
+    update_step,
 };
 
 /// The version `number`.0.0.0.
@@ -576,6 +577,19 @@ fn renamed_and_moved_items_are_still_found() {
     assert_eq!(texts(&list)[0], "First");
     assert_eq!(mine(&list).title, "Banks");
     assert_eq!(fs::read_to_string(letter).unwrap(), "Dear Bank");
+}
+
+/// New steps of the project go on with the codes that the library gave its own.
+#[test]
+fn codes_the_library_renumbered_come_with_their_beginning() {
+    let world = world();
+    let here = world.here(&world.bank);
+    renumber_steps(&world.bank, "AR", Renumber::All, &me()).unwrap();
+    world.publish();
+    world.take_all(Take::Merge);
+    add_step(&here, None, &me()).unwrap();
+    let codes: Vec<String> = steps(&here).into_iter().map(|step| step.code).collect();
+    assert_eq!(codes, ["AR-001", "AR-002", "AR-003", "AR-004"]);
 }
 
 #[test]

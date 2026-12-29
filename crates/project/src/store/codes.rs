@@ -49,7 +49,9 @@ pub fn recommended_code(title: &str) -> String {
     let mut words = title.split(|c: char| !c.is_alphanumeric());
     let word = words.find(|word| word.chars().any(char::is_alphabetic));
     let start: String = word.unwrap_or("NEW").chars().take(CODE_LETTERS).collect();
-    start.to_uppercase()
+    // Some letters are written as several signs in capitals, of which not all are letters.
+    let begin = start.to_uppercase();
+    begin.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 fn numbered(begin: &str, n: usize) -> String {
@@ -75,6 +77,12 @@ pub fn code_begin(list: &Checklist) -> String {
     } else {
         list.code_begin.clone()
     }
+}
+
+/// Whether a step of `list` has a code as the new steps of `other` get.
+pub(super) fn begins_codes(other: &Checklist, list: &Checklist) -> bool {
+    let begin = format!("{}-", code_begin(other));
+    steps(list).any(|step| step.code.starts_with(&begin))
 }
 
 /// `typed` as the beginning of codes, without a hyphen or number sign at its end. `None` if it

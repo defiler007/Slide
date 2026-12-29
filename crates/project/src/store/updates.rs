@@ -1533,6 +1533,7 @@ impl Work<'_> {
             self.take_title(unit, take, list, key);
         }
         let mut base = unit.base.clone();
+        take_begin(list, &mut base.list, unit);
         merge::rebase(
             &mut base,
             &unit.now,
@@ -1552,6 +1553,7 @@ impl Work<'_> {
         let was = known.then_some(&unit.base.list.title);
         let wins = take == Take::Library;
         choose(&mut list.title, was, &unit.now.list.title, wins);
+
         let had = unit.base.own.iter().filter(|_| known).cloned().collect();
         let theirs = unit.now.own.iter().cloned().collect();
         self.tag_file(key, &had, &theirs);
@@ -2475,6 +2477,17 @@ pub fn link_by_name(
         )?;
     }
     Ok(())
+}
+
+/// Lets the new steps of `list` go on with the codes of the library's, once some of those are here
+/// and unless it has a beginning of its own.
+fn take_begin(list: &mut Checklist, base: &mut Checklist, unit: &Unit<'_>) {
+    let now = &unit.now.list;
+    let follows = unit.whole && list.code_begin == base.code_begin;
+    if follows && super::codes::begins_codes(now, list) {
+        list.code_begin.clone_from(&now.code_begin);
+        base.code_begin.clone_from(&now.code_begin);
+    }
 }
 
 /// Whether two steps are the same one.
