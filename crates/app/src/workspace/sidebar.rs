@@ -1174,7 +1174,7 @@ impl Workspace {
         if let Some(project) = &tab.project {
             return vec![Some((
                 project.read(cx).title(),
-                crate::assets::Icon::SlideProject,
+                project.read(cx).page_icon(),
             ))];
         }
         tab.panes
@@ -1259,14 +1259,7 @@ impl Workspace {
                     .pdf
                     .as_ref()
                     .map(|_| Look::of(FileKind::Pdf, "pdf"))
-                    .or_else(|| {
-                        tab.project.as_ref().map(|pane| {
-                            let path = &pane.read(cx).path;
-                            let name = path.file_name().map_or_default(|n| n.to_string_lossy());
-                            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("slide");
-                            Look::of_name(arke_core::filetype::kind_for_extension(ext), &name)
-                        })
-                    }),
+                    .or_else(|| tab.project.as_ref().map(|pane| pane.read(cx).file_look())),
                 tip: Self::tip_of(tab, &pages, cx),
                 archives: tab
                     .panes

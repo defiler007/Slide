@@ -455,7 +455,7 @@ impl Workspace {
             .child(
                 crate::components::IconButton::new(
                     "title-settings",
-                    Icon::Settings,
+                    Icon::SlideSettings,
                     t!("settings.title"),
                 )
                 .into_div()

@@ -432,7 +432,7 @@ fn sidebar(z: &Zoom, tabs: bool) -> Div {
                 .items_center()
                 .gap(z.px(22.))
                 .children(
-                    [Icon::Settings, Icon::Plus, Icon::Shelf, Icon::Trash]
+                    [Icon::SlideSettings, Icon::Plus, Icon::Shelf, Icon::Trash]
                         .map(|icon| z.icon(icon, 14., theme::text_muted())),
                 ),
         )

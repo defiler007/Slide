@@ -523,7 +523,7 @@ impl ProjectPane {
         match &self.finding.within {
             Some(folder) => (Icon::Folder, self.place_name(folder).into()),
             None => (
-                Icon::SlideProject,
+                self.project_icon(),
                 t!("project.scope_all").into_owned().into(),
             ),
         }
@@ -928,7 +928,7 @@ impl ProjectPane {
         let mut shortcuts = keys.clone().into_iter();
         let segments = Scope::ALL.map(|scope| {
             let look = match scope {
-                Scope::Here => (Icon::SlideProject, t!("project.scope_all")),
+                Scope::Here => (self.project_icon(), t!("project.scope_all")),
                 Scope::Subfolders => (Icon::Folder, t!("scope.here")),
                 Scope::Computer => (scope.icon(), scope.label()),
             };

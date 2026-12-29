@@ -11,12 +11,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::{
     Actor, BTreeMap, Checklist, DATA_DIR, Deserialize, Error, FORMAT_VERSION, HISTORY_DIR,
-    LOCKS_DIR, Member, MemberStatus, OpenProject, PROJECT_LOCK, Path, PathBuf, ProjectDetails,
-    ProjectFile, ProjectState, Role, Serialize, Sha256, adopt_all_lists, append_history,
-    clean_name, collect_list_paths, copies, docs_dir, ensure_docs, fs, hash_file_sha256, hex_bytes,
-    is_list_path, is_passing, load_checklist, load_project, lock_checklist, lock_shared,
-    mark_inventoried, new_id, read_json, relocate_keys, require_identity, require_structure,
-    signoff_key, slide_file_in, stamp_path, unix_now, write_json, write_project_state,
+    LIBRARY_EXT, LOCKS_DIR, Member, MemberStatus, OpenProject, PROJECT_LOCK, Path, PathBuf,
+    ProjectDetails, ProjectFile, ProjectState, Role, Serialize, Sha256, adopt_all_lists,
+    append_history, clean_name, collect_list_paths, copies, docs_dir, ensure_docs, fs,
+    hash_file_sha256, hex_bytes, is_list_path, is_passing, load_checklist, load_project,
+    lock_checklist, lock_shared, mark_inventoried, new_id, read_json, relocate_keys,
+    require_identity, require_structure, signoff_key, slide_file_in, stamp_path, unix_now,
+    write_json, write_project_state,
 };
 use crate::Version;
 use crate::format::{LibraryInfo, ListVersion, PartVersion, Release};
@@ -282,9 +283,26 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
         id,
         name: name.to_owned(),
     };
-    write_json(&root.join(format!("{name}.slide")), &slide)?;
+    write_json(&entry_file(root, name), &slide)?;
     mark_inventoried(root);
     append_history(root, actor, "create_library", name, "created the library")
+}
+
+/// The entry file of the library called `name` at `root`.
+fn entry_file(root: &Path, name: &str) -> PathBuf {
+    root.join(format!("{name}.{LIBRARY_EXT}"))
+}
+
+/// Gives a library from before libraries had a file type of their own that type: its entry file was
+/// a project's `.slide`. One that cannot be renamed keeps working as it is.
+fn name_as_library(root: &Path) {
+    let Some(old) = slide_file_in(root) else {
+        return;
+    };
+    let new = old.with_extension(LIBRARY_EXT);
+    if old != new && !new.exists() {
+        let _ = fs::rename(&old, &new);
+    }
 }
 
 /// Makes an empty library called `name` in the libraries folder.
@@ -374,6 +392,7 @@ pub fn libraries(folder: &Path) -> Vec<LibrarySummary> {
 pub fn join_library(root: &Path, actor: &Actor) -> Result<ProjectState, Error> {
     require_identity(actor)?;
     let (project, _) = load_library(root)?;
+    name_as_library(root);
     let me = lead(actor);
     if project.state.member(&actor.account) == Some(&me) {
         return Ok(project.state);
@@ -471,7 +490,7 @@ pub fn rename_library(root: &Path, name: &str, actor: &Actor) -> Result<PathBuf,
         name: name.clone(),
         ..project.file
     };
-    let next = dest.join(format!("{name}.slide"));
+    let next = entry_file(&dest, &name);
     if let Some(old) = old.filter(|old| *old != next) {
         fs::rename(&old, &next).map_err(|e| Error::io(&old, e))?;
     }

@@ -178,10 +178,13 @@ pub struct HistoryEvent {
     pub detail: String,
 }
 
-/// Whether `path` is a `.slide` entry file.
+/// The extension of a library's entry file. A project's is `.slide`.
+pub const LIBRARY_EXT: &str = "slidelib";
+
+/// Whether `path` is an entry file: the `.slide` of a project or the `.slidelib` of a library.
 #[must_use]
 pub fn is_slide_path(path: &Path) -> bool {
-    ext_is(path, "slide")
+    ext_is(path, "slide") || ext_is(path, LIBRARY_EXT)
 }
 
 /// Whether `path` is a `.list` checklist.
@@ -231,7 +234,7 @@ pub fn find_project_root(path: &Path) -> Option<PathBuf> {
     }
 }
 
-/// The `.slide` file of the project in the folder `root`. Disk I/O.
+/// The entry file of the project or library in the folder `root`. Disk I/O.
 #[must_use]
 pub fn slide_file(root: &Path) -> Option<PathBuf> {
     slide_file_in(root)

@@ -464,7 +464,8 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
 ## Projects
 
 - A Slide project is an ordinary folder with its files, checklists and sign-offs kept together. Create
-  one from Home or from New in the empty-space menu; `.slide` and `.list` files open in Slide.
+  one from Home or from New in the empty-space menu; `.slide`, `.slidelib` and `.list` files open in
+  Slide.
 - The tree shows folders and files with checklists above them. Its columns can be shown, moved, resized
   and grouped by. Files dragged in from the project, a file list or another program land at the line
   that is shown. Hold a drag near the top or bottom edge to scroll the tree, or a checklist while moving

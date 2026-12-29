@@ -370,7 +370,7 @@ impl Sidebar {
             label: label.into(),
             lit: open,
         };
-        let el = Self::foot_button(button, shape, glyph(Icon::Settings, open))
+        let el = Self::foot_button(button, shape, glyph(Icon::SlideSettings, open))
             .children(crate::workspace::rail::update_dot(cx))
             .tooltip(crate::workspace::tooltip(tip))
             .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
