@@ -4151,8 +4151,9 @@ pub fn set_step_tags(
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
     let known = known_tags(&root);
-    let lock = lock_checklist(path, &root)?;
+    let lock = lock_checklist(path, &root)?.kept();
     let mut list = load_checklist(path)?;
+    let was = list.clone();
     for (step_id, tags) in steps {
         let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
             path: path.to_path_buf(),
@@ -4160,6 +4161,7 @@ pub fn set_step_tags(
         })?;
         step.tags = merge_tags(&step.tags, tags, touched, &known);
     }
+    frozen::before_write(&root, path, &was, &list, actor)?;
     list.revision = list.revision.saturating_add(1);
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);

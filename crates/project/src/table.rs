@@ -34,7 +34,7 @@ pub use formula::Moved;
 pub use formula::{ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word};
 pub(crate) use formula::{Look, aim_list, by_mother};
 pub(crate) use frozen::lost_between;
-pub use frozen::{FrozenCell, Lost, Went};
+pub use frozen::{FrozenCell, Lost, LostCell, Went};
 pub use gone::Gone;
 pub use outline::{Token, outline};
 pub use tagged::{TagFigures, Tagged, is_before_tag, tags_in};

@@ -11,7 +11,7 @@ use super::{
     load_checklist, load_project, lock_checklist, lock_shared, locked_lists, read_json,
     signoff_key, stamp_path, tags_over, unix_now, write_json, write_list,
 };
-use crate::table::{Book, CellId, Figure, FrozenCell, Hidden, Lost, Moved, lost_between};
+use crate::table::{Book, CellId, Figure, FrozenCell, Hidden, Lost, Moved, Went, lost_between};
 use std::collections::{BTreeSet, HashSet};
 
 /// Beside the sign-offs. By the id of the checklist, for that stays when its file is renamed.
@@ -206,10 +206,11 @@ impl Deletion {
                 .iter()
                 .map(|look| (look.step.as_str(), &look.cell))
                 .collect();
+            let tags = self.before.book.tags_by(&needs);
             let mut gone: Vec<Lost> = self
                 .lost
                 .iter()
-                .filter_map(|lost| lost.among(&needs))
+                .filter_map(|lost| lost.among(&needs, &tags))
                 .collect();
             // Or a rule went with it, which hid something that the formula takes from.
             let shows =
@@ -351,7 +352,8 @@ pub(super) fn keep_results(
 /// The steps in which something is deleted when the checklist that `was` becomes `now`.
 pub(super) fn steps_with_less(was: &Checklist, now: &Checklist) -> HashSet<String> {
     let lost = lost_between(was, Some(now), &|_| false, ("", 0));
-    lost.into_iter().map(|lost| lost.step).collect()
+    let lines = lost.into_iter().filter(|lost| lost.what != Went::Tag);
+    lines.map(|lost| lost.step).collect()
 }
 
 /// Has the formulas in `list`, which is about to be written, and then those in the other

@@ -874,6 +874,22 @@ impl ProjectPane {
                     }
                 }
                 Went::Answer => said.push(t!("table.frozen_answer", from = from)),
+                Went::Tag => {
+                    let tags = self.project_tags();
+                    let tag = tags.iter().find(|tag| Some(tag.id) == lost.tag);
+                    let tag = tag.map_or("", |tag| tag.name.as_str());
+                    let which = lost.cell_names();
+                    said.push(if which.is_empty() {
+                        t!("table.frozen_tag", from = from, tag = tag)
+                    } else {
+                        t!(
+                            "table.frozen_tag_cells",
+                            from = from,
+                            tag = tag,
+                            which = which
+                        )
+                    });
+                }
                 Went::Step => said.push(t!("table.frozen_step", from = from)),
                 Went::List => said.push(t!("table.frozen_list", from = from)),
             }

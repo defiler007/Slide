@@ -11,11 +11,11 @@
 //! It counts only while what was deleted is not there. So it can be written down before the
 //! deletion, and an undo needs nothing of its own.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Book, CellId, Figure, Shape, answer_cell, column_name, is_formula};
+use super::{Book, CellId, Figure, Grid, Shape, answer_cell, column_name, is_formula, tags_in};
 use crate::format::{Checklist, Group, Step};
 
 /// A cell with a formula whose result stays as it was.
@@ -64,6 +64,23 @@ pub struct Lost {
     /// The columns.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub columns: BTreeMap<String, usize>,
+    /// The tag that was taken off, by its id in the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<u64>,
+    /// The cells that it was taken off. For a step without a table, its answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cells: Vec<LostCell>,
+}
+
+/// A cell that a tag was taken off.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LostCell {
+    /// Which one.
+    pub cell: CellId,
+    /// Where it was, from 0.
+    pub row: usize,
+    /// Where it was, from 0.
+    pub column: usize,
 }
 
 /// What of a step went.
@@ -74,6 +91,8 @@ pub enum Went {
     Lines,
     /// All that was in it: it has a new table, or is answered in another way.
     Answer,
+    /// A tag on some of its cells, or on its answer.
+    Tag,
     /// The step.
     Step,
     /// The checklist.
@@ -134,13 +153,24 @@ impl Lost {
         names.collect::<Vec<_>>().join(", ")
     }
 
+    /// The cells that the tag was taken off, such as `B2`. None if that was an answer.
+    #[must_use]
+    pub fn cell_names(&self) -> String {
+        let cells = self.cells.iter().filter(|one| one.cell != answer_cell());
+        let names = cells.map(|one| format!("{}{}", column_name(one.column), one.row + 1));
+        names.collect::<Vec<_>>().join(", ")
+    }
+
     /// Whether it and `other` have something in common.
     pub(crate) fn meets(&self, other: &Self) -> bool {
-        let is_all = self.what != Went::Lines || other.what != Went::Lines;
+        let is_part = |one: &Self| matches!(one.what, Went::Lines | Went::Tag);
         self.step == other.step
-            && (is_all
+            && (!is_part(self)
+                || !is_part(other)
                 || self.rows.keys().any(|id| other.rows.contains_key(id))
-                || self.columns.keys().any(|id| other.columns.contains_key(id)))
+                || self.columns.keys().any(|id| other.columns.contains_key(id))
+                || self.tag == other.tag
+                    && (self.cells.iter()).any(|one| other.cells.iter().any(|two| one == two)))
     }
 
     /// Whether it was in `group`, and rules went with it or go by another answer without it.
@@ -150,16 +180,22 @@ impl Lost {
         };
         let of_group = matches!(self.what, Went::Step | Went::List) && !group.rules.is_empty();
         of_group
-            || step.rules.iter().any(|rule| {
-                self.what != Went::Lines
-                    || rule.cell.as_ref().is_some_and(|cell| {
-                        self.rows.contains_key(&cell.row) || self.columns.contains_key(&cell.column)
-                    })
-            })
+            || self.what != Went::Tag
+                && step.rules.iter().any(|rule| {
+                    self.what != Went::Lines
+                        || rule.cell.as_ref().is_some_and(|cell| {
+                            self.rows.contains_key(&cell.row)
+                                || self.columns.contains_key(&cell.column)
+                        })
+                })
     }
 
-    /// What of it is among `cells`, each with its step. `None` if nothing is.
-    pub(crate) fn among(&self, cells: &[(&str, &CellId)]) -> Option<Self> {
+    /// What of it is among `cells`, each with its step, or among those that are taken by one of
+    /// `tags`. `None` if nothing is.
+    pub(crate) fn among(&self, cells: &[(&str, &CellId)], tags: &BTreeSet<u64>) -> Option<Self> {
+        if let Some(tag) = &self.tag {
+            return tags.contains(tag).then(|| self.clone());
+        }
         let of_step = || cells.iter().filter(|(step, _)| *step == self.step);
         if self.what != Went::Lines {
             of_step().next()?;
@@ -208,6 +244,8 @@ pub(crate) fn lost_between(
             what,
             rows: BTreeMap::new(),
             columns: BTreeMap::new(),
+            tag: None,
+            cells: Vec::new(),
         };
         let Some(next) = now.and_then(|now| now.step(&step.id)) else {
             if !is_there(&step.id) {
@@ -243,6 +281,26 @@ pub(crate) fn lost_between(
             }
             continue;
         }
+        let untagged = |tags: BTreeMap<u64, Vec<LostCell>>| {
+            let tags = tags.into_iter();
+            tags.map(|(tag, cells)| Lost {
+                tag: Some(tag),
+                cells,
+                ..lost(Went::Tag)
+            })
+        };
+        if step.answer_type != crate::AnswerType::Table {
+            let tags = step.tags.iter().filter(|tag| !next.tags.contains(tag));
+            let answer = LostCell {
+                cell: answer_cell(),
+                row: 0,
+                column: 0,
+            };
+            out.extend(untagged(
+                tags.map(|tag| (*tag, vec![answer.clone()])).collect(),
+            ));
+            continue;
+        }
         if step.table == next.table && step.answer.value == next.answer.value {
             continue;
         }
@@ -268,8 +326,34 @@ pub(crate) fn lost_between(
         if lines.rows.len() == grid.rows.len() || lines.columns.len() == grid.columns.len() {
             let first = grid.rows.first().and_then(|row| row.cells.first());
             out.extend(first.map(|cell| replaced(lost(Went::Answer), cell.id.clone())));
-        } else if !lines.rows.is_empty() || !lines.columns.is_empty() {
-            out.push(lines);
+        } else {
+            if !lines.rows.is_empty() || !lines.columns.is_empty() {
+                out.push(lines);
+            }
+            out.extend(untagged(tags_off(&grid, &next)));
+        }
+    }
+    out
+}
+
+/// The tags that cells of `was` have and do not have any more in `now`, where they still are.
+fn tags_off(was: &Grid, now: &Grid) -> BTreeMap<u64, Vec<LostCell>> {
+    let mut out: BTreeMap<u64, Vec<LostCell>> = BTreeMap::new();
+    for (line, row) in was.rows.iter().zip(0..) {
+        for (cell, column) in line.cells.iter().zip(0..) {
+            if cell.tags.is_empty() {
+                continue;
+            }
+            let Some(next) = now.cell(&cell.id) else {
+                continue;
+            };
+            for tag in cell.tags.iter().filter(|tag| !next.tags.contains(tag)) {
+                out.entry(*tag).or_default().push(LostCell {
+                    cell: cell.id.clone(),
+                    row,
+                    column,
+                });
+            }
         }
     }
     out
@@ -298,6 +382,10 @@ impl Book {
             };
             match lost.what {
                 Went::Step | Went::List => false,
+                Went::Tag => lost.cells.iter().any(|one| {
+                    let cell = sheet.grid.cell(&one.cell);
+                    cell.is_none_or(|cell| !lost.tag.is_some_and(|tag| cell.tags.contains(&tag)))
+                }),
                 Went::Answer | Went::Lines => {
                     let (rows, columns) = (&sheet.grid.rows, &sheet.grid.columns);
                     let row = |id: &String| rows.iter().any(|row| row.id == *id);
@@ -328,6 +416,14 @@ impl Book {
                 held.lost = lost;
             }
         }
+    }
+
+    /// The tags that the formulas in `cells`, each with its step, go by.
+    pub(crate) fn tags_by(&self, cells: &[(&str, &CellId)]) -> BTreeSet<u64> {
+        let cells = cells
+            .iter()
+            .filter_map(|(step, id)| self.sheet(step)?.grid.cell(id));
+        cells.flat_map(|cell| tags_in(&cell.text)).collect()
     }
 
     /// The cells with a formula in the tables of `list`, with their steps and what is in them.

@@ -20,7 +20,7 @@ use arke_project::{
     Went, add_step, add_table_step, create_checklist, create_project, delete_item, delete_steps,
     docs_dir, edit_table, keep_before_delete, list_checklists, load_checklist, rename_item,
     replace_table, save_answers, save_project_tag, scan_integrity, set_cell_tags, set_sign_mark,
-    set_step_rules, set_table, unlock_checklist, update_step,
+    set_step_rules, set_step_tags, set_table, unlock_checklist, update_step,
 };
 
 fn me() -> Actor {
@@ -550,4 +550,114 @@ fn an_answer_that_goes_with_its_type_stays_in_signed_results() {
     turn(AnswerType::YesNo);
     assert_eq!(place.shown(&place.sums, "A1"), "24");
     assert_eq!(place.why("A1").unwrap().lost[0].what, Went::Answer);
+}
+
+/// What a tag is taken off no longer counts, but not where the total is signed.
+#[test]
+fn a_tag_that_is_taken_off_leaves_signed_totals_as_they_were() {
+    let place = Place::new();
+    let tag = |name| {
+        let state = save_project_tag(&place.root, &me(), None, name, "", 1).unwrap();
+        state.tags.last().unwrap().clone()
+    };
+    let tags = [tag("Loan"), tag("Other")];
+    let [loan, other] = [tags[0].id, tags[1].id];
+    let step = Place::step(&place.loans).id;
+    let cell = |at| Place::cell(&place.loans, at);
+    let set = |cells: &[CellId], ids: &[u64]| {
+        set_cell_tags(&place.loans, &step, cells, ids, None, &me()).unwrap();
+    };
+    set(&[cell("A5"), cell("A6")], &[loan]);
+    let made = add_step(&place.loans, None, &me()).unwrap();
+    let words = made.groups.last().unwrap().steps.last().unwrap().id.clone();
+    let made = update_step(&place.loans, &words, "ANS", "Say", AnswerType::Text, &me()).unwrap();
+    let answer = StepPatch {
+        step_id: words.clone(),
+        expected_revision: made.step(&words).unwrap().answer.revision,
+        value: Some(AnswerValue::Text("100".into())),
+        comment: String::new(),
+        complete: false,
+    };
+    save_answers(&place.loans, &[answer], &me()).unwrap();
+    let on_words = |ids: Vec<u64>| {
+        set_step_tags(&place.loans, &[(words.clone(), ids)], None, &me()).unwrap();
+    };
+    on_words(vec![loan]);
+    let sums = Place::step(&place.sums).id;
+    for (at, typed) in [
+        ("A1", "=SUMTAG(\"Loan\")"),
+        ("A2", "=COUNTTAG(\"Loan\")"),
+        ("A3", "=SUM(LOA!A5:A6)"),
+        ("A4", "=A1*2"),
+    ] {
+        let cell = Place::cell(&place.sums, at);
+        let lists = place.lists();
+        let book = Book::of_lists(&lists).with_tags(&tags);
+        let text = book.read(&sums, &cell, typed, &NumberStyle::default());
+        let write = TableEdit::Write(vec![(cell, text.unwrap())]);
+        edit_table(&place.sums, &sums, &[write], &me()).unwrap();
+    }
+    let shows = || ["A1", "A2", "A3", "A4"].map(|at| place.shown(&place.sums, at));
+    assert_eq!(shows(), ["148", "3", "48", "296"]);
+    place.sign(true);
+
+    // Another tag than the one it goes by.
+    set(&[cell("A1")], &[other]);
+    set(&[cell("A1")], &[]);
+    assert!(place.why("A1").is_none());
+
+    set(&[cell("A5")], &[]);
+    assert_eq!(shows(), ["148", "3", "48", "296"]);
+    let why = place.why("A1").unwrap();
+    let [lost] = why.lost.as_slice() else {
+        panic!("{:?}", why.lost);
+    };
+    assert_eq!((lost.what, lost.tag), (Went::Tag, Some(loan)));
+    assert_eq!((&*lost.name, &*lost.cell_names()), ("LOA", "A5"));
+    assert!(place.why("A3").is_none() && place.why("A4").is_some());
+
+    on_words(vec![]);
+    let why = place.why("A1").unwrap();
+    assert_eq!(why.lost.len(), 2);
+    assert_eq!(
+        (&*why.lost[1].name, &*why.lost[1].cell_names()),
+        ("ANS", "")
+    );
+    assert_eq!(shows(), ["148", "3", "48", "296"]);
+    // The row goes too that has had the tag: that is not the same loss.
+    place.delete(&["A5"]);
+    assert_eq!(shows(), ["148", "3", "48", "296"]);
+
+    // With the tags on again there is nothing to keep but for the row.
+    on_words(vec![loan]);
+    assert_eq!(place.why("A1").unwrap().lost.len(), 1);
+    unlock_checklist(&place.sums, "again", &me()).unwrap();
+    assert_eq!(shows(), ["132", "2", "32", "264"]);
+}
+
+#[test]
+fn a_tag_that_is_put_back_lets_a_signed_total_go_on() {
+    let place = Place::new();
+    let state = save_project_tag(&place.root, &me(), None, "Loan", "", 1).unwrap();
+    let id = state.tags[0].id;
+    let step = Place::step(&place.loans).id;
+    let cells = ["A5", "A6"].map(|at| Place::cell(&place.loans, at));
+    let set = |ids: &[u64]| {
+        set_cell_tags(&place.loans, &step, &cells, ids, None, &me()).unwrap();
+    };
+    set(&[id]);
+    let cell = Place::cell(&place.sums, "A1");
+    let sums = Place::step(&place.sums).id;
+    let lists = place.lists();
+    let book = Book::of_lists(&lists).with_tags(&state.tags);
+    let text = book.read(&sums, &cell, "=SUMTAG(\"Loan\")", &NumberStyle::default());
+    let write = TableEdit::Write(vec![(cell, text.unwrap())]);
+    edit_table(&place.sums, &sums, &[write], &me()).unwrap();
+    place.sign(true);
+    set(&[]);
+    assert_eq!(place.shown(&place.sums, "A1"), "48");
+    set(&[id]);
+    assert!(place.why("A1").is_none());
+    place.write(&place.loans, "A5", "17");
+    assert_eq!(place.shown(&place.sums, "A1"), "49");
 }

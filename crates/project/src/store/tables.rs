@@ -123,8 +123,9 @@ pub fn set_cell_tags(
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
     let known = known_tags(&root);
-    let _lock = lock_checklist(path, &root)?;
+    let _lock = lock_checklist(path, &root)?.kept();
     let mut list = load_checklist(path)?;
+    let before = list.clone();
     let step = list
         .step_mut(step_id)
         .ok_or_else(|| Error::StepGone(step_id.to_owned()))?;
@@ -136,6 +137,7 @@ pub fn set_cell_tags(
     if *table == was {
         return Ok(list);
     }
+    frozen::before_write(&root, path, &before, &list, actor)?;
     list.revision = list.revision.saturating_add(1);
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
