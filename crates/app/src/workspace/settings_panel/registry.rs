@@ -1717,6 +1717,16 @@ pub(super) static ROWS: &[Row] = &[
     )
     .holds(on_off!(project_open_here)),
     Row::new(
+        (P::Projects, G::ProjectsOpen, 25),
+        "project-checklist-open",
+        "settings.project_checklist_open",
+        projects::checklist_open,
+    )
+    .holds(plain!(project_checklist_open, |s| label_of(
+        &projects::checklist_open_options(),
+        &s.project_checklist_open
+    ))),
+    Row::new(
         (P::Projects, G::ProjectsOpen, 30),
         "project-file-type",
         "settings.project_file_type",

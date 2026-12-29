@@ -124,6 +124,7 @@ fn tab(path: &str) -> SessionTab {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     }

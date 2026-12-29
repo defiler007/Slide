@@ -56,6 +56,11 @@ impl Workspace {
             .and_then(|pane| pane.read(cx).checklist_path().map(Path::to_path_buf))
     }
 
+    fn saved_project_alone(tab: &Tab, cx: &App) -> bool {
+        let pane = tab.project.as_ref();
+        pane.is_some_and(|pane| pane.read(cx).is_alone())
+    }
+
     fn saved_history(&self, pane: &Explorer) -> arke_core::History {
         let cache = self.services.remotes.cache_dir();
         let mut history = pane.history.clone();
@@ -176,6 +181,7 @@ impl Workspace {
                 pdf: self.saved_pdf(tab).map(Path::to_path_buf),
                 project: Self::saved_project(tab, cx),
                 project_checklist: Self::saved_project_checklist(tab, cx),
+                project_alone: Self::saved_project_alone(tab, cx),
                 panes,
                 other: serde_json::Map::new(),
             });
@@ -261,6 +267,7 @@ impl Workspace {
                 || saved_tab.pdf.as_deref() != pdf
                 || saved_tab.project.as_ref() != project.as_ref()
                 || saved_tab.project_checklist.as_ref() != project_checklist.as_ref()
+                || saved_tab.project_alone != Self::saved_project_alone(tab, cx)
                 || !tab.searches_match(&saved_tab.searches, cx)
             {
                 return false;

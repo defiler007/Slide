@@ -199,7 +199,7 @@ impl Workspace {
                 self.attach_pdf(tab_ix, pdf, window, cx);
             }
             if let Some(project) = saved.project.clone() {
-                self.attach_project(tab_ix, project, window, cx);
+                self.attach_project_page(tab_ix, project, saved.project_alone, window, cx);
                 if let Some(list) = saved.project_checklist.clone()
                     && let Some(pane) = self.tabs.get(tab_ix).and_then(|tab| tab.project.clone())
                 {

@@ -300,7 +300,7 @@ impl Workspace {
                 if self.active_view() != source {
                     self.activate_pane(tab_ix, pane_ix, window, cx);
                 }
-                self.attach_project(tab_ix, path.clone(), window, cx);
+                self.attach_project_page(tab_ix, path.clone(), false, window, cx);
                 self.focus_active(window, cx);
                 self.history_landed(source.entity_id(), *kind, cx);
                 cx.notify();

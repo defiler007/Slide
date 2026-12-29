@@ -13,7 +13,7 @@ use super::rows::{card, choice, command_field, command_field_state, needs, switc
 use super::{Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
 use crate::components::Button;
-use crate::settings::SettingsStore;
+use crate::settings::{ChecklistOpen, SettingsStore};
 
 /// Display name written on completed steps.
 pub(super) fn user_name(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
@@ -72,6 +72,39 @@ pub(super) fn library_design(_: &Page<'_>, cx: &mut Context<SettingsPanel>) -> A
 /// Open a checklist over the current tab.
 pub(super) fn open_here(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
     super::files::project_open_here(p, cx)
+}
+
+pub(super) fn checklist_open_options() -> [(ChecklistOpen, Cow<'static, str>); 3] {
+    [
+        (
+            ChecklistOpen::Pane,
+            t!("settings.project_checklist_open_pane"),
+        ),
+        (
+            ChecklistOpen::Tab,
+            t!("settings.project_checklist_open_tab"),
+        ),
+        (
+            ChecklistOpen::Window,
+            t!("settings.project_checklist_open_window"),
+        ),
+    ]
+}
+
+/// Where a double click opens a checklist of a project.
+pub(super) fn checklist_open(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::SlideProject,
+        t!("settings.project_checklist_open"),
+        Some(t!("settings.project_checklist_open_desc")),
+        choice(
+            "project-checklist-open",
+            &checklist_open_options(),
+            p.s.project_checklist_open,
+            |st, v| st.project_checklist_open = v,
+            p.ui,
+        ),
+    )
 }
 
 /// `.slide` files open with Slide. Only an installed copy registers the type

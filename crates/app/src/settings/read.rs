@@ -265,7 +265,7 @@ settings! {
     lenient:
         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade file_icons accent
         tint selection_tint_color selection_outline_color material copy_path_style start_location sort_by folders default_view nav_scope
-        language drag_default update_channel_choice group_by;
+        language drag_default update_channel_choice group_by project_checklist_open;
     lists:
         pinned favorite_groups favorite_files search_network search_network_excluded
         search_skipped_drives search_excluded search_defaults_added_back net_places_removed

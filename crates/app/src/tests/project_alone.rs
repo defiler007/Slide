@@ -1,0 +1,259 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! A checklist in a tab or a window of its own, without the tree of its project.
+
+use super::project_library::right_click;
+use super::projects::{
+    Opened, drawn, first_step, let_refresh, open_planning, open_ready_project, planning_list,
+    press_drawn, ready_project, type_comment, wait_for, wait_for_row,
+};
+use super::tab_drag::workspaces;
+use super::*;
+use crate::settings::{ChecklistOpen, SessionTab, SettingsStore};
+
+const LIST: &str = "project-row-Planning.list";
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    list: PathBuf,
+    /// The selector of the first step of the checklist.
+    step: &'static str,
+}
+
+fn open(cx: &mut TestAppContext, place: ChecklistOpen) -> (Fixture, Opened<'_>) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Alone");
+    let list = planning_list(&project);
+    let step = drawn(format!("project-step-{}", first_step(&list).id));
+    let opened = open_ready_project(cx, dir.path(), &project);
+    opened.3.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|st| st.project_checklist_open = place, cx);
+        });
+    });
+    wait_for_row(opened.3, LIST);
+    let fixture = Fixture {
+        root: project.root,
+        _dir: dir,
+        list,
+        step,
+    };
+    (fixture, opened)
+}
+
+fn tabs(cx: &mut VisualTestContext, window: usize) -> Vec<SessionTab> {
+    let window = workspaces(cx)[window];
+    cx.cx
+        .update(|cx| window.read(cx).unwrap().session_snapshot(cx).tabs)
+}
+
+/// How many tabs of the window show the checklist and nothing else.
+fn alone(cx: &mut VisualTestContext, window: usize, list: &Path) -> usize {
+    let all = tabs(cx, window);
+    let on_it = all.iter().filter(|tab| tab.project_alone);
+    on_it
+        .filter(|tab| tab.project.as_deref() == Some(list))
+        .count()
+}
+
+fn double_click(cx: &mut VisualTestContext, selector: &'static str) {
+    let at = cx.debug_bounds(selector).unwrap().center();
+    for click_count in [1, 2] {
+        cx.simulate_event(gpui::MouseDownEvent {
+            position: at,
+            modifiers: gpui::Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(gpui::MouseUpEvent {
+            position: at,
+            modifiers: gpui::Modifiers::none(),
+            button: gpui::MouseButton::Left,
+            click_count,
+        });
+    }
+    cx.run_until_parked();
+}
+
+fn pick(cx: &mut VisualTestContext, row: &'static str) {
+    right_click(cx, LIST);
+    press_drawn(cx, "project-menu-open-sub".to_owned());
+    wait_for_row(cx, row);
+    press_drawn(cx, row.to_owned());
+}
+
+/// The tab of the project itself comes to the front.
+fn show_project(ws: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    let at = tabs(cx, 0)
+        .iter()
+        .position(|tab| tab.project.is_some() && !tab.project_alone)
+        .unwrap();
+    ws.update_in(cx, |ws, window, cx| ws.activate(at, window, cx));
+    wait_for_row(cx, LIST);
+}
+
+#[gpui::test]
+fn the_menu_opens_a_checklist_in_a_tab_and_not_in_the_pane(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Pane);
+    pick(cx, "project-menu-open-tab");
+    wait_for_row(cx, held.step);
+    assert_eq!(alone(cx, 0, &held.list), 1);
+    assert!(
+        cx.debug_bounds("project-tree").is_none(),
+        "the checklist has the tab to itself"
+    );
+    show_project(&ws, cx);
+    assert!(cx.debug_bounds(held.step).is_none(), "not in the pane too");
+    let count = tabs(cx, 0).len();
+    pick(cx, "project-menu-open-tab");
+    wait_for_row(cx, held.step);
+    assert_eq!(tabs(cx, 0).len(), count, "the tab that has it comes back");
+}
+
+#[gpui::test]
+fn a_checklist_open_in_the_pane_moves_to_its_tab_with_what_was_typed(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Pane);
+    let step = first_step(&held.list);
+    open_planning(cx, &step.id);
+    type_comment(cx, &step.id, "half typed");
+    pick(cx, "project-menu-open-tab");
+    wait_for(cx, "the comment", || {
+        first_step(&held.list).answer.comment == "half typed"
+    });
+    wait_for_row(cx, held.step);
+    assert_eq!(alone(cx, 0, &held.list), 1);
+    show_project(&ws, cx);
+    assert!(cx.debug_bounds(held.step).is_none(), "closed in the pane");
+}
+
+#[gpui::test]
+fn a_double_click_opens_a_tab_when_the_settings_say_so(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    press_drawn(cx, LIST.to_owned());
+    let_refresh(cx);
+    assert!(
+        cx.debug_bounds("project-opens-apart").is_some(),
+        "one click only selects, and says what two do"
+    );
+    assert!(cx.debug_bounds(held.step).is_none());
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    assert_eq!(alone(cx, 0, &held.list), 1);
+    show_project(&ws, cx);
+    pick(cx, "project-menu-open");
+    wait_for_row(cx, held.step);
+    assert!(
+        cx.debug_bounds("project-tree").is_some(),
+        "the menu still opens it in the pane"
+    );
+}
+
+#[gpui::test]
+fn a_double_click_opens_one_window_when_the_settings_say_so(cx: &mut TestAppContext) {
+    let (held, (_, _, _, cx)) = open(cx, ChecklistOpen::Window);
+    double_click(cx, LIST);
+    for _ in 0..500 {
+        cx.run_until_parked();
+        if workspaces(cx).len() == 2 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(workspaces(cx).len(), 2);
+    assert_eq!(alone(cx, 1, &held.list), 1);
+    assert_eq!(tabs(cx, 1).len(), 1);
+    assert_eq!(alone(cx, 0, &held.list), 0);
+    double_click(cx, LIST);
+    let_refresh(cx);
+    assert_eq!(workspaces(cx).len(), 2, "that window comes forward");
+}
+
+#[gpui::test]
+fn closing_the_checklist_closes_its_tab(cx: &mut TestAppContext) {
+    let (held, (_, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    let before = tabs(cx, 0).len();
+    press_drawn(cx, "project-close-corner".to_owned());
+    wait_for_row(cx, LIST);
+    assert_eq!(tabs(cx, 0).len(), before - 1);
+    assert_eq!(alone(cx, 0, &held.list), 0);
+}
+
+#[gpui::test]
+fn a_closed_checklist_tab_comes_back_without_the_tree(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(ws.active, window, cx));
+    cx.run_until_parked();
+    assert_eq!(alone(cx, 0, &held.list), 0);
+    cx.dispatch_action(crate::workspace::ReopenClosedTab);
+    wait_for_row(cx, held.step);
+    assert_eq!(alone(cx, 0, &held.list), 1);
+    assert!(cx.debug_bounds("project-tree").is_none());
+}
+
+#[gpui::test]
+fn keys_for_the_tree_leave_the_file_of_a_lone_checklist(cx: &mut TestAppContext) {
+    let (held, (_, _, shell, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    for key in ["delete", "f2", "ctrl-x", "ctrl-v", "enter", "left", "right"] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+    }
+    let_refresh(cx);
+    assert!(held.list.is_file());
+    assert!(shell.ops.lock().is_empty());
+    assert!(cx.debug_bounds(held.step).is_some());
+}
+
+#[gpui::test]
+fn up_from_a_lone_checklist_shows_its_project(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    let count = tabs(cx, 0).len();
+    cx.dispatch_action(crate::explorer::GoUp);
+    wait_for_row(cx, LIST);
+    assert_eq!(tabs(cx, 0).len(), count, "the project's own tab");
+    // With that closed, the project opens again.
+    ws.update_in(cx, |ws, window, cx| {
+        ws.close_tab(ws.active, window, cx);
+        let at = ws
+            .session_snapshot(cx)
+            .tabs
+            .iter()
+            .position(|tab| tab.project_alone)
+            .unwrap();
+        ws.activate(at, window, cx);
+    });
+    wait_for_row(cx, held.step);
+    cx.dispatch_action(crate::explorer::GoUp);
+    wait_for_row(cx, LIST);
+    assert_eq!(tabs(cx, 0).len(), count);
+}
+
+#[gpui::test]
+fn a_lone_checklist_follows_its_file(cx: &mut TestAppContext) {
+    let (held, (_, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    let next = held.list.with_file_name("Plans.list");
+    std::fs::rename(&held.list, &next).unwrap();
+    for _ in 0..200 {
+        cx.dispatch_action(crate::explorer::Refresh);
+        let_refresh(cx);
+        if alone(cx, 0, &next) == 1 {
+            break;
+        }
+    }
+    assert_eq!(alone(cx, 0, &next), 1);
+    assert!(cx.debug_bounds(held.step).is_some());
+    assert!(held.root.is_dir());
+}

@@ -119,6 +119,7 @@ mod preview_select;
 mod preview_shelf;
 mod preview_text;
 mod program_marks;
+mod project_alone;
 mod project_codes;
 mod project_files;
 mod project_import;
@@ -3623,6 +3624,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     }

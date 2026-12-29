@@ -689,6 +689,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     };
@@ -4072,6 +4073,7 @@ fn a_saved_workspace_has_its_own_pinned_tabs(cx: &mut TestAppContext) {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     };
@@ -4387,6 +4389,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     };
@@ -4682,6 +4685,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     };
@@ -4747,6 +4751,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     };

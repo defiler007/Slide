@@ -334,6 +334,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.project_initials",
                 "settings.project_libraries",
                 "settings.project_open_here",
+                "settings.project_checklist_open",
                 "settings.project_file_type",
                 "settings.project_tree_group",
                 "settings.project_tree_sort",
