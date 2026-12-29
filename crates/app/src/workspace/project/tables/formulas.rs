@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use arke_project::{
     AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, GridCell,
-    Hidden, Leaf, NumberStyle, Results, Shape, Step, Table, is_formula,
+    Hidden, Leaf, NumberStyle, ProjectTag, Results, Shape, Step, Table, is_formula,
 };
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px};
 
@@ -22,6 +22,8 @@ use crate::theme;
 /// All tables of the project, with what their formulas come to.
 pub(in crate::workspace::project) struct Worked {
     made_of: Vec<Source>,
+    /// The project's tags, by what formulas call them.
+    tags: Vec<(u64, String)>,
     pub(super) book: Book,
     /// Of the open checklist's tables, and of those that these need.
     pub(super) results: Results,
@@ -42,12 +44,40 @@ impl Worked {
         self.book.part(step, cell, part, style, &self.hidden)
     }
 
+    /// What a formula of `step` takes by tags: a line for each of them, with the first of the cells
+    /// that have it and what is in them.
+    pub(super) fn tag_lines(&self, step: &str, formula: &str, style: &NumberStyle) -> Vec<String> {
+        let line = |(tag, name): (u64, &str)| {
+            let tagged = self.book.tagged(tag, &self.hidden);
+            let more = tagged.len() > MOST_TAGGED;
+            let cells = tagged.iter().take(MOST_TAGGED).map(|one| {
+                let cell = self.book.cell_name(step, &one.step, &one.cell);
+                let figure = one.figure.shown(one.shape, style);
+                format!("{} = {figure}", cell.unwrap_or_default())
+            });
+            let mut cells: Vec<String> = cells.collect();
+            if more {
+                cells.push("…".to_owned());
+            }
+            format!("{name} ({}): {}", tagged.len(), cells.join(" · "))
+        };
+        self.book.tags_of(formula).into_iter().map(line).collect()
+    }
+
+    /// How many cells and answers have a tag, without those that rules hide.
+    pub(super) fn tag_count(&self, tag: u64) -> usize {
+        self.book.tag_count(tag, &self.hidden)
+    }
+
     /// Puts the results in the table of any step of the project.
     pub(super) fn put_in(&self, step: &str, grid: &mut Grid) {
         let results = self.book.work_out(&[step], &self.hidden);
         results.put_in(step, grid);
     }
 }
+
+/// How many cells with a tag are told of.
+const MOST_TAGGED: usize = 12;
 
 /// A table, or an answer, as it was when the formulas were worked out.
 struct Source {
@@ -59,6 +89,7 @@ struct Source {
     /// `None` for a step without one.
     table: Option<Table>,
     value: Option<AnswerValue>,
+    tags: Vec<u64>,
 }
 
 impl Source {
@@ -71,6 +102,7 @@ impl Source {
             code: leaf.step.code.clone(),
             table: table_of(leaf.step).cloned(),
             value: leaf.value.cloned(),
+            tags: leaf.step.tags.clone(),
         }
     }
 
@@ -82,6 +114,7 @@ impl Source {
             && self.code == leaf.step.code
             && self.table.as_ref() == table_of(leaf.step)
             && self.value.as_ref() == leaf.value
+            && self.tags == leaf.step.tags
     }
 }
 
@@ -132,6 +165,9 @@ pub(super) fn fault_text(fault: Fault) -> String {
         Fault::Value => t!("table.fault_value"),
         Fault::Number => t!("table.fault_number"),
         Fault::NotAvailable => t!("table.fault_none"),
+        Fault::NoneTagged => t!("table.fault_none_tagged"),
+        Fault::ManyTagged => t!("table.fault_many_tagged"),
+        Fault::TagGone => t!("table.fault_tag_gone"),
         Fault::Unreadable => t!("table.bad_formula"),
     }
     .into_owned()
@@ -151,6 +187,7 @@ pub(super) fn bad_text(bad: &BadFormula) -> String {
             )
         }
         BadFormula::NoWord(name) => t!("table.bad_word", name = name),
+        BadFormula::NoTag(name) => t!("table.bad_tag", name = name),
         BadFormula::NoFunction => t!("table.bad_function"),
         BadFormula::ManyValues => t!("table.bad_many"),
         BadFormula::TooLong => t!("table.bad_long"),
@@ -159,7 +196,7 @@ pub(super) fn bad_text(bad: &BadFormula) -> String {
 }
 
 /// The table that the step is answered in. One that is answered in another way can still keep one.
-pub(super) fn table_of(step: &Step) -> Option<&Table> {
+pub(in crate::workspace::project) fn table_of(step: &Step) -> Option<&Table> {
     let table = step.table.as_ref();
     table.filter(|_| step.answer_type == AnswerType::Table)
 }
@@ -173,6 +210,12 @@ pub(in crate::workspace::project) fn table_steps(list: &Checklist) -> impl Itera
 }
 
 impl ProjectPane {
+    /// The tags of the project.
+    pub(in crate::workspace::project) fn project_tags(&self) -> &[ProjectTag] {
+        let project = self.project.as_ref();
+        project.map_or(&[], |project| project.state.tags.as_slice())
+    }
+
     /// The steps of the project's checklists, if any of them has a table. In the open one they have
     /// what is typed so far, or with `defines` nothing that was entered.
     pub(super) fn leaves(&self, defines: bool) -> Vec<Leaf<'_>> {
@@ -235,6 +278,14 @@ impl ProjectPane {
         if let Some(held) = &sums.held[at]
             && held.hidden == hidden
             && held.minute == minute
+            && held
+                .tags
+                .iter()
+                .map(|(id, name)| (*id, name.as_str()))
+                .eq(self
+                    .project_tags()
+                    .iter()
+                    .map(|tag| (tag.id, tag.name.as_str())))
             && held.made_of.len() == leaves.len()
             && held
                 .made_of
@@ -244,13 +295,15 @@ impl ProjectPane {
         {
             return Rc::clone(held);
         }
-        let book = Book::new(leaves.iter().copied());
+        let book = Book::new(leaves.iter().copied()).with_tags(self.project_tags());
         let results = match &self.checklist {
             Some(open) => book.work_out(&table_steps(open).collect::<Vec<_>>(), &hidden),
             None => Results::default(),
         };
+        let tags = self.project_tags().iter();
         let worked = Rc::new(Worked {
             made_of: leaves.iter().map(Source::of).collect(),
+            tags: tags.map(|tag| (tag.id, tag.name.clone())).collect(),
             book,
             results,
             hidden,

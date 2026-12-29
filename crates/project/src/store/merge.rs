@@ -7,11 +7,12 @@
 //! over; what only the project changed stays; what both changed is asked about.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{BuildHasher as _, BuildHasherDefault, DefaultHasher};
 
 use super::Checklist;
 use super::import::ListBase;
 use crate::format::{AnswerType, AnswerValue, Group, RuleWhen, Step, StepRule};
-use crate::table::{Spot, Table};
+use crate::table::{CellId, Spot, Table, retag_table};
 
 /// The groups of a checklist with their steps, by id and in order.
 pub(super) type Skeleton = Vec<(String, Vec<String>)>;
@@ -91,20 +92,76 @@ pub(super) struct There<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Asks {
     pub(super) kind: AnswerType,
+    /// With tags by numbers that are the same on all sides: see [`Self::tags`].
     pub(super) table: Option<Table>,
+    /// The ids that the tags in the table are told by, by the numbers they have there.
+    pub(super) tags: BTreeMap<u64, String>,
+}
+
+/// The number that stands for a tag with this id in the tables that are compared.
+fn tag_number(id: &str) -> u64 {
+    BuildHasherDefault::<DefaultHasher>::default().hash_one(id)
 }
 
 impl Asks {
-    /// `source` says the id that a step whose table is used in formulas is told by.
-    pub(super) fn of(step: &Step, source: &dyn Fn(&str) -> String) -> Self {
+    /// `source` says the id that a step whose table is used in formulas is told by, and `tag` that
+    /// of a tag.
+    pub(super) fn of(
+        step: &Step,
+        source: &dyn Fn(&str) -> String,
+        tag: &dyn Fn(u64) -> Option<String>,
+    ) -> Self {
         let mut table = step.table.clone();
+        let mut tags = BTreeMap::new();
         if let Some(table) = &mut table {
             table.aim(source);
+            let held = table.tags().into_iter();
+            let ids: HashMap<u64, String> =
+                held.filter_map(|held| Some((held, tag(held)?))).collect();
+            table.retag(&|held| ids.get(&held).map(|id| tag_number(id)));
+            tags = ids.into_values().map(|id| (tag_number(&id), id)).collect();
         }
         Self {
             kind: step.answer_type,
             table,
+            tags,
         }
+    }
+
+    /// Without the tags on its cells, and those.
+    fn bare(&self) -> (Self, BTreeMap<CellId, BTreeSet<u64>>) {
+        let mut out = self.clone();
+        out.tags.clear();
+        let tags = out.table.as_mut().map(Table::take_cell_tags);
+        (out, tags.unwrap_or_default())
+    }
+
+    /// What it comes to here once `theirs` is taken. Tags on cells are added and taken off one by
+    /// one as those of steps are, so those that the project gave stay whoever wins.
+    pub(super) fn merged(&self, base: Option<&Self>, theirs: &Self, library_wins: bool) -> Self {
+        let (mine, my_tags) = self.bare();
+        let (there, their_tags) = theirs.bare();
+        let (was, had) = base.map(Self::bare).unzip();
+        let had = had.unwrap_or_default();
+        let takes = was.as_ref() != Some(&there) && (library_wins || was.as_ref() == Some(&mine));
+        let mut out = if takes { there } else { mine };
+        let Some(table) = &mut out.table else {
+            return out;
+        };
+        let cells: BTreeSet<&CellId> = my_tags.keys().chain(their_tags.keys()).collect();
+        let none = BTreeSet::new();
+        let tags = cells.into_iter().map(|cell| {
+            let of =
+                |held: &'_ BTreeMap<CellId, BTreeSet<u64>>| held.get(cell).unwrap_or(&none).clone();
+            let tags = merged_set(&of(&had), &of(&my_tags), &of(&their_tags));
+            (cell.clone(), tags)
+        });
+        table.put_cell_tags(tags.collect());
+        let used = table.tags();
+        let names = self.tags.iter().chain(&theirs.tags);
+        let names = names.filter(|(tag, _)| used.contains(tag));
+        out.tags = names.map(|(tag, id)| (*tag, id.clone())).collect();
+        out
     }
 
     /// Whether what was answered fits this way to answer. An empty text is no answer.
@@ -165,7 +222,7 @@ pub(super) fn form(list: &Checklist, names: &Names<'_>) -> Form {
                 is_group: false,
                 code: step.code.clone(),
                 text: step.text.clone(),
-                answer: Some(Asks::of(step, names.source)),
+                answer: Some(Asks::of(step, names.source, names.tag)),
                 required: step.required,
                 rules: rules(&step.rules),
                 tags: tags(&step.tags),
@@ -221,8 +278,8 @@ pub enum Value {
     Text(String),
     /// A way of answering.
     Answer(AnswerType),
-    /// A table.
-    Table(Box<Table>),
+    /// A table, and the names of the tags in it by the ids they have there.
+    Table(Box<Table>, BTreeMap<u64, String>),
     /// Yes or no.
     Flag(bool),
     /// Rules, with the ids of the side they are from.
@@ -350,6 +407,7 @@ pub(super) fn part_news(
     tag_name: &dyn Fn(&str) -> String,
 ) -> Vec<FieldNews> {
     let mut out = Vec::new();
+    let mut held = false;
     let mut add = |field, was: Option<Value>, mine, theirs, conflict| {
         out.push(FieldNews {
             field,
@@ -381,13 +439,20 @@ pub(super) fn part_news(
         add(field, was, text(&mine.text), text(&theirs.text), conflict);
     }
     if let (Some(here), Some(there)) = (&mine.answer, &theirs.answer)
-        && let Some(conflict) = differs(base.map(|part| &part.answer), &mine.answer, &theirs.answer)
+        && let was = base.and_then(|part| part.answer.as_ref())
+        && let there = &here.merged(was, there, true)
+        && here != there
     {
-        let was = base.and_then(|part| part.answer.as_ref());
+        let conflict = here.merged(was, there, false) != *there;
+        held = !there.fits(value);
         // The table alone, if both are answered in one.
         let tables = here.kind == there.kind && here.table.is_some() && there.table.is_some();
+        let names = |asks: &Asks| {
+            let tags = asks.tags.iter();
+            tags.map(|(number, id)| (*number, tag_name(id))).collect()
+        };
         let value = |asks: &Asks| match &asks.table {
-            Some(table) if tables => Value::Table(Box::new(table.clone())),
+            Some(table) if tables => Value::Table(Box::new(table.clone()), names(asks)),
             _ => Value::Answer(asks.kind),
         };
         let field = if tables { Field::Table } else { Field::Answer };
@@ -429,7 +494,7 @@ pub(super) fn part_news(
     }
     for news in &mut out {
         let asks = matches!(news.field, Field::Answer | Field::Table);
-        news.held = asks && theirs.answer.as_ref().is_some_and(|asks| !asks.fits(value));
+        news.held = asks && held;
     }
     out
 }
@@ -442,7 +507,8 @@ pub(super) fn is_changed(base: Option<&Part>, mine: &Part, before: &There<'_>) -
     let rules = within(&base.rules, before);
     mine.code != base.code
         || mine.text != base.text
-        || mine.answer != base.answer
+        || mine.answer.as_ref().map(Asks::bare).unzip().0
+            != base.answer.as_ref().map(Asks::bare).unzip().0
         || mine.required != base.required
         || mine.rules.iter().any(|rule| !rule.is_in(&rules))
 }
@@ -697,6 +763,7 @@ pub(super) fn rebase(
             let mut step = step.clone();
             retag(&mut step.tags);
             step.rules.iter_mut().for_each(|rule| retag(&mut rule.tags));
+            retag_table(&mut step, &|tag| ids.get(&tag).copied());
             if let Some(was) = steps.get(id) {
                 if held_types.contains(id) {
                     step.answer_type = was.answer_type;

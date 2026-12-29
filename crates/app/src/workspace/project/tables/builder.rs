@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use arke_project::{
     BadFormula, CellId, Checklist, Figure, Grid, Leaf, Step, Token, answer_cell, choice_word,
-    column_name, outline,
+    column_name, is_before_tag, outline,
 };
 use gpui::accesskit::Role;
 use gpui::{
@@ -22,9 +22,9 @@ use gpui::{
 
 use super::super::frame::FrameOf;
 use super::super::rules::look;
-use super::super::{ProjectPane, choice_label, list_label, project_field};
+use super::super::{ProjectPane, choice_label, list_label, project_field, project_tag};
 use super::formulas::{Pointed, Worked, bad_text, fault_text, table_of};
-use super::functions::{FUNCTIONS, Function};
+use super::functions::{FUNCTIONS, Function, Kind};
 use super::{Access, Block, Picked, draw};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -95,6 +95,8 @@ enum Place {
         grid: Rc<Grid>,
         widths: Rc<Vec<f32>>,
     },
+    /// The project's tags, for the functions that go by one.
+    Tags,
 }
 
 impl Builder {
@@ -325,7 +327,7 @@ impl ProjectPane {
                 let place = self.cells_of(step, builder.defines);
                 Some(place.unwrap_or(Place::Lists))
             }
-            Place::Lists | Place::Steps(_) => None,
+            Place::Lists | Place::Steps(_) | Place::Tags => None,
         };
         if let Some(builder) = &mut self.tables.builder
             && let Some(place) = place
@@ -423,6 +425,19 @@ impl ProjectPane {
             builder.told = told;
         }
         cx.notify();
+    }
+
+    /// Puts something in the formula in place of what is selected.
+    fn put_over(&mut self, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(builder) = &self.tables.builder {
+            builder.input.update(cx, |input, cx| {
+                let (mut text, at) = formula_at(input.text(), input.selection());
+                text.replace_range(at.clone(), "");
+                input.replace_text(text, cx);
+                input.select_range(at.start..at.start, cx);
+            });
+        }
+        self.put_in_formula(new, "", window, cx);
     }
 
     /// Puts something where the caret is, around what is selected. The caret goes between the two
@@ -818,6 +833,9 @@ impl ProjectPane {
             )
             .child(muted(about))
             .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                if function.kind == Kind::Tags {
+                    pane.go_to(Place::Tags, cx);
+                }
                 if bare {
                     pane.put_in_formula(&format!("{name}()"), "", window, cx);
                 } else {
@@ -842,6 +860,11 @@ impl ProjectPane {
             );
         let (list, step) = match &builder.place {
             Place::Lists => return out,
+            Place::Tags => {
+                return out
+                    .child(look::sign(Icon::ChevronRight))
+                    .child(t!("project.step_tags").into_owned());
+            }
             Place::Steps(list) => (list, None),
             Place::Cells { list, step, .. } => (list, Some(step)),
         };
@@ -887,6 +910,9 @@ impl ProjectPane {
             Place::Steps(list) => self
                 .builder_step_lines(builder, list, height, cx)
                 .into_any_element(),
+            Place::Tags => self
+                .builder_tag_lines(builder, height, cx)
+                .into_any_element(),
             Place::Cells { grid, widths, .. } => {
                 Self::builder_cells(grid, widths, height, cx).into_any_element()
             }
@@ -923,7 +949,66 @@ impl ProjectPane {
                     })),
             );
         }
+        if self.project_tags().is_empty() {
+            return out;
+        }
+        let tags = t!("project.step_tags").into_owned();
+        out.child(
+            line("builder-tags", tags.clone())
+                .flex()
+                .items_center()
+                .gap(theme::s_6())
+                .child(look::sign(Icon::Tag))
+                .child(tags)
+                .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
+                    pane.go_to(Place::Tags, cx);
+                })),
+        )
+    }
+
+    /// The project's tags with how many cells have each. A click puts one in the formula, with the
+    /// function that adds up what has it unless there is one before it.
+    fn builder_tag_lines(
+        &self,
+        builder: &Builder,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<gpui::Div> {
+        let mut out = listed("builder-values", height);
+        let mut tags: Vec<_> = self.project_tags().iter().collect();
+        if tags.is_empty() {
+            let none = t!("table.builder_no_tags").into_owned();
+            return out.child(muted(none).px(theme::s_6()).py(theme::s_4()));
+        }
+        tags.sort_by_key(|tag| tag.name.to_lowercase());
+        for tag in tags {
+            let count = builder.worked.tag_count(tag.id);
+            let name = format!("\"{}\"", tag.name.replace('"', "\"\""));
+            out = out.child(
+                line(format!("builder-tag-{}", tag.id), tag.name.clone())
+                    .flex()
+                    .gap(theme::s_8())
+                    .child(project_tag(tag).truncate())
+                    .child(muted(count.to_string()).flex_none())
+                    .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                        pane.put_tag(&name, window, cx);
+                    })),
+            );
+        }
         out
+    }
+
+    fn put_tag(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(builder) = &self.tables.builder else {
+            return;
+        };
+        let input = builder.input.read(cx);
+        let before = input.text().get(..input.selection().start);
+        if before.is_some_and(is_before_tag) {
+            self.put_over(name, window, cx);
+        } else {
+            self.put_over(&format!("SUMTAG({name})"), window, cx);
+        }
     }
 
     /// The steps of a checklist under their groups: a table opens, any other gives its answer.

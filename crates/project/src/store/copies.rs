@@ -8,8 +8,9 @@ use super::{
     Actor, Checklist, Error, Path, PathBuf, ProjectState, ProjectTag, StepRule, load_checklist,
     load_project, new_id, project_target_ids, stamp_path, write_list,
 };
+use crate::format::AnswerValue;
 use crate::format::TagSource;
-use crate::table::{Spot, aim_list, by_mother};
+use crate::table::{Spot, aim_list, by_mother, retag_table, table_tags};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The ids of a set of copied checklists, old to new.
@@ -118,8 +119,22 @@ pub(super) fn retag(list: &mut Checklist, keep: &HashMap<u64, u64>) {
         for step in &mut group.steps {
             retag(&mut step.tags);
             step.rules.iter_mut().for_each(|rule| retag(&mut rule.tags));
+            retag_table(step, &|tag| keep.get(&tag).copied());
         }
     }
+}
+
+/// Whether a table in `list` has tags on its cells, or formulas that go by them.
+pub(super) fn has_table_tags(list: &Checklist) -> bool {
+    let mut steps = list.groups.iter().flat_map(|group| &group.steps);
+    steps.any(|step| {
+        let entries = match &step.answer.value {
+            Some(AnswerValue::Table(entries)) => entries.has_tags(),
+            _ => false,
+        };
+        let table = step.table.as_ref();
+        table.is_some_and(|table| entries || table.has_tags())
+    })
 }
 
 /// The tags of one project by the ids that tags of the same name have in another.
@@ -133,7 +148,7 @@ pub(super) fn matching_tags(from: &[ProjectTag], to: &[ProjectTag]) -> HashMap<u
         .collect()
 }
 
-/// The ids of the tags on `list` and in its rules.
+/// The ids of the tags on `list`, in its rules and in its tables.
 fn used_tags(list: &Checklist) -> BTreeSet<u64> {
     let of_rules = |rules: &[StepRule]| -> Vec<u64> {
         rules.iter().flat_map(|rule| &rule.tags).copied().collect()
@@ -145,6 +160,7 @@ fn used_tags(list: &Checklist) -> BTreeSet<u64> {
         for step in &group.steps {
             out.extend(&step.tags);
             out.extend(of_rules(&step.rules));
+            out.extend(table_tags(step));
         }
     }
     out

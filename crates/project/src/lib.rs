@@ -76,13 +76,14 @@ pub use store::{
 pub use store::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
 };
-pub use store::{edit_table, replace_table, set_table};
+pub use store::{edit_table, replace_table, set_cell_tags, set_table};
 pub use table::{
     ANSWER, AddedRow, Align, BadFormula, Book, CellId, CellKind, Change, DateOrder, Fault, Figure,
     Grid, GridCell, GridColumn, GridRow, Hidden, Leaf, MAX_COLUMNS, MAX_ROWS, NumberStyle,
     OpenCell, Paint, Part, Pasted, Preset, Results, Setup, Shape, Spot, Table, TableCell,
-    TableColumn, TableEdit, TableEntries, TableRow, Token, answer_cell, choice_word,
-    clipboard_cells, clipboard_text, column_name, is_formula, outline,
+    TableColumn, TableEdit, TableEntries, TableRow, TagFigures, Tagged, Token, answer_cell,
+    choice_word, clipboard_cells, clipboard_text, column_name, is_before_tag, is_formula, outline,
+    tags_in,
 };
 pub use version::{NotVersion, Version};
 

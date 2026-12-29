@@ -14,6 +14,10 @@ use crate::table::{CellId, Grid, Hidden, Spot, Table, TableEntries};
 /// Format version written in every project and checklist file.
 pub const FORMAT_VERSION: u32 = 1;
 
+/// What a checklist says that has tags in its tables: a Slide that does not know them would lose
+/// them as it saves, so it is not to open it.
+pub(crate) const LIST_FORMAT_TAGS: u32 = 2;
+
 /// The `.slide` entry file: enough to recognise the folder as a project.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectFile {
@@ -678,7 +682,7 @@ pub enum MemberStatus {
 /// A `.list` checklist: groups of text steps, with each step's answer in the same file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Checklist {
-    /// [`FORMAT_VERSION`].
+    /// [`FORMAT_VERSION`], or [`LIST_FORMAT_TAGS`] if that is what it needs.
     pub format: u32,
     /// Stable checklist id; renaming the file does not change it.
     pub id: String,

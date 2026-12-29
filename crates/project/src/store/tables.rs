@@ -5,12 +5,12 @@
 //! Tables in checklists: what authors make of them, and what users may save in them.
 
 use super::{
-    Actor, Checklist, ChecklistRight, Path, append_history, load_checklist, lock_checklist,
-    require_right, retype, stamp_path, write_list,
+    Actor, Checklist, ChecklistRight, Path, append_history, known_tags, load_checklist,
+    lock_checklist, merge_tags, require_right, retype, stamp_path, write_list,
 };
 use crate::Error;
 use crate::format::{AnswerType, AnswerValue, Step};
-use crate::table::{Table, TableEdit};
+use crate::table::{CellId, Table, TableEdit};
 
 /// What of `value`, which someone sent for `step`, users may save: in a table, only the cells that
 /// are open to them. Nothing entered is no answer.
@@ -82,12 +82,50 @@ pub fn replace_table(
 ) -> Result<Checklist, Error> {
     change(path, step_id, actor, |step| {
         let table = step.table.as_mut().ok_or(Error::CellGone)?;
-        if table != was {
+        // Tags are not taken back: those given meanwhile stay.
+        if table.tagged_as(was) != *was {
             return Err(Error::CellGone);
         }
-        table.clone_from(next);
+        *table = next.tagged_as(table);
         Ok(())
     })
+}
+
+/// Sets the tags on cells of a table, for formulas that go by them. With `touched`, only those of
+/// them change. As for the tags of a step, it may be complete.
+///
+/// # Errors
+///
+/// Fails when the role cannot edit the checklist, when a cell is not there any more, or when the
+/// file cannot be written.
+pub fn set_cell_tags(
+    path: &Path,
+    step_id: &str,
+    cells: &[CellId],
+    tags: &[u64],
+    touched: Option<&[u64]>,
+    actor: &Actor,
+) -> Result<Checklist, Error> {
+    let root = require_right(path, actor, ChecklistRight::RulesTags)?;
+    let known = known_tags(&root);
+    let _lock = lock_checklist(path, &root)?;
+    let mut list = load_checklist(path)?;
+    let step = list
+        .step_mut(step_id)
+        .ok_or_else(|| Error::StepGone(step_id.to_owned()))?;
+    let table = step.table.as_mut().ok_or(Error::CellGone)?;
+    let was = table.clone();
+    for cell in cells {
+        table.tag(cell, |held| merge_tags(held, tags, touched, &known))?;
+    }
+    if *table == was {
+        return Ok(list);
+    }
+    list.revision = list.revision.saturating_add(1);
+    write_list(&root, path, &mut list)?;
+    stamp_path(&root, path, actor);
+    append_history(&root, actor, "set_cell_tags", step_id, "tagged table cells")?;
+    Ok(list)
 }
 
 fn change(

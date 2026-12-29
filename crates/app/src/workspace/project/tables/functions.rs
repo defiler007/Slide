@@ -15,6 +15,7 @@ pub(super) enum Kind {
     Count,
     Logic,
     Find,
+    Tags,
     Text,
     Date,
     Money,
@@ -27,6 +28,7 @@ impl Kind {
             Self::Count => t!("table.kind_count"),
             Self::Logic => t!("table.kind_logic"),
             Self::Find => t!("table.kind_find"),
+            Self::Tags => t!("project.step_tags"),
             Self::Text => t!("table.kind_text"),
             Self::Date => t!("table.kind_date"),
             Self::Money => t!("table.kind_money"),
@@ -151,6 +153,15 @@ pub(super) const FUNCTIONS: &[Function] = &[
     function(Kind::Find, "CHOOSE", "CHOOSE(A1,\"Low\",\"High\")", || {
         t!("table.fn_choose")
     }),
+    function(Kind::Tags, "SUMTAG", "SUMTAG(\"Cash\")", || {
+        t!("table.fn_sumtag")
+    }),
+    function(Kind::Tags, "COUNTTAG", "COUNTTAG(\"Cash\")", || {
+        t!("table.fn_counttag")
+    }),
+    function(Kind::Tags, "TAGVALUE", "TAGVALUE(\"Materiality\")", || {
+        t!("table.fn_tagvalue")
+    }),
     function(Kind::Text, "CONCAT", "CONCAT(A1,\" \",B1)", || {
         t!("table.fn_concat")
     }),
@@ -219,7 +230,8 @@ mod tests {
         let row = &step.grid(None).unwrap().rows[0];
         let cell = &row.cells[3].id;
         assert_ne!(*cell, answer_cell());
-        let book = Book::of_lists([&list]);
+        let tags = [(1, "Cash"), (2, "Materiality")];
+        let book = Book::of_lists([&list]).with_tag_names(tags);
         let mut names = std::collections::HashSet::new();
         for function in FUNCTIONS {
             assert!(

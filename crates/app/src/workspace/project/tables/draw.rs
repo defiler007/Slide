@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use arke_project::{
     Align, CellKind, ChecklistRight, Fault, Figure, Grid, GridCell, GridRow, NumberStyle, Paint,
-    Preset, Spot, Step, TableEdit, column_name, is_formula,
+    Preset, Spot, Step, TableEdit, column_name, is_formula, tags_in,
 };
 use gpui::accesskit::Role;
 use gpui::{
@@ -17,6 +17,7 @@ use gpui::{
     Pixels, Rgba, SharedString, anchored, canvas, deferred, div, prelude::*, px,
 };
 
+use super::super::rules::MarkTip;
 use super::super::{ProjectPane, tag_color};
 use super::formulas::fault_text;
 use super::{Access, Block, Editor, Picked, Resize, Shown};
@@ -786,6 +787,9 @@ impl ProjectPane {
             );
         }
         out = out.children(frame.sign(Some(&cell.id.row), Some(&cell.id.column)));
+        if frame.access == Access::Define {
+            out = out.children(self.tag_sign(frame.step, cell));
+        }
         let wanted = cell.setup.required == Some(true)
             && cell.is_open()
             && (frame.access == Access::Define || cell.figure == Figure::Empty);
@@ -814,26 +818,88 @@ impl ProjectPane {
         let name = format!("{}{}", column_name(place.1), place.0 + 1);
         let style = self.tables.style;
         let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
+        let out = self
+            .cell_mouse(id, out, frame.step, cell, cx)
+            .a11y_lazy(Role::Cell, move || {
+                format!("{name} {}", figure.shown(shape, &style))
+            });
+        let like = frame.grid.rows[place.0].like.as_deref();
+        self.with_cell_tips(out, frame, cell, like, cx)
+            .into_any_element()
+    }
+
+    /// Gives a cell what is to be said of it.
+    fn with_cell_tips(
+        &self,
+        out: gpui::Stateful<gpui::Div>,
+        frame: &Frame<'_>,
+        cell: &GridCell,
+        like: Option<&str>,
+        cx: &Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
         let fault = match cell.figure {
             Figure::Fault(fault) => Some(fault),
             _ => None,
         };
-        self.cell_mouse(id, out, frame.step, cell, cx)
-            .a11y_lazy(Role::Cell, move || {
-                format!("{name} {}", figure.shown(shape, &style))
-            })
-            .when(cell.is_misfit(), |d| {
-                d.tooltip_below(t!("table.not_number").into_owned())
-            })
-            .when_some(fault, |d, fault| d.tooltip_below(fault_text(fault)))
-            .when(
-                cell.hidden && (self.show_all_steps || self.tables.trying),
-                |d| {
-                    let like = frame.grid.rows[place.0].like.clone();
-                    d.tooltip_below_with(Self::hidden_cell_tip(cx, frame.step, &cell.id, like))
-                },
-            )
-            .into_any_element()
+        let defines = frame.access == Access::Define;
+        let is_told = defines || frame.grid.shows_formulas;
+        let goes_by_tag = is_told && is_formula(&cell.text) && tags_in(&cell.text).next().is_some();
+        out.when(cell.is_misfit(), |d| {
+            d.tooltip_below(t!("table.not_number").into_owned())
+        })
+        .when_some(fault, |d, fault| d.tooltip_below(fault_text(fault)))
+        .when(goes_by_tag && fault.is_none(), |d| {
+            d.tooltip_below_with(Self::tagged_tip(cx, frame.step, &cell.text, defines))
+        })
+        .when(
+            cell.hidden && (self.show_all_steps || self.tables.trying),
+            |d| {
+                let like = like.map(str::to_owned);
+                d.tooltip_below_with(Self::hidden_cell_tip(cx, frame.step, &cell.id, like))
+            },
+        )
+    }
+
+    /// The sign that a cell has tags, with their names. Only its author sees it.
+    fn tag_sign(&self, step: &str, cell: &GridCell) -> Option<AnyElement> {
+        let tags = self.project_tags().iter();
+        let tags: Vec<_> = tags.filter(|tag| cell.tags.contains(&tag.id)).collect();
+        let color = tag_color(tags.first()?.color);
+        let names: Vec<String> = tags
+            .iter()
+            .map(|tag| format!("{} {}", tag.emoji, tag.name))
+            .collect();
+        let id = format!("table-tags-{step}-{}.{}", cell.id.row, cell.id.column);
+        Some(
+            div()
+                .id(SharedString::from(id.clone()))
+                .debug_selector(move || id)
+                .absolute()
+                .bottom_0()
+                .right_0()
+                .child(
+                    gpui::svg()
+                        .path(Icon::Tag.path())
+                        .size(theme::scaled_px(11.))
+                        .text_color(color),
+                )
+                .tooltip_below(names.join("\n"))
+                .into_any_element(),
+        )
+    }
+
+    /// What a formula takes by tags, told when it is asked for.
+    fn tagged_tip(cx: &Context<Self>, step: &str, formula: &str, defines: bool) -> MarkTip {
+        let pane = cx.entity().downgrade();
+        let (step, formula) = (step.to_owned(), formula.to_owned());
+        Box::new(move |cx| {
+            let lines = pane.upgrade().map_or_default(|pane| {
+                let pane = pane.read(cx);
+                let worked = pane.worked(defines);
+                worked.tag_lines(&step, &formula, &pane.tables.style)
+            });
+            lines.join("\n").into()
+        })
     }
 
     /// The field of the open cell. For a formula it goes over the cells beside it.

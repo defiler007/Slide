@@ -180,6 +180,49 @@ fn tags_find_their_items_and_hidden_ones_stay_out(cx: &mut TestAppContext) {
     wait_for_row(cx, "project-hit-0");
 }
 
+/// A step with a table is found by the tags on its cells too.
+#[gpui::test]
+fn a_tag_on_a_cell_finds_its_step(cx: &mut TestAppContext) {
+    let papers = papers();
+    let me = project_actor();
+    let root = &papers.project.root;
+    let state = arke_project::save_project_tag(root, &me, None, "Later", "🏷️", 0).unwrap();
+    let tag = state.tags.last().unwrap().id;
+    let list = planning_list(&papers.project);
+    let id = first_step(&list).id;
+    arke_project::set_table(&list, &id, 2, 2, &me).unwrap();
+    let cell = first_step(&list).grid(None).unwrap().rows[1].cells[1]
+        .id
+        .clone();
+    let row = cell.row.clone();
+    arke_project::set_cell_tags(&list, &id, &[cell], &[tag], None, &me).unwrap();
+    let (_ws, _view, _shell, cx) = open(cx, &papers);
+    cx.simulate_keystrokes("ctrl-f");
+    cx.simulate_input("tag:later ");
+    assert_eq!(hits(cx), 1);
+    // Unless a rule hides that cell.
+    let spot = arke_project::Spot {
+        step: id,
+        row: Some(row),
+        column: None,
+    };
+    let other = arke_project::add_step(&list, None, &me).unwrap();
+    let other = other.groups[0].steps.last().unwrap().id.clone();
+    let rule = StepRule {
+        id: String::new(),
+        when: RuleWhen::Incomplete,
+        targets: Vec::new(),
+        tags: Vec::new(),
+        cell: None,
+        spots: vec![spot],
+    };
+    arke_project::set_step_rules(&list, &other, &[], vec![rule], &me).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while hits(cx) > 0 {
+        assert!(Instant::now() < deadline, "a hidden cell is still found");
+    }
+}
+
 /// A term without its text asks for nothing: the open checklist stays until there is one.
 #[gpui::test]
 fn an_unfinished_term_leaves_the_page(cx: &mut TestAppContext) {

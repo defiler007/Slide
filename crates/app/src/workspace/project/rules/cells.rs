@@ -371,13 +371,14 @@ impl ProjectPane {
         let others = self.lists.iter();
         let others = others.filter(|(path, _)| Some(path) != open_path);
         let all = self.checklist.iter().chain(others.map(|(_, list)| list));
-        Rc::new(Book::new(all.flat_map(|list| {
+        let book = Book::new(all.flat_map(|list| {
             steps(list).map(move |step| Leaf {
                 list,
                 step,
                 value: None,
             })
-        })))
+        }));
+        Rc::new(book.with_tags(self.project_tags()))
     }
 
     /// Something was typed in the field of the cell that the rule goes by.

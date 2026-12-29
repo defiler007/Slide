@@ -222,7 +222,7 @@ impl Table {
         at.ok_or(Error::CellGone)
     }
 
-    fn place(&self, id: &CellId) -> Result<(usize, usize), Error> {
+    pub(super) fn place(&self, id: &CellId) -> Result<(usize, usize), Error> {
         Ok((self.row_at(&id.row)?, self.column_at(&id.column)?))
     }
 
@@ -248,7 +248,12 @@ impl Table {
 
     /// Changes a cell, which is made if there was nothing to say of it, and goes if there is not
     /// any more.
-    fn with_cell(&mut self, row: usize, column: &str, change: impl FnOnce(&mut TableCell)) {
+    pub(super) fn with_cell(
+        &mut self,
+        row: usize,
+        column: &str,
+        change: impl FnOnce(&mut TableCell),
+    ) {
         let cells = &mut self.rows[row].cells;
         let mut cell = cells.remove(column).unwrap_or_default();
         change(&mut cell);
@@ -296,6 +301,7 @@ impl Table {
                 let cell = TableCell {
                     text: String::new(),
                     setup: without_formula_lock(cell),
+                    ..TableCell::default()
                 };
                 if !cell.is_empty() {
                     row.cells.insert(column.clone(), cell);
@@ -318,6 +324,7 @@ impl Table {
                 let cell = TableCell {
                     text: String::new(),
                     setup: without_formula_lock(cell),
+                    ..TableCell::default()
                 };
                 if !cell.is_empty() {
                     row.cells.insert(id.clone(), cell);

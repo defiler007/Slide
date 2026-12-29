@@ -17,6 +17,8 @@
 //! - Rules that hide each other in a circle hide none of those that make up the circle. [`circles`]
 //!   finds them, so that whoever writes the rules can be told.
 //! - A rule can also hide parts of tables: what is in them counts as empty until they show again.
+//! - What is hidden is not found by its tag: see [`crate::Book`]. If a rule goes by a cell that is
+//!   worked out from a tagged step, and hiding the step would undo the rule, the step stays.
 //! - A rule of a step with a table can go by a cell in it. In that table it acts at once, on
 //!   anything else once the step is complete, as other answers do. An empty cell meets only the
 //!   condition that it is empty; a formula without a result meets none. The rule leaves the cell,
@@ -776,7 +778,12 @@ fn pass(
                 out.groups.insert(group.id.clone());
             }
         }
+        if out.lists.contains(&placed.list.id) {
+            let steps = placed.list.groups.iter().flat_map(|group| &group.steps);
+            out.cells.add_steps(steps.map(|step| step.id.clone()));
+        }
     }
+    out.cells.add_steps(out.steps.iter().cloned());
     out
 }
 

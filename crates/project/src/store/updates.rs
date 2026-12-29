@@ -279,6 +279,10 @@ impl Depot {
         tags.find(|tag| tag_guid(&self.stock.id, tag) == guid)
     }
 
+    fn guid(&self, tag: u64) -> Option<String> {
+        self.guids(&[tag]).pop_first()
+    }
+
     fn guids(&self, tags: &[u64]) -> BTreeSet<String> {
         let held = self.stock.tags.iter();
         held.filter(|tag| tags.contains(&tag.id))
@@ -1397,7 +1401,7 @@ impl Work<'_> {
                 let next = derived(&[&list.id, &step.id]);
                 own_ids.insert(std::mem::replace(&mut step.id, next.clone()), next);
                 (step.rules, step.tags) = (rules, tags);
-                step.table = self.table_here(&list.id, step.table.take());
+                step.table = self.table_here(&list.id, step.table.take(), &|tag| depot.guid(tag));
             }
         }
         let mut is = super::import::versions(&depot.stock.id, mother, &own_ids);
@@ -1414,10 +1418,24 @@ impl Work<'_> {
     }
 
     /// The library's table with formulas that name the project's steps: which of the library's they
-    /// are is forgotten once the library drops them.
-    fn table_here(&self, list: &str, mut table: Option<Table>) -> Option<Table> {
+    /// are is forgotten once the library drops them. `guid` says the ids of its tags, in whose place
+    /// it gets the project's.
+    fn table_here(
+        &mut self,
+        list: &str,
+        mut table: Option<Table>,
+        guid: &dyn Fn(u64) -> Option<String>,
+    ) -> Option<Table> {
         if let Some(table) = &mut table {
             table.aim(&|id| self.after.step(list, id));
+            let tags = table.tags().into_iter();
+            let here: HashMap<u64, u64> = tags
+                .filter_map(|tag| {
+                    let here = self.tag_ids(&BTreeSet::from([guid(tag)?]), &[]);
+                    Some((tag, *here.first()?))
+                })
+                .collect();
+            table.retag(&|tag| here.get(&tag).copied());
         }
         table
     }
@@ -1698,10 +1716,12 @@ impl Work<'_> {
         let Some(asks) = &theirs.answer else {
             return false;
         };
-        let is = merge::Asks::of(step, &|id| self.after.mother(id));
-        let mut next = is.clone();
-        let had = was.and_then(|was| was.answer.as_ref());
-        choose(&mut next, had, asks, wins);
+        let state = &self.plan.world.state;
+        let library = &self.depot.stock.id;
+        let is = merge::Asks::of(step, &|id| self.after.mother(id), &|tag| {
+            guid_here(state, library, tag)
+        });
+        let next = is.merged(was.and_then(|was| was.answer.as_ref()), asks, wins);
         if next == is {
             return false;
         }
@@ -1711,7 +1731,8 @@ impl Work<'_> {
         if !next.kind.takes(step.answer.value.as_ref()) {
             step.answer.value = None;
         }
-        (step.answer_type, step.table) = (next.kind, self.table_here(at.list, next.table));
+        let guid = |tag| next.tags.get(&tag).cloned();
+        (step.answer_type, step.table) = (next.kind, self.table_here(at.list, next.table, &guid));
         step.answer.revision = step.answer.revision.saturating_add(1);
         false
     }
@@ -1730,11 +1751,13 @@ impl Work<'_> {
         let mother = &unit.now.list;
         if let Some(step) = mother.step(id) {
             let (rules, tags) = self.parts_here(&list.id, id, &step.rules, &step.tags, there);
+            let depot = self.depot;
+            let guid = |tag| depot.guid(tag);
             let step = Step {
                 id: next,
                 rules,
                 tags,
-                table: self.table_here(&list.id, step.table.clone()),
+                table: self.table_here(&list.id, step.table.clone(), &guid),
                 ..step.clone()
             };
             steps.insert(id.to_owned(), step);

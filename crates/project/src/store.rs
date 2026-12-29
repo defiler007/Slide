@@ -17,9 +17,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::changed::{FileFacts, file_facts};
 use crate::format::{
-    AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, ItemOrigin, Member, MemberStatus,
-    ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Role, SignRules, Step,
-    StepRule,
+    AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, ItemOrigin, LIST_FORMAT_TAGS,
+    Member, MemberStatus, ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag,
+    Role, SignRules, Step, StepRule,
 };
 use crate::ids::new_id;
 use crate::lock::FileLock;
@@ -71,7 +71,7 @@ pub use signing::{
 
 pub use merge::{Field, FieldNews, Value};
 pub use password::{check_password, set_password};
-pub use tables::{edit_table, replace_table, set_table};
+pub use tables::{edit_table, replace_table, set_cell_tags, set_table};
 pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
 pub use updates::{
     Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take, UpdatePreview, Updated,
@@ -614,7 +614,7 @@ pub fn set_member_initials(root: &Path, actor: &Actor) -> Result<ProjectState, E
 /// Fails when the file is missing or not a checklist of this format.
 pub fn load_checklist(path: &Path) -> Result<Checklist, Error> {
     let list: Checklist = read_json(path)?;
-    if list.format > FORMAT_VERSION {
+    if list.format > LIST_FORMAT_TAGS {
         return Err(Error::Format {
             path: path.to_path_buf(),
             message: format!("format {} is newer than this Slide", list.format),
@@ -3934,8 +3934,7 @@ pub fn set_group_tags(
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
-    let known: std::collections::HashSet<u64> = load_project(&root)
-        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
+    let known = known_tags(&root);
     let _lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
     let group = list
@@ -3952,6 +3951,12 @@ pub fn set_group_tags(
     stamp_path(&root, path, actor);
     append_history(&root, actor, "set_group_tags", group_id, "tagged a group")?;
     Ok(list)
+}
+
+/// The ids of the tags that the project at `root` has.
+fn known_tags(root: &Path) -> std::collections::HashSet<u64> {
+    load_project(root)
+        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect())
 }
 
 /// The tags `held` has on disk after they were set to `tags`. With `touched`, only those tags change
@@ -4109,8 +4114,7 @@ pub fn set_step_tags(
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
-    let known: std::collections::HashSet<u64> = load_project(&root)
-        .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
+    let known = known_tags(&root);
     let lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
     for (step_id, tags) in steps {
@@ -4784,6 +4788,11 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
 /// Writes a checklist of the project at `root`, with the names of the tags in it.
 fn write_list(root: &Path, path: &Path, list: &mut Checklist) -> Result<(), Error> {
     copies::name_tags(root, list);
+    list.format = if copies::has_table_tags(list) {
+        LIST_FORMAT_TAGS
+    } else {
+        FORMAT_VERSION
+    };
     // Whatever was tried out in a library stays out of it.
     if library::holds_answers(list) && library::is_library(root) {
         library::clear_answers(list);

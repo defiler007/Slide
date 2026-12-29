@@ -138,6 +138,8 @@ struct Search {
     hidden_steps: HashSet<String>,
     /// What rules hide in tables.
     hidden_cells: arke_project::Hidden,
+    /// What rules hide is not to be found.
+    hides: bool,
     /// How the numbers of tables are written.
     numbers: arke_project::NumberStyle,
     fs: Arc<dyn Fs>,
@@ -288,7 +290,17 @@ impl Search {
                 if self.hidden_steps.contains(&step.id) {
                     continue;
                 }
-                let tags: Vec<u64> = group.tags.iter().chain(&step.tags).copied().collect();
+                let mut tags: Vec<u64> = group.tags.iter().chain(&step.tags).copied().collect();
+                let grid = super::tables::table_of(step)
+                    .filter(|table| !table.cell_tags().is_empty())
+                    .and_then(|_| step.grid(step.answer.value.as_ref()));
+                for row in grid.iter().flat_map(|grid| &grid.rows) {
+                    let like = row.like.as_deref();
+                    let shown = row.cells.iter().filter(|cell| {
+                        !self.hides || !self.hidden_cells.hides(&step.id, &cell.id, like)
+                    });
+                    tags.extend(shown.flat_map(|cell| &cell.tags));
+                }
                 let answer = match &step.answer.value {
                     Some(AnswerValue::Choice(value)) => choice_label(value),
                     Some(AnswerValue::Text(value)) => value.clone(),
@@ -451,6 +463,7 @@ impl ProjectPane {
             },
             hidden_steps,
             hidden_cells: judged.cells().clone(),
+            hides: hide,
             numbers: self.tables.numbers(),
             fs: Arc::clone(&self.fs),
             cancel: Arc::clone(&self.finding.cancel),

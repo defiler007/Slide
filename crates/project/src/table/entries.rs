@@ -107,7 +107,7 @@ impl TableEntries {
             let entry = self.cells.get(&id);
             let entry = entry.filter(|_| setup.locked != Some(true));
             let text = entry.map_or(own.as_str(), String::as_str);
-            GridCell::new(id, text, entry.is_some(), setup)
+            GridCell::new(id, text, entry.is_some(), setup).with_tags(like)
         });
         GridRow {
             id: added.id.clone(),

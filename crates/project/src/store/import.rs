@@ -24,6 +24,7 @@ use super::{
 };
 use crate::Version;
 use crate::format::{ItemOrigin, LibraryOrigin, ListVersion, PartVersion, TagOrigin};
+use crate::table::table_tags;
 
 /// What a library has to give.
 #[derive(Clone, Debug)]
@@ -689,6 +690,8 @@ impl Import<'_> {
         for (path, ids) in &self.pick.lists {
             for group in self.stock.list(path).iter().flat_map(|list| &list.groups) {
                 let steps = group.steps.iter();
+                let tables = steps.clone().filter(|step| ids.contains(&step.id));
+                used.extend(tables.flat_map(table_tags));
                 let steps = steps.map(|step| (&step.id, &step.tags, &step.rules));
                 for (_, tags, rules) in std::iter::once((&group.id, &group.tags, &group.rules))
                     .chain(steps)

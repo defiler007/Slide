@@ -18,6 +18,7 @@ mod entries;
 mod figures;
 mod formula;
 mod outline;
+mod tagged;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,6 +31,8 @@ pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipbo
 pub use formula::{ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word};
 pub(crate) use formula::{Look, aim_list, by_mother};
 pub use outline::{Token, outline};
+pub use tagged::{TagFigures, Tagged, is_before_tag, tags_in};
+pub(crate) use tagged::{retag_table, table_tags};
 
 /// The most columns a table has.
 pub const MAX_COLUMNS: usize = 26;
@@ -90,11 +93,14 @@ pub struct TableCell {
     /// What holds for this cell alone.
     #[serde(default, skip_serializing_if = "Setup::is_empty")]
     pub setup: Setup,
+    /// The tags on it, by id: formulas can go by them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<u64>,
 }
 
 impl TableCell {
     fn is_empty(&self) -> bool {
-        self.text.is_empty() && self.setup.is_empty()
+        self.text.is_empty() && self.setup.is_empty() && self.tags.is_empty()
     }
 }
 
@@ -293,13 +299,25 @@ type One = (Spot, BTreeSet<CellId>);
 pub struct Hidden {
     /// By step.
     spots: BTreeMap<String, BTreeSet<One>>,
+    /// Steps that are hidden as a whole. A formula that names one goes on with what is in it, but
+    /// one that goes by a tag does not find it.
+    steps: BTreeSet<String>,
 }
 
 impl Hidden {
     /// Whether nothing is hidden.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.spots.is_empty()
+        self.spots.is_empty() && self.steps.is_empty()
+    }
+
+    /// Whether this step is hidden as a whole.
+    pub(crate) fn has_step(&self, step: &str) -> bool {
+        self.steps.contains(step)
+    }
+
+    pub(crate) fn add_steps(&mut self, steps: impl IntoIterator<Item = String>) {
+        self.steps.extend(steps);
     }
 
     /// Whether something in the table of this step is hidden.
@@ -338,6 +356,7 @@ impl Hidden {
             held.retain(|one| other.holds(one));
         }
         self.spots.retain(|_, held| !held.is_empty());
+        self.steps.retain(|step| other.steps.contains(step));
     }
 }
 
@@ -372,6 +391,8 @@ pub struct GridCell {
     pub figure: Figure,
     /// A rule hides it: it counts as empty, and nobody can fill it in.
     pub hidden: bool,
+    /// The tags on it, by id. A row that a user added has those of the author's row it is like.
+    pub tags: Vec<u64>,
 }
 
 impl GridCell {
@@ -387,7 +408,14 @@ impl GridCell {
                 Figure::read(text)
             },
             hidden: false,
+            tags: Vec::new(),
         }
+    }
+
+    fn with_tags(mut self, row: Option<&TableRow>) -> Self {
+        let own = row.and_then(|row| row.cells.get(&self.id.column));
+        self.tags = own.map_or_default(|cell| cell.tags.clone());
+        self
     }
 
     /// Whether users may change it.
@@ -536,7 +564,7 @@ impl Table {
                 let entry = entries.cells.get(&id);
                 let entry = entry.filter(|_| setup.locked != Some(true));
                 let text = entry.map_or(own, String::as_str);
-                GridCell::new(id, text, entry.is_some(), setup)
+                GridCell::new(id, text, entry.is_some(), setup).with_tags(Some(row))
             })
             .collect();
         GridRow {

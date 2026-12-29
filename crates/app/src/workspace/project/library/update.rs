@@ -5,7 +5,7 @@
 //! The box that takes over what is new in the libraries a project was made from, and the button
 //! that says there is something.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -331,6 +331,7 @@ impl Side<'_> {
         table: &arke_project::Table,
         grid: &arke_project::Grid,
         source: &str,
+        tags: &BTreeMap<u64, String>,
     ) -> std::collections::HashMap<arke_project::CellId, String> {
         let cells = grid.rows.iter().flat_map(|row| &row.cells);
         let cells: Vec<_> = cells
@@ -364,6 +365,7 @@ impl Side<'_> {
         });
         let others = others.filter(|leaf| leaf.step.id != source);
         let book = arke_project::Book::new(std::iter::once(leaf(list, &step)).chain(others));
+        let book = book.with_tag_names(tags.iter().map(|(tag, name)| (*tag, name.as_str())));
         let style = arke_project::NumberStyle::default();
         cells
             .into_iter()
@@ -375,12 +377,17 @@ impl Side<'_> {
     }
 }
 
-/// A table in a few words: its size, and what its author wrote in it.
-fn table_words(table: &arke_project::Table, side: &Side<'_>, source: &str) -> String {
+/// A table in a few words: its size, and what its author wrote in it, with the `tags` on its cells.
+fn table_words(
+    table: &arke_project::Table,
+    tags: &BTreeMap<u64, String>,
+    side: &Side<'_>,
+    source: &str,
+) -> String {
     const MOST: usize = 400;
     let grid = table.grid(None);
     let style = arke_project::NumberStyle::default();
-    let formulas = side.formulas(table, &grid, source);
+    let formulas = side.formulas(table, &grid, source, tags);
     let mut out = t!(
         "table.size",
         columns = grid.columns.len(),
@@ -391,7 +398,19 @@ fn table_words(table: &arke_project::Table, side: &Side<'_>, source: &str) -> St
         let cells = row.cells.iter();
         let cells = cells.map(|cell| {
             let formula = formulas.get(&cell.id).cloned();
-            formula.unwrap_or_else(|| cell.figure.shown(cell.setup.shape, &style))
+            let text = formula.unwrap_or_else(|| cell.figure.shown(cell.setup.shape, &style));
+            let tags: Vec<&str> = cell
+                .tags
+                .iter()
+                .filter_map(|tag| tags.get(tag).map(String::as_str))
+                .collect();
+            if tags.is_empty() {
+                text
+            } else {
+                format!("{text} [{}]", tags.join(", "))
+                    .trim_start()
+                    .to_owned()
+            }
         });
         let cells: Vec<String> = cells.filter(|text| !text.is_empty()).collect();
         if cells.is_empty() {
@@ -419,7 +438,7 @@ fn value_text(value: &Value, side: &Side<'_>, source: &str) -> Option<String> {
         }
         Value::Rules(rules) => side.rules(source, rules),
         Value::Tags(names) => names.join(", "),
-        Value::Table(table) => table_words(table, side, source),
+        Value::Table(table, tags) => table_words(table, tags, side, source),
     };
     Some(if text.is_empty() {
         t!("library.update_empty").into_owned()

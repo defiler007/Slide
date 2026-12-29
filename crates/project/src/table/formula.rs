@@ -10,6 +10,7 @@
 //!   wherever they go. A `$` before a row or a column says that it stays when the formula is copied.
 //! - `⟦step!answer.answer⟧` is the answer of a step without a table: such a step is a table of one
 //!   cell, which is typed as `'MAT-001'!ANSWER`.
+//! - `⟦#12⟧` is a tag of the project, by its id, for the functions that go by one: see `tagged`.
 //! - The step in `⟦step!…⟧` can also be a library's: it stands for the step that came from it. So a
 //!   library's formulas need no change in a project, whichever of its checklists come first.
 //! - A [`Book`] has the tables of a project as they are at the moment, and works out the formulas.
@@ -25,6 +26,7 @@ use ironcalc_base::Model;
 use ironcalc_base::cell::CellValue;
 use ironcalc_base::types::CellType;
 
+use super::tagged::{ByTag, Tags, page_name, tags_in};
 use super::{
     CellId, Figure, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle, Setup, Shape, Spot,
     Table, TableEntries, column_name, is_formula,
@@ -69,6 +71,12 @@ pub enum Fault {
     Number,
     /// There is nothing to be found.
     NotAvailable,
+    /// It is to have the value with a tag, which nothing has.
+    NoneTagged,
+    /// It is to have the value with a tag, which more than one cell has.
+    ManyTagged,
+    /// It goes by a tag that the project does not have.
+    TagGone,
     /// It cannot be read.
     Unreadable,
 }
@@ -81,15 +89,17 @@ impl Fault {
             Self::Waiting => "…",
             Self::Zero => "#DIV/0!",
             Self::Circle => "#CIRC!",
-            Self::CellGone | Self::NoTable => GONE,
-            Self::Value => "#VALUE!",
+            Self::CellGone | Self::NoTable | Self::TagGone => GONE,
+            Self::Value | Self::ManyTagged => "#VALUE!",
             Self::Number => "#NUM!",
-            Self::NotAvailable => "#N/A",
+            Self::NotAvailable | Self::NoneTagged => "#N/A",
             Self::Unreadable => "#NAME?",
         }
     }
 
-    fn of(sign: &str) -> Self {
+    /// The one with this sign, or one like it.
+    #[must_use]
+    pub fn of(sign: &str) -> Self {
         match sign {
             "#DIV/0!" => Self::Zero,
             "#CIRC!" => Self::Circle,
@@ -115,6 +125,8 @@ pub enum BadFormula {
     NoAnswer(String),
     /// A word in it means nothing.
     NoWord(String),
+    /// The project has no tag of this name.
+    NoTag(String),
     /// A function in it is not known.
     NoFunction,
     /// It gives more than one value.
@@ -162,7 +174,7 @@ impl Corner {
 
 /// What a formula points at: a cell, or all from one to another.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Link {
+pub(super) struct Link {
     /// The step whose table it is in, unless that is the formula's own.
     step: Option<String>,
     from: Corner,
@@ -205,23 +217,44 @@ impl Link {
     }
 }
 
-enum Piece<'a> {
+pub(super) enum Piece<'a> {
     Text(&'a str),
     Link(Link),
+    /// A tag, by its id in the project.
+    Tag(u64),
 }
 
-fn pieces(formula: &str) -> Vec<Piece<'_>> {
+impl Piece<'_> {
+    fn parse(text: &str) -> Option<Self> {
+        match text.strip_prefix('#') {
+            Some(tag) => tag.parse().ok().map(Self::Tag),
+            None => Link::parse(text).map(Self::Link),
+        }
+    }
+
+    pub(super) fn put(&self, out: &mut String) {
+        match self {
+            Self::Text(text) => out.push_str(text),
+            Self::Link(link) => link.put(out),
+            Self::Tag(tag) => {
+                let _ = write!(out, "{OPEN}#{tag}{CLOSE}");
+            }
+        }
+    }
+}
+
+pub(super) fn pieces(formula: &str) -> Vec<Piece<'_>> {
     let mut out = Vec::new();
     let mut rest = formula;
     while let Some((before, after)) = rest.split_once(OPEN) {
-        let link = after
+        let piece = after
             .split_once(CLOSE)
-            .and_then(|(link, after)| Some((Link::parse(link)?, after)));
-        let Some((link, after)) = link else {
+            .and_then(|(piece, after)| Some((Piece::parse(piece)?, after)));
+        let Some((piece, after)) = piece else {
             break;
         };
         out.push(Piece::Text(before));
-        out.push(Piece::Link(link));
+        out.push(piece);
         rest = after;
     }
     out.push(Piece::Text(rest));
@@ -231,14 +264,11 @@ fn pieces(formula: &str) -> Vec<Piece<'_>> {
 /// The formula with something done to each of the links in it.
 fn relinked(formula: &str, mut change: impl FnMut(&mut Link)) -> String {
     let mut out = String::with_capacity(formula.len());
-    for piece in pieces(formula) {
-        match piece {
-            Piece::Text(text) => out.push_str(text),
-            Piece::Link(mut link) => {
-                change(&mut link);
-                link.put(&mut out);
-            }
+    for mut piece in pieces(formula) {
+        if let Piece::Link(link) = &mut piece {
+            change(link);
         }
+        piece.put(&mut out);
     }
     out
 }
@@ -247,7 +277,7 @@ fn links(formula: &str) -> impl Iterator<Item = Link> {
     let pieces = pieces(formula).into_iter();
     pieces.filter_map(|piece| match piece {
         Piece::Link(link) => Some(link),
-        Piece::Text(_) => None,
+        Piece::Text(_) | Piece::Tag(_) => None,
     })
 }
 
@@ -376,8 +406,8 @@ pub struct Leaf<'a> {
     pub value: Option<&'a AnswerValue>,
 }
 
-struct Sheet {
-    step: String,
+pub(super) struct Sheet {
+    pub(super) step: String,
     list: String,
     /// The step has no table: the one cell is its answer.
     answer: bool,
@@ -385,7 +415,7 @@ struct Sheet {
     code: String,
     /// What formulas in other checklists call it.
     name: String,
-    grid: Grid,
+    pub(super) grid: Grid,
     rows: Vec<RowAt>,
 }
 
@@ -460,6 +490,7 @@ impl Sheet {
                         setup: Setup::default(),
                         figure,
                         hidden: false,
+                        tags: leaf.step.tags.clone(),
                     }],
                 }],
                 fixed_rows: true,
@@ -619,18 +650,25 @@ struct Extra<'a> {
     /// The table and the cell that the formula is written in.
     at: usize,
     cell: &'a CellId,
-    part: &'a str,
     /// All of it, if it can be read.
     whole: Option<&'a str>,
+}
+
+/// A formula as the engine gets it.
+struct Plain {
+    text: String,
+    /// Why it has no result, where the engine cannot know.
+    why: Option<Fault>,
 }
 
 /// The tables of a project as they are at the moment.
 #[derive(Default)]
 pub struct Book {
-    sheets: Vec<Sheet>,
+    pub(super) sheets: Vec<Sheet>,
     steps: HashMap<String, usize>,
     /// By the library step that they came from.
     mothers: HashMap<String, Vec<usize>>,
+    pub(super) tags: Tags,
 }
 
 impl std::fmt::Debug for Book {
@@ -657,6 +695,7 @@ impl Book {
                     out.mothers.entry(part.id.clone()).or_default().push(ix);
                 }
             }
+            out.tags.note(ix, &sheet);
             out.sheets.push(sheet);
             names.push((leaf.step.code.trim(), leaf.list.title.trim()));
         }
@@ -760,29 +799,34 @@ impl Book {
         near.or_else(|| all.first()).copied()
     }
 
-    /// A formula of the table `at` as the engine gets it, and whether a table it needs is missing.
-    fn plain(&self, at: usize, own: &str, formula: &str) -> (String, bool) {
-        let (plain, missing) = self.spelled(at, own, formula);
-        if plain.len() > LONGEST_PLAIN {
+    /// A formula of the table `at` as the engine gets it.
+    fn plain(&self, at: usize, own: &str, formula: &str, hidden: &Hidden) -> Plain {
+        let mut plain = self.spelled(at, own, formula, hidden);
+        if plain.text.len() > LONGEST_PLAIN {
             // The file was not made by Slide.
-            return (format!("={GONE}"), missing);
+            plain.text = format!("={GONE}");
         }
-        (plain, missing)
+        plain
     }
 
     /// As [`Self::plain`], however long it is.
-    fn spelled(&self, at: usize, own: &str, formula: &str) -> (String, bool) {
-        let (mut out, mut missing) = (String::new(), false);
+    fn spelled(&self, at: usize, own: &str, formula: &str, hidden: &Hidden) -> Plain {
+        let (mut out, mut why) = (String::new(), None);
         for piece in pieces(formula) {
             let link = match piece {
                 Piece::Text(text) => {
                     out.push_str(text);
                     continue;
                 }
+                Piece::Tag(tag) => {
+                    let lacks = self.put_tag(tag, hidden, &mut out);
+                    why = why.or(lacks);
+                    continue;
+                }
                 Piece::Link(link) => link,
             };
             let Some(target) = self.target(at, &link) else {
-                missing = true;
+                why = why.or(Some(Fault::NoTable));
                 out.push_str(GONE);
                 continue;
             };
@@ -806,7 +850,7 @@ impl Book {
                 }
             };
         }
-        (out, missing)
+        Plain { text: out, why }
     }
 
     /// The tables that these steps need, theirs with them.
@@ -814,15 +858,33 @@ impl Book {
         let starts = steps
             .iter()
             .filter_map(|step| self.steps.get(*step).copied());
-        let mut wait: VecDeque<usize> = starts.collect();
+        self.needed_from(starts.collect())
+    }
+
+    fn needed_from(&self, mut wait: VecDeque<usize>) -> Vec<usize> {
         let mut out = Vec::new();
+        let (mut seen, mut tags) = (HashSet::new(), HashSet::new());
         while let Some(ix) = wait.pop_front() {
-            if out.contains(&ix) {
+            if !seen.insert(ix) {
                 continue;
             }
             out.push(ix);
             for cell in self.sheets[ix].formulas() {
-                wait.extend(links(&cell.text).filter_map(|link| self.target(ix, &link)));
+                wait.extend(self.taken_by(ix, &cell.text, &mut tags));
+            }
+        }
+        out
+    }
+
+    /// The tables that a formula of the table `at` takes something from. Those of a tag in `tags`
+    /// are left out, and each that it goes by is put there.
+    fn taken_by(&self, at: usize, formula: &str, tags: &mut HashSet<u64>) -> Vec<usize> {
+        let mut out = Vec::new();
+        for piece in pieces(formula) {
+            match piece {
+                Piece::Link(link) => out.extend(self.target(at, &link)),
+                Piece::Tag(tag) if tags.insert(tag) => out.extend(self.tagged_sheets(tag)),
+                Piece::Text(_) | Piece::Tag(_) => {}
             }
         }
         out
@@ -836,7 +898,7 @@ impl Book {
         let any = formulas.next().is_some();
         Results {
             figures: if any {
-                self.run(&needed, hidden, None).0
+                self.run(&needed, hidden, None, &[]).0
             } else {
                 HashMap::new()
             },
@@ -867,23 +929,25 @@ impl Book {
             read => (read?, false),
         };
         let whole = read(whole.trim().trim_start_matches('=')).ok();
-        let targets = |formula: &str| -> Vec<usize> {
-            let links = links(formula);
-            links.filter_map(|link| self.target(at, &link)).collect()
-        };
-        let mut steps = vec![step];
+        let mut needs = VecDeque::from([at]);
+        let mut tags = HashSet::new();
         for formula in std::iter::once(&stored).chain(&whole) {
-            let more = targets(formula);
-            steps.extend(more.into_iter().map(|ix| self.sheets[ix].step.as_str()));
+            needs.extend(self.taken_by(at, formula, &mut tags));
         }
-        let needed = self.needed(&steps);
+        let needed = self.needed_from(needs);
         let extra = Extra {
             at,
             cell,
-            part: &stored,
             whole: whole.as_deref(),
         };
-        let (figures, value) = self.run(&needed, hidden, Some(&extra));
+        let beside = (stored.clone(), self.plain(at, &cell.row, &stored, hidden));
+        let (figures, values) = self.run(&needed, hidden, Some(&extra), &[beside]);
+        let value = values.into_iter().next().map(|figure| match figure {
+            Figure::Number(number, _) => {
+                Figure::Number(number, self.shape_of(at, &cell.row, &stored, hidden))
+            }
+            figure => figure,
+        });
         let mut pieces = pieces(&stored).into_iter();
         let area = match (pieces.next(), pieces.next(), pieces.next()) {
             (Some(Piece::Text("=")), Some(Piece::Link(link)), Some(Piece::Text("")))
@@ -925,19 +989,51 @@ impl Book {
         Ok(cells.map(figure).collect())
     }
 
-    /// The results of the formulas in the `needed` tables, and that of `extra`.
+    /// What formulas come to that are in no table, and take from none but by tags.
+    pub(super) fn beside(&self, formulas: &[String], hidden: &Hidden) -> Vec<Figure> {
+        let tags: BTreeSet<u64> = formulas.iter().flat_map(|one| tags_in(one)).collect();
+        let sheets = tags.iter().flat_map(|tag| self.tagged_sheets(*tag));
+        let needed = self.needed_from(sheets.collect());
+        let formulas: Vec<(String, Plain)> = formulas
+            .iter()
+            .map(|formula| (formula.clone(), self.plain(usize::MAX, "", formula, hidden)))
+            .collect();
+        let shape = |formula: &str| match pieces(formula).as_slice() {
+            [Piece::Text(text), Piece::Tag(tag), _]
+                if ByTag::before(text).is_some_and(|(kind, _)| kind == ByTag::Value) =>
+            {
+                self.tag_shape(*tag, hidden)
+            }
+            _ => Shape::General,
+        };
+        let (_, figures) = self.run(&needed, hidden, None, &formulas);
+        let shaped =
+            figures
+                .into_iter()
+                .zip(&formulas)
+                .map(|(figure, (formula, _))| match figure {
+                    Figure::Number(number, _) => Figure::Number(number, shape(formula)),
+                    figure => figure,
+                });
+        shaped.collect()
+    }
+
+    /// The results of the formulas in the `needed` tables, and those of the formulas `beside` them,
+    /// each as it is stored and as the engine gets it. Without the engine there are none.
     fn run(
         &self,
         needed: &[usize],
         hidden: &Hidden,
         extra: Option<&Extra<'_>>,
-    ) -> (HashMap<String, HashMap<CellId, Figure>>, Option<Figure>) {
+        beside: &[(String, Plain)],
+    ) -> (HashMap<String, HashMap<CellId, Figure>>, Vec<Figure>) {
         let is_hidden = |ix: usize, line: &GridRow, cell: &GridCell| {
             hidden.hides(&self.sheets[ix].step, &cell.id, line.like.as_deref())
         };
         let mut puts = Vec::new();
-        let mut missing = HashSet::new();
+        let mut whys = Vec::new();
         let mut made = Vec::new();
+        let mut tags = BTreeSet::new();
         // The sheet that is there from the start stays empty.
         for (ix, page) in needed.iter().zip(1..) {
             for (line, row) in self.sheets[*ix].grid.rows.iter().zip(1..) {
@@ -952,12 +1048,11 @@ impl Book {
                         None => &cell.text,
                     };
                     let what = if is_formula(text) {
-                        let (formula, lacks) = self.plain(*ix, &line.id, text);
-                        if lacks {
-                            missing.insert(made.len());
-                        }
+                        let plain = self.plain(*ix, &line.id, text, hidden);
+                        tags.extend(tags_in(text));
+                        whys.push(plain.why);
                         made.push((*ix, line, cell));
-                        Put::Formula(formula)
+                        Put::Formula(plain.text)
                     } else if written.is_some() {
                         continue;
                     } else {
@@ -971,40 +1066,44 @@ impl Book {
                 }
             }
         }
-        if let Some(extra) = extra {
-            let (formula, _) = self.plain(extra.at, &extra.cell.row, extra.part);
-            puts.push(((0, 1, 1), Put::Formula(formula)));
+        for ((stored, plain), row) in beside.iter().zip(1..) {
+            tags.extend(tags_in(stored));
+            whys.push(plain.why);
+            puts.push(((0, row, 1), Put::Formula(plain.text.clone())));
         }
-        let names = needed.iter().map(|ix| format!("T{ix}")).collect();
+        let mut names: Vec<String> = needed.iter().map(|ix| format!("T{ix}")).collect();
+        for tag in tags {
+            names.push(page_name(tag));
+            let page = u32::try_from(names.len()).unwrap_or(u32::MAX);
+            self.tag_page(tag, page, hidden, &mut puts);
+        }
         let Some(figures) = figures_of(names, puts) else {
-            return (HashMap::new(), None);
+            return (HashMap::new(), Vec::new());
         };
-        let value = extra.and_then(|extra| {
-            Some(match figures.last()? {
-                Figure::Number(number, _) => {
-                    let shape = self.shape_of(extra.at, &extra.cell.row, extra.part);
-                    Figure::Number(*number, shape)
-                }
-                figure => figure.clone(),
-            })
-        });
+        let mut figures = figures
+            .iter()
+            .zip(whys)
+            .map(|(figure, why)| match (figure, why) {
+                (Figure::Fault(_), Some(why)) => Figure::Fault(why),
+                (figure, _) => figure.clone(),
+            });
         let mut out: HashMap<String, HashMap<CellId, Figure>> = needed
             .iter()
             .map(|ix| (self.sheets[*ix].step.clone(), HashMap::new()))
             .collect();
-        for (at, ((ix, line, cell), figure)) in made.into_iter().zip(figures.iter()).enumerate() {
+        for ((ix, line, cell), figure) in made.into_iter().zip(&mut figures) {
             let figure = match figure {
-                Figure::Fault(_) if missing.contains(&at) => Figure::Fault(Fault::NoTable),
                 Figure::Number(number, _) => {
-                    Figure::Number(*number, self.shape_of(ix, &line.id, &cell.text))
+                    let shape = self.shape_of(ix, &line.id, &cell.text, hidden);
+                    Figure::Number(number, shape)
                 }
-                figure => figure.clone(),
+                figure => figure,
             };
             if let Some(held) = out.get_mut(&self.sheets[ix].step) {
                 held.insert(cell.id.clone(), figure);
             }
         }
-        (out, value)
+        (out, figures.collect())
     }
 
     /// What the cells come to that `wanted` names with their steps. One that is hidden or not there
@@ -1049,6 +1148,9 @@ impl Book {
                 continue;
             }
             let line = &self.sheets[at.0].grid.rows[at.1];
+            for tag in tags_in(&line.cells[at.2].text) {
+                wait.extend(self.tags.places(tag));
+            }
             for link in links(&line.cells[at.2].text) {
                 let Some(target) = self.target(at.0, &link) else {
                     continue;
@@ -1177,9 +1279,16 @@ impl Book {
     }
 
     /// How a result is written if its cell does not say: as the cell it is simply taken from.
-    fn shape_of(&self, at: usize, own: &str, formula: &str) -> Shape {
+    fn shape_of(&self, at: usize, own: &str, formula: &str, hidden: &Hidden) -> Shape {
         let mut pieces = pieces(formula).into_iter();
         let (start, link, end) = (pieces.next(), pieces.next(), pieces.next());
+        if let (Some(Piece::Text(start)), Some(Piece::Tag(tag)), Some(Piece::Text(")"))) =
+            (&start, &link, &end)
+            && pieces.next().is_none()
+            && ByTag::before(start) == Some((ByTag::Value, 1))
+        {
+            return self.tag_shape(*tag, hidden);
+        }
         let (Some(Piece::Text("=")), Some(Piece::Link(link)), Some(Piece::Text(""))) =
             (start, link, end)
         else {
@@ -1224,6 +1333,10 @@ impl Book {
         for piece in pieces(formula) {
             match piece {
                 Piece::Text(text) => words.put(text, &mut out),
+                Piece::Tag(tag) => match self.tag_typed(tag) {
+                    Some(name) => out.push_str(&name),
+                    None => out.push_str(GONE),
+                },
                 Piece::Link(link) => {
                     let _ = write!(out, "{}", self.link_name(step, cell, &link));
                 }
@@ -1284,7 +1397,11 @@ impl Book {
         let at = *self.steps.get(step).ok_or(BadFormula::Unreadable)?;
         let out = self.stored(at, typed, style)?;
         if out.chars().count() > LONGEST
-            || self.spelled(at, &cell.row, &out).0.len() > LONGEST_PLAIN
+            || self
+                .spelled(at, &cell.row, &out, &Hidden::default())
+                .text
+                .len()
+                > LONGEST_PLAIN
         {
             return Err(BadFormula::TooLong);
         }
@@ -1311,18 +1428,17 @@ impl Book {
 
     /// Has the engine read a formula, with all cells empty.
     fn try_out(&self, at: usize, cell: &CellId, formula: &str) -> Result<(), BadFormula> {
-        let (plain, _) = self.plain(at, &cell.row, formula);
+        let plain = self.plain(at, &cell.row, formula, &Hidden::default());
         let tried = || -> Result<(Figure, bool, bool), String> {
             let mut model = Model::new_empty("try", "en", "UTC", "en")?;
-            let mut targets: Vec<usize> = links(formula)
-                .filter_map(|link| self.target(at, &link))
-                .collect();
-            targets.sort_unstable();
-            targets.dedup();
-            for ix in targets {
+            let targets = self.taken_by(at, formula, &mut HashSet::new());
+            for ix in targets.into_iter().collect::<BTreeSet<_>>() {
                 model.add_sheet(&format!("T{ix}"))?;
             }
-            model.set_user_input(0, 1, 1, plain)?;
+            for tag in tags_in(formula).collect::<BTreeSet<_>>() {
+                model.add_sheet(&page_name(tag))?;
+            }
+            model.set_user_input(0, 1, 1, plain.text)?;
             model.evaluate();
             let more = [(1, 2), (2, 1)].into_iter().any(|(row, column)| {
                 let value = model.get_cell_value_by_index(0, row, column);
@@ -1425,8 +1541,10 @@ fn with_room<T: Send>(work: impl FnOnce() -> Result<T, String> + Send) -> Result
 
 /// What the engine gets in a cell.
 #[derive(Clone, Debug, PartialEq)]
-enum Put {
+pub(super) enum Put {
     Formula(String),
+    /// A formula whose result is only for other formulas.
+    Beside(String),
     Number(f64),
     Text(String),
 }
@@ -1478,7 +1596,7 @@ fn engine(asked: &Asked) -> Result<Vec<Figure>, String> {
     }
     for ((page, row, column), what) in &asked.puts {
         match what {
-            Put::Formula(formula) => {
+            Put::Formula(formula) | Put::Beside(formula) => {
                 model.set_user_input(*page, *row, *column, formula.clone())?;
             }
             Put::Number(number) => {
@@ -1756,7 +1874,12 @@ impl Reader<'_> {
         let word: String = self.text[from..self.ix].iter().collect();
         let next = self.text[self.ix..].iter().find(|c| !c.is_whitespace());
         match next {
-            Some('(') => self.out.push_str(&word.to_uppercase()),
+            Some('(') => {
+                self.out.push_str(&word.to_uppercase());
+                if ByTag::called(&word).is_some() {
+                    return self.tag();
+                }
+            }
             Some('!') => return Err(BadFormula::NoTable(word)),
             _ if matches!(word.to_uppercase().as_str(), "TRUE" | "FALSE") => {
                 self.out.push_str(&word.to_uppercase());
@@ -1767,6 +1890,46 @@ impl Reader<'_> {
             }
             _ => return Err(BadFormula::NoWord(word)),
         }
+        Ok(())
+    }
+
+    /// The tag that is next, with the brackets around it. Its name needs no quotes.
+    fn tag(&mut self) -> Result<(), BadFormula> {
+        let skip = |reader: &mut Self| {
+            while reader.peek().is_some_and(char::is_whitespace) {
+                reader.ix += 1;
+            }
+        };
+        skip(self);
+        self.ix += 1;
+        skip(self);
+        let mut name = String::new();
+        let quoted = self.peek() == Some('"');
+        self.ix += usize::from(quoted);
+        loop {
+            let c = self.peek().ok_or(BadFormula::Unreadable)?;
+            if !quoted && c == ')' {
+                break;
+            }
+            self.ix += 1;
+            if quoted && c == '"' {
+                if self.peek() != Some('"') {
+                    break;
+                }
+                self.ix += 1;
+            }
+            name.push(c);
+        }
+        skip(self);
+        if self.peek() != Some(')') {
+            return Err(BadFormula::Unreadable);
+        }
+        self.ix += 1;
+        let tag = self.book.tag_id(&name);
+        let tag = tag.ok_or_else(|| BadFormula::NoTag(name.trim().to_owned()))?;
+        self.out.push('(');
+        Piece::Tag(tag).put(&mut self.out);
+        self.out.push(')');
         Ok(())
     }
 

@@ -18,7 +18,7 @@ use gpui::{
 
 use super::super::rules::Offer;
 use super::super::{
-    ProjectPane, color_choices, menu_bounds_canvas, menu_split, project_menu, tag_color,
+    ProjectPane, TagTarget, color_choices, menu_bounds_canvas, menu_split, project_menu, tag_color,
 };
 use super::{Access, Block, Picked, entries_of};
 use crate::assets::Icon;
@@ -180,6 +180,8 @@ enum Act {
     Set(Scope, Change),
     Formula(Scope),
     Rules(Scope),
+    /// The tags of the picked cells.
+    Tags,
     Style(Scope),
     Copy,
     Cut,
@@ -306,6 +308,11 @@ impl ProjectPane {
                 let offer = scope.offer(&picked, &grid, block);
                 self.open_rule_edit_for(step, offer, window, cx);
             }
+            Act::Tags => {
+                let cells = block.cells(&grid).into_iter();
+                let cells = cells.map(|cell| cell.id.clone()).collect();
+                self.open_tag_dialog(TagTarget::Cells { step, cells }, window, cx);
+            }
             Act::Style(scope) => {
                 self.tables.styling = menu.map(|menu| Styling { at: menu.at, scope });
             }
@@ -390,6 +397,17 @@ impl ProjectPane {
             )
             .only_if(rules),
         );
+        if scope == Scope::Cells {
+            out.push(
+                Entry::new(
+                    "cell-menu-tags",
+                    t!("project.step_tags"),
+                    Icon::Tag,
+                    Act::Tags,
+                )
+                .only_if(rules),
+            );
+        }
         // One for all cells of a table would only be in its own way.
         if scope != Scope::Table {
             let label = t!("table.formula");

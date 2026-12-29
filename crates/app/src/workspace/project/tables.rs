@@ -29,8 +29,8 @@ use gpui::{
 };
 
 use self::builder::Builder;
-pub(super) use self::formulas::table_steps;
 use self::formulas::{Copied, Pointed, Sums, bad_text};
+pub(super) use self::formulas::{table_of, table_steps};
 use self::menu::{CellMenu, Sizing, Styling};
 use super::{ProjectPane, actor, error_text};
 use crate::text_input::{InputEvent, TextInput};

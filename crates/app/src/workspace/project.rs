@@ -580,6 +580,11 @@ enum TagTarget {
     Step(String),
     Steps(Vec<String>),
     Group(String),
+    /// Cells in the table of a step.
+    Cells {
+        step: String,
+        cells: Vec<arke_project::CellId>,
+    },
 }
 
 enum TagPage {
@@ -6044,6 +6049,15 @@ impl ProjectPane {
                 .as_ref()
                 .and_then(|list| list.groups.iter().find(|group| group.id == *group_id))
                 .map_or_default(|group| group.tags.iter().copied().collect()),
+            TagTarget::Cells { step, cells } => {
+                let step = self.checklist.as_ref().and_then(|list| list.step(step));
+                let table = step.and_then(|step| step.table.as_ref());
+                let tags = cells.iter().filter_map(|id| {
+                    let cell = table?.row(&id.row)?.cells.get(&id.column)?;
+                    Some(&cell.tags)
+                });
+                tags.flatten().copied().collect()
+            }
         };
         let name = cx.new(|cx| TextInput::new(t!("project.tags_name").to_string(), cx).key_stop());
         let hex = cx.new(|cx| {
@@ -6587,6 +6601,12 @@ impl ProjectPane {
             TagTarget::Group(group_id) => {
                 self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
                     arke_project::set_group_tags(path, &group_id, &tags, Some(&touched), actor)
+                });
+            }
+            TagTarget::Cells { step, cells } => {
+                self.edit_checklist(ChecklistRight::RulesTags, window, cx, move |path, actor| {
+                    let touched = Some(touched.as_slice());
+                    arke_project::set_cell_tags(path, &step, &cells, &tags, touched, actor)
                 });
             }
         }

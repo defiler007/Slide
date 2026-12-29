@@ -1138,7 +1138,7 @@ fn a_complete_step_tells_of_a_required_cell_that_came_back(cx: &mut TestAppConte
 /// What menus and dialogs a checklist with tables has to press.
 const MENUS: &str = "\
     cell-menu-cells cell-menu-cells-formula cell-menu-cells-open cell-menu-cells-required \
-    cell-menu-cells-rules cell-menu-cells-style cell-menu-clear cell-menu-column \
+    cell-menu-cells-rules cell-menu-tags cell-menu-cells-style cell-menu-clear cell-menu-column \
     cell-menu-column-delete cell-menu-column-fit cell-menu-column-formula cell-menu-column-left \
     cell-menu-column-open cell-menu-column-required cell-menu-column-right \
     cell-menu-column-rules cell-menu-column-style cell-menu-copy cell-menu-cut cell-menu-paste \
@@ -1147,6 +1147,7 @@ const MENUS: &str = "\
     cell-menu-row-style cell-menu-table cell-menu-table-formula cell-menu-table-open \
     cell-menu-table-required cell-menu-table-bar cell-menu-table-rows cell-menu-table-rules cell-menu-table-style \
     builder-cell-A1 builder-cell-B2 builder-close builder-fn-SUM builder-fn-TODAY \
+    builder-fn-SUMTAG builder-tags builder-tag-1 tag-pick-1 tag-save \
     builder-formula builder-list builder-lists builder-part-0 builder-part-1 builder-save \
     builder-sign-plus builder-sign-open formula-builder-resize-bottom formula-builder-resize-top-left \
     cell-style-bold cell-style-close cell-style-italic group-menu-down group-menu-rename \
@@ -1162,8 +1163,17 @@ const MENUS: &str = "\
 const KEYS: &str = "enter escape tab shift-tab delete f2 up down left right shift-down shift-right \
     ctrl-a ctrl-c ctrl-x ctrl-v ctrl-z ctrl-end ctrl-home shift-f10 backspace home end space";
 
-const TYPED: [&str; 9] = [
-    "7", "=B2*2", "=", "5%", "text", "=A1+(", "'MAT", "-3,5", "B3",
+const TYPED: [&str; 10] = [
+    "7",
+    "=B2*2",
+    "=",
+    "5%",
+    "text",
+    "=A1+(",
+    "'MAT",
+    "-3,5",
+    "B3",
+    "=SUMTAG(\"Cash\")",
 ];
 
 /// Someone who clicks and types at random. `SEED` and `TURNS` in the environment make it another
@@ -1697,6 +1707,77 @@ fn the_builder_puts_functions_cells_and_answers_in_a_formula(cx: &mut TestAppCon
     write(cx, "1");
     keys(cx, "enter");
     sheet.wait_formula(cx, "A4", "=B2+1");
+}
+
+/// A tag on cells is picked from the builder, and its functions say what they take.
+#[gpui::test]
+fn cells_get_tags_that_formulas_go_by(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (root, me) = (&sheet.project.root, project_actor());
+    let state = arke_project::save_project_tag(root, &me, None, "Cash \"A\"", "", 1).unwrap();
+    let tag = state.tags.last().unwrap().id;
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    right_click(cx, sheet.at("B2"));
+    assert!(cx.debug_bounds("cell-menu-tags").is_none(), "for authors");
+    keys(cx, "escape");
+    press_drawn(cx, "bar-author-mode".into());
+    for (place, text) in [("B2", "3"), ("B3", "4")] {
+        sheet.click(cx, place);
+        write(cx, text);
+        keys(cx, "enter");
+    }
+    sheet.wait(cx, "B3", "4");
+    sheet.click(cx, "B2");
+    keys(cx, "shift-down");
+    right_click(cx, sheet.at("B3"));
+    press_drawn(cx, "cell-menu-tags".into());
+    press_drawn(cx, format!("tag-pick-{tag}"));
+    press_drawn(cx, "tag-save".into());
+    wait_for(cx, "the tags", || sheet.cell("B3").tags == [tag]);
+    cx.run_until_parked();
+    assert_eq!(sheet.cell("B2").tags, [tag]);
+    let id = sheet.id("B2");
+    let sign = format!("table-tags-{}-{}.{}", sheet.step, id.row, id.column);
+    let sign = drawn(sign);
+    assert!(cx.debug_bounds(sign).is_some());
+
+    sheet.click(cx, "B4");
+    press_drawn(cx, format!("table-fx-{}", sheet.step));
+    press_drawn(cx, "builder-find".into());
+    write(cx, "counttag");
+    press_drawn(cx, "builder-fn-COUNTTAG".into());
+    // The tags are there to pick from: one goes in the function, and one after it gets its own.
+    press_drawn(cx, format!("builder-tag-{tag}"));
+    // In place of what is selected, as when typed.
+    keys(cx, "ctrl-a");
+    press_drawn(cx, format!("builder-tag-{tag}"));
+    keys(cx, "ctrl-a");
+    write(cx, "COUNTTAG(");
+    press_drawn(cx, format!("builder-tag-{tag}"));
+    write(cx, ")");
+    keys(cx, "end");
+    press_drawn(cx, "builder-sign-plus".into());
+    press_drawn(cx, format!("builder-tag-{tag}"));
+    keys(cx, "enter");
+    let typed = || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        let cell = sheet.cell("B4");
+        let book = arke_project::Book::of_lists([&list]).with_tags(&state.tags);
+        let style = arke_project::NumberStyle::default();
+        book.typed(&sheet.step, &cell.id, &cell.text, &style)
+    };
+    let wanted = "=COUNTTAG(\"Cash \"\"A\"\"\")+SUMTAG(\"Cash \"\"A\"\"\")";
+    wait_for(cx, "the formula", || typed() == wanted);
+    cx.run_until_parked();
+    assert_eq!(sheet.shown(cx, "B4"), "9.00");
+    hover(cx, sheet.at("B4"));
+    // Users see what it comes to, and no signs of tags.
+    press_drawn(cx, "bar-author-mode".into());
+    assert!(cx.debug_bounds(sign).is_none());
+    sheet.click(cx, "B2");
+    write(cx, "10");
+    keys(cx, "enter");
+    assert_eq!(sheet.shown(cx, "B4"), "16.00");
 }
 
 /// Every menu of a project, by what opens it and one of its rows.
