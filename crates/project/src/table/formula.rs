@@ -28,8 +28,8 @@ use ironcalc_base::types::CellType;
 
 use super::tagged::{ByTag, Tags, page_name, tags_in};
 use super::{
-    CellId, Figure, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle, Setup, Shape,
-    Spot, Table, TableEntries, column_name, is_formula,
+    CellId, Figure, FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle,
+    Setup, Shape, Spot, Table, TableEntries, column_name, is_formula,
 };
 use crate::format::{AnswerType, AnswerValue, Checklist, NO_EXCEPTIONS, SEE_COMMENT, Step};
 
@@ -374,6 +374,53 @@ impl TableEntries {
     }
 }
 
+/// A formula whose range was drawn in as a row or column at an end of it was deleted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moved {
+    /// The checklist it is in, by its id.
+    pub(crate) list: String,
+    step: String,
+    cell: CellId,
+    /// Whether a user entered it.
+    entered: bool,
+    was: String,
+    now: String,
+}
+
+impl Moved {
+    /// Puts the formula back as it was, unless it was changed since. Whether it did.
+    pub(crate) fn put_back(&self, list: &mut Checklist) -> bool {
+        if list.id != self.list {
+            return false;
+        }
+        let Some(step) = list.step_mut(&self.step) else {
+            return false;
+        };
+        let mut formulas = formulas_in(step);
+        let held = formulas.find(|(cell, entered, text)| {
+            *cell == self.cell && *entered == self.entered && **text == self.now
+        });
+        held.map(|(_, _, text)| self.was.clone_into(text)).is_some()
+    }
+}
+
+/// All formulas in a step's table: the author's, and with `true` those that users entered.
+fn formulas_in(step: &mut Step) -> impl Iterator<Item = (CellId, bool, &mut String)> {
+    let rows = step.table.iter_mut().flat_map(|table| &mut table.rows);
+    let own = rows.flat_map(|row| {
+        let id = &row.id;
+        let cells = row.cells.iter_mut();
+        cells.map(move |(column, cell)| (CellId::new(id, column), false, &mut cell.text))
+    });
+    let entries = match &mut step.answer.value {
+        Some(AnswerValue::Table(entries)) => Some(entries),
+        _ => None,
+    };
+    let entered = entries.into_iter().flat_map(|entries| &mut entries.cells);
+    let entered = entered.map(|(cell, text)| (cell.clone(), true, text));
+    own.chain(entered).filter(|(_, _, text)| is_formula(text))
+}
+
 /// Points all formulas in `list` at other steps.
 pub(crate) fn aim_list(list: &mut Checklist, to: &dyn Fn(&str) -> String) {
     for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
@@ -419,6 +466,8 @@ pub(super) struct Sheet {
     rows: Vec<RowAt>,
     /// The columns and the rows that are not there any more.
     gone: [Gone; 2],
+    /// The cells whose result stays as it was.
+    pub(super) frozen: HashMap<CellId, FrozenCell>,
 }
 
 impl Sheet {
@@ -448,7 +497,13 @@ impl Sheet {
         let rows = rows.collect();
         let mut gone_rows = table.gone_rows.clone();
         gone_rows.add(&entries.gone);
+        let frozen = leaf.list.frozen.iter().filter(|held| {
+            held.step == leaf.step.id
+                && (grid.cell(&held.cell)).is_some_and(|cell| cell.text == held.formula)
+        });
+        let frozen = frozen.map(|held| (held.cell.clone(), held.clone()));
         Some(Self {
+            frozen: frozen.collect(),
             step: leaf.step.id.clone(),
             list: leaf.list.id.clone(),
             answer: false,
@@ -502,6 +557,7 @@ impl Sheet {
                 shows_formulas: false,
             },
             gone: <[Gone; 2]>::default(),
+            frozen: HashMap::new(),
         }
     }
 
@@ -524,6 +580,12 @@ impl Sheet {
     fn formulas(&self) -> impl Iterator<Item = &super::GridCell> {
         let cells = self.grid.rows.iter().flat_map(|row| &row.cells);
         cells.filter(|cell| is_formula(&cell.text))
+    }
+
+    /// The formulas that are worked out.
+    fn at_work(&self) -> impl Iterator<Item = &super::GridCell> {
+        self.formulas()
+            .filter(|cell| !self.frozen.contains_key(&cell.id))
     }
 
     /// Which part of the table a link is, for a formula in `own`, which is a row of this table.
@@ -752,7 +814,13 @@ impl Book {
             }
             sheet.name = free;
         }
+        out.settle_frozen();
         out
+    }
+
+    /// The table of a step.
+    pub(super) fn sheet(&self, step: &str) -> Option<&Sheet> {
+        self.steps.get(step).map(|ix| &self.sheets[*ix])
     }
 
     /// All tables of these checklists, with what is saved in them.
@@ -780,7 +848,7 @@ impl Book {
     #[must_use]
     pub fn needs_more(&self) -> bool {
         self.sheets.iter().zip(0..).any(|(sheet, ix)| {
-            let mut links = sheet.formulas().flat_map(|cell| links(&cell.text));
+            let mut links = sheet.at_work().flat_map(|cell| links(&cell.text));
             links.any(|link| self.target(ix, &link).is_none())
         })
     }
@@ -892,7 +960,7 @@ impl Book {
                 continue;
             }
             out.push(ix);
-            for cell in self.sheets[ix].formulas() {
+            for cell in self.sheets[ix].at_work() {
                 wait.extend(self.taken_by(ix, &cell.text, &mut tags));
             }
         }
@@ -1056,6 +1124,7 @@ impl Book {
         let mut puts = Vec::new();
         let mut whys = Vec::new();
         let mut made = Vec::new();
+        let mut kept = Vec::new();
         let mut tags = BTreeSet::new();
         // The sheet that is there from the start stays empty.
         for (ix, page) in needed.iter().zip(1..) {
@@ -1070,7 +1139,13 @@ impl Book {
                         Some(extra) => extra.whole.unwrap_or_default(),
                         None => &cell.text,
                     };
-                    let what = if is_formula(text) {
+                    let frozen = self.sheets[*ix].frozen.get(&cell.id);
+                    let frozen = frozen.filter(|_| written.is_none()).map(FrozenCell::figure);
+                    let figure = frozen.as_ref().unwrap_or(&cell.figure);
+                    if let Some(figure) = &frozen {
+                        kept.push((*ix, cell, figure.clone()));
+                    }
+                    let what = if is_formula(text) && frozen.is_none() {
                         let plain = self.plain(*ix, &line.id, text, hidden);
                         tags.extend(tags_in(text));
                         whys.push(plain.why);
@@ -1079,7 +1154,7 @@ impl Book {
                     } else if written.is_some() {
                         continue;
                     } else {
-                        match &cell.figure {
+                        match figure {
                             Figure::Number(number, _) => Put::Number(*number),
                             Figure::Text(text) => Put::Text(text.clone()),
                             Figure::Empty | Figure::Fault(_) => continue,
@@ -1114,6 +1189,11 @@ impl Book {
             .iter()
             .map(|ix| (self.sheets[*ix].step.clone(), HashMap::new()))
             .collect();
+        for (ix, cell, figure) in kept {
+            if let Some(held) = out.get_mut(&self.sheets[ix].step) {
+                held.insert(cell.id.clone(), figure);
+            }
+        }
         for ((ix, line, cell), figure) in made.into_iter().zip(&mut figures) {
             let figure = match figure {
                 Figure::Number(number, _) => {
@@ -1478,6 +1558,37 @@ impl Book {
             Ok((Figure::Fault(Fault::Unreadable), ..)) => Err(BadFormula::NoFunction),
             Ok(_) => Ok(()),
         }
+    }
+
+    /// Has the formulas in `list` that take a range from the tables of the steps `about` say what
+    /// is left of it, where an end is not there any more. Returns what they were.
+    pub(crate) fn draw_in(&self, list: &mut Checklist, about: &HashSet<&str>) -> Vec<Moved> {
+        let mut out = Vec::new();
+        for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
+            let Some(at) = self.steps.get(&step.id).copied() else {
+                continue;
+            };
+            for (cell, entered, text) in formulas_in(step) {
+                let next = relinked(text, |link| {
+                    let target = self.target(at, link).map(|ix| &self.sheets[ix]);
+                    if let Some(target) = target.filter(|one| about.contains(one.step.as_str())) {
+                        *link = target.left_of(link);
+                    }
+                });
+                if next == *text {
+                    continue;
+                }
+                out.push(Moved {
+                    list: list.id.clone(),
+                    step: self.sheets[at].step.clone(),
+                    cell,
+                    entered,
+                    now: next.clone(),
+                    was: std::mem::replace(text, next),
+                });
+            }
+        }
+        out
     }
 
     /// The formula in the cell `from` of `step`, copied to the cell `to` of the same table: what it

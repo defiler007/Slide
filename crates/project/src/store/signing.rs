@@ -111,6 +111,8 @@ pub fn unlock_checklist(path: &Path, reason: &str, actor: &Actor) -> Result<(), 
     );
     write_json(&signoff_path(&root), &file)?;
     drop(lock);
+    // Only tidied up: signing it again does so too.
+    let _ = super::frozen::thaw(&root, path);
     let detail = if reason.is_empty() {
         "unlocked a signed checklist".to_owned()
     } else {

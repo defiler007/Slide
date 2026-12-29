@@ -17,6 +17,7 @@ mod edits;
 mod entries;
 mod figures;
 mod formula;
+mod frozen;
 mod gone;
 mod outline;
 mod tagged;
@@ -29,8 +30,11 @@ pub use edits::{Change, Part, TableEdit};
 pub use entries::{AddedRow, Pasted, TableEntries};
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};
 
+pub use formula::Moved;
 pub use formula::{ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word};
 pub(crate) use formula::{Look, aim_list, by_mother};
+pub(crate) use frozen::lost_between;
+pub use frozen::{FrozenCell, Lost, Went};
 pub use gone::Gone;
 pub use outline::{Token, outline};
 pub use tagged::{TagFigures, Tagged, is_before_tag, tags_in};
@@ -326,6 +330,11 @@ impl Hidden {
 
     pub(crate) fn add_steps(&mut self, steps: impl IntoIterator<Item = String>) {
         self.steps.extend(steps);
+    }
+
+    /// Whether `other` hides something else of this step.
+    pub(crate) fn differs(&self, other: &Self, step: &str) -> bool {
+        self.has_step(step) != other.has_step(step) || self.spots.get(step) != other.spots.get(step)
     }
 
     /// Whether something in the table of this step is hidden.

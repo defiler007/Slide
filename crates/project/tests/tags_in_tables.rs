@@ -433,14 +433,15 @@ fn a_change_can_be_taken_back_after_cells_were_tagged() {
     let cash = place.tag("Cash");
     let step = &place.steps()[0].id;
     let write = TableEdit::Write(vec![(place.cell(0, "A1"), "5".into())]);
-    let (list, was) = edit_table(&place.list, step, &[write], &me()).unwrap();
-    let now = list.step(step).unwrap().table.clone().unwrap();
+    let made = edit_table(&place.list, step, &[write], &me()).unwrap();
+    let was = made.was;
+    let now = made.list.step(step).unwrap().table.clone().unwrap();
     place.put_tags(0, &["A1", "B1"], &[cash]);
-    replace_table(&place.list, step, &now, &was, &me()).unwrap();
+    replace_table(&place.list, step, [&now, &was], &[], &me()).unwrap();
     let table = place.steps()[0].table.clone().unwrap();
     assert!(table.cell_tags().contains(&cash) && !table.has_text());
     place.write(0, "C1", "someone else's");
-    let again = replace_table(&place.list, step, &was, &now, &me());
+    let again = replace_table(&place.list, step, [&was, &now], &[], &me());
     assert!(matches!(again, Err(Error::CellGone)), "{again:?}");
 }
 
@@ -704,4 +705,59 @@ fn a_copy_in_another_project_takes_the_tags_of_the_same_name() {
         root: place.root,
     };
     assert_eq!(again.shown(0, "B2"), "5");
+}
+
+/// What a library takes out does not change what a signed checklist comes to.
+#[test]
+fn an_update_leaves_signed_results_as_they_were() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = create_library(dir.path(), "Audit", &me()).unwrap();
+    let library = Place::of(library, 1);
+    let step = library.steps()[0].clone();
+    let kind = step.answer_type;
+    update_step(&library.list, &step.id, "LOA", "Loans", kind, &me()).unwrap();
+    for (place, amount) in [("A1", "1"), ("A2", "2"), ("A3", "4")] {
+        library.write(0, place, amount);
+    }
+    publish(&library, 1);
+    let root = create_project(dir.path(), "Client", &me()).unwrap().root;
+    let sums = create_checklist(&root, &docs_dir(&root), "Sums", &me()).unwrap();
+    let client = Place {
+        list: docs_dir(&root).join(library.list.file_name().unwrap()),
+        root,
+    };
+    import_library(&client.root, dir.path(), "Audit", &me()).unwrap();
+
+    let own = Place {
+        root: client.root.clone(),
+        list: sums,
+    };
+    let step = own.steps()[0].id.clone();
+    set_table(&own.list, &step, 2, 2, &me()).unwrap();
+    let lists = || [&own.list, &client.list].map(|list| load_checklist(list).unwrap());
+    let cell = own.cell(0, "A1");
+    let style = NumberStyle::default();
+    let book = Book::of_lists(&lists());
+    let text = book.read(&step, &cell, "=SUM(LOA!A1:A3)", &style).unwrap();
+    let write = TableEdit::Write(vec![(cell.clone(), text)]);
+    edit_table(&own.list, &step, &[write], &me()).unwrap();
+    arke_project::set_sign_mark(&own.root, &own.list, &me(), "preparer", true).unwrap();
+    let bytes = fs::read(&own.list).unwrap();
+
+    let row = library.cell(0, "A3").row;
+    let delete = TableEdit::DeleteRows(vec![row]);
+    edit_table(&library.list, &library.steps()[0].id, &[delete], &me()).unwrap();
+    publish(&library, 2);
+    assert_eq!(update(&client, dir.path(), Take::Library), 1);
+    assert_eq!(client.steps()[0].table.as_ref().unwrap().rows.len(), 4);
+    assert_eq!(fs::read(&own.list).unwrap(), bytes);
+    let book = Book::of_lists(&lists());
+    let results = book.work_out(&[&step], &Hidden::default());
+    let figure = results.figure(&step, &cell).unwrap();
+    assert_eq!(figure.shown(None, &style), "7");
+    let why = book.frozen(&step, &cell).unwrap();
+    assert_eq!(
+        (&*why.lost[0].name, &*why.lost[0].row_names()),
+        ("LOA", "3")
+    );
 }

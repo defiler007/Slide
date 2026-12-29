@@ -750,11 +750,17 @@ impl ProjectPane {
         let owner = crate::shell::window_ref(window);
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("project-update-delete", move || {
-            let (going, mut left): (Vec<_>, Vec<_>) = tops.into_iter().partition(|path| {
+            let (mut going, mut left): (Vec<_>, Vec<_>) = tops.into_iter().partition(|path| {
                 shell.has_recycle_bin(path) && !arke_project::list_is_open(&root, path)
             });
             let mut undo = None;
             let mut gone = false;
+            // What signed results come to must not change unseen.
+            let kept = arke_project::keep_before_delete(&root, &going, &who);
+            if let Err(error) = &kept {
+                log::warn!("keeping signed results: {error}");
+                left.append(&mut going);
+            }
             if !going.is_empty() {
                 let op = FileOp::Delete {
                     paths: going.clone(),

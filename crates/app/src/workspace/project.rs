@@ -8387,7 +8387,7 @@ impl ProjectPane {
     }
 
     /// The day of `at` (seconds since the Unix epoch) here, as day/month/year.
-    fn day_text(&self, at: u64) -> String {
+    pub(super) fn day_text(&self, at: u64) -> String {
         let parts = self.shell.local_parts(UNIX_EPOCH + Duration::from_secs(at));
         parts.map_or_else(
             || format_unix(self.shell.as_ref(), at),
@@ -12247,6 +12247,7 @@ impl ProjectPane {
         crate::explorer::spawn_thread("project-delete", move || {
             let result = (|| {
                 arke_project::check_delete(&root, &path, &who)?;
+                arke_project::keep_before_delete(&root, std::slice::from_ref(&path), &who)?;
                 let recycle = shell.has_recycle_bin(&path);
                 let op = FileOp::Delete {
                     paths: vec![path.clone()],
@@ -13084,6 +13085,7 @@ pub(crate) fn history_line(
             | "library_update"
             | "link_library"
             | "save_tag"
+            | "freeze_results"
     ) && !event.target.is_empty()
     {
         let docs = format!("{}/", arke_project::DOCS_DIR);

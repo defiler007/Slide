@@ -374,5 +374,6 @@ fn host(report: &Report) -> Checklist {
         library: None,
         taken: Vec::new(),
         code_begin: String::new(),
+        frozen: Vec::new(),
     }
 }

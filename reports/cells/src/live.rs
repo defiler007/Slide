@@ -10,7 +10,8 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
 use arke_project::{
-    DATA_DIR, NumberStyle, OpenProject, PROJECT_STATE, docs_dir, is_list_path, is_slide_path,
+    DATA_DIR, FROZEN_FILE, NumberStyle, OpenProject, PROJECT_STATE, SIGNOFFS_FILE, docs_dir,
+    is_list_path, is_slide_path,
 };
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
@@ -246,10 +247,18 @@ fn is_at(root: &Path, id: &str) -> bool {
     project_at(root).is_ok_and(|project| project.file.id == id)
 }
 
-/// Sums up the files that values come from: checklists, the project file, and its state, where the
-/// tags are that rules go by. Other documents may be many and change nothing.
+/// Beside the checklists: the state of the project, where the tags are that rules go by, and which
+/// checklists are signed, with the results that those keep.
+fn data_files(root: &Path) -> Vec<PathBuf> {
+    [PROJECT_STATE, SIGNOFFS_FILE, FROZEN_FILE]
+        .map(|name| root.join(DATA_DIR).join(name))
+        .to_vec()
+}
+
+/// Sums up the files that values come from: checklists, the project file and [`data_files`]. Other
+/// documents may be many and change nothing.
 fn files_print(root: &Path) -> u64 {
-    let mut files = vec![root.join(DATA_DIR).join(PROJECT_STATE)];
+    let mut files = data_files(root);
     let here = std::fs::read_dir(root).into_iter().flatten().flatten();
     files.extend(
         here.map(|entry| entry.path())
@@ -281,10 +290,10 @@ fn files_print(root: &Path) -> u64 {
 /// Watches the project's own folder with all in it. A watch of a folder further down would keep
 /// Windows from renaming the project.
 fn watch(root: &Path, words: Sender<Word>) -> Option<RecommendedWatcher> {
-    let (docs, state) = (docs_dir(root), root.join(DATA_DIR).join(PROJECT_STATE));
+    let (docs, data) = (docs_dir(root), data_files(root));
     let matters = move |path: &PathBuf| {
         path.extension().is_none_or(|ext| ext != "tmp")
-            && (path.starts_with(&docs) || *path == state || is_slide_path(path))
+            && (path.starts_with(&docs) || data.contains(path) || is_slide_path(path))
     };
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
         let changed = event.is_ok_and(|event| {

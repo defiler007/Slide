@@ -63,6 +63,7 @@ pub use store::{
     cut_rules, import_items, import_library, item_origin, read_library,
 };
 pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
+pub use store::{Edited, edit_table, keep_before_delete, replace_table, set_cell_tags, set_table};
 pub use store::{
     Field, FieldNews, Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take,
     UpdatePreview, Updated, Value, apply_update, library_news, link_by_name, preview_update,
@@ -76,14 +77,13 @@ pub use store::{
 pub use store::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
 };
-pub use store::{edit_table, replace_table, set_cell_tags, set_table};
 pub use table::{
     ANSWER, AddedRow, Align, BadFormula, Book, CellId, CellKind, Change, DateOrder, Fault, Figure,
-    Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf, MAX_COLUMNS, MAX_ROWS, NumberStyle,
-    OpenCell, Paint, Part, Pasted, Preset, Results, Setup, Shape, Spot, Table, TableCell,
-    TableColumn, TableEdit, TableEntries, TableRow, TagFigures, Tagged, Token, answer_cell,
-    choice_word, clipboard_cells, clipboard_text, column_name, is_before_tag, is_formula, outline,
-    tags_in,
+    FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf, Lost, MAX_COLUMNS,
+    MAX_ROWS, Moved, NumberStyle, OpenCell, Paint, Part, Pasted, Preset, Results, Setup, Shape,
+    Spot, Table, TableCell, TableColumn, TableEdit, TableEntries, TableRow, TagFigures, Tagged,
+    Token, Went, answer_cell, choice_word, clipboard_cells, clipboard_text, column_name,
+    is_before_tag, is_formula, outline, tags_in,
 };
 pub use version::{NotVersion, Version};
 
@@ -95,6 +95,10 @@ pub const DOCS_DIR: &str = ".slide-docs";
 pub const SIGN_RULES_FILE: &str = "sign-rules.json";
 /// Project members, roles and policies.
 pub const PROJECT_STATE: &str = "project.json";
+/// Who signed what, in [`DATA_DIR`].
+pub const SIGNOFFS_FILE: &str = "signoff.json";
+/// The results that signed checklists keep, in [`DATA_DIR`].
+pub const FROZEN_FILE: &str = "frozen.json";
 /// Append-only history events, one JSON file each.
 pub const HISTORY_DIR: &str = "history";
 /// Short-lived lock files used only while a save is published.

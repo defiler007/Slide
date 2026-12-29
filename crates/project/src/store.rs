@@ -28,12 +28,14 @@ use crate::table::Table;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    DATA_DIR, DOCS_DIR, Error, HISTORY_DIR, LOCKS_DIR, OPEN_DIR, PROJECT_STATE, SIGN_RULES_FILE,
+    DATA_DIR, DOCS_DIR, Error, FROZEN_FILE, HISTORY_DIR, LOCKS_DIR, OPEN_DIR, PROJECT_STATE,
+    SIGN_RULES_FILE, SIGNOFFS_FILE,
 };
 
 mod checks;
 mod codes;
 mod copies;
+mod frozen;
 mod history;
 mod import;
 mod library;
@@ -51,6 +53,7 @@ pub use codes::{
 };
 use codes::{first_code, next_new_code};
 use copies::renew_alone;
+pub use frozen::keep_before_delete;
 pub use history::{HistoryCache, load_history};
 pub use import::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
@@ -71,7 +74,7 @@ pub use signing::{
 
 pub use merge::{Field, FieldNews, Value};
 pub use password::{check_password, set_password};
-pub use tables::{edit_table, replace_table, set_cell_tags, set_table};
+pub use tables::{Edited, edit_table, replace_table, set_cell_tags, set_table};
 pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
 pub use updates::{
     Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take, UpdatePreview, Updated,
@@ -368,6 +371,7 @@ fn sample_checklist() -> Checklist {
         library: None,
         taken: Vec::new(),
         code_begin: String::new(),
+        frozen: Vec::new(),
     }
 }
 
@@ -617,6 +621,11 @@ pub fn set_member_initials(root: &Path, actor: &Actor) -> Result<ProjectState, E
 ///
 /// Fails when the file is missing or not a checklist of this format.
 pub fn load_checklist(path: &Path) -> Result<Checklist, Error> {
+    read_list(path).map(|list| frozen::attach_one(path, list))
+}
+
+/// What is in a `.list` file, and nothing else.
+fn read_list(path: &Path) -> Result<Checklist, Error> {
     let list: Checklist = read_json(path)?;
     if list.format > LIST_FORMAT_TAGS {
         return Err(Error::Format {
@@ -651,7 +660,7 @@ pub fn save_answers(
         return Err(Error::AnswerLocked);
     }
     let library = project.state.library.is_some();
-    let _lock = lock_checklist(path, &root)?;
+    let _lock = lock_checklist(path, &root)?.kept();
     let mut latest = load_checklist(path)?;
     if library {
         trial::show(&root, &mut latest);
@@ -668,6 +677,7 @@ pub fn save_answers(
         }
     }
     let now = unix_now();
+    let was = latest.clone();
     let relieved = relieved_steps(&root, path, &latest, patches);
     for patch in patches {
         let Some(step) = latest.step_mut(&patch.step_id) else {
@@ -723,6 +733,7 @@ pub fn save_answers(
         return Ok(SaveOutcome::Saved(latest));
     }
     latest.revision = latest.revision.saturating_add(1);
+    frozen::before_write(&root, path, &was, &latest, actor)?;
     write_list(&root, path, &mut latest)?;
     stamp_path(&root, path, actor);
     let detail = patches
@@ -1239,7 +1250,7 @@ fn require_right(path: &Path, actor: &Actor, right: ChecklistRight) -> Result<Pa
 /// Holds a checklist for a change to what is in it. A signed one takes no changes until it is
 /// unlocked.
 fn lock_checklist(path: &Path, root: &Path) -> Result<FileLock, Error> {
-    let lock = lock_list_id(root, &load_checklist(path)?.id)?;
+    let lock = lock_list_id(root, &read_list(path)?.id)?;
     // Sign-offs that cannot be read may well be there: then nothing is saved.
     if signing::holds_key(&signing::locked_lists(root)?, &signoff_key(root, path)) {
         return Err(Error::SignedLocked);
@@ -1264,6 +1275,7 @@ const SIGNOFF_LOCK: &str = "signoff.lock";
 const CHECKSUM_LOCK: &str = "checksums.lock";
 const ORDER_LOCK: &str = "order.lock";
 const OPENED_LOCK: &str = "opened.lock";
+const FROZEN_LOCK: &str = "frozen.lock";
 /// Held while checklists that were copied get ids of their own: two who do it at once would mix them.
 const ADOPT_LOCK: &str = "adopt.lock";
 
@@ -1438,6 +1450,7 @@ pub fn create_checklist(
         library: None,
         taken: Vec::new(),
         code_begin: String::new(),
+        frozen: Vec::new(),
     };
     write_json(&path, &list)?;
     stamp_path(root, &path, actor);
@@ -1760,6 +1773,7 @@ pub fn restore_deleted(root: &Path, marks: &DeletedMarks, actor: &Actor) -> Resu
 /// Fails when the role cannot change the structure or the item cannot be deleted.
 pub fn delete_item(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error> {
     check_delete(root, path, actor)?;
+    keep_before_delete(root, &[path.to_path_buf()], actor)?;
     if path.is_dir() {
         fs::remove_dir_all(path).map_err(|e| Error::io(path, e))?;
     } else {
@@ -2150,7 +2164,7 @@ struct SignOffFile {
 }
 
 fn signoff_path(root: &Path) -> PathBuf {
-    root.join(DATA_DIR).join("signoff.json")
+    root.join(DATA_DIR).join(SIGNOFFS_FILE)
 }
 
 fn signoff_key(root: &Path, path: &Path) -> String {
@@ -2247,12 +2261,16 @@ pub fn set_sign_mark(
     };
     let lock = lock_shared(root, SIGNOFF_LOCK)?;
     let mut file = read_signoffs(root)?;
+    let was_locked = file.items.contains_key(&key) && !file.unlocked.contains_key(&key);
     let mut marks = file
         .items
         .remove(&key)
         .map_or_default(StoredMarks::into_vec);
     if on {
         check_sign_policies(&project.state, path, actor, sign_role, &digest, &marks)?;
+        if !was_locked {
+            frozen::thaw(root, path)?;
+        }
         // Signed again, so what was unlocked is locked again.
         file.unlocked.remove(&key);
     }
@@ -2271,12 +2289,17 @@ pub fn set_sign_mark(
             sign_role: sign_role.to_owned(),
         });
     }
-    if marks.is_empty() {
+    let is_open = marks.is_empty();
+    if is_open {
         file.unlocked.remove(&key);
     } else {
         file.items.insert(key.clone(), StoredMarks::Many(marks));
     }
     write_json(&signoff_path(root), &file)?;
+    if is_open {
+        // Only tidied up: they count for signed checklists alone.
+        let _ = frozen::thaw(root, path);
+    }
     drop(lock);
     let (action, detail) = if on {
         ("sign_off", "signed off an item")
@@ -3399,7 +3422,7 @@ fn integrity_mark(
 /// Fails when the role cannot edit the checklist or the file cannot be written.
 pub fn delete_steps(path: &Path, ids: &[String], actor: &Actor) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::RemoveSteps)?;
-    let _lock = lock_checklist(path, &root)?;
+    let _lock = lock_checklist(path, &root)?.kept();
     let mut list = load_checklist(path)?;
     if list.groups.iter().any(|group| {
         group
@@ -3409,12 +3432,14 @@ pub fn delete_steps(path: &Path, ids: &[String], actor: &Actor) -> Result<Checkl
     }) {
         return Err(Error::StepComplete);
     }
+    let was = list.clone();
     for group in &mut list.groups {
         group
             .steps
             .retain(|step| !ids.iter().any(|id| id == &step.id));
     }
     list.revision = list.revision.saturating_add(1);
+    frozen::before_write(&root, path, &was, &list, actor)?;
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "delete_steps", &list.id, "deleted steps")?;
@@ -3483,8 +3508,9 @@ pub fn update_step(
     actor: &Actor,
 ) -> Result<Checklist, Error> {
     let root = require_right(path, actor, ChecklistRight::EditSteps)?;
-    let _lock = lock_checklist(path, &root)?;
+    let _lock = lock_checklist(path, &root)?.kept();
     let mut list = load_checklist(path)?;
+    let was = list.clone();
     let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
         path: path.to_path_buf(),
         message: format!("no step {step_id}"),
@@ -3496,6 +3522,7 @@ pub fn update_step(
     text.clone_into(&mut step.text);
     retype(step, answer_type);
     list.revision = list.revision.saturating_add(1);
+    frozen::before_write(&root, path, &was, &list, actor)?;
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "update_step", step_id, "edited a step")?;
@@ -3774,6 +3801,11 @@ pub fn list_checklists(root: &Path) -> Vec<(PathBuf, Checklist)> {
 pub fn checklists_in(tree: &TreeItem) -> Vec<(PathBuf, Checklist)> {
     let mut out = Vec::new();
     collect_checklists(tree, &mut out);
+    if !out.is_empty()
+        && let Some(root) = find_project_root(&tree.path)
+    {
+        frozen::attach(&root, &mut out);
+    }
     out
 }
 
@@ -3806,7 +3838,7 @@ pub fn steps_in(lists: &[(PathBuf, Checklist)]) -> Vec<StepRef> {
 fn collect_checklists(item: &TreeItem, out: &mut Vec<(PathBuf, Checklist)>) {
     if !item.is_dir
         && is_list_path(&item.path)
-        && let Ok(list) = load_checklist(&item.path)
+        && let Ok(list) = read_list(&item.path)
     {
         out.push((item.path.clone(), list));
     }

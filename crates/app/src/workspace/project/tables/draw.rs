@@ -8,8 +8,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use arke_project::{
-    Align, CellKind, ChecklistRight, Fault, Figure, Grid, GridCell, GridRow, NumberStyle, Paint,
-    Preset, Spot, Step, TableEdit, column_name, is_formula, tags_in,
+    Align, CellKind, ChecklistRight, Fault, Figure, FrozenCell, Grid, GridCell, GridRow, Lost,
+    NumberStyle, Paint, Preset, Spot, Step, TableEdit, Went, column_name, is_formula, tags_in,
 };
 use gpui::accesskit::Role;
 use gpui::{
@@ -787,6 +787,9 @@ impl ProjectPane {
             );
         }
         out = out.children(frame.sign(Some(&cell.id.row), Some(&cell.id.column)));
+        let worked = self.worked(self.defines_tables(cx));
+        let frozen = worked.book.frozen(frame.step, &cell.id);
+        out = out.children(frozen.map(|_| Self::frozen_sign(frame.step, cell)));
         if frame.access == Access::Define {
             out = out.children(self.tag_sign(frame.step, cell));
         }
@@ -818,14 +821,70 @@ impl ProjectPane {
         let name = format!("{}{}", column_name(place.1), place.0 + 1);
         let style = self.tables.style;
         let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
+        let why = frozen.map(|frozen| self.frozen_text(frozen));
+        let said = why.clone();
         let out = self
             .cell_mouse(id, out, frame.step, cell, cx)
             .a11y_lazy(Role::Cell, move || {
-                format!("{name} {}", figure.shown(shape, &style))
+                let text = format!("{name} {}", figure.shown(shape, &style));
+                said.map_or_else(|| text.clone(), |why| format!("{text}\n{why}"))
             });
+        if let Some(why) = why {
+            return out.tooltip_below(why).into_any_element();
+        }
         let like = frame.grid.rows[place.0].like.as_deref();
         self.with_cell_tips(out, frame, cell, like, cx)
             .into_any_element()
+    }
+
+    /// The sign that a result stays as it was.
+    fn frozen_sign(step: &str, cell: &GridCell) -> gpui::Div {
+        let id = format!("table-frozen-{step}-{}.{}", cell.id.row, cell.id.column);
+        div()
+            .debug_selector(move || id)
+            .absolute()
+            .top_0()
+            .left_0()
+            .child(
+                gpui::svg()
+                    .path(Icon::Snowflake.path())
+                    .size(theme::scaled_px(12.))
+                    .text_color(theme::signal()),
+            )
+    }
+
+    /// Why a result stays as it was: what was deleted, where, by whom and when.
+    fn frozen_text(&self, frozen: &FrozenCell) -> String {
+        let line = |lost: &Lost| {
+            let from = if lost.what == Went::List {
+                lost.list.clone()
+            } else {
+                format!("{} › {}", lost.list, lost.name)
+            };
+            let (who, when) = (lost.by.as_str(), self.day_text(lost.at));
+            let mut said = Vec::new();
+            let (rows, columns) = (lost.row_names(), lost.column_names());
+            match lost.what {
+                Went::Lines => {
+                    if !rows.is_empty() {
+                        said.push(t!("table.frozen_rows", from = from, which = rows));
+                    }
+                    if !columns.is_empty() {
+                        said.push(t!("table.frozen_columns", from = from, which = columns));
+                    }
+                }
+                Went::Answer => said.push(t!("table.frozen_answer", from = from)),
+                Went::Step => said.push(t!("table.frozen_step", from = from)),
+                Went::List => said.push(t!("table.frozen_list", from = from)),
+            }
+            let said = said.into_iter();
+            said.map(|what| format!("• {what} ({who}, {when})"))
+                .collect::<Vec<_>>()
+        };
+        let mut lines = vec![t!("table.frozen").into_owned()];
+        lines.extend(frozen.lost.iter().flat_map(line));
+        lines.push(t!("table.frozen_until").into_owned());
+        lines.join("\n")
     }
 
     /// Gives a cell what is to be said of it.

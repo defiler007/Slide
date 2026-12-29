@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::Version;
-use crate::table::{CellId, Grid, Hidden, Spot, Table, TableEntries};
+use crate::table::{CellId, FrozenCell, Grid, Hidden, Spot, Table, TableEntries};
 
 /// Format version written in every project and checklist file.
 pub const FORMAT_VERSION: u32 = 1;
@@ -707,6 +707,9 @@ pub struct Checklist {
     /// What the codes of its steps begin with, if that was chosen. Else it goes by the title.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub code_begin: String,
+    /// Results in it that stay as they were, for it is signed. They are not in its file.
+    #[serde(skip)]
+    pub frozen: Vec<FrozenCell>,
 }
 
 /// Which version of a library's checklist this is.

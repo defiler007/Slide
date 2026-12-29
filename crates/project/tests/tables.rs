@@ -57,7 +57,7 @@ fn cell(table: &Table, column: usize, row: usize) -> CellId {
 }
 
 fn edit(list: &Path, edit: TableEdit) -> Result<Checklist, Error> {
-    edit_table(list, &step(list).id, &[edit], &me()).map(|(list, _)| list)
+    edit_table(list, &step(list).id, &[edit], &me()).map(|done| done.list)
 }
 
 fn save(list: &Path, entries: TableEntries, complete: bool) -> Result<(), Error> {
@@ -178,9 +178,9 @@ fn a_change_is_taken_back_only_while_nobody_made_another() {
     edit(&list, TableEdit::FixRows(true)).unwrap();
     let now = table(&list);
     edit(&list, TableEdit::Width(was.columns[0].id.clone(), Some(90))).unwrap();
-    assert!(replace_table(&list, &id, &now, &was, &me()).is_err());
+    assert!(replace_table(&list, &id, [&now, &was], &[], &me()).is_err());
     let now = table(&list);
-    replace_table(&list, &id, &now, &was, &me()).unwrap();
+    replace_table(&list, &id, [&now, &was], &[], &me()).unwrap();
     assert_eq!(table(&list), was);
     // Of two changes, one that cannot be made: neither is.
     let both = [

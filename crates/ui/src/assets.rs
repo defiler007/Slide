@@ -98,6 +98,7 @@ icons![
     // Tags (#312): the menu's; an item's, a bookmark, which is 10 by 16; and a folder's that
     // holds tagged items
     Tag => "tag",
+    Snowflake => "snowflake",
     TagMark => "tag-mark",
     TagMarkInside => "tag-mark-inside",
     // Putting one tag on item after item

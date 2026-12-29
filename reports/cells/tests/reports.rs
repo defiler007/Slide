@@ -854,3 +854,48 @@ fn a_limit_for_a_percent_is_one_too() {
     report.cells[0].shape = Some(Shape::Number(0));
     assert_eq!(read_limit(&report, "a", "5", &GREEK).unwrap(), "5");
 }
+
+/// A signed checklist keeps a result when what it takes from is deleted. A report has that too,
+/// and follows as soon as the checklist is unlocked, which writes no checklist.
+#[test]
+fn a_kept_result_is_let_go_with_the_unlocking() {
+    let client = Client::new();
+    let sums = create_checklist(&client.root, &docs_dir(&client.root), "Sums", &me()).unwrap();
+    let made = add_table_step(&sums, None, 1, 1, &me()).unwrap();
+    let step = made.groups.last().unwrap().steps.last().unwrap().clone();
+    let cell = step.grid(None).unwrap().rows[0].cells[0].id.clone();
+    client.write("A1", "1");
+    client.write("A2", "2");
+    client.write("A3", "4");
+    update_step(
+        &client.path,
+        &client.table,
+        "LOA",
+        "Loans",
+        AnswerType::Table,
+        &me(),
+    )
+    .unwrap();
+    let lists = [client.list(), made.clone()];
+    let book = Book::of_lists(&lists);
+    let style = NumberStyle::default();
+    let text = book
+        .read(&step.id, &cell, "=SUM(LOA!A1:A3)", &style)
+        .unwrap();
+    let write = TableEdit::Write(vec![(cell.clone(), text)]);
+    edit_table(&sums, &step.id, &[write], &me()).unwrap();
+    arke_project::set_sign_mark(&client.root, &sums, &me(), "preparer", true).unwrap();
+    let link = Kind::Link {
+        list: made.id,
+        step: step.id,
+        cell: Some(cell),
+    };
+    let report = client.report(vec![cell_of("a", link)]);
+    let (mut live, heard) = live();
+    live.follow(report, Vec::new());
+    next(&heard, |update| update.cells[0].text == "7");
+    let delete = TableEdit::DeleteRows(vec![client.at("A3").row]);
+    edit_table(&client.path, &client.table, &[delete], &me()).unwrap();
+    arke_project::unlock_checklist(&sums, "again", &me()).unwrap();
+    next(&heard, |update| update.cells[0].text == "3");
+}

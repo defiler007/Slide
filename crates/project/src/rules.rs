@@ -1185,6 +1185,7 @@ mod tests {
             library: None,
             taken: Vec::new(),
             code_begin: String::new(),
+            frozen: Vec::new(),
         }
     }
 

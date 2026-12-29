@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use arke_project::{
-    Actor, AnswerValue, BadFormula, CellId, Checklist, ChecklistRight, Error, Grid, NumberStyle,
-    Results, Step, Table, TableEdit, TableEntries, is_formula,
+    Actor, AnswerValue, BadFormula, CellId, Checklist, ChecklistRight, Error, Grid, Moved,
+    NumberStyle, Results, Step, Table, TableEdit, TableEntries, is_formula,
 };
 use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
@@ -155,18 +155,22 @@ pub(super) struct Job {
 
 enum Work {
     Edit(Vec<TableEdit>),
-    /// Puts the second one in place of the first.
-    Put(Box<(Table, Table)>),
+    /// Puts the second one in place of the first, and the formulas elsewhere back as they were.
+    Put(Box<(Table, Table)>, Vec<Moved>),
 }
+
+/// What a table was before a change, with the formulas elsewhere that changed with it.
+type Was = Option<(Table, Vec<Moved>)>;
 
 impl Job {
     /// Makes the change. Returns the checklist, and what the table was, to take it back.
-    pub(super) fn run(&self, who: &Actor) -> Result<(Checklist, Option<Table>), Error> {
+    pub(super) fn run(&self, who: &Actor) -> Result<(Checklist, Was), Error> {
         match &self.work {
             Work::Edit(edits) => arke_project::edit_table(&self.path, &self.step, edits, who)
-                .map(|(list, was)| (list, Some(was))),
-            Work::Put(both) => {
-                arke_project::replace_table(&self.path, &self.step, &both.0, &both.1, who)
+                .map(|done| (done.list, Some((done.was, done.moved)))),
+            Work::Put(both, moved) => {
+                let both = [&both.0, &both.1];
+                arke_project::replace_table(&self.path, &self.step, both, moved, who)
                     .map(|list| (list, None))
             }
         }
@@ -183,8 +187,8 @@ struct Undone {
 enum What {
     /// What was entered before and after.
     Entries(TableEntries, TableEntries),
-    /// The table before and after.
-    Made(Box<(Table, Table)>),
+    /// The table before and after, with the formulas elsewhere that changed with it.
+    Made(Box<(Table, Table)>, Vec<Moved>),
 }
 
 /// A column being made wider or narrower with the mouse.
@@ -930,7 +934,7 @@ impl ProjectPane {
                         }
                     }
                 }
-                Work::Put(both) => table.clone_from(&both.1),
+                Work::Put(both, _) => table.clone_from(&both.1),
             }
         }
     }
@@ -972,7 +976,7 @@ impl ProjectPane {
     fn job_done(
         &mut self,
         job: Job,
-        done: Result<(Checklist, Option<Table>), Error>,
+        done: Result<(Checklist, Was), Error>,
         now: Option<Checklist>,
         cx: &mut Context<Self>,
     ) {
@@ -980,14 +984,14 @@ impl ProjectPane {
         let list = match done {
             Ok((list, was)) => {
                 let next = list.step(&job.step).and_then(|step| step.table.clone());
-                if let Some((was, next)) = was.zip(next)
+                if let Some(((was, moved), next)) = was.zip(next)
                     && open
                     && was != next
                 {
                     self.tables.note(Undone {
                         list: list.id.clone(),
                         step: job.step,
-                        what: What::Made(Box::new((was, next))),
+                        what: What::Made(Box::new((was, next)), moved),
                     });
                 }
                 Some(list)
@@ -1195,7 +1199,7 @@ impl ProjectPane {
         let access = access.map(|step| self.table_access(step, cx));
         let fits = match last.what {
             What::Entries(..) => access == Some(Access::Fill),
-            What::Made(_) => access == Some(Access::Define),
+            What::Made(..) => access == Some(Access::Define),
         };
         if open.as_ref() != Some(&last.list) || !fits {
             self.tables.undo.push(last);
@@ -1213,13 +1217,13 @@ impl ProjectPane {
                 }
                 self.save_step(&last.step, cx);
             }
-            What::Made(both) => {
+            What::Made(both, moved) => {
                 if let Some(path) = self.checklist_path.clone() {
                     let (was, next) = *both;
                     self.tables.jobs.push_back(Job {
                         path,
                         step: last.step,
-                        work: Work::Put(Box::new((next, was))),
+                        work: Work::Put(Box::new((next, was)), moved),
                     });
                     self.write_next_job(cx);
                 }

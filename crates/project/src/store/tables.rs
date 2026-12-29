@@ -4,13 +4,14 @@
 
 //! Tables in checklists: what authors make of them, and what users may save in them.
 
+use super::frozen::{self, DrawIn};
 use super::{
     Actor, Checklist, ChecklistRight, Path, append_history, known_tags, load_checklist,
     lock_checklist, merge_tags, require_right, retype, stamp_path, write_list,
 };
 use crate::Error;
 use crate::format::{AnswerType, AnswerValue, Step};
-use crate::table::{CellId, Table, TableEdit};
+use crate::table::{CellId, Moved, Table, TableEdit};
 
 /// What of `value`, which someone sent for `step`, users may save: in a table, only the cells that
 /// are open to them. Nothing entered is no answer.
@@ -38,15 +39,27 @@ pub fn set_table(
     rows: usize,
     actor: &Actor,
 ) -> Result<Checklist, Error> {
-    change(path, step_id, actor, |step| {
+    change(path, step_id, actor, &[], |step| {
         retype(step, AnswerType::Table);
         step.table = Some(Table::new(columns, rows));
         Ok(())
     })
+    .map(|(list, _)| list)
 }
 
-/// Makes `edits` in the table of a step, all of them or none. Returns what the table was before, too:
-/// [`replace_table`] takes them back with that.
+/// What [`edit_table`] changed, for [`replace_table`] to take it back.
+#[derive(Clone, Debug)]
+pub struct Edited {
+    /// The checklist as it is now.
+    pub list: Checklist,
+    /// The table as it was.
+    pub was: Table,
+    /// The formulas in other tables that ended in what was deleted, also those of other checklists.
+    pub moved: Vec<Moved>,
+}
+
+/// Makes `edits` in the table of a step, all of them or none. Ranges in the formulas of the whole
+/// project that end in what is deleted become what is left of them.
 ///
 /// # Errors
 ///
@@ -57,17 +70,18 @@ pub fn edit_table(
     step_id: &str,
     edits: &[TableEdit],
     actor: &Actor,
-) -> Result<(Checklist, Table), Error> {
+) -> Result<Edited, Error> {
     let mut was = Table::default();
-    let list = change(path, step_id, actor, |step| {
+    let (list, moved) = change(path, step_id, actor, &[], |step| {
         let table = step.table.as_mut().ok_or(Error::CellGone)?;
         was.clone_from(table);
         edits.iter().try_for_each(|edit| table.edit(edit))
     })?;
-    Ok((list, was))
+    Ok(Edited { list, was, moved })
 }
 
-/// Puts `next` in place of the table `was`, to take changes of it back.
+/// Puts `next` in place of the table `was`, and the formulas in other tables that `moved` back as
+/// they were, to take changes of it back.
 ///
 /// # Errors
 ///
@@ -76,11 +90,11 @@ pub fn edit_table(
 pub fn replace_table(
     path: &Path,
     step_id: &str,
-    was: &Table,
-    next: &Table,
+    [was, next]: [&Table; 2],
+    moved: &[Moved],
     actor: &Actor,
 ) -> Result<Checklist, Error> {
-    change(path, step_id, actor, |step| {
+    change(path, step_id, actor, moved, |step| {
         let table = step.table.as_mut().ok_or(Error::CellGone)?;
         // Tags are not taken back: those given meanwhile stay.
         if table.tagged_as(was) != *was {
@@ -89,6 +103,7 @@ pub fn replace_table(
         *table = next.tagged_as(table);
         Ok(())
     })
+    .map(|(list, _)| list)
 }
 
 /// Sets the tags on cells of a table, for formulas that go by them. With `touched`, only those of
@@ -128,15 +143,19 @@ pub fn set_cell_tags(
     Ok(list)
 }
 
+/// Changes a step, and puts the formulas in `back` back as they were. Returns the checklist, with
+/// the formulas elsewhere that changed with what was deleted.
 fn change(
     path: &Path,
     step_id: &str,
     actor: &Actor,
+    back: &[Moved],
     edit: impl FnOnce(&mut Step) -> Result<(), Error>,
-) -> Result<Checklist, Error> {
+) -> Result<(Checklist, Vec<Moved>), Error> {
     let root = require_right(path, actor, ChecklistRight::EditSteps)?;
-    let _lock = lock_checklist(path, &root)?;
+    let lock = lock_checklist(path, &root)?.kept();
     let mut list = load_checklist(path)?;
+    let before = list.clone();
     let step = list
         .step_mut(step_id)
         .ok_or_else(|| Error::StepGone(step_id.to_owned()))?;
@@ -146,11 +165,26 @@ fn change(
     let was = step.clone();
     edit(step)?;
     if *step == was {
-        return Ok(list);
+        return Ok((list, Vec::new()));
     }
+    for one in back {
+        one.put_back(&mut list);
+    }
+    frozen::before_write(&root, path, &before, &list, actor)?;
+    let less = frozen::steps_with_less(&before, &list);
+    let follow = (!less.is_empty()).then(|| DrawIn::begin(&root, &mut list, less));
     list.revision = list.revision.saturating_add(1);
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "edit_table", step_id, "edited a table")?;
-    Ok(list)
+    drop(lock);
+    let mut moved = Vec::new();
+    if let Some((others, here)) = follow {
+        moved = here;
+        moved.extend(others.finish(&root, actor));
+    }
+    if !back.is_empty() {
+        frozen::put_back(&root, &list.id, back, actor);
+    }
+    Ok((list, moved))
 }

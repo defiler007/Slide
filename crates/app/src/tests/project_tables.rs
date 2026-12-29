@@ -1883,3 +1883,104 @@ fn a_menu_takes_the_place_of_another_and_keeps_its_submenu(cx: &mut TestAppConte
     let group = store.read_with(cx, |store, _| store.settings.project_tree_group.clone());
     assert_eq!(group, "type");
 }
+
+/// Another checklist, with a table whose first column has 1, 2 and 4. Returns it, and its rows.
+fn loans(sheet: &Sheet) -> (PathBuf, String, Vec<String>) {
+    let (root, me) = (&sheet.project.root, project_actor());
+    let docs = arke_project::docs_dir(root);
+    let list = arke_project::create_checklist(root, &docs, "Loans", &me).unwrap();
+    let step = first_step(&list).id;
+    let made = arke_project::set_table(&list, &step, 1, 3, &me).unwrap();
+    arke_project::update_step(&list, &step, "LOA", "Loans", AnswerType::Table, &me).unwrap();
+    let table = made.step(&step).unwrap().table.clone().unwrap();
+    let rows: Vec<String> = table.rows.iter().map(|row| row.id.clone()).collect();
+    let cells = rows.iter().zip(["1", "2", "4"]);
+    let cells = cells.map(|(row, text)| (CellId::new(row, &table.columns[0].id), text.into()));
+    let write = TableEdit::Write(cells.collect());
+    arke_project::edit_table(&list, &step, &[write], &me).unwrap();
+    (list, step, rows)
+}
+
+/// What `typed` is in a cell of the first table of `list`, written there.
+fn write_formula(sheet: &Sheet, list: &Path, cell: &CellId, typed: &str) {
+    let lists = arke_project::list_checklists(&sheet.project.root);
+    let book = arke_project::Book::of_lists(lists.iter().map(|(_, list)| list));
+    let step = first_step(list).id;
+    let style = arke_project::NumberStyle::default();
+    let text = book.read(&step, cell, typed, &style).unwrap();
+    let write = TableEdit::Write(vec![(cell.clone(), text)]);
+    arke_project::edit_table(list, &step, &[write], &project_actor()).unwrap();
+}
+
+/// A signed checklist that is open keeps its results when something is deleted elsewhere, and says
+/// so in the cell; unlocked, it works them out again.
+#[gpui::test]
+fn a_signed_result_has_a_snowflake_with_its_reason(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (root, me) = (sheet.project.root.clone(), project_actor());
+    let (list, step, rows) = loans(&sheet);
+    let cell = sheet.id("B2");
+    write_formula(&sheet, &sheet.list, &cell, "=SUM(LOA!A1:A3)");
+    arke_project::set_sign_mark(&root, &sheet.list, &me, "preparer", true).unwrap();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let sign = drawn(format!(
+        "table-frozen-{}-{}.{}",
+        sheet.step, cell.row, cell.column
+    ));
+    assert!(cx.debug_bounds(sign).is_none());
+    assert_eq!(sheet.shown(cx, "B2"), "7.00");
+
+    let delete = TableEdit::DeleteRows(vec![rows[2].clone()]);
+    arke_project::edit_table(&list, &step, &[delete], &me).unwrap();
+    let_refresh(cx);
+    wait_for_row(cx, sign);
+    assert_eq!(sheet.shown(cx, "B2"), "7.00");
+    hover(cx, sign);
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tooltip-card").is_some());
+
+    arke_project::unlock_checklist(&sheet.list, "", &me).unwrap();
+    let_refresh(cx);
+    wait_for(cx, "the formula to work again", || {
+        let lists = arke_project::list_checklists(&root);
+        lists.iter().all(|(_, list)| list.frozen.is_empty())
+    });
+    cx.run_until_parked();
+    assert_eq!(sheet.shown(cx, "B2"), "3.00");
+    assert!(cx.debug_bounds(sign).is_none());
+}
+
+/// A row that is deleted here shortens ranges elsewhere; Undo gives them their end back.
+#[gpui::test]
+fn undoing_a_deletion_puts_ranges_elsewhere_back(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (list, _, rows) = loans(&sheet);
+    let me = project_actor();
+    let step = sheet.now();
+    let table = AnswerType::Table;
+    arke_project::update_step(&sheet.list, &step.id, "HERE", &step.text, table, &me).unwrap();
+    let cell = {
+        let table = first_step(&list).table.unwrap();
+        CellId::new(&rows[0], &table.columns[0].id)
+    };
+    write_formula(&sheet, &list, &cell, "=SUM(HERE!B2:B4)");
+    let formula = || {
+        let table = first_step(&list).table.unwrap();
+        table.row(&cell.row).unwrap().cells[&cell.column]
+            .text
+            .clone()
+    };
+    let was = formula();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    right_click(cx, sheet.at("B4"));
+    press_drawn(cx, "cell-menu-row".into());
+    press_drawn(cx, "cell-menu-row-delete".into());
+    wait_for(cx, "the shorter range", || formula() != was);
+    cx.run_until_parked();
+    assert_eq!(sheet.rows(), 3);
+    keys(cx, "ctrl-z");
+    wait_for(cx, "the range as it was", || formula() == was);
+    assert_eq!(sheet.rows(), 4);
+}

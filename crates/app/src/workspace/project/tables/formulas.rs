@@ -9,8 +9,8 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use arke_project::{
-    AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, Grid, GridCell,
-    Hidden, Leaf, NumberStyle, ProjectTag, Results, Shape, Step, Table, is_formula,
+    AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, FrozenCell, Grid,
+    GridCell, Hidden, Leaf, NumberStyle, ProjectTag, Results, Shape, Step, Table, is_formula,
 };
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px};
 
@@ -90,6 +90,8 @@ struct Source {
     table: Option<Table>,
     value: Option<AnswerValue>,
     tags: Vec<u64>,
+    /// The results in its checklist that stay as they were.
+    frozen: Vec<FrozenCell>,
 }
 
 impl Source {
@@ -103,6 +105,7 @@ impl Source {
             table: table_of(leaf.step).cloned(),
             value: leaf.value.cloned(),
             tags: leaf.step.tags.clone(),
+            frozen: leaf.list.frozen.clone(),
         }
     }
 
@@ -115,6 +118,7 @@ impl Source {
             && self.table.as_ref() == table_of(leaf.step)
             && self.value.as_ref() == leaf.value
             && self.tags == leaf.step.tags
+            && self.frozen == leaf.list.frozen
     }
 }
 

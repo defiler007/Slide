@@ -12,6 +12,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 
+use super::frozen::keep_results;
 use super::import::{
     EARLY, ListBase, early_id, free_name, keep_base, open_folder, read_base, remove_base, tag_guid,
     tag_here,
@@ -2286,8 +2287,20 @@ pub fn apply_update(
         fetched: Vec::new(),
         store: None,
     };
+    let changes = |plan: &Plan| -> Vec<_> {
+        let changed = plan.changed.iter().map(|ix| &plan.world.lists[*ix]);
+        let changed = changed.map(|(path, list)| (path.clone(), Some(list.clone())));
+        // The name of a new one can be taken: it gets another one as it is written.
+        let new = plan.new_lists.iter().map(|(_, ix)| &plan.world.lists[*ix]);
+        let new = new.map(|(path, list)| {
+            let name = format!("{}.list", list.id);
+            (path.with_file_name(name), Some(list.clone()))
+        });
+        changed.chain(new).collect()
+    };
     let done = writer
         .fetch(&plan.files)
+        .and_then(|()| keep_results(root, &changes(&plan), actor, &before.lists))
         .and_then(|()| writer.write(&before, &mut plan));
     // What is in place is written down even if the rest failed, or it would be offered again.
     let noted = writer.note(&plan, done.is_ok());
