@@ -380,6 +380,13 @@ impl Tables {
         self.jobs.drain(..).collect()
     }
 
+    /// Puts changes that were taken but refused back in line, before those made since.
+    pub(super) fn put_back(&mut self, jobs: Vec<Job>) {
+        for job in jobs.into_iter().rev() {
+            self.jobs.push_front(job);
+        }
+    }
+
     fn note(&mut self, undone: Undone) {
         if self.undo.len() >= UNDO_LIMIT {
             self.undo.remove(0);

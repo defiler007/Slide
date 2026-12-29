@@ -542,7 +542,7 @@ impl ProjectPane {
         cx.spawn_in(window, async move |this, cx| {
             let found = cx
                 .background_spawn(async move {
-                    if let Some(unsaved) = unsaved {
+                    if let Some(mut unsaved) = unsaved {
                         unsaved.save()?;
                     }
                     arke_project::library_news(&root, Path::new(&folder))

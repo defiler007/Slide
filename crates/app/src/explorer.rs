@@ -1165,6 +1165,8 @@ pub(crate) struct Explorer {
     pub(crate) locked: bool,
     /// Back stays on this pane: a tab opened from a project file does not return to the project.
     pub(crate) hold_back: bool,
+    /// The checklist this tab was opened for, which comes back without the tree of its project.
+    lone_list: Option<PathBuf>,
     pub(crate) sort: SortSpec,
     /// Per-folder view memory as this tab sees it (`explorer/folder_view.rs`).
     folder_view: folder_view::State,
@@ -1671,6 +1673,7 @@ impl Explorer {
             global_nav: None,
             locked: false,
             hold_back: false,
+            lone_list: None,
             sort: defaults.0,
             // A benchmark measures a fixed view, never one saved by the user
             folder_view: folder_view::State::new(

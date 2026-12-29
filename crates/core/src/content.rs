@@ -247,11 +247,17 @@ impl ContentMatcher {
                 }
                 // Graphviz graphs (.dot), translation templates (.pot), and the web pages that
                 // programs save as .xls or .doc: all of them text.
-                Ok(Some(false)) => self
-                    .find(&mut *reader, cancel)
-                    .map_or(Searched::Broken, |line| {
-                        line.map_or(Searched::Nothing, Searched::Found)
-                    }),
+                // Rich text named .doc is searched as it is written, with its codes. That finds
+                // plain words, but others are spelled in codes: no hit says nothing there.
+                Ok(Some(false)) => {
+                    let coded = is_rich_text(&mut *reader).unwrap_or(true);
+                    self.find(&mut *reader, cancel)
+                        .map_or(Searched::Broken, |line| match line {
+                            Some(line) => Searched::Found(line),
+                            None if coded => Searched::Broken,
+                            None => Searched::Nothing,
+                        })
+                }
                 Ok(None) | Err(_) => Searched::Broken,
             },
             DocumentKind::Pdf => {
@@ -334,6 +340,13 @@ impl ContentMatcher {
         };
         Some(snippet(line, at_char))
     }
+}
+
+fn is_rich_text(reader: &mut dyn crate::fs::ReadSeek) -> io::Result<bool> {
+    let mut head = [0; 5];
+    let n = read_full(reader, &mut head)?;
+    reader.rewind()?;
+    Ok(head[..n] == *b"{\\rtf")
 }
 
 /// Whether a file with the extension of a binary Office format is one (true) or text (false).
@@ -996,6 +1009,7 @@ mod tests {
             Some("total due next week")
         );
         // Text files share some of the extensions.
+        let rich = dir.file("letter.doc", b"{\\rtf1\\ansi A needle in \\u917?.}");
         let dot = dir.file("graph.dot", b"digraph {\n  a -> needle\n}\n");
         assert_eq!(find("needle", &dot).as_deref(), Some("a -> needle"));
         let matcher = ContentMatcher::new("missing").unwrap();
@@ -1009,6 +1023,11 @@ mod tests {
         // Neither one nor the other: it counts as not searched.
         let other = dir.file("dos.doc", b"\x31\xbe\0\0 missing");
         assert_eq!(search(&other, false), Searched::Broken);
+        assert_eq!(
+            find("needle", &rich).as_deref(),
+            Some(r"{\rtf1\ansi A needle in \u917?.}")
+        );
+        assert_eq!(search(&rich, false), Searched::Broken);
     }
 
     #[test]

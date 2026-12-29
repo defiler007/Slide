@@ -187,7 +187,9 @@ pub(super) fn search_within<T>(
 ) -> Result<Searched<T>, OfficeError> {
     let len = reader.seek(SeekFrom::End(0))?;
     reader.rewind()?;
-    let mut file = CompoundFile::open(reader).map_err(|e| {
+    // Each jump in a stream fills its buffer again, and a file can ask for a jump per letter.
+    let options = cfb::OpenOptions::new().max_buffer_size(CHUNK);
+    let mut file = options.open_with(reader).map_err(|e| {
         log::debug!("office: unreadable compound file: {e}");
         Malformed
     })?;

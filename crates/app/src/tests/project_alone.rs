@@ -257,3 +257,156 @@ fn a_lone_checklist_follows_its_file(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds(held.step).is_some());
     assert!(held.root.is_dir());
 }
+
+fn wait_windows(cx: &mut VisualTestContext, count: usize) {
+    for _ in 0..500 {
+        cx.run_until_parked();
+        if workspaces(cx).len() == count {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("{} windows, not {count}", workspaces(cx).len());
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "a read-only file is still replaced")]
+fn what_was_typed_stays_in_the_pane_when_it_cannot_be_saved(cx: &mut TestAppContext) {
+    let (held, (_, _, _, cx)) = open(cx, ChecklistOpen::Pane);
+    let step = first_step(&held.list);
+    open_planning(cx, &step.id);
+    let read_only = |on: bool| {
+        let mut rights = std::fs::metadata(&held.list).unwrap().permissions();
+        rights.set_readonly(on);
+        std::fs::set_permissions(&held.list, rights).unwrap();
+    };
+    read_only(true);
+    type_comment(cx, &step.id, "keep me");
+    let count = tabs(cx, 0).len();
+    pick(cx, "project-menu-open-tab");
+    wait_for_row(cx, "project-error");
+    let_refresh(cx);
+    assert_eq!(tabs(cx, 0).len(), count, "no tab opens without the text");
+    assert!(cx.debug_bounds(held.step).is_some(), "still open here");
+    read_only(false);
+    pick(cx, "project-menu-open-tab");
+    wait_for(cx, "the comment", || {
+        first_step(&held.list).answer.comment == "keep me"
+    });
+    wait_for_row(cx, held.step);
+    assert_eq!(alone(cx, 0, &held.list), 1);
+}
+
+#[gpui::test]
+fn a_checklist_shown_twice_is_open_until_both_are_closed(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    let marked = || arke_project::list_is_open(&held.root, &held.list);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    show_project(&ws, cx);
+    pick(cx, "project-menu-open");
+    wait_for_row(cx, held.step);
+    wait_for(cx, "the mark", marked);
+    press_drawn(cx, "project-close-corner".to_owned());
+    for _ in 0..30 {
+        cx.run_until_parked();
+        assert!(marked(), "the tab still shows it");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let at = tabs(cx, 0)
+        .iter()
+        .position(|tab| tab.project_alone)
+        .unwrap();
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(at, window, cx));
+    wait_for(cx, "no mark", || !marked());
+}
+
+#[gpui::test]
+fn back_stays_on_a_lone_checklist_and_returns_to_it(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    // As after a restart, when nothing knows which tab it was opened from.
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(ws.active, window, cx));
+    cx.dispatch_action(crate::workspace::ReopenClosedTab);
+    wait_for_row(cx, held.step);
+    cx.dispatch_action(crate::explorer::GoBack);
+    let_refresh(cx);
+    assert_eq!(alone(cx, 0, &held.list), 1, "nothing is behind it");
+    // With Back across tabs it went to the tab before.
+    let at = tabs(cx, 0)
+        .iter()
+        .position(|tab| tab.project_alone)
+        .unwrap();
+    ws.update_in(cx, |ws, window, cx| ws.activate(at, window, cx));
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    view.update(cx, |view, cx| {
+        view.navigate(held.root.clone(), arke_core::NavKind::New, cx);
+    });
+    let_refresh(cx);
+    assert_eq!(alone(cx, 0, &held.list), 0);
+    ws.update_in(cx, |ws, window, cx| ws.go_in_history(true, window, cx));
+    wait_for_row(cx, held.step);
+    assert_eq!(alone(cx, 0, &held.list), 1, "without the tree again");
+    assert!(cx.debug_bounds("project-tree").is_none());
+}
+
+#[gpui::test]
+fn a_checklist_that_has_a_tab_or_window_opens_in_no_other(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Window);
+    // Its own tab in this window, though a double click asks for a window.
+    pick(cx, "project-menu-open-tab");
+    wait_for_row(cx, held.step);
+    show_project(&ws, cx);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    assert_eq!(workspaces(cx).len(), 1);
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(ws.active, window, cx));
+    show_project(&ws, cx);
+    // Its own window, though the menu asks for a tab.
+    double_click(cx, LIST);
+    wait_windows(cx, 2);
+    let count = tabs(cx, 0).len();
+    pick(cx, "project-menu-open-tab");
+    let_refresh(cx);
+    assert_eq!(tabs(cx, 0).len(), count);
+    assert_eq!(alone(cx, 1, &held.list), 1);
+}
+
+#[gpui::test]
+fn one_click_opens_a_checklist_listed_beside_the_tree(cx: &mut TestAppContext) {
+    let (held, (_, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    press_drawn(cx, "project-row-Planning".to_owned());
+    wait_for_row(cx, "project-child-Planning.list");
+    press_drawn(cx, "project-child-Planning.list".to_owned());
+    wait_for_row(cx, held.step);
+    assert_eq!(alone(cx, 0, &held.list), 1);
+}
+
+#[gpui::test]
+fn a_lone_checklist_says_that_its_file_is_gone(cx: &mut TestAppContext) {
+    let (held, (_, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    let text = std::fs::read(&held.list).unwrap();
+    std::fs::remove_file(&held.list).unwrap();
+    for _ in 0..200 {
+        cx.dispatch_action(crate::explorer::Refresh);
+        let_refresh(cx);
+        if cx.debug_bounds("project-alone-note").is_some() {
+            break;
+        }
+    }
+    press_drawn(cx, "project-body".to_owned());
+    let note = cx.debug_bounds("project-alone-note").unwrap();
+    assert!(note.size.height > gpui::px(0.), "a click leaves the line");
+    std::fs::write(&held.list, text).unwrap();
+    for _ in 0..200 {
+        cx.dispatch_action(crate::explorer::Refresh);
+        let_refresh(cx);
+        if cx.debug_bounds(held.step).is_some() {
+            return;
+        }
+    }
+    panic!("the checklist is back, and so is its page");
+}

@@ -4,13 +4,15 @@
 
 //! Create, open, save and copy projects and checklists.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::changed::{FileFacts, file_facts};
@@ -4300,6 +4302,32 @@ pub fn clear_list_open(path: &Path, actor: &Actor) {
         .join(OPEN_DIR)
         .join(open_marker_name(&list.id, actor));
     let _ = fs::remove_file(marker);
+}
+
+/// How many pages of this process show each checklist.
+static LISTS_SHOWN: LazyLock<Mutex<HashMap<PathBuf, usize>>> = LazyLock::new(Mutex::default);
+
+/// Says that a page shows the checklist at `path`, until [`release_list`].
+pub fn hold_list(path: &Path) {
+    *LISTS_SHOWN.lock().entry(path.to_path_buf()).or_default() += 1;
+}
+
+/// Says that a page that [`hold_list`] was called for shows it no more.
+pub fn release_list(path: &Path) {
+    let mut shown = LISTS_SHOWN.lock();
+    if let Some(count) = shown.get_mut(path) {
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            shown.remove(path);
+        }
+    }
+    drop(shown);
+}
+
+/// Whether a page of this process shows the checklist at `path`.
+#[must_use]
+pub fn list_held(path: &Path) -> bool {
+    LISTS_SHOWN.lock().contains_key(path)
 }
 
 /// Drops every open marker this process wrote under `root`.
