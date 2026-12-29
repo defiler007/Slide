@@ -1,0 +1,403 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! Slide Reports: documents whose cells show what is in Slide's checklists.
+//!
+//! `slide-reports [files…]`. The word processor is WordCraft, whose own start this follows, without
+//! its updates, agents and control channel. `first_theme.rs`, `gpu_limits.rs`, `gpu_memory.rs`,
+//! `prefs.rs`, `region.rs` and `start_failure.rs` are WordCraft's: see `LICENSES`.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod commands;
+mod dialogs;
+mod doc_cells;
+mod first_theme;
+mod gpu_limits;
+mod gpu_memory;
+mod joint;
+mod prefs;
+mod region;
+mod start_failure;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use craft::dialogs::service::{FilePanels, FileService};
+use craft::host::target::{Backend, ShellInfo};
+use craft::host::{Host, Wake};
+use craft::platform::clipboard::{Clipboard, ClipboardImage, SystemClipboard};
+use craft::platform::open::{DroppedFile, FileIntake, IntakeSender};
+use craft::print::spool::Spool;
+use craft::settings::SharedSettings;
+use craft::ui::InstallSpec;
+use craft::ui::dialog::{DialogResult, StackDialog};
+use craft::ui::runtime::windows::{WindowAction, WindowHost};
+use craft::ui::shell::embed;
+use craft::window::restore::{self, Store};
+use craft::window::system::SystemWindows;
+use reports_cells::{DateOrder, Kind, NumberStyle};
+use wordcraft_engine::Session;
+use wordcraft_ui_egui::prefs::Prefs;
+use wordcraft_ui_egui::{Services, WordApp};
+
+use commands::Ask;
+use dialogs::{FormulaDialog, LinkDialog, Made};
+use joint::Joint;
+
+const NAME: &str = "Slide Reports";
+const APP_ID: &str = "slide.reports";
+
+struct App {
+    word: WordApp,
+    joint: Option<Joint>,
+    style: NumberStyle,
+    panels: FilePanels,
+    drops: IntakeSender,
+    settings: SharedSettings<Prefs>,
+    spool: Spool,
+}
+
+impl App {
+    /// Opens the dialogs that were asked for, and does what they were answered.
+    fn cells(&mut self) {
+        for ask in commands::asked() {
+            if let Err(why) = self.ask(ask) {
+                self.word.status_long(why);
+            }
+        }
+        self.answered::<LinkDialog>();
+        self.answered::<FormulaDialog>();
+    }
+
+    fn ask(&mut self, ask: Ask) -> Result<(), String> {
+        let session = &self.word.session;
+        let report = doc_cells::report(&session.doc)?;
+        let held = match ask {
+            Ask::Edit => doc_cells::at_caret(session).and_then(|id| report.cell(&id).cloned()),
+            Ask::Link | Ask::Formula => None,
+        };
+        let is_formula = match &held {
+            Some(cell) => matches!(cell.kind, Kind::Formula { .. }),
+            None if ask == Ask::Edit => return Err("This cell has no source.".into()),
+            None => ask == Ask::Formula,
+        };
+        if is_formula {
+            let id = held.map(|cell| cell.id);
+            let dialog = FormulaDialog::new(report, id.as_deref(), self.style);
+            let dialog = dialog.ok_or("This cell cannot be edited.")?;
+            self.word.dialog_host_mut().open(dialog);
+        } else {
+            let last = report.project.as_ref().map(|project| project.path.clone());
+            let near: Vec<PathBuf> = session.path.iter().cloned().chain(last).collect();
+            let dialog = LinkDialog::new(held, &report, &near, self.style);
+            self.word.dialog_host_mut().open(dialog);
+        }
+        Ok(())
+    }
+
+    fn answered<D: StackDialog<Result = Option<Made>>>(&mut self) {
+        let answer = self.word.dialog_host_mut().take::<D>();
+        let Some(DialogResult::Ok(Some(made))) = answer else {
+            return;
+        };
+        let project = made.project.as_ref();
+        let params = doc_cells::to_put(&made.cell, project, &made.text, made.is_new);
+        if let Err(why) = self.word.run(commands::PUT, params) {
+            self.word.status_long(why);
+        }
+    }
+
+    fn finish(&mut self) {
+        // What is being printed goes to the printer first.
+        self.spool.shutdown();
+        self.word.session.finish_recovery();
+        if let Err(why) = self.settings.lock().flush() {
+            log::warn!("preferences: {why}");
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let files = dropped_files(raw);
+        if !files.is_empty() {
+            self.drops.dropped(files);
+        }
+        embed::before_input(ctx, |out| self.word.frame_input(out));
+    }
+
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        self.word.logic(ctx);
+        self.cells();
+        if let Some(joint) = &mut self.joint {
+            joint.step(&mut self.word);
+        }
+        self.panels
+            .pump_with(self.word.dialog_host_mut(), Some(&*frame));
+        if self.word.quit_requested && !self.word.printing.busy() {
+            WindowHost::of(ctx).act(egui::ViewportId::ROOT, WindowAction::Close);
+        }
+        embed::logic(ctx, || self.word.close_decision());
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        embed::before_ui(ui.ctx(), frame);
+        self.word.ui(ui);
+        if let Some(joint) = &self.joint {
+            joint.mark(&mut self.word, ui);
+        }
+        self.word.show_print_properties(ui.ctx());
+        self.panels
+            .pump_with(self.word.dialog_host_mut(), Some(&*frame));
+    }
+
+    fn on_exit(&mut self) {
+        self.finish();
+    }
+}
+
+/// Files dropped on a further window, which `raw_input_hook` does not tell of.
+struct ChildWindows(IntakeSender);
+
+impl eframe::ViewportHooks for ChildWindows {
+    fn raw_input(&self, _: &egui::Context, raw: &mut egui::RawInput) {
+        if raw.viewport_id != egui::ViewportId::ROOT && !raw.dropped_files.is_empty() {
+            self.0.dropped(dropped_files(raw));
+            raw.dropped_files.clear();
+        }
+    }
+}
+
+fn dropped_files(raw: &egui::RawInput) -> Vec<DroppedFile> {
+    let files = raw.dropped_files.iter().map(|file| {
+        let path = file.path().to_path_buf();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        DroppedFile {
+            name: name.into_owned(),
+            path: Some(path),
+            bytes: None,
+            handle: None,
+        }
+    });
+    files.collect()
+}
+
+fn decode_png(bytes: &[u8]) -> Option<ClipboardImage> {
+    let rgba = wordcraft_geom::picture::decode_memory(bytes)
+        .ok()?
+        .to_rgba8();
+    Some(ClipboardImage {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    })
+}
+
+fn services(spool: Spool, intake: FileIntake) -> Services {
+    Services {
+        print: Some(spool),
+        #[cfg(any(windows, unix))]
+        print_papers: Some(wordcraft_ui_egui::native_print_papers),
+        #[cfg(windows)]
+        print_properties: Some(Box::new(|job, ctx, viewport| {
+            let owner = WindowHost::of(ctx)
+                .native_window_handle(viewport)
+                .ok_or("the print window has no native owner")?;
+            craft::print::driver_settings_dialog(job, Some(owner.get()))
+                .map_err(|why| why.to_string())
+        })),
+        templates_dir: wordcraft_control_key::settings_dir().map(|dir| dir.join("Templates")),
+        intake: Some(intake),
+        ..Services::default()
+    }
+}
+
+/// How numbers are written, by the region of the system.
+fn number_style(region: &wordcraft_engine::Region) -> NumberStyle {
+    let decimal = region.decimal();
+    NumberStyle {
+        decimal,
+        group: if decimal == ',' { '.' } else { ',' },
+        order: DateOrder::DayMonthYear,
+        date: '/',
+    }
+}
+
+/// Its own folder, so that nothing of an installed WordCraft is read or changed.
+/// `SLIDE_REPORTS_DIR` names another, for tests.
+fn choose_settings_dir() -> Result<(), String> {
+    let named = std::env::var_os("SLIDE_REPORTS_DIR").map(PathBuf::from);
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else {
+        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+        config.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
+    };
+    let dir = named.or_else(|| Some(base?.join(NAME)));
+    wordcraft_control_key::use_settings_dir(dir.ok_or("there is no folder for settings")?)
+}
+
+/// What wakes the window, once there is one.
+fn waker(ctx: &Arc<OnceLock<egui::Context>>) -> impl Fn() + Clone + Send + Sync + 'static {
+    let ctx = Arc::clone(ctx);
+    move || {
+        if let Some(ctx) = ctx.get() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+fn main() -> eframe::Result {
+    // Printing starts this program once more, for that job alone.
+    #[cfg(windows)]
+    if let Some(code) = craft::print::spool::isolated::helper_main() {
+        std::process::exit(code);
+    }
+    if let Err(why) = choose_settings_dir() {
+        let mut out = std::io::stderr();
+        let _ = std::io::Write::write_fmt(&mut out, format_args!("{NAME}: {why}\n"));
+        std::process::exit(2);
+    }
+    let files: Vec<String> = std::env::args().skip(1).collect();
+    let mut options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(NAME)
+            .with_app_id(APP_ID)
+            .with_inner_size([1440., 920.])
+            .with_min_inner_size(wordcraft_ui_egui::window_geometry::MIN_SIZE)
+            .with_drag_and_drop(true),
+        ..eframe::NativeOptions::default()
+    };
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        craft::gpu::configure(setup);
+        gpu_limits::keep_within_adapter(setup);
+        #[cfg(any(windows, target_os = "macos"))]
+        gpu_memory::configure_memory_hints(setup);
+    }
+    let has_font_dir = prefs::load_user_fonts();
+    let settings_dir = wordcraft_control_key::settings_dir();
+    let mut placement = settings_dir.map_or_else(Store::in_memory, |dir| {
+        Store::at(&dir.join(restore::FILE_NAME))
+    });
+    let (settings, report) = prefs::open(true, &mut placement);
+    if report.has_problems() {
+        log::warn!("preferences: {report:?}");
+    }
+    let window = Arc::new(OnceLock::new());
+    let system_theme = {
+        let follows = settings.lock().get().theme == wordcraft_ui_egui::theme::Appearance::System;
+        first_theme::FirstTheme::start(follows, waker(&window))
+    };
+    let (intake, sender) = FileIntake::new(Wake::new(waker(&window)));
+    let drops = intake.sender();
+    drop(sender);
+    options.viewport_hooks = Some(Arc::new(ChildWindows(drops.clone())));
+    let start = Start {
+        window,
+        settings,
+        placement,
+        system_theme,
+        intake,
+        drops,
+        files,
+        has_font_dir,
+    };
+    let result = eframe::run_native(NAME, options, Box::new(|cc| Ok(Box::new(start.run(cc)?))));
+    if let Err(why) = &result {
+        start_failure::report(why);
+    }
+    result
+}
+
+/// What there is before the window.
+struct Start {
+    window: Arc<OnceLock<egui::Context>>,
+    settings: SharedSettings<Prefs>,
+    placement: Store,
+    system_theme: first_theme::FirstTheme,
+    intake: FileIntake,
+    drops: IntakeSender,
+    files: Vec<String>,
+    has_font_dir: bool,
+}
+
+impl Start {
+    fn run(self, cc: &eframe::CreationContext<'_>) -> Result<App, String> {
+        let ctx = cc.egui_ctx.clone();
+        let _ = self.window.set(ctx.clone());
+        let settings = self.settings;
+        let lang = wordcraft_ui_egui::i18n::Lang::from_pref(&settings.lock().get().language);
+        let (file_service, panels) = FileService::new(Wake::new(waker(&self.window)));
+        let host = Arc::new(
+            Host::builder(wordcraft_ui_egui::APP)
+                .i18n(wordcraft_ui_egui::i18n::catalogs())
+                .files(Arc::new(file_service))
+                .settings(Arc::new(settings.clone()))
+                .lang(lang.craft_lang())
+                .build(),
+        );
+        // The first window is this program's own, not one more beside a hidden one as WordCraft has
+        // it: only on that can the cells be marked.
+        let spec = InstallSpec::new(
+            ShellInfo::current().backend(Backend::from_env()),
+            Arc::new(SystemWindows),
+        )
+        .app_id(APP_ID)
+        .system(self.system_theme.into_reader())
+        .clipboard(Clipboard::new(SystemClipboard::new().decoder(decode_png)))
+        .placement(Arc::new(Mutex::new(self.placement)));
+        embed::install(&ctx, spec, &wordcraft_ui_egui::ui_fonts(lang))
+            .map_err(|why| format!("the window cannot be set up: {why}"))?;
+        let mut session = Session::new(wordcraft_engine::doc::Document::new());
+        session.system_region = region::system();
+        let style = number_style(&session.system_region);
+        session.normal_store = prefs::normal_store();
+        // Before the settings, which drop what no command is known for from the ribbon.
+        commands::add_to(&mut session);
+        if let Some(path) = prefs::user_dict_path() {
+            prefs::load_user_dictionary(&mut session, &settings, path);
+        }
+        let spool = Spool::new(host.jobs_shared().clone());
+        let mut services = services(spool.clone(), self.intake);
+        if self.has_font_dir {
+            let catalog = craft::font_manager::Catalog::global().clone();
+            let refresh = prefs::user_font_refresh(catalog, waker(&self.window));
+            services.refresh_user_fonts = Some(refresh);
+        }
+        let mut app = WordApp::new(session, services)
+            .with_host(host)
+            .with_settings(settings.clone());
+        // Its updates would put WordCraft in the place of this program.
+        app.disable_self_update();
+        if let Err(why) = commands::add_tab(&mut app.session) {
+            log::warn!("ribbon: {why}");
+        }
+        let doc = app.session.normal_document();
+        app.replace_startup_document(doc);
+        if let Some(dir) = wordcraft_control_key::settings_dir() {
+            let wake = Arc::new(waker(&self.window));
+            if let Err(why) = app.session.enable_recovery(dir.join("recovery"), wake) {
+                log::warn!("recovery: {why}");
+            }
+        }
+        for file in &self.files {
+            if let Err(why) = app.open_from_platform(file, None) {
+                app.report_open_failure(file, &why);
+            }
+        }
+        let joint = Joint::new(&ctx, style)
+            .inspect_err(|why| log::error!("cells: {why}"))
+            .ok();
+        Ok(App {
+            word: app,
+            joint,
+            style,
+            panels,
+            drops: self.drops,
+            settings,
+            spool,
+        })
+    }
+}

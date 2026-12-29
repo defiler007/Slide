@@ -158,6 +158,7 @@ impl Client {
 fn cell_of(id: &str, kind: Kind) -> Cell {
     Cell {
         id: id.into(),
+        label: String::new(),
         kind,
         shape: None,
         last: Held::default(),
@@ -477,4 +478,26 @@ fn reading_all_the_time_keeps_no_save_back() {
     println!("read {read} times, {failed} failed; slowest save {slowest:?}");
     assert!(read > 0);
     assert_eq!(failed, 0);
+}
+
+#[test]
+fn choices_show_what_links_would() {
+    let client = Client::new();
+    client.say("1500");
+    let choices = Snapshot::read(&client.root).unwrap().choices(&GREEK);
+    let find = |id: &str| {
+        let mut steps = choices.iter().flat_map(|list| &list.steps);
+        steps.find(|step| step.id == id).unwrap()
+    };
+    let said = find(&client.text);
+    assert_eq!(said.code, "PLA-101");
+    assert_eq!(said.answer, "1500");
+    let table = find(&client.table);
+    assert_eq!(table.rows[2][1], (client.at("B3"), "120000".to_owned()));
+    let cells = vec![
+        client.link("a", &said.id, None),
+        client.link("b", &table.id, Some(table.rows[2][1].0.clone())),
+    ];
+    let shown = client.shown(&client.report(cells));
+    assert_eq!(texts(&shown), ["1500", "120000"]);
 }

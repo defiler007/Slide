@@ -17,7 +17,9 @@ mod work_out;
 
 pub use live::{Live, Update};
 pub use record::{Cell, Held, Kind, ProjectRef, Report, Value};
-pub use source::{Gone, Read, Snapshot, find_project};
+pub use source::{Gone, ListChoice, Read, Snapshot, StepChoice, find_project};
 pub use work_out::{Shown, read_formula, typed_formula, work_out};
 
-pub use arke_project::{BadFormula, CellId, NumberStyle, Shape};
+pub use arke_project::{
+    BadFormula, CellId, DateOrder, NumberStyle, Shape, find_project_root, load_project,
+};

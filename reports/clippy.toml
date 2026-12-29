@@ -1,0 +1,2 @@
+# In place of Slide's own: WordCraft takes the standard library's locks.
+allow-unwrap-in-tests = true

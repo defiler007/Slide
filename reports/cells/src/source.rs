@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arke_project::{
-    AnswerValue, Book, CellId, Checklist, Error, Figure, OpenProject, Placed, Shape, Step,
-    TreeItem, Verdict, choice_word, is_list_path, list_tree, load_checklist, load_project,
+    AnswerValue, Book, CellId, Checklist, Error, Figure, NumberStyle, OpenProject, Placed, Shape,
+    Step, TreeItem, Verdict, choice_word, is_list_path, list_tree, load_checklist, load_project,
     tags_over,
 };
 
 use crate::record::{Held, Kind, Value};
+use crate::work_out::text;
 
 /// How often a file is tried that is just being replaced, and how long is waited in between.
 const TRIES: usize = 10;
@@ -41,6 +42,32 @@ pub struct Read {
     pub held: Held,
     /// A rule of the project hides it, so it counts as empty.
     pub hidden: bool,
+}
+
+/// A checklist that cells can be linked to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListChoice {
+    /// Its id.
+    pub id: String,
+    /// Its title.
+    pub title: String,
+    /// Its steps, from top to bottom.
+    pub steps: Vec<StepChoice>,
+}
+
+/// A step that a cell can be linked to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StepChoice {
+    /// Its id.
+    pub id: String,
+    /// Its code.
+    pub code: String,
+    /// What it asks for.
+    pub text: String,
+    /// Its answer, if it has no table.
+    pub answer: String,
+    /// The cells of its table, row by row, with what is in them.
+    pub rows: Vec<Vec<(CellId, String)>>,
 }
 
 /// The first of `places` that is in, or is, the project with this id.
@@ -99,6 +126,50 @@ impl Snapshot {
             lists,
             verdict,
             book,
+        })
+    }
+
+    /// All that a cell can be linked to, without what rules hide.
+    pub fn choices(&self, style: &NumberStyle) -> Vec<ListChoice> {
+        let shows = |(list, hidden): &&(Checklist, bool)| !hidden && !list.groups.is_empty();
+        let lists = self.lists.iter().filter(shows).map(|(list, _)| {
+            let steps = list.groups.iter().flat_map(|group| &group.steps);
+            let steps = steps.filter_map(|step| self.step_choice(list, step, style));
+            ListChoice {
+                id: list.id.clone(),
+                title: list.title.clone(),
+                steps: steps.collect(),
+            }
+        });
+        lists.filter(|list| !list.steps.is_empty()).collect()
+    }
+
+    fn step_choice(
+        &self,
+        list: &Checklist,
+        step: &Step,
+        style: &NumberStyle,
+    ) -> Option<StepChoice> {
+        let read = self.linked(&list.id, &step.id, None).ok()?;
+        let mut rows = Vec::new();
+        if let Some(mut grid) = step.grid(step.answer.value.as_ref()) {
+            self.book
+                .work_out(&[&step.id], self.verdict.cells())
+                .put_in(&step.id, &mut grid);
+            for row in &grid.rows {
+                let cells = row.cells.iter().map(|cell| {
+                    let text = cell.figure.shown(cell.setup.shape, style);
+                    (cell.id.clone(), text)
+                });
+                rows.push(cells.collect());
+            }
+        }
+        (!read.hidden).then(|| StepChoice {
+            id: step.id.clone(),
+            code: step.code.clone(),
+            text: step.text.clone(),
+            answer: text(&read.held, None, style),
+            rows,
         })
     }
 

@@ -137,7 +137,7 @@ fn used<'a>(report: &'a Report, formula: &str) -> Vec<&'a str> {
 }
 
 /// The words of a value in the report.
-fn text(held: &Held, shape: Option<Shape>, style: &NumberStyle) -> String {
+pub(crate) fn text(held: &Held, shape: Option<Shape>, style: &NumberStyle) -> String {
     match (&held.value, &held.words) {
         (Value::Number(..), Some(words)) if shape.is_none() => words.clone(),
         (Value::Number(number, own), _) => Figure::Number(*number, *own).shown(shape, style),

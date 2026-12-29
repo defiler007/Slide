@@ -43,6 +43,9 @@ pub struct ProjectRef {
 pub struct Cell {
     /// Its id, which no other cell of the report has, without a full stop.
     pub id: String,
+    /// What people know it by. Nothing is found by it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
     /// What it shows.
     pub kind: Kind,
     /// How its number is written. Without one, as at the source.
