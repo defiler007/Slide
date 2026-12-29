@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
+mod search;
+
 use super::fixtures::{compound, doc, doc_parts, record, workbook, xls};
 use super::{Cursor, MAX_BINARY, OfficeError, read_doc, read_xls};
 use crate::office::{Block, MAX_BLOCKS, MAX_CELL, MAX_TEXT};

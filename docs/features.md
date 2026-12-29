@@ -257,7 +257,8 @@ used. Feedback in [issues](https://github.com/defiler007/Slide/issues) is welcom
   below `/` (`/home`, `/root`, `/srv`, `/var/log`...) count as part of `/`, and a disk mounted
   where the sidebar shows no drive (a `/home` on a partition of its own) has its own root. Never
   btrfs snapshots, the btrfs top level, shares, removable disks or `/proc`, `/sys`, `/dev`, `/run`.
-- Search inside files, including PDF and Office documents, in a folder and its subfolders.
+- Search inside files, including PDF and Office documents (.doc, .xls and .ppt too), in a folder and
+  its subfolders.
 - A search of a folder's subfolders goes through every item below it however many there are, and
   lets go of the memory it used as soon as you leave the search.
 - A tab keeps its search, each side of a split tab its own: the text, the filters and where it

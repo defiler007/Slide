@@ -20,7 +20,7 @@ use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::{Reader, XmlVersion};
 
 mod legacy;
-pub use legacy::{read_doc, read_xls};
+pub use legacy::{read_doc, read_xls, search_legacy};
 
 /// Largest Open XML file previewed.
 pub const MAX_FILE: u64 = 50 * 1024 * 1024;
@@ -55,9 +55,9 @@ pub const MAX_SLIDES: usize = 300;
 /// Text lines kept per slide.
 const MAX_SLIDE_LINES: usize = 60;
 /// Signature of an OLE compound file (old binary formats and encrypted OOXML).
-const OLE_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+pub const OLE_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-/// Kind of Office Open XML file, by extension.
+/// Kind of Office file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OfficeKind {
     /// Word document (`.docx`, `.docm`, `.dotx`, `.dotm`)
@@ -69,13 +69,24 @@ pub enum OfficeKind {
 }
 
 /// The Office Open XML kind of a file name. The old binary formats (`.doc`, `.xls`, `.ppt`)
-/// aren't included.
+/// have [`legacy_kind`].
 pub fn office_kind(name: &str) -> Option<OfficeKind> {
     let (_, ext) = name.rsplit_once('.')?;
     match ext.to_ascii_lowercase().as_str() {
         "docx" | "docm" | "dotx" | "dotm" => Some(OfficeKind::Document),
         "xlsx" | "xlsm" | "xltx" | "xltm" => Some(OfficeKind::Workbook),
         "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm" => Some(OfficeKind::Presentation),
+        _ => None,
+    }
+}
+
+/// The kind of a binary Office 97–2003 file name, which [`search_legacy`] reads.
+pub fn legacy_kind(name: &str) -> Option<OfficeKind> {
+    let (_, ext) = name.rsplit_once('.')?;
+    match ext.to_ascii_lowercase().as_str() {
+        "doc" | "dot" => Some(OfficeKind::Document),
+        "xls" | "xlt" => Some(OfficeKind::Workbook),
+        "ppt" | "pps" | "pot" => Some(OfficeKind::Presentation),
         _ => None,
     }
 }
@@ -3021,16 +3032,10 @@ fn scan_text<T>(
             _ if line_depth > 0 && text_depth > 0 && !shared_index => {
                 if let Some(text) = event_text(&event) {
                     line.push_str(&text);
-                    if line.len() > SEARCH_LINE {
-                        // A huge paragraph: check it so far, keep a tail for a match across the cut.
-                        if let Some(hit) = found(&line) {
-                            return Searched::Found(hit);
-                        }
-                        let mut cut = line.len() - 1024;
-                        while !line.is_char_boundary(cut) {
-                            cut -= 1;
-                        }
-                        line.drain(..cut);
+                    if line.len() > SEARCH_LINE
+                        && let Some(hit) = check_long(&mut line, found)
+                    {
+                        return Searched::Found(hit);
                     }
                 }
             }
@@ -3042,6 +3047,17 @@ fn scan_text<T>(
         None if broken => Searched::Broken,
         None => Searched::Nothing,
     }
+}
+
+/// Checks a huge paragraph so far, and keeps a tail of it for a match across the cut.
+fn check_long<T>(line: &mut String, found: &mut dyn FnMut(&str) -> Option<T>) -> Option<T> {
+    let hit = found(line);
+    let mut cut = line.len().saturating_sub(1024);
+    while !line.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    line.drain(..cut);
+    hit
 }
 
 /// Hands a finished line to `found` and clears it.
@@ -3069,7 +3085,7 @@ pub mod fixtures {
 
     use zip::write::SimpleFileOptions;
 
-    pub use super::legacy::fixtures::{doc, xls};
+    pub use super::legacy::fixtures::{doc, ppt, xls};
 
     const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

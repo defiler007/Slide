@@ -11,9 +11,10 @@
 //! - Case-insensitive, line by line: the first matching line becomes the snippet. Each block is
 //!   scanned whole for the text first ([`Prefilter`]) and only the lines around a hit are
 //!   checked line by line, which decides the result.
-//! - Documents are searched through their text: Word, Excel and PowerPoint files (Office Open
-//!   XML, see [`crate::office::search_text`]) paragraph, cell and slide line by line, PDFs
-//!   page by page (see [`crate::pdf_text`]). The old binary Office formats aren't read.
+//! - Documents are searched through their text: Word, Excel and PowerPoint files paragraph, cell
+//!   and slide line by line, both Office Open XML (see [`crate::office::search_text`]) and the
+//!   old binary formats (see [`crate::office::search_legacy`]), PDFs page by page (see
+//!   [`crate::pdf_text`]).
 //! - Cloud placeholders are never opened (reading an online-only OneDrive file would download it).
 //! - Every other file is read, however large. [`ContentReader`] leaves the big ones and the
 //!   documents that take long until the rest are done, and counts those that can't be read.
@@ -33,7 +34,7 @@ use memchr::memmem;
 use crate::entry::{Entry, EntryKind};
 use crate::filetype::{FileKind, kind_for_extension};
 use crate::fs::Fs;
-use crate::office::{OfficeKind, Searched, office_kind};
+use crate::office::{OLE_MAGIC, OfficeKind, Searched, legacy_kind, office_kind};
 use crate::pdf_text::At;
 
 mod reader;
@@ -57,11 +58,15 @@ const SNIPPET_LEAD: usize = 40;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DocumentKind {
     Office(OfficeKind),
+    /// A binary Office 97–2003 file, or a text file with the same extension
+    LegacyOffice(OfficeKind),
     Pdf,
 }
 
 fn document_kind(name: &str) -> Option<DocumentKind> {
-    office_kind(name).map(DocumentKind::Office).or_else(|| {
+    let office = office_kind(name).map(DocumentKind::Office);
+    let office = office.or_else(|| legacy_kind(name).map(DocumentKind::LegacyOffice));
+    office.or_else(|| {
         name.rsplit_once('.')
             .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("pdf"))
             .then_some(DocumentKind::Pdf)
@@ -75,7 +80,7 @@ fn kind_of_document(path: &Path) -> Option<DocumentKind> {
 }
 
 /// Whether a listed file is worth opening for a content search: a regular local file that is
-/// text-like (its extension isn't a known binary format) or a PDF or Office Open XML document.
+/// text-like (its extension isn't a known binary format) or a PDF or Office document.
 pub fn worth_reading(entry: &Entry) -> bool {
     if entry.kind != EntryKind::File || entry.is_cloud_placeholder() || entry.size == 0 {
         return false;
@@ -217,7 +222,7 @@ impl ContentMatcher {
 
     fn search_document(
         &self,
-        reader: Box<dyn crate::fs::ReadSeek>,
+        mut reader: Box<dyn crate::fs::ReadSeek>,
         kind: DocumentKind,
         whole: bool,
         cancel: &AtomicBool,
@@ -233,6 +238,22 @@ impl ContentMatcher {
                 crate::office::search_text(reader, kind, whole, &mut stop, &mut found)
                     .unwrap_or(Searched::Broken)
             }
+            DocumentKind::LegacyOffice(kind) => match is_compound(&mut *reader) {
+                Ok(Some(true)) => {
+                    let mut stop =
+                        || cancel.load(Ordering::Relaxed) || (!whole && Instant::now() >= deadline);
+                    crate::office::search_legacy(reader, kind, whole, &mut stop, &mut found)
+                        .unwrap_or(Searched::Broken)
+                }
+                // Graphviz graphs (.dot), translation templates (.pot), and the web pages that
+                // programs save as .xls or .doc: all of them text.
+                Ok(Some(false)) => self
+                    .find(&mut *reader, cancel)
+                    .map_or(Searched::Broken, |line| {
+                        line.map_or(Searched::Nothing, Searched::Found)
+                    }),
+                Ok(None) | Err(_) => Searched::Broken,
+            },
             DocumentKind::Pdf => {
                 let mut stop = |at| {
                     let now = Instant::now();
@@ -313,6 +334,18 @@ impl ContentMatcher {
         };
         Some(snippet(line, at_char))
     }
+}
+
+/// Whether a file with the extension of a binary Office format is one (true) or text (false).
+/// `None` for anything else, such as a file of Word for DOS.
+fn is_compound(reader: &mut dyn crate::fs::ReadSeek) -> io::Result<Option<bool>> {
+    let mut head = vec![0; SNIFF];
+    let n = read_full(reader, &mut head)?;
+    reader.rewind()?;
+    if head.starts_with(&OLE_MAGIC) {
+        return Ok(Some(true));
+    }
+    Ok(sniff(&head[..n]).map(|_| false))
 }
 
 /// Fills `buf` as far as the stream allows (short reads are normal for pipes and network files).
@@ -933,14 +966,49 @@ mod tests {
         assert!(!worth_reading(&file("offline.txt", 10, 0x1000)));
         let dir = Entry::new("src", EntryKind::Dir, 0, None, 0);
         assert!(!worth_reading(&dir));
-        // Documents too; the old binary formats aren't read.
-        for name in ["a.docx", "a.DOCM", "a.xlsx", "a.pptx", "a.pdf"] {
+        // Documents too.
+        for name in [
+            "a.doc", "a.DOT", "a.xls", "a.xlt", "a.ppt", "a.pps", "a.pot", "a.docx", "a.DOCM",
+            "a.xlsx", "a.pptx", "a.pdf",
+        ] {
             assert!(worth_reading(&file(name, u64::MAX, 0)), "{name}");
             assert!(!worth_reading(&file(name, 10, 0x40_0000)), "{name}");
         }
-        for name in ["a.doc", "a.xls", "a.ppt", "a.odt"] {
+        for name in ["a.odt", "a.ods", "a.odp"] {
             assert!(!worth_reading(&file(name, 10, 0)), "{name}");
         }
+    }
+
+    #[test]
+    fn finds_text_inside_old_office_files() {
+        use crate::office::fixtures as office;
+        let dir = TempDir::new("legacy");
+        let doc = dir.file("memo.doc", &office::doc("Dear team,\rTotal due: 42 EUR\r"));
+        let xls = dir.file("book.XLS", &office::xls());
+        let ppt = dir.file("deck.pps", &office::ppt(&["Plan", "total due next week"]));
+        assert_eq!(
+            find("total due", &doc).as_deref(),
+            Some("Total due: 42 EUR")
+        );
+        assert_eq!(find("hi世", &xls).as_deref(), Some("Hi世"));
+        assert_eq!(
+            find("total due", &ppt).as_deref(),
+            Some("total due next week")
+        );
+        // Text files share some of the extensions.
+        let dot = dir.file("graph.dot", b"digraph {\n  a -> needle\n}\n");
+        assert_eq!(find("needle", &dot).as_deref(), Some("a -> needle"));
+        let matcher = ContentMatcher::new("missing").unwrap();
+        let search = |path: &Path, cancel| {
+            matcher.search_file(&RealFs, path, true, &AtomicBool::new(cancel))
+        };
+        for path in [&doc, &xls, &ppt, &dot] {
+            assert_eq!(search(path, false), Searched::Nothing, "{}", path.display());
+        }
+        assert_eq!(search(&doc, true), Searched::Cut);
+        // Neither one nor the other: it counts as not searched.
+        let other = dir.file("dos.doc", b"\x31\xbe\0\0 missing");
+        assert_eq!(search(&other, false), Searched::Broken);
     }
 
     #[test]

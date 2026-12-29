@@ -2334,7 +2334,10 @@ mod tests {
             crate::pdf_text::fixtures::pdf(&[&["page one"], &["發票 invoice 8"]], true),
         );
         fs.set_content(r"C:\d\invoice-list.txt", b"nothing".to_vec());
-        fs.set_content(r"C:\d\old.doc", b"invoice".to_vec());
+        fs.set_content(
+            r"C:\d\old.doc",
+            crate::office::fixtures::doc("Dear all\rinvoice 9\r"),
+        );
         let (sink, rx) = collect();
         let svc = SearchService::new(fs, sink);
         let g = svc.start(
@@ -2357,11 +2360,11 @@ mod tests {
                     "letter.docx".to_string(),
                     "Please pay invoice 7".to_string()
                 ),
+                ("old.doc".to_string(), "invoice 9".to_string()),
                 ("scan.pdf".to_string(), "發票 invoice 8".to_string()),
-            ],
-            "the old binary format isn't read"
+            ]
         );
-        assert_eq!(r.read, 3);
+        assert_eq!(r.read, 4);
         // A name search never opens files: only the name matches, without a snippet.
         let g = svc.set_query("invoice", Clock::default());
         let r = settle(&rx, g);
