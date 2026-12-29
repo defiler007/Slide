@@ -61,9 +61,9 @@ pub(crate) fn internal_default(path: &Path, settings: &Settings) -> Option<bool>
 
 pub(crate) fn menu_open_label(internal: Option<bool>) -> std::borrow::Cow<'static, str> {
     match internal {
-        Some(true) => rust_i18n::t!("menu.open_externally"),
-        Some(false) => rust_i18n::t!("menu.open_internally"),
-        None => rust_i18n::t!("menu.open"),
+        Some(true) => t!("menu.open_externally"),
+        Some(false) => t!("menu.open_internally"),
+        None => t!("menu.open"),
     }
 }
 

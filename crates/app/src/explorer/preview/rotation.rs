@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use arke_core::filetype::{FileKind, known_kind};
 use gpui::{App, ClickEvent, Context, ImageId, RenderImage, SharedString, div, prelude::*};
-use rust_i18n::t;
 
 use super::{Preview, PreviewBody, PreviewPane};
 use crate::assets::Icon;

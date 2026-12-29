@@ -22,7 +22,6 @@
 //! bars (`Settings::nav_place`): in the title bar it would take the tabs' room.
 
 use gpui::{AnyElement, App, ClickEvent, Context, Pixels, Window, div, prelude::*, px};
-use rust_i18n::t;
 
 use super::sidebar::SidebarAction;
 use super::{DraggedTab, TitleSearchReveal, Workspace, drag_area, drag_area_opening, tabstrip};

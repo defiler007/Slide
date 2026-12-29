@@ -16,7 +16,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent,
     Pixels, Rgba, SharedString, anchored, canvas, deferred, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::super::{ProjectPane, tag_color};
 use super::formulas::fault_text;

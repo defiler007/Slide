@@ -25,6 +25,7 @@ use std::collections::BTreeSet;
 
 use arke_core::tags::TagColor;
 
+use super::kit::press;
 use super::screen::{self, Node, Screen};
 use super::*;
 
@@ -94,12 +95,6 @@ const COMPOSITE: &[&str] = &[
     "Toolbar",
     "Tree",
 ];
-
-/// Presses and releases `key`: GPUI presses a focused control on the release of Space or Enter.
-fn press(cx: &mut VisualTestContext, key: &'static str) {
-    cx.simulate_keystrokes(key);
-    super::dialog_keys::release(cx, key);
-}
 
 fn disabled(node: &Node<'_>) -> bool {
     node.json()["aria"]["disabled"].as_bool() == Some(true)
@@ -786,7 +781,7 @@ const SURFACES: &[Surface] = &[
             open_recycle_page(ws, cx);
             cx.simulate_keystrokes("down shift-f10");
         },
-        sources: &["menu:recycle_bin.rs"],
+        sources: &[],
     },
     Surface {
         name: "sidebar menu",

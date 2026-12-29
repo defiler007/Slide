@@ -97,7 +97,7 @@ fn shown(cx: &mut VisualTestContext, ws: &Entity<Workspace>) -> Option<(String, 
         let shown = preview.shown()?;
         let text = match &shown.body {
             PreviewBody::Text { doc, .. } => doc.head_text(),
-            PreviewBody::Markdown(doc, _) => format!("{doc:?}"),
+            PreviewBody::Markdown(view) => view.text_for_test(),
             PreviewBody::Image { width, height, .. } => format!("image {width}x{height}"),
             PreviewBody::Pdf(_) => "pdf".into(),
             PreviewBody::Loading(_) => "loading".into(),

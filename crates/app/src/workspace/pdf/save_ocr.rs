@@ -7,7 +7,6 @@
 use arke_core::pdf_text_layer::{PageLayer, TextRun};
 use gpui::{AnyElement, ClickEvent, Context, Entity, FocusHandle, Window, div, prelude::*};
 use gpui_pdf::PdfView;
-use rust_i18n::t;
 
 use super::{PdfOcrState, PdfPane};
 use crate::components::{Button, Dialog, DialogButtons, error_line};

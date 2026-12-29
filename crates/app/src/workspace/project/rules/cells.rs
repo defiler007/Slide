@@ -15,7 +15,6 @@ use arke_project::{
 use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, SharedString, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::super::{ProjectPane, grown_project_field};
 use super::{MarkTip, RuleEdit, look, small_line};

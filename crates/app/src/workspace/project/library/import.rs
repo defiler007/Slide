@@ -11,7 +11,6 @@ use arke_project::{
     ChecklistRight, Cut, CutRule, ImportInto, LibraryStock, LibrarySummary, Need, Pick, TreeItem,
 };
 use gpui::{AnyElement, ClickEvent, Context, MouseButton, SharedString, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::super::rules::rule_line_with;
 use super::super::{ProjectPane, actor, error_text, item_name};

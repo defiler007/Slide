@@ -19,7 +19,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, MouseButton, SharedString, Subscription, Window, div,
     prelude::*,
 };
-use rust_i18n::t;
 
 use super::super::rules::{circle_text, rule_line_with, source_name};
 use super::super::{DeletedItem, ProjectPane, actor, error_text, item_name, look_of, type_label};

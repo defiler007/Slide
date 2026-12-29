@@ -13,7 +13,6 @@ use gpui::{
     MouseDownEvent, Role, Subscription, Window, actions, anchored, deferred, div, point,
     prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::archive::zip_stem_for_targets;
 use crate::a11y::A11yExt as _;

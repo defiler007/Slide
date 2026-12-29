@@ -13,8 +13,6 @@ pub(super) fn read(_: &std::path::Path) -> Vec<Detail> {
 
 #[cfg(windows)]
 pub(super) fn read(path: &std::path::Path) -> Vec<Detail> {
-    use rust_i18n::t;
-
     let info = crate::platform::sys::read_binary_details(path);
     let mut rows = Vec::new();
     if let Some(value) = info.description {

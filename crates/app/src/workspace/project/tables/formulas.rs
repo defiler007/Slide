@@ -13,7 +13,6 @@ use arke_project::{
     Hidden, Leaf, NumberStyle, Results, Shape, Step, Table, is_formula,
 };
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px};
-use rust_i18n::t;
 
 use super::super::ProjectPane;
 use super::{Access, Block, Editor, Picked};

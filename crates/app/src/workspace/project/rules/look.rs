@@ -9,7 +9,6 @@ use std::path::Path;
 
 use arke_project::{AnswerType, Checklist, StepRule};
 use gpui::{AnyElement, App, Window, div, prelude::*, svg};
-use rust_i18n::t;
 
 use super::super::{ProjectPane, field_text_width, list_label, look_of, project_tag};
 use super::{RuleEdit, cells, rule_when_line};

@@ -11,7 +11,6 @@ use gpui::{
     MouseDownEvent, Role, ScrollHandle, Subscription, Window, actions, anchored, deferred, div,
     point, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::Explorer;
 use super::view::tag_marks::tag_look;

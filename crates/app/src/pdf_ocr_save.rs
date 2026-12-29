@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::pdf_text_layer::{self, PageLayer};
-use rust_i18n::t;
 
 /// Where the recognized text goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

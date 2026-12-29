@@ -22,7 +22,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, MouseDownEvent, SharedString,
     Window, div, prelude::*, relative, svg,
 };
-use rust_i18n::t;
 
 use super::rows::{readable, row_desc};
 use super::{Browse, SettingsEvent, SettingsPanel};

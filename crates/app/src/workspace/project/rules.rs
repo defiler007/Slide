@@ -22,7 +22,6 @@ use gpui::{
     MouseDownEvent, SharedString, Window, anchored, div, prelude::*,
 };
 use parking_lot::Mutex;
-use rust_i18n::t;
 
 pub(super) use self::cells::Offer;
 use self::cells::Tables;

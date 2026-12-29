@@ -26,7 +26,6 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point, Render,
     ScrollHandle, SharedString, Subscription, Window, anchored, div, img, prelude::*, px,
 };
-use rust_i18n::t;
 
 mod codes;
 mod frame;

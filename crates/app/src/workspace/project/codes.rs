@@ -9,7 +9,6 @@ use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, Entity, Focusable as _, Window, div,
     prelude::*,
 };
-use rust_i18n::t;
 
 use super::library::{LibraryBox, OpenBox, failed, muted, row_of};
 use super::{ProjectPane, actor, grown_project_field, shown_title};

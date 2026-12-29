@@ -9,7 +9,6 @@ use std::io::BufReader;
 use std::path::Path;
 
 use arke_core::{office, office_properties};
-use rust_i18n::t;
 
 use super::Detail;
 

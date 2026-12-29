@@ -27,7 +27,6 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
     ScrollHandle, Subscription, Window, actions, prelude::*,
 };
-use rust_i18n::t;
 
 use self::builder::Builder;
 pub(super) use self::formulas::table_steps;
@@ -35,6 +34,7 @@ use self::formulas::{Copied, Pointed, Sums, bad_text};
 use self::menu::{CellMenu, Sizing, Styling};
 use super::{ProjectPane, actor, error_text};
 use crate::text_input::{InputEvent, TextInput};
+use crate::workspace::sidebar_keys::{FocusNextStop, FocusPrevStop};
 
 /// The most changes of tables that can be taken back.
 const UNDO_LIMIT: usize = 100;
@@ -583,13 +583,13 @@ impl ProjectPane {
 
     pub(super) fn next_cell(&mut self, _: &NextCell, window: &mut Window, cx: &mut Context<Self>) {
         if !self.step_cell(true, window, cx) {
-            cx.propagate();
+            window.dispatch_action(Box::new(FocusNextStop), cx);
         }
     }
 
     pub(super) fn prev_cell(&mut self, _: &PrevCell, window: &mut Window, cx: &mut Context<Self>) {
         if !self.step_cell(false, window, cx) {
-            cx.propagate();
+            window.dispatch_action(Box::new(FocusPrevStop), cx);
         }
     }
 

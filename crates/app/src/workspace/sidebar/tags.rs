@@ -7,7 +7,6 @@
 use std::rc::Rc;
 
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*};
-use rust_i18n::t;
 
 use super::Sidebar;
 use super::sections::{section_id, section_rule};

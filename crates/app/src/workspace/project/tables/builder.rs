@@ -19,7 +19,6 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, SharedString, Stateful, Window, div, prelude::*,
     uniform_list,
 };
-use rust_i18n::t;
 
 use super::super::frame::FrameOf;
 use super::super::rules::look;

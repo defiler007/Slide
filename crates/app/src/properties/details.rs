@@ -9,7 +9,6 @@ use std::path::Path;
 
 use arke_core::library_mark::LibraryMark;
 use arke_core::signature::DocumentSignature;
-use rust_i18n::t;
 
 use super::Row;
 

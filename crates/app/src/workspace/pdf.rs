@@ -42,7 +42,6 @@ actions!(
     ]
 );
 use gpui_pdf::{Highlight, NormRect, PdfEvent, PdfStyle, PdfView};
-use rust_i18n::t;
 
 use super::{Tab, Workspace, home};
 use crate::a11y::A11yExt as _;

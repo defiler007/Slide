@@ -435,7 +435,8 @@ fn alt_enter_shows_an_items_properties(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn what_is_tried_out_goes_along_when_the_tab_moves_to_another_window(cx: &mut TestAppContext) {
-    use super::tab_drag::{open_tabs, release_at, start_tab_drag, workspaces};
+    use super::kit::open_tabs;
+    use super::tab_drag::{release_at, start_tab_drag, workspaces};
     let dir = tempfile::tempdir().unwrap();
     let root = library(dir.path(), "Audit");
     let me = project_actor();

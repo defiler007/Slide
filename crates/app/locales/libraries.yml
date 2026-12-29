@@ -649,23 +649,6 @@ library.published_on:
   uk: "Опубліковано"
   el-GR: "Δημοσιεύτηκε"
 
-library.steps:
-  en: "Steps"
-  zh-TW: "步驟"
-  zh-CN: "步骤"
-  de: "Schritte"
-  es: "Pasos"
-  pt-BR: "Etapas"
-  ja: "手順"
-  ru: "Шаги"
-  fr: "Étapes"
-  ko: "단계"
-  th: "ขั้นตอน"
-  vi: "Các bước"
-  it: "Passaggi"
-  pl: "Kroki"
-  uk: "Кроки"
-  el-GR: "Βήματα"
 
 library.trial:
   en: "Answers given here only try out the rules. They are not saved in the library."
