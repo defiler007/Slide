@@ -16,7 +16,6 @@ use gpui::{
     KeyBinding, KeyDownEvent, MouseDownEvent, Pixels, SharedString, Subscription, Window, actions,
     div, point, prelude::*, svg,
 };
-use rust_i18n::t;
 
 mod own_look;
 

@@ -17,6 +17,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use arke_core::content::{ContentMatcher, worth_reading};
 use arke_core::filter::{entry_accepted, entry_matcher};
 use arke_core::index_query::{self as iq, Facet, FacetState, Query};
+use arke_core::office::Searched;
 use arke_core::tags::{Tag, TagColor, TagId};
 use arke_core::{Entry, EntryKind, Fs};
 use arke_project::{AnswerValue, Checklist, TreeItem};
@@ -24,7 +25,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, KeyDownEvent, SharedString, Window, div,
     prelude::*,
 };
-use rust_i18n::t;
 
 use super::tables::{table_rows, table_steps};
 use super::{ProjectPane, choice_label, item_key};
@@ -255,7 +255,10 @@ impl Search {
         if !worth_reading(&entry) {
             return None;
         }
-        contents.find_in(&*self.fs, &item.path, &self.cancel)
+        match contents.search_file(&*self.fs, &item.path, false, &self.cancel) {
+            Searched::Found(line) => Some(line),
+            _ => None,
+        }
     }
 
     fn look_in_list(&self, item: &TreeItem, list: &Checklist, named: bool, out: &mut Results) {

@@ -11,8 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use arke_core::archive_path::{ArchivePath, in_archive};
+use arke_core::site::off_disk;
 use gpui::{App, Context};
-use rust_i18n::t;
 
 use super::enter::{EnterIn, FileOpen, archives_as_folders, as_folder, opens_here};
 use super::preview::PreviewPane;
@@ -23,12 +23,6 @@ use crate::shell::{OpOutcome, OpProgress, Shell, ShellError};
 /// An unpacking that takes longer is listed in the operation center, where it can be paused and
 /// cancelled.
 const SHOW_AFTER: Duration = Duration::from_millis(700);
-
-/// One notice per app, shared by all the windows and extraction workers.
-#[derive(Default)]
-struct CopyNotice(Arc<AtomicBool>);
-
-impl gpui::Global for CopyNotice {}
 
 impl Explorer {
     /// Explicit archive requests have already been handled as folders. For PDFs, decide
@@ -141,7 +135,7 @@ impl Explorer {
         let tx = self.events_tx.clone();
         let running = Arc::clone(&progress);
         let as_folders = archives_as_folders(cx);
-        let said = Arc::clone(&cx.default_global::<CopyNotice>().0);
+
         spawn_thread("open-packed", move || {
             let goes_in =
                 |p: &PathBuf| enter && as_folder(p).is_some() && opens_here(&*shell, p, as_folders);
@@ -172,12 +166,7 @@ impl Explorer {
             }
             let result = copies.and_then(|copies| then(&*shell, copies));
             match result {
-                Ok(()) => {
-                    if !said.swap(true, Ordering::Relaxed) {
-                        let text = t!("archive.opened_copy").into_owned();
-                        let _ = tx.send(AppEvent::Notice(Ok(text)));
-                    }
-                }
+                Ok(()) => say_copies_stay_copies(&first, &tx),
                 Err(error) if error.is_cancelled() => {}
                 Err(error) => {
                     let _ = tx.send(AppEvent::OpenFailed { path: first, error });
@@ -236,4 +225,24 @@ pub(super) fn folder_on_disk(folder: &Path) -> PathBuf {
     }
     let file = arke_core::archive_path::holding_file(folder);
     file.parent().map_or_default(Path::to_path_buf)
+}
+
+/// Says, the first time in a run that a file in an archive is opened and the first time one on a
+/// server or a phone is (#2920), that it is a copy: changes to it don't end up where `path` is.
+/// Nothing for a file on the disk.
+pub(super) fn say_copies_stay_copies(path: &Path, tx: &flume::Sender<AppEvent>) {
+    static SAID: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
+    if !off_disk(path) {
+        return;
+    }
+    let packed = in_archive(path);
+    if SAID[usize::from(packed)].swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let text = if packed {
+        t!("archive.opened_copy")
+    } else {
+        t!("remote.opened_copy")
+    };
+    let _ = tx.send(AppEvent::Notice(Ok(text.into_owned())));
 }

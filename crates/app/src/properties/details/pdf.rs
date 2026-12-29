@@ -4,8 +4,6 @@
 
 //! Read-only PDF declarations, shown separately from file-system properties.
 
-use rust_i18n::t;
-
 use super::Detail;
 
 pub(super) fn read(path: &std::path::Path) -> super::DocumentFields {

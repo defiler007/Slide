@@ -141,7 +141,9 @@ pub mod mounts;
 pub mod name_words;
 pub mod net;
 pub mod once;
+pub mod pace;
 pub mod path;
+pub mod path_set;
 pub mod pdf_annots;
 pub mod pdf_properties;
 pub mod pdf_text;
@@ -149,6 +151,7 @@ pub mod pdf_text_layer;
 pub mod photo_meta;
 mod pinyin;
 pub mod rank;
+pub mod recent;
 pub mod remote;
 pub mod scrub;
 pub mod search;
@@ -162,6 +165,8 @@ pub mod thumb_cache;
 pub mod thumbs;
 pub mod time;
 pub mod timeline;
+#[cfg(target_family = "wasm")]
+pub mod told;
 pub mod tree;
 #[cfg(target_os = "linux")]
 mod tree_watch;

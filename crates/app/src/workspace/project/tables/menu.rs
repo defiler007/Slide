@@ -15,7 +15,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Point,
     SharedString, Window, anchored, div, prelude::*, px,
 };
-use rust_i18n::t;
 
 use super::super::rules::Offer;
 use super::super::{

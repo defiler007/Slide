@@ -47,6 +47,8 @@ pub(super) fn delete(id: TagId, cx: &mut App) {
 /// Starts as `lib.rs` does, with the old list at `old` and the one of now at `new`, and waits
 /// until `count` tags are there.
 fn start(cx: &mut TestAppContext, old: &Path, new: &Path, count: usize) {
+    // The list is read on a thread of its own.
+    cx.executor().allow_parking();
     cx.update(|cx| {
         let carry_over = crate::slide_tags::carry_over(Some(old.to_owned()), Some(new));
         TagStore::init(Some(new.to_owned()), None, cx);

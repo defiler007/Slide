@@ -14,7 +14,6 @@ use gpui::{
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Window, actions,
     canvas, div, point, prelude::*, px, size,
 };
-use rust_i18n::t;
 
 use super::SettingsPanel;
 use super::rows::set;

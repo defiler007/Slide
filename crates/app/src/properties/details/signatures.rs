@@ -6,7 +6,6 @@
 //! declarations never go through the Windows code-signing trust policy.
 
 use arke_core::signature::DocumentSignature;
-use rust_i18n::t;
 
 use super::Detail;
 

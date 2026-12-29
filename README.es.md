@@ -239,7 +239,7 @@ lugar](docs/what-slide-wont-do.md) (en inglés).
 
 ## Comentarios
 
-**Configuración › Acerca de y actualizaciones › Informar de un problema** rellena una incidencia con
+**Configuración › Acerca de Arke y actualizaciones › Informar de un problema** rellena una incidencia con
 sus versiones, los ajustes principales y las últimas líneas del registro, sin los nombres de su
 cuenta, equipo, servidor ni archivos. También indica cómo está instalado Slide (con los nombres de
 carpeta ocultos) y su uso de memoria, los antivirus que muestra Seguridad de Windows y si están

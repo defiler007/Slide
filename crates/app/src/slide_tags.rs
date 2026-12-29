@@ -12,7 +12,6 @@ use std::path::{Path, PathBuf};
 use arke_core::path::key;
 use arke_core::tags::{Tag, TagColor, TagId, clean_name, named, same_name};
 use gpui::{App, Hsla};
-use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
 use crate::tags::{Everything, TagStore, tags};

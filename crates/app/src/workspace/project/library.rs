@@ -20,7 +20,6 @@ use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent,
     MouseButton, ScrollHandle, SharedString, Subscription, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 pub(super) use self::update::{follow_libraries, update_error};
 use super::codes::CodesPage;

@@ -282,8 +282,9 @@ fn project_tags_groups_and_sign_off_settings_are_wired() {
     assert!(src.contains("project.col_size"));
     assert!(src.contains("project.col_modified"));
     let keys = include_str!("../workspace/sidebar_keys.rs");
-    assert!(keys.contains("ProjectPage"));
-    assert!(keys.contains("PdfPage"));
+    let shortcuts = include_str!("../commands.rs");
+    assert!(shortcuts.contains("ProjectPage"));
+    assert!(shortcuts.contains("PdfPage"));
     assert!(keys.contains("keynav::next"));
     let nav = include_str!("../workspace/nav.rs");
     assert!(nav.contains("holds_project_file_tab"));

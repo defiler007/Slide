@@ -10,7 +10,6 @@ use gpui::{
     AnyElement, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyDownEvent, Role,
     ScrollHandle, Subscription, Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::WorkspaceCard;
 use crate::a11y::A11yExt as _;

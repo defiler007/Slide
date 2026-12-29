@@ -6,7 +6,6 @@
 
 use arke_core::archive::ArchiveProperties;
 use gpui::{div, prelude::*, relative};
-use rust_i18n::t;
 
 use super::{CardRow, ROW_H, field, text_value};
 use crate::properties::{Properties, count_usize};
@@ -198,7 +197,7 @@ mod tests {
         assert!(tip.contains("64 KiB, 3 MiB"));
         assert!(tip.contains("13"));
         let missing = method_tip(&ArchiveProperties::default());
-        assert!(missing.contains(&*rust_i18n::t!("props_tip.dictionary_unknown")));
+        assert!(missing.contains(&*t!("props_tip.dictionary_unknown")));
     }
 
     #[test]

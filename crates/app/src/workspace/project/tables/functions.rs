@@ -7,7 +7,6 @@
 use std::borrow::Cow;
 
 use arke_project::NumberStyle;
-use rust_i18n::t;
 
 /// What functions are for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

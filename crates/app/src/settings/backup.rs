@@ -7,14 +7,62 @@
 
 use std::collections::BTreeSet;
 use std::mem::swap;
+use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
-use super::{
-    BackupError, EXPORT_MARK, OLD_TAB_SWITCH, OLD_THIS_PC_COLLAPSED, Settings, decode_noting,
-    downgrade_material,
-};
+use super::file::decode_noting;
+use super::{OLD_TAB_SWITCH, OLD_THIS_PC_COLLAPSED, Settings, downgrade_material};
 use crate::slide_tags as tags;
+
+/// Why exporting or importing a settings backup failed. Display is the reason shown in the
+/// Backup card.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum BackupError {
+    /// Settings could not be serialized.
+    #[error("{0}")]
+    Serialize(#[source] serde_json::Error),
+    /// The file to import does not exist.
+    #[error("{}", t!("backup.missing"))]
+    Missing {
+        /// The file that was asked for.
+        path: PathBuf,
+    },
+    /// The file to import could not be read.
+    #[error("{source}")]
+    Read {
+        /// The file being read.
+        path: PathBuf,
+        /// Underlying error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The export could not be written.
+    #[error("{source}")]
+    Write {
+        /// The file being written.
+        path: PathBuf,
+        /// Underlying error.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The file is not JSON.
+    #[error("{}", t!("backup.not_json"))]
+    NotJson(#[source] serde_json::Error),
+    /// The file is JSON but not Arke settings.
+    #[error("{}", t!("backup.not_arke"))]
+    NotArke,
+    /// The file looks like Arke settings but a field does not fit.
+    #[error("{}", t!("backup.broken", error = .0))]
+    Broken(#[source] serde_json::Error),
+    #[error("{}", t!("backup.invalid_tags"))]
+    InvalidTags,
+    #[error("{}", t!("backup.not_ready"))]
+    NotReady,
+}
+
+/// Marker in exported files so import only accepts Arke settings, not arbitrary JSON.
+pub(super) const EXPORT_MARK: &str = "arke_settings_export";
 
 pub(super) const TAGS_KEY: &str = "slide_file_tags";
 pub(crate) type Selection = BTreeSet<Section>;
@@ -148,7 +196,7 @@ sections! {
         decimal_sizes kb_sizes],
     Tabs: [tab_layout tab_strip_place one_tab_per_folder double_click_closes_tab new_tab new_tab_folder last_tab
         single_window],
-    Sidebar: [home_recent_files home_hidden home_folded sidebar_collapsed sidebar_peek sidebar_follow
+    Sidebar: [home_recent_files home_hidden home_folded sidebar_collapsed sidebar_peek sidebar_peek_edge sidebar_follow
         collapsed_sections hidden_sections hidden_places place_order sidebar_order sidebar_foot sidebar_width sidebar_split],
     Operations: [fast_recycle fast_copy drag_default confirm_recycle warn_extension_change
         queue_same_drive verify_copies],

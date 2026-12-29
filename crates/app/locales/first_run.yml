@@ -452,7 +452,7 @@ update.admin_auto:
   ja: "自動でダウンロードしますが、Slide のフォルダーの変更には許可が必要なため、インストールは確認を待ちます"
   ru: "Скачивает сама, но папка Slide требует разрешения, поэтому установка ждёт вашего согласия"
   fr: "Télécharge automatiquement, mais le dossier d'Slide exige une autorisation : l'installation attend votre accord"
-  ko: "자동으로 다운로드하지만, Arke가 권한이 필요한 폴더에 있어 설치할 때 동의가 필요합니다"
+  ko: "자동으로 다운로드하지만, Slide가 권한이 필요한 폴더에 있어 설치할 때 동의가 필요합니다"
   th: "ดาวน์โหลดเอง แต่ Slide อยู่ในโฟลเดอร์ที่ต้องใช้สิทธิ์ การติดตั้งจึงรอให้คุณอนุญาต"
   vi: "Tự tải xuống, nhưng Slide nằm trong thư mục cần quyền nên việc cài đặt chờ bạn đồng ý"
   it: "Scarica da solo, ma Slide è in una cartella che richiede l'autorizzazione, quindi l'installazione attende la tua conferma"
@@ -490,7 +490,7 @@ update.admin_reinstall:
   ja: "自動更新に戻すには、Slide を既定のフォルダー（%LOCALAPPDATA%\\Programs\\Slide）に再インストールしてください。"
   ru: "Чтобы снова обновляться автоматически, переустановите Slide в папку по умолчанию (%LOCALAPPDATA%\\Programs\\Slide)."
   fr: "Pour retrouver les mises à jour automatiques, réinstallez Slide dans son dossier par défaut (%LOCALAPPDATA%\\Programs\\Slide)."
-  ko: "다시 자동으로 업데이트하려면 Arke를 기본 폴더(%LOCALAPPDATA%\\Programs\\Slide)에 다시 설치하세요."
+  ko: "다시 자동으로 업데이트하려면 Slide를 기본 폴더(%LOCALAPPDATA%\\Programs\\Slide)에 다시 설치하세요."
   th: "หากต้องการให้อัปเดตอัตโนมัติอีกครั้ง ให้ติดตั้ง Slide ใหม่ในโฟลเดอร์เริ่มต้น (%LOCALAPPDATA%\\Programs\\Slide)"
   vi: "Để tự động cập nhật trở lại, hãy cài lại Slide vào thư mục mặc định (%LOCALAPPDATA%\\Programs\\Slide)."
   it: "Per tornare agli aggiornamenti automatici, reinstalla Slide nella cartella predefinita (%LOCALAPPDATA%\\Programs\\Slide)."
@@ -561,7 +561,7 @@ update.ahead_of_stable:
   zh-TW: 這個測試版比正式版新；%{version} 正式版推出時，Slide 會自動換到正式版通道
   zh-CN: 此测试版比正式版新；%{version} 正式版发布时，Slide 会自动切换到正式版通道
   de: "Diese Testversion ist neuer als die stabile Version; Slide wechselt zum stabilen Kanal, sobald %{version} erscheint"
-  es: "Esta versión de prueba es más reciente que la estable; Slide cambia al canal estable cuando se publique %{version}"
+  es: "Esta versión de prueba es más reciente que la estable; Slide cambiará al canal estable cuando se publique %{version}"
   pt-BR: "Esta versão de teste é mais nova que a estável; o Slide muda para o canal estável quando a %{version} for lançada"
   ja: "このテスト版は安定版より新しいです。%{version} が公開されると、Slide は安定版チャンネルに切り替わります"
   ru: "Эта тестовая версия новее стабильного выпуска; Slide перейдет на стабильный канал, когда выйдет %{version}"
@@ -675,7 +675,7 @@ update.declined:
   zh-TW: "Windows 詢問權限時沒有按「是」。"
   zh-CN: "Windows 询问权限时没有点“是”。"
   de: "Die Windows-Nachfrage wurde nicht mit „Ja“ bestätigt."
-  es: "No se pulsó «Sí» cuando Windows pidió permiso."
+  es: "No se presionó “Sí” cuando Windows pidió permiso."
   pt-BR: "O pedido de permissão do Windows não recebeu um “Sim”."
   ja: "Windows の確認画面で [はい] が選ばれませんでした。"
   ru: "На запрос разрешения Windows не ответили «Да»."
@@ -789,7 +789,7 @@ update.repository:
   zh-TW: "加入 Slide 的套件庫後，%{manager} 才會收到 Slide 的新版本。"
   zh-CN: "添加 Slide 的软件源后，%{manager} 才会收到 Slide 的新版本。"
   de: "%{manager} sieht neue Versionen von Slide erst, wenn die Paketquelle von Slide hinzugefügt ist."
-  es: "%{manager} verá las nuevas versiones de Slide cuando se añada el repositorio de paquetes de Slide."
+  es: "%{manager} verá las nuevas versiones de Slide cuando se agregue el repositorio de paquetes de Slide."
   pt-BR: "O %{manager} só vê novas versões do Slide depois que o repositório de pacotes do Slide for adicionado."
   ja: "Slide のパッケージリポジトリを追加すると、%{manager} で Slide の新しいバージョンを受け取れます。"
   ru: "%{manager} увидит новые версии Slide, когда будет добавлен репозиторий пакетов Slide."
@@ -808,7 +808,7 @@ update.repository_how:
   zh-TW: "如何加入"
   zh-CN: "如何添加"
   de: "So fügen Sie sie hinzu"
-  es: "Cómo añadirlo"
+  es: "Cómo agregarlo"
   pt-BR: "Como adicionar"
   ja: "追加方法"
   ru: "Как добавить"
@@ -903,7 +903,7 @@ update.route_desc:
   zh-TW: "只用在更新。留空就直接連 GitHub"
   zh-CN: 只用于更新。留空就直接连接 GitHub
   de: Nur für Updates. Leer verbindet direkt mit GitHub
-  es: Solo para actualizaciones. Vacío usa GitHub directamente
+  es: Solo para actualizaciones. Si se deja vacío, se usa GitHub directamente
   pt-BR: Só para atualizações. Vazio usa o GitHub diretamente
   ja: 更新にだけ使います。空欄なら GitHub に直接接続します
   ru: "Только для обновлений. Если пусто, используется GitHub напрямую"
@@ -941,7 +941,7 @@ update.route_not_https:
   zh-TW: "請用 https:// 開頭的網址，或「主機:埠」格式的代理"
   zh-CN: "请使用 https:// 开头的网址，或“主机:端口”格式的代理"
   de: "Eine https://-Adresse oder einen Proxy als Host:Port angeben"
-  es: "Usa una dirección https:// o un proxy como host:puerto"
+  es: "Use una dirección https:// o un proxy con el formato host:puerto"
   pt-BR: "Use um endereço https:// ou um proxy como host:porta"
   ja: "https:// で始まるアドレスか、「ホスト:ポート」形式のプロキシを入力してください"
   ru: "Используйте адрес https:// или прокси в виде host:port"
@@ -960,7 +960,7 @@ update.route_socks:
   zh-TW: "不支援 SOCKS，請改用代理程式的 HTTP 或混合埠"
   zh-CN: 不支持 SOCKS，请改用代理程序的 HTTP 或混合端口
   de: SOCKS wird nicht unterstützt. Den HTTP- oder Mixed-Port des Proxys verwenden
-  es: SOCKS no es compatible. Usa el puerto HTTP o mixto del proxy
+  es: SOCKS no es compatible. Use el puerto HTTP o mixto del proxy
   pt-BR: SOCKS não é compatível. Use a porta HTTP ou mista do proxy
   ja: SOCKS には対応していません。プロキシの HTTP ポートまたは混合ポートを使ってください
   ru: "SOCKS не поддерживается. Используйте HTTP- или смешанный порт прокси"
@@ -1359,7 +1359,7 @@ whats_new.reopen:
   zh-TW: "之後可以從「設定 › 關於與更新」再打開這頁"
   zh-CN: "之后可以从“设置 › 关于与更新”再打开这页"
   de: "Sie können diese Seite erneut unter Einstellungen › Info und Updates öffnen"
-  es: "Puede abrir esta página de nuevo desde Configuración › Acerca de y actualizaciones"
+  es: "Puede abrir esta página de nuevo desde Configuración › Acerca de Slide y actualizaciones"
   pt-BR: "Você pode abrir esta página novamente em Configurações › Sobre e atualizações"
   ja: "このページは [設定] › [バージョン情報と更新] からもう一度開けます"
   ru: "Эту страницу можно открыть снова: Параметры › О программе и обновления"
@@ -2045,7 +2045,7 @@ welcome.source_arke_desc:
   zh-TW: "分頁在側邊欄，日期寫「今天」「昨天」"
   zh-CN: "标签页在侧边栏，日期写“今天”“昨天”"
   de: "Registerkarten in der Seitenleiste, Daten wie „Heute“ und „Gestern“"
-  es: "Pestañas en la barra lateral, fechas como «Hoy» y «Ayer»"
+  es: "Pestañas en la barra lateral, fechas como “Hoy” y “Ayer”"
   pt-BR: "Guias na barra lateral, datas como “Hoje” e “Ontem”"
   ja: "タブはサイドバー、日付は「今日」「昨日」"
   ru: "Вкладки на боковой панели, даты вида «Сегодня» и «Вчера»"
@@ -2311,7 +2311,7 @@ welcome.know_search_text:
   zh-TW: "按 %{keys} 打幾個字，不用先找到它在哪個資料夾。"
   zh-CN: "按 %{keys} 打几个字，不用先找到它在哪个文件夹。"
   de: "Drücken Sie %{keys} und tippen Sie ein paar Buchstaben. Der Ordner spielt keine Rolle."
-  es: "Pulse %{keys} y escriba unas letras. No hace falta saber en qué carpeta está."
+  es: "Presione %{keys} y escriba unas letras. No hace falta saber en qué carpeta está."
   pt-BR: "Pressione %{keys} e digite algumas letras. Não é preciso saber em que pasta está."
   ja: "%{keys} を押して数文字入力するだけ。どのフォルダーにあるか知らなくても見つかります。"
   ru: "Нажмите %{keys} и введите несколько букв. Помнить, в какой папке файл, не нужно."
@@ -2425,7 +2425,7 @@ welcome.know_menu_text:
   zh-TW: "加上自己的程式或指令碼，順序也能自己排。"
   zh-CN: "加上自己的程序或脚本，顺序也能自己排。"
   de: "Fügen Sie eigene Programme und Skripts hinzu und ordnen Sie alles nach Wunsch."
-  es: "Añada sus programas y scripts, y ponga todo en el orden que quiera."
+  es: "Agregue sus programas y scripts, y ponga todo en el orden que quiera."
   pt-BR: "Adicione seus programas e scripts e coloque tudo na ordem que quiser."
   ja: "自分のプログラムやスクリプトを追加して、好きな順に並べられます。"
   ru: "Добавьте свои программы и сценарии и расставьте все в удобном порядке."
@@ -2538,7 +2538,7 @@ welcome.tip:
   zh-TW: "之後可以在 設定 › 關於與更新 重新開啟歡迎頁。"
   zh-CN: "之后可以在 设置 › 关于与更新 重新打开欢迎页。"
   de: "Sie können die Willkommensseite unter Einstellungen › Info und Updates erneut öffnen."
-  es: "Puede volver a abrir la página de bienvenida en Configuración › Acerca de y actualizaciones."
+  es: "Puede volver a abrir la página de bienvenida en Configuración › Acerca de Slide y actualizaciones."
   pt-BR: "Você pode abrir a página de boas-vindas de novo em Configurações › Sobre e atualizações."
   ja: "ようこそページは [設定] › [バージョン情報と更新] からもう一度開けます。"
   ru: "Страницу приветствия можно открыть снова: Параметры › О программе и обновления."

@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, KeyBinding, SharedString, Subscription, Window,
+    App, Context, Entity, FocusHandle, Focusable, SharedString, Subscription, Window,
     WindowControlArea, actions, div, prelude::*,
 };
 
@@ -28,7 +28,7 @@ use crate::explorer::{Explorer, Services, StartClock};
 use crate::palette::LocationPalette;
 use crate::redraw::Stores;
 use crate::settings::{SettingsStore, TabLayout};
-use crate::theme::{self, UiFont as _};
+use crate::theme;
 
 mod arrange;
 mod dialogs;
@@ -174,6 +174,7 @@ actions!(
     ]
 );
 
+/// The keys that aren't a command's; the commands' are bound from their list (`commands.rs`).
 pub(crate) fn bind_keys(cx: &mut App) {
     crate::components::dialog::bind_keys(cx);
     settings_panel::bind_keys(cx);
@@ -185,51 +186,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
     crate::recycle_bin::bind_keys(cx);
     crate::home::bind_keys(cx);
     crate::page_filter::bind_keys(cx);
-    let ctx = Some("Workspace");
-    cx.bind_keys([
-        KeyBinding::new("ctrl-t", OpenPalette, ctx),
-        KeyBinding::new("ctrl-n", NewWindow, ctx),
-        KeyBinding::new("ctrl-shift-p", OpenCommandPalette, ctx),
-        KeyBinding::new("ctrl-w", CloseTab, ctx),
-        KeyBinding::new("ctrl-shift-t", ReopenClosedTab, ctx),
-        KeyBinding::new("ctrl-f4", CloseTab, ctx),
-        KeyBinding::new("ctrl-tab", NextTab, ctx),
-        KeyBinding::new("ctrl-pagedown", NextTab, ctx),
-        KeyBinding::new("ctrl-shift-tab", PrevTab, ctx),
-        KeyBinding::new("ctrl-pageup", PrevTab, ctx),
-        KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
-        KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
-        KeyBinding::new("ctrl-shift-w", OpenWorkspaces, ctx),
-        KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
-        KeyBinding::new("ctrl-p", PrintPdf, ctx),
-        KeyBinding::new("ctrl-f", crate::explorer::FocusFilter, Some("PdfPage")),
-        KeyBinding::new("alt-left", crate::explorer::GoBack, Some("PdfPage")),
-        KeyBinding::new("alt-right", crate::explorer::GoForward, Some("PdfPage")),
-        KeyBinding::new("ctrl-shift--", pdf::PdfRotateLeft, Some("PdfPage")),
-        KeyBinding::new("ctrl-_", pdf::PdfRotateLeft, Some("PdfPage")),
-        KeyBinding::new("ctrl-shift-=", pdf::PdfRotateRight, Some("PdfPage")),
-        KeyBinding::new("ctrl-+", pdf::PdfRotateRight, Some("PdfPage")),
-        KeyBinding::new("f3", pdf::PdfNextMatch, Some("PdfPage")),
-        KeyBinding::new("shift-f3", pdf::PdfPrevMatch, Some("PdfPage")),
-        KeyBinding::new("home", pdf::PdfFirstPage, Some("PdfPage")),
-        KeyBinding::new("end", pdf::PdfLastPage, Some("PdfPage")),
-        KeyBinding::new("pageup", pdf::PdfPrevPage, Some("PdfPage")),
-        KeyBinding::new("left", pdf::PdfPrevPage, Some("PdfPage")),
-        KeyBinding::new("pagedown", pdf::PdfNextPage, Some("PdfPage")),
-        KeyBinding::new("right", pdf::PdfNextPage, Some("PdfPage")),
-        KeyBinding::new("ctrl-=", pdf::PdfZoomIn, Some("PdfPage")),
-        KeyBinding::new("ctrl--", pdf::PdfZoomOut, Some("PdfPage")),
-        KeyBinding::new("ctrl-0", pdf::PdfResetZoom, Some("PdfPage")),
-        KeyBinding::new("ctrl-g", pdf::PdfGoToPage, Some("PdfPage")),
-        KeyBinding::new("w", pdf::PdfFitWidth, Some("PdfPage")),
-        KeyBinding::new("p", pdf::PdfFitPage, Some("PdfPage")),
-        KeyBinding::new("ctrl-c", pdf::PdfCopyText, Some("PdfPage")),
-        KeyBinding::new("ctrl-z", pdf::PdfUndoMark, Some("PdfPage")),
-        KeyBinding::new("ctrl-shift-h", pdf::PdfHighlight, Some("PdfPage")),
-        KeyBinding::new("ctrl-shift-o", pdf::PdfOutline, Some("PdfPage")),
-        KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
-        KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
-    ]);
     sidebar_keys::bind_keys(cx);
     // After the keys of the whole window: in a table Tab goes to the next cell first.
     project::tables::bind_keys(cx);
@@ -240,27 +196,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
     // go into the box and back (#1431).
     menuprefs::bind_keys(cx);
     menu_editor::bind_keys(cx);
-    // The folder keys also work on the pages that cover a tab (Home, Settings, the Recycle Bin,
-    // What's new), which step aside for the folder under them (#77).
-    for page in [
-        "HomePage",
-        "SettingsPage",
-        "RecycleBin",
-        "WhatsNewPage",
-        "ProjectPage",
-    ] {
-        let page = Some(page);
-        cx.bind_keys([
-            KeyBinding::new("alt-left", crate::explorer::GoBack, page),
-            KeyBinding::new("alt-right", crate::explorer::GoForward, page),
-            KeyBinding::new("alt-up", crate::explorer::GoUp, page),
-            KeyBinding::new("ctrl-l", crate::explorer::FocusPathBar, page),
-            KeyBinding::new("alt-d", crate::explorer::FocusPathBar, page),
-            KeyBinding::new("ctrl-f", crate::explorer::FocusFilter, page),
-            KeyBinding::new("ctrl-shift-f", crate::explorer::FocusSearch, page),
-            KeyBinding::new("ctrl-k", crate::explorer::FocusComputerSearch, page),
-        ]);
-    }
 }
 
 struct Pane {
@@ -421,16 +356,13 @@ impl Render for DraggedTab {
                 )
                 .child(pindrop::action_label())
         });
-        div()
+        theme::lifted(div())
             .h(theme::h_row())
             .px(theme::s_8())
             .flex()
             .items_center()
             .gap(theme::s_8())
             .rounded(theme::r_8())
-            .bg(theme::overlay())
-            .shadow(theme::elev_float())
-            .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
             .child(sidebar::page_or_root(self.page, self.root.as_ref()))

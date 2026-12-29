@@ -14,7 +14,6 @@ use gpui::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle, SharedString,
     Window, div, prelude::*,
 };
-use rust_i18n::t;
 
 use super::rows::{
     Ui, card, choice_with, readable, set, sub_row_from, switch, text_button, under_title,
@@ -669,7 +668,7 @@ fn application_rows() -> Vec<(String, String)> {
         ),
         (
             t!("settings.details_based_on").into_owned(),
-            "Arke 0.14.2".into(),
+            "Arke 0.15.2".into(),
         ),
     ];
     rows.retain(|(_, value)| !value.is_empty());
