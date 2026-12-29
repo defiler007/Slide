@@ -280,6 +280,8 @@ pub(crate) struct ProjectPane {
     reload_applied: u64,
     /// Reloads up to this one began before the last save here, so their checklist is older.
     list_saved_at: u64,
+    /// How many codes and texts of steps are being saved.
+    wording_saves: usize,
     /// Counts checklists opened and closed, so that a slow one does not come up over a later one.
     open_token: u64,
     /// Signed checklists that take no changes, by path relative to the project root. `None` while
@@ -1602,6 +1604,7 @@ impl ProjectPane {
             reload_token: 0,
             reload_applied: 0,
             list_saved_at: 0,
+            wording_saves: 0,
             open_token: 0,
             locked: Some(std::collections::BTreeSet::new()),
             unlock_reason: None,
@@ -8636,6 +8639,7 @@ impl ProjectPane {
             .as_ref()
             .and_then(|list| list.step(&step_id))
             .is_some_and(|step| step.answer_type != answer_type);
+        self.wording_saves += 1;
         cx.spawn_in(window, async move |this, cx| {
             let edited = cx
                 .background_spawn({
@@ -8647,25 +8651,29 @@ impl ProjectPane {
                     }
                 })
                 .await;
-            let _ = this.update_in(cx, |pane, window, cx| match edited {
-                Ok((path, _)) if pane.checklist_path.as_ref() != Some(&path) => {}
-                Ok((_, list)) if pane.holds_newer(&list) => {}
-                Ok((path, list)) => {
-                    if type_changed {
-                        pane.show_edited(path, list, window, cx);
-                    } else {
-                        pane.list_saved_at = pane.reload_token;
-                        pane.refresh_open_checklist(list, cx);
+            let _ = this.update_in(cx, |pane, window, cx| {
+                pane.wording_saves -= 1;
+                cx.notify();
+                match edited {
+                    Ok((path, _)) if pane.checklist_path.as_ref() != Some(&path) => {}
+                    Ok((_, list)) if pane.holds_newer(&list) => {}
+                    Ok((path, list)) => {
+                        if type_changed {
+                            pane.show_edited(path, list, window, cx);
+                        } else {
+                            pane.list_saved_at = pane.reload_token;
+                            pane.refresh_open_checklist(list, cx);
+                        }
+                        cx.notify();
                     }
-                    cx.notify();
-                }
-                Err(arke_project::Error::StepComplete) => {
-                    pane.error = Some(t!("project.step_complete").to_string());
-                    cx.notify();
-                }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
+                    Err(arke_project::Error::StepComplete) => {
+                        pane.error = Some(t!("project.step_complete").to_string());
+                        cx.notify();
+                    }
+                    Err(error) => {
+                        pane.error = Some(error_text(&error));
+                        cx.notify();
+                    }
                 }
             });
         })

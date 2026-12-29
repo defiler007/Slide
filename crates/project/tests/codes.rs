@@ -16,8 +16,8 @@ use arke_project::{
     Actor, AnswerType, AnswerValue, Book, CellId, Checklist, Error, NumberStyle, Placed, Renumber,
     Role, RuleWhen, Step, StepPatch, StepRule, TableEdit, Verdict, add_step, add_table_step,
     clean_code_begin, code_begin, create_checklist, create_project, docs_dir, edit_table,
-    load_checklist, load_history, new_codes, renumber_steps, save_answers, set_checklist_title,
-    set_signoff, set_step_rules, update_step,
+    load_checklist, load_history, new_codes, recommended_code, renumber_steps, save_answers,
+    set_checklist_title, set_signoff, set_step_rules, update_step,
 };
 
 fn me() -> Actor {
@@ -141,6 +141,8 @@ fn new_steps_go_on_with_the_chosen_code() {
 #[test]
 fn what_codes_can_begin_with() {
     let clean = |typed| clean_code_begin(typed);
+    // In capitals this letter is three signs.
+    assert_eq!(recommended_code("Μαΐου 2026"), "ΜΑΙΟΥ");
     assert_eq!(clean(" SUBST- ").as_deref(), Some("SUBST"));
     assert_eq!(clean("Α.1/β").as_deref(), Some("Α.1/β"));
     for wrong in ["", " - ", "A!B", "A'B", "[A]", "A,B", &"A".repeat(21)] {
