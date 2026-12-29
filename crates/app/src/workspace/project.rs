@@ -150,6 +150,54 @@ fn watch_matters(root: &Path, event: &WatchEvent) -> bool {
     }
 }
 
+/// Whether `event` is about what Slide keeps of the project at `root`, such as its settings and
+/// tags. The folders in there are of no matter: locks, who has what open, and the history, which
+/// is written together with something else.
+#[cfg(any(test, not(windows)))]
+pub(crate) fn data_change_matters(root: &Path, event: &WatchEvent) -> bool {
+    let data = root.join(arke_project::DATA_DIR);
+    let folders = [
+        arke_project::LOCKS_DIR,
+        arke_project::OPEN_DIR,
+        arke_project::HISTORY_DIR,
+    ]
+    .map(|name| data.join(name));
+    match event {
+        WatchEvent::Changed(paths) => paths.iter().any(|path| {
+            path.parent() == Some(data.as_path())
+                && !folders.contains(path)
+                && path.extension().is_none_or(|ext| ext != "tmp")
+        }),
+        WatchEvent::Rescan | WatchEvent::Partial => true,
+    }
+}
+
+/// Watches what Slide keeps of the project at `root`. Only the file systems that say nothing at a
+/// folder when something changes in a folder in it need that: Windows' says it to whoever watches
+/// the project's own folder.
+#[cfg(not(windows))]
+fn watch_project_data(
+    fs: &dyn Fs,
+    root: PathBuf,
+    wake: flume::Sender<()>,
+) -> Option<Box<dyn Send>> {
+    let data = root.join(arke_project::DATA_DIR);
+    fs.watch(
+        &data,
+        Box::new(move |event| {
+            if data_change_matters(&root, &event) {
+                let _ = wake.send(());
+            }
+        }),
+    )
+    .ok()
+}
+
+#[cfg(windows)]
+fn watch_project_data(_: &dyn Fs, _: PathBuf, _: flume::Sender<()>) -> Option<Box<dyn Send>> {
+    None
+}
+
 /// A project or checklist covering a tab.
 #[expect(
     clippy::struct_excessive_bools,
@@ -189,6 +237,7 @@ pub(crate) struct ProjectPane {
     watching: bool,
     docs_watch: Option<Box<dyn Send>>,
     root_watch: Option<Box<dyn Send>>,
+    data_watch: Option<Box<dyn Send>>,
     search: Option<Entity<SearchBox>>,
     finding: ProjectSearch,
     selected: Option<PathBuf>,
@@ -1406,6 +1455,7 @@ impl ProjectPane {
             watching: false,
             docs_watch: None,
             root_watch: None,
+            data_watch: None,
             search: None,
             finding: ProjectSearch::new(cx),
             selected: None,
@@ -2021,9 +2071,11 @@ impl ProjectPane {
         let docs = arke_project::docs_dir(&root);
         let fs = Arc::clone(&self.fs);
         let (wake, changes) = flume::unbounded::<WatchEvent>();
+        let (data_wake, data_changes) = flume::unbounded();
         let (ready_tx, ready_rx) = flume::bounded(1);
         let docs_root = root.clone();
         crate::explorer::spawn_thread("project-watch", move || {
+            let data_watch = watch_project_data(&*fs, docs_root.clone(), data_wake);
             let docs_wake = wake.clone();
             let docs_filter = docs_root.clone();
             let docs_watch = fs.watch_tree(
@@ -2043,13 +2095,25 @@ impl ProjectPane {
                     }
                 }),
             );
-            let _ = ready_tx.send((docs_watch.ok(), root_watch.ok()));
+            let _ = ready_tx.send((docs_watch.ok(), root_watch.ok(), data_watch));
         });
+        cx.spawn_in(window, async move |this, cx| {
+            while data_changes.recv_async().await.is_ok() {
+                cx.background_executor().timer(COPY_WAIT).await;
+                let _ = data_changes.drain().count();
+                // Only read: writing there would be the next change.
+                let _ = this.update_in(cx, |pane, window, cx| {
+                    pane.reload_if_docs_changed(window, cx);
+                });
+            }
+        })
+        .detach();
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(started) = ready_rx.recv_async().await {
                 let _ = this.update(cx, |pane, _| {
                     pane.docs_watch = started.0;
                     pane.root_watch = started.1;
+                    pane.data_watch = started.2;
                 });
             }
             while changes.recv_async().await.is_ok() {

@@ -364,10 +364,12 @@ fn closed_setup_does_not_come_back(cx: &mut TestAppContext) {
     wait_for_row(cx, "project-setup-close");
     press_drawn(cx, "project-setup-close".into());
     wait_for_row(cx, "project-row-Planning");
+    // Its folders are watched by then.
+    let_refresh(cx);
     let me = project_actor();
     let docs = arke_project::docs_dir(&project.root);
     arke_project::create_checklist(&project.root, &docs, "Later", &me).unwrap();
-    wait_for_row(cx, "project-row-Later.list");
+    wait_for_refresh(cx, "project-row-Later.list");
     assert!(cx.debug_bounds("project-setup-close").is_none());
 }
 
@@ -864,6 +866,25 @@ fn project_watch_ignores_bookkeeping_writes() {
         root,
         &root.join(".slide-docs").join("Planning").join("sample.pdf")
     ));
+}
+
+#[test]
+fn what_slide_keeps_of_a_project_is_followed_without_its_locks() {
+    let root = Path::new("work").join("Client");
+    let data = root.join(arke_project::DATA_DIR);
+    let matters = |paths: &[PathBuf]| {
+        let event = arke_core::fs::WatchEvent::Changed(paths.to_vec());
+        crate::workspace::project::data_change_matters(&root, &event)
+    };
+    let settings = data.join("project.json");
+    assert!(matters(&[data.join(".1.tmp"), settings.clone()]));
+    assert!(!matters(&[data.join(".1.tmp")]));
+    assert!(!matters(&[data
+        .join(arke_project::LOCKS_DIR)
+        .join("project.lock")]));
+    assert!(!matters(&[data.join(arke_project::OPEN_DIR)]));
+    assert!(!matters(&[data, root.join("Client.slide")]));
+    assert!(matters(&[settings]));
 }
 
 #[gpui::test]
