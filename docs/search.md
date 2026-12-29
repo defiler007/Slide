@@ -15,7 +15,7 @@ exact matches only. Filters can also be typed and combined:
 | `dm:` | `dm:today`, `dm:7d`, `dm:2026-11`, `dm:>2026-01-01` | Date modified: a keyword, the last N hours/days/weeks, or a date range |
 | `file:` / `folder:` | `folder: photos` | Only files or only folders |
 | `folder\name` | `docs\report` | Name inside a folder whose name matches `docs` |
-| `content:` | `content:"due date"` | Text inside files, including PDF and Office documents (this folder and subfolders) |
+| `content:` | `content:"due date"` | Text inside files, including PDF and Office documents, also .doc, .xls and .ppt (this folder and subfolders) |
 
 Pick a tag from **Tags** in the search panel, or click one in the sidebar to find what has it on
 the whole computer. **All tagged files** matches any tag (`tag:*`); **No tag filter** removes the tag

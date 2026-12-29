@@ -6,15 +6,23 @@
 //! sheet dimensions nor a string count determines an allocation. Formulas are cached values only.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::io::{Read, Seek, SeekFrom};
 
+use cfb::{CompoundFile, Stream};
+
+use super::search::{Scan, Step, open};
 use super::{Malformed, OfficeError, Result, Workbook, bytes, dword, take, word};
 use crate::office::{
-    Cell, MAX_CELL, MAX_PART, MAX_STYLE_ITEMS, SHEET_COLS, SHEET_ROWS, Sheet, builtin_format,
-    classify_format, format_number,
+    Cell, Format, MAX_CELL, MAX_PART, MAX_STYLE_ITEMS, SHEET_COLS, SHEET_ROWS, Sheet,
+    builtin_format, classify_format, format_number,
 };
 
 const BOF: u16 = 0x0809;
 const EOF: u16 = 0x000a;
+const FILE_PASS: u16 = 0x002f;
+const BOUND_SHEET: u16 = 0x0085;
+const SST: u16 = 0x00fc;
 const CONTINUE: u16 = 0x003c;
 const LABEL_SST: u16 = 0x00fd;
 const LABEL: u16 = 0x0204;
@@ -34,8 +42,8 @@ const MAX_STRINGS: usize = 65_536;
 fn record<'a>(input: &mut &'a [u8]) -> Result<(u16, &'a [u8])> {
     let header = take(input, 4)?;
     let kind = word(header, 0)?;
-    if kind == 0x002f {
-        // FilePass, before any encrypted records
+    if kind == FILE_PASS {
+        // Before any encrypted records
         return Err(OfficeError::Protected);
     }
     Ok((kind, take(input, usize::from(word(header, 2)?))?))
@@ -143,24 +151,8 @@ impl Globals {
             let (kind, body) = record(&mut input)?;
             match kind {
                 EOF => return Ok(globals),
-                0x0022 => globals.date1904 = word(body, 0)? != 0,
-                0x00e0 if globals.formats.len() < MAX_STYLE_ITEMS => {
-                    globals.formats.push(word(body, 2)?);
-                }
-                0x041e if globals.custom.len() < MAX_STYLE_ITEMS => {
-                    let id = word(body, 0)?;
-                    // One that can't be read costs its cells their format, not the workbook.
-                    if let Ok(code) = (Strings {
-                        part: &body[2..],
-                        rest: &[],
-                    })
-                    .read(false)
-                    {
-                        globals.custom.insert(id, code);
-                    }
-                }
                 // BoundSheet8: visible worksheets only (not charts, macros or VB modules).
-                0x0085 if word(body, 4)? == 0 => {
+                BOUND_SHEET if word(body, 4)? == 0 => {
                     if globals.sheets.len() == MAX_SHEETS {
                         globals.truncated = true;
                         continue;
@@ -172,7 +164,7 @@ impl Globals {
                     .read(true)?;
                     globals.sheets.push((name, dword(body, 0)? as usize));
                 }
-                0x00fc => {
+                SST => {
                     let count = dword(body, 4)? as usize;
                     let mut strings = Strings {
                         part: &body[8..],
@@ -188,21 +180,45 @@ impl Globals {
                         globals.strings.push(strings.read(false)?);
                     }
                 }
-                _ => {}
+                _ => globals.style(kind, body)?,
             }
         }
+    }
+
+    /// Takes in a record that tells how numbers are shown.
+    fn style(&mut self, kind: u16, body: &[u8]) -> Result<()> {
+        match kind {
+            0x0022 => self.date1904 = word(body, 0)? != 0,
+            0x00e0 if self.formats.len() < MAX_STYLE_ITEMS => self.formats.push(word(body, 2)?),
+            0x041e if self.custom.len() < MAX_STYLE_ITEMS => {
+                let id = word(body, 0)?;
+                // One that can't be read costs its cells their format, not the workbook.
+                if let Ok(code) = (Strings {
+                    part: &body[2..],
+                    rest: &[],
+                })
+                .read(false)
+                {
+                    self.custom.insert(id, code);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn format(&self, xf: u16) -> Format {
+        let id = self.formats.get(usize::from(xf)).copied().unwrap_or(0);
+        self.custom
+            .get(&id)
+            .map_or_else(|| builtin_format(u32::from(id)), |c| classify_format(c))
     }
 
     fn number(&self, xf: u16, value: f64) -> Result<Cell> {
         if !value.is_finite() {
             return Err(Malformed);
         }
-        let id = self.formats.get(usize::from(xf)).copied().unwrap_or(0);
-        let format = self
-            .custom
-            .get(&id)
-            .map_or_else(|| builtin_format(u32::from(id)), |c| classify_format(c));
-        let text = format_number(&value.to_string(), &format, self.date1904);
+        let text = format_number(&value.to_string(), &self.format(xf), self.date1904);
         Ok(Cell {
             text,
             numeric: true,
@@ -370,4 +386,245 @@ pub(super) fn read(data: &[u8], index: usize) -> Result<Workbook> {
         index,
         sheet,
     })
+}
+
+/// The records of the workbook stream, read one at a time.
+struct Records<F> {
+    input: Stream<F>,
+    kind: u16,
+    body: Vec<u8>,
+    /// How much of `body` the string being read has used.
+    at: usize,
+    /// The record is still to be handled: a string that should go on in it ended early.
+    unused: bool,
+}
+
+impl<F: Read + Seek> Records<F> {
+    fn next<T>(&mut self, scan: &mut Scan<T>) -> Step<T> {
+        self.at = 0;
+        if std::mem::take(&mut self.unused) {
+            return Ok(());
+        }
+        scan.read(4)?;
+        let mut header = [0; 4];
+        self.input.read_exact(&mut header)?;
+        self.kind = word(&header, 0)?;
+        let len = word(&header, 2)?;
+        if self.kind == FILE_PASS {
+            return Err(OfficeError::Protected.into());
+        }
+        scan.read(len.into())?;
+        scan.part(4 + u64::from(len))?;
+        self.body.resize(len.into(), 0);
+        self.input.read_exact(&mut self.body)?;
+        Ok(())
+    }
+
+    /// Goes to the substream at `offset`, which must be of this kind.
+    fn start<T>(&mut self, offset: u32, kind: u16, scan: &mut Scan<T>) -> Step<T> {
+        self.input.seek(SeekFrom::Start(offset.into()))?;
+        self.unused = false;
+        self.next(scan)?;
+        if self.kind != BOF || word(&self.body, 0)? != 0x0600 || word(&self.body, 2)? != kind {
+            return Err(Malformed.into());
+        }
+        Ok(())
+    }
+
+    /// Goes on with a string in the next record.
+    fn advance<T>(&mut self, scan: &mut Scan<T>) -> Step<T> {
+        self.next(scan)?;
+        if self.kind != CONTINUE || self.body.is_empty() {
+            self.unused = true;
+            return Err(Malformed.into());
+        }
+        Ok(())
+    }
+
+    /// Searches the string at `at`, laid out as [`Strings`] says.
+    fn string<T>(&mut self, scan: &mut Scan<T>) -> Step<T> {
+        if self.at == self.body.len() {
+            self.advance(scan)?;
+        }
+        let mut chars = usize::from(word(&self.body, self.at)?);
+        let [flags] = bytes(&self.body, self.at + 2)?;
+        self.at += 3;
+        let mut wide = flags & 1 != 0;
+        let mut skip = 0;
+        if flags & 8 != 0 {
+            skip = u64::from(word(&self.body, self.at)?) * 4;
+            self.at += 2;
+        }
+        if flags & 4 != 0 {
+            skip += u64::from(dword(&self.body, self.at)?);
+            self.at += 4;
+        }
+        while chars > 0 {
+            if self.at == self.body.len() {
+                self.advance(scan)?;
+                wide = self.body[0] & 1 != 0;
+                self.at = 1;
+            }
+            let width = if wide { 2 } else { 1 };
+            let n = chars.min((self.body.len() - self.at) / width);
+            if n == 0 {
+                return Err(Malformed.into());
+            }
+            let part = &self.body[self.at..self.at + n * width];
+            for unit in part.chunks_exact(width) {
+                let unit = u16::from_le_bytes([unit[0], unit.get(1).copied().unwrap_or(0)]);
+                if let Some(c) = scan.char(unit) {
+                    scan.push(if c.is_control() { ' ' } else { c })?;
+                }
+            }
+            self.at += n * width;
+            chars -= n;
+        }
+        // Formatting runs and phonetic guides
+        while skip > 0 {
+            if self.at == self.body.len() {
+                self.advance(scan)?;
+            }
+            let n = skip.min((self.body.len() - self.at) as u64);
+            self.at += n as usize;
+            skip -= n;
+        }
+        scan.end_line()
+    }
+
+    /// Searches the shared strings, and adds the offsets of the worksheets to `sheets`.
+    fn globals<T>(
+        &mut self,
+        globals: &mut Globals,
+        sheets: &mut Vec<u32>,
+        scan: &mut Scan<T>,
+    ) -> Step<T> {
+        loop {
+            self.next(scan)?;
+            match self.kind {
+                EOF => return Ok(()),
+                // Worksheets, hidden ones too (not charts, macros or VB modules)
+                BOUND_SHEET if bytes(&self.body, 5)? == [0] => sheets.push(dword(&self.body, 0)?),
+                SST => {
+                    let count = dword(&self.body, 4)?;
+                    self.at = 8;
+                    let read = (0..count).try_for_each(|_| self.string(scan));
+                    scan.finish_part(read)?;
+                }
+                kind => globals.style(kind, &self.body)?,
+            }
+        }
+    }
+
+    /// Searches the values of a worksheet, but for the shared strings.
+    fn worksheet<T>(&mut self, offset: u32, numbers: &mut Numbers, scan: &mut Scan<T>) -> Step<T> {
+        self.start(offset, 0x0010, scan)?;
+        // Charts in the sheet have substreams of their own.
+        let mut nested = 0_usize;
+        loop {
+            self.next(scan)?;
+            match self.kind {
+                BOF => nested += 1,
+                EOF if nested == 0 => return Ok(()),
+                EOF => nested -= 1,
+                _ if nested != 0 => {}
+                LABEL | RSTRING => {
+                    self.at = 6;
+                    let read = if self.body.len() < 6 {
+                        Err(Malformed.into())
+                    } else {
+                        self.string(scan)
+                    };
+                    scan.finish_part(read)?;
+                }
+                // Text that a formula resulted in
+                STRING => {
+                    let read = self.string(scan);
+                    scan.finish_part(read)?;
+                }
+                BOOL_ERR | RK | MUL_RK | FORMULA | NUMBER => {
+                    let read = numbers.search(self.kind, &self.body, scan);
+                    scan.finish_part(read)?;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Cells whose value is in the record itself.
+struct Numbers {
+    globals: Globals,
+    /// By cell format: reading a format code for each cell would take longer than the rest.
+    formats: HashMap<u16, Format>,
+}
+
+impl Numbers {
+    fn search<T>(&mut self, kind: u16, body: &[u8], scan: &mut Scan<T>) -> Step<T> {
+        match kind {
+            MUL_RK => {
+                // The row and first column, pairs of format and value, and the last column
+                let pairs = body
+                    .get(4..body.len().saturating_sub(2))
+                    .ok_or(Malformed)?
+                    .as_chunks::<6>()
+                    .0;
+                for pair in pairs {
+                    self.number(word(pair, 0)?, rk(dword(pair, 2)?), scan)?;
+                }
+                Ok(())
+            }
+            RK => self.number(word(body, 4)?, rk(dword(body, 6)?), scan),
+            BOOL_ERR => scan.line(&boolean_or_error(&bytes(body, 6)?)),
+            // The result isn't a number. A text is in a String record after this one.
+            FORMULA if word(body, 12)? == 0xffff => match body[6] {
+                result @ (1 | 2) => scan.line(&boolean_or_error(&[body[8], result - 1])),
+                _ => Ok(()),
+            },
+            _ => self.number(word(body, 4)?, f64::from_le_bytes(bytes(body, 6)?), scan),
+        }
+    }
+
+    /// A number as shown, and as stored if that differs: both are what people look for.
+    fn number<T>(&mut self, xf: u16, value: f64, scan: &mut Scan<T>) -> Step<T> {
+        if !value.is_finite() {
+            return Err(Malformed.into());
+        }
+        let format = match self.formats.entry(xf) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(self.globals.format(xf)),
+        };
+        let stored = value.to_string();
+        let shown = format_number(&stored, format, self.globals.date1904);
+        scan.line(&shown)?;
+        if shown == stored {
+            Ok(())
+        } else {
+            scan.line(&stored)
+        }
+    }
+}
+
+pub(super) fn search<F: Read + Seek, T>(file: &mut CompoundFile<F>, scan: &mut Scan<T>) -> Step<T> {
+    let mut records = Records {
+        input: open(file, "Workbook")?,
+        kind: 0,
+        body: Vec::new(),
+        at: 0,
+        unused: false,
+    };
+    records.start(0, 0x0005, scan)?;
+    let mut globals = Globals::default();
+    let mut sheets = Vec::new();
+    let read = records.globals(&mut globals, &mut sheets, scan);
+    scan.finish_part(read)?;
+    let mut numbers = Numbers {
+        globals,
+        formats: HashMap::new(),
+    };
+    for offset in sheets {
+        let read = records.worksheet(offset, &mut numbers, scan);
+        scan.finish_part(read)?;
+    }
+    Ok(())
 }

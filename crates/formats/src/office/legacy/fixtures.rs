@@ -104,3 +104,101 @@ pub fn xls() -> Vec<u8> {
     record(&mut cells, 0x00fd, &[0; 10]);
     workbook(&globals, &cells)
 }
+
+pub(super) const CONTAINER: u16 = 0xf;
+
+/// One PowerPoint record: `head` is its version and instance.
+pub(super) fn ppt_record(head: u16, kind: u16, body: &[u8]) -> Vec<u8> {
+    let mut record = Vec::new();
+    record.extend(head.to_le_bytes());
+    record.extend(kind.to_le_bytes());
+    record.extend((body.len() as u32).to_le_bytes());
+    record.extend(body);
+    record
+}
+
+/// A text atom in UTF-16.
+pub(super) fn ppt_text(kind: u16, text: &str) -> Vec<u8> {
+    let units: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    ppt_record(0, kind, &units)
+}
+
+/// A slide with a text box that has this text atom.
+pub(super) fn ppt_slide(atom: &[u8]) -> Vec<u8> {
+    let text_box = ppt_record(CONTAINER, 0xf00d, atom);
+    let drawing = ppt_record(CONTAINER, 0x040c, &text_box);
+    ppt_record(CONTAINER, 0x03ee, &drawing)
+}
+
+/// The document object: a slide list with these ids and outline texts, a master with the id 90,
+/// a footer and the name of a font.
+pub(super) fn ppt_document(slides: &[(u32, &str)]) -> Vec<u8> {
+    let listed = |id: u32| {
+        let mut body = id.to_le_bytes().to_vec();
+        body.resize(20, 0);
+        ppt_record(0, 0x03f3, &body)
+    };
+    let mut outline = Vec::new();
+    for (id, text) in slides {
+        outline.extend(listed(*id));
+        outline.extend(ppt_text(0x0fa0, text));
+    }
+    let masters = [listed(90), ppt_text(0x0fa0, "master outline")].concat();
+    let body = [
+        ppt_record(CONTAINER, 0x03f2, &ppt_text(0x0fba, "Arial")),
+        // Marked as a container, but what is in it is a zip: Office writes it like this.
+        ppt_record(CONTAINER, 0x0428, b"PK\x03\x04\x14\0\x06\0\x08\0\0\0"),
+        ppt_record(CONTAINER | 1 << 4, 0x0ff0, &masters),
+        ppt_record(CONTAINER, 0x0ff0, &outline),
+        ppt_record(CONTAINER | 3 << 4, 0x0fd9, &ppt_text(0x0fba, "the footer")),
+    ]
+    .concat();
+    ppt_record(CONTAINER, 0x03e8, &body)
+}
+
+/// Adds a save with these objects, by id (1 is the document). Returns the offset of its edit.
+pub(super) fn ppt_save(stream: &mut Vec<u8>, last: u32, objects: &[(u32, Vec<u8>)]) -> u32 {
+    let mut directory = Vec::new();
+    for (id, object) in objects {
+        directory.extend((id | 1 << 20).to_le_bytes());
+        directory.extend((stream.len() as u32).to_le_bytes());
+        stream.extend(object);
+    }
+    let place = stream.len() as u32;
+    stream.extend(ppt_record(0, 0x1772, &directory));
+    let edit = stream.len() as u32;
+    let body: Vec<u8> = [0, 0, last, place, 1, 100, 0]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    stream.extend(ppt_record(0, 0x0ff5, &body));
+    edit
+}
+
+pub(super) fn ppt_user(edit: u32, token: u32) -> Vec<u8> {
+    let body: Vec<u8> = [20, token, edit]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    ppt_record(0, 0x0ff6, &body)
+}
+
+pub(super) fn ppt_file(stream: &[u8], edit: u32) -> Vec<u8> {
+    compound(&[
+        ("PowerPoint Document", stream),
+        ("Current User", &ppt_user(edit, 0xe391_c05f)),
+    ])
+}
+
+/// Presentation with these texts, each in a text box on a slide of its own.
+pub fn ppt(slides: &[&str]) -> Vec<u8> {
+    let ids: Vec<_> = (2..).zip(slides).map(|(id, _)| (id, "")).collect();
+    let mut objects = vec![(1, ppt_document(&ids))];
+    for ((id, _), text) in ids.iter().zip(slides) {
+        objects.push((*id, ppt_slide(&ppt_text(0x0fa0, text))));
+    }
+    objects.push((90, ppt_slide(&ppt_text(0x0fa0, "Click to edit"))));
+    let mut stream = Vec::new();
+    let edit = ppt_save(&mut stream, 0, &objects);
+    ppt_file(&stream, edit)
+}

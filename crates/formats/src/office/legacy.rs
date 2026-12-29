@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Read only the main story of a Word 97–2003 file or one BIFF8 worksheet. The compound
-//! file reader handles sector chains; no embedded object, macro or external reference is opened.
+//! Read the binary Office 97–2003 formats. The preview reads only the main story of a Word file
+//! or one BIFF8 worksheet; the text search (`search`) reads all of them. The compound file
+//! reader handles sector chains; no embedded object, macro or external reference is opened.
 
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
@@ -13,7 +14,11 @@ use super::{Document, OfficeError, Workbook};
 use OfficeError::Malformed;
 
 mod doc;
+mod ppt;
+mod search;
 mod xls;
+
+pub use search::search_legacy;
 
 #[cfg(any(test, feature = "test-support"))]
 pub(super) mod fixtures;
