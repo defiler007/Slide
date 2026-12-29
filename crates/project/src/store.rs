@@ -30,6 +30,7 @@ use crate::{
 };
 
 mod checks;
+mod codes;
 mod copies;
 mod history;
 mod import;
@@ -43,6 +44,10 @@ mod updates;
 
 use checks::{Record, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
+pub use codes::{
+    NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
+};
+use codes::{first_code, next_new_code};
 use copies::renew_alone;
 pub use history::{HistoryCache, load_history};
 pub use import::{
@@ -350,6 +355,7 @@ fn sample_checklist() -> Checklist {
         tag_source: None,
         library: None,
         taken: Vec::new(),
+        code_begin: String::new(),
     }
 }
 
@@ -1228,9 +1234,6 @@ fn lock_shared(root: &Path, name: &str) -> Result<FileLock, Error> {
     FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(name))
 }
 
-/// How many letters of a checklist's title begin the codes of its new steps.
-const CODE_LETTERS: usize = 5;
-
 /// What a new step says until it is written.
 const NEW_STEP_TEXT: &str = "Describe the step and set answer type to the right.";
 
@@ -1398,7 +1401,7 @@ pub fn create_checklist(
             tags: Vec::new(),
             steps: vec![Step {
                 id: new_id(),
-                code: step_code(&title, 1),
+                code: first_code(&title),
                 text: NEW_STEP_TEXT.into(),
                 answer_type: AnswerType::Text,
                 table: None,
@@ -1412,6 +1415,7 @@ pub fn create_checklist(
         tag_source: None,
         library: None,
         taken: Vec::new(),
+        code_begin: String::new(),
     };
     write_json(&path, &list)?;
     stamp_path(root, &path, actor);
@@ -1615,23 +1619,15 @@ fn carry_checks(root: &Path, path: &Path, before: &str, after: &str) {
     let _ = write_json(&signoff_path(root), &file);
 }
 
-/// The code of the `n`th step of a checklist with this title: how its first word begins.
-fn step_code(title: &str, n: u32) -> String {
-    let mut words = title.split(|c: char| !c.is_alphanumeric());
-    let word = words.find(|word| word.chars().any(char::is_alphabetic));
-    let start: String = word.unwrap_or("NEW").chars().take(CODE_LETTERS).collect();
-    format!("{}-{n:03}", start.to_uppercase())
-}
-
 /// A checklist nobody has written in yet: the code of its one step goes with its title.
 fn name_first_step(list: &mut Checklist, old_title: &str) {
-    let code = step_code(&list.title, 1);
+    let code = first_code(&list.title);
     let [group] = list.groups.as_mut_slice() else {
         return;
     };
     if let [step] = group.steps.as_mut_slice()
         && step.text == NEW_STEP_TEXT
-        && step.code == step_code(old_title, 1)
+        && step.code == first_code(old_title)
         && step.answer.value.is_none()
         && !step.answer.complete
     {
@@ -1641,24 +1637,6 @@ fn name_first_step(list: &mut Checklist, old_title: &str) {
 
 fn file_stem(path: &Path) -> Option<&str> {
     path.file_stem()?.to_str()
-}
-
-fn next_new_code(list: &Checklist) -> String {
-    let mut n = 1u32;
-    loop {
-        let code = step_code(&list.title, n);
-        let used = list
-            .groups
-            .iter()
-            .any(|group| group.steps.iter().any(|step| step.code == code));
-        if !used {
-            return code;
-        }
-        n = n.saturating_add(1);
-        if n == 0 {
-            return code;
-        }
-    }
 }
 
 /// Whether `path` may be deleted from the project.

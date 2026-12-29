@@ -700,6 +700,9 @@ pub struct Checklist {
     /// The library checklists that groups in it were added from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub taken: Vec<ListVersion>,
+    /// What the codes of its steps begin with, if that was chosen. Else it goes by the title.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub code_begin: String,
 }
 
 /// Which version of a library's checklist this is.

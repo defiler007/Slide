@@ -28,6 +28,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
+mod codes;
 mod frame;
 pub(crate) mod library;
 mod menus;
@@ -10651,6 +10652,14 @@ impl ProjectPane {
                         self.may_author(ChecklistRight::RulesTags, cx) && picked,
                         cx,
                         Self::tag_selected_steps,
+                    ))
+                    .child(Self::bar_button(
+                        "bar-codes",
+                        Icon::Rename,
+                        t!("project.codes_menu").to_string(),
+                        self.may_author(ChecklistRight::EditSteps, cx) && !self.steps_covered(cx),
+                        cx,
+                        Self::open_codes,
                     ));
             }
             bar = bar
@@ -12745,6 +12754,9 @@ fn paste_into_project(
     Ok(last.map(|path| (path, cut)))
 }
 
+/// How many of the codes that changed are listed with a change.
+const CODES_TOLD: usize = 4;
+
 /// One change in words: when, who, what, and what it was done to where that has a name.
 pub(crate) fn history_line(
     event: &arke_project::HistoryEvent,
@@ -12766,6 +12778,12 @@ pub(crate) fn history_line(
         "saved answers".clone_into(&mut what);
         if !codes.is_empty() {
             what = format!("{what}: {}", codes.join(", "));
+        }
+    } else if event.action == "renumber_steps" {
+        // All of them are in the file: here the first few show what was done.
+        let codes: Vec<&str> = what.split(", ").collect();
+        if codes.len() > CODES_TOLD {
+            what = format!("{}, …", codes[..CODES_TOLD].join(", "));
         }
     } else if matches!(
         event.action.as_str(),

@@ -72,6 +72,9 @@ pub use store::{
     locked_lists, may_archive, may_unlock, missing_files, project_summary, rebuild_checks,
     unlock_checklist,
 };
+pub use store::{
+    NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
+};
 pub use store::{edit_table, replace_table, set_table};
 pub use table::{
     ANSWER, AddedRow, Align, BadFormula, Book, CellId, CellKind, Change, DateOrder, Fault, Figure,
