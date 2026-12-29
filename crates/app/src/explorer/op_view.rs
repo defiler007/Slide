@@ -13,8 +13,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, MouseButton, MouseDownEvent, SharedString, Transformation,
-    Window, anchored, deferred, div, point, prelude::*, px, radians, svg,
+    AnyElement, ClickEvent, Context, MouseDownEvent, SharedString, Transformation, Window,
+    anchored, deferred, div, point, prelude::*, px, radians, svg,
 };
 use rust_i18n::t;
 
@@ -301,13 +301,10 @@ impl Explorer {
                     .w(viewport.width)
                     .h(viewport.height)
                     .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.close_ops(cx);
-                        }),
-                    ),
+                    .on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.close_ops(cx);
+                    })),
             ),
         )
         .with_priority(1);

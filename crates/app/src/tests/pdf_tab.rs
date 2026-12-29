@@ -951,16 +951,23 @@ fn a_pdf_right_click_opens_a_menu_of_reader_commands(cx: &mut TestAppContext) {
     assert!(drawn(cx, "pdf-menu-find"), "the menu offers find");
     assert!(drawn(cx, "pdf-menu-print"), "the menu offers print");
     let away = gpui::point(page.origin.x + px(12.), page.origin.y + px(12.));
-    cx.simulate_mouse_down(away, gpui::MouseButton::Left, gpui::Modifiers::none());
-    cx.simulate_mouse_up(away, gpui::MouseButton::Left, gpui::Modifiers::none());
-    settle(cx);
-    assert!(
-        !drawn(cx, "pdf-menu"),
-        "a left click outside the menu closes it"
-    );
-    cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
-    cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
-    settle(cx);
+    for button in [
+        gpui::MouseButton::Left,
+        gpui::MouseButton::Right,
+        gpui::MouseButton::Middle,
+    ] {
+        cx.simulate_mouse_down(away, button, gpui::Modifiers::none());
+        cx.simulate_mouse_up(away, button, gpui::Modifiers::none());
+        settle(cx);
+        assert!(
+            !drawn(cx, "pdf-menu"),
+            "{button:?} outside the menu closes it"
+        );
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+        settle(cx);
+        assert!(drawn(cx, "pdf-menu"));
+    }
     click_drawn(cx, "pdf-menu-find");
     settle(cx);
     assert!(

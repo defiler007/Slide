@@ -3181,22 +3181,11 @@ impl RecycleBin {
                     .w(viewport.width)
                     .h(viewport.height)
                     .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.menu = None;
-                            cx.notify();
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.menu = None;
-                            cx.notify();
-                        }),
-                    ),
+                    .on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.menu = None;
+                        cx.notify();
+                    })),
             ),
         )
         .with_priority(1);

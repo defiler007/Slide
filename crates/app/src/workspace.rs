@@ -759,6 +759,7 @@ impl Workspace {
         // On window activation, recheck visible network folders once. No polling; watchers cover the rest.
         let activation = cx.observe_window_activation(window, |this: &mut Self, window, cx| {
             if !window.is_window_active() {
+                this.close_pdf_menu(cx);
                 // Told after the window taking over was activated: none of Arke's is active
                 // when another program came in front, and the session is saved then (not when
                 // moving between Arke's own windows).
