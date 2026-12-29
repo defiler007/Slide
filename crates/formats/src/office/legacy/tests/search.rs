@@ -181,14 +181,14 @@ fn ppt_reads_slides_outline_and_footers_but_no_masters() {
     let mut stream = Vec::new();
     let objects = [
         (1, ppt_document(&[(2, "First\rtitle🌍"), (3, "")])),
-        (2, ppt_slide(&ppt_record(0, 0x0fa8, b"caf\xe9\x0bbar"))),
+        (2, ppt_slide(&ppt_record(0, 0x0fa8, b"menu\xe9\x0bbar"))),
         (3, ppt_slide(&ppt_text(0x0fa0, "世界"))),
         (90, ppt_slide(&ppt_text(0x0fa0, "Click to edit"))),
     ];
     let edit = ppt_save(&mut stream, 0, &objects);
     assert_eq!(
         lines(&ppt_file(&stream, edit), Presentation),
-        ["First", "title🌍", "the footer", "café", "bar", "世界"]
+        ["First", "title🌍", "the footer", "menué", "bar", "世界"]
     );
 }
 
