@@ -304,7 +304,13 @@ fn a_library_is_renamed_with_its_folder_and_keeps_its_id() {
     let next = rename_library(&next, "ISA Audit", &me()).unwrap();
     assert_eq!(libraries(held.dir.path())[0].root, next);
     create_library(held.dir.path(), "Tax", &me()).unwrap();
-    assert!(rename_library(&next, "tax", &me()).is_err());
+    // Where the file system tells them apart, "tax" is another name.
+    let taken = if cfg!(target_os = "linux") {
+        "Tax"
+    } else {
+        "tax"
+    };
+    assert!(rename_library(&next, taken, &me()).is_err());
 }
 
 #[test]
