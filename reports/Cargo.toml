@@ -44,6 +44,10 @@ debug = "line-tables-only"
 debug = 0
 codegen-units = 64
 
+# WordCraft's layout with long cells that go on over lines (see third_party/README.md).
+[patch."https://github.com/storytold/wordcraft"]
+wordcraft-layout = { path = "../third_party/wordcraft-layout" }
+
 # What WordCraft is built with: Cargo does not take that over from it.
 [patch.crates-io]
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }

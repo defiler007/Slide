@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use egui::{Color32, PopupAnchor, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId};
+use egui::{Color32, PopupAnchor, Rangef, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId};
 use reports_cells::{Gone, Held, Kind, Live, NumberStyle, ProjectRef, Report, Shown, Tag, Update};
 use wordcraft_doc::{CharProps, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
@@ -34,15 +34,18 @@ const LEAST_MISSING: f32 = 24.;
 const NOT_FILLED: &str = "This must be filled in.";
 const HIDDEN: &str = "A rule of the project hides this, so it counts as empty.";
 
-const LONG: &str = "This text is longer than a line. Slide Reports cannot break it, so the end may \
-                    not be on the page. Word can.";
+const LONG: &str = "This text is longer than a line. Slide Reports cannot break text that is written \
+                    from right to left, so the end may not be on the page. Word can.";
 const RTF: &str = "Rich Text files cannot hold cells: in this file they are plain text and no longer \
                    change. Save it as a Word document to keep them.";
 /// How long a text may be that surely fits on a line of a page, or nearly.
 const LINE: usize = 100;
 
+/// Whether it is a text that WordCraft leaves in one piece: Hebrew, Arabic and the like.
 fn is_long(cell: &Shown) -> bool {
-    cell.text.contains('\n') || cell.text.chars().count() > LINE
+    let is_reversed = |letter: char| matches!(letter, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}');
+    let is_more = cell.text.contains('\n') || cell.text.chars().count() > LINE;
+    is_more && cell.text.contains(is_reversed)
 }
 
 /// What is followed for a document: all but the values, which change by themselves.
@@ -63,6 +66,9 @@ pub(crate) struct Overview {
 #[derive(Clone, Debug, PartialEq)]
 struct Mark {
     rect: Rect,
+    /// From where to where the lines of the same cell right above and below it go: there it has no
+    /// border, so that a cell on many lines looks like one.
+    joins: [Option<Rangef>; 2],
     fill: Color32,
     border: Color32,
     /// What there is to say, if the mouse is over it.
@@ -341,6 +347,7 @@ impl Joint {
             } else {
                 (BORDER, LEAST)
             };
+            let mut previous: Option<usize> = None;
             for (page, rect) in rects {
                 let corners = [(rect.x, rect.y), (rect.x + rect.w, rect.y + rect.h)];
                 let [a, b] = corners.map(|(x, y)| canvas::page_to_screen(app, page, x, y));
@@ -350,8 +357,17 @@ impl Joint {
                 let rect = Rect::from_min_size(a, (b - a).max(Vec2::new(least, 0.)));
                 if rect.intersects(view) {
                     let said = mouse.filter(|at| rect.contains(*at));
+                    let above = previous
+                        .and_then(|ix| cells.get_mut(ix))
+                        .filter(|above: &&mut Mark| is_next_line(above.rect, rect));
+                    let above = above.map(|above| {
+                        above.joins[1] = Some(rect.x_range());
+                        above.rect.x_range()
+                    });
+                    previous = Some(cells.len());
                     cells.push(Mark {
                         rect,
+                        joins: [above, None],
                         fill,
                         border,
                         said: said.and_then(|_| tied.about(id)),
@@ -529,17 +545,44 @@ impl Tied {
     }
 }
 
+/// Whether `rect` is on the line right below `above`, with some of it under that.
+fn is_next_line(above: Rect, rect: Rect) -> bool {
+    (above.bottom() - rect.top()).abs() < 1.
+        && above.left() < rect.right()
+        && rect.left() < above.right()
+}
+
+/// The parts of an edge that the next line of the same cell leaves open.
+fn without(edge: Rangef, join: Option<Rangef>) -> Vec<Rangef> {
+    let Some(join) = join else {
+        return vec![edge];
+    };
+    let parts = [
+        Rangef::new(edge.min, join.min.min(edge.max)),
+        Rangef::new(join.max.max(edge.min), edge.max),
+    ];
+    parts.into_iter().filter(|part| part.span() > 1.).collect()
+}
+
 impl Marks {
     fn paint(&self, ui: &egui::Ui) {
         let painter = ui.painter().with_clip_rect(self.view);
         for cell in &self.cells {
-            painter.rect(
-                cell.rect,
-                2.,
-                cell.fill,
-                Stroke::new(1., cell.border),
-                StrokeKind::Outside,
-            );
+            let stroke = Stroke::new(1., cell.border);
+            if cell.joins == [None, None] {
+                painter.rect(cell.rect, 2., cell.fill, stroke, StrokeKind::Outside);
+                continue;
+            }
+            painter.rect_filled(cell.rect, 0., cell.fill);
+            for x in [cell.rect.left() - 0.5, cell.rect.right() + 0.5] {
+                painter.vline(x, cell.rect.y_range(), stroke);
+            }
+            let edges = [cell.rect.top() - 0.5, cell.rect.bottom() + 0.5];
+            for (y, join) in edges.into_iter().zip(cell.joins) {
+                for part in without(cell.rect.x_range(), join) {
+                    painter.hline(part, y, stroke);
+                }
+            }
         }
         // Nothing is said of a cell with a menu or a dialog over it.
         let mouse = ui.input(|input| input.pointer.hover_pos());
@@ -589,6 +632,23 @@ mod tests {
             missing: false,
             color: None,
         }
+    }
+
+    #[test]
+    fn a_cell_on_many_lines_has_one_border() {
+        let line = |x0: f32, x1: f32, y: f32| {
+            Rect::from_min_max(egui::pos2(x0, y), egui::pos2(x1, y + 10.))
+        };
+        assert!(is_next_line(line(50., 100., 0.), line(0., 90., 10.2)));
+        // It begins at the end of a line and ends before that on the next.
+        assert!(!is_next_line(line(50., 100., 0.), line(0., 40., 10.)));
+        // The next page.
+        assert!(!is_next_line(line(50., 100., 0.), line(0., 90., 30.)));
+        let edge = Rangef::new(0., 90.);
+        assert_eq!(without(edge, None), [edge]);
+        let open = without(edge, Some(Rangef::new(50., 100.)));
+        assert_eq!(open, [Rangef::new(0., 50.)]);
+        assert!(without(edge, Some(edge)).is_empty());
     }
 
     /// Goes on until `is_done`, as the window does.
@@ -702,6 +762,8 @@ mod tests {
         assert_eq!((overview.cells, overview.look_at.len()), (4, 4));
         joint.now[2].missing = false;
         joint.now[2].text = "One line\nand another".into();
+        assert_eq!(joint.about("c").unwrap().1, None, "it takes two lines");
+        joint.now[2].text = "שורה\nועוד אחת".into();
         assert_eq!(joint.about("c").unwrap().1.unwrap(), LONG);
         assert!(joint.about("other").unwrap().0.contains("not linked"));
         joint.trouble = Some("It cannot be read".into());

@@ -1381,6 +1381,48 @@ mod tests {
     }
 
     #[test]
+    fn a_long_cell_takes_all_its_lines_in_each_format() {
+        let long = "The entity recognises revenue when control passes to the customer. ".repeat(8);
+        let text = format!("First line\nSecond line\n\n{}", long.trim_end());
+        for name in ["a.report.docx", "a.report.odt"] {
+            let mut session = session();
+            add(&mut session, &cell("long", 1.), &text);
+            let lines = |session: &mut Session| {
+                let (_, from) = places(&session.doc).remove(0);
+                let mut to = from.clone();
+                to.off += MARK;
+                let doc = session.doc.clone();
+                let layout = session.layout();
+                let lines = layout.selection_rects(&doc, &from, &to, 0);
+                // Its end is the last of them.
+                let end = layout.caret(&to).unwrap();
+                assert!((end.top - lines.last().unwrap().1.y).abs() < 10., "{name}");
+                lines.len()
+            };
+            let before = lines(&mut session);
+            assert!(before > 6, "{name}: {before}");
+            save_and_open(&mut session, name);
+            let after = lines(&mut session);
+            let (_, at) = places(&session.doc).remove(0);
+            let object = session.doc.para_at(&at).unwrap().object_at(at.off);
+            let Some(InlineObject::Field { result, .. }) = object else {
+                panic!("{object:?}");
+            };
+            // An OpenDocument file has no line breaks in a field: the project brings them back.
+            let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+            assert_eq!(words(result), words(&text), "{name}");
+            if name.ends_with("odt") {
+                let mut news = shown(&session, 1.);
+                news[0].text.clone_from(&text);
+                show(&mut session, &news, None);
+                assert_eq!(lines(&mut session), before);
+                continue;
+            }
+            assert_eq!(after, before, "{name}");
+        }
+    }
+
+    #[test]
     fn a_deleted_cell_is_not_in_the_file_for_ever() {
         let mut session = session();
         add(&mut session, &cell("secret", 1.), "SECRET");

@@ -1,0 +1,623 @@
+Let the result of a DOCPROPERTY field go on over lines.
+
+Upstream lays every field out as one unbreakable cluster, so a long one runs off the page. Its
+text is now shaped like any other: a line breaks in it where it would in plain text and after its
+own line breaks. The first cluster has the field's place in the paragraph; the others follow at
+its end (`Cluster::follows`), where no caret stops.
+
+diff --git a/crates/layout/src/boxes.rs b/crates/layout/src/boxes.rs
+index 0f7abbc3c89ff1ccb6f07da766cd903a632641b6..8d96cc53769417b9035245c8489693e6e418ba0a 100644
+--- a/crates/layout/src/boxes.rs
++++ b/crates/layout/src/boxes.rs
+@@ -569,7 +569,7 @@ pub(crate) fn natural_width(pl: &ParaLayout) -> f32 {
+         .enumerate()
+         .map(|(li, line)| {
+             let text = if line.vis.is_empty() {
+-                pl.x_of(li, line.start).zip(pl.x_of(li, line.stop)).map_or(0.0, |(start, end)| (end - start).abs())
++                line.xs.first().copied().zip(pl.x_of(li, line.stop)).map_or(0.0, |(start, end)| (end - start).abs())
+             } else {
+                 // A logical end caret can sit inside the visual line when its last run reverses.
+                 let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+diff --git a/crates/layout/src/display/lines.rs b/crates/layout/src/display/lines.rs
+index 6d4b2dde9635cb935763655e16c50a73ba924114..901d9b20f3b6bddface9701f1571a7ce9e5d86fb 100644
+--- a/crates/layout/src/display/lines.rs
++++ b/crates/layout/src/display/lines.rs
+@@ -527,11 +527,12 @@ fn comment_ranges(para: &Paragraph) -> Vec<(usize, usize)> {
+ fn comment_backgrounds(ctx: &LineContext<'_, '_, '_>, out: &mut Vec<Draw>) {
+     let Some(para) = ctx.para.filter(|_| ctx.opts.markup && ctx.opts.revisions.comments) else { return };
+     let ranges = comment_ranges(para);
++    let (from, to) = ctx.pl.covers(ctx.li);
+     for (start, end) in ranges {
+-        if end <= ctx.line.start || start >= ctx.line.stop {
++        if end <= from || start >= to {
+             continue;
+         }
+-        for (x0, x1) in ctx.pl.x_spans(ctx.li, start.max(ctx.line.start), end.min(ctx.line.stop)) {
++        for (x0, x1) in ctx.pl.x_spans(ctx.li, start.max(from), end.min(to)) {
+             if x1 > x0 {
+                 out.push(Draw::Fill {
+                     rect: Rect::new(ctx.x + x0, ctx.top, x1 - x0, ctx.line.height),
+diff --git a/crates/layout/src/hit.rs b/crates/layout/src/hit.rs
+index b187c211a59700178e80eefae3278ae81f0d4a71..5098ba40b2eee55c7e27a73769eeba7d5da75057 100644
+--- a/crates/layout/src/hit.rs
++++ b/crates/layout/src/hit.rs
+@@ -847,7 +847,7 @@ impl DocLayout {
+                     }
+                     _ => None,
+                 })
+-                .flat_map(|(path, para, l0, l1)| (l0..l1).map(move |li| (path, para, li)))
++                .flat_map(|(path, para, l0, l1)| (l0..l1).filter(|li| para.takes_caret(*li)).map(move |li| (path, para, li)))
+                 .collect()
+         };
+         let c = self.caret_on(pos, page_hint)?;
+@@ -885,7 +885,7 @@ impl DocLayout {
+         let gx = goal_x.unwrap_or(c.x);
+         let page = self.pages.get(c.page)?;
+         let lines = page_lines(page, pos.story);
+-        let cands: Vec<&LineHit> = lines.iter().filter(|l| beyond(l, &c, dir)).collect();
++        let cands: Vec<&LineHit> = lines.iter().filter(|l| l.para.takes_caret(l.li) && beyond(l, &c, dir)).collect();
+         let across: Vec<&LineHit> = cands.iter().copied().filter(|l| gx >= l.left - 2.0 && gx <= l.right + 2.0).collect();
+         let target = match nearest(&across, dir) {
+             // The nearest line across `gx`, unless lines between the caret's paragraph and that
+@@ -906,13 +906,23 @@ impl DocLayout {
+             let off = l.para.off_at_x(l.li, gx - l.x);
+             return Some((Pos { story: l.story, path: l.path.clone(), off }, gx, c.page));
+         }
+-        // Next/previous page.
+-        let np = if dir < 0 { c.page.checked_sub(1)? } else { c.page + 1 };
+-        let p = self.pages.get(np)?;
+-        let lines = page_lines(p, pos.story);
+-        let l = if dir < 0 { lines.iter().max_by(|a, b| a.top.total_cmp(&b.top))? } else { lines.iter().min_by(|a, b| a.top.total_cmp(&b.top))? };
+-        let off = l.para.off_at_x(l.li, gx - l.x);
+-        Some((Pos { story: l.story, path: l.path.clone(), off }, gx, np))
++        // Next/previous page, past those that one field's result fills.
++        let mut np = c.page;
++        loop {
++            np = if dir < 0 { np.checked_sub(1)? } else { np + 1 };
++            let p = self.pages.get(np)?;
++            let mut lines = page_lines(p, pos.story);
++            let any = !lines.is_empty();
++            lines.retain(|l| l.para.takes_caret(l.li));
++            let by_top = |a: &&LineHit, b: &&LineHit| a.top.total_cmp(&b.top);
++            let l = if dir < 0 { lines.iter().max_by(by_top) } else { lines.iter().min_by(by_top) };
++            if l.is_none() && any {
++                continue;
++            }
++            let l = l?;
++            let off = l.para.off_at_x(l.li, gx - l.x);
++            return Some((Pos { story: l.story, path: l.path.clone(), off }, gx, np));
++        }
+     }
+ 
+     /// Page Up (`dir < 0`) or Page Down within the caret's page: of the lines above (or below)
+@@ -925,7 +935,7 @@ impl DocLayout {
+         let lines = page_lines(page, pos.story);
+         let dy = |l: &LineHit| band_dist(y, l.top, l.bottom - l.top);
+         let dx = |l: &LineHit| (l.left - x).max(x - l.right).max(0.0);
+-        let l = lines.iter().filter(|l| beyond(l, &c, dir)).min_by(|a, b| dy(a).total_cmp(&dy(b)).then(dx(a).total_cmp(&dx(b))))?;
++        let l = lines.iter().filter(|l| l.para.takes_caret(l.li) && beyond(l, &c, dir)).min_by(|a, b| dy(a).total_cmp(&dy(b)).then(dx(a).total_cmp(&dx(b))))?;
+         let off = l.para.off_at_x(l.li, x - l.x);
+         Some(Pos { story: l.story, path: l.path.clone(), off })
+     }
+@@ -1056,12 +1066,13 @@ impl DocLayout {
+                 let mut put = |r: Rect| out.push((pi, crate::turn_rect(turn, ox, oy, r)));
+                 for li in *l0..*l1 {
+                     let Some(l) = para.lines.get(li) else { continue };
+-                    let from = if path == a.path { a.off.max(l.start) } else { l.start };
++                    let (start, _) = para.covers(li);
++                    let from = if path == a.path { a.off.max(start) } else { start };
+                     let to = if path == b.path { b.off.min(l.stop) } else { l.stop };
+                     if path == a.path && a.off > l.stop {
+                         continue;
+                     }
+-                    if path == b.path && b.off < l.start {
++                    if path == b.path && b.off < start {
+                         continue;
+                     }
+                     if from > to {
+diff --git a/crates/layout/src/para.rs b/crates/layout/src/para.rs
+index 2398e471ed444cacee23860d15244830fb7a205f..2d1af7ba8554278078b9fe88b0b9554cca0c266f 100644
+--- a/crates/layout/src/para.rs
++++ b/crates/layout/src/para.rs
+@@ -207,7 +207,7 @@ impl ParaLayout {
+         for k in *from..l.c1 {
+             crate::work::steps(1);
+             let c = self.clusters.get(k)?;
+-            if off <= c.start || off < c.end {
++            if c.holds(off) {
+                 *from = k;
+                 return l.xs.get(k - l.c0).copied();
+             }
+@@ -247,6 +247,17 @@ impl ParaLayout {
+         };
+         Some(end.unwrap_or(l.left).max(l.right))
+     }
++    /// The bytes whose text is on line `li`: from its start, or from the field that it goes on with,
++    /// to its end. The lines of one field's result all have the field.
++    pub fn covers(&self, li: usize) -> (usize, usize) {
++        let Some(l) = self.lines.get(li) else { return (self.text_len, self.text_len) };
++        let first = self.clusters.get(l.c0).filter(|_| l.c0 < l.c1);
++        (first.map_or(l.start, Cluster::origin), l.stop)
++    }
++    /// Whether the caret can be on line `li`: it can't where a field's result takes all of it.
++    pub fn takes_caret(&self, li: usize) -> bool {
++        !self.line_offsets(li).is_empty()
++    }
+     /// The line holding offset `off` (a position at a wrap point belongs to the next line).
+     pub fn line_of(&self, off: usize) -> usize {
+         for (i, l) in self.lines.iter().enumerate() {
+@@ -269,7 +280,7 @@ impl ParaLayout {
+     fn x_of_bidi(&self, l: &Line, off: usize, from: &mut usize) -> Option<f32> {
+         let k = (*from..l.c1).find(|&k| {
+             crate::work::steps(1);
+-            self.clusters.get(k).is_some_and(|c| off < c.end || off <= c.start)
++            self.clusters.get(k).is_some_and(|c| c.holds(off))
+         });
+         *from = k.unwrap_or(l.c1);
+         let Some(k) = k else { return Some(l.end_x()) };
+@@ -292,7 +303,7 @@ impl ParaLayout {
+                 _ => Vec::new(),
+             };
+         }
+-        let ks: Vec<usize> = (l.c0..l.c1).filter(|&k| self.clusters.get(k).is_some_and(|c| c.start < to && c.end > from)).collect();
++        let ks: Vec<usize> = (l.c0..l.c1).filter(|&k| self.clusters.get(k).is_some_and(|c| c.is_within(from, to))).collect();
+         match (ks.first(), ks.last()) {
+             (Some(&a), Some(&b)) => l.spans(a, b + 1),
+             _ => Vec::new(),
+@@ -303,8 +314,8 @@ impl ParaLayout {
+     /// line end, except after a line-ending break or past a wrapped line's trailing space.
+     pub fn line_offsets(&self, li: usize) -> Vec<usize> {
+         let Some(l) = self.lines.get(li) else { return Vec::new() };
+-        let mut v: Vec<usize> =
+-            (l.c0..l.c1).filter_map(|k| self.clusters.get(k).filter(|c| self.is_edit_boundary(c.start)).map(|c| c.start)).collect();
++        let stops = |c: &&Cluster| !c.follows && self.is_edit_boundary(c.start);
++        let mut v: Vec<usize> = (l.c0..l.c1).filter_map(|k| self.clusters.get(k).filter(stops).map(|c| c.start)).collect();
+         let last_break =
+             l.c1 > l.c0 && self.clusters.get(l.c1 - 1).is_some_and(|c| matches!(c.kind, ClKind::LineBreak | ClKind::PageBreak | ClKind::ColumnBreak));
+         let wrapped = l.c1 > l.c0 && l.end == LineEnd::Wrap && self.lines.get(li + 1).is_some();
+@@ -332,7 +343,7 @@ impl ParaLayout {
+         for k in l.c0..=l.c1 {
+             let Some(cx) = l.xs.get(k - l.c0) else { break };
+             let off = if k < l.c1 { self.clusters.get(k).map(|c| c.start).unwrap_or(l.stop) } else { l.stop };
+-            if !self.is_edit_boundary(off) {
++            if !self.is_edit_boundary(off) || (k < l.c1 && self.clusters.get(k).is_some_and(|c| c.follows)) {
+                 continue;
+             }
+             // Don't place the caret after a line-ending break or wrap-trailing space on a wrapped line.
+diff --git a/crates/layout/src/para/bidi.rs b/crates/layout/src/para/bidi.rs
+index 6b24d39545cf983cc2df7123688bb05ed3fda7f2..7b158ec0d1e9462b0c931d0d97fe76b36b55c06e 100644
+--- a/crates/layout/src/para/bidi.rs
++++ b/crates/layout/src/para/bidi.rs
+@@ -184,7 +184,7 @@ pub(super) fn reorder_line(pl: &ParaLayout, line: &mut Line, width: f32) {
+         return;
+     }
+     let para_level = u8::from(rtl_para);
+-    let mut levels: Vec<u8> = (c0..c1).map(|k| pl.clusters.get(k).and_then(|c| pl.bidi_levels.get(c.start)).copied().unwrap_or(para_level)).collect();
++    let mut levels: Vec<u8> = (c0..c1).map(|k| pl.clusters.get(k).and_then(|c| pl.bidi_levels.get(c.origin())).copied().unwrap_or(para_level)).collect();
+     // L1: tabs and breaks, and the whitespace before them or at the end of the line, take the
+     // paragraph level (so trailing spaces stay at the line's end edge).
+     let mut trailing = true;
+diff --git a/crates/layout/src/para/builder.rs b/crates/layout/src/para/builder.rs
+index 8b2405e9d9cc66601ed4055063d616a110237a8e..54f6e5615eaf3300635a39d2d89f484c9d6ddcea 100644
+--- a/crates/layout/src/para/builder.rs
++++ b/crates/layout/src/para/builder.rs
+@@ -697,6 +697,8 @@ impl<'a> Builder<'a> {
+                     g0,
+                     g1: if kind == ClKind::Marker { g0 } else { g1 },
+                     break_after: false,
++                    follows: false,
++                    followed: false,
+                     obj_h: 0.0,
+                     obj_d: 0.0,
+                     run_h: 0.0,
+@@ -778,6 +780,8 @@ impl<'a> Builder<'a> {
+                 g0: g,
+                 g1: g,
+                 break_after: false,
++                follows: false,
++                followed: false,
+                 obj_h: 0.0,
+                 obj_d: 0.0,
+                 run_h: 0.0,
+@@ -854,6 +858,8 @@ impl<'a> Builder<'a> {
+             g0,
+             g1,
+             break_after: false,
++            follows: false,
++            followed: false,
+             obj_h,
+             obj_d,
+             run_h,
+@@ -862,6 +868,32 @@ impl<'a> Builder<'a> {
+         });
+     }
+ 
++    /// Shape `text`, the result of the field at `start..end`, as text that lines break in: after
++    /// each of `breaks`, or anywhere in a word that is longer than a line. The first cluster has the
++    /// field's place in the paragraph and the others go on with it ([`Cluster::follows`]).
++    pub(super) fn shape_flowing(&mut self, text: &str, breaks: &[usize], (start, end): (usize, usize), rc: &Arc<ResolvedChar>) {
++        let before = self.clusters.len();
++        self.shape_with(text, start, rc, None, Dir::Guess);
++        let last = self.clusters.len().saturating_sub(1);
++        for (k, c) in self.clusters.iter_mut().enumerate().skip(before) {
++            let (a, b) = (c.start.saturating_sub(start), c.end.saturating_sub(start));
++            let own = text.get(a..b).unwrap_or_default();
++            c.follows = k > before;
++            c.followed = k < last;
++            c.break_after = c.followed && breaks.binary_search(&b).is_ok();
++            c.start = if c.follows { end } else { start };
++            c.end = end;
++            if matches!(own, "\n" | "\r" | "\r\n") {
++                c.kind = ClKind::LineBreak;
++                c.adv = 0.0;
++                c.g1 = c.g0;
++            } else if matches!(c.kind, ClKind::Text | ClKind::Space) {
++                let glyphs = c.g1.saturating_sub(c.g0) as usize;
++                self.shown.push((k, own.to_string(), std::iter::repeat_n(0..own.len(), glyphs).collect()));
++            }
++        }
++    }
++
+     /// Shape `texts` on top of one another as one cluster for `start..end`: each aligned within
+     /// the cluster (at least `width` wide) and raised `dy`. Returns the cluster's index.
+     fn shape_overstruck(
+@@ -920,6 +952,8 @@ impl<'a> Builder<'a> {
+             g0,
+             g1,
+             break_after: false,
++            follows: false,
++            followed: false,
+             obj_h: 0.0,
+             obj_d: 0.0,
+             run_h: 0.0,
+diff --git a/crates/layout/src/para/grid.rs b/crates/layout/src/para/grid.rs
+index d419dd19ec39a3f06cb65f37d62f106ade278e7e..26a2127e4c5b75700ffe0813866710d816e98eaa 100644
+--- a/crates/layout/src/para/grid.rs
++++ b/crates/layout/src/para/grid.rs
+@@ -57,7 +57,7 @@ pub(super) fn snap_chars(b: &mut Builder, text: &str, grid: &Grid) {
+         if !matches!(c.kind, ClKind::Text | ClKind::Space) || c.adv <= 0.0 {
+             continue;
+         }
+-        let Some(ch) = text.get(c.start..).and_then(|t| t.chars().next()) else { continue };
++        let Some(ch) = text.get(c.origin()..).and_then(|t| t.chars().next()) else { continue };
+         let east_asian = is_east_asian(ch);
+         if !(east_asian || (grid.snap_all && c.kind == ClKind::Text)) {
+             continue;
+diff --git a/crates/layout/src/para/model.rs b/crates/layout/src/para/model.rs
+index 7c6d4b919420d019bc8ea8f35752929917b8e62c..dd58730fd8f65b66c63ef246f3b3079137ed65b4 100644
+--- a/crates/layout/src/para/model.rs
++++ b/crates/layout/src/para/model.rs
+@@ -153,6 +153,13 @@ pub struct Cluster {
+     pub g1: u32,
+     /// A line may break after this cluster.
+     pub break_after: bool,
++    /// It goes on with the result of a field that an earlier cluster stands for: that one has the
++    /// field's place in the text (`start..end`), this one has none (it starts and ends at `end`),
++    /// so no caret stops before it. See [`Self::follows`].
++    pub(crate) follows: bool,
++    /// Another cluster of the same field's result comes after it: whether a line may break there
++    /// is up to the result, not to the paragraph's text.
++    pub(crate) followed: bool,
+     /// Height above the baseline for objects (images), points.
+     pub obj_h: f32,
+     /// Depth below the baseline for objects (equations), points.
+@@ -168,6 +175,21 @@ pub struct Cluster {
+     pub(crate) font_notice: u32,
+ }
+ 
++impl Cluster {
++    /// Whether the caret at `off` is before this cluster, or in it.
++    pub(crate) fn holds(&self, off: usize) -> bool {
++        if self.follows { off < self.start } else { off <= self.start || off < self.end }
++    }
++    /// Whether it shows some of the text between the offsets `from..to`.
++    pub(crate) fn is_within(&self, from: usize, to: usize) -> bool {
++        if self.follows { from < self.start && self.start <= to } else { self.start < to && self.end > from }
++    }
++    /// Where in the text what it shows is: a cluster that goes on with a field is still the field.
++    pub(crate) fn origin(&self) -> usize {
++        if self.follows { self.start.saturating_sub(super::OBJ.len_utf8()) } else { self.start }
++    }
++}
++
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum LineEnd {
+     /// Wrapped (or last line).
+diff --git a/crates/layout/src/para/paragraph.rs b/crates/layout/src/para/paragraph.rs
+index 21dcbbb9996a28b7f0a19eb6750c02672197ba5a..2108c22c22668d5ed528d8b910867d6374fb6507 100644
+--- a/crates/layout/src/para/paragraph.rs
++++ b/crates/layout/src/para/paragraph.rs
+@@ -59,6 +59,8 @@ impl Slot {
+             g0: self.g,
+             g1: self.g,
+             break_after: false,
++            follows: false,
++            followed: false,
+             obj_h,
+             obj_d,
+             run_h: 0.0,
+@@ -483,7 +485,16 @@ impl<'a> Shaped<'a> {
+             None => {
+                 let (t, page_dep) = field_text_on(instr, result, cx.env.fields, cx.env.fields.page_at(start));
+                 self.has_page_fields |= page_dep;
+-                self.b.shape_atomic(&t, start, end, &linked(rc, instr));
++                let rc = linked(rc, instr);
++                // A document property can be a text of any length: it goes on over lines. One with
++                // right-to-left text reads as an isolate, which it only stays in one piece.
++                let flows = crate::fields::field_name(instr) == "DOCPROPERTY";
++                if flows && !t.is_empty() && !t.chars().any(|c| super::bidi::strong_rtl(c) == Some(true)) {
++                    let breaks = break_positions(&t, cx.rp, &|_| rc.cs || rc.rtl);
++                    self.b.shape_flowing(&t, &breaks, (start, end), &rc);
++                } else {
++                    self.b.shape_atomic(&t, start, end, &rc);
++                }
+             }
+         }
+     }
+@@ -567,7 +578,7 @@ fn mark_break_opportunities(clusters: &mut [Cluster], bt: &BreakText, rp: &Resol
+         .collect();
+     let cs_slash = |i: usize| !cs_slashes.is_empty() && bt.to_para(i + 1).is_some_and(|end| cs_slashes.contains(&(end - 1)));
+     let opps: std::collections::HashSet<usize> = break_positions(&bt.text, rp, &cs_slash).into_iter().filter_map(|i| bt.to_para(i)).collect();
+-    for c in clusters.iter_mut() {
++    for c in clusters.iter_mut().filter(|c| !c.followed) {
+         c.break_after = opps.contains(&c.end) || matches!(c.kind, ClKind::Object(_) | ClKind::Tab);
+     }
+     glue_objects(clusters);
+@@ -860,7 +871,7 @@ pub(crate) fn layout_para_in(p: &Paragraph, env: &ParaEnv, db: &wordcraft_fonts:
+ /// Neither ordinary nor hyphenated wrapping may split a drawing group inside a grapheme.
+ fn keep_graphemes_whole(pl: &mut ParaLayout) {
+     for c in &mut pl.clusters {
+-        c.break_after &= pl.joined_cluster_starts.binary_search(&c.end).is_err();
++        c.break_after &= c.followed || pl.joined_cluster_starts.binary_search(&c.end).is_err();
+     }
+     pl.hyph_after.retain(|&k| pl.clusters.get(k as usize).is_some_and(|c| pl.joined_cluster_starts.binary_search(&c.end).is_err()));
+     for k in pl.hyph_after.clone() {
+diff --git a/crates/layout/src/tests.rs b/crates/layout/src/tests.rs
+index ef531dae7be410e03105a2216acc9bac09a688bb..e1949630979014cf6b25b296db76a0ce138a2c40 100644
+--- a/crates/layout/src/tests.rs
++++ b/crates/layout/src/tests.rs
+@@ -17,6 +17,7 @@ mod comment_shading;
+ mod complex;
+ mod float_space_before;
+ mod float_top;
++mod field_lines;
+ mod footer_legacy_float;
+ mod grid;
+ mod header_legacy_float;
+@@ -1755,6 +1756,8 @@ fn word_cluster(kind: para::ClKind, adv: f32, break_after: bool) -> para::Cluste
+         g0: 0,
+         g1: 1,
+         break_after,
++        follows: false,
++        followed: false,
+         obj_h: 0.0,
+         obj_d: 0.0,
+         run_h: 0.0,
+diff --git a/crates/layout/src/tests/field_lines.rs b/crates/layout/src/tests/field_lines.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..56c68bfa2a223b660094e80c1942c9e5ad0546c7
+--- /dev/null
++++ b/crates/layout/src/tests/field_lines.rs
+@@ -0,0 +1,209 @@
++//! A field whose result is longer than the line: it goes on over lines like the text around it,
++//! while the caret, the selection and the text still take it for the one character it is.
++
++use super::{in_wrap_test_font, lay};
++use crate::display::{DisplayOptions, Draw, page_display};
++use crate::para::ClKind;
++use crate::{LineEnd, Placed, StoryRef};
++use std::sync::Arc;
++use wordcraft_doc::para::{InlineObject, OBJ};
++use wordcraft_doc::{Document, Path, Pos};
++
++const LONG: &str = "The entity recognises revenue when control of the goods passes to the customer, which for most of \
++    its contracts is on delivery. Variable consideration is estimated at the most likely amount and is constrained \
++    until the uncertainty is resolved, as the policy approved by the board asks for.";
++
++fn field(result: &str) -> InlineObject {
++    InlineObject::Field {
++        instr: "DOCPROPERTY \"Cell\"".into(),
++        result: result.into(),
++        locked: false,
++        dirty: false,
++        code: false,
++        form: String::new(),
++    }
++}
++
++/// `before`, a field showing `result` and `after`, in one paragraph.
++fn doc(before: &str, result: &str, after: &str) -> Document {
++    let mut d = Document::from_text(&format!("{before}{after}"));
++    in_wrap_test_font(&mut d);
++    let p = d.para_mut(StoryRef::Body, &Path::top(0)).unwrap();
++    p.insert_object(before.len(), field(result), &Default::default()).unwrap();
++    d
++}
++
++/// The first paragraph as laid out.
++fn para(l: &crate::DocLayout) -> Arc<crate::para::ParaLayout> {
++    let mut items = l.pages.iter().flat_map(|p| &p.items);
++    items.find_map(|it| if let Placed::Lines { para, .. } = it { Some(para.clone()) } else { None }).unwrap()
++}
++
++/// The same words as plain text, line by line.
++fn plain_lines(text: &str) -> Vec<(usize, f32)> {
++    let mut d = Document::from_text(text);
++    in_wrap_test_font(&mut d);
++    para(&lay(&d)).lines.iter().map(|l| (l.c1 - l.c0, l.end_x())).collect()
++}
++
++#[test]
++fn a_long_result_breaks_where_its_text_would() {
++    let l = lay(&doc("Policy: ", LONG, " End."));
++    let p = para(&l);
++    let lines: Vec<(usize, f32)> = p.lines.iter().map(|l| (l.c1 - l.c0, l.end_x())).collect();
++    assert!(lines.len() >= 3, "{lines:?}");
++    let plain = plain_lines(&format!("Policy: {LONG} End."));
++    assert_eq!(lines.len(), plain.len());
++    for ((n, x), (pn, px)) in lines.iter().zip(&plain) {
++        assert!(n == pn && (x - px).abs() < 0.05, "{lines:?} {plain:?}");
++    }
++}
++
++#[test]
++fn a_break_in_the_result_ends_its_line() {
++    for text in ["one\ntwo", "one\r\ntwo"] {
++        let p = para(&lay(&doc("", text, "")));
++        assert_eq!(p.lines.iter().map(|l| l.end).collect::<Vec<_>>(), [LineEnd::LineBreak, LineEnd::Para]);
++    }
++    let p = para(&lay(&doc("", "one\n\nthree", "")));
++    assert_eq!(p.lines.len(), 3);
++}
++
++#[test]
++fn a_word_longer_than_the_line_breaks_in_it() {
++    let p = para(&lay(&doc("", &"w".repeat(300), "")));
++    assert!(p.lines.len() >= 3);
++    assert!(p.lines.iter().all(|l| l.end_x() <= l.right + 0.1));
++}
++
++#[test]
++fn punctuation_right_after_the_field_stays_with_its_last_word() {
++    for pad in 50..90 {
++        let before = format!("{} ", "x".repeat(pad));
++        let l = lay(&doc(&before, "alpha beta", ", gamma delta"));
++        let lines: Vec<usize> = para(&l).lines.iter().map(|l| l.c1 - l.c0).collect();
++        let plain: Vec<usize> = plain_lines(&format!("{before}alpha beta, gamma delta")).iter().map(|l| l.0).collect();
++        assert_eq!(lines, plain, "{pad}");
++    }
++}
++
++#[test]
++fn the_caret_is_before_or_after_the_whole_result() {
++    let l = lay(&doc("Policy: ", LONG, " End."));
++    let p = para(&l);
++    let (start, end) = (8, 8 + OBJ.len_utf8());
++    let last = p.lines.len() - 1;
++    assert_eq!((p.line_of(start), p.line_of(end)), (0, last));
++    let (a, b) = (l.caret(&Pos::body(0, start)).unwrap(), l.caret(&Pos::body(0, end)).unwrap());
++    assert!(b.top > a.top + 20.0 && b.x != a.x);
++    // After the result's last word, before " End.".
++    let c = l.caret(&Pos::body(0, end + 5)).unwrap();
++    assert!((c.top - b.top).abs() < 0.01 && c.x > b.x + 5.0);
++    // A click anywhere takes one of the places the caret can be.
++    for li in 0..=last {
++        for x in [0.0, 100.0, 300.0, 460.0] {
++            let off = p.off_at_x(li, x);
++            assert!(off <= start || off >= end, "line {li} at {x}: {off}");
++        }
++    }
++}
++
++#[test]
++fn up_and_down_step_over_the_lines_the_caret_cannot_be_on() {
++    let mut d = doc("Policy: ", LONG, " End.");
++    let next = Document::from_text("Next");
++    d.body.push(next.body[0].clone());
++    let l = lay(&d);
++    let last = para(&l).lines.len() - 1;
++    let end = 8 + OBJ.len_utf8() + 5;
++    let (pos, gx, _) = l.vertical(&Pos::body(1, 2), None, -1, 0).unwrap();
++    assert_eq!((pos.path.clone(), para(&l).line_of(pos.off)), (Path::top(0), last));
++    let (pos, gx, _) = l.vertical(&pos, Some(gx), -1, 0).unwrap();
++    assert_eq!(para(&l).line_of(pos.off), 0, "{pos:?}");
++    assert!(l.vertical(&pos, Some(gx), -1, 0).is_none());
++    let (pos, gx, _) = l.vertical(&pos, Some(gx), 1, 0).unwrap();
++    assert_eq!(para(&l).line_of(pos.off), last, "{pos:?}");
++    let (pos, ..) = l.vertical(&pos, Some(gx), 1, 0).unwrap();
++    assert_eq!(pos.path, Path::top(1));
++    // Home and End on its first and last lines.
++    let (home, stop) = l.line_bounds(&Pos::body(0, 0), 0).unwrap();
++    assert_eq!((home.off, stop.off), (0, 8));
++    let (_, stop) = l.line_bounds(&Pos::body(0, end), 0).unwrap();
++    assert_eq!(stop.off, end);
++}
++
++#[test]
++fn the_whole_result_is_selected_on_every_line() {
++    for (before, after) in [("Policy: ", " End."), ("", "")] {
++        let d = doc(before, LONG, after);
++        let l = lay(&d);
++        let p = para(&l);
++        let (a, b) = (before.len(), before.len() + OBJ.len_utf8());
++        let rects = l.selection_rects(&d, &Pos::body(0, a), &Pos::body(0, b), 0);
++        assert_eq!(rects.len(), p.lines.len(), "{rects:?}");
++        for (li, (_, r)) in rects.iter().enumerate() {
++            assert!(r.w > 20.0, "line {li}: {r:?}");
++            assert!(li == 0 || (r.x - rects[1].1.x).abs() < 0.01, "from the margin: {rects:?}");
++        }
++        // The text around it alone selects nothing of it.
++        if a > 0 {
++            assert_eq!(l.selection_rects(&d, &Pos::body(0, 0), &Pos::body(0, a), 0).len(), 1);
++            let tail = l.selection_rects(&d, &Pos::body(0, b), &Pos::body(0, b + 5), 0);
++            assert_eq!(tail.len(), 1);
++            assert!((tail[0].1.x - rects[rects.len() - 1].1.right()).abs() < 0.01);
++        }
++    }
++}
++
++#[test]
++fn every_word_is_drawn_and_read_once() {
++    let d = doc("Policy: ", LONG, " End.");
++    let l = lay(&d);
++    let mut text = String::new();
++    for draw in page_display(&d, &l.pages[0], &DisplayOptions::default()) {
++        if let Draw::Glyphs { text: t, ranges, glyphs, .. } = draw {
++            assert_eq!(ranges.len(), glyphs.len());
++            text.push_str(&t);
++        }
++    }
++    assert_eq!(text, format!("Policy: {LONG} End."));
++}
++
++#[test]
++fn a_result_goes_on_over_a_page() {
++    let at = 20;
++    let long = [LONG; 12].join(" ");
++    let mut d = Document::from_text(&format!("{}\nNext", "Filler\n".repeat(at)));
++    in_wrap_test_font(&mut d);
++    d.para_mut(StoryRef::Body, &Path::top(at)).unwrap().insert_object(0, field(&long), &Default::default()).unwrap();
++    let l = lay(&d);
++    let pages: Vec<usize> = l.selection_rects(&d, &Pos::body(at, 0), &Pos::body(at, OBJ.len_utf8()), 0).iter().map(|r| r.0).collect();
++    assert!(pages.contains(&0) && pages.contains(&1), "{pages:?}");
++    assert_eq!(l.caret(&Pos::body(at, 0)).unwrap().page, 0);
++    assert_eq!(l.caret(&Pos::body(at, OBJ.len_utf8())).unwrap().page, 1);
++    // Up from below it goes to its end, then over it to its start's line.
++    let (pos, gx, page) = l.vertical(&Pos::body(at + 1, 0), None, -1, 1).unwrap();
++    assert_eq!((pos.path.clone(), page), (Path::top(at), 1));
++    let (pos, _, page) = l.vertical(&pos, Some(gx), -1, page).unwrap();
++    assert_eq!((pos.off, page), (0, 0), "{pos:?}");
++}
++
++#[test]
++fn justified_lines_of_a_result_reach_the_margin() {
++    let mut d = doc("Policy: ", LONG, " End.");
++    d.para_mut(StoryRef::Body, &Path::top(0)).unwrap().props.align = Some(wordcraft_doc::props::Align::Justify);
++    let p = para(&lay(&d));
++    let (last, full) = p.lines.split_last().unwrap();
++    for l in full {
++        let k = (l.c0..l.c1).rev().find(|k| p.clusters[*k].kind != ClKind::Space).unwrap();
++        assert!((l.cl_right(k).unwrap() - l.right).abs() < 0.1, "{:?} {}", l.cl_right(k), l.right);
++    }
++    assert!(last.end_x() < last.right);
++}
++
++#[test]
++fn right_to_left_results_stay_in_a_piece() {
++    let p = para(&lay(&doc("a ", "שלום עולם", " b")));
++    assert_eq!(p.lines.len(), 1);
++    let _ = lay(&doc("שלום ", LONG, " עולם"));
++}
+diff --git a/crates/layout/src/tests/picture_glue.rs b/crates/layout/src/tests/picture_glue.rs
+index 8ef35be0a1f010f406f12cebd64760bce5be9d0d..377e1c3b30049a2c05d9c09fd39f80971d3bc6ba 100644
+--- a/crates/layout/src/tests/picture_glue.rs
++++ b/crates/layout/src/tests/picture_glue.rs
+@@ -149,6 +149,8 @@ fn clusters(pattern: &str) -> Vec<para::Cluster> {
+                 g0: 0,
+                 g1: 0,
+                 break_after: true,
++                follows: false,
++                followed: false,
+                 obj_h,
+                 obj_d: 0.0,
+                 run_h: 0.0,

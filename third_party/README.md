@@ -1,7 +1,8 @@
 # Patched upstream crates
 
 Copies of crates.io packages with Arke's fixes on top. `[patch.crates-io]` in the workspace
-`Cargo.toml` uses them instead of the published version. They keep their own license
+`Cargo.toml` uses them instead of the published version (`wordcraft-layout` is Slide Reports' and is
+not from crates.io, see its entry). They keep their own license
 (`LICENSE-APACHE`) and are listed in `THIRD_PARTY_LICENSES.md` like any other dependency.
 
 The lists below describe each change. The changes themselves are also kept as patches against
@@ -1020,6 +1021,25 @@ The matcher of nucleo (MPL-2.0), unchanged except for:
 Offer both upstream; drop this copy once a release has them. Only `src`, `Cargo.toml`, `LICENSE` and
 `README.md` are kept. Not kept by `cargo xtask gpui-patches`: compare the copy with the crates.io
 package by hand.
+
+## wordcraft-layout 0.22.0
+
+The layout crate of [WordCraft](https://github.com/storytold/wordcraft) (MIT or Apache-2.0) at
+revision `4967264a`, which Slide Reports uses (`reports/Cargo.toml`, `[patch]`; Slide itself doesn't).
+Unchanged except for:
+
+- The result of a `DOCPROPERTY` field goes on over lines (`src/para/builder.rs` `shape_flowing`,
+  `src/para/paragraph.rs` `field_result`, `src/para/model.rs` `Cluster::follows`). A cell of a
+  report is such a field, and upstream lays a field out in one unbreakable piece, so a long text
+  ran off the page. The first cluster has the field's place in the paragraph and the rest follow at
+  its end, so the caret, the selection and typing still take it for one character. Lines that a
+  field fills hold no caret: `src/hit.rs` steps over them, and selections cover them
+  (`src/para.rs` `covers`, `takes_caret`). Text written from right to left stays in one piece.
+
+Only `src` without its `tests` and the licenses are kept, and `Cargo.toml` names the revisions that
+upstream takes from its workspace: when WordCraft is upgraded, they change with those in `reports/`.
+`patches/wordcraft-layout` has the change against upstream's `crates/layout`, with its tests; they
+are also in `reports/app/tests/long_cells.rs`. Not kept by `cargo xtask gpui-patches`.
 
 ## gpui-pre 0.3.14
 
