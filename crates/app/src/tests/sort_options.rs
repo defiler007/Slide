@@ -64,6 +64,25 @@ fn submenu_checks(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<St
     })
 }
 
+/// A press beside the flyout closes it, whichever the button.
+#[gpui::test]
+fn any_mouse_button_beside_the_sort_flyout_closes_it(cx: &mut TestAppContext) {
+    use gpui::MouseButton;
+
+    let (view, cx) = sized_folder(cx);
+    for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+        click(cx, "sort-options");
+        assert!(is_open(&view, cx));
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let away = gpui::point(gpui::px(20.), gpui::px(500.));
+        cx.simulate_mouse_down(away, button, Modifiers::none());
+        cx.simulate_mouse_up(away, button, Modifiers::none());
+        cx.run_until_parked();
+        assert!(!is_open(&view, cx), "open after {button:?}");
+    }
+}
+
 /// The flyout has the columns and the directions. Picking a column sorts as its header would
 /// (sizes start largest first), the flyout stays open for a direction, the choice is remembered
 /// for the folder, and Esc closes it.

@@ -1360,7 +1360,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn close_pdf_menu(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_pdf_menu(&mut self, cx: &mut Context<Self>) {
         if let Some(pdf) = self
             .tabs
             .get_mut(self.active)
@@ -1729,20 +1729,12 @@ impl Workspace {
                                 .w(window.viewport_size().width)
                                 .h(window.viewport_size().height)
                                 .occlude()
-                                .on_mouse_down(
-                                    MouseButton::Left,
-                                    cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                                .on_any_mouse_down(cx.listener(
+                                    |this, _: &MouseDownEvent, _, cx| {
                                         cx.stop_propagation();
                                         this.close_pdf_menu(cx);
-                                    }),
-                                )
-                                .on_mouse_down(
-                                    MouseButton::Right,
-                                    cx.listener(|this, ev: &MouseDownEvent, _, cx| {
-                                        cx.stop_propagation();
-                                        this.open_pdf_menu(ev.position, cx);
-                                    }),
-                                ),
+                                    },
+                                )),
                         ),
                 )
                 .with_priority(1),

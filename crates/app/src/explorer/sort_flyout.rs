@@ -229,13 +229,10 @@ pub(crate) fn sort_control<V: 'static>(
                     .w(viewport.width)
                     .h(viewport.height)
                     .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _: &MouseDownEvent, window, cx| {
-                            cx.stop_propagation();
-                            press(this, window, cx);
-                        }),
-                    ),
+                    .on_any_mouse_down(cx.listener(move |this, _: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        press(this, window, cx);
+                    })),
             ),
         )
         .with_priority(1);

@@ -2587,20 +2587,10 @@ impl TextInput {
                     .w(viewport.width)
                     .h(viewport.height)
                     .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.close_menu(cx);
-                        }),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.close_menu(cx);
-                        }),
-                    ),
+                    .on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.close_menu(cx);
+                    })),
             ),
         )
         .with_priority(MENU_PRIORITY);

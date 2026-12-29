@@ -666,13 +666,10 @@ impl Explorer {
                     .w(width)
                     .h(height)
                     .occlude()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.close_photo_jump(cx);
-                        }),
-                    ),
+                    .on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.close_photo_jump(cx);
+                    })),
             ),
         )
         .with_priority(1)

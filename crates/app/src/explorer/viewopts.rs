@@ -222,14 +222,11 @@ impl Explorer {
                         .w(viewport.width)
                         .h(viewport.height)
                         .occlude()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _: &MouseDownEvent, window, cx| {
-                                cx.stop_propagation();
-                                this.close_view_options(cx);
-                                this.flyout_return("view-options", window, cx);
-                            }),
-                        ),
+                        .on_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.close_view_options(cx);
+                            this.flyout_return("view-options", window, cx);
+                        })),
                 ),
             )
             .with_priority(1);

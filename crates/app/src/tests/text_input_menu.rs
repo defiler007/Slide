@@ -200,11 +200,19 @@ fn clicking_away_closes_the_menu(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("end f2");
     let input = rename_input(&view, cx);
     cx.run_until_parked();
-    right_click_at(&input, 3, cx);
     let away = gpui::point(gpui::px(900.), gpui::px(600.));
-    cx.simulate_click(away, Modifiers::none());
-    cx.run_until_parked();
-    assert!(rows(&input, cx).is_none());
+    for button in [
+        gpui::MouseButton::Left,
+        gpui::MouseButton::Right,
+        gpui::MouseButton::Middle,
+    ] {
+        right_click_at(&input, 3, cx);
+        assert!(rows(&input, cx).is_some());
+        cx.simulate_mouse_down(away, button, Modifiers::none());
+        cx.simulate_mouse_up(away, button, Modifiers::none());
+        cx.run_until_parked();
+        assert!(rows(&input, cx).is_none(), "open after {button:?}");
+    }
     assert!(
         view.update(cx, |v, _| v.renaming.is_some()),
         "still renaming"

@@ -837,7 +837,7 @@ pub(super) fn scrim(
                 .w(viewport.width)
                 .h(viewport.height)
                 .occlude()
-                .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
+                .on_any_mouse_down(move |_, _, cx| {
                     cx.stop_propagation();
                     set_dropdown(&view, None, cx);
                 }),
