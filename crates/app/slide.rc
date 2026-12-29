@@ -21,6 +21,7 @@ BEGIN
       VALUE "FileDescription", "Slide"
       VALUE "FileVersion", "@VERSION@"
       VALUE "InternalName", "slide"
+      VALUE "LegalCopyright", "Copyright (C) 2026 Ippo. Based on Arke, Copyright (C) 2026 Koimsurai"
       VALUE "OriginalFilename", "slide.exe"
       VALUE "ProductName", "Slide"
       VALUE "ProductVersion", "@VERSION@"
