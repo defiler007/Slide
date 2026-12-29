@@ -12,9 +12,9 @@ use craft::ui::dialog::{Dialog, DialogId, DialogResult, DialogStack, StackDialog
 use craft::ui::sections::{DialogRole, FooterButton};
 use egui::{Color32, RichText, ScrollArea, Ui};
 use reports_cells::{
-    BadFormula, Cell, CellId, ColorRule, Gone, Kind, ListChoice, NumberStyle, ProjectRef, Report,
-    Shape, Shown, Snapshot, StepChoice, When, cell_name, find_project_root, load_project,
-    read_formula, read_limit, typed_formula, typed_limit, work_out,
+    BadFormula, Cell, CellId, ColorRule, Figure, Gone, Kind, ListChoice, NumberStyle, ProjectRef,
+    Report, Shape, Shown, Snapshot, StepChoice, Tag, When, cell_name, find_project_root,
+    is_before_tag, load_project, read_formula, read_limit, typed_formula, typed_limit, work_out,
 };
 
 use crate::doc_cells::COLORS;
@@ -28,6 +28,8 @@ const HEIGHT: f32 = 460.;
 pub(crate) struct Made {
     pub(crate) cell: Cell,
     pub(crate) project: Option<ProjectRef>,
+    /// The tags that its formulas may go by.
+    pub(crate) tags: Vec<Tag>,
     pub(crate) text: String,
     /// It is not in the text yet.
     pub(crate) is_new: bool,
@@ -355,6 +357,7 @@ impl StackDialog for LinkDialog {
             Some(Made {
                 cell,
                 project: self.project.clone(),
+                tags: Vec::new(),
                 text,
                 before: self.held.clone(),
                 is_new,
@@ -422,8 +425,8 @@ impl FormulaDialog {
         } else {
             format!("={typed}")
         };
-        let formula =
-            read_formula(&self.report, &self.id, &typed, &self.style).map_err(|why| say(&why))?;
+        let formula = read_formula(&self.report, &self.id, &typed, &self.style)
+            .map_err(|why| say(&why, &self.report))?;
         let mut report = self.report.clone();
         let cell = report.cells.iter_mut().find(|cell| cell.id == self.id);
         let cell = cell.ok_or("The cell is gone.")?;
@@ -438,14 +441,42 @@ impl FormulaDialog {
         Ok((cell, shown.text))
     }
 
+    /// Shows the tags of the project. Returns the name of one that was clicked.
+    fn tag(&self, ui: &mut Ui) -> Option<String> {
+        if self.report.tags.is_empty() {
+            return None;
+        }
+        let mut clicked = None;
+        ui.label("Or a tag: SUMTAG adds up what has it, COUNTTAG counts it, TAGVALUE takes the only one.");
+        ScrollArea::vertical()
+            .id_salt("tags")
+            .auto_shrink([false, true])
+            .max_height(34.)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for tag in &self.report.tags {
+                        let about = [("Sum", &tag.sum), ("Count", &tag.count)].map(|(name, of)| {
+                            format!("{name}: {}", Figure::from(of).shown(None, &self.style))
+                        });
+                        let button = ui.button(cut(&tag.name, 30));
+                        if button.on_hover_text(about.join("\n")).clicked() {
+                            clicked = Some(tag.name.clone());
+                        }
+                    }
+                });
+            });
+        clicked
+    }
+
     fn body(&mut self, ui: &mut Ui) {
         ui.label("Click a cell to put it in the formula.");
         let field = ui.scope_id().with("formula");
         let mut clicked = None;
         let shown = work_out(&self.report, Err(Gone::Project), &self.style);
+        let for_tags = if self.report.tags.is_empty() { 0. } else { 60. };
         ScrollArea::vertical()
             .auto_shrink([false, true])
-            .max_height(HEIGHT / 1.5 - 110.)
+            .max_height(HEIGHT / 1.5 - 110. - for_tags)
             .show(ui, |ui| {
                 egui::Grid::new("cells").striped(true).show(ui, |ui| {
                     for (row, (cell, shown)) in self.report.cells.iter().zip(&shown).enumerate() {
@@ -464,6 +495,20 @@ impl FormulaDialog {
             });
         if let Some(name) = clicked {
             type_in(ui, field, &mut self.typed, &name);
+        }
+        if let Some(name) = self.tag(ui) {
+            let name = format!("\"{}\"", name.replace('"', "\"\""));
+            let before: String = self
+                .typed
+                .chars()
+                .take(marked(ui, field, &self.typed).0)
+                .collect();
+            let new = if is_before_tag(&before) {
+                name
+            } else {
+                format!("SUMTAG({name})")
+            };
+            type_in(ui, field, &mut self.typed, &new);
         }
         let edit = egui::TextEdit::singleline(&mut self.typed)
             .id(field)
@@ -488,16 +533,21 @@ impl FormulaDialog {
     }
 }
 
-/// Puts `new` where the caret of a field is, or over what is selected in it, and goes on from there.
-fn type_in(ui: &Ui, field: egui::Id, text: &mut String, new: &str) {
+/// The first and the last character of what is selected in a field, or where its caret is.
+fn marked(ui: &Ui, field: egui::Id, text: &str) -> (usize, usize) {
     let count = text.chars().count();
-    let mut state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
-    let range = state.cursor.char_range();
-    let (from, to) = range.map_or((count, count), |range| {
+    let state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+    state.cursor.char_range().map_or((count, count), |range| {
         let ends = [range.primary.index, range.secondary.index].map(usize::from);
         let ends = ends.map(|end| end.min(count));
         (ends[0].min(ends[1]), ends[0].max(ends[1]))
-    });
+    })
+}
+
+/// Puts `new` where the caret of a field is, or over what is selected in it, and goes on from there.
+fn type_in(ui: &Ui, field: egui::Id, text: &mut String, new: &str) {
+    let mut state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
+    let (from, to) = marked(ui, field, text);
     let head: String = text.chars().take(from).collect();
     let tail: String = text.chars().skip(to).collect();
     *text = format!("{head}{new}{tail}");
@@ -510,8 +560,12 @@ fn type_in(ui: &Ui, field: egui::Id, text: &mut String, new: &str) {
 }
 
 /// What is wrong with a formula.
-fn say(why: &BadFormula) -> String {
+fn say(why: &BadFormula, report: &Report) -> String {
     match why {
+        BadFormula::NoTag(_) if report.project.is_none() => {
+            "This report knows no tags yet. Link a cell to the project first.".into()
+        }
+        BadFormula::NoTag(name) => format!("The project has no tag “{name}”."),
         BadFormula::Unreadable => "This is no complete formula.".into(),
         BadFormula::NoCell(name) => format!("There is no cell {name}."),
         BadFormula::NoTable(name) | BadFormula::NoAnswer(name) => {
@@ -543,6 +597,7 @@ impl StackDialog for FormulaDialog {
             Some(Made {
                 cell,
                 project: None,
+                tags: self.report.tags.clone(),
                 text,
                 is_new: self.is_new,
                 before: self.before.clone(),
@@ -607,7 +662,7 @@ impl PropertiesDialog {
                 String::new()
             } else {
                 read_limit(&report, &cell.id, &condition.limit, &self.style)
-                    .map_err(|why| format!("Condition {}: {}", ix + 1, say(&why)))?
+                    .map_err(|why| format!("Condition {}: {}", ix + 1, say(&why, &self.report)))?
             };
             if limit.is_empty() && condition.when != When::Empty {
                 return Err(format!("Condition {} has nothing to compare with.", ix + 1));
@@ -787,6 +842,7 @@ impl StackDialog for PropertiesDialog {
             Some(Made {
                 cell,
                 project: None,
+                tags: self.report.tags.clone(),
                 text: shown.text,
                 is_new: false,
                 before: self.report.cell(&self.cell.id).cloned(),

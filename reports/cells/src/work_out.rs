@@ -11,10 +11,10 @@ use std::collections::BTreeMap;
 
 use arke_project::{
     Answer, AnswerType, BadFormula, Book, CellId, Checklist, Figure, Hidden, NumberStyle, Setup,
-    Shape, Step, Table, TableCell, TableColumn, TableRow, is_formula,
+    Shape, Step, Table, TableCell, TableColumn, TableRow, TagFigures, is_formula, tags_in,
 };
 
-use crate::record::{ColorRule, Held, Kind, Report, Value};
+use crate::record::{ColorRule, Held, Kind, Report, Tag, Value};
 use crate::source::{Gone, Snapshot};
 
 /// The ids of the table that stands for the report.
@@ -59,7 +59,13 @@ pub fn work_out(
             let (mut gone, mut hidden) = (None, false);
             let read = match source {
                 Ok(source) => source.value(&cell.kind),
-                Err(why) => matches!(cell.kind, Kind::Link { .. }).then_some(Err(why)),
+                Err(why) => {
+                    let is_old = match &cell.kind {
+                        Kind::Link { .. } => true,
+                        Kind::Formula { formula } => tags_in(formula).next().is_some(),
+                    };
+                    is_old.then_some(Err(why))
+                }
             };
             match read {
                 Some(Ok(read)) => (cell.last, hidden) = (read.held, read.hidden),
@@ -82,7 +88,8 @@ pub fn work_out(
         .collect();
     let mut host = host(&now);
     add_limits(&mut host, &now);
-    let book = Book::of_lists([&host]);
+    let tags = source.map_or(report.tags.as_slice(), Snapshot::tags);
+    let book = with_tags(Book::of_lists([&host]), tags);
     let results = book.work_out(&[HOST], &Hidden::default());
     for (cell, shown) in now.cells.iter().zip(&mut out) {
         if let Kind::Formula { formula } = &cell.kind {
@@ -119,6 +126,20 @@ pub fn work_out(
         (shown.gone, shown.gone_at) = old.unzip();
     }
     out
+}
+
+/// Lets formulas go by these tags of the project.
+fn with_tags(book: Book, tags: &[Tag]) -> Book {
+    let figures = tags.iter().map(|tag| {
+        let figures = TagFigures {
+            value: (&tag.value).into(),
+            sum: (&tag.sum).into(),
+            count: (&tag.count).into(),
+        };
+        (tag.id, figures)
+    });
+    book.with_tag_names(tags.iter().map(|tag| (tag.id, tag.name.as_str())))
+        .with_tag_figures(figures)
 }
 
 /// Why a cell may be old: for its own sake, or for one that its formula works with. With the id of
@@ -190,12 +211,14 @@ pub fn read_formula(
     typed: &str,
     style: &NumberStyle,
 ) -> Result<String, BadFormula> {
-    Book::of_lists([&host(report)]).read(HOST, &place(id), typed, style)
+    let book = with_tags(Book::of_lists([&host(report)]), &report.tags);
+    book.read(HOST, &place(id), typed, style)
 }
 
 /// A formula of the cell `id` as it is typed.
 pub fn typed_formula(report: &Report, id: &str, formula: &str, style: &NumberStyle) -> String {
-    Book::of_lists([&host(report)]).typed(HOST, &place(id), formula, style)
+    let book = with_tags(Book::of_lists([&host(report)]), &report.tags);
+    book.typed(HOST, &place(id), formula, style)
 }
 
 /// The name of a cell such as `A2` or `$A$2`, if `typed` has that form. A Greek alpha looks the same,
@@ -304,9 +327,14 @@ fn host(report: &Report) -> Checklist {
             shape: cell.shape.or(own),
             ..Setup::default()
         };
+        let held = TableCell {
+            text,
+            setup,
+            ..TableCell::default()
+        };
         TableRow {
             id: cell.id.clone(),
-            cells: BTreeMap::from([(COLUMN.to_owned(), TableCell { text, setup })]),
+            cells: BTreeMap::from([(COLUMN.to_owned(), held)]),
             ..TableRow::default()
         }
     });

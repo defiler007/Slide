@@ -20,11 +20,11 @@ use arke_project::{
     Actor, AnswerType, AnswerValue, Book, Checklist, DateOrder, Renumber, RuleWhen, SaveOutcome,
     Step, StepPatch, StepRule, TableEdit, add_step, add_table_step, create_checklist,
     create_project, delete_steps, docs_dir, edit_table, load_checklist, load_project, rename_item,
-    renumber_steps, save_answers, set_step_rules, update_step,
+    renumber_steps, save_answers, save_project_tag, set_cell_tags, set_step_rules, update_step,
 };
 use reports_cells::{
-    Cell, CellId, ColorRule, Gone, Kind, Live, NumberStyle, ProjectRef, Report, Shape, Shown,
-    Snapshot, Update, Value, When, find_project, read_formula, read_limit, typed_formula,
+    BadFormula, Cell, CellId, ColorRule, Gone, Kind, Live, NumberStyle, ProjectRef, Report, Shape,
+    Shown, Snapshot, Update, Value, When, find_project, read_formula, read_limit, typed_formula,
     typed_limit, work_out,
 };
 
@@ -147,6 +147,7 @@ impl Client {
                 path: self.root.clone(),
             }),
             cells,
+            tags: Vec::new(),
         }
     }
 
@@ -307,6 +308,7 @@ fn what_a_rule_hides_counts_as_empty() {
 fn formulas_keep_all_digits_and_the_look_of_their_numbers() {
     let mut report = Report {
         project: None,
+        tags: Vec::new(),
         cells: vec![
             number("a", 1. / 3., Shape::General),
             number("b", 0.05, Shape::Percent(0)),
@@ -546,6 +548,7 @@ fn a_color_goes_by_its_limit() {
     let general = Shape::General;
     let mut report = Report {
         project: None,
+        tags: Vec::new(),
         cells: vec![
             number("a", -5., general),
             number("b", 6000., general),
@@ -615,6 +618,7 @@ fn a_limit_is_typed_again_as_it_was_meant() {
     let report = Report {
         project: None,
         cells,
+        tags: Vec::new(),
     };
     let read = |typed: &str| read_limit(&report, "a", typed, &GREEK);
     let cell = read("A2").unwrap();
@@ -640,6 +644,109 @@ fn what_must_be_filled_in_is_missing_while_it_is_empty() {
     assert!(missing(&report));
     client.say("12");
     assert!(!missing(&report));
+}
+
+/// Formulas go by the project's tags, follow them, and keep what they came to when it goes.
+#[test]
+fn formulas_go_by_the_tags_of_the_project() {
+    let client = Client::new();
+    let me = me();
+    let tag = |name| {
+        let state = save_project_tag(&client.root, &me, None, name, "", 0).unwrap();
+        state.tags.last().unwrap().id
+    };
+    let (cash, single) = (tag("Cash"), tag("Materiality"));
+    let give = |places: &[&str], tag: u64| {
+        let cells: Vec<CellId> = places.iter().map(|place| client.at(place)).collect();
+        set_cell_tags(&client.path, &client.table, &cells, &[tag], None, &me).unwrap();
+    };
+    client.write("A1", "100");
+    client.write("A2", "20.5");
+    give(&["A1", "A2"], cash);
+    give(&["B3"], single);
+    let source = Snapshot::read(&client.root).unwrap();
+    let mut report = Report {
+        project: client.report(Vec::new()).project,
+        ..Report::default()
+    };
+    let without = read_formula(&report, "a", "=SUMTAG(\"Cash\")", &GREEK);
+    assert!(matches!(without, Err(BadFormula::NoTag(name)) if name == "Cash"));
+    report.tags = source.tags().to_vec();
+    let read = |typed: &str| read_formula(&report, "a", typed, &GREEK).unwrap();
+    assert_eq!(read("=sumtag( cash )"), read("=SUMTAG(\"Cash\")"));
+    formula(&mut report, "sum", "=SUMTAG(\"Cash\")");
+    formula(
+        &mut report,
+        "both",
+        "=A1+COUNTTAG(\"Cash\")+TAGVALUE(\"Materiality\")",
+    );
+    formula(&mut report, "many", "=TAGVALUE(\"Cash\")");
+    color(
+        &mut report,
+        0,
+        When::Above,
+        "=COUNTTAG(\"Cash\")",
+        [1, 2, 3],
+    );
+    let wanted = ["120,5", "120122,5", "#VALUE!"];
+    let shown = client.shown(&report);
+    assert_eq!(texts(&shown), wanted);
+    assert_eq!(shown[0].label, "=SUMTAG(\"Cash\")");
+    assert_eq!(shown[0].color, Some([1, 2, 3]));
+    assert!(shown.iter().all(|cell| cell.gone.is_none()));
+
+    // Without the project they stay as they were, and say why.
+    let other = tag("Other");
+    report.set_tags(Snapshot::read(&client.root).unwrap().tags());
+    assert_eq!(report.tags.len(), 2, "{other} is not in a formula");
+    let kept: Report = serde_json::from_str(&serde_json::to_string(&report).unwrap()).unwrap();
+    assert_eq!(kept, report);
+    let old = work_out(&kept, Err(Gone::Project), &GREEK);
+    assert_eq!(texts(&old), wanted);
+    assert!(old.iter().all(|cell| cell.gone == Some(Gone::Project)));
+    assert_eq!(old[1].gone_at.as_deref(), Some("both"));
+
+    // A copy of the project from before the tag was made does not know it.
+    let mut unknown = report.clone();
+    let Kind::Formula { formula } = &mut unknown.cells[0].kind else {
+        panic!("it is a formula");
+    };
+    *formula = "=SUMTAG(⟦#999⟧)".into();
+    assert_eq!(client.shown(&unknown)[0].text, "#REF!");
+
+    // A new name is in the formula, and a new value in its result.
+    save_project_tag(&client.root, &me, Some(cash), "Bank", "", 0).unwrap();
+    client.write("A1", "200");
+    let shown = client.shown(&report);
+    assert_eq!(shown[0].label, "=SUMTAG(\"Bank\")");
+    assert_eq!(shown[0].text, "220,5");
+}
+
+/// Whoever types a formula finds the tags there, and a saved tag shows at once.
+#[test]
+fn updates_have_the_tags_of_the_project() {
+    let client = Client::new();
+    let me = me();
+    let state = save_project_tag(&client.root, &me, None, "Cash", "", 0).unwrap();
+    let cash = state.tags.last().unwrap().id;
+    let mut report = Report {
+        project: client.report(Vec::new()).project,
+        tags: Snapshot::read(&client.root).unwrap().tags().to_vec(),
+        ..Report::default()
+    };
+    formula(&mut report, "sum", "=SUMTAG(\"Cash\")");
+    let (mut live, heard) = live();
+    live.follow(report, Vec::new());
+    let update = next(&heard, |update| update.cells[0].text == "0");
+    assert!(update.tags.iter().any(|tag| tag.name == "Cash"));
+    let cells = [client.at("B1")];
+    set_cell_tags(&client.path, &client.table, &cells, &[cash], None, &me).unwrap();
+    next(&heard, |update| update.cells[0].text == "2400000");
+    let away = client.dir.path().join("Away");
+    std::fs::rename(&client.root, &away).unwrap();
+    let update = next(&heard, |update| update.cells[0].gone.is_some());
+    assert_eq!(update.cells[0].text, "2400000");
+    assert_eq!(update.tags.len(), 1);
 }
 
 #[test]
@@ -730,6 +837,7 @@ fn a_step_that_got_a_table_no_longer_has_the_answer() {
 fn a_limit_for_a_percent_is_one_too() {
     let mut report = Report {
         project: None,
+        tags: Vec::new(),
         cells: vec![number("a", 0.07, Shape::Percent(0))],
     };
     let limit = read_limit(&report, "a", "5", &GREEK).unwrap();

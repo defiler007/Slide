@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::{Color32, PopupAnchor, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId};
-use reports_cells::{Gone, Held, Kind, Live, NumberStyle, ProjectRef, Report, Shown, Update};
+use reports_cells::{Gone, Held, Kind, Live, NumberStyle, ProjectRef, Report, Shown, Tag, Update};
 use wordcraft_doc::{CharProps, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
 use wordcraft_engine::layout::ViewMode;
@@ -83,6 +83,8 @@ struct Tied {
     followed: Option<Followed>,
     number: u64,
     now: Vec<Shown>,
+    /// The tags of the project, once it was looked at.
+    tags: Option<Vec<Tag>>,
     /// Where the project is that was read.
     root: Option<PathBuf>,
     /// Something in `now` is not in the document yet.
@@ -139,6 +141,11 @@ impl Joint {
     /// That of the document in use.
     fn here(&self) -> Option<&Tied> {
         self.tied.get(&self.seen?.0)
+    }
+
+    /// The tags of the project of the document in use, if it was read.
+    pub(crate) fn tags(&self) -> Option<&[Tag]> {
+        self.here()?.tags.as_deref()
     }
 
     pub(crate) fn overview(&self) -> Overview {
@@ -371,6 +378,7 @@ impl Tied {
             followed: None,
             number: 0,
             now: Vec::new(),
+            tags: None,
             root: None,
             is_fresh: false,
             formulas: HashMap::new(),
@@ -384,6 +392,7 @@ impl Tied {
         for update in self.updates.try_iter() {
             if update.report == self.number {
                 self.now = update.cells;
+                self.tags = Some(update.tags);
                 self.root = update.root;
                 self.is_fresh = true;
             }
@@ -476,7 +485,7 @@ impl Tied {
 
     /// Shows the values in the document, which is the one in use for now.
     fn show(&mut self, session: &mut Session) {
-        doc_cells::show(session, &self.now);
+        doc_cells::show(session, &self.now, self.tags.as_deref());
         let Some(root) = &self.root else {
             return;
         };
@@ -495,6 +504,7 @@ impl Tied {
         self.trouble = read.as_ref().err().cloned();
         let report = read.unwrap_or_default();
         let mut bare = report.clone();
+        bare.tags.clear();
         for cell in &mut bare.cells {
             cell.last = Held::default();
             cell.plain.clear();
@@ -510,6 +520,7 @@ impl Tied {
         });
         self.formulas = formulas.collect();
         self.now.clear();
+        self.tags = None;
         self.root = None;
         // The project that the report is in, before the place where it was last.
         let places = session.path.iter().cloned().collect();
@@ -642,7 +653,7 @@ mod tests {
         };
         let report = Report {
             project: Some(project),
-            cells: Vec::new(),
+            ..Report::default()
         };
         joint.followed = Some((1, None, report));
         joint.formulas = [("a", false), ("b", true), ("c", false), ("d", false)]

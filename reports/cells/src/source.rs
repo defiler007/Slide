@@ -9,11 +9,11 @@ use std::time::Duration;
 
 use arke_project::{
     AnswerType, AnswerValue, Book, CellId, Checklist, Error, Figure, Group, NumberStyle,
-    OpenProject, Placed, Shape, Step, TreeItem, Verdict, choice_word, column_name, is_list_path,
-    list_tree, load_checklist, load_project, tags_over,
+    OpenProject, Placed, ProjectTag, Shape, Step, TreeItem, Verdict, choice_word, column_name,
+    is_list_path, list_tree, load_checklist, load_project, tags_over,
 };
 
-use crate::record::{Held, Kind, Value};
+use crate::record::{Held, Kind, Tag, Value};
 use crate::work_out::text;
 
 /// How often a file is tried that is just being replaced, and how long is waited in between.
@@ -92,6 +92,7 @@ pub struct Snapshot {
     lists: Vec<(Checklist, bool)>,
     verdict: Verdict,
     book: Book,
+    tags: Vec<Tag>,
 }
 
 impl Snapshot {
@@ -122,6 +123,7 @@ impl Snapshot {
             .collect();
         let verdict = Verdict::of(&placed);
         let book = Book::of_lists(&lists);
+        let tags = tags_now(&book, &project.state.tags, &verdict);
         let lists = lists
             .into_iter()
             .map(|list| {
@@ -133,7 +135,13 @@ impl Snapshot {
             lists,
             verdict,
             book,
+            tags,
         })
+    }
+
+    /// The tags of the project, with what the functions about them come to.
+    pub fn tags(&self) -> &[Tag] {
+        &self.tags
     }
 
     /// All that a cell can be linked to, without what rules hide.
@@ -267,6 +275,22 @@ impl Snapshot {
             hidden: cell.hidden,
         })
     }
+}
+
+fn tags_now(book: &Book, tags: &[ProjectTag], verdict: &Verdict) -> Vec<Tag> {
+    let ids: Vec<u64> = tags.iter().map(|tag| tag.id).collect();
+    let figures = book.tag_figures(&ids, verdict.cells());
+    let tags = tags.iter().filter_map(|tag| {
+        let figures = figures.get(&tag.id)?;
+        Some(Tag {
+            id: tag.id,
+            name: tag.name.clone(),
+            value: (&figures.value).into(),
+            sum: (&figures.sum).into(),
+            count: (&figures.count).into(),
+        })
+    });
+    tags.collect()
 }
 
 /// The answer of a step without a table. One that reads as a number is one for formulas, and keeps

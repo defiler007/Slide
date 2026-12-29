@@ -98,7 +98,10 @@ impl App {
             return self.word.run("ui.dialog", which).map(|_| ());
         }
         let session = &self.word.session;
-        let report = doc_cells::report(&session.doc)?;
+        let mut report = doc_cells::report(&session.doc)?;
+        if let Some(tags) = self.joint.tags() {
+            report.tags = tags.to_vec();
+        }
         if ask == Ask::Project {
             let dialog = ProjectDialog::new(self.joint.overview());
             self.word.dialog_host_mut().open(dialog);
@@ -154,6 +157,7 @@ impl App {
         }
         let project = made.project.as_ref();
         let params = doc_cells::to_put(&made.cell, project, &made.text, made.is_new);
+        let params = doc_cells::with_tags(params, &made.tags);
         if let Err(why) = self.word.run(commands::PUT, params) {
             self.word.status_long(why);
         }

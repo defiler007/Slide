@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use reports_cells::{Cell, Kind, ProjectRef, Report, Shown};
+use reports_cells::{Cell, ProjectRef, Report, Shown, Tag};
 use serde_json::{Value, json};
 use wordcraft_doc::{
     Block, Blocks, CharProps, ContentControl, ControlLock, Document, InlineObject, Paragraph, Pos,
@@ -130,6 +130,8 @@ pub(crate) fn drop_deleted(session: &mut Session) {
     let wanted = needed(&session.doc, &report, None);
     let count = report.cells.len();
     report.cells.retain(|cell| wanted.contains(&cell.id));
+    let tags = std::mem::take(&mut report.tags);
+    report.set_tags(&tags);
     if report.cells.len() < count && keep(&mut session.doc, &report).is_err() {
         return;
     }
@@ -175,7 +177,8 @@ fn needed(doc: &Document, report: &Report, except: Option<&str>) -> HashSet<Stri
 
 /// Shows the values of cells as they are now. That is no change of the document: it adds no step to
 /// undo, and none to save. Whether anything else showed before.
-pub(crate) fn show(session: &mut Session, cells: &[Shown]) -> bool {
+/// `tags` are those of the project, once it was looked at.
+pub(crate) fn show(session: &mut Session, cells: &[Shown], tags: Option<&[Tag]>) -> bool {
     let Ok(mut report) = report(&session.doc) else {
         return false;
     };
@@ -202,6 +205,11 @@ pub(crate) fn show(session: &mut Session, cells: &[Shown]) -> bool {
             cell.label.clone_from(&shown.label);
             news = true;
         }
+    }
+    if let Some(tags) = tags {
+        let before = std::mem::take(&mut report.tags);
+        report.set_tags(tags);
+        news |= report.tags != before;
     }
     if news && keep(&mut session.doc, &report).is_err() {
         return false;
@@ -673,7 +681,8 @@ pub(crate) fn is_unchanged(doc: &Document, before: &Cell) -> bool {
     })
 }
 
-/// The project that the cells in the text are linked to, or those that their formulas work with.
+/// The project that the cells in the text are linked to, or go by the tags of, or those that their
+/// formulas work with.
 /// The cell `except` does not count.
 pub(crate) fn tied<'a>(
     doc: &Document,
@@ -681,11 +690,8 @@ pub(crate) fn tied<'a>(
     except: Option<&str>,
 ) -> Option<&'a ProjectRef> {
     let needed = needed(doc, report, except);
-    let mut links = report
-        .cells
-        .iter()
-        .filter(|cell| matches!(cell.kind, Kind::Link { .. }));
-    let is_tied = links.any(|cell| needed.contains(&cell.id));
+    let mut of_it = report.cells.iter().filter(|cell| cell.is_of_project());
+    let is_tied = of_it.any(|cell| needed.contains(&cell.id));
     report.project.as_ref().filter(|_| is_tied)
 }
 
@@ -694,12 +700,19 @@ pub(crate) fn to_put(cell: &Cell, project: Option<&ProjectRef>, text: &str, plac
     json!({"cell": cell, "project": project, "text": text, "place": place})
 }
 
+/// Adds the tags that may be new to the report.
+pub(crate) fn with_tags(mut params: Value, tags: &[Tag]) -> Value {
+    params["tags"] = json!(tags);
+    params
+}
+
 /// The command that adds a cell, or changes the one with its id, and may put it in the text.
 pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     let bad = |why: serde_json::Error| CmdError::Params(why.to_string());
     let cell: Cell = serde_json::from_value(value["cell"].clone()).map_err(bad)?;
     let project: Option<ProjectRef> =
         serde_json::from_value(value["project"].clone()).map_err(bad)?;
+    let tags: Option<Vec<Tag>> = serde_json::from_value(value["tags"].clone()).map_err(bad)?;
     let text = value["text"].as_str().unwrap_or_default().to_owned();
     let mut report = report(&session.doc).map_err(CmdError::Failed)?;
     if let Some(project) = project {
@@ -735,6 +748,14 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
         }
         None => report.cells.push(cell.clone()),
     }
+    if let Some(mut tags) = tags {
+        let held = std::mem::take(&mut report.tags).into_iter();
+        let others: Vec<Tag> = held
+            .filter(|held| !tags.iter().any(|tag| tag.id == held.id))
+            .collect();
+        tags.extend(others);
+        report.set_tags(&tags);
+    }
     keep(&mut session.doc, &report).map_err(CmdError::Failed)?;
     let name = format!("{BEGIN}{id}");
     session.doc.set_custom_prop(&name, &text);
@@ -769,7 +790,9 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     reason = "a test may stop at the first thing that is wrong"
 )]
 mod tests {
-    use reports_cells::{ColorRule, Gone, NumberStyle, Shape, Value as Figure, When, work_out};
+    use reports_cells::{
+        ColorRule, Gone, Kind, NumberStyle, Shape, Value as Figure, When, work_out,
+    };
 
     use super::*;
     use crate::commands;
@@ -801,15 +824,15 @@ mod tests {
             assert!(run(&mut session, "text.delete"));
         }
         let low = shown(&session, -5.);
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         assert_eq!(color(&session, 0), RED);
         assert!(run(&mut session, "text.delete"));
         let mark = |session: &Session| session.doc.para_at(&session.sel.focus).unwrap().mark.color;
         assert_eq!(mark(&session), RED, "the engine does so");
         session.dirty = false;
-        assert!(show(&mut session, &low));
+        assert!(show(&mut session, &low, None));
         assert_eq!(mark(&session), None);
-        assert!(!session.dirty && !show(&mut session, &low));
+        assert!(!session.dirty && !show(&mut session, &low, None));
 
         // A row that is added below the cell.
         let mut session = red();
@@ -817,10 +840,10 @@ mod tests {
         session.run("insert.table", &params).unwrap();
         let cell = report(&session.doc).unwrap().cells[0].clone();
         add(&mut session, &cell, "-5");
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         assert_eq!(places(&session.doc).len(), 2);
         assert!(run(&mut session, "table.insertRowBelow"));
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         let marks = |session: &Session| {
             let paths = session.doc.para_paths(StoryRef::Body);
             let mark = |path| session.doc.para(StoryRef::Body, path).unwrap().mark.color;
@@ -924,13 +947,13 @@ mod tests {
         session.dirty = false;
         let (depth, caret, rev) = (session.undo_depth(), session.sel.clone(), session.rev());
         let now = shown(&session, 120_000.);
-        assert!(show(&mut session, &now));
+        assert!(show(&mut session, &now, None));
         assert_eq!(text(&session), "Materiality is 120,000");
         assert!(session.rev() != rev, "it is laid out again");
         assert!(!session.dirty);
         assert_eq!((session.undo_depth(), &session.sel), (depth, &caret));
         let rev = session.rev();
-        assert!(!show(&mut session, &now), "nothing is new");
+        assert!(!show(&mut session, &now, None), "nothing is new");
         assert_eq!(session.rev(), rev);
     }
 
@@ -942,7 +965,7 @@ mod tests {
             .run("text.insert", &json!({"text": " euro"}))
             .unwrap();
         let now = shown(&session, 2.);
-        show(&mut session, &now);
+        show(&mut session, &now, None);
         assert_eq!(text(&session), "Materiality is 2 euro");
         session.run("edit.undo", &json!({})).unwrap();
         assert_eq!(
@@ -950,12 +973,12 @@ mod tests {
             "Materiality is 1",
             "a step holds the whole document"
         );
-        assert!(show(&mut session, &now));
+        assert!(show(&mut session, &now, None));
         assert_eq!(text(&session), "Materiality is 2");
         session.run("edit.undo", &json!({})).unwrap();
         assert_eq!(text(&session), "Materiality is");
         assert!(report(&session.doc).unwrap().cells.is_empty());
-        assert!(!show(&mut session, &now));
+        assert!(!show(&mut session, &now, None));
         assert!(report(&session.doc).unwrap().cells.is_empty());
     }
 
@@ -974,7 +997,7 @@ mod tests {
         assert_eq!(text(&again), "Materiality is 0");
         assert_eq!(places(&again.doc).len(), 1);
         let now = shown(&again, 7.);
-        show(&mut again, &now);
+        show(&mut again, &now, None);
         assert_eq!(text(&again), "Materiality is 7");
         assert!(!again.dirty);
         // Update Fields goes by the same value.
@@ -1068,7 +1091,7 @@ mod tests {
         assert!(text(&session).contains("1!"), "{}", text(&session));
         // It still shows what is new.
         let now = shown(&session, 2.);
-        show(&mut session, &now);
+        show(&mut session, &now, None);
         assert!(text(&session).contains("2!"), "{}", text(&session));
 
         let dir = tempfile::tempdir().unwrap();
@@ -1098,7 +1121,7 @@ mod tests {
         });
         add(&mut session, &cell, "-5");
         let low = shown(&session, -5.);
-        assert!(show(&mut session, &low));
+        assert!(show(&mut session, &low, None));
         assert_eq!(color(&session, 0), RED);
         session
     }
@@ -1158,7 +1181,7 @@ mod tests {
         let mut session = red();
         let high = shown(&session, 5.);
         let low = shown(&session, -5.);
-        show(&mut session, &high);
+        show(&mut session, &high, None);
         let instr = InlineObject::Field {
             instr: "DOCPROPERTY \"Slide.a\"".into(),
             result: "5".into(),
@@ -1179,16 +1202,16 @@ mod tests {
             };
             places.iter().map(color).collect::<Vec<_>>()
         };
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         assert_eq!(colors(&session), [RED, RED]);
-        show(&mut session, &high);
+        show(&mut session, &high, None);
         assert_eq!(colors(&session), [None, white]);
         // A color that is chosen meanwhile is its own.
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         paint_place(&mut session, 0, blue);
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         assert_eq!(colors(&session), [RED, RED]);
-        show(&mut session, &high);
+        show(&mut session, &high, None);
         assert_eq!(colors(&session), [blue, white]);
     }
 
@@ -1199,7 +1222,7 @@ mod tests {
         let mark = |session: &Session| session.doc.para_at(&session.sel.focus).unwrap().mark.color;
         assert_eq!(mark(&session), RED, "the engine does so");
         let low = shown(&session, -5.);
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         assert_eq!(mark(&session), None);
         assert_eq!(color(&session, 0), RED);
     }
@@ -1229,11 +1252,11 @@ mod tests {
         cell.colors[0].color = green;
         change(&mut session, &cell);
         let now = shown(&session, -5.);
-        show(&mut session, &now);
+        show(&mut session, &now, None);
         let [r, g, b] = green;
         assert_eq!(color(&session, 0), Some(TextColor::Rgb(Rgb(r, g, b))));
         let high = shown(&session, 5.);
-        show(&mut session, &high);
+        show(&mut session, &high, None);
         assert_eq!(color(&session, 0), None);
     }
 
@@ -1249,12 +1272,12 @@ mod tests {
             focus: end,
         });
         assert!(run(&mut session, "edit.cut"));
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         assert!(run(&mut session, "edit.paste"));
         assert_eq!(places(&session.doc).len(), 1);
-        show(&mut session, &low);
+        show(&mut session, &low, None);
         let high = shown(&session, 5.);
-        show(&mut session, &high);
+        show(&mut session, &high, None);
         assert_eq!(color(&session, 0), None);
     }
 
@@ -1280,14 +1303,14 @@ mod tests {
             change(&mut session, &cell);
             session.dirty = false;
             let low = shown(&session, -5.);
-            assert!(show(&mut session, &low));
+            assert!(show(&mut session, &low, None));
             assert_eq!(color(&session, 0), RED);
-            assert!(!show(&mut session, &low), "nothing is new");
+            assert!(!show(&mut session, &low, None), "nothing is new");
             assert!(!session.dirty);
             // Changing the cell meanwhile does not take red for its own color.
             cell.required = true;
             change(&mut session, &cell);
-            show(&mut session, &low);
+            show(&mut session, &low, None);
             assert_eq!(color(&session, 0), RED);
             // What is typed beside it is not red.
             assert!(go_to(&mut session, "a"));
@@ -1295,7 +1318,7 @@ mod tests {
             write(&mut session, "x");
             assert_eq!(color(&session, MARK), own);
             let high = shown(&session, 5.);
-            assert!(show(&mut session, &high));
+            assert!(show(&mut session, &high, None));
             assert_eq!(color(&session, 0), own);
             assert!(report(&session.doc).unwrap().cells[0].plain.is_empty());
         }
@@ -1306,7 +1329,7 @@ mod tests {
         let mut session = red();
         let before = report(&session.doc).unwrap().cells[0].clone();
         let high = shown(&session, 5.);
-        show(&mut session, &high);
+        show(&mut session, &high, None);
         assert!(is_unchanged(&session.doc, &before));
         let mut other = before.clone();
         other.locked = true;
@@ -1421,6 +1444,51 @@ mod tests {
         assert!(link(&mut session, &cell("c", 1.), "three", true));
     }
 
+    /// A formula that goes by a tag of the project ties the report to it, as a link does.
+    #[test]
+    fn the_report_keeps_the_tags_that_it_goes_by() {
+        let mut session = session();
+        let tag = |id: u64, sum: f64| Tag {
+            id,
+            name: format!("Tag {id}"),
+            value: Figure::Empty,
+            sum: Figure::Number(sum, Shape::Number(0)),
+            count: Figure::Number(1., Shape::General),
+        };
+        let project = ProjectRef {
+            id: "one".into(),
+            name: "One".into(),
+            path: "somewhere".into(),
+        };
+        let mut sum = cell("sum", 1.);
+        sum.kind = Kind::Formula {
+            formula: "=SUMTAG(⟦#7⟧)".into(),
+        };
+        let params = to_put(&sum, Some(&project), "5", true);
+        let params = with_tags(params, &[tag(3, 1.), tag(7, 5.)]);
+        session.run(commands::PUT, &params).unwrap();
+        let held = report(&session.doc).unwrap();
+        assert_eq!(held.tags, [tag(7, 5.)]);
+        assert_eq!(tied(&session.doc, &held, None), Some(&project));
+        // Nothing is known of them before the project was looked at.
+        let now = work_out(&held, Err(Gone::Project), &NumberStyle::default());
+        assert_eq!(now[0].text, "5");
+        show(&mut session, &now, None);
+        assert_eq!(report(&session.doc).unwrap().tags, [tag(7, 5.)]);
+        session.dirty = false;
+        show(&mut session, &now, Some(&[tag(3, 2.), tag(7, 6.)]));
+        assert_eq!(report(&session.doc).unwrap().tags, [tag(7, 6.)]);
+        assert!(!session.dirty);
+        // Another formula brings its own, and the first keeps the one it has.
+        let mut other = cell("other", 1.);
+        other.kind = Kind::Formula {
+            formula: "=COUNTTAG(⟦#3⟧)".into(),
+        };
+        let params = with_tags(to_put(&other, None, "1", true), &[tag(3, 2.)]);
+        session.run(commands::PUT, &params).unwrap();
+        assert_eq!(report(&session.doc).unwrap().tags.len(), 2);
+    }
+
     #[test]
     fn controls_around_tables_are_left_alone() {
         let mut session = session();
@@ -1453,7 +1521,7 @@ mod tests {
                 .count()
         };
         let now = shown(&session, 1.);
-        show(&mut session, &now);
+        show(&mut session, &now, None);
         assert_eq!(ends(&session), 1);
     }
 
@@ -1486,7 +1554,7 @@ mod tests {
         session.doc.settings.track_changes = true;
         assert!(run(&mut session, "text.backspace"));
         let now = shown(&session, 120.);
-        show(&mut session, &now);
+        show(&mut session, &now, None);
         let result = |session: &Session| {
             let at = places(&session.doc)[0].1.clone();
             let para = session.doc.para_at(&at).unwrap();
@@ -1497,7 +1565,7 @@ mod tests {
         };
         assert_eq!(result(&session), "100");
         assert!(run(&mut session, "review.rejectAll"));
-        show(&mut session, &now);
+        show(&mut session, &now, None);
         assert_eq!(result(&session), "120");
     }
 
@@ -1535,9 +1603,9 @@ mod tests {
                 }
                 let _ = session.run(id, &params);
                 let now = shown(&session, 1.);
-                show(&mut session, &now);
+                show(&mut session, &now, None);
                 assert!(locks(&session).0 > 0 && locks(&session).1, "{id} {step}");
-                assert!(!show(&mut session, &now), "{id} {step}");
+                assert!(!show(&mut session, &now, None), "{id} {step}");
             }
         }
     }

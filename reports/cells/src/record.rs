@@ -5,9 +5,10 @@
 //! What a report keeps about its cells.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use arke_project::{CellId, Fault, Figure, Shape, is_formula};
+use arke_project::{CellId, Fault, Figure, Shape, is_formula, tags_in};
 use serde::{Deserialize, Serialize};
 
 use crate::work_out::used;
@@ -21,6 +22,24 @@ pub struct Report {
     /// In the order in which formulas number them: the first is A1, the second A2.
     #[serde(default)]
     pub cells: Vec<Cell>,
+    /// The tags of the project that its formulas go by, as they were last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<Tag>,
+}
+
+/// A tag of the project, with what the functions about it came to last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Tag {
+    /// Its id.
+    pub id: u64,
+    /// Its name, by which it is typed.
+    pub name: String,
+    /// What the one cell with it has.
+    pub value: Value,
+    /// The sum of all that has it.
+    pub sum: Value,
+    /// How many have it.
+    pub count: Value,
 }
 
 impl Report {
@@ -31,15 +50,14 @@ impl Report {
 
     /// The ids of the cells that the formulas of `cell` work with, also those of its colors.
     pub fn used_by<'a>(&'a self, cell: &'a Cell) -> impl Iterator<Item = &'a str> {
-        let own = match &cell.kind {
-            Kind::Formula { formula } => Some(formula.as_str()),
-            Kind::Link { .. } => None,
-        };
-        let limits = cell.colors.iter().map(|rule| rule.limit.as_str());
-        let limits = limits.filter(|limit| is_formula(limit));
-        own.into_iter()
-            .chain(limits)
-            .flat_map(|formula| used(self, formula))
+        cell.formulas().flat_map(|formula| used(self, formula))
+    }
+
+    /// Keeps only those of `tags` that a formula goes by.
+    pub fn set_tags(&mut self, tags: &[Tag]) {
+        let used: BTreeSet<u64> = self.cells.iter().flat_map(Cell::tags).collect();
+        let used = tags.iter().filter(|tag| used.contains(&tag.id));
+        self.tags = used.cloned().collect();
     }
 }
 
@@ -99,6 +117,27 @@ impl Cell {
             plain: Vec::new(),
             last: Held::default(),
         }
+    }
+
+    /// Its formula, and those of its colors.
+    fn formulas(&self) -> impl Iterator<Item = &str> {
+        let own = match &self.kind {
+            Kind::Formula { formula } => Some(formula.as_str()),
+            Kind::Link { .. } => None,
+        };
+        let limits = self.colors.iter().map(|rule| rule.limit.as_str());
+        own.into_iter()
+            .chain(limits.filter(|limit| is_formula(limit)))
+    }
+
+    /// The tags that its formulas go by. One may be there more than once.
+    pub fn tags(&self) -> impl Iterator<Item = u64> {
+        self.formulas().flat_map(tags_in)
+    }
+
+    /// Whether something in it comes from the project.
+    pub fn is_of_project(&self) -> bool {
+        matches!(self.kind, Kind::Link { .. }) || self.tags().next().is_some()
     }
 }
 
@@ -227,6 +266,17 @@ impl Value {
             Self::Empty => true,
             Self::Text(text) => text.trim().is_empty(),
             Self::Number(..) | Self::Fault(_) => false,
+        }
+    }
+}
+
+impl From<&Value> for Figure {
+    fn from(value: &Value) -> Self {
+        match value {
+            Value::Empty => Self::Empty,
+            Value::Text(text) => Self::Text(text.clone()),
+            Value::Number(number, shape) => Self::Number(*number, *shape),
+            Value::Fault(sign) => Self::Fault(Fault::of(sign)),
         }
     }
 }

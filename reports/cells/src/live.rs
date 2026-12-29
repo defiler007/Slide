@@ -14,7 +14,7 @@ use arke_project::{
 };
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
-use crate::record::Report;
+use crate::record::{Report, Tag};
 use crate::source::{Gone, Snapshot, find_project, project_at};
 use crate::work_out::{Shown, work_out};
 
@@ -34,6 +34,8 @@ pub struct Update {
     pub root: Option<PathBuf>,
     /// In the order of the report.
     pub cells: Vec<Shown>,
+    /// The tags of the project. If it cannot be read, those that the report goes by, as they were.
+    pub tags: Vec<Tag>,
 }
 
 enum Word {
@@ -220,10 +222,17 @@ impl Follower {
             cell.last.clone_from(&shown.held);
             cell.label.clone_from(&shown.label);
         }
+        if let Ok(source) = &snapshot {
+            job.report.set_tags(source.tags());
+        }
+        let tags = snapshot
+            .as_ref()
+            .map_or(job.report.tags.as_slice(), Snapshot::tags);
         let update = Update {
             report: job.number,
             root: self.watched.as_ref().map(|held| held.root.clone()),
             cells,
+            tags: tags.to_vec(),
         };
         if self.told.as_ref() == Some(&update) {
             return None;
