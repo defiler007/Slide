@@ -670,8 +670,17 @@ fn watch_with(
     Ok(Box::new(guard))
 }
 
+/// Whether a file was only opened or read. inotify tells that too: whoever reads a folder again
+/// after each event would then never be done.
+fn only_read(kind: notify::EventKind) -> bool {
+    use notify::event::{AccessKind, AccessMode, EventKind};
+    let written = EventKind::Access(AccessKind::Close(AccessMode::Write));
+    kind.is_access() && kind != written
+}
+
 fn forward(on_event: &WatchCallback, res: notify::Result<notify::Event>) {
     match res {
+        Ok(event) if only_read(event.kind) => {}
         Ok(event) if event.need_rescan() => on_event(WatchEvent::Rescan),
         Ok(event) => on_event(WatchEvent::Changed(event.paths)),
         Err(_) => on_event(WatchEvent::Rescan),
@@ -1115,5 +1124,32 @@ mod replace_tests {
         assert!(!tmp.exists());
         replace_file(&path, &tmp, b"bytes too").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"bytes too");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn reading_a_watched_folder_is_no_change_of_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, "one").unwrap();
+        let (tell, told) = std::sync::mpsc::channel();
+        let _watch = RealFs
+            .watch(
+                dir.path(),
+                Box::new(move |event| {
+                    let _ = tell.send(event);
+                }),
+            )
+            .unwrap();
+        std::fs::read(&file).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert!(told.recv_timeout(Duration::from_millis(500)).is_err());
+        std::fs::write(&file, "two").unwrap();
+        assert!(told.recv_timeout(Duration::from_secs(20)).is_ok());
     }
 }
