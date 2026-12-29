@@ -84,3 +84,9 @@ pub(crate) fn file_facts(path: &Path) -> FileFacts {
         FileFacts::new(&meta, ctime)
     })
 }
+
+/// The facts of the file at `path`, all 0 when it cannot be looked at. A browser keeps no change time.
+#[cfg(not(any(windows, unix)))]
+pub(crate) fn file_facts(path: &Path) -> FileFacts {
+    std::fs::metadata(path).map_or_default(|meta| FileFacts::new(&meta, 0))
+}
