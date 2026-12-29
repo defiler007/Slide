@@ -11,7 +11,7 @@ use super::{
     load_checklist, load_project, lock_checklist, lock_shared, locked_lists, read_json,
     signoff_key, stamp_path, tags_over, unix_now, write_json, write_list,
 };
-use crate::table::{Book, CellId, Figure, FrozenCell, Hidden, Lost, Moved, Went, lost_between};
+use crate::table::{Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, lost_between};
 use std::collections::{BTreeSet, HashSet};
 
 /// Beside the sign-offs. By the id of the checklist, for that stays when its file is renamed.
@@ -19,6 +19,28 @@ use std::collections::{BTreeSet, HashSet};
 struct FrozenFile {
     #[serde(default)]
     lists: BTreeMap<String, Vec<FrozenCell>>,
+    /// The revision that each of them is about. An older Slide unlocks a checklist and lets it be
+    /// signed again without a look at this file: its results are not those any more.
+    #[serde(default)]
+    revisions: BTreeMap<String, u64>,
+}
+
+impl FrozenFile {
+    fn of(&self, list: &Checklist) -> Option<&Vec<FrozenCell>> {
+        let revision = self.revisions.get(&list.id);
+        let held = self.lists.get(&list.id);
+        held.filter(|_| revision.is_none_or(|revision| *revision == list.revision))
+    }
+
+    fn put(&mut self, list: &str, revision: u64, frozen: Vec<FrozenCell>) {
+        if frozen.is_empty() {
+            self.lists.remove(list);
+            self.revisions.remove(list);
+        } else {
+            self.lists.insert(list.to_owned(), frozen);
+            self.revisions.insert(list.to_owned(), revision);
+        }
+    }
 }
 
 fn frozen_path(root: &Path) -> PathBuf {
@@ -44,7 +66,7 @@ fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
 
 /// Gives the signed ones among the checklists of the project at `root` the results that they keep.
 pub(super) fn attach(root: &Path, lists: &mut [(PathBuf, Checklist)]) {
-    let Ok(mut file) = read_frozen(root) else {
+    let Ok(file) = read_frozen(root) else {
         return;
     };
     if file.lists.is_empty() {
@@ -56,14 +78,63 @@ pub(super) fn attach(root: &Path, lists: &mut [(PathBuf, Checklist)]) {
         let is_signed = locked
             .as_ref()
             .is_none_or(|keys| super::holds_key(keys, &signoff_key(root, path)));
-        if is_signed && let Some(frozen) = file.lists.remove(&list.id) {
-            list.frozen = frozen;
+        if is_signed && let Some(frozen) = file.of(list) {
+            list.frozen.clone_from(frozen);
         }
     }
 }
 
-/// The formulas of a checklist that is not signed any more, or signed anew, come to what they come
-/// to.
+/// What the formulas of a checklist came to as it was signed.
+pub(super) struct AtSigning {
+    list: String,
+    revision: u64,
+    frozen: Vec<FrozenCell>,
+}
+
+impl AtSigning {
+    /// Works them out, for the checklist at `path`, which is not signed yet. `None` for something
+    /// else than a checklist.
+    pub(super) fn of(root: &Path, path: &Path) -> Result<Option<Self>, Error> {
+        if !super::is_list_path(path) {
+            return Ok(None);
+        }
+        let list = load_checklist(path)?;
+        let mut lists = list_checklists(root);
+        // As it is on the disk now: that is what gets signed.
+        lists.retain(|(_, held)| held.id != list.id);
+        lists.push((path.to_path_buf(), list.clone()));
+        let mut now = Outcome::of(root, &load_project(root)?.state.file_tags, &lists);
+        now.book = now.book.without_kept(&list.id);
+        let cells: Vec<(&str, &CellId, &str)> = now.book.formulas_of(&list).collect();
+        let wanted: Vec<(&str, &CellId)> =
+            cells.iter().map(|(step, cell, _)| (*step, *cell)).collect();
+        let figures = now.book.figures(&wanted, &now.hidden);
+        let kept = cells.iter().zip(&figures);
+        let frozen = kept
+            .filter_map(|((step, cell, formula), figure)| {
+                FrozenCell::at_signing(step, cell, formula, figure)
+            })
+            .collect();
+        Ok(Some(Self {
+            list: list.id.clone(),
+            revision: list.revision,
+            frozen,
+        }))
+    }
+
+    /// Writes them down, in place of what the checklist kept before.
+    pub(super) fn keep(self, root: &Path) -> Result<(), Error> {
+        if self.frozen.is_empty() && !frozen_path(root).exists() {
+            return Ok(());
+        }
+        let _lock = lock_shared(root, FROZEN_LOCK)?;
+        let mut file = read_frozen(root)?;
+        file.put(&self.list, self.revision, self.frozen);
+        write_json(&frozen_path(root), &file)
+    }
+}
+
+/// The formulas of a checklist that is not signed any more come to what they come to.
 pub(super) fn thaw(root: &Path, path: &Path) -> Result<(), Error> {
     if !super::is_list_path(path) || !frozen_path(root).exists() {
         return Ok(());
@@ -71,7 +142,8 @@ pub(super) fn thaw(root: &Path, path: &Path) -> Result<(), Error> {
     let id = load_checklist(path)?.id;
     let _lock = lock_shared(root, FROZEN_LOCK)?;
     let mut file = read_frozen(root)?;
-    if file.lists.remove(&id).is_some() {
+    if file.lists.contains_key(&id) {
+        file.put(&id, 0, Vec::new());
         write_json(&frozen_path(root), &file)?;
     }
     Ok(())
@@ -152,16 +224,6 @@ impl Outcome {
     }
 }
 
-/// Whether two results say the same: how a number is written is no part of it.
-fn is_same(one: &Figure, other: &Figure) -> bool {
-    match (one, other) {
-        (Figure::Number(one, _), Figure::Number(other, _)) => {
-            (one - other).abs() <= one.abs().max(other.abs()) * 1e-12
-        }
-        _ => one == other,
-    }
-}
-
 /// A deletion, with what the formulas of the project come to before and after it.
 struct Deletion {
     lost: Vec<Lost>,
@@ -178,8 +240,17 @@ impl Deletion {
         let cells: Vec<(&str, &CellId, &str)> = self.before.book.formulas_of(list).collect();
         let wanted: Vec<(&str, &CellId)> =
             cells.iter().map(|(step, cell, _)| (*step, *cell)).collect();
-        let was = self.before.book.figures(&wanted, &self.before.hidden);
-        let now = self.after.book.figures(&wanted, &self.after.hidden);
+        // Whether something would be another one is told by what they come to without those kept.
+        let is_signed = list.frozen.iter().any(|held| held.signed);
+        let figures = |one: &Outcome| {
+            if is_signed {
+                let book = one.book.without_kept(&list.id);
+                book.figures(&wanted, &one.hidden)
+            } else {
+                one.book.figures(&wanted, &one.hidden)
+            }
+        };
+        let (was, now) = (figures(&self.before), figures(&self.after));
         let mut frozen = Vec::new();
         let mut is_more = false;
         for ((step, cell, formula), (was, now)) in cells.into_iter().zip(was.iter().zip(&now)) {
@@ -197,7 +268,11 @@ impl Deletion {
                         .iter()
                         .any(|one| self.lost.iter().any(|two| one.meets(two)))
             });
-            if !is_held && is_same(was, now) {
+            if is_signed && was.says(now) {
+                frozen.extend(held.cloned());
+                continue;
+            }
+            if !is_held && was.says(now) {
                 frozen.extend(waits.cloned());
                 continue;
             }
@@ -215,7 +290,7 @@ impl Deletion {
             // Or a rule went with it, which hid something that the formula takes from.
             let shows =
                 |(step, _): &(&str, &CellId)| self.before.hidden.differs(&self.after.hidden, step);
-            if gone.is_empty() && !is_held && needs.iter().any(shows) {
+            if gone.is_empty() && (is_signed || !is_held) && needs.iter().any(shows) {
                 gone.clone_from(&self.by_rules);
             }
             if let Some(held) = held.filter(|_| is_held) {
@@ -276,7 +351,7 @@ pub(super) fn keep_results(
     let written = lists
         .iter()
         .filter_map(|(path, was)| Some((was, change(path)?)));
-    let lost: Vec<Lost> = written
+    let mut lost: Vec<Lost> = written
         .flat_map(|(was, (_, now))| lost_between(was, now.as_ref(), &is_there, who))
         .collect();
     let is_signed = |locked: &BTreeSet<String>, path: &Path| {
@@ -286,7 +361,14 @@ pub(super) fn keep_results(
         return Ok(());
     }
 
-    let file_tags = load_project(root)?.state.file_tags;
+    let state = load_project(root)?.state;
+    for one in &mut lost {
+        let mut tags = state.tags.iter();
+        if let Some(tag) = tags.find(|tag| Some(tag.id) == one.tag) {
+            one.tag_name.clone_from(&tag.name);
+        }
+    }
+    let file_tags = state.file_tags;
     // Two who delete at once would each write down what they saw without the other. Whoever is
     // second goes by what the first wrote.
     let _lock = lock_shared(root, FROZEN_LOCK)?.kept();
@@ -294,7 +376,7 @@ pub(super) fn keep_results(
     let signed = |path: &Path| is_signed(&locked, path);
     let file = read_frozen(root);
     for (path, list) in lists.iter_mut().filter(|(path, _)| signed(path)) {
-        let held = file.as_ref().ok().and_then(|file| file.lists.get(&list.id));
+        let held = file.as_ref().ok().and_then(|file| file.of(list));
         list.frozen = held.cloned().unwrap_or_default();
         if let Some((_, next)) = next.iter_mut().find(|(held, _)| held == path) {
             next.frozen.clone_from(&list.frozen);
@@ -335,11 +417,7 @@ pub(super) fn keep_results(
     }
     let mut file = file?;
     for (_, list, frozen, _) in &kept {
-        if frozen.is_empty() {
-            file.lists.remove(&list.id);
-        } else {
-            file.lists.insert(list.id.clone(), frozen.clone());
-        }
+        file.put(&list.id, list.revision, frozen.clone());
     }
     write_json(&frozen_path(root), &file)?;
     for (path, ..) in kept.iter().filter(|(.., is_more)| *is_more) {

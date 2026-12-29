@@ -3,10 +3,10 @@ default: minor
 area: views
 ---
 
-A signed checklist keeps its results when a row, column, step or checklist that its formulas use is deleted: the cell shows a snowflake, and pointing at it tells what was deleted, where, by whom and when, until the checklist is unlocked
+Signing a checklist freezes the results of its formulas: they stay as they were signed until it is unlocked, and where a formula would now give something else the cell shows a snowflake that tells the current result and what was deleted, where, by whom and when
 
 <!-- zh-TW -->
-刪除已簽核檢查清單的公式所用的列、欄、步驟或檢查清單時，其結果會保留：儲存格會顯示雪花圖示，將游標移到上面即可看到刪除了什麼、在哪裡、由誰以及何時刪除，直到解除鎖定該檢查清單為止
+簽核檢查清單會凍結其公式的結果：在解除鎖定之前，結果會維持簽核時的樣子；若公式現在會得出不同的結果，儲存格會顯示雪花圖示，說明目前的結果，以及刪除了什麼、在哪裡、由誰以及何時刪除
 
 <!-- zh-CN -->
-删除已签核检查清单的公式所用的行、列、步骤或检查清单时，其结果会保留：单元格会显示雪花图标，将鼠标移到上面即可看到删除了什么、在哪里、由谁以及何时删除，直到解锁该检查清单为止
+签核检查清单会冻结其公式的结果：在解锁之前，结果会保持签核时的样子；若公式现在会得出不同的结果，单元格会显示雪花图标，说明当前的结果，以及删除了什么、在哪里、由谁以及何时删除

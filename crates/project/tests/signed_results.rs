@@ -120,11 +120,26 @@ impl Place {
         grid.cell(&Self::cell(path, place)).unwrap().text.clone()
     }
 
-    fn why(&self, place: &str) -> Option<FrozenCell> {
+    fn frozen(&self, place: &str) -> Option<FrozenCell> {
         let (lists, step) = (self.lists(), Self::step(&self.sums));
         let book = Book::of_lists(&lists);
         book.frozen(&step.id, &Self::cell(&self.sums, place))
             .cloned()
+    }
+
+    /// The same, if something it takes from is gone.
+    fn why(&self, place: &str) -> Option<FrozenCell> {
+        self.frozen(place).filter(|held| !held.lost.is_empty())
+    }
+
+    /// What the cell would show if the checklist were not signed.
+    fn would_show(&self, place: &str) -> String {
+        let (lists, step) = (self.lists(), Self::step(&self.sums));
+        let book = Book::of_lists(&lists);
+        let book = book.without_kept(&load_checklist(&self.sums).unwrap().id);
+        let results = book.work_out(&[&step.id], &Hidden::default());
+        let figure = results.figure(&step.id, &Self::cell(&self.sums, place));
+        figure.unwrap().shown(None, &NumberStyle::default())
     }
 
     fn delete(&self, rows: &[&str]) -> Edited {
@@ -142,6 +157,12 @@ impl Place {
 
     fn sign(&self, on: bool) {
         set_sign_mark(&self.root, &self.sums, &me(), "preparer", on).unwrap();
+    }
+
+    /// As Slide 0.20 did, which wrote no results down.
+    fn sign_as_before(&self) {
+        self.sign(true);
+        fs::remove_file(self.root.join(arke_project::DATA_DIR).join("frozen.json")).unwrap();
     }
 
     fn sums_are_as_signed(&self) -> bool {
@@ -225,7 +246,7 @@ fn a_signed_checklist_keeps_its_results_and_says_why() {
     ] {
         place.write(&place.sums, cell, typed);
     }
-    place.sign(true);
+    place.sign_as_before();
     let bytes = fs::read(&place.sums).unwrap();
     let edited = place.delete(&["A5"]);
     assert_eq!(fs::read(&place.sums).unwrap(), bytes, "it is signed");
@@ -260,11 +281,94 @@ fn a_signed_checklist_keeps_its_results_and_says_why() {
     drop(edited);
 }
 
+/// All results stay as they were signed, whatever becomes of the numbers.
+#[test]
+fn signing_keeps_all_results() {
+    let place = Place::new();
+    for (cell, typed) in [
+        ("A1", "=SUM(LOA!A2:A5)"),
+        ("A2", "=A1*2"),
+        ("A3", "=LOA!A1/LOA!B1"),
+        ("A4", "=LOA!B2"),
+        ("A5", "=\"Loans: \"&LOA!A1"),
+    ] {
+        place.write(&place.sums, cell, typed);
+    }
+    let more = list(&place.root, "More", "EXT1");
+    place.write(&more, "A1", "=SUM!A1+1");
+    place.write(&more, "A2", "=SUM!A3");
+    let cells = ["A1", "A2", "A3", "A4", "A5"];
+    let shows = || cells.map(|cell| place.shown(&place.sums, cell));
+    let signed = shows();
+    assert_eq!(signed[2], "#DIV/0!");
+    let bytes = fs::read(&place.sums).unwrap();
+    place.sign(true);
+    assert_eq!(shows(), signed);
+
+    place.write(&place.loans, "A2", "102");
+    place.write(&place.loans, "B1", "1");
+    place.write(&place.loans, "B2", "7");
+    place.write(&place.loans, "A1", "50");
+    assert_eq!(shows(), signed);
+    let now = cells.map(|cell| place.would_show(cell));
+    assert_eq!(now, ["130", "260", "50", "7", "Loans: 50"]);
+    let held = place.frozen("A1").unwrap();
+    assert!(held.signed && held.lost.is_empty());
+    // Who takes from a signed cell gets what it shows.
+    assert_eq!(place.shown(&more, "A1"), "31");
+    assert_eq!(place.shown(&more, "A2"), "#DIV/0!");
+    // Whoever signs after that signs the same, and one of two who takes it back changes nothing.
+    let sign = |role, on| set_sign_mark(&place.root, &place.sums, &me(), role, on).unwrap();
+    sign("partner", true);
+    sign("preparer", false);
+    assert_eq!(shows(), signed);
+    assert_eq!(fs::read(&place.sums).unwrap(), bytes);
+
+    unlock_checklist(&place.sums, "again", &me()).unwrap();
+    assert_eq!(shows(), now);
+    place.sign(true);
+    place.write(&place.loans, "A2", "2");
+    assert_eq!(shows(), now);
+}
+
+/// An older Slide unlocks a checklist and signs it again without a look at the results kept.
+#[test]
+fn results_of_another_revision_do_not_count() {
+    let place = Place::new();
+    place.write(&place.sums, "A1", "=SUM(LOA!A2:A5)");
+    place.sign(true);
+    let file = place.root.join(arke_project::DATA_DIR).join("frozen.json");
+    let kept = fs::read(&file).unwrap();
+    unlock_checklist(&place.sums, "again", &me()).unwrap();
+    place.write(&place.sums, "A2", "1");
+    place.sign(true);
+    fs::write(&file, kept).unwrap();
+    place.write(&place.loans, "A2", "102");
+    assert_eq!(place.shown(&place.sums, "A1"), "130");
+}
+
+#[test]
+fn an_undo_leaves_no_reason_behind() {
+    let place = Place::new();
+    place.write(&place.sums, "A1", "=SUM(LOA!A2:A5)");
+    place.sign(true);
+    let edited = place.delete(&["A5"]);
+    assert!(place.why("A1").is_some());
+    assert_eq!(place.would_show("A1"), "14");
+    place.undo(&edited);
+    assert!(place.why("A1").is_none());
+    assert_eq!(place.would_show("A1"), "30");
+    place.write(&place.loans, "A2", "102");
+    assert_eq!(place.shown(&place.sums, "A1"), "30");
+    place.delete(&["A5"]);
+    assert_eq!(place.why("A1").unwrap().lost.len(), 1);
+}
+
 #[test]
 fn an_undo_lets_a_signed_result_go_on() {
     let place = Place::new();
     place.write(&place.sums, "A1", "=SUM(LOA!A2:A5)");
-    place.sign(true);
+    place.sign_as_before();
     let edited = place.delete(&["A5"]);
     assert!(place.why("A1").is_some());
     place.undo(&edited);
@@ -438,7 +542,7 @@ fn nothing_is_written_down_where_nothing_is_signed_or_changes() {
     let file = place.root.join(arke_project::DATA_DIR).join("frozen.json");
     place.delete(&["A6"]);
     assert!(!file.exists());
-    place.sign(true);
+    place.sign_as_before();
     // Not in the sum; then a step that nothing takes from.
     place.delete(&["A1"]);
     let made = add_step(&place.loans, None, &me()).unwrap();
@@ -653,7 +757,7 @@ fn a_tag_that_is_put_back_lets_a_signed_total_go_on() {
     let text = book.read(&sums, &cell, "=SUMTAG(\"Loan\")", &NumberStyle::default());
     let write = TableEdit::Write(vec![(cell, text.unwrap())]);
     edit_table(&place.sums, &sums, &[write], &me()).unwrap();
-    place.sign(true);
+    place.sign_as_before();
     set(&[]);
     assert_eq!(place.shown(&place.sums, "A1"), "48");
     set(&[id]);

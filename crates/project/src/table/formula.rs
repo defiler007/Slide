@@ -25,6 +25,7 @@ use parking_lot::Mutex;
 use ironcalc_base::Model;
 use ironcalc_base::cell::CellValue;
 use ironcalc_base::types::CellType;
+use serde::{Deserialize, Serialize};
 
 use super::tagged::{ByTag, Tags, page_name, tags_in};
 use super::{
@@ -53,7 +54,8 @@ pub const ANSWER: &str = "ANSWER";
 const GONE: &str = "#REF!";
 
 /// Why a formula has no result.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Fault {
     /// It was not worked out yet.
     Waiting,
@@ -434,6 +436,7 @@ pub(crate) fn aim_list(list: &mut Checklist, to: &dyn Fn(&str) -> String) {
 }
 
 /// A row as it is in order, with those that were deleted.
+#[derive(Clone)]
 struct RowAt {
     id: String,
     added: bool,
@@ -453,9 +456,10 @@ pub struct Leaf<'a> {
     pub value: Option<&'a AnswerValue>,
 }
 
+#[derive(Clone)]
 pub(super) struct Sheet {
     pub(super) step: String,
-    list: String,
+    pub(super) list: String,
     /// The step has no table: the one cell is its answer.
     answer: bool,
     /// What formulas in its own checklist call it. Empty if more than one there is called that.
@@ -747,7 +751,7 @@ struct Plain {
 }
 
 /// The tables of a project as they are at the moment.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Book {
     pub(super) sheets: Vec<Sheet>,
     steps: HashMap<String, usize>,
@@ -1157,6 +1161,9 @@ impl Book {
                         match figure {
                             Figure::Number(number, _) => Put::Number(*number),
                             Figure::Text(text) => Put::Text(text.clone()),
+                            Figure::Fault(fault) if frozen.is_some() => {
+                                Put::Beside(format!("={}", fault.sign()))
+                            }
                             Figure::Empty | Figure::Fault(_) => continue,
                         }
                     };

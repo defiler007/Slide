@@ -55,6 +55,9 @@ pub struct ProjectState {
     /// Tags that travel with this project.
     #[serde(default)]
     pub tags: Vec<ProjectTag>,
+    /// The ids of tags that were deleted. No other tag gets them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retired_tags: Vec<u64>,
     /// Sign-off roles, their colors, and who may use them. Travels with the project.
     #[serde(default)]
     pub sign_rules: SignRules,
@@ -749,6 +752,30 @@ pub struct TagSource {
     pub project: String,
     /// The names of the tags, by id.
     pub names: BTreeMap<u64, String>,
+    /// How they look. Slide up to 0.20 does not say.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub looks: BTreeMap<u64, TagLook>,
+}
+
+/// How a tag looks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagLook {
+    /// Emoji shown with the name.
+    #[serde(default)]
+    pub emoji: String,
+    /// Color as `0xRRGGBB`.
+    #[serde(default)]
+    pub color: u32,
+}
+
+impl Default for TagLook {
+    /// As a new tag is before anything is picked for it.
+    fn default() -> Self {
+        Self {
+            emoji: "🏷️".to_owned(),
+            color: 0x00_78D4,
+        }
+    }
 }
 
 /// A named group of steps.

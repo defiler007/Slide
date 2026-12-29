@@ -691,11 +691,12 @@ fn a_copy_in_another_project_takes_the_tags_of_the_same_name() {
     other.list = copy.unwrap().0;
     assert_eq!(other.typed(0, "B1"), "=SUMTAG(\"cash\")");
     assert_eq!(other.shown(0, "B1"), "5");
-    let hidden = Hidden::default();
-    assert_eq!(
-        other.figure(0, "B2", &hidden),
-        Figure::Fault(Fault::TagGone)
-    );
+    // The project gets the one that it did not have.
+    assert_eq!(other.typed(0, "B2"), "=SUMTAG(\"Lost\")");
+    assert_eq!(other.shown(0, "B2"), "5");
+    let count = other.tags().len();
+    arke_project::adopt_dropped_lists(&other.root).unwrap();
+    assert_eq!(other.tags().len(), count);
 
     // In the same project all stays.
     let copy = place.list.with_file_name("Again.list");

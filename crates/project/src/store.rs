@@ -43,6 +43,7 @@ mod merge;
 mod password;
 mod signing;
 mod tables;
+mod tags;
 mod trial;
 mod updates;
 
@@ -75,6 +76,7 @@ pub use signing::{
 pub use merge::{Field, FieldNews, Value};
 pub use password::{check_password, set_password};
 pub use tables::{Edited, edit_table, replace_table, set_cell_tags, set_table};
+pub use tags::{TagUses, delete_project_tag, tag_uses};
 pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
 pub use updates::{
     Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take, UpdatePreview, Updated,
@@ -311,6 +313,7 @@ pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenPr
         setup_done: false,
         details: ProjectDetails::default(),
         tags: Vec::new(),
+        retired_tags: Vec::new(),
         sign_rules: crate::SignRules::default(),
         archived: None,
         checks_kept: false,
@@ -2259,6 +2262,13 @@ pub fn set_sign_mark(
     } else {
         hash_file(path).ok_or(Error::Busy)?
     };
+    // Worked out before the lock: that can take a while, and others may be waiting to sign.
+    let is_open = !signing::holds_key(&signing::locked_lists(root)?, &key);
+    let results = if on && is_open {
+        frozen::AtSigning::of(root, path)?
+    } else {
+        None
+    };
     let lock = lock_shared(root, SIGNOFF_LOCK)?;
     let mut file = read_signoffs(root)?;
     let was_locked = file.items.contains_key(&key) && !file.unlocked.contains_key(&key);
@@ -2268,8 +2278,9 @@ pub fn set_sign_mark(
         .map_or_default(StoredMarks::into_vec);
     if on {
         check_sign_policies(&project.state, path, actor, sign_role, &digest, &marks)?;
-        if !was_locked {
-            frozen::thaw(root, path)?;
+        if !was_locked && is_list_path(path) {
+            // Someone unlocked it just now.
+            results.ok_or(Error::Busy)?.keep(root)?;
         }
         // Signed again, so what was unlocked is locked again.
         file.unlocked.remove(&key);
@@ -2301,6 +2312,9 @@ pub fn set_sign_mark(
         let _ = frozen::thaw(root, path);
     }
     drop(lock);
+    if is_open {
+        let _ = tags::catch_up(root, path, actor);
+    }
     let (action, detail) = if on {
         ("sign_off", "signed off an item")
     } else {
@@ -4073,14 +4087,7 @@ pub fn save_project_tag(
         emoji.trim().clone_into(&mut tag.emoji);
         tag.color = color;
     } else {
-        let next = project
-            .state
-            .tags
-            .iter()
-            .map(|tag| tag.id)
-            .max()
-            .unwrap_or(0)
-            .saturating_add(1);
+        let next = tags::next_tag(&project.state);
         project.state.tags.push(ProjectTag {
             id: next,
             guid: new_id(),
@@ -4214,6 +4221,8 @@ fn copy_file_tags(dest_root: &Path, source: &Path, dest: &Path) {
     let Ok(mut project) = load_project(dest_root) else {
         return;
     };
+    let from_key = signoff_key(&source_root, source);
+    let prefix = format!("{from_key}/");
     // Another project has its own ids for tags of the same name.
     let there = if source_root == dest_root {
         None
@@ -4221,14 +4230,22 @@ fn copy_file_tags(dest_root: &Path, source: &Path, dest: &Path) {
         let Ok(there) = load_project(&source_root) else {
             return;
         };
+        let used: Vec<u64> = there
+            .state
+            .file_tags
+            .iter()
+            .filter(|(key, _)| *key == &from_key || key.starts_with(&prefix))
+            .flat_map(|(_, tags)| tags.iter().copied())
+            .collect();
+        let mut tags = there.state.tags.clone();
+        tags.retain(|tag| used.contains(&tag.id));
+        copies::add_missing(&mut project.state, &tags);
         let ids = copies::matching_tags(&there.state.tags, &project.state.tags);
         Some((there.state.file_tags, ids))
     };
     let held = there
         .as_ref()
         .map_or(&project.state.file_tags, |(held, _)| held);
-    let from_key = signoff_key(&source_root, source);
-    let prefix = format!("{from_key}/");
     let mut added = Vec::new();
     for (key, value) in held {
         if key == &from_key || key.starts_with(&prefix) {
@@ -4639,7 +4656,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     });
     // One that cannot be written, such as a read-only file, does not keep the others back.
     let mut failed = None;
-    let state = load_project(root).map(|project| project.state);
+    let mut state = load_project(root).map(|project| project.state);
     // Those copied together get new ids together, so that rules between them act on the copies.
     let mut together: BTreeMap<(PathBuf, usize), Vec<PathBuf>> = BTreeMap::new();
     let mut times = std::collections::HashMap::<(PathBuf, String), usize>::new();
@@ -4647,7 +4664,13 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
         let Ok(mut list) = load_checklist(&path) else {
             continue;
         };
-        if let Ok(state) = &state {
+        if let Ok(state) = &mut state {
+            let is_ours = |source: &crate::format::TagSource| source.project == state.id;
+            if (!known(&path) || !list.tag_source.as_ref().is_none_or(is_ours))
+                && let Some(more) = copies::bring_tags(root, &copies::foreign_tags(&list, state))
+            {
+                *state = more;
+            }
             let answered = state.library.is_some() && library::holds_answers(&list);
             if (copies::take_tags(&mut list, state, !known(&path)) || answered)
                 && let Err(error) = write_list(root, &path, &mut list)

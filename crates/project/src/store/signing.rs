@@ -113,6 +113,7 @@ pub fn unlock_checklist(path: &Path, reason: &str, actor: &Actor) -> Result<(), 
     drop(lock);
     // Only tidied up: signing it again does so too.
     let _ = super::frozen::thaw(&root, path);
+    let _ = super::tags::catch_up(&root, path, actor);
     let detail = if reason.is_empty() {
         "unlocked a signed checklist".to_owned()
     } else {

@@ -27,12 +27,22 @@ pub(in crate::workspace::project) struct Worked {
     pub(super) book: Book,
     /// Of the open checklist's tables, and of those that these need.
     pub(super) results: Results,
+    /// The same without what the open checklist keeps because it is signed, if it does.
+    live: Option<Results>,
     hidden: Hidden,
     /// When they were worked out: they can ask for the time.
     minute: u64,
 }
 
 impl Worked {
+    /// Why a cell of the open checklist shows something else than its formula comes to now, with
+    /// what that is.
+    pub(super) fn frozen(&self, step: &str, cell: &CellId) -> Option<(&FrozenCell, &Figure)> {
+        let held = self.book.frozen(step, cell)?;
+        let now = self.live.as_ref()?.figure(step, cell)?;
+        (!held.signed || !held.is_as(now)).then_some((held, now))
+    }
+
     /// What a part of a formula that is being written comes to.
     pub(super) fn part(
         &self,
@@ -300,16 +310,18 @@ impl ProjectPane {
             return Rc::clone(held);
         }
         let book = Book::new(leaves.iter().copied()).with_tags(self.project_tags());
-        let results = match &self.checklist {
-            Some(open) => book.work_out(&table_steps(open).collect::<Vec<_>>(), &hidden),
-            None => Results::default(),
-        };
+        let steps: Vec<&str> = self.checklist.iter().flat_map(table_steps).collect();
+        let results = book.work_out(&steps, &hidden);
+        let keeps = self.checklist.as_ref();
+        let keeps = keeps.filter(|open| !open.frozen.is_empty());
+        let live = keeps.map(|open| book.without_kept(&open.id).work_out(&steps, &hidden));
         let tags = self.project_tags().iter();
         let worked = Rc::new(Worked {
             made_of: leaves.iter().map(Source::of).collect(),
             tags: tags.map(|tag| (tag.id, tag.name.clone())).collect(),
             book,
             results,
+            live,
             hidden,
             minute,
         });

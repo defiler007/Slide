@@ -4,12 +4,14 @@
 
 //! New ids for copied checklists, with their rules following the copies.
 
+use super::tags::next_tag;
 use super::{
     Actor, Checklist, Error, Path, PathBuf, ProjectState, ProjectTag, StepRule, load_checklist,
     load_project, new_id, project_target_ids, stamp_path, write_list,
 };
+use super::{PROJECT_LOCK, load_writable, lock_shared, write_project_state};
 use crate::format::AnswerValue;
-use crate::format::TagSource;
+use crate::format::{TagLook, TagSource};
 use crate::table::{Spot, aim_list, by_mother, retag_table, table_tags};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -124,6 +126,33 @@ pub(super) fn retag(list: &mut Checklist, keep: &HashMap<u64, u64>) {
     }
 }
 
+/// Takes these tags out of `list`, with the rules that hide nothing without them. Returns whether
+/// it had any.
+pub(super) fn drop_tags(list: &mut Checklist, gone: &[u64]) -> bool {
+    let used = used_tags(list);
+    if !gone.iter().any(|tag| used.contains(tag)) {
+        return false;
+    }
+    let by_these = |rules: &mut Vec<StepRule>| {
+        rules.retain(|rule| {
+            let had = rule.tags.iter().any(|tag| gone.contains(tag));
+            let more = rule.tags.iter().any(|tag| !gone.contains(tag));
+            !had || more || !rule.targets.is_empty() || !rule.spots.is_empty()
+        });
+    };
+    for group in &mut list.groups {
+        by_these(&mut group.rules);
+        for step in &mut group.steps {
+            by_these(&mut step.rules);
+        }
+    }
+    let kept = used.into_iter().filter(|tag| !gone.contains(tag));
+    let source = list.tag_source.take();
+    retag(list, &kept.map(|tag| (tag, tag)).collect());
+    list.tag_source = source;
+    true
+}
+
 /// Whether a table in `list` has tags on its cells, or formulas that go by them.
 pub(super) fn has_table_tags(list: &Checklist) -> bool {
     let mut steps = list.groups.iter().flat_map(|group| &group.steps);
@@ -149,7 +178,7 @@ pub(super) fn matching_tags(from: &[ProjectTag], to: &[ProjectTag]) -> HashMap<u
 }
 
 /// The ids of the tags on `list`, in its rules and in its tables.
-fn used_tags(list: &Checklist) -> BTreeSet<u64> {
+pub(super) fn used_tags(list: &Checklist) -> BTreeSet<u64> {
     let of_rules = |rules: &[StepRule]| -> Vec<u64> {
         rules.iter().flat_map(|rule| &rule.tags).copied().collect()
     };
@@ -167,21 +196,95 @@ fn used_tags(list: &Checklist) -> BTreeSet<u64> {
 }
 
 /// Writes into `list` what its tags are called in the project at `root`, for the day its file is
-/// put into another one.
+/// put into another one. Those that were deleted while it was signed or in the bin go.
 pub(super) fn name_tags(root: &Path, list: &mut Checklist) {
-    let used = used_tags(list);
-    if used.is_empty() {
+    if used_tags(list).is_empty() {
         list.tag_source = None;
     } else if let Ok(project) = load_project(root) {
-        let tags = project.state.tags.into_iter();
+        let source = list.tag_source.as_ref();
+        if source.is_none_or(|source| source.project == project.state.id) {
+            drop_tags(list, &project.state.retired_tags);
+        }
+        let used = used_tags(list);
+        if used.is_empty() {
+            list.tag_source = None;
+            return;
+        }
+        let mut tags = project.state.tags;
+        tags.retain(|tag| used.contains(&tag.id));
+        let look = |tag: &ProjectTag| TagLook {
+            emoji: tag.emoji.clone(),
+            color: tag.color,
+        };
         list.tag_source = Some(TagSource {
             project: project.state.id,
-            names: tags
-                .filter(|tag| used.contains(&tag.id))
-                .map(|tag| (tag.id, tag.name))
-                .collect(),
+            looks: tags.iter().map(|tag| (tag.id, look(tag))).collect(),
+            names: tags.into_iter().map(|tag| (tag.id, tag.name)).collect(),
         });
     }
+}
+
+/// The tags of `list` that the project with this `state` lacks, as far as it says what they were
+/// where it came from. One that was deleted here is not among them.
+pub(super) fn foreign_tags(list: &Checklist, state: &ProjectState) -> Vec<ProjectTag> {
+    let Some(source) = &list.tag_source else {
+        return Vec::new();
+    };
+    let ours = source.project == state.id;
+    let is_known =
+        |id: &u64| state.tags.iter().any(|tag| tag.id == *id) || state.retired_tags.contains(id);
+    let used = used_tags(list).into_iter();
+    used.filter(|id| !(ours && is_known(id)))
+        .filter_map(|id| {
+            let look = source.looks.get(&id).cloned().unwrap_or_default();
+            Some(ProjectTag {
+                id,
+                guid: String::new(),
+                name: source.names.get(&id)?.clone(),
+                emoji: look.emoji,
+                color: look.color,
+            })
+        })
+        .filter(|tag| !has_name(state, tag))
+        .collect()
+}
+
+fn has_name(state: &ProjectState, tag: &ProjectTag) -> bool {
+    let name = tag.name.to_lowercase();
+    state
+        .tags
+        .iter()
+        .any(|held| held.name.to_lowercase() == name)
+}
+
+/// Adds those of `tags`, from another project, whose names the project with this `state` does not
+/// have. Returns whether there were any.
+pub(super) fn add_missing(state: &mut ProjectState, tags: &[ProjectTag]) -> bool {
+    let before = state.tags.len();
+    for tag in tags {
+        if !tag.name.trim().is_empty() && !has_name(state, tag) {
+            state.tags.push(ProjectTag {
+                id: next_tag(state),
+                guid: new_id(),
+                ..tag.clone()
+            });
+        }
+    }
+    state.tags.len() > before
+}
+
+/// As [`add_missing`], in the project at `root`. Returns what it has then, if that is something
+/// new. If it cannot be written, what came goes without its tags.
+pub(super) fn bring_tags(root: &Path, tags: &[ProjectTag]) -> Option<ProjectState> {
+    if tags.is_empty() {
+        return None;
+    }
+    let _lock = lock_shared(root, PROJECT_LOCK).ok()?;
+    let mut state = load_writable(root).ok()?.state;
+    if add_missing(&mut state, tags) {
+        write_project_state(root, &state).ok()?;
+    }
+    Some(state)
 }
 
 /// Gives `list` the tags of the project with this `state` in place of those of another project that
@@ -236,11 +339,30 @@ pub(super) fn reidentify_all(
         return Ok(());
     }
     let known = project_target_ids(root);
-    let here = load_project(root).map(|project| project.state).ok();
+    let mut here = load_project(root).map(|project| project.state).ok();
     let there = source_root
         .filter(|source| *source != root)
         .and_then(|source| load_project(source).ok())
         .map(|project| project.state);
+    if source_root != Some(root)
+        && let Some(state) = &here
+    {
+        let all = lists.iter().map(|(_, list)| list);
+        let tags: Vec<ProjectTag> = match &there {
+            Some(there) => {
+                let used: BTreeSet<u64> = all
+                    .filter(|list| !is_taken(list, state, there))
+                    .flat_map(used_tags)
+                    .collect();
+                let tags = there.tags.iter();
+                tags.filter(|tag| used.contains(&tag.id)).cloned().collect()
+            }
+            None => all.flat_map(|list| foreign_tags(list, state)).collect(),
+        };
+        if let Some(state) = bring_tags(root, &tags) {
+            here = Some(state);
+        }
+    }
     settle_formulas(lists.iter_mut().map(|(_, list)| list));
     let mut ids = NewIds::default();
     let owns: Vec<_> = lists.iter_mut().map(|(_, list)| ids.renew(list)).collect();
@@ -281,10 +403,14 @@ fn translate_tags(list: &mut Checklist, here: Option<&ProjectState>, there: Opti
         }
         return;
     };
-    let from = list.tag_source.as_ref().map(|source| &source.project);
-    // Taken up by someone who watches the folder before the copy was finished.
-    let taken = here.id != there.id && from == Some(&here.id);
-    if !taken {
+    if !is_taken(list, here, there) {
         retag(list, &matching_tags(&there.tags, &here.tags));
     }
+}
+
+/// Whether a copy from the project `there` was taken up by someone who watches the folder before
+/// it was finished: it has the tags of `here` by now.
+fn is_taken(list: &Checklist, here: &ProjectState, there: &ProjectState) -> bool {
+    let from = list.tag_source.as_ref().map(|source| &source.project);
+    here.id != there.id && from == Some(&here.id)
 }

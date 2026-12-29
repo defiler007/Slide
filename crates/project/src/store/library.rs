@@ -275,6 +275,7 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
         setup_done: true,
         details: ProjectDetails::default(),
         tags: Vec::new(),
+        retired_tags: Vec::new(),
         sign_rules: crate::SignRules::default(),
         archived: None,
         checks_kept: false,
@@ -551,6 +552,7 @@ pub fn duplicate_library(root: &Path, name: &str, actor: &Actor) -> Result<PathB
         copy_tree(&docs_dir(root), &docs_dir(&dest))?;
         let mut state = load_project(&dest)?.state;
         state.tags = project.state.tags;
+        state.retired_tags = project.state.retired_tags;
         for tag in &mut state.tags {
             tag.guid = new_id();
         }

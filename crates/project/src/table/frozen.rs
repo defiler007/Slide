@@ -10,12 +10,18 @@
 //!
 //! It counts only while what was deleted is not there. So it can be written down before the
 //! deletion, and an undo needs nothing of its own.
+//!
+//! Since 0.21 all results are kept as the checklist is signed, and stay until it is unlocked. What
+//! is deleted later is only added to them, to tell why they would be others now. Checklists that
+//! were signed before that have what is said above.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Book, CellId, Figure, Grid, Shape, answer_cell, column_name, is_formula, tags_in};
+use super::{
+    Book, CellId, Fault, Figure, Grid, Shape, answer_cell, column_name, is_formula, tags_in,
+};
 use crate::format::{Checklist, Group, Step};
 
 /// A cell with a formula whose result stays as it was.
@@ -30,6 +36,10 @@ pub struct FrozenCell {
     result: Kept,
     /// What was deleted, first things first.
     pub lost: Vec<Lost>,
+    /// Whether it is what the formula came to when the checklist was signed. It stays whatever
+    /// changes then, also if nothing was deleted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub signed: bool,
 }
 
 // The number in it comes from a file or the engine, and both have only real ones.
@@ -41,6 +51,8 @@ enum Kept {
     Empty,
     Text(String),
     Number(f64, Shape),
+    /// It had none when it was signed.
+    Fault(Fault),
 }
 
 /// Something that formulas took from and that is not there any more.
@@ -67,6 +79,9 @@ pub struct Lost {
     /// The tag that was taken off, by its id in the project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<u64>,
+    /// What that was called: it can be deleted.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tag_name: String,
     /// The cells that it was taken off. For a step without a table, its answer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cells: Vec<LostCell>,
@@ -120,6 +135,28 @@ impl FrozenCell {
             formula: formula.to_owned(),
             result,
             lost,
+            signed: false,
+        })
+    }
+
+    /// Keeps `figure` as what is signed. `None` if it was not worked out.
+    pub(crate) fn at_signing(
+        step: &str,
+        cell: &CellId,
+        formula: &str,
+        figure: &Figure,
+    ) -> Option<Self> {
+        let made = match figure {
+            Figure::Fault(Fault::Waiting) => return None,
+            Figure::Fault(fault) => Self {
+                result: Kept::Fault(*fault),
+                ..Self::new(step, cell, formula, &Figure::Empty, Vec::new())?
+            },
+            figure => Self::new(step, cell, formula, figure, Vec::new())?,
+        };
+        Some(Self {
+            signed: true,
+            ..made
         })
     }
 
@@ -130,6 +167,25 @@ impl FrozenCell {
             Kept::Empty => Figure::Empty,
             Kept::Text(text) => Figure::Text(text.clone()),
             Kept::Number(number, shape) => Figure::Number(*number, *shape),
+            Kept::Fault(fault) => Figure::Fault(*fault),
+        }
+    }
+
+    /// Whether the result it keeps says the same as `other`.
+    #[must_use]
+    pub fn is_as(&self, other: &Figure) -> bool {
+        self.figure().says(other)
+    }
+}
+
+impl Figure {
+    /// Whether two results say the same: how a number is written is no part of it.
+    pub(crate) fn says(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Number(one, _), Self::Number(other, _)) => {
+                (one - other).abs() <= one.abs().max(other.abs()) * 1e-12
+            }
+            _ => self == other,
         }
     }
 }
@@ -245,6 +301,7 @@ pub(crate) fn lost_between(
             rows: BTreeMap::new(),
             columns: BTreeMap::new(),
             tag: None,
+            tag_name: String::new(),
             cells: Vec::new(),
         };
         let Some(next) = now.and_then(|now| now.step(&step.id)) else {
@@ -373,6 +430,16 @@ impl Book {
         self.sheet(step)?.frozen.get(cell)
     }
 
+    /// As it would be without the results that the checklist with the id `list` keeps.
+    #[must_use]
+    pub fn without_kept(&self, list: &str) -> Self {
+        let mut out = self.clone();
+        for sheet in out.sheets.iter_mut().filter(|sheet| sheet.list == list) {
+            sheet.frozen.clear();
+        }
+        out
+    }
+
     /// Lets go of the results that are kept though what was deleted is there again, and tells of
     /// the others only what is not.
     pub(super) fn settle_frozen(&mut self) {
@@ -402,7 +469,10 @@ impl Book {
                 let frozen = sheet.frozen.iter();
                 frozen.map(move |(id, held)| (ix, id, held))
             })
-            .filter(|(_, _, held)| !held.lost.iter().all(is_missing))
+            .filter(|(_, _, held)| {
+                let none = held.lost.is_empty() && !held.signed;
+                none || !held.lost.iter().all(is_missing)
+            })
             .map(|(ix, id, held)| {
                 let lost = held.lost.iter().filter(|lost| is_missing(lost));
                 (ix, id.clone(), lost.cloned().collect())
@@ -410,7 +480,7 @@ impl Book {
             .collect();
         for (ix, id, lost) in back {
             let frozen = &mut self.sheets[ix].frozen;
-            if lost.is_empty() {
+            if lost.is_empty() && frozen.get(&id).is_none_or(|held| !held.signed) {
                 frozen.remove(&id);
             } else if let Some(held) = frozen.get_mut(&id) {
                 held.lost = lost;

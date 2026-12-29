@@ -1929,6 +1929,21 @@ fn a_signed_result_has_a_snowflake_with_its_reason(cx: &mut TestAppContext) {
     ));
     assert!(cx.debug_bounds(sign).is_none());
     assert_eq!(sheet.shown(cx, "B2"), "7.00");
+    // It shows as soon as the signed result is not that of now, and goes when it is again.
+    let first = |text: &str| {
+        let table = first_step(&list).table.unwrap();
+        let cell = CellId::new(&rows[0], &table.columns[0].id);
+        let write = TableEdit::Write(vec![(cell, text.into())]);
+        arke_project::edit_table(&list, &step, &[write], &me).unwrap();
+    };
+    first("10");
+    let_refresh(cx);
+    wait_for_row(cx, sign);
+    assert_eq!(sheet.shown(cx, "B2"), "7.00");
+    first("1");
+    let_refresh(cx);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(sign).is_none());
 
     let delete = TableEdit::DeleteRows(vec![rows[2].clone()]);
     arke_project::edit_table(&list, &step, &[delete], &me).unwrap();
@@ -1983,4 +1998,41 @@ fn undoing_a_deletion_puts_ranges_elsewhere_back(cx: &mut TestAppContext) {
     keys(cx, "ctrl-z");
     wait_for(cx, "the range as it was", || formula() == was);
     assert_eq!(sheet.rows(), 4);
+}
+
+#[gpui::test]
+fn a_tag_is_deleted_from_the_dialog(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (root, me) = (&sheet.project.root, project_actor());
+    let mut tags = Vec::new();
+    for name in ["Cash", "Tax"] {
+        let state = arke_project::save_project_tag(root, &me, None, name, "", 1).unwrap();
+        tags.push(state.tags.last().unwrap().id);
+    }
+    let cells = [sheet.id("B2")];
+    arke_project::set_cell_tags(&sheet.list, &sheet.step, &cells, &tags, None, &me).unwrap();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    right_click(cx, sheet.at("B2"));
+    press_drawn(cx, "cell-menu-tags".into());
+    let delete = || format!("tag-delete-{}", tags[0]);
+    press_drawn(cx, delete());
+    assert!(cx.debug_bounds("tag-delete-page").is_some());
+    press_drawn(cx, "tag-delete-no".into());
+    press_drawn(cx, delete());
+    keys(cx, "escape");
+    assert!(cx.debug_bounds("tag-delete-page").is_none(), "back");
+    assert!(cx.debug_bounds("project-tag-dialog").is_some());
+    let left = || arke_project::load_project(root).unwrap().state.tags.len();
+    assert_eq!(left(), 2);
+    press_drawn(cx, delete());
+    press_drawn(cx, "tag-delete-yes".into());
+    wait_for(cx, "one tag is left", || left() == 1);
+    cx.run_until_parked();
+    assert_eq!(sheet.cell("B2").tags, [tags[1]]);
+    // The dialog is still there for the others, and putting them on brings nothing back.
+    assert!(cx.debug_bounds(drawn(delete())).is_none());
+    press_drawn(cx, "tag-save".into());
+    cx.run_until_parked();
+    assert_eq!(sheet.cell("B2").tags, [tags[1]]);
 }

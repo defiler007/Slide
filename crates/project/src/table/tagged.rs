@@ -205,6 +205,14 @@ impl Book {
         out
     }
 
+    /// How many cells in the table of `step` have a tag.
+    pub(crate) fn cells_with(&self, tag: u64, step: &str) -> usize {
+        let places = self.tags.places(tag).iter();
+        places
+            .filter(|(sheet, ..)| self.sheets[*sheet].step == step)
+            .count()
+    }
+
     /// The name of a tag between quotes, as formulas have it.
     pub(super) fn tag_typed(&self, tag: u64) -> Option<String> {
         let held = self.tags.names.iter().find(|held| held.id == tag)?;

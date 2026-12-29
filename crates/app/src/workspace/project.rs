@@ -29,6 +29,7 @@ use gpui::{
 
 mod alone;
 mod codes;
+mod delete_tag;
 mod frame;
 pub(crate) mod library;
 mod menus;
@@ -592,6 +593,8 @@ enum TagPage {
     Form,
     Gallery,
     Color,
+    /// Whether to delete the tag with this id.
+    Delete(u64),
 }
 
 struct TagDialog {
@@ -599,7 +602,8 @@ struct TagDialog {
     selected: HashSet<u64>,
     /// Tags ticked or unticked here. On several steps the others stay as each step has them.
     touched: HashSet<u64>,
-    /// Whether a new tag is on its way to the project. It is ticked once it is there.
+    /// Whether a new tag is on its way to the project, or one is being deleted. A new one is
+    /// ticked once it is there.
     adding: bool,
     name: Entity<TextInput>,
     emoji: String,
@@ -6165,6 +6169,11 @@ impl ProjectPane {
         if matches!(dialog.page, TagPage::Color) {
             return Some(self.render_tag_color(window, cx));
         }
+        if let TagPage::Delete(id) = dialog.page
+            && let Some(asks) = self.render_delete_tag(id, cx)
+        {
+            return Some(asks);
+        }
         let focused = dialog.name.focus_handle(cx).is_focused(window);
         let adding = dialog.adding;
         let this = cx.entity().downgrade();
@@ -6277,28 +6286,35 @@ impl ProjectPane {
                 let on = dialog.selected.contains(&tag.id);
                 let id = tag.id;
                 let toggle = this.clone();
-                tags = tags.child(
-                    Checkbox::new(
-                        SharedString::from(format!("tag-pick-{id}")),
-                        tag.name.clone(),
-                        on,
-                    )
-                    .child(project_tag(tag))
-                    .min_w_0()
-                    .key_stop()
-                    .on_toggle(move |checked, _, cx| {
-                        let _ = toggle.update(cx, |pane, cx| {
-                            if let Some(dialog) = &mut pane.tag_dialog {
-                                dialog.touched.insert(id);
-                                if checked {
-                                    dialog.selected.insert(id);
-                                } else {
-                                    dialog.selected.remove(&id);
-                                }
-                                cx.notify();
+                let pick = Checkbox::new(
+                    SharedString::from(format!("tag-pick-{id}")),
+                    tag.name.clone(),
+                    on,
+                )
+                .child(project_tag(tag))
+                .min_w_0()
+                .key_stop()
+                .on_toggle(move |checked, _, cx| {
+                    let _ = toggle.update(cx, |pane, cx| {
+                        if let Some(dialog) = &mut pane.tag_dialog {
+                            dialog.touched.insert(id);
+                            if checked {
+                                dialog.selected.insert(id);
+                            } else {
+                                dialog.selected.remove(&id);
                             }
-                        });
-                    }),
+                            cx.notify();
+                        }
+                    });
+                });
+                tags = tags.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .min_w_0()
+                        .gap(theme::s_4())
+                        .child(pick)
+                        .child(Self::delete_tag_button(id, adding, cx)),
                 );
             }
             card = card.child(tags);
@@ -13085,6 +13101,7 @@ pub(crate) fn history_line(
             | "library_update"
             | "link_library"
             | "save_tag"
+            | "delete_tag"
             | "freeze_results"
     ) && !event.target.is_empty()
     {

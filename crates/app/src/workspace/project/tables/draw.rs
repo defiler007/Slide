@@ -788,7 +788,8 @@ impl ProjectPane {
         }
         out = out.children(frame.sign(Some(&cell.id.row), Some(&cell.id.column)));
         let worked = self.worked(self.defines_tables(cx));
-        let frozen = worked.book.frozen(frame.step, &cell.id);
+        let frozen = worked.frozen(frame.step, &cell.id);
+        let frozen = frozen.filter(|_| !cell.hidden);
         out = out.children(frozen.map(|_| Self::frozen_sign(frame.step, cell)));
         if frame.access == Access::Define {
             out = out.children(self.tag_sign(frame.step, cell));
@@ -821,7 +822,7 @@ impl ProjectPane {
         let name = format!("{}{}", column_name(place.1), place.0 + 1);
         let style = self.tables.style;
         let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
-        let why = frozen.map(|frozen| self.frozen_text(frozen));
+        let why = frozen.map(|(frozen, now)| self.frozen_text(frozen, &now.shown(shape, &style)));
         let said = why.clone();
         let out = self
             .cell_mouse(id, out, frame.step, cell, cx)
@@ -853,8 +854,9 @@ impl ProjectPane {
             )
     }
 
-    /// Why a result stays as it was: what was deleted, where, by whom and when.
-    fn frozen_text(&self, frozen: &FrozenCell) -> String {
+    /// Why a result stays as it was: what it would be `now`, and what was deleted, where, by whom
+    /// and when.
+    fn frozen_text(&self, frozen: &FrozenCell, now: &str) -> String {
         let line = |lost: &Lost| {
             let from = if lost.what == Went::List {
                 lost.list.clone()
@@ -877,7 +879,8 @@ impl ProjectPane {
                 Went::Tag => {
                     let tags = self.project_tags();
                     let tag = tags.iter().find(|tag| Some(tag.id) == lost.tag);
-                    let tag = tag.map_or("", |tag| tag.name.as_str());
+                    // It can be deleted since.
+                    let tag = tag.map_or(lost.tag_name.as_str(), |tag| tag.name.as_str());
                     let which = lost.cell_names();
                     said.push(if which.is_empty() {
                         t!("table.frozen_tag", from = from, tag = tag)
@@ -897,7 +900,13 @@ impl ProjectPane {
             said.map(|what| format!("• {what} ({who}, {when})"))
                 .collect::<Vec<_>>()
         };
-        let mut lines = vec![t!("table.frozen").into_owned()];
+        let mut lines = vec![if !frozen.signed {
+            t!("table.frozen").into_owned()
+        } else if now.is_empty() {
+            t!("table.frozen_signed_empty").into_owned()
+        } else {
+            t!("table.frozen_signed", now = now).into_owned()
+        }];
         lines.extend(frozen.lost.iter().flat_map(line));
         lines.push(t!("table.frozen_until").into_owned());
         lines.join("\n")

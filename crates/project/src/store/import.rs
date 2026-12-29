@@ -999,7 +999,7 @@ pub(super) fn tag_here(
     let id = if let Some(held) = held {
         held.id
     } else {
-        let id = state.tags.iter().map(|tag| tag.id).max().unwrap_or(0) + 1;
+        let id = super::tags::next_tag(state);
         state.tags.push(ProjectTag {
             id,
             guid: new_id(),
