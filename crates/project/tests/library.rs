@@ -377,7 +377,7 @@ fn whoever_never_opened_a_library_can_rename_it() {
 fn a_folder_of_libraries_that_cannot_be_read_is_not_empty() {
     let held = held();
     let away = libraries(&held.dir.path().join("Away"));
-    assert!(matches!(away, Err(Error::Io { .. })));
+    assert!(matches!(away, Err(Error::LibrariesAway { .. })));
     assert!(libraries(Path::new("")).unwrap().is_empty(), "none is set");
 }
 
@@ -440,7 +440,7 @@ fn checklists_of_a_client_leave_their_answers_behind_in_a_library() {
     arke_project::adopt_dropped_lists(&held.root).unwrap();
     assert!(!answered(&dropped));
     // A client's project is no library to take anything from.
-    let names = arke_project::list_libraries(held.dir.path());
+    let names = arke_project::list_libraries(held.dir.path()).unwrap();
     assert_eq!(names, ["Audit", "Old"]);
     fs::rename(&client.root, plain.join("Client")).unwrap();
     let stock = arke_project::read_library(&plain).unwrap();

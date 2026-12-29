@@ -100,7 +100,8 @@ pub(crate) struct ProjectAsk {
     pub(super) address: Entity<TextInput>,
     pub(super) contacts: Entity<TextInput>,
     pub(super) purpose: Entity<TextInput>,
-    pub(super) libraries: Vec<String>,
+    /// Or why they cannot be listed.
+    pub(super) libraries: Result<Vec<String>, String>,
     pub(super) import: Option<String>,
     /// Why the last try made no project.
     pub(super) error: Option<String>,
@@ -1137,7 +1138,7 @@ impl Workspace {
     }
 
     /// Asks for a project name, then creates the folder in the current tab's folder.
-    pub(super) fn ask_new_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ask_new_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let actor = actor(cx);
         if actor.name.trim().is_empty() || actor.initials.trim().is_empty() {
             self.open_settings_page_projects(window, cx);
@@ -1168,7 +1169,7 @@ impl Workspace {
             address: detail_field(cx, "project.detail_address", ""),
             contacts: detail_field(cx, "project.detail_contacts", ""),
             purpose: detail_field(cx, "project.detail_purpose", ""),
-            libraries: Vec::new(),
+            libraries: Ok(Vec::new()),
             import: None,
             error: None,
             scroll: ScrollHandle::new(),
@@ -1185,7 +1186,10 @@ impl Workspace {
                     .await;
                 let _ = this.update(cx, |this, cx| {
                     if let Some(ask) = &mut this.project_ask {
-                        ask.libraries = libraries;
+                        ask.libraries = libraries.map_err(|error| {
+                            log::warn!("listing the libraries: {error}");
+                            error_text(&error)
+                        });
                         cx.notify();
                     }
                 });
@@ -1329,7 +1333,7 @@ impl Workspace {
         let ask = self.project_ask.as_ref()?;
         let this = cx.entity().downgrade();
         let import_label = ask.import.clone().unwrap_or_else(|| {
-            if ask.libraries.is_empty() {
+            if ask.libraries.as_ref().is_ok_and(Vec::is_empty) {
                 t!("project.library_none").to_string()
             } else {
                 t!("project.library_pick").to_string()
@@ -1370,8 +1374,11 @@ impl Workspace {
             t!("project.template_default").into_owned(),
         ));
         body.push(library::muted(t!("project.library_import").into_owned()));
-        body.push(labelled("slidelib", import_label));
-        body.extend(ask.libraries.iter().map(|library| {
+        body.push(match &ask.libraries {
+            Err(error) => library::failed(error),
+            Ok(_) => labelled("slidelib", import_label),
+        });
+        body.extend(ask.libraries.iter().flatten().map(|library| {
             let picked = library.clone();
             let id = SharedString::from(format!("project-lib-{library}"));
             Button::new(id, library.clone())
@@ -13155,6 +13162,9 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::WrongPassword => t!("library.password_wrong").to_string(),
         Error::AdminOnly => t!("library.admin_only").to_string(),
         Error::NotLibrary(path) => t!("library.not_library", path = path.display()).into_owned(),
+        Error::LibrariesAway { path, .. } => {
+            t!("library.folder_away", path = path.display()).into_owned()
+        }
         Error::EmptyLibrary(path) => {
             t!("project.library_empty", name = item_name(path)).into_owned()
         }

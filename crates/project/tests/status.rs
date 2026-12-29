@@ -837,7 +837,7 @@ fn a_library_with_nothing_in_it_says_so() {
     let libraries = held.dir.path().join("Libraries");
     fs::create_dir_all(libraries.join("Empty")).unwrap();
     fs::write(libraries.join("Pack.slidelib"), "?").unwrap();
-    assert_eq!(list_libraries(&libraries), ["Empty"]);
+    assert_eq!(list_libraries(&libraries).unwrap(), ["Empty"]);
     for name in ["Empty", "Pack.slidelib"] {
         assert!(matches!(
             import_library(&held.root, &libraries, name, &held.me),

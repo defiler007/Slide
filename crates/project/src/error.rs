@@ -121,6 +121,15 @@ pub enum Error {
     /// The folder is a project, or nothing of Slide's.
     #[error("{0} is not a library")]
     NotLibrary(PathBuf),
+    /// The folder with the libraries cannot be read, such as on a drive that is away.
+    #[error("the libraries folder {path} cannot be reached: {source}")]
+    LibrariesAway {
+        /// That folder.
+        path: PathBuf,
+        /// Underlying error.
+        #[source]
+        source: std::io::Error,
+    },
     /// Nothing in the library changed since its last version.
     #[error("nothing changed since the last version")]
     NothingToPublish,

@@ -629,3 +629,31 @@ fn an_older_library_opens_and_gets_its_own_file_type(cx: &mut TestAppContext) {
     let shown: Vec<_> = tabs.into_iter().filter_map(|tab| tab.project).collect();
     assert_eq!(shown, [new]);
 }
+
+#[gpui::test]
+fn libraries_that_cannot_be_reached_are_not_called_none(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let away = dir.path().join("Away");
+    let (ws, _view, _shell, cx) = open_design(cx, dir.path());
+    press_drawn(cx, "library-close".into());
+    cx.update(|_, cx| {
+        let folder = away.display().to_string();
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|settings| settings.project_libraries = folder, cx);
+        });
+    });
+    // The box with all libraries says so.
+    show_design(&ws, cx);
+    wait_for_row(cx, "library-error");
+    press_drawn(cx, "library-close".into());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("library-error").is_none());
+
+    // A new project too, until they are back.
+    ws.update_in(cx, Workspace::ask_new_project);
+    wait_for_row(cx, "library-error");
+    library(&away, "Audit");
+    ws.update_in(cx, Workspace::ask_new_project);
+    wait_for_row(cx, "project-lib-Audit");
+    assert!(cx.debug_bounds("library-error").is_none());
+}

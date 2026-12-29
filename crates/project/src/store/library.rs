@@ -368,13 +368,12 @@ pub fn set_up_library(root: &Path, actor: &Actor) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// Fails when the folder cannot be read, such as on a drive that is away.
+/// [`Error::LibrariesAway`] when the folder cannot be read, such as on a drive that is away.
 pub fn libraries(folder: &Path) -> Result<Vec<LibrarySummary>, Error> {
     if folder.as_os_str().is_empty() {
         return Ok(Vec::new());
     }
-    fs::read_dir(folder).map_err(|e| Error::io(folder, e))?;
-    let found = super::list_libraries(folder)
+    let found = super::list_libraries(folder)?
         .into_iter()
         .filter_map(|name| {
             let root = folder.join(&name);

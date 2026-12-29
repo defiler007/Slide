@@ -422,11 +422,15 @@ pub fn open_project(path: &Path) -> Result<OpenProject, Error> {
 }
 
 /// Names of libraries in `folder`: its subfolders.
-#[must_use]
-pub fn list_libraries(folder: &Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(folder) else {
-        return Vec::new();
-    };
+///
+/// # Errors
+///
+/// [`Error::LibrariesAway`] when the folder cannot be read, such as on a drive that is away.
+pub fn list_libraries(folder: &Path) -> Result<Vec<String>, Error> {
+    let entries = fs::read_dir(folder).map_err(|source| Error::LibrariesAway {
+        path: folder.to_path_buf(),
+        source,
+    })?;
     let mut names: Vec<String> = entries
         .flatten()
         .filter(|entry| entry.path().is_dir())
@@ -434,7 +438,7 @@ pub fn list_libraries(folder: &Path) -> Vec<String> {
         .filter(|name| !name.starts_with('.') && !library::is_client_project(&folder.join(name)))
         .collect();
     names.sort_by_key(|name| name.to_lowercase());
-    names
+    Ok(names)
 }
 
 /// Writes the administrator's first-open setup and marks it done.

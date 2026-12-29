@@ -722,6 +722,24 @@ library.nothing:
   uk: "З останньої версії нічого не змінилося, тож публікувати нічого."
   el-GR: "Τίποτα δεν άλλαξε από την τελευταία έκδοση, οπότε δεν υπάρχει κάτι για δημοσίευση."
 
+library.folder_away:
+  en: "The library folder can't be reached: %{path}. Check that its drive or network is connected."
+  zh-TW: "無法存取資料庫資料夾：%{path}。請確認其磁碟機或網路已連線。"
+  zh-CN: "无法访问库文件夹：%{path}。请确认其驱动器或网络已连接。"
+  de: "Der Bibliotheksordner ist nicht erreichbar: %{path}. Prüfen Sie, ob das Laufwerk oder Netzwerk verbunden ist."
+  es: "No se puede acceder a la carpeta de biblioteca: %{path}. Compruebe que su unidad o red esté conectada."
+  pt-BR: "Não é possível acessar a pasta de biblioteca: %{path}. Verifique se a unidade ou a rede está conectada."
+  ja: "ライブラリフォルダーにアクセスできません: %{path}。ドライブまたはネットワークが接続されているか確認してください。"
+  ru: "Папка библиотеки недоступна: %{path}. Проверьте, подключён ли диск или сеть."
+  fr: "Le dossier de bibliothèque est inaccessible : %{path}. Vérifiez que son lecteur ou le réseau est connecté."
+  ko: "라이브러리 폴더에 접근할 수 없습니다: %{path}. 드라이브나 네트워크가 연결되어 있는지 확인하세요."
+  th: "เข้าถึงโฟลเดอร์ไลบรารีไม่ได้: %{path} โปรดตรวจสอบว่าไดรฟ์หรือเครือข่ายเชื่อมต่ออยู่"
+  vi: "Không thể truy cập thư mục thư viện: %{path}. Hãy kiểm tra ổ đĩa hoặc mạng đã được kết nối."
+  it: "La cartella libreria non è raggiungibile: %{path}. Verifica che l'unità o la rete sia connessa."
+  pl: "Folder biblioteki jest niedostępny: %{path}. Sprawdź, czy dysk lub sieć jest podłączona."
+  uk: "Тека бібліотеки недоступна: %{path}. Перевірте, чи підключено диск або мережу."
+  el-GR: "Δεν είναι δυνατή η πρόσβαση στον φάκελο βιβλιοθήκης: %{path}. Ελέγξτε ότι ο δίσκος ή το δίκτυο είναι συνδεδεμένα."
+
 library.not_library:
   en: "This folder is not a library: %{path}"
   zh-TW: "此資料夾不是資料庫：%{path}"

@@ -1251,7 +1251,7 @@ fn a_folder_of_libraries_that_is_away_is_not_up_to_date() {
     let away = world.dir.path().join("Away");
     assert!(matches!(
         library_news(&world.client, &away),
-        Err(Error::Io { .. })
+        Err(Error::LibrariesAway { .. })
     ));
     assert!(
         library_news(&world.client, Path::new(""))
