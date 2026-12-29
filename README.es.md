@@ -148,7 +148,7 @@ archivos 5,3 s.<br>
 ‡ Un recurso compartido de Windows en un portátil por Wi-Fi (unos 20 MB/s). Slide copia varios archivos
 a la vez y pide compresión SMB, que ayuda sobre todo con el texto; los archivos ya comprimidos
 ganan menos.<br>
-La columna de Slide se midió con Arke 0.14. Esta distribución se basa en Arke 0.14.2.
+La columna de Slide se midió con Arke 0.14. Esta distribución se basa en Arke 0.15.2.
 [Cómo se midió](docs/benchmarks.md) (en inglés)
 
 ## Instalación
