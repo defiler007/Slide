@@ -148,7 +148,7 @@ Datei-Explorer 5,3 s.<br>
 ‡ Eine Windows-Freigabe an einem Laptop über WLAN (etwa 20 MB/s). Slide kopiert mehrere Dateien
 gleichzeitig und fordert SMB-Komprimierung an, die bei Text am meisten bringt; bereits komprimierte
 Dateien profitieren weniger.<br>
-Die Slide-Spalte wurde mit Arke 0.14 gemessen. Diese Ausgabe basiert auf Arke 0.14.2.
+Die Slide-Spalte wurde mit Arke 0.14 gemessen. Diese Ausgabe basiert auf Arke 0.15.2.
 [So wurde gemessen](docs/benchmarks.md) (auf Englisch)
 
 ## Installation

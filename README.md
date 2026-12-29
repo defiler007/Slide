@@ -126,7 +126,7 @@ seconds):
 
 <p align="center"><img src=".github/assets/search-compare.gif" alt="Searching all of C: for mintty.exe, outside the folders Windows Search indexes: Slide finds it in 3.4 s, File Explorer has no result after 90 s (6× speed; the timers show real seconds)"><br><sub>Finding one file anywhere on C: · 6× speed</sub></p>
 
-The Slide column was measured on Arke 0.14. This distribution is based on Arke 0.14.2.
+The Slide column was measured on Arke 0.14. This distribution is based on Arke 0.15.2.
 [How this was measured](docs/benchmarks.md).
 
 | | Slide | For comparison |

@@ -153,7 +153,7 @@ Explorateur de fichiers 5,3 s.<br>
 ‡ Un partage Windows sur un ordinateur portable en Wi-Fi (environ 20 Mo/s). Slide copie plusieurs
 fichiers à la fois et demande la compression SMB, qui aide surtout pour le texte ; les fichiers déjà
 compressés y gagnent moins.<br>
-La colonne Slide a été mesurée avec Arke 0.14. Cette distribution est basée sur Arke 0.14.2.
+La colonne Slide a été mesurée avec Arke 0.14. Cette distribution est basée sur Arke 0.15.2.
 [Comment cela a été mesuré](docs/benchmarks.md) (en anglais)
 
 ## Installation
