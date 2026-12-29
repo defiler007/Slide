@@ -15,10 +15,16 @@ pub(crate) const PUT: &str = "slide.putCell";
 const LINK: &str = "slide.link";
 const FORMULA: &str = "slide.formula";
 const EDIT: &str = "slide.edit";
+const ABOUT: &str = "slide.about";
 const TAB: &str = "Slide";
 /// The groups of the tab, with one command each: `WordCraft` stacks two or three as high as the whole
 /// ribbon, and then only the first is seen.
-const GROUPS: [(&str, &str); 3] = [("Link", LINK), ("Formula", FORMULA), ("Cell", EDIT)];
+const GROUPS: [(&str, &str); 4] = [
+    ("Link", LINK),
+    ("Formula", FORMULA),
+    ("Cell", EDIT),
+    ("Help", ABOUT),
+];
 
 /// What was asked for that needs a dialog. Commands are plain functions, so it waits here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +35,8 @@ pub(crate) enum Ask {
     Formula,
     /// The cell at the caret.
     Edit,
+    /// What this program is.
+    About,
 }
 
 static ASKED: Mutex<Vec<Ask>> = Mutex::new(Vec::new());
@@ -63,16 +71,23 @@ pub(crate) fn add_to(session: &mut Session) {
         CommandSpec::new(EDIT, "Edit Cell", place, |_, _| ask(Ask::Edit))
             .pure()
             .when(no_cell),
+        CommandSpec::new(ABOUT, "About Slide Reports", place, |_, _| ask(Ask::About)).pure(),
     ]);
     session.registry = Arc::new(Registry::new(all));
 }
 
-/// Adds the tab, unless it is there from the last time.
-pub(crate) fn add_tab(session: &mut Session) -> Result<(), String> {
+/// Adds the tab, unless it is there from the last time. Whether it is new.
+pub(crate) fn add_tab(session: &mut Session) -> Result<bool, String> {
     let registry = Arc::clone(&session.registry);
     let ribbon = &mut session.ribbon;
     let tabs = ribbon.tabs().into_owned();
     let held = tabs.iter().find(|tab| tab.custom && tab.name == TAB);
+    let is_new = held.is_none_or(|tab| tab.groups.len() < GROUPS.len());
+    if is_new {
+        // It has WordCraft's updates and community. What else is there is on this tab. Who wants
+        // it back finds it among the tabs of the ribbon.
+        ribbon.set_hidden("Help", true)?;
+    }
     let tab = match held {
         Some(tab) => tab.name.clone(),
         None => ribbon.new_tab(Some(TAB), Some("Home"))?,
@@ -92,7 +107,7 @@ pub(crate) fn add_tab(session: &mut Session) -> Result<(), String> {
         }
         ribbon.add(&registry, &tab, group, id, None)?;
     }
-    Ok(())
+    Ok(is_new)
 }
 
 #[cfg(test)]
@@ -107,9 +122,17 @@ mod tests {
     fn the_tab_is_added_once() {
         let mut session = Session::new(wordcraft_doc::Document::new());
         add_to(&mut session);
-        add_tab(&mut session).unwrap();
+        assert!(add_tab(&mut session).unwrap());
+        let hidden = |session: &Session| {
+            let tabs = session.ribbon.tabs();
+            tabs.iter().find(|tab| tab.name == "Help").unwrap().hidden
+        };
+        assert!(hidden(&session));
+        // Who shows WordCraft's tab again keeps it.
+        session.ribbon.set_hidden("Help", false).unwrap();
         let once = session.ribbon.tabs().into_owned();
-        add_tab(&mut session).unwrap();
+        assert!(!add_tab(&mut session).unwrap());
+        assert!(!hidden(&session));
         assert_eq!(session.ribbon.tabs().into_owned(), once);
         let tab = once.iter().find(|tab| tab.name == TAB).unwrap();
         let groups = tab

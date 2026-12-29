@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 reports-cells = { path = "../cells" }
-arke-project = { path = "../../crates/project" }
 # WordCraft, all of one commit. Its crates promise nothing to others, so only this crate uses them.
 wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
 wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
@@ -36,6 +35,9 @@ log = "0.4"
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rfd = "0.17"
 getrandom = "0.3"
+
+[build-dependencies]
+winresource = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

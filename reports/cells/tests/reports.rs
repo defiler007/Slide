@@ -234,10 +234,21 @@ fn links_stay_when_steps_get_other_codes_and_the_file_another_name() {
     let code = client.step(&client.text).code;
     renumber_steps(&client.path, "NEW", Renumber::All, &me()).unwrap();
     assert_ne!(client.step(&client.text).code, code);
-    rename_item(&client.root, &client.path, "Other", &me()).unwrap();
+    let path = rename_item(&client.root, &client.path, "Other", &me()).unwrap();
     assert!(!client.path.exists());
-    assert_eq!(client.shown(&report), before);
+    let after = client.shown(&report);
     assert_eq!(texts(&before), ["Alpha", "120000"]);
+    assert_eq!(texts(&after), texts(&before));
+    assert!(after.iter().all(|cell| cell.gone.is_none()));
+    // Only the names are other ones.
+    let steps = [&client.text, &client.table];
+    let ends = ["", " · B3"];
+    let list = load_checklist(&path).unwrap();
+    let names = steps.map(|step| format!("{} · {}", list.title, list.step(step).unwrap().code));
+    for ((shown, name), end) in after.iter().zip(names).zip(ends) {
+        assert_eq!(shown.label, name + end);
+    }
+    assert_eq!(before[0].label, "Planning · PLA-101");
 }
 
 #[test]
@@ -269,6 +280,9 @@ fn what_is_gone_keeps_its_last_value_and_says_why() {
         [step, None, step, step, None],
         "also what works with it"
     );
+    let at: Vec<_> = shown.iter().map(|cell| cell.gone_at.as_deref()).collect();
+    assert_eq!(at, [Some("a"), None, Some("a"), Some("a"), None]);
+    assert_eq!(shown[2].label, "=A1*2");
     let shown = work_out(&report, Err(Gone::Project), &GREEK);
     assert_eq!(texts(&shown), ["12", "5%", "24", "24,05", "0,1"]);
     assert!(shown.iter().all(|cell| cell.gone == Some(Gone::Project)));
@@ -500,4 +514,24 @@ fn choices_show_what_links_would() {
     ];
     let shown = client.shown(&client.report(cells));
     assert_eq!(texts(&shown), ["1500", "120000"]);
+}
+
+#[test]
+fn what_goes_after_it_got_another_code_keeps_the_new_one() {
+    let client = Client::new();
+    client.say("100");
+    let (mut live, heard) = live();
+    live.follow(
+        client.report(vec![client.link("a", &client.text, None)]),
+        Vec::new(),
+    );
+    next(&heard, |update| {
+        update.cells[0].label == "Planning · PLA-101"
+    });
+    renumber_steps(&client.path, "NEW", Renumber::All, &me()).unwrap();
+    let label = format!("Planning · {}", client.step(&client.text).code);
+    next(&heard, |update| update.cells[0].label == label);
+    delete_steps(&client.path, std::slice::from_ref(&client.text), &me()).unwrap();
+    let last = next(&heard, |update| update.cells[0].gone.is_some());
+    assert_eq!(last.cells[0].label, label);
 }

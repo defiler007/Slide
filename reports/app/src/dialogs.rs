@@ -13,7 +13,8 @@ use craft::ui::sections::{DialogRole, FooterButton};
 use egui::{RichText, ScrollArea, Ui};
 use reports_cells::{
     BadFormula, Cell, CellId, Gone, Held, Kind, ListChoice, NumberStyle, ProjectRef, Report, Shape,
-    Snapshot, StepChoice, find_project_root, load_project, read_formula, typed_formula, work_out,
+    Snapshot, StepChoice, cell_name, find_project_root, load_project, read_formula, typed_formula,
+    work_out,
 };
 
 const WIDTH: f32 = 620.;
@@ -256,7 +257,7 @@ impl LinkDialog {
                         let shown = if text.is_empty() { "·" } else { text };
                         let label = ui.selectable_label(is_picked(Some(id)), short(shown));
                         if label.clicked() {
-                            let name = format!("{}{}", column_name(column), row + 1);
+                            let name = cell_name(column, row);
                             clicked = Some(Clicked::Cell(id.clone(), name, text.clone()));
                         }
                     }
@@ -275,18 +276,6 @@ fn matches(step: &StepChoice, search: &str) -> bool {
             .into_iter()
             .any(|text| holds(text))
         || step.rows.iter().flatten().any(|(_, text)| holds(text))
-}
-
-fn column_name(column: usize) -> String {
-    let mut left = column + 1;
-    let mut name = String::new();
-    while left > 0 {
-        left -= 1;
-        let letter = u8::try_from(left % 26).unwrap_or_default();
-        name.insert(0, char::from(b'A' + letter));
-        left /= 26;
-    }
-    name
 }
 
 /// Asks for a folder on a thread of its own, as the window goes on meanwhile.

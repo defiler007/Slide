@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use arke_project::{
     AnswerValue, Book, CellId, Checklist, Error, Figure, NumberStyle, OpenProject, Placed, Shape,
-    Step, TreeItem, Verdict, choice_word, is_list_path, list_tree, load_checklist, load_project,
-    tags_over,
+    Step, TreeItem, Verdict, choice_word, column_name, is_list_path, list_tree, load_checklist,
+    load_project, tags_over,
 };
 
 use crate::record::{Held, Kind, Value};
@@ -173,6 +173,26 @@ impl Snapshot {
         })
     }
 
+    /// Where a link goes, such as `Planning · PLA-103 · B3`, by the names that are there now.
+    pub fn label(&self, kind: &Kind) -> Option<String> {
+        let Kind::Link { list, step, cell } = kind else {
+            return None;
+        };
+        let (list, _) = self.lists.iter().find(|(held, _)| held.id == *list)?;
+        let step = list.step(step)?;
+        let mut label = format!("{} · {}", list.title, step.code);
+        if let Some(cell) = cell {
+            let grid = step.grid(step.answer.value.as_ref())?;
+            let at = grid.rows.iter().enumerate().find_map(|(row, held)| {
+                let column = held.cells.iter().position(|held| held.id == *cell)?;
+                Some(cell_name(column, row))
+            })?;
+            label.push_str(" · ");
+            label.push_str(&at);
+        }
+        Some(label)
+    }
+
     /// The checklists, for choosing what to link to.
     pub fn lists(&self) -> impl Iterator<Item = &Checklist> {
         self.lists.iter().map(|(list, _)| list)
@@ -253,6 +273,11 @@ fn answer(step: &Step) -> Held {
             .then(|| text.trim().to_owned()),
         value: (&figure).into(),
     }
+}
+
+/// The name of a cell of a table, such as `B3`, by its place from 0.
+pub fn cell_name(column: usize, row: usize) -> String {
+    format!("{}{}", column_name(column), row + 1)
 }
 
 fn list_paths(item: &TreeItem, out: &mut Vec<PathBuf>) {

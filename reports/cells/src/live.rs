@@ -201,9 +201,10 @@ impl Follower {
             snapshot.as_ref().map_err(|why| *why),
             &self.style,
         );
-        // If the project goes, these are the last values that were known.
+        // If the project goes, these are the last values and names that were known.
         for (cell, shown) in job.report.cells.iter_mut().zip(&cells) {
             cell.last.clone_from(&shown.held);
+            cell.label.clone_from(&shown.label);
         }
         let update = Update {
             report: job.number,

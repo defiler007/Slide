@@ -60,9 +60,10 @@ pub(crate) fn show(session: &mut Session, cells: &[Shown]) -> bool {
     let mut news = false;
     for cell in &mut report.cells {
         if let Some(shown) = by_id.get(cell.id.as_str())
-            && cell.last != shown.held
+            && (cell.last != shown.held || cell.label != shown.label)
         {
             cell.last.clone_from(&shown.held);
+            cell.label.clone_from(&shown.label);
             news = true;
         }
     }

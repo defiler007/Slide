@@ -30,8 +30,12 @@ pub struct Shown {
     pub text: String,
     /// What it comes to, to keep for later.
     pub held: Held,
+    /// What it is made of now: where the link goes, or the formula as it is typed.
+    pub label: String,
     /// Why this is the last value that was known. For a formula: that of a cell it works with.
     pub gone: Option<Gone>,
+    /// The cell that `gone` is about: this one, or one that its formula works with.
+    pub gone_at: Option<String>,
     /// A rule of the project hides it.
     pub hidden: bool,
 }
@@ -58,19 +62,24 @@ pub fn work_out(
                 Some(Err(why)) => gone = Some(why),
                 None => {}
             }
+            let label = source.ok().and_then(|source| source.label(&cell.kind));
             Shown {
                 id: cell.id.clone(),
                 text: String::new(),
                 held: cell.last.clone(),
+                label: label.unwrap_or_else(|| cell.label.clone()),
+                gone_at: gone.map(|_| cell.id.clone()),
                 gone,
                 hidden,
             }
         })
         .collect();
     let host = host(&now);
-    let results = Book::of_lists([&host]).work_out(&[HOST], &Hidden::default());
+    let book = Book::of_lists([&host]);
+    let results = book.work_out(&[HOST], &Hidden::default());
     for (cell, shown) in now.cells.iter().zip(&mut out) {
-        if let Kind::Formula { .. } = cell.kind {
+        if let Kind::Formula { formula } = &cell.kind {
+            shown.label = book.typed(HOST, &place(&cell.id), formula, style);
             let figure = results.figure(HOST, &place(&cell.id));
             shown.held = Held {
                 value: figure.map_or_else(Value::default, Into::into),
@@ -85,13 +94,14 @@ pub fn work_out(
         .map(|cell| reason(&now, &out, &cell.id))
         .collect();
     for (shown, old) in out.iter_mut().zip(old) {
-        shown.gone = old;
+        (shown.gone, shown.gone_at) = old.unzip();
     }
     out
 }
 
-/// Why a cell may be old: for its own sake, or for one that its formula works with.
-fn reason(report: &Report, shown: &[Shown], id: &str) -> Option<Gone> {
+/// Why a cell may be old: for its own sake, or for one that its formula works with. With the id of
+/// that cell.
+fn reason(report: &Report, shown: &[Shown], id: &str) -> Option<(Gone, String)> {
     let mut seen = vec![id];
     let mut next = 0;
     while let Some(id) = seen.get(next).copied() {
@@ -101,7 +111,7 @@ fn reason(report: &Report, shown: &[Shown], id: &str) -> Option<Gone> {
             .find(|cell| cell.id == id)
             .and_then(|cell| cell.gone)
         {
-            return Some(why);
+            return Some((why, id.to_owned()));
         }
         let Some(Kind::Formula { formula }) = report.cell(id).map(|cell| &cell.kind) else {
             continue;

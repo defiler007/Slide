@@ -10,6 +10,7 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod brand;
 mod commands;
 mod dialogs;
 mod doc_cells;
@@ -42,16 +43,17 @@ use wordcraft_engine::Session;
 use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
+use brand::{About, NAME};
 use commands::Ask;
 use dialogs::{FormulaDialog, LinkDialog, Made};
 use joint::Joint;
 
-const NAME: &str = "Slide Reports";
 const APP_ID: &str = "slide.reports";
 
 struct App {
     word: WordApp,
     joint: Option<Joint>,
+    about: About,
     style: NumberStyle,
     panels: FilePanels,
     drops: IntakeSender,
@@ -67,16 +69,22 @@ impl App {
                 self.word.status_long(why);
             }
         }
+        // Before it is drawn.
+        self.about.step(&mut self.word);
         self.answered::<LinkDialog>();
         self.answered::<FormulaDialog>();
     }
 
     fn ask(&mut self, ask: Ask) -> Result<(), String> {
+        if ask == Ask::About {
+            let which = serde_json::json!({"name": "about"});
+            return self.word.run("ui.dialog", which).map(|_| ());
+        }
         let session = &self.word.session;
         let report = doc_cells::report(&session.doc)?;
         let held = match ask {
             Ask::Edit => doc_cells::at_caret(session).and_then(|id| report.cell(&id).cloned()),
-            Ask::Link | Ask::Formula => None,
+            Ask::Link | Ask::Formula | Ask::About => None,
         };
         let is_formula = match &held {
             Some(cell) => matches!(cell.kind, Kind::Formula { .. }),
@@ -139,6 +147,7 @@ impl eframe::App for App {
         if self.word.quit_requested && !self.word.printing.busy() {
             WindowHost::of(ctx).act(egui::ViewportId::ROOT, WindowAction::Close);
         }
+        brand::name_windows(ctx);
         embed::logic(ctx, || self.word.close_decision());
     }
 
@@ -270,6 +279,9 @@ fn main() -> eframe::Result {
             .with_drag_and_drop(true),
         ..eframe::NativeOptions::default()
     };
+    if let Some(icon) = brand::icon() {
+        options.viewport = options.viewport.with_icon(icon);
+    }
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
         craft::gpu::configure(setup);
         gpu_limits::keep_within_adapter(setup);
@@ -371,8 +383,16 @@ impl Start {
             .with_settings(settings.clone());
         // Its updates would put WordCraft in the place of this program.
         app.disable_self_update();
-        if let Err(why) = commands::add_tab(&mut app.session) {
-            log::warn!("ribbon: {why}");
+        // An empty name is someone's choice.
+        if app.session.author == "WordCraft User" {
+            app.session.author = brand::person();
+        }
+        match commands::add_tab(&mut app.session) {
+            // The button of WordCraft's community, who know nothing of this program. The options
+            // can bring it back.
+            Ok(true) => app.ui.show_discord = false,
+            Ok(false) => {}
+            Err(why) => log::warn!("ribbon: {why}"),
         }
         let doc = app.session.normal_document();
         app.replace_startup_document(doc);
@@ -393,6 +413,7 @@ impl Start {
         Ok(App {
             word: app,
             joint,
+            about: About::default(),
             style,
             panels,
             drops: self.drops,
