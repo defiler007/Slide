@@ -262,3 +262,83 @@ fn every_rename_is_followed_by_tabs_and_favorites(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// An open PDF is still that file under its new name and in its new folder, whoever renamed or
+/// moved it, or a folder above it, and after that is undone: its tab, printing, opening it in
+/// another program and the saved session go by where it is now.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_open_pdf_follows_its_file(cx: &mut TestAppContext) {
+    use crate::explorer::ops::OpFollowUp;
+    use crate::workspace::pdf::PDF_PRINT_FOR_TEST;
+
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\docs", vec![dir("in"), file("notes.pdf", 1)]);
+    fs.insert_dir(r"C:\docs\in", vec![]);
+    fs.insert_dir(r"C:\papers", vec![dir("in"), file("read.pdf", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\docs");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\docs"));
+    cx.update(|_, cx| crate::tags::TagStore::global(cx));
+    // One in a tab of its own, and one over the folder it is in.
+    ws.update_in(cx, |ws, window, cx| {
+        let path = PathBuf::from(r"C:\docs\notes.pdf");
+        ws.open_pdf_tab(0, path.clone(), window, cx);
+        ws.duplicate_tab(1, window, cx);
+        ws.activate(0, window, cx);
+        ws.open_clicked(path, gpui::Modifiers::none(), window, cx);
+    });
+    cx.run_until_parked();
+
+    let follows = |cx: &mut VisualTestContext, how: &str, now: &str| {
+        let at = Path::new(now);
+        wait_screen(cx, how, |cx| {
+            cx.run_until_parked();
+            ws.update(cx, |ws, cx| {
+                let tabs = ws.session_snapshot(cx).tabs;
+                tabs.iter()
+                    .filter(|tab| tab.pdf.as_deref() == Some(at))
+                    .count()
+                    == tabs.len()
+            })
+        });
+        ws.update(cx, |ws, cx| {
+            assert_eq!(ws.tab_tip(0, cx).as_deref(), Some(now), "{how}");
+            let shown = ws.active_view().read(cx).display_location();
+            assert_eq!(shown, Some(Location::Pdf(at.into())), "{how}");
+        });
+        *PDF_PRINT_FOR_TEST.lock() = None;
+        cx.simulate_keystrokes("ctrl-p");
+        assert_eq!(PDF_PRINT_FOR_TEST.lock().as_deref(), Some(at), "{how}");
+        let page = cx.debug_bounds("pdf-page").unwrap().center();
+        cx.simulate_mouse_down(page, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(page, gpui::MouseButton::Right, gpui::Modifiers::none());
+        super::pdf_tab::settle(cx);
+        click_drawn(cx, "pdf-menu-external");
+        wait_shell_in(cx, "opened", || !shell.opened.lock().is_empty());
+        assert_eq!(shell.opened.lock().pop().as_deref(), Some(at), "{how}");
+    };
+    let run = |cx: &mut VisualTestContext, op: FileOp| {
+        view.update(cx, |v, cx| v.run_op(op, OpFollowUp::default(), cx));
+    };
+    follows(cx, "opened", r"C:\docs\notes.pdf");
+    let op = FileOp::Rename {
+        path: r"C:\docs\notes.pdf".into(),
+        new_name: "read.pdf".into(),
+    };
+    run(cx, op);
+    follows(cx, "renamed", r"C:\docs\read.pdf");
+    let op = FileOp::Move {
+        sources: vec![r"C:\docs\read.pdf".into()],
+        dest: r"C:\docs\in".into(),
+    };
+    run(cx, op);
+    follows(cx, "moved", r"C:\docs\in\read.pdf");
+    view.update_in(cx, |v, window, cx| {
+        v.undo_file_op(&crate::explorer::UndoFileOp, window, cx);
+    });
+    follows(cx, "moved back", r"C:\docs\read.pdf");
+    rename(cx, r"C:\docs", r"C:\papers");
+    follows(cx, "its folder renamed", r"C:\papers\read.pdf");
+}

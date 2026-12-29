@@ -275,3 +275,80 @@ fn a_scan_without_words_offers_nothing_to_save(cx: &mut TestAppContext) {
     let (_dir, _ws, cx) = recognized(cx, blank, PdfOcrState::Empty);
     assert!(!drawn(cx, "pdf-ocr-save"));
 }
+
+/// A PDF opened out of an archive, or from a server, is a temporary copy: the text isn't saved to
+/// that, or beside it, but in the folder the archive is in, or in Downloads.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_pdf_in_an_archive_or_on_a_server_is_saved_where_it_can_be_found(cx: &mut TestAppContext) {
+    use crate::shell::{KnownFolder, Place, PlaceKind};
+    let _guard = ocr_test_lock();
+    let dir = tempfile::tempdir().unwrap();
+    let packed = arke_core::archive_path::ArchivePath::new(&dir.path().join("pack.zip"), "in");
+    let packed = packed.unwrap().to_path();
+    let downloads = tempfile::tempdir().unwrap();
+    let server = Path::new("sftp://host/docs");
+    let fs = FakeFs::new();
+    fs.insert_dir(&packed, vec![]);
+    fs.insert_dir(server, vec![]);
+    let cache = tempfile::tempdir().unwrap();
+    let fetched = arke_core::archive_path::ArchivePath::new(&cache.path().join("got.zip"), "in");
+    let fetched = fetched.unwrap().to_path();
+    fs.insert_dir(&fetched, vec![]);
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "Downloads".into(),
+        path: downloads.path().to_path_buf(),
+        kind: PlaceKind::Folder(KnownFolder::Downloads),
+    });
+    let copy = cache.path().join("abc").join("scan.pdf");
+    std::fs::create_dir(copy.parent().unwrap()).unwrap();
+    std::fs::write(&copy, scan_pdf(1)).unwrap();
+    let devices = Arc::new(arke_remote::mtp::NoDevices);
+    let services = Services {
+        fs,
+        shell,
+        remotes: crate::remote_shell::test_remotes_with(devices, cache.path().to_path_buf()),
+    };
+    let (ws, cx) = setup_workspace_services(cx, services, packed);
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(700.)));
+    let save_from = |cx: &mut VisualTestContext, to: &tempfile::TempDir| {
+        ws.update_in(cx, |ws, window, cx| {
+            ws.open_pdf_tab(0, copy.clone(), window, cx);
+        });
+        wait_pdf(cx, "scan probe", |cx| {
+            ocr_state(&ws, cx) == PdfOcrState::NoText
+        });
+        settle(cx);
+        click_drawn(cx, "pdf-ocr");
+        wait_pdf(cx, "OCR", |cx| ocr_state(&ws, cx) == PdfOcrState::Done);
+        settle(cx);
+        click_drawn(cx, "pdf-ocr-save");
+        settle(cx);
+        assert!(drawn(cx, "pdf-ocr-save-temporary"));
+        assert!(!drawn(cx, "pdf-ocr-save-overwrite"));
+        cx.simulate_keystrokes("enter");
+        wait_pdf(cx, "saved", |cx| drawn(cx, "pdf-saved-note"));
+        let saved = to.path().join("scan (OCR).pdf");
+        assert!(text_of(&saved).contains("invoice needle"));
+        assert_eq!(
+            std::fs::read_dir(copy.parent().unwrap()).unwrap().count(),
+            1
+        );
+        ws.update_in(cx, |ws, window, cx| ws.close_tab(ws.active, window, cx));
+    };
+    save_from(cx, &dir);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    view.update(cx, |v, cx| v.navigate(server.into(), NavKind::New, cx));
+    wait_until(cx, &view, "server", loaded("sftp://host/docs"));
+    save_from(cx, &downloads);
+    std::fs::remove_file(downloads.path().join("scan (OCR).pdf")).unwrap();
+    view.update(cx, |v, cx| v.navigate(fetched.clone(), NavKind::New, cx));
+    wait_until(
+        cx,
+        &view,
+        "archive from a server",
+        loaded(&fetched.to_string_lossy()),
+    );
+    save_from(cx, &downloads);
+}

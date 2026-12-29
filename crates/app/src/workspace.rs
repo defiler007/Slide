@@ -89,6 +89,7 @@ pub(crate) mod whats_new_page;
 mod workspace_card;
 pub(crate) use follow_rename::{
     Renames, folder_gone_everywhere, follow_own_renames, follow_rename_everywhere,
+    pdfs_follow_moves,
 };
 pub(crate) use home_page::home_on;
 pub(crate) use look::{apply_theme, chosen_accent};

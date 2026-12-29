@@ -939,7 +939,7 @@ impl Workspace {
             .get(ix)
             .and_then(|t| t.pdf.as_ref().map(|pdf| pdf.path.clone()))
         {
-            self.open_pdf_tab(ix, path, window, cx);
+            self.add_pdf_tab(ix, path, window, cx);
             return;
         }
         let Some(path) = self

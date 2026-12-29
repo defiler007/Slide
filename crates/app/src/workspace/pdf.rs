@@ -41,9 +41,10 @@ actions!(
         PdfOutline
     ]
 );
-use gpui_pdf::{Highlight, NormRect, PdfEvent, PdfStyle, PdfView};
+use arke_core::Location;
+use gpui_pdf::{Highlight, NormRect, OpenExternalFn, PdfEvent, PdfStyle, PdfView};
 
-use super::{Tab, Workspace, home};
+use super::{Renames, Tab, Workspace, home};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, Dialog, DialogButtons, MenuRow, error_line};
@@ -223,6 +224,17 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
+        self.add_pdf_tab(opener, path, window, cx);
+    }
+
+    /// Opens `path` in a PDF tab after tab `opener`, whether another shows it already or not.
+    pub(super) fn add_pdf_tab(
+        &mut self,
+        opener: usize,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(parent) = self.tabs.get(opener) else {
             return;
         };
@@ -308,28 +320,11 @@ impl Workspace {
         let pane = self.tabs[ix].view();
         self.pages.close_owned_by(pane.entity_id());
         let stepped = pane.update(cx, |e, _| e.enter_pdf(&path));
-        let open_path = path.clone();
-        let shell = Arc::clone(&self.services.shell);
-        let owner = crate::explorer::Explorer::owner_from(window);
+        let outside = self.opens_outside(path.clone(), window);
         let view = cx.new(|cx| PdfView::new(path.clone(), Rc::new(pdf_style), Rc::new(|| 1.0), cx));
         view.update(cx, |view, _| {
             view.use_host_controls();
-            let path = open_path.clone();
-            let shell = Arc::clone(&shell);
-            view.set_on_open_external(Rc::new(move |_, _| {
-                let path = path.clone();
-                let shell = Arc::clone(&shell);
-                crate::explorer::spawn_thread("pdf-open-external", move || {
-                    let opened = if shell.opens_with_arke(&path) {
-                        shell.choose_app(&path, owner)
-                    } else {
-                        shell.open(&path, None)
-                    };
-                    if let Err(error) = opened {
-                        log::warn!("could not open {} outside: {error}", path.display());
-                    }
-                });
-            }));
+            view.set_on_open_external(outside);
         });
         let events = cx.subscribe_in(&view, window, Self::on_pdf_event);
         // Only redraw the workspace when a control changes, not for every rasterized page.
@@ -389,6 +384,61 @@ impl Workspace {
         self.probe_pdf_text(ix, cx);
         self.load_pdf_annots(ix, cx);
         stepped
+    }
+
+    /// Opens the PDF at `path` in another program.
+    fn opens_outside(&self, path: PathBuf, window: &Window) -> OpenExternalFn {
+        let shell = Arc::clone(&self.services.shell);
+        let owner = crate::explorer::Explorer::owner_from(window);
+        Rc::new(move |_, _| {
+            let path = path.clone();
+            let shell = Arc::clone(&shell);
+            crate::explorer::spawn_thread("pdf-open-external", move || {
+                let opened = if shell.opens_with_arke(&path) {
+                    shell.choose_app(&path, owner)
+                } else {
+                    shell.open(&path, None)
+                };
+                if let Err(error) = opened {
+                    log::warn!("could not open {} outside: {error}", path.display());
+                }
+            });
+        })
+    }
+
+    /// The PDFs open go along where `renames` says that their files are now. One moved off this
+    /// PC's disks stays as it was opened: nothing here can read it there.
+    pub(super) fn pdfs_follow(
+        &mut self,
+        renames: &Renames,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        for ix in 0..self.tabs.len() {
+            let Some(pdf) = &self.tabs[ix].pdf else {
+                continue;
+            };
+            let now = renames.rebased(&pdf.path);
+            let Some(now) = now.filter(|now| !arke_core::site::off_disk(now)) else {
+                continue;
+            };
+            let outside = self.opens_outside(now.clone(), window);
+            let tab = &mut self.tabs[ix];
+            let Some(pdf) = tab.pdf.as_mut() else {
+                continue;
+            };
+            pdf.view
+                .update(cx, |view, _| view.set_on_open_external(outside));
+            let was = Location::Pdf(std::mem::replace(&mut pdf.path, now.clone()));
+            for pane in &tab.panes {
+                pane.view.update(cx, |e, _| {
+                    if e.display_location().as_ref() == Some(&was) {
+                        e.set_document(Location::Pdf(now.clone()));
+                    }
+                });
+            }
+            cx.notify();
+        }
     }
 
     /// Puts an opened PDF on the recent folders list (Ctrl+T, the path bar) and on Windows'
@@ -842,7 +892,7 @@ impl Workspace {
         if let Some(dialog) = password {
             page = page.child(dialog);
         } else if let Some(ask) = &pdf.save_ask {
-            page = page.child(save_ocr::dialog(ask, cx));
+            page = page.child(save_ocr::dialog(ask, self.is_temporary(&pdf.path), cx));
         } else if locked {
             page = page.child(
                 div()
@@ -1252,11 +1302,7 @@ impl Workspace {
         let Some(doc) = view.read(cx).document() else {
             return;
         };
-        let pages = view
-            .read(cx)
-            .reader_state()
-            .pages
-            .min(crate::pdf_ocr::MAX_PAGES);
+        let pages = view.read(cx).reader_state().pages;
         if pages == 0 {
             return;
         }

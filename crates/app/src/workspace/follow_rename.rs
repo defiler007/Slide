@@ -4,13 +4,14 @@
 
 //! A folder was renamed: tabs and panes showing it, or something under it, follow it to the new
 //! path (#690), as File Explorer's do. Renamed in Arke, the favorites, the recent folders and the
-//! shelf's items follow it too. A folder that was deleted: the panes in it leave it.
+//! shelf's items follow it too. A folder that was deleted: the panes in it leave it. An open PDF
+//! follows its file, also to another folder.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use arke_core::archive_path::ArchivePath;
-use gpui::{App, Context, Entity};
+use gpui::{App, Context, Entity, Window};
 
 use super::Workspace;
 use crate::explorer::Explorer;
@@ -83,8 +84,10 @@ impl Workspace {
         &mut self,
         renames: &Renames,
         pairs: &[(PathBuf, PathBuf)],
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
+        self.pdfs_follow(renames, window, cx);
         for (from, to) in pairs {
             self.tree_folder_renamed(from, to, cx);
         }
@@ -106,7 +109,9 @@ impl Workspace {
 fn windows_follow(renames: &Renames, pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
     for window in cx.windows() {
         if let Some(workspace) = window.downcast::<Workspace>() {
-            let _ = workspace.update(cx, |ws, _, cx| ws.follow_renames(renames, pairs, cx));
+            let _ = workspace.update(cx, |ws, window, cx| {
+                ws.follow_renames(renames, pairs, window, cx);
+            });
         }
     }
 }
@@ -117,6 +122,18 @@ fn windows_follow(renames: &Renames, pairs: &[(PathBuf, PathBuf)], cx: &mut App)
 pub(crate) fn follow_rename_everywhere(from: &Path, to: &Path, cx: &mut App) {
     let pair = [(from.to_path_buf(), to.to_path_buf())];
     windows_follow(&Renames::new([(from, to)]), &pair, cx);
+}
+
+/// Slide moved or renamed these items (old path, new path), in whichever way, its undo included:
+/// the PDFs open in any window follow. A file has no notices of the system's to go by.
+pub(crate) fn pdfs_follow_moves(pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
+    let renames = Renames::new(pairs.iter().map(|(from, to)| (&**from, &**to)));
+    let renames = renames.without_reused_names();
+    for window in cx.windows() {
+        if let Some(workspace) = window.downcast::<Workspace>() {
+            let _ = workspace.update(cx, |ws, window, cx| ws.pdfs_follow(&renames, window, cx));
+        }
+    }
 }
 
 /// The system says a program deleted `folder`: every pane that shows it, or a folder in it, looks

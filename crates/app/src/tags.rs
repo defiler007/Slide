@@ -330,6 +330,9 @@ type Waiting = Box<dyn FnOnce(&mut TagStore, &mut Context<TagStore>)>;
 /// What is tagged, app-wide. Views draw from it; it saves itself.
 pub(crate) struct TagStore {
     items: TagItems,
+    /// The highest number a tag had so far. It is never given again: an undo, or an item that
+    /// comes back, may still mean the tag that had it.
+    highest: u32,
     /// Until the file was read, what is asked waits.
     loaded: bool,
     waiting: Vec<Waiting>,
@@ -393,6 +396,7 @@ impl TagStore {
         let (numbers, numbered) = flume::unbounded::<Vec<(PathBuf, FileId)>>();
         let store = cx.new(|cx| Self {
             items: TagItems::default(),
+            highest: 0,
             loaded: path.is_none(),
             waiting: Vec::new(),
             looking: None,
@@ -416,6 +420,10 @@ impl TagStore {
         let weak = store.downgrade();
         cx.spawn(async move |cx| {
             while let Ok(went) = went.recv_async().await {
+                if let Went::Moved(pairs) = &went {
+                    // Nobody else hears of every move.
+                    cx.update(|cx| crate::workspace::pdfs_follow_moves(pairs, cx));
+                }
                 let told = weak.update(cx, |store, cx| {
                     store.when_loaded(cx, move |store, cx| store.follow(went, cx));
                 });
@@ -506,6 +514,9 @@ impl TagStore {
         // Written without what can't be read of it, it isn't found damaged again on the next start.
         let afresh = read.mostly_old() || read.torn || read.unread > 0;
         self.items = read.items;
+        let newest = read.tags.into_iter().max_by_key(|tag| tag.id);
+        self.highest = self.highest.max(newest.as_ref().map_or(0, |tag| tag.id.0));
+        let highest = self.highest(cx);
         // With some of it lost, the folders are read for tags again: those not opened today, too.
         *self.caught_up.lock() = if lost {
             CaughtUp::default()
@@ -524,7 +535,12 @@ impl TagStore {
             });
         }
         if afresh {
-            let mut list = self.items.write(&tags(cx), &self.caught_up.lock());
+            let mut told = tags(cx);
+            // The newest goes along though it was deleted, as its number stays taken.
+            told.extend(newest.filter(|newest| {
+                newest.id.0 == highest && told.iter().all(|tag| tag.id != newest.id)
+            }));
+            let mut list = self.items.write(&told, &self.caught_up.lock());
             for line in read.unknown {
                 list.push_str(&line);
                 list.push('\n');
@@ -737,27 +753,44 @@ impl TagStore {
                 let Removed {
                     tag,
                     at,
-                    before,
+                    mut before,
                     items,
                 } = *removed;
                 let id = tag.id;
-                change_tags(cx, |tags| {
-                    if !tags.iter().any(|t| t.id == tag.id) {
-                        tags.insert(at.min(tags.len()), tag);
-                    }
-                });
-                self.items.undo(&before);
-                for (path, file) in &items {
-                    if let Some(file) = file {
-                        self.items.numbered(path, *file);
-                    }
+                // Made again by hand since then: what had it gets that one, not a second of the
+                // same name.
+                let again = named(&tags(cx), &tag.name)
+                    .map(|tag| tag.id)
+                    .filter(|again| *again != id);
+                if let Some(again) = again {
+                    before.swap_tag(id, again);
+                } else {
+                    change_tags(cx, |tags| {
+                        if !tags.iter().any(|t| t.id == id) {
+                            tags.insert(at.min(tags.len()), tag);
+                        }
+                    });
                 }
+                let now = self.items.undo(&before);
                 self.keep_with(items, None, cx);
                 self.changed(cx);
-                Some(TagUndo::Remove(id))
+                Some(if again.is_some() {
+                    TagUndo::Items(now)
+                } else {
+                    TagUndo::Remove(id)
+                })
             }
             TagUndo::Remove(id) => self.remove_tag(id, cx),
         }
+    }
+
+    /// The highest number a tag had so far, those there are now counted in. To be asked before
+    /// any of them goes.
+    fn highest(&mut self, cx: &App) -> u32 {
+        let known = tags(cx).into_iter().map(|tag| tag.id);
+        let ids = known.chain(self.items.highest()).map(|id| id.0);
+        self.highest = ids.fold(self.highest, u32::max);
+        self.highest
     }
 
     /// Makes a tag called `name`, or finds the one there is. `None` when nothing is left of the
@@ -776,13 +809,7 @@ impl TagStore {
         if let Some(tag) = named(&known, &name) {
             return Some(tag.id);
         }
-        // Past every number still in use: an item's tag never becomes another one.
-        let highest = known.iter().map(|tag| tag.id.0);
-        let used = self.items.totals();
-        let id = highest
-            .chain(used.keys().map(|id| id.0))
-            .max()
-            .map_or(1, |id| id + 1);
+        let id = self.highest(cx) + 1;
         let tag = Tag {
             id: TagId(id),
             name,
@@ -865,6 +892,7 @@ impl TagStore {
         if !self.loaded {
             return None;
         }
+        self.highest(cx);
         let had = self.items.exchange(items);
         let old = self::tags(cx);
         for tag in &tags {
@@ -913,6 +941,7 @@ impl TagStore {
         let known = tags(cx);
         let at = known.iter().position(|tag| tag.id == id)?;
         let tag = known[at].clone();
+        self.highest(cx);
         change_tags(cx, |tags| tags.retain(|t| t.id != id));
         let items = self.with_tag(id);
         let before = self.items.drop_tag(id);

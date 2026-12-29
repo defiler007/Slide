@@ -1340,6 +1340,118 @@ fn a_torn_list_is_mended_and_changes_wait_for_it(cx: &mut TestAppContext) {
     });
 }
 
+/// Deletes a tag. What brings it back is returned.
+fn remove(cx: &mut VisualTestContext, tag: TagId) -> crate::tags::TagUndo {
+    cx.update(|_, cx| {
+        TagStore::global(cx).update(cx, |store, cx| store.remove_tag(tag, cx).unwrap())
+    })
+}
+
+fn undo(cx: &mut VisualTestContext, undo: crate::tags::TagUndo) -> crate::tags::TagUndo {
+    cx.update(|_, cx| TagStore::global(cx).update(cx, |store, cx| store.undo(undo, cx).unwrap()))
+}
+
+/// A tag made after one was deleted is another one: the deleted one comes back as it was.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_deleted_tag_comes_back_beside_one_made_since(cx: &mut TestAppContext) {
+    let (_view, cx) = open(cx);
+    make(cx, "Later");
+    let work = make(cx, "Work");
+    put(cx, work, &["a.txt"]);
+    let back = remove(cx, work);
+    let urgent = make(cx, "Urgent");
+    put(cx, urgent, &["b.txt"]);
+    let again = undo(cx, back);
+    assert_eq!(tag_names(cx), ["Later", "Work", "Urgent"]);
+    assert_eq!(tags_of(cx, &at("a.txt")), ["Work"]);
+    assert_eq!(tags_of(cx, &at("b.txt")), ["Urgent"]);
+    undo(cx, again);
+    assert_eq!(tag_names(cx), ["Later", "Urgent"]);
+    assert!(tags_of(cx, &at("a.txt")).is_empty());
+}
+
+/// The deleted tag was made again by hand: what had it gets that one, and there is one of the
+/// name.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_deleted_tag_made_again_is_one_tag_after_the_undo(cx: &mut TestAppContext) {
+    let (_view, cx) = open(cx);
+    let work = make(cx, "Work");
+    put(cx, work, &["a.txt"]);
+    let back = remove(cx, work);
+    let again = make(cx, "work");
+    put(cx, again, &["b.txt"]);
+    let redo = undo(cx, back);
+    assert_eq!(tag_names(cx), ["work"]);
+    assert_eq!(tags_of(cx, &at("a.txt")), ["work"]);
+    undo(cx, redo);
+    assert!(tags_of(cx, &at("a.txt")).is_empty(), "as before the undo");
+    assert_eq!(tags_of(cx, &at("b.txt")), ["work"]);
+}
+
+/// A file was in the Recycle Bin when its tag was deleted: it doesn't come out with a tag made
+/// since, nor brings the deleted one back by the copy kept with it, and has its own again once
+/// that is back.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_file_from_the_bin_has_no_tag_made_since(cx: &mut TestAppContext) {
+    let fs = shelf();
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = open_on_disk(cx, fs, Arc::clone(&shell));
+    let work = make(cx, "Work");
+    put(cx, work, &["a.txt", "b.txt"]);
+    wait_shell_in(cx, "kept with the item", || {
+        shell.on_items.lock().kept(&at("a.txt")).len() == 1
+    });
+    let a = name_at(cx, "name:a.txt");
+    cx.simulate_click(a, Modifiers::none());
+    cx.simulate_keystrokes("delete");
+    wait_screen(cx, "deleted", |cx| count(cx, work) == 1);
+    let back = remove(cx, work);
+    make(cx, "Urgent");
+    cx.simulate_keystrokes("ctrl-z");
+    wait_until(cx, &view, "back", |v| {
+        view_names(v).contains(&"a.txt".to_owned())
+    });
+    // Asked last, so what was asked about it is answered.
+    cx.update(|_, cx| crate::tags::ask_of(&at("c.txt"), cx));
+    wait_shell_in(cx, "c.txt", || times_asked(&shell, &at("c.txt")) > 0);
+    cx.run_until_parked();
+    assert!(tags_of(cx, &at("a.txt")).is_empty());
+    assert_eq!(tag_names(cx), ["Urgent"]);
+    undo(cx, back);
+    assert_eq!(tags_of(cx, &at("a.txt")), ["Work"]);
+    assert_eq!(tags_of(cx, &at("b.txt")), ["Work"]);
+}
+
+/// The number of a deleted tag stays taken after a restart, also once the list was written afresh.
+#[gpui::test]
+fn a_deleted_tags_number_stays_taken(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("tags.jsonl");
+    let (_view, cx) = open(cx);
+    cx.update(|_, cx| SettingsStore::global(cx).update(cx, SettingsStore::mark_loaded));
+    // Its last line is cut off, so it is written afresh.
+    let deleted = r#"{"tag":{"id":7,"name":"Deleted"}}"#;
+    std::fs::write(&path, format!("{deleted}\n{{\"path\":\"C")).unwrap();
+    let start = |cx: &mut VisualTestContext| {
+        let store = cx.update(|_, cx| TagStore::init(Some(path.clone()), None, cx));
+        wait_screen(cx, "read", |cx| {
+            store.update(cx, |store, _| store.is_loaded())
+        });
+    };
+    start(cx);
+    wait_shell_in(cx, "written afresh", || {
+        let read = read_list(&path);
+        !read.torn && read.tags.iter().any(|tag| tag.id == TagId(7))
+    });
+    start(cx);
+    assert!(tag_names(cx).is_empty(), "it doesn't come back itself");
+    assert_eq!(make(cx, "Work"), TagId(8));
+}
+
 /// What happened right before Arke quits is in the list.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]

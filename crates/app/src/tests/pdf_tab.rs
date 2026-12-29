@@ -999,3 +999,85 @@ fn closing_a_pdf_tab_cancels_ocr(cx: &mut TestAppContext) {
         crate::pdf_ocr::workers_running() == 0
     });
 }
+
+/// Pages that show nothing, `text` on the one after them.
+fn long_pdf(blank: usize, text: &str) -> Arc<gpui_pdf::Document> {
+    let content = format!("BT /F1 24 Tf 72 700 Td ({text}) Tj ET");
+    let kids: Vec<_> = (0..=blank)
+        .map(|page| format!("{} 0 R", page + 5))
+        .collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!(
+            "<< /Type /Pages /Count {} /Kids [{}] >>",
+            blank + 1,
+            kids.join(" ")
+        ),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+        format!(
+            "<< /Length {} >>\nstream\n{content}\nendstream",
+            content.len()
+        ),
+    ];
+    let page = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>";
+    objects.extend(std::iter::repeat_n(page.to_owned(), blank));
+    objects.push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>".to_owned());
+    let objects: Vec<_> = objects.into_iter().map(String::into_bytes).collect();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("long.pdf");
+    write_pdf(&path, &objects);
+    gpui_pdf::parse(Arc::new(std::fs::read(&path).unwrap())).unwrap()
+}
+
+/// OCR would put its own text in the place of what a late page has.
+#[test]
+fn text_far_into_a_pdf_counts_as_its_text() {
+    let late = long_pdf(400, "Invoice needle");
+    assert_eq!(late.pages().len(), 401);
+    assert!(crate::pdf_ocr::document_has_text(&late));
+    assert!(!crate::pdf_ocr::document_has_text(&long_pdf(400, "")));
+}
+
+#[gpui::test]
+fn ocr_reads_a_long_scan_to_its_end(cx: &mut TestAppContext) {
+    use crate::workspace::pdf::PdfOcrState;
+    let _guard = ocr_test_lock();
+    let (_dir, ws, cx) = open_written_pdf(cx, scan_pdf(302), "book.pdf");
+    let state = |cx: &mut VisualTestContext| ws.update(cx, |ws, _| ws.pdf_ocr_state());
+    wait_pdf(cx, "scan probe", |cx| {
+        state(cx) == Some(PdfOcrState::NoText)
+    });
+    ws.update(cx, Workspace::start_pdf_ocr);
+    let all = PdfOcrState::Running {
+        done: 0,
+        total: 302,
+    };
+    assert_eq!(state(cx), Some(all));
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(ws.active, window, cx));
+    wait_pdf(cx, "OCR workers stopped", |_| {
+        crate::pdf_ocr::workers_running() == 0
+    });
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn duplicating_a_pdf_tab_opens_the_pdf_twice(cx: &mut TestAppContext) {
+    let (ws, cx) = open_pdf_tab(cx);
+    ws.update_in(cx, |ws, window, cx| {
+        assert_eq!(ws.active, 1);
+        ws.duplicate_tab(1, window, cx);
+    });
+    settle(cx);
+    let path = PathBuf::from(r"C:\docs\notes.pdf");
+    ws.update_in(cx, |ws, window, cx| {
+        let pdfs = |ws: &Workspace, cx: &App| {
+            let tabs = ws.session_snapshot(cx).tabs;
+            tabs.into_iter().map(|tab| tab.pdf).collect::<Vec<_>>()
+        };
+        let twice = [None, Some(path.clone()), Some(path.clone())];
+        assert_eq!(pdfs(ws, cx), twice);
+        assert_eq!(ws.active, 2, "the new one is shown");
+        ws.open_pdf_tab(0, path, window, cx);
+        assert_eq!(pdfs(ws, cx), twice, "opening it finds one of them");
+    });
+}

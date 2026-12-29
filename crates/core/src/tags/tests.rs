@@ -243,6 +243,63 @@ fn deleting_a_tag_takes_it_off_and_can_be_undone() {
     assert_eq!(tags.of(&k("a.txt")), [WORK, LATER]);
 }
 
+/// What is in the Recycle Bin when a tag is deleted doesn't come back with its number, and gets it
+/// back with the tag, whether it is still in there by then or not.
+#[test]
+fn deleting_a_tag_takes_it_off_what_is_gone_too() {
+    let mut tags = tagged(&[("a.txt", &[WORK, LATER]), ("b.txt", &[WORK])]);
+    let numbered = FileId { volume: 1, item: 2 };
+    tags.numbered(&p("b.txt"), numbered);
+    for name in ["a.txt", "b.txt"] {
+        tags.set_gone(&p(name), true);
+    }
+    let before = tags.drop_tag(WORK);
+    assert_eq!(before.len(), 2);
+    assert!(tags.iter().all(|(_, item)| !item.has_any(&[WORK])));
+    assert!(tags.of(&k("a.txt")).is_empty(), "still gone");
+    tags.set_gone(&p("a.txt"), false);
+    assert_eq!(tags.of(&k("a.txt")), [LATER]);
+
+    let read = TagItems::read(&lines_text(tags.take_lines()));
+    assert_eq!(read.items.of(&k("a.txt")), [LATER]);
+
+    let dropped = tags.undo(&before);
+    assert_eq!(tags.of(&k("a.txt")), [WORK, LATER], "it is back by now");
+    assert!(tags.of(&k("b.txt")).is_empty(), "this one isn't");
+    assert_eq!(tags.get(&k("b.txt")).unwrap().file, Some(numbered));
+    let read = TagItems::read(&tags.write(&[], &CaughtUp::default()));
+    assert_eq!(read.items.items, tags.items);
+    tags.undo(&dropped);
+    assert_eq!(tags.of(&k("a.txt")), [LATER]);
+    tags.undo(&before);
+    tags.set_gone(&p("b.txt"), false);
+    assert_eq!(tags.of(&k("b.txt")), [WORK]);
+}
+
+/// All that was known of an item in the Recycle Bin was a tag that is deleted: the undo finds out
+/// that it came back meanwhile, and nobody else hears of it.
+#[test]
+fn what_comes_back_without_tags_is_only_known_to_the_undo() {
+    let mut tags = tagged(&[("a.txt", &[WORK])]);
+    tags.set_gone(&p("a.txt"), true);
+    let before = tags.drop_tag(WORK);
+    tags.set_gone(&p("a.txt"), false);
+    assert_eq!(tags.iter().count(), 0);
+    assert_eq!(tags.write(&[], &CaughtUp::default()), "");
+    let read = TagItems::read(&lines_text(tags.take_lines()));
+    assert!(read.items.is_empty());
+    tags.undo(&before);
+    assert_eq!(tags.of(&k("a.txt")), [WORK]);
+}
+
+#[test]
+fn the_highest_number_is_also_of_what_is_gone() {
+    let mut tags = tagged(&[("a.txt", &[WORK]), ("b.txt", &[LATER])]);
+    tags.set_gone(&p("b.txt"), true);
+    assert_eq!(tags.highest(), Some(LATER));
+    assert_eq!(TagItems::default().highest(), None);
+}
+
 /// The journal read back is what was there, however it was written: line by line or afresh.
 #[test]
 fn the_journal_tells_it_again() {

@@ -20,8 +20,6 @@ const OCR_DPI: f32 = 144.0;
 /// Longest intermediate raster side, so a poster-size page cannot allocate a
 /// huge bitmap. The OCR image itself is then reduced to [`OCR_DPI`].
 const MAX_SIDE: u32 = 3600;
-/// Pages searched / OCR'd, matching PDF content-search.
-pub(crate) const MAX_PAGES: usize = 300;
 
 const DETECTION: &[u8] = include_bytes!("../assets/ocr/text-detection.onnx");
 const RECOGNITION: &[u8] = include_bytes!("../assets/ocr/text-recognition.onnx");
@@ -90,9 +88,10 @@ fn hex_sha256(bytes: &[u8]) -> String {
         })
 }
 
-/// Whether any of the first [`MAX_PAGES`] pages has a native text layer.
+/// Whether any page has a native text layer. Every page is asked, as OCR reads them all: it would
+/// put its own text in the place of what a late page has.
 pub(crate) fn document_has_text(doc: &Document) -> bool {
-    let pages = doc.pages().len().min(MAX_PAGES);
+    let pages = doc.pages().len();
     if pages == 0 {
         return false;
     }
@@ -220,7 +219,6 @@ pub(crate) fn worker_count() -> usize {
 
 /// Page order: current page first, then the rest in document order.
 pub(crate) fn page_order(pages: usize, current: usize) -> Vec<usize> {
-    let pages = pages.min(MAX_PAGES);
     let mut order = Vec::with_capacity(pages);
     if current < pages {
         order.push(current);
@@ -260,6 +258,7 @@ mod tests {
     fn page_order_puts_the_current_page_first() {
         assert_eq!(page_order(4, 2), vec![2, 0, 1, 3]);
         assert_eq!(page_order(1, 0), vec![0]);
+        assert_eq!(page_order(1000, 500).len(), 1000);
     }
 
     #[test]

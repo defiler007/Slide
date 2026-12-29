@@ -284,7 +284,9 @@ impl<'de> Deserialize<'de> for FileId {
 pub struct Item {
     /// Where it is, as written.
     pub path: PathBuf,
-    /// Its tags; never empty.
+    /// Its tags. None in a [`Before`] of one that had none, and once a tag was deleted that was
+    /// all it had while it was gone: what comes back is known to have none, whatever the copy kept
+    /// with it says.
     pub tags: Vec<TagId>,
     /// Its number, when the file system told.
     pub file: Option<FileId>,
@@ -402,7 +404,7 @@ pub struct TagItems {
 
 /// What items had before a change, to put back.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Before(Vec<(PathBuf, Vec<TagId>)>);
+pub struct Before(Vec<Item>);
 
 impl Before {
     /// How many items were changed.
@@ -419,26 +421,35 @@ impl Before {
 
     /// The items changed.
     pub fn paths(&self) -> impl Iterator<Item = &Path> {
-        self.0.iter().map(|(path, _)| path.as_path())
+        self.0.iter().map(|item| item.path.as_path())
     }
 
     /// Takes in a `later` change, so both are put back at once: an item in both goes back to what
     /// it had before the first.
     pub fn and(&mut self, later: Self) {
-        let earlier: HashSet<String> = self.0.iter().map(|(path, _)| key(path)).collect();
-        let new = |(path, _): &(PathBuf, Vec<TagId>)| !earlier.contains(&key(path));
+        let earlier: HashSet<String> = self.0.iter().map(|item| key(&item.path)).collect();
+        let new = |item: &Item| !earlier.contains(&key(&item.path));
         self.0.extend(later.0.into_iter().filter(new));
     }
 
     /// Without the items that have in `items` what they had: changed there and back.
     pub fn settle(&mut self, items: &TagItems) {
-        self.0.retain(|(path, tags)| items.of(&key(path)) != tags);
+        self.0
+            .retain(|item| items.of(&key(&item.path)) != item.tags);
     }
 
     /// How many of the items didn't have `tag` before.
     #[must_use]
     pub fn without(&self, tag: TagId) -> usize {
-        self.0.iter().filter(|(_, had)| !had.contains(&tag)).count()
+        self.0.iter().filter(|had| !had.tags.contains(&tag)).count()
+    }
+
+    /// The items get `to` back where they had `from`.
+    pub fn swap_tag(&mut self, from: TagId, to: TagId) {
+        let tags = self.0.iter_mut().flat_map(|item| &mut item.tags);
+        for tag in tags.filter(|tag| **tag == from) {
+            *tag = to;
+        }
     }
 }
 
@@ -492,7 +503,8 @@ impl TagItems {
 
     /// Every tagged item, by key.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &Item)> {
-        self.items.iter().map(|(key, item)| (key.as_str(), item))
+        let tagged = self.items.iter().filter(|(_, item)| !item.tags.is_empty());
+        tagged.map(|(key, item)| (key.as_str(), item))
     }
 
     /// [`Self::all_inside`] without those that are gone.
@@ -550,6 +562,13 @@ impl TagItems {
             }
         }
         totals
+    }
+
+    /// The highest number of a tag any item has, those that are gone too.
+    #[must_use]
+    pub fn highest(&self) -> Option<TagId> {
+        let tags = self.items.values().flat_map(|item| &item.tags);
+        tags.max().copied()
     }
 
     /// The keys of the items below the folder keyed `folder` that have any of `tags`, and of the
@@ -624,25 +643,30 @@ impl TagItems {
             .collect()
     }
 
-    /// Gives `path` exactly `tags`.
-    fn put(&mut self, path: &Path, tags: Vec<TagId>) {
+    /// Gives `path` exactly `tags`. What it had is returned.
+    fn put(&mut self, path: &Path, tags: Vec<TagId>) -> Item {
         let key = key(path);
         let file = self.items.get(&key).and_then(|item| item.file);
-        self.lines.push(Line::Has {
+        let had = Item {
             path: path.to_path_buf(),
-            tags: tags.clone(),
+            tags: self.of(&key).to_vec(),
             file,
             gone: false,
+        };
+        self.place(Item {
+            tags,
+            ..had.clone()
         });
-        if tags.is_empty() {
+        had
+    }
+
+    /// `item` is what is known of its path: without tags nothing, unless it is gone.
+    fn place(&mut self, item: Item) {
+        self.lines.push(line_of(&item));
+        let key = key(&item.path);
+        if item.tags.is_empty() && !item.gone {
             self.items.remove(&key);
         } else {
-            let item = Item {
-                path: path.to_path_buf(),
-                tags,
-                file,
-                gone: false,
-            };
             self.items.insert(key, item);
         }
         self.revision += 1;
@@ -662,14 +686,13 @@ impl TagItems {
             if had.contains(&tag) == on {
                 continue;
             }
-            let mut tags = had.clone();
+            let mut tags = had;
             if on {
                 tags.push(tag);
             } else {
                 tags.retain(|t| *t != tag);
             }
-            self.put(path, tags);
-            before.push((path.to_path_buf(), had));
+            before.push(self.put(path, tags));
         }
         Before(before)
     }
@@ -678,9 +701,20 @@ impl TagItems {
     /// this in turn makes the change again.
     pub fn undo(&mut self, before: &Before) -> Before {
         let mut now = Vec::new();
-        for (path, tags) in &before.0 {
-            now.push((path.clone(), self.of(&key(path)).to_vec()));
-            self.put(path, tags.clone());
+        for had in &before.0 {
+            // Deleted or brought back since then, it stays so.
+            let is = self.items.get(&key(&had.path)).cloned();
+            let is = is.unwrap_or_else(|| Item {
+                tags: Vec::new(),
+                ..had.clone()
+            });
+            self.place(Item {
+                path: had.path.clone(),
+                tags: had.tags.clone(),
+                file: is.file.or(had.file),
+                gone: is.gone,
+            });
+            now.push(is);
         }
         Before(now)
     }
@@ -689,9 +723,8 @@ impl TagItems {
     /// they had is returned.
     pub fn exchange(&mut self, these: Vec<(PathBuf, Vec<TagId>)>) -> Vec<(PathBuf, Vec<TagId>)> {
         let had: Vec<_> = self
-            .items
-            .values()
-            .map(|item| (item.path.clone(), item.tags.clone()))
+            .iter()
+            .map(|(_, item)| (item.path.clone(), item.tags.clone()))
             .collect();
         for (path, _) in &had {
             self.put(path, Vec::new());
@@ -702,15 +735,16 @@ impl TagItems {
         had
     }
 
-    /// Takes `tag` off every item: the tag is deleted.
+    /// Takes `tag` off every item, those that are gone too: the tag is deleted.
     pub fn drop_tag(&mut self, tag: TagId) -> Before {
-        let tagged: Vec<PathBuf> = self
-            .items
-            .values()
-            .filter(|item| item.tags.contains(&tag))
-            .map(|item| item.path.clone())
-            .collect();
-        self.set(tagged.iter().map(PathBuf::as_path), tag, false)
+        let tagged = self.items.values().filter(|item| item.has_any(&[tag]));
+        let before: Vec<Item> = tagged.cloned().collect();
+        for item in &before {
+            let mut now = item.clone();
+            now.tags.retain(|t| *t != tag);
+            self.place(now);
+        }
+        Before(before)
     }
 
     /// The item at `path` and what is below it: their keys.
@@ -890,7 +924,7 @@ impl TagItems {
     #[must_use]
     pub fn write(&self, tags: &[Tag], caught_up: &CaughtUp) -> String {
         let tags = tags.iter().cloned().map(|tag| Line::Tag { tag });
-        let items = self.items.values().map(line_of);
+        let items = self.iter().map(|(_, item)| line_of(item));
         lines_text(tags.chain(items).chain(caught_up.lines()))
     }
 }
