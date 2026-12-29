@@ -51,6 +51,14 @@ would look for separately are two changesets.
   always did. These lines come first in the notes, under "What works differently now" instead of
   their area, so keep it for changes people have to know about.
 
+Taking in a new version of Arke is one changeset, whatever it brings: a line that says so, with a
+link to Arke's own notes at its end. The changesets that come with the merge are deleted, and
+Arke's versions don't get sections of their own in the changelogs.
+
+```md
+Slide is now based on Arke 0.15.2: [what is new in Arke](https://github.com/Koimsurai/Arke/blob/v0.15.2/CHANGELOG.md)
+```
+
 Create one with
 
 ```bash

@@ -489,6 +489,29 @@ fn a_fix_releases_areas_start_open(cx: &mut TestAppContext) {
     crate::whats_new::set_changelog_for_test(None);
 }
 
+/// The line that says which version of Arke came in has a link to Arke's own notes.
+#[gpui::test]
+fn a_line_opens_the_page_it_links_to(cx: &mut TestAppContext) {
+    crate::whats_new::set_changelog_for_test(Some(
+        "# Changelog\n\n## 0.15.1 (2026-12-10)\n\n### Preview\n\n- `New` Based on Arke 9.8.7: \
+         [what is new in Arke](https://example.com/notes) <!-- issues: 12 -->\n- `Fixed` A fix\n",
+    ));
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(3000.)));
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_whats_new(crate::workspace::whats_new_page::Mode::Browse, window, cx);
+    });
+    cx.run_until_parked();
+    click(cx, "whats-new-line-link");
+    assert_eq!(
+        cx.update(|_, cx| crate::workspace::update_page::opened_urls_for_test(cx)),
+        ["https://example.com/notes"]
+    );
+    crate::whats_new::set_changelog_for_test(None);
+}
+
 /// An update to a version without highlights (a fix release) opens nothing: a notice in the
 /// corner says so, and its button opens the page.
 #[gpui::test]

@@ -358,6 +358,11 @@ pub(crate) fn line(item: &str) -> (Option<(Kind, &'static str)>, String) {
     (line.mark, notes::plain(&line.text))
 }
 
+/// The link that ends an item: what is before it, its label and its address.
+pub(crate) fn end_link(item: &str) -> Option<(String, String, String)> {
+    notes::end_link(&notes::parse_line(item).text)
+}
+
 /// A highlight's text as its card says it: without the issue numbers at its end.
 pub(crate) fn card_text(text: &str) -> String {
     line(text).1

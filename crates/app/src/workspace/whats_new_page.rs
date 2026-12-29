@@ -1270,7 +1270,7 @@ fn render_block(line: usize, block: &Block, level: usize) -> AnyElement {
             .text_color(theme::text_muted())
             .child(text)
             .into_any_element(),
-        Block::Item(_) => el
+        Block::Item(item) => el
             .a11y_text(|| spoken)
             .flex()
             .items_start()
@@ -1281,7 +1281,21 @@ fn render_block(line: usize, block: &Block, level: usize) -> AnyElement {
                     .text_color(theme::text_subtle())
                     .child("•"),
             )
-            .child(div().flex_1().min_w_0().child(text))
+            .child(match whats_new::end_link(item) {
+                Some((before, label, address)) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_wrap()
+                    .gap_x(theme::s_4())
+                    .child(before.trim_end().to_owned())
+                    .child(
+                        crate::components::Link::new("whats-new-line-link", label)
+                            .key_stop()
+                            .on_click(move |_, _, cx| super::update_page::open_url(&address, cx)),
+                    ),
+                None => div().flex_1().min_w_0().child(text),
+            })
             .into_any_element(),
         Block::Text(_) => el
             .a11y_text(|| spoken)

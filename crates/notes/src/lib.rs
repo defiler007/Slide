@@ -1251,6 +1251,16 @@ pub fn plain(text: &str) -> String {
     out.replace("**", "").replace('`', "")
 }
 
+/// The link that ends a line, as `(before, label, address)`: the line that says which version of
+/// Arke came in ends with one to its notes. Only a web page (`https`) counts.
+pub fn end_link(text: &str) -> Option<(String, String, String)> {
+    let (text, _) = without_comments(text);
+    let (rest, address) = text.trim_end().strip_suffix(')')?.rsplit_once("](")?;
+    let (before, label) = rest.rsplit_once('[')?;
+    let is_page = address.starts_with("https://") && !address.contains([' ', ')', '"']);
+    (is_page && !label.is_empty()).then(|| (plain(before), plain(label), address.to_owned()))
+}
+
 /// `0.3.0`, `0.4.0-rc.1` -> `((0, 3, 0), stable?)`.
 pub fn triple(version: &str) -> Option<((u64, u64, u64), bool)> {
     let (base, pre) = match version.split_once('-') {
@@ -1822,6 +1832,30 @@ mod tests {
         assert!(!format!("{rest:?}").contains("Search by tag"), "{rest:?}");
         assert_eq!(pictures("tags", en.len()), ["tags-1", "tags-2"]);
         assert_eq!(pictures("tags", 0), ["tags"]);
+    }
+
+    #[test]
+    fn a_line_can_end_with_a_link() {
+        let address = "https://github.com/Koimsurai/Arke/blob/v0.15.2/CHANGELOG.md";
+        let line = format!("Based on `Arke` 0.15.2: [what is new]({address})");
+        let found = end_link(&line).unwrap();
+        assert_eq!(found.0, "Based on Arke 0.15.2: ");
+        assert_eq!(
+            (found.1.as_str(), found.2.as_str()),
+            ("what is new", address)
+        );
+        assert_eq!(plain(&line), "Based on Arke 0.15.2: what is new");
+        for other in [
+            "No link (here)",
+            "[a](https://a.b) and more",
+            "[a](file:///c:/x.exe)",
+            "[](https://a.b)",
+        ] {
+            assert_eq!(end_link(other), None, "{other}");
+        }
+        let changeset = format!("---\ndefault: minor\narea: settings\n---\n\n{line}\n");
+        let change = ChangeText::parse(&changeset).unwrap();
+        assert_eq!(change.problems(), Vec::<String>::new());
     }
 
     #[test]
