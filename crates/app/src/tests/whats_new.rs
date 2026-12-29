@@ -874,6 +874,14 @@ fn the_about_page_names_arke_and_opens_program_details(cx: &mut TestAppContext) 
         cx.debug_bounds("about-based-on").is_some(),
         "the Arke line is under the version"
     );
+    super::screen::connect(cx);
+    let shown = super::screen::Screen::read(cx).json().to_string();
+    for notice in [
+        crate::build_info::COPYRIGHT,
+        crate::build_info::OWN_COPYRIGHT,
+    ] {
+        assert!(shown.contains(notice), "{notice} is shown");
+    }
     click(cx, "about-details");
     cx.run_until_parked();
     assert!(

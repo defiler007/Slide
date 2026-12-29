@@ -200,13 +200,6 @@ fn about_header(cx: &mut Context<SettingsPanel>) -> AnyElement {
                             .into_owned(),
                         )),
                 )
-                .child(
-                    div()
-                        .debug_selector(|| "about-based-on".to_owned())
-                        .text_size(theme::fs_13())
-                        .text_color(theme::text_muted())
-                        .child(readable(t!("settings.based_on_arke").into_owned())),
-                )
                 .child(about_legal())
                 .child(about_actions(cx)),
         )
@@ -235,8 +228,9 @@ fn about_actions(cx: &mut Context<SettingsPanel>) -> AnyElement {
         .into_any_element()
 }
 
-/// The copyright and the license line under the version, with links to the source code and the
-/// license texts: the "Appropriate Legal Notices" of the AGPL.
+/// What Slide is based on, whose both are, and the license line, with links to the source code and
+/// the license texts: the "Appropriate Legal Notices" of the AGPL. Arke's own copyright has to be
+/// among them (NOTICE, section 7(b)).
 fn about_legal() -> AnyElement {
     div()
         .pt(theme::s_4())
@@ -248,15 +242,13 @@ fn about_legal() -> AnyElement {
         .text_color(theme::text_muted())
         .child(
             div()
-                .debug_selector(|| "about-copyright".to_owned())
-                .w_full()
-                .child(readable(crate::build_info::COPYRIGHT)),
-        )
-        .child(
-            div()
-                .debug_selector(|| "about-legal".to_owned())
+                .debug_selector(|| "about-based-on".to_owned())
                 .max_w_full()
-                .child(readable(t!("settings.about_legal").into_owned())),
+                .child(readable(format!(
+                    "{} · {}",
+                    t!("settings.based_on_arke"),
+                    crate::build_info::COPYRIGHT
+                ))),
         )
         .child(
             crate::components::Link::new("about-source", t!("settings.source_code").into_owned())
@@ -269,6 +261,18 @@ fn about_legal() -> AnyElement {
             crate::components::Link::new("about-licenses", t!("settings.licenses").into_owned())
                 .key_stop()
                 .on_click(|_, _, cx| open_licenses(cx)),
+        )
+        .child(
+            div()
+                .debug_selector(|| "about-copyright".to_owned())
+                .w_full()
+                .child(readable(crate::build_info::OWN_COPYRIGHT)),
+        )
+        .child(
+            div()
+                .debug_selector(|| "about-legal".to_owned())
+                .max_w_full()
+                .child(readable(t!("settings.about_legal").into_owned())),
         )
         .into_any_element()
 }

@@ -14,6 +14,8 @@ pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
 pub(crate) const SOURCE_URL: &str = "https://github.com/defiler007/Slide";
 /// Whose Arke is, in Settings › About; the same words in every language (NOTICE, section 7(b)).
 pub(crate) const COPYRIGHT: &str = "Copyright (C) 2026 Koimsurai";
+/// Whose the changes are that make Slide of it.
+pub(crate) const OWN_COPYRIGHT: &str = "Copyright (C) 2026 Ippo";
 /// Arke's own notice and license, first in Settings › About › Licenses.
 const NOTICE: &str = include_str!("../../../NOTICE");
 const LICENSE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/LICENSE.z"));
@@ -164,7 +166,8 @@ mod license_tests {
         let text = super::licenses_text();
         let at = |what: &str| text.find(what).unwrap_or_else(|| panic!("no {what:?}"));
         assert!(text.starts_with("Arke\n"));
-        assert!(at(super::COPYRIGHT) < at("GNU AFFERO GENERAL PUBLIC LICENSE"));
+        assert!(at(super::COPYRIGHT) < at(super::OWN_COPYRIGHT));
+        assert!(at(super::OWN_COPYRIGHT) < at("GNU AFFERO GENERAL PUBLIC LICENSE"));
         assert!(at("Additional terms under section 7") < at("GNU AFFERO GENERAL PUBLIC LICENSE"));
         assert!(at("GNU AFFERO GENERAL PUBLIC LICENSE") < at("# Third-party notices"));
     }
