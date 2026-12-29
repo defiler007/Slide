@@ -229,6 +229,12 @@ pub fn find_project_root(path: &Path) -> Option<PathBuf> {
     }
 }
 
+/// The `.slide` file of the project in the folder `root`. Disk I/O.
+#[must_use]
+pub fn slide_file(root: &Path) -> Option<PathBuf> {
+    slide_file_in(root)
+}
+
 fn slide_file_in(dir: &Path) -> Option<PathBuf> {
     let entries = fs::read_dir(dir).ok()?;
     let mut found = None;

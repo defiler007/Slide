@@ -315,6 +315,10 @@ impl Render for Workspace {
                             pane.update(cx, super::project::ProjectPane::close_settings);
                             return;
                         }
+                        if pane.read(cx).is_alone() {
+                            pane.update(cx, |pane, cx| pane.up_from_alone(window, cx));
+                            return;
+                        }
                         if let Some(folder) = pane.read(cx).project_folder() {
                             this.go_up_from_project(&folder, window, cx);
                         }

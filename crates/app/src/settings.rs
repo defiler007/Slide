@@ -289,6 +289,19 @@ pub(crate) enum LastTabAction {
     Home,
 }
 
+/// Where a double click opens a checklist of a project.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ChecklistOpen {
+    /// The pane on the right of the project tree.
+    #[default]
+    Pane,
+    /// A new tab.
+    Tab,
+    /// A new window.
+    Window,
+}
+
 /// Dark, light, or follow the system.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -510,6 +523,10 @@ pub(crate) enum StartLocation {
 
 /// A saved tab: the folder of each of its one or two panes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about a tab, each a key of its own in the file"
+)]
 pub(crate) struct SessionTab {
     pub(crate) panes: Vec<PathBuf>,
     /// Back and Forward in pane order. Missing in older sessions and saved workspaces.
@@ -561,6 +578,9 @@ pub(crate) struct SessionTab {
     /// The checklist that was open in this project tab, so it comes back with the project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) project_checklist: Option<PathBuf>,
+    /// `project` is a checklist, shown without the tree of its project.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) project_alone: bool,
     /// What each pane was searched for, so the search comes back with its tab (#1174): one per
     /// pane, `None` for one showing its folder; empty when no pane was searched. Older files have
     /// none, and older versions keep it as a key they don't know.
@@ -674,6 +694,28 @@ pub(crate) struct SessionWindow {
 }
 
 impl SessionTab {
+    /// A tab on `folder`, as a new one is.
+    pub(crate) fn on(folder: PathBuf) -> Self {
+        Self {
+            panes: vec![folder],
+            histories: Vec::new(),
+            active_pane: 0,
+            ratio: half(),
+            pinned: false,
+            name: None,
+            synced: false,
+            home: false,
+            page: None,
+            expanded: Vec::new(),
+            pdf: None,
+            project: None,
+            project_checklist: None,
+            project_alone: false,
+            searches: Vec::new(),
+            other: serde_json::Map::new(),
+        }
+    }
+
     /// Whether the two show the same: the same page, PDF or project or none, over the same
     /// folders, however they are spelled.
     pub(crate) fn shows_same(&self, other: &Self) -> bool {
@@ -686,6 +728,7 @@ impl SessionTab {
             && same(&self.pdf, &other.pdf)
             && same(&self.project, &other.project)
             && same(&self.project_checklist, &other.project_checklist)
+            && self.project_alone == other.project_alone
             && self.panes.len() == other.panes.len()
             && (self.panes.iter())
                 .zip(&other.panes)
@@ -1400,6 +1443,8 @@ pub(crate) struct Settings {
     pub(crate) project_libraries: String,
     /// Open a project or checklist over the current tab. Off: a new tab.
     pub(crate) project_open_here: bool,
+    /// Where a double click opens a checklist of a project.
+    pub(crate) project_checklist_open: ChecklistOpen,
     /// `.slide` files open with Slide from File Explorer (installed copies on Windows).
     pub(crate) project_file_type: bool,
     /// Width of the project tree column, at 100% (0 is the default).
@@ -1748,6 +1793,7 @@ impl Default for Settings {
             project_initials: String::new(),
             project_libraries: String::new(),
             project_open_here: true,
+            project_checklist_open: ChecklistOpen::default(),
             project_file_type: true,
             project_tree_width: 0.,
             project_tree_columns: vec![
@@ -3913,6 +3959,7 @@ mod tests {
         "update_channel_choice": "beta",
         "tint": {"gradient": ["#102030", "#405060"]},
         "density": "compact",
+        "project_checklist_open": "split",
         "show_hidden": true,
         "accent": "#0078d4",
         "pinned": ["D:\\work"],
@@ -3962,7 +4009,8 @@ mod tests {
                 other: object(serde_json::json!({"rating": 80})),
                 ..name_width(300)
             },
-            // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
+            // `material`, `theme`, `update_channel_choice`, `tint` and `project_checklist_open`:
+            // their defaults.
             other: future_keys(),
             kept: [("hidden_sections".to_owned(), vec![(1, "someday".into())])].into(),
             ..Settings::default()

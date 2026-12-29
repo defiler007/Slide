@@ -49,7 +49,7 @@ pub use store::{
     save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
     scan_integrity_counted, scan_integrity_progress, set_checklist_title, set_file_tags,
     set_group_rules, set_group_tags, set_member_initials, set_password, set_sign_mark, set_signoff,
-    set_step_rules, set_step_tags, stamp_new_files, steps_in, update_step,
+    set_step_rules, set_step_tags, slide_file, stamp_new_files, steps_in, update_step,
 };
 pub use store::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,

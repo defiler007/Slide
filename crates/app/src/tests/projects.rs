@@ -1589,7 +1589,7 @@ fn wait_for_refresh(cx: &mut VisualTestContext, selector: &'static str) {
 }
 
 /// Selects `step`, puts the keyboard in its comment and types `text`.
-fn type_comment(cx: &mut VisualTestContext, step: &str, text: &str) {
+pub(super) fn type_comment(cx: &mut VisualTestContext, step: &str, text: &str) {
     let row = cx
         .debug_bounds(drawn(format!("project-step-{step}")))
         .unwrap();

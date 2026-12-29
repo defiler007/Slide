@@ -267,6 +267,7 @@ fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     };

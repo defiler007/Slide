@@ -49,6 +49,8 @@ pub(super) struct KeptDocument {
     project: Option<PathBuf>,
     /// The checklist open in the project.
     checklist: Option<PathBuf>,
+    /// That checklist is all it shows, without the tree of its project.
+    alone: bool,
     /// The library whose tried-out answers go along.
     trial: Option<PathBuf>,
 }
@@ -59,6 +61,7 @@ impl KeptDocument {
         Self {
             pdf: tab.pdf.as_ref().map(|pdf| pdf.path.clone()),
             checklist: project.and_then(|pane| pane.checklist_path().map(Path::to_path_buf)),
+            alone: project.is_some_and(super::project::ProjectPane::is_alone),
             trial: project.and_then(super::project::ProjectPane::trial_library),
             project: project.map(|pane| pane.path.clone()),
         }
@@ -610,7 +613,9 @@ impl Workspace {
             return;
         };
         let who = crate::workspace::project::actor(cx);
+        // A checklist in a tab of its own opened none: those are the project's.
         if let Some(project) = &tab.project
+            && !project.read(cx).is_alone()
             && let Some(root) = project.read(cx).project_folder()
         {
             arke_project::reseal_project_opens(&root, &who);
@@ -773,7 +778,7 @@ impl Workspace {
             self.attach_pdf(ix, pdf, window, cx);
         }
         if let Some(project) = document.project {
-            self.attach_project(ix, project, window, cx);
+            self.attach_project_page(ix, project, document.alone, window, cx);
             if let Some(pane) = self.tabs.get(ix).and_then(|tab| tab.project.clone()) {
                 pane.update(cx, |pane, _| {
                     if let Some(root) = document.trial {

@@ -27,6 +27,7 @@ use gpui::{
     ScrollHandle, SharedString, Subscription, Window, anchored, div, img, prelude::*, px,
 };
 
+mod alone;
 mod codes;
 mod frame;
 pub(crate) mod library;
@@ -49,7 +50,7 @@ use crate::explorer::drop_policy::Role as DropRole;
 use crate::explorer::{DropPlace, Explorer, ExplorerEvent, TakesDrops as _, ghost_button};
 use crate::keynav::KeyStop as _;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox};
-use crate::settings::SettingsStore;
+use crate::settings::{ChecklistOpen, SettingsStore};
 use crate::shell::{FileOp, OpOutcome, Shell, Undo};
 use crate::splitter::{DragEnd, Look as SplitLook, Splitter};
 use crate::text_input::{InputEvent, TextInput};
@@ -239,6 +240,8 @@ pub(crate) struct ProjectPane {
     pending_rename: Option<PathBuf>,
     pending_scroll: Option<PathBuf>,
     pending_open: Option<PathBuf>,
+    /// The page of one checklist, without the tree of its project.
+    alone: bool,
     rename_starting: bool,
     undo_steps_last: bool,
     step_codes: HashMap<String, Entity<TextInput>>,
@@ -638,6 +641,9 @@ struct Loaded {
 
 impl ProjectPane {
     pub(super) fn title(&self) -> String {
+        if self.alone {
+            return self.alone_title();
+        }
         let name = self.project.as_ref().map_or_else(
             || {
                 self.path.file_name().map_or_else(
@@ -683,7 +689,7 @@ impl Focusable for ProjectPane {
 
 impl Drop for ProjectPane {
     fn drop(&mut self) {
-        if let Some(root) = self.project_folder() {
+        if let Some(root) = self.project_folder().filter(|_| !self.alone) {
             rules::forget_shows_all(&root);
         }
     }
@@ -723,8 +729,21 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
+        self.add_project_tab(opener, path, false, window, cx);
+    }
+
+    /// Shows the project page of `path` in a new tab beside tab `opener`: with `alone` that of
+    /// one checklist. `false` when there is no such tab.
+    fn add_project_tab(
+        &mut self,
+        opener: usize,
+        path: PathBuf,
+        alone: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(parent) = self.tabs.get(opener) else {
-            return;
+            return false;
         };
         let at = self.child_slot(opener, parent.id);
         let folder = path
@@ -732,9 +751,10 @@ impl Workspace {
             .map_or_else(|| path.clone(), Path::to_path_buf);
         let child = self.make_pane(folder, None, std::time::Instant::now(), window, cx);
         let at = self.put_tab(super::Tab::new(child), self.slot_at(at));
-        self.attach_project(at, path, window, cx);
+        self.attach_project_page(at, path, alone, window, cx);
         self.activate(at, window, cx);
         cx.notify();
+        true
     }
 
     /// Opens a `.slide` or `.list` over the current tab.
@@ -759,14 +779,16 @@ impl Workspace {
             self.open_project_tab(ix, path, window, cx);
             return;
         }
-        self.attach_project(ix, path, window, cx);
+        self.attach_project_page(ix, path, false, window, cx);
         self.activate(ix, window, cx);
     }
 
-    pub(super) fn attach_project(
+    /// Shows a project over the folder of tab `ix`, or with `alone` only the checklist at `path`.
+    pub(super) fn attach_project_page(
         &mut self,
         ix: usize,
         path: PathBuf,
+        alone: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -786,7 +808,13 @@ impl Workspace {
         let shell = Arc::clone(&self.services.shell);
         let fs = Arc::clone(&self.services.fs);
         let pane = cx.new(|cx| ProjectPane::blank(path.clone(), shell, fs, workspace, cx));
-        pane.update(cx, |pane, cx| pane.reload(window, cx));
+        pane.update(cx, |pane, cx| {
+            pane.alone = alone;
+            // Those are the project's, which has a page with them.
+            pane.setup_put_off |= alone;
+            pane.opens_settled |= alone;
+            pane.reload(window, cx);
+        });
         let explorer_sub = pane.update(cx, |_, cx| {
             cx.subscribe_in(&pane_view, window, |pane, _, event, window, cx| {
                 if let ExplorerEvent::FoldersChanged { dir, .. }
@@ -1517,6 +1545,7 @@ impl ProjectPane {
             pending_rename: None,
             pending_scroll: None,
             pending_open: None,
+            alone: false,
             rename_starting: false,
             undo_steps_last: false,
             step_codes: HashMap::new(),
@@ -1678,7 +1707,8 @@ impl ProjectPane {
         let path = self.path.clone();
         let actor = actor(cx);
         // A tab opened on a checklist shows it once. After that, only the one that is open counts.
-        let first = self.project.is_none() && arke_project::is_list_path(&path);
+        // One that has the page to itself also shows once it is there again.
+        let first = self.alone || self.project.is_none() && arke_project::is_list_path(&path);
         let keep_list = self
             .checklist_path
             .clone()
@@ -1708,7 +1738,9 @@ impl ProjectPane {
                 let mut loaded = loaded;
                 // Closed, changed or saved here meanwhile: what was read is not what is open.
                 let same = pane.checklist_path == asked_list
-                    || (first && pane.checklist_path.is_none() && pane.open_token == 0);
+                    || (first
+                        && pane.checklist_path.is_none()
+                        && (pane.alone || pane.open_token == 0));
                 if let Ok(loaded) = &mut loaded
                     && (!same || token <= pane.list_saved_at)
                 {
@@ -1753,7 +1785,9 @@ impl ProjectPane {
     }
 
     fn refresh_integrity(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
+        // The page with the documents checks them.
+        let of_documents = self.project.as_ref().filter(|_| !self.alone);
+        let Some(root) = of_documents.map(|project| project.root.clone()) else {
             return;
         };
         if self.integrity_running {
@@ -1963,7 +1997,9 @@ impl ProjectPane {
                     self.keep_list_open(cx);
                 }
                 self.follow_project_folders(window, cx);
-                self.look_for_updates(cx);
+                if !self.alone {
+                    self.look_for_updates(cx);
+                }
                 // A signed or archived checklist has no fields: the keyboard goes to the project.
                 let closed = self.archived().is_some() || self.list_locked();
                 if closed && self.focused_field(window, cx).is_some() {
@@ -2010,6 +2046,9 @@ impl ProjectPane {
     /// The open checklist was moved or deleted elsewhere: follows it, or closes it and says so.
     fn open_list_gone(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.checklist_path.clone() else {
+            if self.alone {
+                self.list_gone_error(&self.path.clone());
+            }
             return;
         };
         let id = self.checklist.as_ref().map(|list| list.id.clone());
@@ -2025,7 +2064,11 @@ impl ProjectPane {
         // There is no file left to save into.
         self.checklist = None;
         self.close_checklist(cx);
-        self.error = Some(t!("project.list_gone", name = item_name(&path)).into_owned());
+        self.list_gone_error(&path);
+    }
+
+    fn list_gone_error(&mut self, path: &Path) {
+        self.error = Some(t!("project.list_gone", name = item_name(path)).into_owned());
     }
 
     /// Something in `dir` changed. Documents are looked at again, and new ones taken in. Anything
@@ -3142,7 +3185,7 @@ impl ProjectPane {
         self.list_focused = self.focus.contains_focused(window, cx);
 
         self.tree_limit = self.current_tree_limit(window);
-        self.takes_drops = self.may_edit(cx);
+        self.takes_drops = !self.alone && self.may_edit(cx);
         if let Some(path) = self.pending_scroll.clone()
             && self.tree_scroll.bounds().size.height > px(0.)
         {
@@ -3159,7 +3202,7 @@ impl ProjectPane {
                 self.pending_scroll = None;
             }
         }
-        if self.tree_drag.is_none() && self.tree_width > self.tree_limit {
+        if !self.alone && self.tree_drag.is_none() && self.tree_width > self.tree_limit {
             self.tree_width = self.tree_limit;
             self.refit_columns_to_tree();
             self.save_tree_width(cx);
@@ -3246,8 +3289,8 @@ impl ProjectPane {
             );
             return body.into_any_element();
         }
-        let tree = self.render_tree(window, cx);
-        let split = self.render_tree_split(cx);
+        let tree = (!self.alone).then(|| self.render_tree(window, cx));
+        let split = (!self.alone).then(|| self.render_tree_split(cx));
         let filling = self.file_preview_open(cx);
         let content = self.render_content(window, cx);
         let menu = self.render_tree_menu(cx);
@@ -3271,30 +3314,31 @@ impl ProjectPane {
             });
         let close = self.close_bar(cx);
 
-        body =
-            body.child(self.menu_bar(cx)).child(
-                div()
-                    .id("project-tree-pane")
-                    .relative()
-                    .flex_1()
-                    .flex()
-                    .min_w_0()
-                    .min_h(theme::scaled_px(0.))
-                    .overflow_hidden()
-                    .child(self.tree_pane_measure())
-                    .child(tree)
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .min_w_0()
-                            .min_h(theme::scaled_px(0.))
-                            .child(
-                                div()
-                                    .id("project-body")
-                                    .debug_selector(|| "project-body".to_owned())
-                                    .when_some(self.destination(), |body, dest| {
+        body = body.child(self.menu_bar(cx)).child(
+            div()
+                .id("project-tree-pane")
+                .relative()
+                .flex_1()
+                .flex()
+                .min_w_0()
+                .min_h(theme::scaled_px(0.))
+                .overflow_hidden()
+                .child(self.tree_pane_measure())
+                .children(tree)
+                .child(
+                    div()
+                        .flex_1()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        .min_h(theme::scaled_px(0.))
+                        .child(
+                            div()
+                                .id("project-body")
+                                .debug_selector(|| "project-body".to_owned())
+                                .when_some(
+                                    self.destination().filter(|_| !self.alone),
+                                    |body, dest| {
                                         let pane = cx.entity().downgrade();
                                         let land_dest = dest.clone();
                                         body.drop_target(
@@ -3314,60 +3358,64 @@ impl ProjectPane {
                                             .copy_default()
                                             .no_spring(),
                                         )
-                                    })
-                                    .relative()
-                                    .flex_1()
-                                    .flex()
-                                    .flex_col()
-                                    .on_mouse_up(
-                                        MouseButton::Left,
-                                        cx.listener(|pane, _: &MouseUpEvent, window, cx| {
-                                            if let Some(over) = pane.group_drop.clone() {
-                                                pane.finish_group_drag(&over, window, cx);
-                                            } else if pane.group_drag.is_some() {
-                                                pane.group_drag = None;
-                                                pane.group_drop = None;
-                                                cx.notify();
-                                            }
-                                        }),
-                                    )
-                                    .when(filling, gpui::Styled::overflow_hidden)
-                                    .when(!filling, |body| {
-                                        body.overflow_y_scroll()
-                                            .track_scroll(&self.body_scroll)
-                                            .p(theme::s_16())
-                                            .gap(theme::s_12())
-                                    })
-                                    .children(self.project_warnings(cx))
-                                    .children(self.trial_line(cx))
-                                    .children(self.conflict.clone().map(|text| {
-                                        div()
-                                            .debug_selector(|| "project-conflict".to_owned())
-                                            .text_color(theme::danger())
-                                            .child(text)
-                                    }))
-                                    .children(self.notice.clone().map(|text| {
-                                        div().text_color(theme::text_muted()).child(text)
-                                    }))
-                                    .child(content)
-                                    .children(
-                                        (admin && !pending_members.is_empty())
-                                            .then(|| Self::pending_block(pending_members, cx)),
-                                    )
-                                    .when(!filling, |body| {
-                                        body.child(self.step_edge_scroller(cx))
-                                            .child(Self::step_drag_end(cx))
-                                            .child(crate::scrollbar::scrollbar(
-                                                self.body_scroll.clone(),
-                                                Rc::clone(&self.body_bar),
-                                            ))
+                                    },
+                                )
+                                .relative()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .on_mouse_up(
+                                    MouseButton::Left,
+                                    cx.listener(|pane, _: &MouseUpEvent, window, cx| {
+                                        if let Some(over) = pane.group_drop.clone() {
+                                            pane.finish_group_drag(&over, window, cx);
+                                        } else if pane.group_drag.is_some() {
+                                            pane.group_drag = None;
+                                            pane.group_drop = None;
+                                            cx.notify();
+                                        }
                                     }),
-                            )
-                            .children(history_footer)
-                            .child(close),
-                    )
-                    .child(split),
-            );
+                                )
+                                .when(filling, gpui::Styled::overflow_hidden)
+                                .when(!filling, |body| {
+                                    body.overflow_y_scroll()
+                                        .track_scroll(&self.body_scroll)
+                                        .p(theme::s_16())
+                                        .gap(theme::s_12())
+                                })
+                                .children(self.project_warnings(cx))
+                                .children(self.trial_line(cx))
+                                .children(self.conflict.clone().map(|text| {
+                                    div()
+                                        .debug_selector(|| "project-conflict".to_owned())
+                                        .text_color(theme::danger())
+                                        .child(text)
+                                }))
+                                .children(
+                                    self.notice.clone().map(|text| {
+                                        div().text_color(theme::text_muted()).child(text)
+                                    }),
+                                )
+                                .children(self.opens_apart_line(filling, cx))
+                                .child(content)
+                                .children(
+                                    (admin && !self.alone && !pending_members.is_empty())
+                                        .then(|| Self::pending_block(pending_members, cx)),
+                                )
+                                .when(!filling, |body| {
+                                    body.child(self.step_edge_scroller(cx))
+                                        .child(Self::step_drag_end(cx))
+                                        .child(crate::scrollbar::scrollbar(
+                                            self.body_scroll.clone(),
+                                            Rc::clone(&self.body_bar),
+                                        ))
+                                }),
+                        )
+                        .children(history_footer)
+                        .child(close),
+                )
+                .children(split),
+        );
         let bar_menu = self.render_bar_menu(cx);
         let step_menu = self.render_step_menu(cx);
         let step_type_menu = self.render_step_type_menu(cx);
@@ -6536,6 +6584,7 @@ impl ProjectPane {
 
     fn file_preview_open(&self, cx: &App) -> bool {
         !self.is_searching(cx)
+            && !self.alone
             && self.checklist.is_none()
             && self
                 .selected
@@ -7287,6 +7336,9 @@ impl ProjectPane {
         if self.checklist.is_some() {
             return self.render_checklist(window, cx);
         }
+        if self.alone {
+            return div().into_any_element();
+        }
         if let Some(path) = self.selected.clone() {
             if !self.path_is_dir(&path) {
                 return self.show_file_preview(&path, window, cx);
@@ -7296,6 +7348,7 @@ impl ProjectPane {
         Self::empty_guide()
     }
 
+    /// The first click on an item selects it, and opens a checklist if they open in this pane.
     fn on_tree_click(
         &mut self,
         path: &Path,
@@ -7327,7 +7380,8 @@ impl ProjectPane {
             self.open_tree_item(path, is_dir, window, cx);
             return;
         }
-        if arke_project::is_list_path(path) {
+        if arke_project::is_list_path(path) && alone::double_click_opens(cx) == ChecklistOpen::Pane
+        {
             self.open_checklist(path, window, cx);
             return;
         }
@@ -7342,7 +7396,7 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) {
         if arke_project::is_list_path(path) {
-            self.open_checklist(path, window, cx);
+            self.launch_checklist(path, window, cx);
             return;
         }
         if is_dir {
@@ -7547,6 +7601,12 @@ impl ProjectPane {
                         // The results stand where the item is shown, so they make way for it.
                         pane.end_search(cx);
                         window.focus(&pane.focus, cx);
+                        if pane.alone {
+                            if pane.checklist_path.as_ref() != Some(&path) {
+                                pane.show_in_project(path.clone(), true, window, cx);
+                            }
+                            return;
+                        }
                         pane.reveal_tree_path(&path);
                         pane.pending_scroll = Some(path.clone());
                         pane.on_tree_click(&path, is_dir, event.click_count(), window, cx);
@@ -9072,6 +9132,10 @@ impl ProjectPane {
                 return;
             }
         }
+        if self.alone {
+            self.alone_key(event, window, cx);
+            return;
+        }
         if key.eq_ignore_ascii_case("f2") && !mods.modified() {
             if let Some(path) = self.selected.clone() {
                 self.start_rename(path, window, cx);
@@ -9859,6 +9923,9 @@ impl ProjectPane {
             return;
         };
         self.checklist_path = Some(next.clone());
+        if self.alone {
+            self.path.clone_from(&next);
+        }
         if self.selected.as_ref() == Some(&open) {
             self.selected = Some(next);
         }
@@ -10084,6 +10151,12 @@ impl ProjectPane {
                     pane.run_menu(act, target.clone(), window, cx);
                 }))
         };
+        if let Some(path) = &target
+            && !is_dir
+            && arke_project::is_list_path(path)
+        {
+            return Self::open_submenu_panel(alone::open_rows(path, cx));
+        }
         let mut rows = vec![row(
             "project-menu-open",
             t!("project.menu_open").to_string(),
@@ -10125,6 +10198,10 @@ impl ProjectPane {
                 ));
             }
         }
+        Self::open_submenu_panel(rows)
+    }
+
+    fn open_submenu_panel(rows: Vec<MenuRow>) -> AnyElement {
         div()
             .id("project-open-submenu")
             .occlude()
@@ -10463,12 +10540,26 @@ impl ProjectPane {
                 let Some(path) = target else {
                     return;
                 };
+                if arke_project::is_list_path(&path) {
+                    self.open_checklist(&path, window, cx);
+                    return;
+                }
                 let is_dir = self.path_is_dir(&path);
                 self.open_tree_item(&path, is_dir, window, cx);
             }
             TreeAct::OpenTab => {
                 if let Some(path) = target {
                     self.open_project_file(&path, FileLaunch::NewTab, window, cx);
+                }
+            }
+            TreeAct::ListTab => {
+                if let Some(path) = target {
+                    self.open_checklist_apart(&path, ChecklistOpen::Tab, window, cx);
+                }
+            }
+            TreeAct::ListWindow => {
+                if let Some(path) = target {
+                    self.open_checklist_apart(&path, ChecklistOpen::Window, window, cx);
                 }
             }
             TreeAct::OpenOutside => {
@@ -10533,6 +10624,10 @@ enum TreeAct {
     OpenTab,
     OpenOutside,
     OpenInside,
+    /// A checklist in a tab of its own.
+    ListTab,
+    /// A checklist in a window of its own.
+    ListWindow,
     Rename,
     Delete,
     Copy,
@@ -10575,7 +10670,7 @@ impl ProjectPane {
             .border_b_1()
             .border_color(theme::line());
         let settings = self.settings_showing();
-        let can_up = settings || self.can_go_up(cx);
+        let can_up = settings || self.alone || self.can_go_up(cx);
         let workspace = self.workspace.clone();
         let pane = cx.entity().downgrade();
         bar = bar.child(ghost_button(
@@ -10592,6 +10687,10 @@ impl ProjectPane {
                     };
                     if held.read(cx).settings_showing() {
                         held.update(cx, Self::close_settings);
+                        return;
+                    }
+                    if held.read(cx).alone {
+                        held.update(cx, |pane, cx| pane.up_from_alone(window, cx));
                         return;
                     }
                     let Some(folder) = held.read(cx).project_folder() else {
@@ -10681,7 +10780,7 @@ impl ProjectPane {
                 .child(menu_bar_split())
                 .child(self.visibility_button(cx))
                 .children(self.circle_alert(cx));
-        } else {
+        } else if !self.alone {
             let structure = self.may_edit(cx);
             bar = bar
                 .child(Self::bar_menu_button(
@@ -10938,7 +11037,7 @@ impl ProjectPane {
     }
 
     fn close_bar(&self, cx: &mut Context<Self>) -> AnyElement {
-        let checklist = self.checklist.is_some();
+        let checklist = self.checklist.is_some() || self.alone;
         let label = if checklist {
             t!("project.close_checklist").to_string()
         } else {
@@ -10958,7 +11057,7 @@ impl ProjectPane {
                             .size(ButtonSize::Small)
                             .on_click(move |_, window, cx| {
                                 let _ = this.update(cx, |pane, cx| {
-                                    if pane.checklist.is_some() {
+                                    if pane.checklist.is_some() && !pane.alone {
                                         pane.close_checklist(cx);
                                     } else {
                                         pane.close_project(window, cx);
@@ -10988,6 +11087,11 @@ impl ProjectPane {
 
     fn close_checklist(&mut self, cx: &mut Context<Self>) {
         self.save_before_leaving(cx);
+        self.leave_checklist(cx);
+    }
+
+    /// Closes the open checklist. What wasn't saved has been taken by then.
+    fn leave_checklist(&mut self, cx: &mut Context<Self>) {
         self.open_token = self.open_token.wrapping_add(1);
         self.unlock_reason = None;
         if let Some(path) = self.checklist_path.clone() {

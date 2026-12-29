@@ -203,6 +203,7 @@ fn expanded_folders_that_cannot_come_back_are_dropped(cx: &mut TestAppContext) {
         pdf: None,
         project: None,
         project_checklist: None,
+        project_alone: false,
         searches: Vec::new(),
         other: serde_json::Map::new(),
     };
