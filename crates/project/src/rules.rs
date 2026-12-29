@@ -1167,6 +1167,7 @@ mod tests {
             tag_source: None,
             library: None,
             taken: Vec::new(),
+            code_begin: String::new(),
         }
     }
 

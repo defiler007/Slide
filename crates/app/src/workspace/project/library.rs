@@ -23,6 +23,7 @@ use gpui::{
 use rust_i18n::t;
 
 pub(super) use self::update::{follow_libraries, update_error};
+use super::codes::CodesPage;
 use super::password::{PasswordFields, password_field, password_row};
 use super::{
     ProjectPane, actor, error_text, format_unix, grown_project_field, item_key, item_name,
@@ -179,7 +180,7 @@ pub(super) fn muted(text: String) -> AnyElement {
         .into_any_element()
 }
 
-fn failed(error: &str) -> AnyElement {
+pub(super) fn failed(error: &str) -> AnyElement {
     div()
         .debug_selector(|| "library-error".to_owned())
         .text_color(theme::danger())
@@ -830,6 +831,8 @@ pub(super) enum LibraryBox {
     Import(Box<import::ImportPage>),
     /// Takes over what is new in a library.
     Update(Box<update::UpdatePage>),
+    /// Gives the steps of the open checklist other codes.
+    Codes(CodesPage),
 }
 
 /// What is shown of an item.
@@ -864,6 +867,7 @@ impl OpenBox {
             LibraryBox::Publish { version, note, .. } => vec![version.clone(), note.clone()],
             LibraryBox::Ask(input) => vec![input.clone()],
             LibraryBox::Password(fields) => fields.inputs(),
+            LibraryBox::Codes(page) => vec![page.begin.clone()],
             LibraryBox::Item(_) | LibraryBox::Import(_) | LibraryBox::Update(_) => Vec::new(),
         };
         let fields = fields
@@ -879,8 +883,14 @@ impl OpenBox {
                         (InputEvent::Confirm, Some(LibraryBox::Password(_))) => {
                             pane.save_password(false, window, cx);
                         }
-                        // What it says about the version follows what is typed.
-                        (InputEvent::Changed, Some(LibraryBox::Publish { .. })) => cx.notify(),
+                        (InputEvent::Confirm, Some(LibraryBox::Codes(_))) => {
+                            pane.give_codes(window, cx);
+                        }
+                        // What it says about the version or the codes follows what is typed.
+                        (
+                            InputEvent::Changed,
+                            Some(LibraryBox::Publish { .. } | LibraryBox::Codes(_)),
+                        ) => cx.notify(),
                         _ => {}
                     }
                 })
@@ -1339,6 +1349,10 @@ impl ProjectPane {
             LibraryBox::Update(page) => {
                 let (rows, acts) = self.update_rows(page, open.busy, cx);
                 ("library-updates", t!("library.updates"), rows, acts)
+            }
+            LibraryBox::Codes(page) => {
+                let (rows, acts) = self.codes_rows(page, open.busy, window, cx);
+                ("step-codes", t!("project.codes_title"), rows, acts)
             }
             LibraryBox::Item(facts) => (
                 "item-properties",

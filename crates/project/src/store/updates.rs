@@ -2500,11 +2500,9 @@ fn same_parts(list: &Checklist, mother: &Checklist) -> BTreeMap<String, PartVers
     };
     let text = |step: &Step| step.text.trim().to_lowercase();
     // What Slide calls a new step says nothing: both may have begun one of their own.
-    let begun = [&list.title, &mother.title].map(|title| super::step_code(title, 0));
-    let begun = begun.iter().map(String::as_str).chain(["NEW-000"]);
-    let begun: Vec<String> = begun
-        .map(|code| code.trim_end_matches('0').to_lowercase())
-        .collect();
+    let begun = [list, mother].map(super::codes::given_begins);
+    let begun = begun.iter().flatten().map(String::as_str).chain(["NEW-"]);
+    let begun: Vec<String> = begun.map(str::to_lowercase).collect();
     let code = |step: &Step| {
         let code = step.code.trim().to_lowercase();
         let given = begun.iter().any(|begin| {
