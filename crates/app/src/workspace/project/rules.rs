@@ -19,7 +19,7 @@ use arke_project::{
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, Focusable as _, KeyDownEvent, MouseButton,
-    MouseDownEvent, SharedString, Window, anchored, deferred, div, prelude::*,
+    MouseDownEvent, SharedString, Window, anchored, div, prelude::*,
 };
 use parking_lot::Mutex;
 use rust_i18n::t;
@@ -1034,7 +1034,7 @@ impl ProjectPane {
                 Icon::Rule,
                 false,
             ));
-        Some(deferred(anchored().position(at).child(menu)).into_any_element())
+        Some(self.menu_panel(anchored().position(at), menu, 0))
     }
 
     /// Opens the dialog on the rules of this step or group.
