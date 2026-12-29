@@ -521,3 +521,79 @@ fn a_table_in_a_file_says_no_more_than_it_has_to() {
     assert_eq!((column_name(0), column_name(25)), ("A".into(), "Z".into()));
     assert_eq!(column_name(26), "AA");
 }
+
+#[test]
+fn a_title_in_a_column_of_numbers_is_left_alone() {
+    let mut table = sheet();
+    let column = Part::Column(table.columns[1].id.clone());
+    let set = TableEdit::Set(column, Change::Shape(Shape::Percent(0)));
+    table.edit(&set).unwrap();
+    let mut entries = TableEntries::default();
+    entries.write(&table, &id(&table, "B2"), "5%");
+    assert_eq!(table.grid(Some(&entries)).open_cells(), []);
+    entries.write(&table, &id(&table, "B3"), "much");
+    let open = table.grid(Some(&entries)).open_cells();
+    let open: Vec<_> = open.iter().map(|cell| cell.name.as_str()).collect();
+    assert_eq!(open, ["B3"]);
+}
+
+#[test]
+fn small_numbers_are_numbers_however_many_zeros_they_start_with() {
+    for text in ["0.333333333333333", "0.000012345678901234", "0", "-0.5"] {
+        assert!(matches!(Figure::read(text), Figure::Number(..)), "{text}");
+        let greek = text.replace('.', ",");
+        assert_eq!(GREEK.stored(&greek, None), text);
+    }
+    for text in ["1234567890123456", "0.1234567890123456", "007", "00.5"] {
+        assert!(matches!(Figure::read(text), Figure::Text(_)), "{text}");
+    }
+}
+
+#[test]
+fn the_lock_of_a_formula_goes_with_it() {
+    let mut table = sheet();
+    write(&mut table, "C2", "=x");
+    assert_eq!(setup(&table, "C2").locked, Some(true));
+    write(&mut table, "C2", "");
+    assert_ne!(setup(&table, "C2").locked, Some(true));
+    // One that the author locked with a text in it stays locked.
+    write(&mut table, "A1", "");
+    assert_eq!(setup(&table, "A1").locked, Some(true));
+}
+
+#[test]
+fn rows_stay_in_order_when_one_of_them_goes() {
+    let table = sheet();
+    let third = table.rows[2].id.clone();
+    let mut entries = TableEntries::default();
+    let x = entries.add_row(&table, &third, true).unwrap();
+    let y = entries.add_row(&table, &third, true).unwrap();
+    let z = entries.add_row(&table, &x, true).unwrap();
+    let w = entries.add_row(&table, &x, true).unwrap();
+    let order = |entries: &TableEntries| -> Vec<String> {
+        let rows = table.grid(Some(entries)).rows.into_iter();
+        rows.filter(|row| row.added).map(|row| row.id).collect()
+    };
+    assert_eq!(order(&entries), [&y, &x, &w, &z].map(String::clone));
+    let was = entries.clone();
+    entries.delete_rows(&table, std::slice::from_ref(&x));
+    assert_eq!(order(&entries), [&y, &w, &z].map(String::clone));
+    // Taken back, it is where it was.
+    let (back, _) = TableEntries::merged(&entries, &entries, &was);
+    assert_eq!(order(&back), order(&was));
+}
+
+#[test]
+fn taking_a_change_back_leaves_what_came_since() {
+    let table = sheet();
+    let (two, three) = (id(&table, "B2"), id(&table, "B3"));
+    let was = TableEntries::default();
+    let mut next = was.clone();
+    next.write(&table, &two, "10");
+    next.write(&table, &three, "11");
+    let mut now = next.clone();
+    now.write(&table, &two, "20");
+    let (back, _) = TableEntries::merged(&next, &now, &was);
+    assert_eq!(back.cells.get(&two).map(String::as_str), Some("20"));
+    assert_eq!(back.cells.get(&three), None);
+}

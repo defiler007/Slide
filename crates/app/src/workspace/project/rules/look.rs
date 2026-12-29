@@ -215,7 +215,7 @@ impl ProjectPane {
         if longest > 0 && longest < names.len() {
             names.select_nth_unstable_by_key(longest - 1, |(long, ..)| std::cmp::Reverse(*long));
         }
-        let rules = edit.rules.iter().map(|rule| self.rule_line(rule));
+        let rules = edit.rules.iter().map(|rule| self.rule_line(rule, None));
         let widest = names[..longest]
             .iter()
             .map(|(_, code, text)| format!("{code} {text}"))

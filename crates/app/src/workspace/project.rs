@@ -254,6 +254,7 @@ pub(crate) struct ProjectPane {
     history_open: bool,
     search_sub: Option<Subscription>,
     rename_sub: Option<Subscription>,
+    group_rename_sub: Option<Subscription>,
     workspace: gpui::WeakEntity<super::Workspace>,
     setup_open: bool,
     setup_tab: SetupTab,
@@ -474,6 +475,8 @@ struct DeletedItem {
     root: PathBuf,
     /// One for each item that was deleted at once.
     marks: Vec<arke_project::DeletedMarks>,
+    /// Whether the items are back and only what the project knew about them is missing.
+    is_back: bool,
 }
 
 /// Items copied or cut from a project tree, shared by every window.
@@ -590,6 +593,8 @@ struct TagDialog {
     selected: HashSet<u64>,
     /// Tags ticked or unticked here. On several steps the others stay as each step has them.
     touched: HashSet<u64>,
+    /// Whether a new tag is on its way to the project. It is ticked once it is there.
+    adding: bool,
     name: Entity<TextInput>,
     emoji: String,
     color: u32,
@@ -1468,6 +1473,7 @@ impl ProjectPane {
             history_open: false,
             search_sub: None,
             rename_sub: None,
+            group_rename_sub: None,
             workspace,
             setup_open: false,
             setup_tab: SetupTab::Details,
@@ -2776,7 +2782,14 @@ impl ProjectPane {
             .collect();
         let mut wording = Vec::new();
         let mut title = None;
+        let mut group = None;
         if self.in_author_mode() {
+            group = self.renaming_group.take().and_then(|(id, input)| {
+                let held = list.groups.iter().find(|group| group.id == id)?;
+                let title = input.read(cx).text().trim();
+                let is_new = !title.is_empty() && title != held.title;
+                is_new.then(|| (id, title.to_owned()))
+            });
             for step in steps() {
                 let (Some(code), Some(text)) =
                     (self.step_codes.get(&step.id), self.step_texts.get(&step.id))
@@ -2800,14 +2813,24 @@ impl ProjectPane {
                 .filter(|title| !same_text(title, &shown_title(&path, list)));
         }
         let any = !answers.is_empty() || !wording.is_empty() || !tables.is_empty();
-        (any || title.is_some()).then(|| Unsaved {
+        (any || title.is_some() || group.is_some()).then(|| Unsaved {
             path,
             who: actor(cx),
             answers,
             tables,
             wording,
             title,
+            group,
         })
+    }
+
+    /// Puts refused changes of tables back in line, if their checklist is still the open one.
+    fn keep_refused(&mut self, refused: Refused) {
+        if let Some((path, jobs)) = refused
+            && self.checklist_path.as_ref() == Some(&path)
+        {
+            self.tables.put_back(jobs);
+        }
     }
 
     /// Saves what the checklist being left still holds, off the UI thread.
@@ -2985,6 +3008,7 @@ impl ProjectPane {
         let Some(path) = self.checklist_path.clone() else {
             return;
         };
+        let list_id = self.checklist.as_ref().map(|list| list.id.clone());
         let edited = |id: &String| {
             let draft = self.drafts.get(id)?;
             let step = self.checklist.as_ref().and_then(|list| list.step(id));
@@ -3022,10 +3046,11 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
-                if pane.checklist_path.as_ref() != Some(&path) {
+                if pane.checklist.as_ref().map(|list| &list.id) != list_id.as_ref() {
                     // Left meanwhile: leaving it saved the same answer, and it must not come back.
                     return;
                 }
+                let moved = pane.checklist_path.as_ref() != Some(&path);
                 let clash = results
                     .iter()
                     .rev()
@@ -3038,6 +3063,12 @@ impl ProjectPane {
                     }
                 }
                 for result in results {
+                    let clashes = matches!(result, Err(arke_project::Error::Conflict { .. }));
+                    if moved && result.is_err() && !clashes {
+                        // Renamed or moved meanwhile: it is saved where the checklist is now.
+                        again.extend(ids.iter().cloned());
+                        continue;
+                    }
                     again.extend(pane.steps_saved(result, &ids, cx));
                 }
                 if clash {
@@ -3873,12 +3904,15 @@ impl ProjectPane {
                                             pane.confirm_archive = false;
                                             pane.setup_open = false;
                                             let unsaved = pane.unsaved(cx);
-                                            pane.change_project(window, cx, |root, who| {
-                                                if let Some(mut unsaved) = unsaved {
-                                                    unsaved.save()?;
-                                                }
-                                                arke_project::archive_project(root, who).map(|_| ())
-                                            });
+                                            pane.save_and_change_project(
+                                                unsaved,
+                                                window,
+                                                cx,
+                                                |root, who| {
+                                                    arke_project::archive_project(root, who)
+                                                        .map(|_| ())
+                                                },
+                                            );
                                         },
                                     )),
                                 )
@@ -3908,15 +3942,28 @@ impl ProjectPane {
         cx: &mut Context<Self>,
         change: impl FnOnce(&Path, &Actor) -> Result<(), arke_project::Error> + Send + 'static,
     ) {
+        self.save_and_change_project(None, window, cx, change);
+    }
+
+    fn save_and_change_project(
+        &mut self,
+        unsaved: Option<Unsaved>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&Path, &Actor) -> Result<(), arke_project::Error> + Send + 'static,
+    ) {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
         };
         let who = actor(cx);
         cx.spawn_in(window, async move |this, cx| {
-            let changed = cx
-                .background_spawn(async move { change(&root, &who) })
+            let (changed, refused) = cx
+                .background_spawn(
+                    async move { Unsaved::save_first(unsaved, || change(&root, &who)) },
+                )
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
+                pane.keep_refused(refused);
                 if let Err(error) = changed {
                     pane.error = Some(error_text(&error));
                 }
@@ -6024,6 +6071,7 @@ impl ProjectPane {
             target,
             selected,
             touched: HashSet::new(),
+            adding: false,
             name,
             emoji: "🏷️".into(),
             color: theme::ACCENT_PRESETS[0].1,
@@ -6097,6 +6145,7 @@ impl ProjectPane {
             return Some(self.render_tag_color(window, cx));
         }
         let focused = dialog.name.focus_handle(cx).is_focused(window);
+        let adding = dialog.adding;
         let this = cx.entity().downgrade();
         let save = this.clone();
         let close = this.clone();
@@ -6238,6 +6287,7 @@ impl ProjectPane {
             .gap(theme::s_8())
             .child(
                 Button::new("tag-save", t!("project.tags_apply").to_string())
+                    .disabled(adding)
                     .key_stop()
                     .variant(ButtonVariant::Primary)
                     .on_click(move |_, window, cx| {
@@ -6428,7 +6478,7 @@ impl ProjectPane {
     }
 
     fn add_project_tag(&mut self, cx: &mut Context<Self>) {
-        let Some(dialog) = &self.tag_dialog else {
+        let Some(dialog) = self.tag_dialog.as_mut().filter(|dialog| !dialog.adding) else {
             return;
         };
         let name = dialog.name.read(cx).text().trim().to_owned();
@@ -6445,6 +6495,10 @@ impl ProjectPane {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
         };
+        dialog.adding = true;
+        // Another dialog may be open by the time it is there.
+        let field = dialog.name.entity_id();
+        cx.notify();
         let actor = actor(cx);
         cx.spawn(async move |this, cx| {
             let saved = cx
@@ -6455,25 +6509,32 @@ impl ProjectPane {
                     }
                 })
                 .await;
-            let _ = this.update(cx, |pane, cx| match saved {
-                Ok(state) => {
-                    if let Some(project) = &mut pane.project {
-                        project.state = state.clone();
-                    }
-                    if let Some(dialog) = &mut pane.tag_dialog
-                        && let Some(tag) = state.tags.last()
-                    {
-                        dialog.selected.insert(tag.id);
-                        dialog.touched.insert(tag.id);
-                        dialog
-                            .name
-                            .update(cx, |input, cx| input.set_text(String::new(), cx));
-                    }
-                    cx.notify();
+            let _ = this.update(cx, |pane, cx| {
+                let dialog = pane.tag_dialog.as_mut();
+                if let Some(dialog) = dialog.filter(|dialog| dialog.name.entity_id() == field) {
+                    dialog.adding = false;
                 }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
+                match saved {
+                    Ok(state) => {
+                        if let Some(project) = &mut pane.project {
+                            project.state = state.clone();
+                        }
+                        if let Some(dialog) = &mut pane.tag_dialog
+                            && dialog.name.entity_id() == field
+                            && let Some(tag) = state.tags.last()
+                        {
+                            dialog.selected.insert(tag.id);
+                            dialog.touched.insert(tag.id);
+                            dialog
+                                .name
+                                .update(cx, |input, cx| input.set_text(String::new(), cx));
+                        }
+                        cx.notify();
+                    }
+                    Err(error) => {
+                        pane.error = Some(error_text(&error));
+                        cx.notify();
+                    }
                 }
             });
         })
@@ -6945,19 +7006,20 @@ impl ProjectPane {
         });
         input.update(cx, TextInput::select_all_text);
         window.focus(&input.read(cx).focus_handle(cx), cx);
-        self.rename_sub = Some(
-            cx.subscribe_in(&input, window, |pane, _, event, window, cx| {
-                if matches!(event, InputEvent::Confirm) {
-                    pane.finish_group_rename(window, cx);
-                } else if matches!(event, InputEvent::Cancel) {
-                    pane.renaming_group = None;
-                    pane.rename_sub = None;
-                    cx.notify();
-                } else {
-                    cx.notify();
-                }
-            }),
-        );
+        self.group_rename_sub =
+            Some(
+                cx.subscribe_in(&input, window, |pane, _, event, window, cx| {
+                    if matches!(event, InputEvent::Confirm) {
+                        pane.finish_group_rename(window, cx);
+                    } else if matches!(event, InputEvent::Cancel) {
+                        pane.renaming_group = None;
+                        pane.group_rename_sub = None;
+                        cx.notify();
+                    } else {
+                        cx.notify();
+                    }
+                }),
+            );
         self.renaming_group = Some((group_id, input));
         self.group_menu = None;
         cx.notify();
@@ -6967,7 +7029,7 @@ impl ProjectPane {
         let Some((group_id, input)) = self.renaming_group.take() else {
             return;
         };
-        self.rename_sub = None;
+        self.group_rename_sub = None;
         let title = input.read(cx).text().to_string();
         cx.notify();
         self.edit_checklist(ChecklistRight::EditSteps, window, cx, move |path, who| {
@@ -7081,19 +7143,21 @@ impl ProjectPane {
             None
         };
         cx.spawn_in(window, async move |this, cx| {
-            let signed = cx
+            let (signed, refused) = cx
                 .background_spawn(async move {
-                    if let Some(mut unsaved) = unsaved {
-                        unsaved.save()?;
-                    }
-                    arke_project::set_sign_mark(&root, &path, &who, &sign_role, on)
+                    Unsaved::save_first(unsaved, || {
+                        arke_project::set_sign_mark(&root, &path, &who, &sign_role, on)
+                    })
                 })
                 .await;
-            let _ = this.update_in(cx, |pane, window, cx| match signed {
-                Ok(_) => pane.reload_and_check(window, cx),
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
+            let _ = this.update_in(cx, |pane, window, cx| {
+                pane.keep_refused(refused);
+                match signed {
+                    Ok(_) => pane.reload_and_check(window, cx),
+                    Err(error) => {
+                        pane.error = Some(error_text(&error));
+                        cx.notify();
+                    }
                 }
             });
         })
@@ -7383,14 +7447,19 @@ impl ProjectPane {
             cx.notify();
             return;
         }
+        let leaves = self
+            .checklist_path
+            .as_ref()
+            .is_some_and(|open| open != path);
+        // A formula that cannot be read stays to be put right.
+        if leaves && !self.finish_cell(cx) {
+            self.back_to_cell(window, cx);
+            return;
+        }
         self.selected = Some(path.to_path_buf());
         self.presented = None;
         self.notice = None;
-        if self
-            .checklist_path
-            .as_ref()
-            .is_some_and(|open| open != path)
-        {
+        if leaves {
             self.close_checklist(cx);
         }
         if clicks >= 2 {
@@ -9271,9 +9340,8 @@ impl ProjectPane {
             .zip(self.project.as_ref())
             .is_some_and(|(path, project)| {
                 let key = item_key(&project.root, path);
-                self.locked
-                    .as_ref()
-                    .is_none_or(|locked| locked.contains(&key))
+                let locked = self.locked.as_ref();
+                locked.is_none_or(|locked| arke_project::holds_key(locked, &key))
             })
     }
 
@@ -9743,14 +9811,14 @@ impl ProjectPane {
         let opens = self.pending_open.take_if(|open| *open == path).is_some();
         let saves = unsaved.is_some();
         cx.spawn_in(window, async move |this, cx| {
-            let renamed = cx
+            let (renamed, refused) = cx
                 .background_spawn(async move {
-                    if let Some(mut unsaved) = unsaved {
-                        unsaved.save()?;
-                    }
-                    arke_project::rename_item(&root, &path, &name, &who)
+                    Unsaved::save_first(unsaved, || {
+                        arke_project::rename_item(&root, &path, &name, &who)
+                    })
                 })
                 .await;
+            let _ = this.update(cx, |pane, _| pane.keep_refused(refused));
             let _ = this.update_in(cx, |pane, window, cx| match renamed {
                 Ok(next) => {
                     pane.follow_moved(&renamed_from, &next, cx);
@@ -9976,6 +10044,9 @@ impl ProjectPane {
         if self.selected.as_ref() == Some(&open) {
             self.selected = Some(next);
         }
+        // What could not be saved while it was on its way.
+        let ids: Vec<String> = self.drafts.keys().cloned().collect();
+        self.save_steps(&ids, cx);
     }
 
     #[expect(
@@ -11104,7 +11175,9 @@ impl ProjectPane {
                             .size(ButtonSize::Small)
                             .on_click(move |_, window, cx| {
                                 let _ = this.update(cx, |pane, cx| {
-                                    if pane.checklist.is_some() && !pane.alone {
+                                    if !pane.finish_cell(cx) {
+                                        pane.back_to_cell(window, cx);
+                                    } else if pane.checklist.is_some() && !pane.alone {
                                         pane.close_checklist(cx);
                                     } else {
                                         pane.close_project(window, cx);
@@ -11170,6 +11243,7 @@ impl ProjectPane {
         self.step_events.clear();
         self.selected_steps.clear();
         self.notice = None;
+        self.conflict = None;
         self.step_anchor = None;
         self.step_cursor = None;
         self.step_menu = None;
@@ -12167,7 +12241,12 @@ impl ProjectPane {
                     Ok(marks) => (vec![marks], None),
                     Err(error) => (Vec::new(), Some(error)),
                 };
-                let undo = undo.map(|undo| DeletedItem { undo, root, marks });
+                let undo = undo.map(|undo| DeletedItem {
+                    undo,
+                    root,
+                    marks,
+                    is_back: false,
+                });
                 Ok::<_, arke_project::Error>(Some((recycle, undo, failed)))
             })();
             let _ = tx.send(result);
@@ -12203,6 +12282,7 @@ impl ProjectPane {
                         pane.release_list_open(cx);
                         pane.checklist_path = None;
                         pane.checklist = None;
+                        pane.conflict = None;
                     }
                     pane.selected = None;
                     // Without a Recycle Bin it is gone, as the question before it said.
@@ -12266,7 +12346,7 @@ impl ProjectPane {
     }
 
     fn undo_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(deleted) = self.last_undo.take() else {
+        let Some(mut deleted) = self.last_undo.take() else {
             return;
         };
         let who = actor(cx);
@@ -12275,15 +12355,25 @@ impl ProjectPane {
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("project-undo", move || {
             // One that Windows did not do can be tried again.
-            let result = match shell.undo(&deleted.undo, owner) {
+            let undone = if deleted.is_back {
+                Ok(OpOutcome::Done)
+            } else {
+                shell.undo(&deleted.undo, owner)
+            };
+            let result = match undone {
                 Ok(OpOutcome::Done) => {
                     let mut marks = deleted.marks.iter();
-                    marks
-                        .try_for_each(|marks| {
-                            arke_project::restore_deleted(&deleted.root, marks, &who)
-                        })
-                        .map(|()| None)
-                        .map_err(|error| (error.to_string(), None))
+                    let restored = marks.try_for_each(|marks| {
+                        arke_project::restore_deleted(&deleted.root, marks, &who)
+                    });
+                    match restored {
+                        Ok(()) => Ok(None),
+                        // Sign-offs and tags are nowhere else: another try brings them back.
+                        Err(error) => {
+                            deleted.is_back = true;
+                            Err((error.to_string(), Some(deleted)))
+                        }
+                    }
                 }
                 Ok(OpOutcome::Cancelled) => Ok(Some(deleted)),
                 Err(error) => Err((error.to_string(), Some(deleted))),
@@ -13175,6 +13265,9 @@ enum ListField {
     Text(String),
 }
 
+/// Changes of tables that could not be written, with the checklist they are for.
+type Refused = Option<(PathBuf, Vec<tables::Job>)>;
+
 /// Edits a checklist still held when it was closed.
 struct Unsaved {
     path: PathBuf,
@@ -13184,9 +13277,25 @@ struct Unsaved {
     tables: Vec<tables::Job>,
     wording: Vec<(String, String, String, AnswerType)>,
     title: Option<String>,
+    /// The group whose title is being changed, by its id, and what was typed.
+    group: Option<(String, String)>,
 }
 
 impl Unsaved {
+    /// Saves what is unsaved and then does `next`, unless something could not be saved. Those
+    /// changes of tables that were refused are given back, so that they are not lost.
+    fn save_first<T>(
+        unsaved: Option<Self>,
+        next: impl FnOnce() -> Result<T, arke_project::Error>,
+    ) -> (Result<T, arke_project::Error>, Refused) {
+        let Some(mut unsaved) = unsaved else {
+            return (next(), None);
+        };
+        let saved = unsaved.save();
+        let refused = (!unsaved.tables.is_empty()).then_some((unsaved.path, unsaved.tables));
+        (saved.and_then(|()| next()), refused)
+    }
+
     /// Saves one answer. If someone else changed the step meanwhile, their part of it is kept
     /// beside what was changed here, unless both changed the same thing.
     fn save_answer(
@@ -13235,6 +13344,7 @@ impl Unsaved {
             && patches(self) == patches(other)
             && self.wording == other.wording
             && self.title == other.title
+            && self.group == other.group
     }
 
     /// Saves every edit on its own, so that one that is refused does not hold back the others.
@@ -13265,6 +13375,11 @@ impl Unsaved {
         }
         if let Some(title) = &self.title
             && let Err(error) = arke_project::set_checklist_title(&self.path, title, &self.who)
+        {
+            result = Err(error);
+        }
+        if let Some((id, title)) = &self.group
+            && let Err(error) = arke_project::rename_group(&self.path, id, title, &self.who)
         {
             result = Err(error);
         }

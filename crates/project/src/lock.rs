@@ -17,6 +17,8 @@ use crate::Error;
 const STALE_AFTER: Duration = Duration::from_secs(15);
 /// How many times to retry while another save holds the lock.
 const TRIES: u32 = 200;
+/// After how many tries the disk is asked again how old a lock is that is from the future here.
+const ASK_EVERY: u32 = 40;
 /// Pause between tries.
 const WAIT: Duration = Duration::from_millis(25);
 
@@ -35,7 +37,7 @@ impl FileLock {
         }
         let mut refused = None;
         let stamp = format!("{}-{}", std::process::id(), crate::ids::new_id());
-        for _ in 0..TRIES {
+        for tried in 1..=TRIES {
             match OpenOptions::new().write(true).create_new(true).open(path) {
                 Ok(mut file) => {
                     if let Err(error) = file.write_all(stamp.as_bytes()) {
@@ -51,7 +53,7 @@ impl FileLock {
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                     refused = None;
                     let left = fs::read(path).ok();
-                    if stale(path) {
+                    if stale(path, tried % ASK_EVERY == 0) {
                         // Another waiter may have cleared it away and hold a new one by now.
                         if fs::read(path).ok() == left {
                             let _ = fs::remove_file(path);
@@ -119,28 +121,64 @@ impl Drop for FileLock {
     }
 }
 
-fn stale(path: &Path) -> bool {
-    let written = |path: &Path| fs::metadata(path).and_then(|meta| meta.modified()).ok();
-    let old = |now: SystemTime| {
-        written(path)
-            .and_then(|written| now.duration_since(written).ok())
-            .is_some_and(|age| age > STALE_AFTER)
-    };
-    if !old(SystemTime::now()) {
+/// Whether the lock is a leftover. `asks` is whether to find out also where this computer cannot
+/// tell, because its clock is behind.
+fn stale(path: &Path, asks: bool) -> bool {
+    let Some(written) = written(path) else {
         return false;
+    };
+    match SystemTime::now().duration_since(written) {
+        Ok(age) if age <= STALE_AFTER => return false,
+        Err(_) if !asks => return false,
+        _ => {}
     }
     // On a share the time comes from the server. A computer whose clock is ahead of it would take the
     // lock of a save that is still going on, so the server is asked what time it is.
-    let asked = path.with_file_name(format!(".{}.tmp", crate::ids::new_id()));
+    let now = path.parent().map_or_else(SystemTime::now, time_at);
+    now.duration_since(written)
+        .is_ok_and(|age| age > STALE_AFTER)
+}
+
+fn written(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|meta| meta.modified()).ok()
+}
+
+/// What time it is by the clock of the disk that `dir` is on, or by this computer's if nothing can
+/// be written there.
+pub(crate) fn time_at(dir: &Path) -> SystemTime {
+    let asked = dir.join(format!(".{}.tmp", crate::ids::new_id()));
     let now = fs::write(&asked, b"").ok().and_then(|()| written(&asked));
     let _ = fs::remove_file(&asked);
-    now.is_none_or(old)
+    now.unwrap_or_else(SystemTime::now)
 }
 
 #[cfg(test)]
 #[expect(clippy::unwrap_used, reason = "a failing test should stop right there")]
 mod tests {
     use super::*;
+
+    /// Gives a file the time that a disk has whose clock is this much ahead of ours.
+    fn written_later(path: &Path, seconds: u64) {
+        let time = SystemTime::now() + Duration::from_secs(seconds);
+        let file = OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(time).unwrap();
+    }
+
+    #[test]
+    fn a_lock_from_the_future_is_looked_into() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.lock");
+        let _held = FileLock::acquire(&path).unwrap();
+        assert!(!stale(&path, true));
+        written_later(&path, 60);
+        assert!(!stale(&path, false));
+        // Here the disk has the same clock, so it is no leftover.
+        assert!(!stale(&path, true));
+        let time = SystemTime::now().checked_sub(STALE_AFTER * 2).unwrap();
+        let file = OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_modified(time).unwrap();
+        assert!(stale(&path, false));
+    }
 
     #[test]
     fn a_lock_taken_over_by_another_save_is_left_alone() {

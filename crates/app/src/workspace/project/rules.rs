@@ -687,7 +687,7 @@ impl ProjectPane {
         let step = self.checklist.as_ref().and_then(|list| list.step(id));
         let mut lines = Vec::new();
         for rule in rules.into_iter().flatten() {
-            lines.push(self.rule_line(rule));
+            lines.push(self.rule_line(rule, None));
             if step.is_some_and(|step| !arke_project::can_match(step.answer_type, rule)) {
                 lines.push(t!("project.rule_never").into_owned());
             }
@@ -698,7 +698,8 @@ impl ProjectPane {
     fn acting_rules_text(&self, id: &str) -> String {
         self.reason_lines(id, |reason| {
             let (list, step) = self.names(reason.list, reason.group, reason.step);
-            Some(format!("{list} / {step}: {}", self.rule_line(reason.rule)))
+            let rule = self.rule_line(reason.rule, Some(reason.list));
+            Some(format!("{list} / {step}: {rule}"))
         })
         .unwrap_or_else(|| t!("project.rule_affected").into_owned())
     }
@@ -712,21 +713,7 @@ impl ProjectPane {
     fn hidden_line(&self, reason: &Reason<'_>) -> String {
         let (list, step) = self.names(reason.list, reason.group, reason.step);
         let from = t!("project.step_hidden_by", list = list, step = step);
-        let tags = self.project.as_ref().map(|project| &project.state.tags);
-        let tags = tags.map_or(&[][..], Vec::as_slice);
-        let mut lists = self.lists.iter();
-        let path = lists.find(|(_, held)| held.id == reason.list.id);
-        let path = path.map(|(path, _)| path.as_path());
-        let steps = &self.project_steps;
-        let rule = rule_line_with(
-            reason.rule,
-            reason.list,
-            path,
-            steps,
-            &self.lists,
-            tags,
-            &self.tables.numbers(),
-        );
+        let rule = self.rule_line(reason.rule, Some(reason.list));
         format!("{from}\n{rule}")
     }
 
@@ -810,8 +797,11 @@ impl ProjectPane {
                         .map(|(ix, (link, next))| {
                             let from = self.full_name(link);
                             let to = self.full_name(next);
-                            let rules: Vec<String> =
-                                link.rules.iter().map(|rule| self.rule_line(rule)).collect();
+                            let rules: Vec<String> = link
+                                .rules
+                                .iter()
+                                .map(|rule| self.rule_line(rule, Some(link.list)))
+                                .collect();
                             let rule = rules.join("; ");
                             let line = t!(
                                 "project.rule_circle_line",
@@ -936,15 +926,20 @@ impl ProjectPane {
         )
     }
 
-    fn rule_line(&self, rule: &StepRule) -> String {
-        let Some(list) = &self.checklist else {
+    /// A rule in words. `of` is the checklist it is in if that may not be the open one: a copy has
+    /// tables with the same cells, which can be called something else by now.
+    fn rule_line(&self, rule: &StepRule, of: Option<&Checklist>) -> String {
+        let Some(list) = of.or(self.checklist.as_ref()) else {
             return String::new();
         };
         let tags = self
             .project
             .as_ref()
             .map_or(&[][..], |project| project.state.tags.as_slice());
-        let path = self.checklist_path.as_deref();
+        let mut lists = self.lists.iter();
+        let path = lists.find(|(_, held)| of.is_some_and(|of| of.id == held.id));
+        let path = path.map(|(path, _)| path.as_path());
+        let path = path.or(self.checklist_path.as_deref());
         let style = self.tables.numbers();
         rule_line_with(
             rule,

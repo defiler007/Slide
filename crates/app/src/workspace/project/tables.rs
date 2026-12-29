@@ -679,10 +679,7 @@ impl ProjectPane {
                     }
                 }
                 "c" => self.copy_cells(cx),
-                "x" => {
-                    self.copy_cells(cx);
-                    self.clear_cells(cx);
-                }
+                "x" => self.cut_cells(cx),
                 "v" => self.paste_cells(cx),
                 _ => self.undo_cells(cx),
             },
@@ -828,7 +825,7 @@ impl ProjectPane {
     }
 
     /// Goes on writing in the open cell.
-    fn back_to_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn back_to_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(editor) = &self.tables.editor {
             self.tables.picked = Some(Picked::one(&editor.step, editor.cell.clone()));
             self.tables.reveal.set(true);
@@ -1042,6 +1039,14 @@ impl ProjectPane {
     }
 
     /// Copies the picked cells as a spreadsheet does, the way they are shown.
+    fn cut_cells(&mut self, cx: &mut Context<Self>) {
+        self.copy_cells(cx);
+        if let Some(copied) = &mut self.tables.copied {
+            copied.cut = true;
+        }
+        self.clear_cells(cx);
+    }
+
     fn copy_cells(&mut self, cx: &mut Context<Self>) {
         let Some((picked, _, grid, _)) = self.picked_cells(cx) else {
             return;
@@ -1065,6 +1070,7 @@ impl ProjectPane {
             cells: cells
                 .map(|row| row.into_iter().cloned().collect())
                 .collect(),
+            cut: false,
         });
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
@@ -1079,7 +1085,13 @@ impl ProjectPane {
         let typed = arke_project::clipboard_cells(&text);
         let read = self.read_pasted(&typed, &picked.step, access, &grid, block);
         let cells = match read {
-            Ok(cells) => cells,
+            Ok(cells) => {
+                // From now on they are as if copied: only the first paste moves them.
+                if let Some(copied) = &mut self.tables.copied {
+                    copied.cut = false;
+                }
+                cells
+            }
             Err(bad) => {
                 self.error = Some(bad_text(&bad));
                 cx.notify();
@@ -1147,8 +1159,13 @@ impl ProjectPane {
             });
             return cells.collect::<Result<_, _>>().map(PastedCells::Each);
         }
+        // Past the last of rows that are many alike, others are added before what comes below.
+        let alike = grid.rows[block.top..].iter();
+        let alike = alike.take_while(|row| row.repeats).count();
+        let adds = access == Access::Fill && alike > 0 && !grid.fixed_rows;
         let read = |down: usize, right: usize, text: &String| {
             let there = grid.rows.get(block.top + down);
+            let there = there.filter(|_| !adds || down < alike);
             let row = there.unwrap_or(&grid.rows[block.top]);
             let cell = row.cells.get(block.left + right);
             let is_there = there.is_some() && cell.is_some();
@@ -1190,8 +1207,8 @@ impl ProjectPane {
                     let now = entries_of(draft.value.as_ref())
                         .cloned()
                         .unwrap_or_default();
-                    // Only this change goes, not what came since.
-                    let (back, _) = TableEntries::merged(&next, &was, &now);
+                    // Only this change goes, not what came since, also in the same cells.
+                    let (back, _) = TableEntries::merged(&next, &now, &was);
                     draft.value = AnswerValue::Table(back).unless_blank();
                 }
                 self.save_step(&last.step, cx);

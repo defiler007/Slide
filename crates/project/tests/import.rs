@@ -182,11 +182,12 @@ fn tags_come_with_the_items_that_have_them() {
         .iter()
         .map(|tag| (tag.name.as_str(), tag.color))
         .collect();
-    assert_eq!(names, [("Other", 7), ("Cash", 9), ("Bound", 2)]);
+    let came = [("Other", 7), ("Cash", 9), ("Bound", 2)];
+    assert_eq!(names, [&came[..], &[("Only in a rule", 4)]].concat());
     let here = steps(&held.here(&held.bank));
     assert_eq!(here.len(), 2);
     assert_eq!(here[0].tags, [own]);
-    assert_eq!(here[1].rules[0].tags, Vec::<u64>::new());
+    assert_eq!(here[1].rules[0].tags, [state.tags[3].id]);
     assert_eq!(here[1].rules[0].targets, [here[0].id.clone()]);
     assert_ne!(here[0].id, bank[0].id);
     let letter = held.here(&held.letter);
@@ -194,7 +195,7 @@ fn tags_come_with_the_items_that_have_them() {
     assert!(letter.is_file());
     assert_eq!(state.file_tags[&key], [state.tags[2].id]);
     let guids: BTreeSet<_> = state.tags.iter().map(|tag| tag.guid.clone()).collect();
-    assert_eq!(guids.len(), 3, "each has its own permanent id");
+    assert_eq!(guids.len(), 4, "each has its own permanent id");
 }
 
 #[test]
@@ -283,8 +284,34 @@ fn a_rule_about_a_tag_needs_what_has_the_tag() {
     // Nothing has this tag, and something that is gone does not count.
     rule(&held.bank, &bank[1].id, &["gone"], &[bare, 99]);
     rule(&held.bank, &bank[2].id, &["gone"], &[99]);
-    let all = Pick::all(&stock);
-    assert_eq!(cuts(&held, &all, false), [(Cut::NoTargets, Vec::new())]);
+    assert_eq!(cuts(&held, &Pick::all(&stock), false), []);
+}
+
+/// It is for the files that whoever works in the project adds.
+#[test]
+fn a_tag_that_nothing_in_the_library_has_comes_with_the_rule_about_it() {
+    let held = held();
+    let bank = steps(&held.bank);
+    let bare = make_tag(&held.library, "Bare", 1);
+    make_tag(&held.library, "Unused", 2);
+    rule(&held.bank, &bank[0].id, &[&bank[1].id], &[bare]);
+    // One of two things it hides comes along, and the rule with it.
+    let pick = held.pick(&[(&held.bank, Some(&bank[0].id))]);
+    let missing = vec![need(&held.bank, Some(&bank[1].id))];
+    assert_eq!(cuts(&held, &pick, false), [(Cut::SomeTargets, missing)]);
+    held.import(&held.pick(&[(&held.bank, Some(&bank[2].id))]));
+    let tags = |root: &Path| load_project(root).unwrap().state.tags;
+    assert!(tags(&held.client).is_empty(), "the rule stayed behind");
+
+    let made = create_project(held.dir.path(), "Fresh", &me())
+        .unwrap()
+        .root;
+    import_library(&made, held.dir.path(), "Audit", &me()).unwrap();
+    let names: Vec<_> = tags(&made).into_iter().map(|tag| tag.name).collect();
+    assert_eq!(names, ["Bare"]);
+    let inner = held.bank.strip_prefix(docs_dir(&held.library)).unwrap();
+    let here = steps(&docs_dir(&made).join(inner));
+    assert_eq!(here[0].rules[0].tags, [tags(&made)[0].id]);
 }
 
 #[test]

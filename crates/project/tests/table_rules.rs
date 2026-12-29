@@ -279,7 +279,11 @@ fn conditions_on_a_cell() {
     assert!(met(&not("0"), "-3") && !met(&not("0"), "0") && !met(&not("0"), ""));
     assert!(met(&is("low"), " LOW") && met(&not("low"), "high"));
     assert!(met(&RuleWhen::Contains("isk".into()), "High Risk"));
+    let holds = |text: &str| RuleWhen::Contains(text.into());
+    assert!(met(&holds("1500"), "1500.5") && met(&holds("5%"), "5%"));
     let date = "2026-12-31";
+    assert!(met(&holds(date), date) && !met(&holds("2026-12-30"), date));
+    assert!(met(&holds("12.2026"), date) && met(&holds("31/12"), date));
     assert!(met(&RuleWhen::Less(date.into()), "2026-12-30"));
     assert!(!met(&RuleWhen::Less(date.into()), date));
     assert!(met(&RuleWhen::AtLeast(date.into()), date));

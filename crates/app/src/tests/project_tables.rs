@@ -675,6 +675,31 @@ fn a_formula_fills_a_column_and_follows_what_users_enter(cx: &mut TestAppContext
     assert!(shown.unwrap().contains("| 42.00 |"));
 }
 
+#[gpui::test]
+fn a_formula_that_cannot_be_read_is_not_left_behind(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "A3");
+    write(cx, "=B2+(");
+    press_drawn(cx, "project-close-corner".into());
+    // It is still open there, to be put right.
+    write(cx, "1)");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "A3", "=B2+(1)");
+    // Cut out, a formula takes what it took before.
+    sheet.click(cx, "A3");
+    keys(cx, "ctrl-x");
+    wait_for(cx, "the formula to go", || sheet.text("A3").is_empty());
+    sheet.click(cx, "A4");
+    keys(cx, "ctrl-v");
+    sheet.wait_formula(cx, "A4", "=B2+(1)");
+    // Pasted again, it is a copy: it takes from the cells as far from it as before.
+    sheet.click(cx, "A2");
+    keys(cx, "ctrl-v");
+    sheet.wait_formula(cx, "A2", "=B1+(1)");
+}
+
 /// The builder takes over the open cell with all that it writes, and leaves it as it was.
 #[gpui::test]
 fn the_builder_goes_on_with_the_open_cell(cx: &mut TestAppContext) {

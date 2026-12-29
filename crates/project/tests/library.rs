@@ -287,7 +287,7 @@ fn a_library_is_renamed_with_its_folder_and_keeps_its_id() {
     save_library_info(&held.root, info, &me()).unwrap();
     let id = load_project(&held.root).unwrap().state.id;
     let next = rename_library(&held.root, "ISA audit", &me()).unwrap();
-    let found = libraries(held.dir.path());
+    let found = libraries(held.dir.path()).unwrap();
     assert_eq!(found.len(), 1);
     assert_eq!(
         (&found[0].root, found[0].name.as_str()),
@@ -302,7 +302,7 @@ fn a_library_is_renamed_with_its_folder_and_keeps_its_id() {
     );
     // Only the case of a letter.
     let next = rename_library(&next, "ISA Audit", &me()).unwrap();
-    assert_eq!(libraries(held.dir.path())[0].root, next);
+    assert_eq!(libraries(held.dir.path()).unwrap()[0].root, next);
     create_library(held.dir.path(), "Tax", &me()).unwrap();
     // Where the file system tells them apart, "tax" is another name.
     let taken = if cfg!(target_os = "linux") {
@@ -320,7 +320,7 @@ fn a_plain_folder_of_checklists_becomes_a_library() {
     fs::create_dir_all(plain.join("Cash")).unwrap();
     fs::copy(&held.list, plain.join("Cash").join("Bank.list")).unwrap();
     arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
-    let found = libraries(held.dir.path());
+    let found = libraries(held.dir.path()).unwrap();
     let names: Vec<_> = found
         .iter()
         .map(|library| (library.name.as_str(), library.is_set_up(), library.lists))
@@ -328,7 +328,7 @@ fn a_plain_folder_of_checklists_becomes_a_library() {
     assert_eq!(names, [("Audit", true, 1), ("Old", false, 1)]);
     set_up_library(&plain, &me()).unwrap();
     assert!(docs_dir(&plain).join("Cash").join("Bank.list").exists());
-    assert!(libraries(held.dir.path())[1].is_set_up());
+    assert!(libraries(held.dir.path()).unwrap()[1].is_set_up());
     assert!(set_up_library(&plain, &me()).is_err());
     // A project can still take its checklists from it.
     let client = held.dir.path().join("Client");
@@ -353,6 +353,32 @@ fn whoever_edits_a_library_may_change_everything_in_it() {
     assert!(!arke_project::may_archive(&state, &other));
     let project = arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
     assert!(join_library(&project.root, &other).is_err());
+}
+
+#[test]
+fn whoever_never_opened_a_library_can_rename_it() {
+    let held = held();
+    let other = Actor {
+        account: "eleni".into(),
+        name: "Eleni".into(),
+        initials: "EL".into(),
+    };
+    let next = rename_library(&held.root, "ISA audit", &other).unwrap();
+    let state = load_project(&next).unwrap().state;
+    assert_eq!((state.name.as_str(), state.members.len()), ("ISA audit", 2));
+    let nobody = Actor {
+        name: String::new(),
+        ..other
+    };
+    assert!(rename_library(&next, "Audit", &nobody).is_err());
+}
+
+#[test]
+fn a_folder_of_libraries_that_cannot_be_read_is_not_empty() {
+    let held = held();
+    let away = libraries(&held.dir.path().join("Away"));
+    assert!(matches!(away, Err(Error::Io { .. })));
+    assert!(libraries(Path::new("")).unwrap().is_empty(), "none is set");
 }
 
 fn answered(list: &Path) -> bool {
@@ -524,7 +550,7 @@ fn a_password_is_kept_as_a_hash_and_changed_only_by_who_knows_it() {
         let tried = set_password(&held.root, &me(), wrong, "mine");
         assert!(matches!(tried, Err(Error::WrongPassword)), "{wrong:?}");
     }
-    assert!(libraries(held.dir.path())[0].protected);
+    assert!(libraries(held.dir.path()).unwrap()[0].protected);
     // A copy is as well protected, and publishing goes on as before.
     let copy = duplicate_library(&held.root, "Audit 2", &me()).unwrap();
     assert!(check_password(&copy, "").is_err());
@@ -582,7 +608,7 @@ fn a_library_with_the_file_of_a_project_gets_its_own_type() {
     fs::rename(&entry, &old).unwrap();
 
     // Looking at it, or taking from it, changes nothing.
-    assert_eq!(libraries(held.dir.path()).len(), 1);
+    assert_eq!(libraries(held.dir.path()).unwrap().len(), 1);
     let client = arke_project::create_project(held.dir.path(), "Client", &me()).unwrap();
     arke_project::import_library(&client.root, held.dir.path(), "Audit", &me()).unwrap();
     assert!(old.is_file());

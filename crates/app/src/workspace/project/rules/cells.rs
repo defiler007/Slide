@@ -320,8 +320,9 @@ impl ProjectPane {
                             continue;
                         }
                         // Once for all of them: it names each one.
+                        let rule = self.rule_line(rule, Some(list));
                         let (list, from) = self.names(list, group, source);
-                        let tip = format!("{list} / {from}: {}", self.rule_line(rule));
+                        let tip = format!("{list} / {from}: {rule}");
                         let tip = SharedString::from(tip);
                         out.extend(spots.map(|spot| (spot.clone(), tip.clone())));
                     }

@@ -221,7 +221,14 @@ fn is_plain_number(text: &str) -> bool {
     all(whole)
         && all(after)
         && (whole == "0" || !whole.starts_with('0'))
-        && digits.bytes().filter(u8::is_ascii_digit).count() <= DIGITS
+        && kept_digits(whole, after) <= DIGITS
+}
+
+/// How many digits of a number count: zeros in front of it say only how small it is.
+fn kept_digits(whole: &str, after: &str) -> usize {
+    let mut digits = whole.bytes().chain(after.bytes()).peekable();
+    while digits.next_if_eq(&b'0').is_some() {}
+    digits.count()
 }
 
 /// Days from 30 December 1899 to a date.
@@ -467,9 +474,9 @@ impl NumberStyle {
         };
         let plain = self.without_groups(body)?;
         let (whole, after) = plain.split_once('.').unwrap_or((&plain, ""));
-        let digits = whole.len() + after.len();
+        let none = whole.is_empty() && after.is_empty();
         let is_code = whole.len() > 1 && whole.starts_with('0');
-        if digits == 0 || digits > DIGITS || is_code {
+        if none || kept_digits(whole, after) > DIGITS || is_code {
             return None;
         }
         let whole = if whole.is_empty() { "0" } else { whole };

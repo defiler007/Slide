@@ -266,13 +266,17 @@ impl TableEntries {
         count
     }
 
+    /// Takes an added row out. Those that come after it take its place among the others, so that
+    /// all of them stay in order.
     fn drop_added(&mut self, at: usize) {
         let gone = self.added.remove(at);
-        for added in &mut self.added {
-            if added.after.as_ref() == Some(&gone.id) {
-                added.after.clone_from(&gone.after);
-            }
+        let after = |added: &AddedRow| added.after.as_ref() == Some(&gone.id);
+        let (mut next, rest): (Vec<_>, Vec<_>) = self.added.drain(at..).partition(after);
+        for added in &mut next {
+            added.after.clone_from(&gone.after);
         }
+        self.added.extend(next);
+        self.added.extend(rest);
     }
 
     /// `self`, as someone sent it, with only what users may change since `held`.

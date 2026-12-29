@@ -25,7 +25,7 @@ pub(in crate::workspace::project) struct ImportPage {
     list: Option<PathBuf>,
     folder: PathBuf,
     /// The libraries. `None` until they were looked for.
-    held: Option<Vec<LibrarySummary>>,
+    held: Option<Result<Vec<LibrarySummary>, String>>,
     chosen: Option<PathBuf>,
     stock: Option<Result<LibraryStock, String>>,
     pick: Pick,
@@ -269,12 +269,17 @@ impl ProjectPane {
         let libraries = PathBuf::from(libraries_folder(cx));
         let own = self.project_folder();
         cx.spawn(async move |this, cx| {
-            let mut held = cx
+            let found = cx
                 .background_spawn(async move { arke_project::libraries(&libraries) })
                 .await;
-            held.retain(|library| Some(&library.root) != own.as_ref());
+            let found = found.map(|mut held| {
+                held.retain(|library| Some(&library.root) != own.as_ref());
+                held
+            });
             let _ = this.update(cx, |pane, cx| {
-                pane.change_import(cx, |page| page.held = Some(held));
+                pane.change_import(cx, |page| {
+                    page.held = Some(found.map_err(|error| error_text(&error)));
+                });
             });
         })
         .detach();
@@ -417,8 +422,10 @@ impl ProjectPane {
         if libraries_folder(cx).is_empty() {
             return vec![muted(t!("project.library_unset").to_string())];
         }
-        let Some(held) = &page.held else {
-            return vec![muted(t!("info.loading").to_string())];
+        let held = match &page.held {
+            None => return vec![muted(t!("info.loading").to_string())],
+            Some(Err(error)) => return vec![failed(error)],
+            Some(Ok(held)) => held,
         };
         if held.is_empty() {
             return vec![muted(t!("library.none").to_string())];

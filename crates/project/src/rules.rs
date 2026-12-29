@@ -25,7 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use crate::format::{AnswerType, AnswerValue, Checklist, Group, RuleWhen, Step, StepRule};
-use crate::table::{Book, CellId, Figure, Hidden, Look, NumberStyle, Spot};
+use crate::table::{Book, CellId, Figure, Hidden, Look, NumberStyle, Shape, Spot};
 
 /// A checklist with the tags that stand for all of it: its own and those of the folders it is in.
 #[derive(Clone, Copy, Debug)]
@@ -1035,9 +1035,18 @@ fn cell_matches(figure: &Figure, when: &RuleWhen) -> bool {
         RuleWhen::Equals(want) => equals(want),
         RuleWhen::Differs(want) => !equals(want),
         RuleWhen::Contains(want) => {
+            let whole = equals(want);
             let want = fold(want.strip_prefix('\'').unwrap_or(want));
             let text = figure.shown(None, &NumberStyle::default());
-            !want.is_empty() && fold(&text).contains(&want)
+            // Part of a date can be written with any sign between day and month.
+            let holds = match figure {
+                Figure::Number(_, Shape::Date) => text.contains(&want.replace(['.', '-'], "/")),
+                Figure::Number(number, _) => {
+                    text.contains(&want) || number.to_string().contains(&want)
+                }
+                _ => fold(&text).contains(&want),
+            };
+            !want.is_empty() && (whole || holds)
         }
         RuleWhen::Less(want) => compared(want, std::cmp::Ordering::is_lt),
         RuleWhen::AtMost(want) => compared(want, std::cmp::Ordering::is_le),
@@ -1066,13 +1075,14 @@ pub fn can_match(answer: AnswerType, rule: &StepRule) -> bool {
 }
 
 fn for_answer(answer: AnswerType, when: &RuleWhen) -> bool {
-    let has = |choice: &str| answer == AnswerType::Text || answer.choices().contains(&choice);
+    let has = |choice: &str| answer.choices().contains(&choice);
     match when {
         RuleWhen::Complete | RuleWhen::Incomplete | RuleWhen::Filled => true,
+        // What someone writes is in their own words, and these are not.
         RuleWhen::Yes => has("yes"),
         RuleWhen::No => has("no"),
         RuleWhen::Na => has("na"),
-        RuleWhen::Equals(want) => has(&fold(want)),
+        RuleWhen::Equals(want) => answer == AnswerType::Text || has(&fold(want)),
         RuleWhen::Contains(want) => {
             let want = fold(want);
             let mut choices = answer.choices().iter();
@@ -1563,6 +1573,7 @@ mod tests {
         assert!(for_answer(AnswerType::Completion, &equals("see_comment")));
         assert!(!for_answer(AnswerType::YesNoNa, &equals("see_comment")));
         assert!(for_answer(AnswerType::Text, &equals("anything")));
+        assert!(!for_answer(AnswerType::Text, &RuleWhen::Yes));
         assert!(for_answer(AnswerType::Completion, &RuleWhen::Filled));
         assert!(!for_answer(AnswerType::Text, &RuleWhen::Empty));
     }

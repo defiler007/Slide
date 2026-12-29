@@ -117,6 +117,8 @@ pub(super) struct Copied {
     pub(super) shown: Vec<Vec<String>>,
     pub(super) step: String,
     pub(super) cells: Vec<Vec<GridCell>>,
+    /// Whether they were cut out and are yet to be pasted. Their formulas still take what they did.
+    pub(super) cut: bool,
 }
 
 /// Why a cell with a formula shows a sign and no result.
@@ -305,7 +307,15 @@ impl ProjectPane {
         }
         if from == step {
             let book = &self.worked(defines).book;
-            return Ok(book.copied(step, &source.text, &source.id, &cell.id));
+            let copied = self.tables.copied.as_ref().filter(|copied| copied.cut);
+            return Ok(match copied {
+                Some(copied) => {
+                    let ids = copied.cells.iter().flatten().map(|cell| &cell.id);
+                    let ids: Vec<&CellId> = ids.collect();
+                    book.carried(step, &source.text, (&source.id, &cell.id), &ids)
+                }
+                None => book.copied(step, &source.text, &source.id, &cell.id),
+            });
         }
         // What it comes to. A sign or a text that looks like a formula is not one.
         Ok(match &source.figure {

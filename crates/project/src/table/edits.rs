@@ -233,10 +233,14 @@ impl Table {
         let was_formula = had.is_some_and(|cell| is_formula(&cell.text));
         // A new formula is the author's: users change it only if it is unlocked for them.
         let locks = is_formula(text) && !was_formula && setup.locked != Some(true);
+        // That lock goes with it, or nobody could fill the cell in.
+        let unlocks = was_formula && text.is_empty();
         self.with_cell(row, &id.column, |cell| {
             text.clone_into(&mut cell.text);
             if locks {
                 cell.setup.locked = Some(true);
+            } else if unlocks {
+                cell.setup.locked = None;
             }
         });
         Ok(())

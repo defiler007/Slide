@@ -69,9 +69,9 @@ pub use store::{
     tags_over,
 };
 pub use store::{
-    HistoryEvent, ProjectSummary, archive_project, checks_lost, forget_missing, list_is_locked,
-    locked_lists, may_archive, may_unlock, missing_files, project_summary, rebuild_checks,
-    unlock_checklist,
+    HistoryEvent, ProjectSummary, archive_project, checks_lost, forget_missing, holds_key,
+    list_is_locked, locked_lists, may_archive, may_unlock, missing_files, project_summary,
+    rebuild_checks, unlock_checklist,
 };
 pub use store::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,

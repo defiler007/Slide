@@ -274,7 +274,14 @@ impl Workspace {
                 if let Some(desk) = this.library_desk.as_mut()
                     && desk.folder == folder
                 {
-                    desk.held = Some(held);
+                    match held {
+                        Ok(held) => desk.held = Some(held),
+                        Err(error) => {
+                            desk.held = None;
+                            // What was just tried and failed is said first.
+                            desk.error.get_or_insert_with(|| error_text(&error));
+                        }
+                    }
                     cx.notify();
                 }
             });

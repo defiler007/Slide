@@ -1773,6 +1773,31 @@ fn a_comment_being_typed_is_saved_when_the_tab_closes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_group_title_being_typed_is_saved_when_the_checklist_closes(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Titles");
+    let list = planning_list(&project);
+    let group = arke_project::load_checklist(&list).unwrap().groups[0]
+        .id
+        .clone();
+    let step = first_step(&list);
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &step.id);
+    press_drawn(cx, "bar-author-mode".into());
+    super::project_library::right_click(cx, drawn(format!("project-group-{group}")));
+    press_drawn(cx, "group-menu-rename".into());
+    cx.simulate_input("Typed last");
+    press_drawn(cx, "project-close-corner".into());
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while arke_project::load_checklist(&list).unwrap().groups[0].title != "Typed last" {
+        assert!(Instant::now() < deadline, "the title is saved");
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[gpui::test]
 fn undoing_a_delete_in_the_project_brings_its_sign_off_back(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Undo");

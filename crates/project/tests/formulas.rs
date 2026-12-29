@@ -306,6 +306,80 @@ fn rows_of_users_count_in_the_sums() {
     );
 }
 
+#[test]
+fn a_share_is_of_the_whole_with_the_rows_of_users() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let path = list(&root, "Shares", &["T"]);
+    let on: [&Path; 1] = [&path];
+    write(
+        &on,
+        "T",
+        &[
+            ("B2", "=A2/SUM(A$2:A$3)"),
+            ("B3", "=A3/SUM(A$2:A$3)"),
+            ("C2", "=SUM(A$2:A2)"),
+            ("C3", "=SUM(A$2:A3)"),
+        ],
+    );
+    let mut held = load_checklist(&path).unwrap();
+    let mut step = step(&held, "T");
+    let table = step.table.clone().unwrap();
+    let mut entries = TableEntries::default();
+    let first = id(&step, "A2").row;
+    let last = id(&step, "A3").row;
+    let new = entries.add_row(&table, &last, true).unwrap();
+    let rows = [first, last, new];
+    for (row, text) in rows.iter().zip(["1", "2", "5"]) {
+        let cell = CellId::new(row, &id(&step, "A1").column);
+        assert!(entries.write(&table, &cell, text));
+    }
+    step.answer.value = Some(AnswerValue::Table(entries));
+    let steps = held.groups.iter_mut().flat_map(|group| &mut group.steps);
+    for held in steps.filter(|held| held.id == step.id) {
+        held.clone_from(&step);
+    }
+    let book = Book::of_lists([&held]);
+    let results = book.work_out(&[&step.id], &Hidden::default());
+    let column = |name: &str| -> Vec<f64> {
+        let column = id(&step, name).column;
+        let cells = rows.iter().map(|row| CellId::new(row, &column));
+        cells
+            .map(|cell| match results.figure(&step.id, &cell) {
+                Some(Figure::Number(number, _)) => *number,
+                other => panic!("{other:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(column("B1"), [0.125, 0.25, 0.625]);
+    assert_eq!(column("C1"), [1., 3., 8.], "a running sum ends in its row");
+}
+
+#[test]
+fn a_formula_that_is_cut_out_still_takes_what_it_took() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let path = list(&root, "Cut", &["T"]);
+    let on: [&Path; 1] = [&path];
+    write(&on, "T", &[("C1", "=A1*$B$1+SUM(A1:B1)")]);
+    let held = load_checklist(&path).unwrap();
+    let step = step(&held, "T");
+    let book = Book::of_lists([&held]);
+    let from = id(&step, "C1");
+    let text = grid(&step).cell(&from).unwrap().text.clone();
+    let cut = |with: &[&str], to: &str| {
+        let to = id(&step, to);
+        let with: Vec<CellId> = with.iter().map(|name| id(&step, name)).collect();
+        let with: Vec<&CellId> = with.iter().collect();
+        let text = book.carried(&step.id, &text, (&from, &to), &with);
+        book.typed(&step.id, &to, &text, &PLAIN)
+    };
+    assert_eq!(cut(&["C1"], "C3"), "=A1*$B$1+SUM(A1:B1)");
+    // What goes along is taken from where it goes.
+    assert_eq!(cut(&["A1", "B1", "C1"], "C3"), "=A3*$B$3+SUM(A3:B3)");
+    assert_eq!(cut(&["B1", "C1"], "C3"), "=A1*$B$3+SUM(A1:B1)");
+}
+
 fn row_of(table: &arke_project::Table, ix: usize) -> String {
     table.rows[ix].id.clone()
 }

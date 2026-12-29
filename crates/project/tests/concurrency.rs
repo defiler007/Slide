@@ -1139,3 +1139,79 @@ fn the_codes_of_new_steps_begin_as_the_checklist_is_called() {
     let digits = rename(&make(), "2026").unwrap();
     assert_eq!(codes(&digits), ["NEW-001"]);
 }
+
+/// The only mark of an open checklist in a project.
+fn open_mark(root: &std::path::Path) -> std::path::PathBuf {
+    let dir = root.join(".slide-data").join("open");
+    let mut marks = fs::read_dir(dir).unwrap().flatten();
+    marks.next().unwrap().path()
+}
+
+#[test]
+fn how_old_a_mark_is_goes_by_the_disk_and_not_by_what_it_says() {
+    let dir = tempfile::tempdir().unwrap();
+    let admin = actor("OFFICE\\maria", "Maria", "MA");
+    let project = create_project(dir.path(), "Client Clock", &admin).unwrap();
+    let list = docs(&project).join("Planning").join("Planning.list");
+    mark_list_open(&list, &admin).unwrap();
+    let mark = open_mark(&project.root);
+    // The computer that wrote it is an hour behind.
+    let text = fs::read_to_string(&mark).unwrap();
+    let mut held: serde_json::Value = serde_json::from_str(&text).unwrap();
+    held["at"] = (held["at"].as_u64().unwrap() - 3600).into();
+    fs::write(&mark, held.to_string()).unwrap();
+    assert!(list_is_open(&project.root, &list));
+    // One that nobody has written for a while is a leftover.
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    let file = fs::OpenOptions::new().write(true).open(&mark).unwrap();
+    file.set_modified(old).unwrap();
+    drop(file);
+    assert!(!list_is_open(&project.root, &list));
+}
+
+#[test]
+fn a_checklist_is_moved_only_after_a_save_of_it_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let admin = actor("OFFICE\\maria", "Maria", "MA");
+    let project = create_project(dir.path(), "Client Wait", &admin).unwrap();
+    let list = docs(&project).join("Planning").join("Planning.list");
+    let id = load_checklist(&list).unwrap().id;
+    let locks = project.root.join(".slide-data").join("locks");
+    fs::create_dir_all(&locks).unwrap();
+    let lock = locks.join(format!("{id}.lock"));
+    fs::write(&lock, "a save").unwrap();
+    std::thread::scope(|scope| {
+        let moving = scope.spawn(|| {
+            let planning = docs(&project).join("Planning");
+            rename_item(&project.root, &planning, "Plan", &admin).unwrap()
+        });
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(list.exists() && !moving.is_finished());
+        fs::remove_file(&lock).unwrap();
+        assert!(moving.join().unwrap().join("Planning.list").exists());
+    });
+}
+
+#[test]
+#[cfg(windows)]
+fn a_signed_checklist_stays_locked_under_its_name_in_other_capitals() {
+    let dir = tempfile::tempdir().unwrap();
+    let admin = actor("OFFICE\\maria", "Maria", "MA");
+    let project = create_project(dir.path(), "Client Case", &admin).unwrap();
+    let list = docs(&project).join("Planning").join("Planning.list");
+    set_sign_mark(&project.root, &list, &admin, "preparer", true).unwrap();
+    let planning = docs(&project).join("Planning");
+    rename_item(&project.root, &planning, "PLANNING", &admin).unwrap();
+    // A page that has it open still has the old name.
+    let start = load_checklist(&list).unwrap();
+    let patch = StepPatch {
+        step_id: start.groups[0].steps[0].id.clone(),
+        expected_revision: 0,
+        value: Some(AnswerValue::Choice("yes".into())),
+        comment: String::new(),
+        complete: true,
+    };
+    let refused = save_answers(&list, &[patch], &admin);
+    assert!(matches!(refused, Err(arke_project::Error::SignedLocked)));
+    assert!(arke_project::list_is_locked(&project.root, &list));
+}

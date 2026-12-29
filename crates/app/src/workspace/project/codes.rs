@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use super::library::{LibraryBox, OpenBox, failed, muted, row_of};
-use super::{ProjectPane, actor, grown_project_field, shown_title};
+use super::{ProjectPane, Unsaved, actor, grown_project_field, shown_title};
 use crate::a11y::A11yExt as _;
 use crate::components::{Button, Segmented, segment};
 use crate::keynav::KeyStop as _;
@@ -118,18 +118,18 @@ impl ProjectPane {
         }
         let who = actor(cx);
         cx.spawn_in(window, async move |this, cx| {
-            let done = cx
+            let (done, refused) = cx
                 .background_spawn({
                     let path = path.clone();
                     async move {
-                        if let Some(mut unsaved) = unsaved {
-                            unsaved.save()?;
-                        }
-                        arke_project::renumber_steps(&path, &begin, which, &who)
+                        Unsaved::save_first(unsaved, || {
+                            arke_project::renumber_steps(&path, &begin, which, &who)
+                        })
                     }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
+                pane.keep_refused(refused);
                 let done = done.map(|list| {
                     if pane.checklist_path.as_ref() == Some(&path) {
                         // They show the codes from before.

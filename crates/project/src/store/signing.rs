@@ -44,7 +44,15 @@ pub fn locked_lists(root: &Path) -> Result<BTreeSet<String>, Error> {
 /// sign-offs cannot be read.
 #[must_use]
 pub fn list_is_locked(root: &Path, path: &Path) -> bool {
-    locked_lists(root).map_or(true, |locked| locked.contains(&signoff_key(root, path)))
+    locked_lists(root).map_or(true, |locked| holds_key(&locked, &signoff_key(root, path)))
+}
+
+/// Whether one of the `keys` is of the item with this `key`. On Windows an item keeps being the
+/// same one when only the capitals in its name change, and a page can still have it as it was.
+#[must_use]
+pub fn holds_key(keys: &BTreeSet<String>, key: &str) -> bool {
+    let same = |held: &String| held.to_lowercase() == key.to_lowercase();
+    keys.contains(key) || (cfg!(windows) && keys.iter().any(same))
 }
 
 /// Whether `actor` may unlock a checklist with these sign-offs.

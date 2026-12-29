@@ -150,6 +150,10 @@ pub(super) struct Item {
     /// The same for a checklist's groups and steps.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     parts: BTreeMap<String, String>,
+    /// Where it was when it was first published: what was taken before that knows it by its place.
+    /// Empty if that is not known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    first: String,
 }
 
 /// An item as it is now.
@@ -171,6 +175,12 @@ impl Seen {
             None => Some(ChangeKind::New),
             Some(was) => (was.look != self.look).then_some(ChangeKind::Changed),
         }
+    }
+
+    /// Where it was when it was first published, for [`Item::first`].
+    fn first(&self, root: &Path) -> String {
+        let was = self.was.as_ref();
+        was.map_or_else(|| signoff_key(root, &self.path), |was| was.first.clone())
     }
 
     /// Whether the item itself does not say the version it has, though it did not change: it was in
@@ -353,10 +363,18 @@ pub fn set_up_library(root: &Path, actor: &Actor) -> Result<(), Error> {
     Ok(())
 }
 
-/// The libraries in `folder`, by name. A project that was put there is none.
-#[must_use]
-pub fn libraries(folder: &Path) -> Vec<LibrarySummary> {
-    super::list_libraries(folder)
+/// The libraries in `folder`, by name. A project that was put there is none. Without a folder there
+/// are none.
+///
+/// # Errors
+///
+/// Fails when the folder cannot be read, such as on a drive that is away.
+pub fn libraries(folder: &Path) -> Result<Vec<LibrarySummary>, Error> {
+    if folder.as_os_str().is_empty() {
+        return Ok(Vec::new());
+    }
+    fs::read_dir(folder).map_err(|e| Error::io(folder, e))?;
+    let found = super::list_libraries(folder)
         .into_iter()
         .filter_map(|name| {
             let root = folder.join(&name);
@@ -381,7 +399,8 @@ pub fn libraries(folder: &Path) -> Vec<LibrarySummary> {
                 protected,
             })
         })
-        .collect()
+        .collect();
+    Ok(found)
 }
 
 /// Lets the person work in a library: whoever may open it for editing may change everything in it.
@@ -467,7 +486,8 @@ pub fn check_library_name(root: &Path, name: &str) -> Result<PathBuf, Error> {
     Ok(dest)
 }
 
-/// Gives a library and its folder another name. Its id stays.
+/// Gives a library and its folder another name. Its id stays. Whoever does it works in the library
+/// from then on, as if they had opened it.
 ///
 /// # Errors
 ///
@@ -478,13 +498,12 @@ pub fn rename_library(root: &Path, name: &str, actor: &Actor) -> Result<PathBuf,
     if project.state.name == name {
         return Ok(root.to_path_buf());
     }
-    require_structure(root, actor)?;
     let dest = check_library_name(root, &name)?;
+    let mut state = join_library(root, actor)?;
     if dest != root {
         rename_soon(root, &dest).map_err(|e| Error::io(root, e))?;
     }
     let old = slide_file_in(&dest);
-    let mut state = project.state;
     state.name.clone_from(&name);
     let slide = ProjectFile {
         name: name.clone(),
@@ -649,6 +668,8 @@ pub(super) struct Stable {
     pub(super) at: u64,
     /// The SHA-256 of a file, or how a checklist looks.
     pub(super) content: String,
+    /// Where it was when it was first published, or is now if that is not known.
+    pub(super) first: PathBuf,
 }
 
 /// What a library offers.
@@ -656,23 +677,38 @@ pub(super) struct PublishedItems {
     pub(super) stable: BTreeMap<String, Stable>,
     /// The ids of all that was published last.
     pub(super) record: BTreeSet<String>,
-    /// What was changed since, by name.
+    /// What was changed since or cannot be read, by name.
     pub(super) waiting: Vec<String>,
+    /// The groups and steps of the checklists that cannot be read.
+    pub(super) unread: BTreeSet<String>,
 }
 
 pub(super) fn published_items(root: &Path) -> Result<PublishedItems, Error> {
     let (project, _) = load_library(root)?;
-    let (seen, gone) = survey(root, &project.state)?;
+    let mut unread = Vec::new();
+    let (seen, gone) = survey(root, &project.state, Some(&mut unread))?;
     let mut out = PublishedItems {
         stable: BTreeMap::new(),
         record: read_record(root)?.items.into_keys().collect(),
         waiting: Vec::new(),
+        unread: BTreeSet::new(),
     };
+    for (path, was) in unread {
+        out.waiting.push(super::key_name(&path));
+        out.unread
+            .extend(was.into_iter().flat_map(|was| was.parts.into_keys()));
+    }
     for item in seen {
         match (&item.was, item.change()) {
             (Some(was), None) => {
+                let first = if was.first.is_empty() {
+                    item.path.clone()
+                } else {
+                    root.join(&was.first)
+                };
                 let is = Stable {
                     path: item.path,
+                    first,
                     kind: item.kind,
                     version: was.version,
                     at: was.at,
@@ -691,8 +727,16 @@ pub(super) fn published_items(root: &Path) -> Result<PublishedItems, Error> {
 /// What was published and is no longer there, by id.
 type Gone = Vec<(String, Item)>;
 
+/// What cannot be read, with what was published of it.
+type Unread = Vec<(PathBuf, Option<Item>)>;
+
 /// Everything in the library, with what was published of it, and what is no longer there, by id.
-fn survey(root: &Path, state: &ProjectState) -> Result<(Vec<Seen>, Gone), Error> {
+/// What cannot be read goes into `unread`; without that, it is an error.
+fn survey(
+    root: &Path,
+    state: &ProjectState,
+    mut unread: Option<&mut Unread>,
+) -> Result<(Vec<Seen>, Gone), Error> {
     let mut held = read_record(root)?.items;
     let mut paths = Vec::new();
     walk(&docs_dir(root), &mut paths)?;
@@ -704,7 +748,17 @@ fn survey(root: &Path, state: &ProjectState) -> Result<(Vec<Seen>, Gone), Error>
     let mut seen = Vec::with_capacity(paths.len());
     for (path, kind) in paths {
         let key = signoff_key(root, &path);
-        let (own, content, parts) = contents(&path, kind)?;
+        let (own, content, parts) = match (contents(&path, kind), &mut unread) {
+            (Ok(read), _) => read,
+            (Err(_), Some(unread)) => {
+                let mut was = held.iter();
+                let was = was.find(|(_, item)| item.path == key && !item.gone);
+                let was = was.map(|(id, _)| id.clone());
+                unread.push((path, was.and_then(|id| held.remove(&id))));
+                continue;
+            }
+            (Err(error), None) => return Err(error),
+        };
         let id = if kind == ItemKind::Checklist {
             own
         } else {
@@ -765,7 +819,7 @@ pub(super) fn shown_key(key: &str) -> String {
 /// Fails when this is no library or something in it cannot be read.
 pub fn library_changes(root: &Path) -> Result<Vec<LibraryChange>, Error> {
     let (project, _) = load_library(root)?;
-    let (seen, gone) = survey(root, &project.state)?;
+    let (seen, gone) = survey(root, &project.state, None)?;
     let removed = gone.into_iter().map(|(_, item)| LibraryChange {
         path: shown_key(&item.path),
         item: item.kind,
@@ -808,7 +862,7 @@ pub fn publish_library(
         return Err(Error::VersionTooLow);
     }
     let state = project.state;
-    let (seen, gone) = survey(root, &state)?;
+    let (seen, gone) = survey(root, &state, None)?;
     lists_are_writable(&seen)?;
     let count = |kind| {
         seen.iter()
@@ -865,8 +919,9 @@ pub fn publish_library(
             }
         }
         record.items.insert(
-            item.id,
+            item.id.clone(),
             Item {
+                first: item.first(root),
                 path: signoff_key(root, &item.path),
                 gone: false,
                 kind: item.kind,

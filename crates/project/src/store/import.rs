@@ -130,6 +130,10 @@ pub(super) struct ListBase {
     /// An empty one is the checklist itself.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub(super) undecided: BTreeSet<String>,
+    /// What the library dropped since: its ids there, by those here. A formula that names it here
+    /// was not changed by that.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) dropped: BTreeMap<String, String>,
     /// Which version the library's checklist is, as it is there now.
     #[serde(skip)]
     pub(super) is: Option<ListVersion>,
@@ -296,6 +300,7 @@ impl LibraryStock {
             list,
             tags: guids,
             undecided: BTreeSet::new(),
+            dropped: BTreeMap::new(),
             is,
         }
     }
@@ -431,6 +436,38 @@ impl Pick {
     }
 }
 
+/// What has each tag of the library.
+pub(super) fn carriers(stock: &LibraryStock) -> HashMap<u64, Vec<Need>> {
+    let mut out: HashMap<u64, Vec<Need>> = HashMap::new();
+    // What was deleted with another program still has its tags.
+    let all = Pick::all(stock);
+    let is_there = |path: &PathBuf| all.items.contains(path) || all.lists.contains_key(path);
+    for (path, tags) in stock.file_tags.iter().filter(|(path, _)| is_there(path)) {
+        for tag in tags {
+            let item = Need {
+                path: path.clone(),
+                part: None,
+            };
+            out.entry(*tag).or_default().push(item);
+        }
+    }
+    for (path, list) in &stock.lists {
+        for group in &list.groups {
+            let steps = group.steps.iter().map(|step| (&step.id, &step.tags));
+            for (id, tags) in std::iter::once((&group.id, &group.tags)).chain(steps) {
+                for tag in tags {
+                    let part = Need {
+                        path: path.clone(),
+                        part: Some(id.clone()),
+                    };
+                    out.entry(*tag).or_default().push(part);
+                }
+            }
+        }
+    }
+    out
+}
+
 /// Which rules `pick` would not take along as they are. With `parts_only`, for an import into a
 /// checklist, only groups and steps come.
 #[must_use]
@@ -442,30 +479,15 @@ pub fn cut_rules(stock: &LibraryStock, pick: &Pick, parts_only: bool) -> Vec<Cut
         part: Some(id.to_owned()),
     };
     let mut places: HashMap<&str, Vec<&Path>> = HashMap::new();
-    let mut carriers: HashMap<u64, Vec<Need>> = HashMap::new();
-    // What was deleted with another program still has its tags.
-    let all = Pick::all(stock);
-    let is_there = |path: &PathBuf| all.items.contains(path) || all.lists.contains_key(path);
-    for (path, tags) in stock.file_tags.iter().filter(|(path, _)| is_there(path)) {
-        for tag in tags {
-            let item = Need {
-                path: path.clone(),
-                part: None,
-            };
-            carriers.entry(*tag).or_default().push(item);
-        }
-    }
     for (path, list) in &stock.lists {
         for group in &list.groups {
-            let steps = group.steps.iter().map(|step| (&step.id, &step.tags));
-            for (id, tags) in std::iter::once((&group.id, &group.tags)).chain(steps) {
+            let steps = group.steps.iter().map(|step| &step.id);
+            for id in std::iter::once(&group.id).chain(steps) {
                 places.entry(id).or_default().push(path);
-                for tag in tags {
-                    carriers.entry(*tag).or_default().push(part(path, id));
-                }
             }
         }
     }
+    let carriers = carriers(stock);
     let live = |tag: &u64| stock.tags.iter().any(|held| held.id == *tag);
     let mut out = Vec::new();
     for (path, list) in &stock.lists {
@@ -485,19 +507,19 @@ pub fn cut_rules(stock: &LibraryStock, pick: &Pick, parts_only: bool) -> Vec<Cut
                             needs.insert(part(held, target));
                         }
                     }
-                    let mut bare = false;
+                    // A tag that nothing has comes with the rule.
+                    let mut any = false;
                     for tag in rule.tags.iter().filter(|tag| live(tag)) {
                         match carriers.get(tag) {
                             Some(held) => needs.extend(held.iter().cloned()),
-                            None => bare = true,
+                            None => any = comes,
                         }
                     }
-                    let any = needs.iter().any(&taken);
+                    any |= needs.iter().any(&taken);
                     let missing: Vec<Need> =
                         needs.into_iter().filter(|need| !taken(need)).collect();
-                    let uncut = missing.is_empty() && !bare;
                     let cut = match (comes, any) {
-                        (true, _) if uncut => continue,
+                        (true, _) if missing.is_empty() => continue,
                         (true, true) => Cut::SomeTargets,
                         (true, false) => Cut::NoTargets,
                         (false, true) => Cut::NoSource,
@@ -654,9 +676,11 @@ impl Import<'_> {
     }
 
     /// Makes the tags that come along, unless the project has one of that name. Their ids here, by
-    /// the ids they have in the library.
+    /// the ids they have in the library. One that only rules name is for what the project adds, and
+    /// comes with them.
     fn bring_tags(&self, with_items: bool) -> Result<HashMap<u64, u64>, Error> {
         let mut used: BTreeSet<u64> = BTreeSet::new();
+        let carriers = carriers(self.stock);
         if with_items {
             for path in self.pick.items.iter().chain(self.pick.lists.keys()) {
                 used.extend(self.stock.tags_of(path));
@@ -664,12 +688,15 @@ impl Import<'_> {
         }
         for (path, ids) in &self.pick.lists {
             for group in self.stock.list(path).iter().flat_map(|list| &list.groups) {
-                let steps = group.steps.iter().map(|step| (&step.id, &step.tags));
-                for (_, tags) in std::iter::once((&group.id, &group.tags))
+                let steps = group.steps.iter();
+                let steps = steps.map(|step| (&step.id, &step.tags, &step.rules));
+                for (_, tags, rules) in std::iter::once((&group.id, &group.tags, &group.rules))
                     .chain(steps)
-                    .filter(|(id, _)| ids.contains(*id))
+                    .filter(|(id, ..)| ids.contains(*id))
                 {
                     used.extend(tags);
+                    let named = rules.iter().flat_map(|rule| &rule.tags);
+                    used.extend(named.filter(|tag| !carriers.contains_key(tag)));
                 }
             }
         }
@@ -858,6 +885,12 @@ impl Import<'_> {
                 place: String::new(),
             }
         });
+        // What came and is deleted later is not offered as new.
+        let came = self.placed.iter().map(|(from, _)| from);
+        held.known.extend(came.map(|from| {
+            let published = self.stock.published.get(from);
+            published.map_or_else(|| early_id(&self.stock.root, from), |(id, ..)| id.clone())
+        }));
         // Steps for a checklist are put nowhere: the first folder that is chosen counts.
         if held.place.is_empty() {
             held.place = place;
@@ -904,6 +937,7 @@ impl Import<'_> {
                 list.taken.push(is);
             }
             list.groups.extend(incoming.groups);
+            self.placed.push((from, dest.to_path_buf()));
         }
         list.revision = list.revision.saturating_add(1);
         write_list(&root, dest, &mut list)?;

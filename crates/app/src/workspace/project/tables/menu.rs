@@ -292,10 +292,7 @@ impl ProjectPane {
         let step = picked.step.clone();
         match act {
             Act::Copy => self.copy_cells(cx),
-            Act::Cut => {
-                self.copy_cells(cx);
-                self.clear_cells(cx);
-            }
+            Act::Cut => self.cut_cells(cx),
             Act::Paste => self.paste_cells(cx),
             Act::Clear => self.clear_cells(cx),
             Act::InsertRow(below) => self.add_row_beside(below, cx),

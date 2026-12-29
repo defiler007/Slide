@@ -494,15 +494,25 @@ impl Sheet {
         let (Some(last), Some(right)) = (row(to), column(to)) else {
             return Area::Gone;
         };
+        let (top, bottom) = if first <= last {
+            (&link.from, to)
+        } else {
+            (to, &link.from)
+        };
         let (mut first, mut last) = (first.min(last), first.max(last));
-        // Rows that users added at its ends belong to it, unless the formula is in one.
+        // Rows that users added at its ends belong to it, unless the formula is in one: a running
+        // sum goes no further than its own row. An end with a `$` is the same for every row.
         let is_own = |ix: usize| own == Some(self.rows[ix].id.as_str());
-        if !is_own(last) {
-            while last + 1 < self.rows.len() && self.rows[last + 1].added && !is_own(last + 1) {
+        let stops = |end: &Corner, ix: usize| !end.stays_row && is_own(ix);
+        if !stops(bottom, last) {
+            while last + 1 < self.rows.len()
+                && self.rows[last + 1].added
+                && !stops(bottom, last + 1)
+            {
                 last += 1;
             }
         }
-        while first > 0 && !is_own(first) && !is_own(first - 1) {
+        while first > 0 && !stops(top, first) && !stops(top, first - 1) {
             let above = &self.rows[first - 1];
             let like = above.like.as_ref();
             let within = |like: &String| self.rows[first..=last].iter().any(|row| row.id == *like);
@@ -1359,6 +1369,41 @@ impl Book {
                     let ids = grid.columns.iter().map(|column| &column.id);
                     corner.column = moved(ids, &corner.column, a.1, b.1);
                 }
+            }
+        })
+    }
+
+    /// As [`Self::copied`] for a cell that was cut out together with the `others`: it still takes
+    /// what it took, but for what was cut out with it, which it takes where that goes.
+    #[must_use]
+    pub fn carried(
+        &self,
+        step: &str,
+        formula: &str,
+        (from, to): (&CellId, &CellId),
+        others: &[&CellId],
+    ) -> String {
+        let Some(at) = self.steps.get(step).copied() else {
+            return formula.to_owned();
+        };
+        let grid = &self.sheets[at].grid;
+        let (Some(a), Some(b)) = (grid.place(from), grid.place(to)) else {
+            return formula.to_owned();
+        };
+        relinked(formula, |link| {
+            let is_cut = |corner: &Corner| {
+                let mut others = others.iter();
+                others.any(|id| id.row == corner.row && id.column == corner.column)
+            };
+            let own = self.target(at, link) == Some(at);
+            if !own || !link.corners().all(|corner| is_cut(corner)) {
+                return;
+            }
+            for corner in link.corners() {
+                let rows = grid.rows.iter().map(|row| &row.id);
+                corner.row = moved(rows, &corner.row, a.0, b.0);
+                let columns = grid.columns.iter().map(|column| &column.id);
+                corner.column = moved(columns, &corner.column, a.1, b.1);
             }
         })
     }

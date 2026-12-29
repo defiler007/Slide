@@ -8,6 +8,7 @@
 //! version. All is worked out in memory first ([`preview_update`]), rules included, and only what
 //! was shown there is written ([`apply_update`]).
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 
@@ -22,7 +23,7 @@ use super::merge::{
     self, Field, FieldNews, Form, Names, Part, Skeleton, There, Value, are_opposed, arranged, form,
     meet, merged_set, own, part_news, part_rules,
 };
-use super::signing::locked_lists;
+use super::signing::{holds_key, locked_lists};
 use super::{
     ADOPT_LOCK, Actor, Checklist, DATA_DIR, Error, LibraryStock, NEW_STEP_TEXT, PROJECT_LOCK, Path,
     PathBuf, ProjectState, adopt_all_lists, append_history, docs_dir, hash_file_sha256,
@@ -34,6 +35,7 @@ use crate::format::{
     AnswerType, ItemOrigin, LibraryOrigin, ListVersion, PartVersion, Release, Step, StepRule,
 };
 use crate::rules::{MAX_CIRCLES, Placed, can_match, circles};
+use crate::table::{Table, aim_list};
 use crate::{ChangeKind, ItemKind, ProjectTag, Spot, Version};
 
 /// What is new in one library.
@@ -257,7 +259,7 @@ fn read_depot(root: &Path) -> Result<Depot, Error> {
     let lists = stock.lists.iter();
     let parts = lists.flat_map(|(_, list)| super::import::part_ids(list));
     Ok(Depot {
-        parts: parts.collect(),
+        parts: parts.chain(found.unread).collect(),
         releases: info.releases,
         stable,
         record: found.record,
@@ -327,10 +329,12 @@ fn read_world(root: &Path) -> Result<World, Error> {
 /// Gives what was taken before the library was published the ids it has since.
 fn name_early(world: &mut World, depot: &Depot) {
     let library = depot.stock.id.as_str();
-    let ids: HashMap<String, &String> = depot
-        .stable
-        .iter()
-        .map(|(id, item)| (early_id(&depot.stock.root, &item.path), id))
+    let mut items: Vec<_> = depot.stable.iter().collect();
+    // Of several that were in one place, the last counts: the one that still is there.
+    items.sort_by_key(|(_, item)| item.first == item.path);
+    let ids: HashMap<String, &String> = items
+        .into_iter()
+        .map(|(id, item)| (early_id(&depot.stock.root, &item.first), id))
         .collect();
     let origins = &mut world.state.origins;
     let items = origins.items.values_mut();
@@ -369,6 +373,8 @@ struct Here {
     places: HashMap<String, Vec<(String, String)>>,
     /// The library's part for each of the project's.
     mothers: HashMap<String, String>,
+    /// The same for those that the library dropped.
+    dropped: HashMap<String, String>,
     parts: BTreeSet<String>,
     tags: BTreeSet<String>,
 }
@@ -382,6 +388,9 @@ impl Here {
                 for (here, part) in is.parts.iter().filter(|(here, _)| there.contains(*here)) {
                     out.add(&list.id, here, &part.id);
                 }
+                let base = world.bases.get(&is.base);
+                out.dropped
+                    .extend(base.map_or_default(|base| base.dropped.clone()));
             }
         }
         let held = world.state.tags.iter().map(|tag| tag.id);
@@ -411,7 +420,15 @@ impl Here {
     /// The library's id of a step, or its own if it is none of the library's. A formula works with
     /// both: see [`Book`](crate::Book).
     fn mother(&self, id: &str) -> String {
-        self.mothers.get(id).map_or(id, String::as_str).to_owned()
+        let mother = self.mothers.get(id).or_else(|| self.dropped.get(id));
+        mother.map_or(id, String::as_str).to_owned()
+    }
+
+    /// The project's id for a step that a formula in the checklist `list` names by either. The
+    /// library's stays if the project has no such step.
+    fn step(&self, list: &str, id: &str) -> String {
+        let here = self.id(list, id).filter(|_| !self.mothers.contains_key(id));
+        here.map_or(id, String::as_str).to_owned()
     }
 
     /// The id that the library's `mother` has here, seen from the checklist `list`.
@@ -757,6 +774,11 @@ fn after_of(world: &World, depot: &Depot, here: &Here, picks: Option<&Picks>) ->
     let taken = |key: &str| picks.is_none_or(|picks| picks.contains_key(key));
     let mut after = here.clone();
     let mut carried: BTreeSet<String> = BTreeSet::new();
+    // Tags that nothing in the library has come with the rules that name them.
+    let carriers = super::import::carriers(&depot.stock);
+    let bare = depot.stock.tags.iter().map(|tag| tag.id);
+    let bare: Vec<u64> = bare.filter(|tag| !carriers.contains_key(tag)).collect();
+    let bare = depot.guids(&bare);
     for (path, list) in &world.lists {
         let key = signoff_key(&world.root, path);
         for (is, whole) in units_of(list).filter(|(is, _)| is.library == library) {
@@ -770,7 +792,11 @@ fn after_of(world: &World, depot: &Depot, here: &Here, picks: Option<&Picks>) ->
             }
             let held = unit.theirs.parts.iter();
             let held = held.filter(|(id, _)| after.id(&list.id, id).is_some());
-            carried.extend(held.flat_map(|(_, part)| part.tags.iter().cloned()));
+            for (_, part) in held {
+                let named = part.rules.iter().flat_map(|rule| &rule.tags);
+                carried.extend(named.filter(|tag| bare.contains(*tag)).cloned());
+                carried.extend(part.tags.iter().cloned());
+            }
             carried.extend(unit.now.own.iter().cloned());
         }
     }
@@ -789,6 +815,12 @@ fn after_of(world: &World, depot: &Depot, here: &Here, picks: Option<&Picks>) ->
                 group.tags.iter().chain(steps)
             });
             carried.extend(depot.guids(&tags.copied().collect::<Vec<_>>()));
+            let rules = list.groups.iter().flat_map(|group| {
+                let steps = group.steps.iter().flat_map(|step| &step.rules);
+                group.rules.iter().chain(steps)
+            });
+            let named: Vec<u64> = rules.flat_map(|rule| &rule.tags).copied().collect();
+            carried.extend(depot.guids(&named).intersection(&bare).cloned());
         }
     }
     for origin in world.state.origins.items.values() {
@@ -1365,6 +1397,7 @@ impl Work<'_> {
                 let next = derived(&[&list.id, &step.id]);
                 own_ids.insert(std::mem::replace(&mut step.id, next.clone()), next);
                 (step.rules, step.tags) = (rules, tags);
+                step.table = self.table_here(&list.id, step.table.take());
             }
         }
         let mut is = super::import::versions(&depot.stock.id, mother, &own_ids);
@@ -1378,6 +1411,29 @@ impl Work<'_> {
         self.plan.world.lists.push((to, list));
         self.plan.new_lists.push((item.path.clone(), at));
         self.plan.done.added += 1;
+    }
+
+    /// The library's table with formulas that name the project's steps: which of the library's they
+    /// are is forgotten once the library drops them.
+    fn table_here(&self, list: &str, mut table: Option<Table>) -> Option<Table> {
+        if let Some(table) = &mut table {
+            table.aim(&|id| self.after.step(list, id));
+        }
+        table
+    }
+
+    /// Whether a formula in another checklist than the one at `path` names the library's step `id`:
+    /// one from before [`Self::table_here`] that was not taken over again, such as a signed one.
+    fn is_named_beside(&self, path: &Path, id: &str) -> bool {
+        let found = Cell::new(false);
+        let lists = self.plan.world.lists.iter();
+        for (_, list) in lists.filter(|(held, _)| held != path) {
+            aim_list(&mut list.clone(), &|step| {
+                found.set(found.get() || step == id);
+                step.to_owned()
+            });
+        }
+        found.get()
     }
 
     fn parts_here(
@@ -1405,6 +1461,8 @@ impl Work<'_> {
         let (path, was) = &before.lists[ix];
         let library = self.depot.stock.id.clone();
         let mut list = was.clone();
+        // As in `table_here`, for what was taken over before.
+        aim_list(&mut list, &|id| self.after.step(&was.id, id));
         let count = units_of(was).count();
         for at in 0..count {
             let here = list.clone();
@@ -1468,11 +1526,12 @@ impl Work<'_> {
         fresh.retain(|id| !twice(id));
         let removed = unit.removed(&views.before);
         let mut gone = BTreeSet::new();
+        let mut base = unit.base.clone();
         for (id, worked) in &removed {
             let leaves = !worked && take(id).is_some();
-            if *worked || leaves {
+            if leaves || (*worked && !self.is_named_beside(path, id)) {
                 // What was worked on stays, as the project's own.
-                is.parts.retain(|_, part| part.id != *id);
+                let_go(&mut is, id, &mut base);
                 decided.insert(id.clone());
             }
             if leaves {
@@ -1532,7 +1591,6 @@ impl Work<'_> {
         if let Some(take) = itself.filter(|_| unit.whole) {
             self.take_title(unit, take, list, key);
         }
-        let mut base = unit.base.clone();
         take_begin(list, &mut base.list, unit);
         merge::rebase(
             &mut base,
@@ -1653,7 +1711,7 @@ impl Work<'_> {
         if !next.kind.takes(step.answer.value.as_ref()) {
             step.answer.value = None;
         }
-        (step.answer_type, step.table) = (next.kind, next.table);
+        (step.answer_type, step.table) = (next.kind, self.table_here(at.list, next.table));
         step.answer.revision = step.answer.revision.saturating_add(1);
         false
     }
@@ -1676,6 +1734,7 @@ impl Work<'_> {
                 id: next,
                 rules,
                 tags,
+                table: self.table_here(&list.id, step.table.clone()),
                 ..step.clone()
             };
             steps.insert(id.to_owned(), step);
@@ -1767,6 +1826,18 @@ fn mark(is: &mut ListVersion, id: &str, version: &PartVersion) {
     for part in is.parts.values_mut().filter(|part| part.id == id) {
         part.clone_from(version);
     }
+}
+
+/// The part `id`, which the library dropped, is no longer the library's. Only `base` still says
+/// that it was.
+fn let_go(is: &mut ListVersion, id: &str, base: &mut ListBase) {
+    is.parts.retain(|here, part| {
+        let stays = part.id != id;
+        if !stays {
+            base.dropped.insert(here.clone(), id.to_owned());
+        }
+        stays
+    });
 }
 
 /// `fresh` with the groups that its steps are in, where the project does not have them.
@@ -1924,9 +1995,9 @@ fn new_circles(before: &World, after: &World, kept: &[&(PathBuf, Checklist)]) ->
 }
 
 /// The newest copy of each library in the folder.
-fn newest(folder: &Path) -> BTreeMap<String, LibrarySummary> {
+fn newest(folder: &Path) -> Result<BTreeMap<String, LibrarySummary>, Error> {
     let mut out: BTreeMap<String, LibrarySummary> = BTreeMap::new();
-    for library in libraries(folder)
+    for library in libraries(folder)?
         .into_iter()
         .filter(LibrarySummary::is_set_up)
     {
@@ -1935,7 +2006,7 @@ fn newest(folder: &Path) -> BTreeMap<String, LibrarySummary> {
             out.insert(library.id.clone(), library);
         }
     }
-    out
+    Ok(out)
 }
 
 fn asked_key(library: &str, list: &str) -> String {
@@ -1982,73 +2053,90 @@ fn matches_in(world: &World, stock: &LibraryStock) -> Vec<(PathBuf, String)> {
 ///
 /// # Errors
 ///
-/// Fails when the project or a library it uses cannot be read.
+/// Fails when the project or the folder cannot be read, or nothing is new in the libraries that can
+/// be and the project uses one that cannot.
 pub fn library_news(root: &Path, folder: &Path) -> Result<Vec<LibraryNews>, Error> {
     if is_library(root) || super::is_archived(root) {
         return Ok(Vec::new());
     }
     let world = read_world(root)?;
-    // Such a project notes what comes from a library: a name in common says nothing in it.
-    let notes_all = world.state.notes_origins;
     let mut out = Vec::new();
-    for (id, library) in newest(folder) {
-        if !library.info.version.is_published() {
-            continue;
-        }
-        let origin = world.state.origins.libraries.get(&id);
+    let mut failed = None;
+    for library in newest(folder)?.into_values() {
+        let id = library.id.as_str();
         let mut lists = world.lists.iter().flat_map(|(_, list)| units_of(list));
-        let used = origin.is_some() || lists.any(|(is, _)| is.library == id);
-        let from = origin.map_or_else(|| lowest(&world, &id), |origin| origin.version);
-        let newer = used && library.info.version > from;
-        let unnamed = !notes_all
-            && world.lists.iter().any(|(_, list)| {
-                let asked = world
-                    .state
-                    .origins
-                    .asked
-                    .contains(&asked_key(&id, &list.id));
-                list.library.is_none() && list.taken.is_empty() && !asked
-            });
-        if !newer && !unnamed {
-            continue;
-        }
-        let stock = read_library(&library.root)?;
-        let matches = if unnamed {
-            matches_in(&world, &stock)
-        } else {
-            Vec::new()
-        };
-        let mut news = LibraryNews {
-            id,
-            name: library.name,
-            from,
-            to: library.info.version,
-            releases: Vec::new(),
-            items: Vec::new(),
-            waiting: Vec::new(),
-            matches,
-            stock,
-        };
-        if newer {
-            let depot = read_depot(&library.root)?;
-            let mut world = world.clone();
-            name_early(&mut world, &depot);
-            news.items = news_of(&world, &depot, &[]);
-            news.releases = depot.releases;
-
-            news.releases.reverse();
-            news.waiting = depot.waiting;
-            news.stock = depot.stock;
-        }
-        if news.offers() {
-            out.push(news);
+        let used =
+            world.state.origins.libraries.contains_key(id) || lists.any(|(is, _)| is.library == id);
+        match news_from(&world, library, used) {
+            Ok(news) => out.extend(news.filter(LibraryNews::offers)),
+            Err(error) if used => {
+                failed.get_or_insert(error);
+            }
+            Err(_) => {}
         }
     }
-    Ok(out)
+    match failed {
+        Some(error) if out.is_empty() => Err(error),
+        _ => Ok(out),
+    }
+}
+
+/// What one library has for the project, which has something of it if it is `used`.
+fn news_from(
+    world: &World,
+    library: LibrarySummary,
+    used: bool,
+) -> Result<Option<LibraryNews>, Error> {
+    if !library.info.version.is_published() {
+        return Ok(None);
+    }
+    let id = library.id;
+    let origins = &world.state.origins;
+    let origin = origins.libraries.get(&id);
+    let from = origin.map_or_else(|| lowest(world, &id), |origin| origin.version);
+    let newer = used && library.info.version > from;
+    // A project that notes what comes from a library is not asked: a name in common says nothing
+    // in it.
+    let unnamed = !world.state.notes_origins
+        && world.lists.iter().any(|(_, list)| {
+            let asked = origins.asked.contains(&asked_key(&id, &list.id));
+            list.library.is_none() && list.taken.is_empty() && !asked
+        });
+    if !newer && !unnamed {
+        return Ok(None);
+    }
+    let stock = read_library(&library.root)?;
+    let matches = if unnamed {
+        matches_in(world, &stock)
+    } else {
+        Vec::new()
+    };
+    let mut news = LibraryNews {
+        id,
+        name: library.name,
+        from,
+        to: library.info.version,
+        releases: Vec::new(),
+        items: Vec::new(),
+        waiting: Vec::new(),
+        matches,
+        stock,
+    };
+    if newer {
+        let depot = read_depot(&library.root)?;
+        let mut world = world.clone();
+        name_early(&mut world, &depot);
+        news.items = news_of(&world, &depot, &[]);
+        news.releases = depot.releases;
+        news.releases.reverse();
+        news.waiting = depot.waiting;
+        news.stock = depot.stock;
+    }
+    Ok(Some(news))
 }
 
 fn find_library(folder: &Path, id: &str) -> Result<LibrarySummary, Error> {
-    let mut held = newest(folder);
+    let mut held = newest(folder)?;
     held.remove(id).ok_or(Error::UpdateChanged)
 }
 
@@ -2277,7 +2365,7 @@ impl Writer<'_> {
     /// Whether the checklist is where it was, as it was, and not signed.
     fn is_same(&self, path: &Path, was: &Checklist) -> Result<bool, Error> {
         let now = load_checklist(path).map_err(|_error| Error::UpdateChanged)?;
-        let signed = locked_lists(self.root)?.contains(&signoff_key(self.root, path));
+        let signed = holds_key(&locked_lists(self.root)?, &signoff_key(self.root, path));
         Ok(!signed && now.id == was.id && now.revision == was.revision)
     }
 

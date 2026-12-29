@@ -637,6 +637,39 @@ fn tag(root: &Path, id: Option<u64>, name: &str) -> u64 {
 }
 
 #[test]
+fn a_tag_that_only_a_new_rule_names_comes_with_it() {
+    let world = world();
+    let bare = tag(&world.library, None, "Bare");
+    tag(&world.library, None, "Unused");
+    let about = |list: &Path| {
+        let step = &steps(list)[0];
+        let rule = StepRule {
+            id: format!("rule-{}", step.id),
+            when: RuleWhen::No,
+            targets: Vec::new(),
+            tags: vec![bare],
+            cell: None,
+            spots: Vec::new(),
+        };
+        set_step_rules(list, &step.id, &step.rules, vec![rule], &me()).unwrap();
+    };
+    about(&world.bank);
+    let cash = world.bank.parent().unwrap();
+    let new = create_checklist(&world.library, cash, "New", &me()).unwrap();
+    about(&new);
+    world.publish();
+    world.take_all(Take::Merge);
+    let tags = load_project(&world.client).unwrap().state.tags;
+    let names: Vec<_> = tags.iter().map(|tag| tag.name.as_str()).collect();
+    assert_eq!(names, ["Bare"]);
+    for list in [&world.bank, &new] {
+        let rules = &steps(&world.here(list))[0].rules;
+        assert_eq!(rules[0].tags, [tags[0].id]);
+    }
+    assert!(world.all_news().is_empty());
+}
+
+#[test]
 fn the_projects_own_order_stays_when_only_the_tags_change() {
     let world = world();
     let here = world.here(&world.bank);
@@ -968,6 +1001,40 @@ fn rules_for_cells_come_from_a_library() {
     assert!(world.all_news().is_empty());
 }
 
+/// Writes `typed` into the first column of the table of a step, a formula as it is typed there.
+fn write(list: &Path, step: usize, row: usize, typed: &str) {
+    write_beside(list, step, row, typed, &[]);
+}
+
+/// As [`write`], for a formula that takes from tables in `others`.
+fn write_beside(list: &Path, step: usize, row: usize, typed: &str, others: &[&Path]) {
+    let step = steps(list).remove(step);
+    let table = step.table.unwrap();
+    let cell = CellId::new(&table.rows[row].id, &table.columns[0].id);
+    let style = arke_project::NumberStyle::default();
+    let text = if typed.starts_with('=') {
+        let held: Vec<Checklist> = [&[list], others].concat().into_iter().map(mine).collect();
+        let book = arke_project::Book::of_lists(&held);
+        book.read(&step.id, &cell, typed, &style).unwrap()
+    } else {
+        typed.to_owned()
+    };
+    let edit = TableEdit::Write(vec![(cell, text)]);
+    edit_table(list, &step.id, &[edit], &me()).unwrap();
+}
+
+/// What a cell in the first column says, for the table of a step in the first of `lists`.
+fn shown(lists: &[&Path], step: usize, row: usize) -> String {
+    let held: Vec<Checklist> = lists.iter().map(|list| mine(list)).collect();
+    let step = steps(lists[0]).remove(step);
+    let table = step.table.as_ref().unwrap();
+    let cell = CellId::new(&table.rows[row].id, &table.columns[0].id);
+    let results =
+        arke_project::Book::of_lists(&held).work_out(&[&step.id], &arke_project::Hidden::default());
+    let style = arke_project::NumberStyle::default();
+    results.figure(&step.id, &cell).unwrap().shown(None, &style)
+}
+
 /// A formula in a library names the library's steps. In a project it takes from the ones made of
 /// them, whether these come with it, later, or are the project's own word for the same thing.
 #[test]
@@ -977,31 +1044,7 @@ fn formulas_of_a_library_work_in_a_project() {
     for id in &ids[..2] {
         set_table(&world.bank, id, 1, 2, &me()).unwrap();
     }
-    let write = |list: &Path, step: usize, row: usize, typed: &str| {
-        let held = load_checklist(list).unwrap();
-        let step = steps(list).remove(step);
-        let table = step.table.unwrap();
-        let cell = CellId::new(&table.rows[row].id, &table.columns[0].id);
-        let style = arke_project::NumberStyle::default();
-        let text = if typed.starts_with('=') {
-            let book = arke_project::Book::of_lists([&held]);
-            book.read(&step.id, &cell, typed, &style).unwrap()
-        } else {
-            typed.to_owned()
-        };
-        let edit = TableEdit::Write(vec![(cell, text)]);
-        edit_table(list, &step.id, &[edit], &me()).unwrap();
-    };
-    let result = |list: &Path, row: usize| {
-        let held = load_checklist(list).unwrap();
-        let step = steps(list).remove(1);
-        let table = step.table.as_ref().unwrap();
-        let cell = CellId::new(&table.rows[row].id, &table.columns[0].id);
-        let results = arke_project::Book::of_lists([&held])
-            .work_out(&[&step.id], &arke_project::Hidden::default());
-        let style = arke_project::NumberStyle::default();
-        results.figure(&step.id, &cell).unwrap().shown(None, &style)
-    };
+    let result = |list: &Path, row: usize| shown(&[list], 1, row);
     write(&world.bank, 0, 0, "21");
     write(&world.bank, 1, 0, "='B0'!A1*2");
     world.publish();
@@ -1038,6 +1081,294 @@ fn formulas_of_a_library_work_in_a_project() {
     import_library(&client, world.dir.path(), "Audit", &me()).unwrap();
     let inner = world.bank.strip_prefix(docs_dir(&world.library)).unwrap();
     assert_eq!(result(&docs_dir(&client).join(inner), 0), "42");
+}
+
+/// Enters `text` in the first column of the table of a step, in its second row.
+fn enter(list: &Path, at: usize, text: &str, complete: bool) {
+    let table = steps(list)[at].table.clone().unwrap();
+    let cell = CellId::new(&table.rows[1].id, &table.columns[0].id);
+    let mut entries = TableEntries::default();
+    assert!(entries.write(&table, &cell, text));
+    answer(list, at, Some(AnswerValue::Table(entries)), "", complete);
+}
+
+/// Has the formulas in `list` name the library's steps, as Slide wrote them before.
+fn name_mothers(list: &Path) {
+    let mut held = mine(list);
+    let others = mine_beside(list);
+    let parts = others.iter().flat_map(|list| &list.library);
+    let parts: Vec<_> = parts.flat_map(|is| is.parts.clone()).collect();
+    for step in held.groups.iter_mut().flat_map(|group| &mut group.steps) {
+        let rows = step.table.iter_mut().flat_map(|table| &mut table.rows);
+        for cell in rows.flat_map(|row| row.cells.values_mut()) {
+            for (here, part) in &parts {
+                cell.text = cell.text.replace(here, &part.id);
+            }
+        }
+    }
+    fs::write(list, serde_json::to_vec(&held).unwrap()).unwrap();
+}
+
+/// The checklists in the folder of `list`, itself among them.
+fn mine_beside(list: &Path) -> Vec<Checklist> {
+    let beside = fs::read_dir(list.parent().unwrap()).unwrap().flatten();
+    let beside = beside.map(|entry| entry.path());
+    let lists = beside.filter(|path| path.extension().is_some_and(|ext| ext == "list"));
+    lists.map(|path| mine(&path)).collect()
+}
+
+fn drop_steps(list: &Path, which: std::ops::Range<usize>) {
+    let ids: Vec<String> = steps(list)[which].iter().map(|s| s.id.clone()).collect();
+    delete_steps(list, &ids, &me()).unwrap();
+}
+
+/// Version 2 of the library has two tables in new steps, the second of which takes from the first.
+fn with_tables(world: &World) {
+    for at in 3..5 {
+        add_step(&world.bank, None, &me()).unwrap();
+        let id = steps(&world.bank)[at].id.clone();
+        let code = format!("T{at}");
+        update_step(&world.bank, &id, &code, &code, AnswerType::Text, &me()).unwrap();
+        set_table(&world.bank, &id, 1, 3, &me()).unwrap();
+    }
+    write(&world.bank, 4, 0, "='T3'!A2*2");
+    world.publish();
+}
+
+#[test]
+fn a_formula_outlives_the_step_that_the_library_drops() {
+    for before in [false, true] {
+        let world = world();
+        with_tables(&world);
+        world.take_all(Take::Merge);
+        let here = world.here(&world.bank);
+        if before {
+            name_mothers(&here);
+        }
+        enter(&here, 3, "12", false);
+        enter(&here, 4, "x", true);
+        assert_eq!(shown(&[&here], 4, 0), "24");
+
+        drop_steps(&world.bank, 3..5);
+        say(&world.bank, 0, "First");
+        world.publish();
+        world.take_all(Take::Merge);
+        assert_eq!(texts(&here)[0], "First");
+        assert_eq!(shown(&[&here], 4, 0), "24", "before: {before}");
+        assert!(world.all_news().is_empty());
+    }
+}
+
+#[test]
+fn formulas_that_come_name_the_steps_of_the_project() {
+    let world = world();
+    let first = steps(&world.bank)[0].id.clone();
+    set_table(&world.bank, &first, 1, 3, &me()).unwrap();
+    let folder = world.bank.parent().unwrap();
+    let sums = create_checklist(&world.library, folder, "Sums", &me()).unwrap();
+    let id = steps(&sums)[0].id.clone();
+    set_table(&sums, &id, 1, 3, &me()).unwrap();
+    write_beside(&sums, 0, 0, "='B0'!A2+1", &[&world.bank]);
+    with_tables(&world);
+    world.take_all(Take::Merge);
+    // One that was there and gets a formula.
+    write(&world.bank, 0, 0, "='T3'!A2*3");
+    world.publish();
+    world.take_all(Take::Merge);
+    for list in [&world.bank, &sums] {
+        let text = fs::read_to_string(world.here(list)).unwrap();
+        let held: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let groups = held["groups"].to_string();
+        for step in steps(&world.bank) {
+            assert!(!groups.contains(&step.id), "{groups}");
+        }
+    }
+    assert!(world.all_news().is_empty(), "nothing is left to take");
+    // Nothing was done with these: a formula with the project's ids is no change of its own.
+    write(&world.bank, 0, 0, "='T3'!A2*4");
+    world.publish();
+    let news = world.news();
+    assert!(!item(&news, "Bank.list").parts[0].fields[0].conflict);
+}
+
+#[test]
+fn a_table_is_not_changed_here_because_what_it_takes_from_was_dropped() {
+    let world = world();
+    with_tables(&world);
+    world.take_all(Take::Merge);
+    let here = world.here(&world.bank);
+    enter(&here, 3, "12", false);
+    write(&world.bank, 4, 0, "7");
+    drop_steps(&world.bank, 3..4);
+    say(&world.bank, 0, "First");
+    world.publish();
+    let news = world.news();
+    let parts = &item(&news, "Bank.list").parts;
+    let first = parts.iter().find(|part| part.label.ends_with("First"));
+    let picks = [(first.unwrap().key.clone(), Take::Merge)].into();
+    world.apply(&news, &picks);
+    assert_eq!(shown(&[&here], 4, 0), "24");
+    let news = world.news();
+    let parts = item(&news, "Bank.list").parts.iter();
+    let mut table = parts.filter(|part| part.label.starts_with("T4"));
+    let field = &table.next().unwrap().fields[0];
+    assert_eq!((field.field, field.conflict), (Field::Table, false));
+}
+
+#[test]
+fn a_signed_checklist_still_finds_a_table_that_the_library_drops() {
+    let world = world();
+    let folder = world.bank.parent().unwrap();
+    let sums = create_checklist(&world.library, folder, "Sums", &me()).unwrap();
+    let id = steps(&sums)[0].id.clone();
+    with_tables(&world);
+    set_table(&sums, &id, 1, 3, &me()).unwrap();
+    write_beside(&sums, 0, 0, "='T3'!A2+1", &[&world.bank]);
+    world.publish();
+    world.take_all(Take::Merge);
+    let (here, signed) = (world.here(&world.bank), world.here(&sums));
+    name_mothers(&signed);
+    enter(&here, 3, "12", false);
+    set_signoff(&world.client, &signed, &me(), Role::Preparer, true).unwrap();
+    assert_eq!(shown(&[&signed, &here], 0, 0), "13");
+
+    for text in ["First", "Second"] {
+        if text == "First" {
+            drop_steps(&world.bank, 3..5);
+        }
+        say(&world.bank, 0, text);
+        world.publish();
+        world.take_all(Take::Merge);
+        assert_eq!(texts(&here)[0], text);
+        assert_eq!(shown(&[&signed, &here], 0, 0), "13");
+        assert!(world.all_news().is_empty());
+    }
+}
+
+#[test]
+fn a_folder_of_libraries_that_is_away_is_not_up_to_date() {
+    let world = world();
+    let away = world.dir.path().join("Away");
+    assert!(matches!(
+        library_news(&world.client, &away),
+        Err(Error::Io { .. })
+    ));
+    assert!(
+        library_news(&world.client, Path::new(""))
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_checklist_that_cannot_be_read_holds_up_nothing_else() {
+    let world = world();
+    let folder = world.bank.parent().unwrap();
+    let loans = create_checklist(&world.library, folder, "Loans", &me()).unwrap();
+    let loan = steps(&loans)[0].id.clone();
+    let rule = StepRule {
+        id: "both".into(),
+        when: RuleWhen::No,
+        targets: vec![loan, steps(&world.bank)[1].id.clone()],
+        tags: Vec::new(),
+        cell: None,
+        spots: Vec::new(),
+    };
+    let first = steps(&world.bank)[0].id.clone();
+    set_step_rules(&world.bank, &first, &[], vec![rule], &me()).unwrap();
+    world.publish();
+    world.take_all(Take::Merge);
+    say(&world.bank, 2, "Third");
+    world.publish();
+    let whole = fs::read(&loans).unwrap();
+    fs::write(&loans, "{ broken").unwrap();
+    let news = world.news();
+    assert_eq!(news.waiting, ["Loans.list"]);
+    assert_eq!(news.items.len(), 1, "it is not taken for a deleted one");
+    let parts = &item(&news, "Bank.list").parts;
+    assert_eq!(parts.len(), 1, "the rule about it stays: {parts:?}");
+    world.take_all(Take::Merge);
+    assert_eq!(texts(&world.here(&world.bank))[2], "Third");
+    // Nobody publishes a library without it.
+    assert!(publish_next(&world.library, "", &|_, _| Ok(None)).is_err());
+    fs::write(&loans, whole).unwrap();
+    assert!(world.all_news().is_empty());
+}
+
+#[test]
+fn a_library_that_cannot_be_read_does_not_stop_the_others() {
+    let world = world();
+    let tax = create_library(world.dir.path(), "Tax", &me()).unwrap();
+    let vat = create_checklist(&tax, &docs_dir(&tax), "Vat", &me()).unwrap();
+    publish(&tax);
+    import_library(&world.client, world.dir.path(), "Tax", &me()).unwrap();
+    say(&vat, 0, "Paid?");
+    publish(&tax);
+    let record = world.library.join(".slide-data/library.json");
+    say(&world.bank, 0, "First");
+    world.publish();
+    fs::write(record, "{ broken").unwrap();
+    assert_eq!(world.news().name, "Tax");
+    // With nothing else to say, it says why it knows of nothing.
+    world.take_all(Take::Merge);
+    assert!(library_news(&world.client, world.dir.path()).is_err());
+}
+
+#[test]
+fn what_was_added_by_hand_and_deleted_is_not_offered_again() {
+    let world = world();
+    let docs = docs_dir(&world.library);
+    let vat = create_checklist(&world.library, &docs, "Vat", &me()).unwrap();
+    let from = world.dir.path().join("Note.txt");
+    fs::write(&from, "Note").unwrap();
+    let note = add_file(&world.library, &docs, &from, &me()).unwrap();
+    create_checklist(&world.library, &docs, "Loans", &me()).unwrap();
+    world.publish();
+    let stock = arke_project::read_library(&world.library).unwrap();
+    let mut pick = arke_project::Pick::default();
+    for path in [&vat, &note] {
+        let path = path.clone();
+        pick.add(&stock, &arke_project::Need { path, part: None });
+    }
+    let into = arke_project::ImportInto::Folder(Path::new(""));
+    arke_project::import_items(&world.client, &world.library, &pick, into, &me()).unwrap();
+    for path in [&vat, &note] {
+        let here = world.here(path);
+        fs::remove_file(&here).unwrap();
+        arke_project::note_deleted(&world.client, &here, &me()).unwrap();
+    }
+    let news = world.news();
+    let new: Vec<_> = news.items.iter().map(|item| item.path.as_str()).collect();
+    assert_eq!(new, ["Loans.list"]);
+}
+
+#[test]
+fn what_came_before_the_library_was_published_is_known_by_another_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let library = create_library(dir.path(), "Audit", &me()).unwrap();
+    let docs = docs_dir(&library);
+    let cash = create_folder(&library, &docs, "Cash", &me()).unwrap();
+    let from = dir.path().join("Letter.txt");
+    fs::write(&from, "Dear bank").unwrap();
+    let letter = add_file(&library, &docs, &from, &me()).unwrap();
+    let client = create_project(dir.path(), "Client", &me()).unwrap().root;
+    import_library(&client, dir.path(), "Audit", &me()).unwrap();
+    publish(&library);
+    assert!(library_news(&client, dir.path()).unwrap().is_empty());
+
+    rename_item(&library, &cash, "Money", &me()).unwrap();
+    let letter = rename_item(&library, &letter, "Mail.txt", &me()).unwrap();
+    publish(&library);
+    assert!(library_news(&client, dir.path()).unwrap().is_empty());
+    fs::write(&letter, "Dear Bank").unwrap();
+    publish(&library);
+    let news = library_news(&client, dir.path()).unwrap().remove(0);
+    let found: Vec<_> = news
+        .items
+        .iter()
+        .map(|item| (item.path.as_str(), item.change))
+        .collect();
+    assert_eq!(found, [("Letter.txt", ChangeKind::Changed)]);
 }
 
 /// Numbers that look picked at random and are the same each time.

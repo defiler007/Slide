@@ -408,10 +408,11 @@ impl GridCell {
         }
     }
 
-    /// Whether it should be a number or a date and is something else.
+    /// Whether users should put a number or a date in it and something else is there. A title in a
+    /// column of numbers is not theirs to change.
     #[must_use]
     pub fn is_misfit(&self) -> bool {
-        let wants = self.setup.shape.is_some_and(Shape::is_number);
+        let wants = self.is_open() && self.setup.shape.is_some_and(Shape::is_number);
         wants && !is_formula(&self.text) && matches!(self.figure, Figure::Text(_))
     }
 }

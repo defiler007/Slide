@@ -21,7 +21,9 @@ use gpui::{
 };
 
 use super::super::rules::{circle_text, rule_line_with, source_name};
-use super::super::{DeletedItem, ProjectPane, actor, error_text, item_name, look_of, type_label};
+use super::super::{
+    DeletedItem, ProjectPane, Unsaved, actor, error_text, item_name, look_of, type_label,
+};
 use super::{LibraryBox, OpenBox, format_unix, heading, libraries_folder, muted};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, CheckState, Checkbox};
@@ -540,15 +542,15 @@ impl ProjectPane {
         let saves = unsaved.is_some();
         let run = self.start_box();
         cx.spawn_in(window, async move |this, cx| {
-            let found = cx
+            let (found, refused) = cx
                 .background_spawn(async move {
-                    if let Some(mut unsaved) = unsaved {
-                        unsaved.save()?;
-                    }
-                    arke_project::library_news(&root, Path::new(&folder))
+                    Unsaved::save_first(unsaved, || {
+                        arke_project::library_news(&root, Path::new(&folder))
+                    })
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
+                pane.keep_refused(refused);
                 if saves {
                     pane.reload_if_docs_changed(window, cx);
                 }
@@ -756,7 +758,12 @@ impl ProjectPane {
                         Err(error) => log::warn!("noting a deleted item: {error}"),
                     }
                 }
-                undo = back.map(|undo| DeletedItem { undo, root, marks });
+                undo = back.map(|undo| DeletedItem {
+                    undo,
+                    root,
+                    marks,
+                    is_back: false,
+                });
             }
             let _ = tx.send((gone, undo, left));
         });

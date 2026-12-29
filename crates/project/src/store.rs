@@ -65,7 +65,8 @@ use signing::{
     Unlock, check_sign_policies, folder_digest, is_archived, read_folder_digest, sign_role_of,
 };
 pub use signing::{
-    archive_project, list_is_locked, locked_lists, may_archive, may_unlock, unlock_checklist,
+    archive_project, holds_key, list_is_locked, locked_lists, may_archive, may_unlock,
+    unlock_checklist,
 };
 
 pub use merge::{Field, FieldNews, Value};
@@ -848,15 +849,18 @@ fn folder_order_key(docs: &Path, folder: &Path) -> String {
 }
 
 fn apply_child_order(children: &mut [TreeItem], order: &[String]) {
+    let mut places = HashMap::new();
+    for (ix, name) in order.iter().enumerate() {
+        places.entry(name.as_str()).or_insert(ix);
+    }
     children.sort_by(|a, b| {
         tree_rank(a).cmp(&tree_rank(b)).then_with(|| {
             if tree_rank(a) == 0 {
                 return a.name.to_lowercase().cmp(&b.name.to_lowercase());
             }
-            let ia = order.iter().position(|name| name == &a.name);
-            let ib = order.iter().position(|name| name == &b.name);
-            match (ia, ib) {
-                (Some(i), Some(j)) => i.cmp(&j),
+            let place = |item: &TreeItem| places.get(item.name.as_str());
+            match (place(a), place(b)) {
+                (Some(i), Some(j)) => i.cmp(j),
                 (Some(_), None) => std::cmp::Ordering::Less,
                 (None, Some(_)) => std::cmp::Ordering::Greater,
                 (None, None) => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
@@ -1231,13 +1235,16 @@ fn require_right(path: &Path, actor: &Actor, right: ChecklistRight) -> Result<Pa
 /// Holds a checklist for a change to what is in it. A signed one takes no changes until it is
 /// unlocked.
 fn lock_checklist(path: &Path, root: &Path) -> Result<FileLock, Error> {
-    let lock_name = format!("{}.lock", load_checklist(path)?.id);
-    let lock = FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(lock_name))?;
+    let lock = lock_list_id(root, &load_checklist(path)?.id)?;
     // Sign-offs that cannot be read may well be there: then nothing is saved.
-    if signing::locked_lists(root)?.contains(&signoff_key(root, path)) {
+    if signing::holds_key(&signing::locked_lists(root)?, &signoff_key(root, path)) {
         return Err(Error::SignedLocked);
     }
     Ok(lock)
+}
+
+fn lock_list_id(root: &Path, id: &str) -> Result<FileLock, Error> {
+    lock_shared(root, &format!("{id}.lock"))
 }
 
 /// Holds one of the files every checklist shares, such as the sign-offs, for a read and a write.
@@ -1688,7 +1695,8 @@ pub struct DeletedMarks {
 /// there: for the item, should it come back, but not for another that takes its name.
 pub fn note_deleted(root: &Path, path: &Path, actor: &Actor) -> Result<DeletedMarks, Error> {
     let marks = Records::hold(root)?.relocate(path, None)?;
-    append_history(root, actor, "delete", &key_name(path), "deleted an item")?;
+    // They are nowhere else by now: a history that cannot be written must not lose them.
+    let _ = append_history(root, actor, "delete", &key_name(path), "deleted an item");
     Ok(marks)
 }
 
@@ -1849,7 +1857,7 @@ pub fn copy_items(
 ) -> Result<(Vec<PathBuf>, Option<Error>), Error> {
     require_structure(dest_root, actor)?;
     // Whoever watches the folder must not take the checklists up before they are finished.
-    let _lock = lock_shared(dest_root, ADOPT_LOCK).ok();
+    let _lock = lock_shared(dest_root, ADOPT_LOCK).ok().map(FileLock::kept);
     let mut out = Vec::new();
     let mut failed = None;
     // The checklists by the project they come from: that is where their tags have names.
@@ -2847,6 +2855,12 @@ fn forget_former(root: &Path, path: &Path) -> Result<(), Error> {
 /// cannot follow, the item stays where it is: a signed checklist must not come loose from its
 /// sign-offs.
 fn move_with_records(root: &Path, from: &Path, to: &Path) -> Result<(), Error> {
+    // A save that is going on ends first: it would write the checklist to its old place again.
+    let lists = lists_at(from).into_iter();
+    let ids = lists.filter_map(|path| Some(load_checklist(&path).ok()?.id));
+    let ids: std::collections::BTreeSet<String> = ids.collect();
+    let ids = ids.iter().map(|id| lock_list_id(root, id));
+    let _saves = ids.collect::<Result<Vec<_>, _>>()?;
     // Publishing writes down where everything is: nothing may move meanwhile.
     let _items = library::lock_items(root)?;
     let records = Records::hold(root)?;
@@ -3797,19 +3811,15 @@ fn collect_checklists(item: &TreeItem, out: &mut Vec<(PathBuf, Checklist)>) {
     }
 }
 
-fn project_step_ids(root: &Path) -> std::collections::HashSet<String> {
-    project_steps(root)
-        .into_iter()
-        .map(|step| step.step_id)
-        .collect()
-}
-
+/// The ids of all steps and groups.
 fn project_target_ids(root: &Path) -> std::collections::HashSet<String> {
-    let mut ids = project_step_ids(root);
-    for (_, list) in list_checklists(root) {
-        ids.extend(list.groups.into_iter().map(|group| group.id));
-    }
-    ids
+    let lists = list_checklists(root).into_iter();
+    let groups = lists.flat_map(|(_, list)| list.groups);
+    let ids = groups.flat_map(|group| {
+        let steps = group.steps.into_iter().map(|step| step.id);
+        steps.chain([group.id])
+    });
+    ids.collect()
 }
 
 /// `rules`, made from what the rules `was` before, with what `held`, those on disk, has besides: a
@@ -4101,7 +4111,7 @@ pub fn set_step_tags(
     let root = require_right(path, actor, ChecklistRight::RulesTags)?;
     let known: std::collections::HashSet<u64> = load_project(&root)
         .map_or_default(|project| project.state.tags.iter().map(|tag| tag.id).collect());
-    let _lock = lock_checklist(path, &root)?;
+    let lock = lock_checklist(path, &root)?;
     let mut list = load_checklist(path)?;
     for (step_id, tags) in steps {
         let step = list.step_mut(step_id).ok_or_else(|| Error::Format {
@@ -4113,6 +4123,8 @@ pub fn set_step_tags(
     list.revision = list.revision.saturating_add(1);
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
+    // An entry for each of many steps takes a while, and others may be waiting to save.
+    drop(lock);
     for (step_id, _) in steps {
         append_history(&root, actor, "set_step_tags", step_id, "tagged a step")?;
     }
@@ -4571,7 +4583,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
         return Ok(());
     }
     ensure_docs(root)?;
-    let _lock = lock_shared(root, ADOPT_LOCK)?;
+    let _lock = lock_shared(root, ADOPT_LOCK)?.kept();
     collect_list_paths(&docs_dir(root), &mut lists);
     // The one Slide already knows is the original, or else the one that was here first. A name says
     // nothing: "Planning - Copy.list" sorts before "Planning.list".
@@ -4704,7 +4716,7 @@ fn list_marker_live(root: &Path, path: &Path, but: Option<&Actor>) -> bool {
     let Ok(entries) = fs::read_dir(&dir) else {
         return false;
     };
-    let now = unix_now();
+    let now = std::cell::OnceCell::new();
     for entry in entries.flatten() {
         let marker = entry.path();
         let Ok(mark) = read_json::<OpenMark>(&marker) else {
@@ -4715,7 +4727,11 @@ fn list_marker_live(root: &Path, path: &Path, but: Option<&Actor>) -> bool {
         if mark.id != list.id || own {
             continue;
         }
-        if now.saturating_sub(mark.at) <= 45 {
+        // How old it is goes by the clock of the disk it is on, as clocks of computers differ.
+        let now = *now.get_or_init(|| crate::lock::time_at(&root.join(DATA_DIR).join(LOCKS_DIR)));
+        let written = fs::metadata(&marker).and_then(|meta| meta.modified());
+        let age = written.map(|written| now.duration_since(written).unwrap_or_default());
+        if age.is_ok_and(|age| age.as_secs() <= 45) {
             return true;
         }
         let _ = fs::remove_file(marker);
