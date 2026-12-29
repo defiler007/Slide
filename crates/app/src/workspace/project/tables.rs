@@ -330,10 +330,17 @@ impl Tables {
         }
     }
 
-    /// Closes the menus and cards of the tables. Whether one was open.
-    pub(super) fn close_menus(&mut self) -> bool {
+    /// Whether a menu or card of the tables is open.
+    pub(super) fn menu_open(&self) -> bool {
+        self.menu.is_some() || self.styling.is_some() || self.sizing.is_some()
+    }
+
+    /// Closes the menus and cards of the tables.
+    pub(super) fn close_menus(&mut self) {
         self.convert = None;
-        self.menu.take().is_some() | self.styling.take().is_some() | self.sizing.take().is_some()
+        self.menu = None;
+        self.styling = None;
+        self.sizing = None;
     }
 
     /// Nothing is picked or open any more.

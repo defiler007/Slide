@@ -13,7 +13,7 @@ use arke_project::{
 };
 use gpui::{
     AnyElement, ClickEvent, Context, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Point,
-    SharedString, Window, anchored, deferred, div, prelude::*, px,
+    SharedString, Window, anchored, div, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -249,7 +249,7 @@ impl ProjectPane {
             self.back_to_cell(window, cx);
             return;
         }
-        self.dismiss_step_menus();
+        self.close_menus(cx);
         let held = self.tables.before.take().filter(|held| held.step == step);
         self.tables.picked = held.filter(|held| {
             let grid = self
@@ -272,22 +272,13 @@ impl ProjectPane {
         cx.notify();
     }
 
-    fn dismiss_step_menus(&mut self) {
-        self.menu = None;
-        self.step_menu = None;
-        self.step_type_menu = None;
-        self.group_menu = None;
-        self.bar_menu = None;
-        self.tables.close_menus();
-    }
-
     pub(super) fn open_cell_menu_by_key(&mut self, cx: &mut Context<Self>) {
         let place = self.tables.picked_at.borrow().map(|cell| Point {
             x: cell.left(),
             y: cell.bottom(),
         });
         if let Some(at) = place {
-            self.dismiss_step_menus();
+            self.close_menus(cx);
             self.tables.menu = Some(CellMenu { at, sub: None });
             cx.notify();
         }
@@ -462,18 +453,12 @@ impl ProjectPane {
                 rows = rows.child(Self::cell_menu_row(entry, cx));
             }
         }
-        let mut out = vec![
-            deferred(anchored().position(menu.at).snap_to_window().child(rows)).into_any_element(),
-        ];
+        let mut out = vec![self.menu_panel(anchored().position(menu.at).snap_to_window(), rows, 0)];
         if let Some(scope) = menu.sub.filter(|_| author) {
             let row = *self.tables.sub_rows[scope.slot()].borrow();
             let at = row.map_or(menu.at, |row| row.top_right());
             let rows = self.cell_submenu(scope, setup, &grid, block, cx);
-            out.push(
-                deferred(anchored().position(at).snap_to_window().child(rows))
-                    .with_priority(1)
-                    .into_any_element(),
-            );
+            out.push(self.menu_panel(anchored().position(at).snap_to_window(), rows, 1));
         }
         out
     }
@@ -719,8 +704,8 @@ impl ProjectPane {
                         })),
                 ),
             );
-        let place = anchored().position(styling.at).snap_to_window().child(card);
-        Some(deferred(place).into_any_element())
+        let place = anchored().position(styling.at).snap_to_window();
+        Some(self.menu_panel(place, card, 0))
     }
 
     fn look_buttons(setup: Setup, cx: &Context<Self>) -> Vec<Button> {
@@ -880,7 +865,7 @@ impl ProjectPane {
         step: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        self.dismiss_step_menus();
+        self.close_menus(cx);
         self.tables.sizing = Some(Sizing {
             at,
             step,
@@ -983,8 +968,8 @@ impl ProjectPane {
                     .text_color(theme::text_muted())
                     .child(t!("table.size_hint").into_owned()),
             );
-        let place = anchored().position(sizing.at).snap_to_window().child(card);
-        Some(deferred(place).into_any_element())
+        let place = anchored().position(sizing.at).snap_to_window();
+        Some(self.menu_panel(place, card, 0))
     }
 
     /// Whether changing the answer type of `step` would lose what is in its table.
@@ -1067,7 +1052,7 @@ impl ProjectPane {
                             })),
                     ),
             );
-        let place = anchored().position(at).snap_to_window().child(card);
-        Some(deferred(place).into_any_element())
+        let place = anchored().position(at).snap_to_window();
+        Some(self.menu_panel(place, card, 0))
     }
 }

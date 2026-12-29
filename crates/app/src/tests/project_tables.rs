@@ -1673,3 +1673,107 @@ fn the_builder_puts_functions_cells_and_answers_in_a_formula(cx: &mut TestAppCon
     keys(cx, "enter");
     sheet.wait_formula(cx, "A4", "=B2+1");
 }
+
+/// Every menu of a project, by what opens it and one of its rows.
+fn menus(sheet: &Sheet, group: &str) -> Vec<(MouseButton, &'static str, &'static str)> {
+    let step = &sheet.step;
+    let (left, right) = (MouseButton::Left, MouseButton::Right);
+    vec![
+        (right, "project-row-Planning.list", "project-menu-rename"),
+        (right, "project-tree-header", "col-status"),
+        (
+            right,
+            drawn(format!("project-step-{step}")),
+            "step-menu-rules",
+        ),
+        (
+            right,
+            drawn(format!("project-group-{group}")),
+            "group-menu-up",
+        ),
+        (right, sheet.at("B3"), "cell-menu-copy"),
+        (left, drawn(format!("step-type-{step}")), "step-type-text"),
+        (left, "bar-step-visibility", "steps-all"),
+    ]
+}
+
+fn press_with(cx: &mut VisualTestContext, button: MouseButton, selector: &'static str) {
+    let place = cx.debug_bounds(selector);
+    let place = place.unwrap_or_else(|| panic!("{selector} is drawn"));
+    // At its corner.
+    let at = place.origin + gpui::point(gpui::px(4.), gpui::px(4.));
+    cx.simulate_mouse_down(at, button, Modifiers::none());
+    cx.simulate_mouse_up(at, button, Modifiers::none());
+    cx.run_until_parked();
+}
+
+/// Whatever is pressed beside a menu, also what keeps the press to itself or is not in the
+/// project at all, and with whichever button: the menu closes.
+#[gpui::test]
+fn a_press_anywhere_else_closes_a_menu(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let list = arke_project::load_checklist(&sheet.list).unwrap();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let text = drawn(format!("project-step-text-wrap-{}", sheet.step));
+    let (left, right) = (MouseButton::Left, MouseButton::Right);
+    let outside = [
+        (left, text),
+        (left, "bar-complete-steps"),
+        (left, "project-tree-header"),
+        (right, "sidebar-toggle"),
+        (MouseButton::Middle, "project-tree-header"),
+    ];
+    for (button, opener, row) in menus(&sheet, &list.groups[0].id) {
+        for (pressed, place) in outside {
+            press_with(cx, button, opener);
+            assert!(cx.debug_bounds(row).is_some(), "{opener} opens {row}");
+            let area = cx.debug_bounds(place).unwrap();
+            // The corner that no menu covers.
+            let at = area.top_right() + gpui::point(gpui::px(-4.), gpui::px(4.));
+            cx.simulate_mouse_down(at, pressed, Modifiers::none());
+            cx.simulate_mouse_up(at, pressed, Modifiers::none());
+            cx.run_until_parked();
+            assert!(
+                cx.debug_bounds(row).is_none(),
+                "{row} stays after {pressed:?} on {place}"
+            );
+            keys(cx, "escape");
+        }
+        press_with(cx, button, opener);
+        assert!(cx.debug_bounds(row).is_some(), "{opener} opens {row}");
+        cx.deactivate_window();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds(row).is_none(), "{row} stays with no window");
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+    }
+}
+
+/// One menu at a time, and a press in a submenu is a press in the menu.
+#[gpui::test]
+fn a_menu_takes_the_place_of_another_and_keeps_its_submenu(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, sheet.dir.path(), &sheet.project);
+    press_drawn(cx, "bar-new".into());
+    assert!(cx.debug_bounds("bar-new-folder").is_some());
+    right_click(cx, "sidebar-toggle");
+    assert!(cx.debug_bounds("bar-new-folder").is_none());
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &sheet.step);
+    press_drawn(cx, "bar-author-mode".into());
+    right_click(cx, "project-tree-header");
+    right_click(cx, sheet.at("B3"));
+    assert!(cx.debug_bounds("col-status").is_none());
+    assert!(cx.debug_bounds("cell-menu-copy").is_some());
+    right_click(cx, "project-tree-header");
+    assert!(cx.debug_bounds("cell-menu-copy").is_none());
+    press_drawn(cx, "col-group-by".into());
+    press_drawn(cx, "col-group-type".into());
+    assert!(cx.debug_bounds("col-status").is_none(), "it was chosen");
+    let store = cx.update(|_, cx| crate::settings::SettingsStore::global(cx));
+    let group = store.read_with(cx, |store, _| store.settings.project_tree_group.clone());
+    assert_eq!(group, "type");
+}

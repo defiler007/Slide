@@ -24,12 +24,13 @@ use arke_project::{
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels, Point, Render,
-    ScrollHandle, SharedString, Subscription, Window, anchored, deferred, div, img, prelude::*, px,
+    ScrollHandle, SharedString, Subscription, Window, anchored, div, img, prelude::*, px,
 };
 use rust_i18n::t;
 
 mod frame;
 pub(crate) mod library;
+mod menus;
 mod password;
 pub(crate) mod rules;
 mod search_panel;
@@ -191,6 +192,10 @@ pub(crate) struct ProjectPane {
     finding: ProjectSearch,
     selected: Option<PathBuf>,
     menu: Option<TreeMenu>,
+    /// Where the open menus are drawn: a press anywhere else closes them.
+    menu_zones: Rc<RefCell<Vec<gpui::Bounds<Pixels>>>>,
+    /// Closes them with the window; kept while one is open.
+    menu_subs: Vec<Subscription>,
     renaming: Option<(PathBuf, Entity<TextInput>)>,
     drag_from: Option<PathBuf>,
     drag_at: Option<Point<Pixels>>,
@@ -1517,6 +1522,8 @@ impl ProjectPane {
             step_events: Vec::new(),
             step_menu: None,
             step_type_menu: None,
+            menu_zones: Rc::default(),
+            menu_subs: Vec::new(),
             author_mode: false,
             library_box: None,
             library_news: Vec::new(),
@@ -3127,7 +3134,7 @@ impl ProjectPane {
         clippy::too_many_lines,
         reason = "project tree, checklist, roles and history"
     )]
-    fn draw(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree_icon_scale = window.scale_factor();
         self.list_focused = self.focus.contains_focused(window, cx);
 
@@ -3177,25 +3184,7 @@ impl ProjectPane {
                     cx.notify();
                 }
             }))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|pane, _: &MouseDownEvent, _, cx| {
-                    let closed = pane.menu.take().is_some()
-                        | pane.step_menu.take().is_some()
-                        | pane.step_type_menu.take().is_some()
-                        | pane.group_menu.take().is_some()
-                        | pane.column_menu.take().is_some()
-                        | pane.visibility_menu.take().is_some()
-                        | pane.tables.close_menus()
-                        | pane.bar_menu.take().is_some();
-                    pane.column_group_open = false;
-                    pane.tree_sub = None;
-                    pane.tree_sub_at = None;
-                    if closed {
-                        cx.notify();
-                    }
-                }),
-            );
+            .child(self.menu_watch(window, cx));
         body = body
             .capture_any_mouse_down(cx.listener(|pane, _: &MouseDownEvent, _, _| {
                 pane.pressed_error.clone_from(&pane.error);
@@ -6665,7 +6654,7 @@ impl ProjectPane {
                 ChecklistRight::RulesTags,
                 |pane, id, window, cx| pane.open_tag_dialog(TagTarget::Group(id), window, cx),
             ));
-        Some(deferred(anchored().position(at).child(rows)).into_any_element())
+        Some(self.menu_panel(anchored().position(at), rows, 0))
     }
 
     /// Moves the group past the next one that is listed, and any hidden ones between them.
@@ -6732,76 +6721,65 @@ impl ProjectPane {
                 }))
         };
         Some(
-            deferred(
-                anchored()
-                    .position(at)
+            self.menu_panel(
+                anchored().position(at),
+                div()
+                    .id("project-column-menu")
+                    .occlude()
+                    .min_w(theme::scaled_px(200.))
+                    .py(theme::s_4())
+                    .rounded(theme::r_12())
+                    .bg(theme::overlay())
+                    .shadow(theme::elev_menu())
+                    .text_size(theme::fs_14())
+                    .text_color(theme::text())
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(row("col-status", "status", Icon::Info))
+                    .child(row("col-name", "name", Icon::Font))
+                    .child(row("col-tags", "tags", Icon::Tag))
+                    .child(row("col-signed", "signed", Icon::Signature))
+                    .child(row("col-type", "type", Icon::FileExt))
+                    .child(row("col-path", "path", Icon::CopyPath))
+                    .child(row("col-size", "size", Icon::Dimensions))
+                    .child(row("col-modified", "modified", Icon::Clock))
+                    .child(menu_split())
                     .child(
                         div()
-                            .id("project-column-menu")
-                            .occlude()
-                            .min_w(theme::scaled_px(200.))
-                            .py(theme::s_4())
-                            .rounded(theme::r_12())
-                            .bg(theme::overlay())
-                            .shadow(theme::elev_menu())
-                            .text_size(theme::fs_14())
-                            .text_color(theme::text())
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .child(row("col-status", "status", Icon::Info))
-                            .child(row("col-name", "name", Icon::Font))
-                            .child(row("col-tags", "tags", Icon::Tag))
-                            .child(row("col-signed", "signed", Icon::Signature))
-                            .child(row("col-type", "type", Icon::FileExt))
-                            .child(row("col-path", "path", Icon::CopyPath))
-                            .child(row("col-size", "size", Icon::Dimensions))
-                            .child(row("col-modified", "modified", Icon::Clock))
-                            .child(menu_split())
+                            .relative()
+                            .child(menu_bounds_canvas(Rc::clone(&self.column_group_bounds)))
                             .child(
-                                div()
-                                    .relative()
-                                    .child(menu_bounds_canvas(Rc::clone(&self.column_group_bounds)))
-                                    .child(
-                                        MenuRow::new(
-                                            "col-group-by",
-                                            t!("menu.group_by").to_string(),
-                                        )
-                                        .icon(Icon::Sort)
-                                        .detail(group_label(&self.tree_group))
-                                        .submenu(false)
-                                        .on_hover(cx.listener(|pane, hovered: &bool, _, cx| {
-                                            if *hovered {
-                                                pane.column_group_open = true;
-                                                cx.notify();
-                                            }
-                                        }))
-                                        .on_click(
-                                            cx.listener(|pane, _: &ClickEvent, _, cx| {
-                                                pane.column_group_open = true;
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    )
-                                    .on_mouse_move(cx.listener(
-                                        |pane, _: &MouseMoveEvent, _, cx| {
-                                            if !pane.column_group_open {
-                                                pane.column_group_open = true;
-                                                cx.notify();
-                                            }
-                                        },
-                                    )),
-                            )
-                            .child(menu_split())
-                            .child(
-                                MenuRow::new("col-reset", t!("project.layout_reset").to_string())
-                                    .icon(Icon::Refresh)
+                                MenuRow::new("col-group-by", t!("menu.group_by").to_string())
+                                    .icon(Icon::Sort)
+                                    .detail(group_label(&self.tree_group))
+                                    .submenu(false)
+                                    .on_hover(cx.listener(|pane, hovered: &bool, _, cx| {
+                                        if *hovered {
+                                            pane.column_group_open = true;
+                                            cx.notify();
+                                        }
+                                    }))
                                     .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
-                                        pane.reset_tree_layout(cx);
+                                        pane.column_group_open = true;
+                                        cx.notify();
                                     })),
-                            ),
+                            )
+                            .on_mouse_move(cx.listener(|pane, _: &MouseMoveEvent, _, cx| {
+                                if !pane.column_group_open {
+                                    pane.column_group_open = true;
+                                    cx.notify();
+                                }
+                            })),
                     )
-                    .into_any_element(),
-            )
-            .into_any_element(),
+                    .child(menu_split())
+                    .child(
+                        MenuRow::new("col-reset", t!("project.layout_reset").to_string())
+                            .icon(Icon::Refresh)
+                            .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
+                                pane.reset_tree_layout(cx);
+                            })),
+                    ),
+                0,
+            ),
         )
     }
 
@@ -6851,32 +6829,26 @@ impl ProjectPane {
                 }))
         };
         Some(
-            deferred(
-                anchored()
-                    .position(origin)
-                    .snap_to_window()
-                    .child(
-                        div()
-                            .id("project-column-group-menu")
-                            .debug_selector(|| "project-column-group-menu".to_owned())
-                            .occlude()
-                            .min_w(theme::scaled_px(180.))
-                            .py(theme::s_4())
-                            .rounded(theme::r_12())
-                            .bg(theme::overlay())
-                            .shadow(theme::elev_menu())
-                            .text_size(theme::fs_14())
-                            .text_color(theme::text())
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .child(row("col-group-folder", "folder", Icon::Folder))
-                            .child(row("col-group-type", "type", Icon::FileExt))
-                            .child(row("col-group-signed", "signed", Icon::Signature))
-                            .child(row("col-group-status", "status", Icon::Info)),
-                    )
-                    .into_any_element(),
-            )
-            .with_priority(1)
-            .into_any_element(),
+            self.menu_panel(
+                anchored().position(origin).snap_to_window(),
+                div()
+                    .id("project-column-group-menu")
+                    .debug_selector(|| "project-column-group-menu".to_owned())
+                    .occlude()
+                    .min_w(theme::scaled_px(180.))
+                    .py(theme::s_4())
+                    .rounded(theme::r_12())
+                    .bg(theme::overlay())
+                    .shadow(theme::elev_menu())
+                    .text_size(theme::fs_14())
+                    .text_color(theme::text())
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(row("col-group-folder", "folder", Icon::Folder))
+                    .child(row("col-group-type", "type", Icon::FileExt))
+                    .child(row("col-group-signed", "signed", Icon::Signature))
+                    .child(row("col-group-status", "status", Icon::Info)),
+                1,
+            ),
         )
     }
 
@@ -8427,7 +8399,7 @@ impl ProjectPane {
                     })),
             );
         }
-        Some(deferred(anchored().position(at).child(menu)).into_any_element())
+        Some(self.menu_panel(anchored().position(at), menu, 0))
     }
 
     /// What a step shows at its end: the choices to answer with, or that a written answer is wanted.
@@ -8882,7 +8854,7 @@ impl ProjectPane {
                     div().child(menu_split()).child(row.checked(shown))
                 }));
         }
-        Some(deferred(anchored().position(at).child(rows)).into_any_element())
+        Some(self.menu_panel(anchored().position(at), rows, 0))
     }
 
     fn run_step_menu(
@@ -8963,17 +8935,8 @@ impl ProjectPane {
     }
 
     fn dismiss_project_keys(&mut self, cx: &mut Context<Self>) {
-        self.menu = None;
-        self.step_menu = None;
-        self.step_type_menu = None;
+        self.close_menus(cx);
         self.tables.dismiss();
-        self.group_menu = None;
-        self.column_menu = None;
-        self.column_group_open = false;
-        self.visibility_menu = None;
-        self.bar_menu = None;
-        self.tree_sub = None;
-        self.tree_sub_at = None;
         self.confirm_delete = None;
         self.confirm_no_bin = false;
         self.circles_open = false;
@@ -10054,29 +10017,25 @@ impl ProjectPane {
             ));
         }
         Some(
-            deferred(
-                anchored()
-                    .position(at)
-                    .child(
-                        div()
-                            .id("project-tree-menu")
-                            .debug_selector(|| "project-tree-menu".to_owned())
-                            .occlude()
-                            .relative()
-                            .min_w(theme::scaled_px(240.))
-                            .py(theme::s_4())
-                            .rounded(theme::r_12())
-                            .bg(theme::overlay())
-                            .shadow(theme::elev_menu())
-                            .text_size(theme::fs_14())
-                            .text_color(theme::text())
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .child(menu_bounds_canvas(Rc::clone(&self.tree_menu_bounds)))
-                            .children(rows),
-                    )
-                    .into_any_element(),
-            )
-            .into_any_element(),
+            self.menu_panel(
+                anchored().position(at),
+                div()
+                    .id("project-tree-menu")
+                    .debug_selector(|| "project-tree-menu".to_owned())
+                    .occlude()
+                    .relative()
+                    .min_w(theme::scaled_px(240.))
+                    .py(theme::s_4())
+                    .rounded(theme::r_12())
+                    .bg(theme::overlay())
+                    .shadow(theme::elev_menu())
+                    .text_size(theme::fs_14())
+                    .text_color(theme::text())
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(menu_bounds_canvas(Rc::clone(&self.tree_menu_bounds)))
+                    .children(rows),
+                0,
+            ),
         )
     }
 
@@ -10090,15 +10049,13 @@ impl ProjectPane {
             None => return None,
         };
         Some(
-            deferred(
+            self.menu_panel(
                 anchored()
                     .position(self.tree_submenu_origin(sub))
-                    .snap_to_window()
-                    .child(panel)
-                    .into_any_element(),
-            )
-            .with_priority(1)
-            .into_any_element(),
+                    .snap_to_window(),
+                panel,
+                1,
+            ),
         )
     }
 
@@ -10916,7 +10873,7 @@ impl ProjectPane {
                     ));
             }
         }
-        Some(deferred(anchored().position(at).child(menu).into_any_element()).into_any_element())
+        Some(self.menu_panel(anchored().position(at), menu, 0))
     }
 
     /// The checklist menu's switch between user mode and author mode.
