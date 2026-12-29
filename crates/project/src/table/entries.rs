@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::formula::for_row;
 use super::{
-    CellId, Grid, GridCell, GridRow, Hidden, MAX_ROWS, Setup, Table, TableColumn, TableRow,
+    CellId, Gone, Grid, GridCell, GridRow, Hidden, MAX_ROWS, Setup, Table, TableColumn, TableRow,
     free_id, is_formula,
 };
 
@@ -30,6 +30,9 @@ pub struct TableEntries {
     /// The author's rows that users deleted.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub removed: BTreeSet<String>,
+    /// The rows that users added and deleted again, for ranges that end in one.
+    #[serde(default, skip_serializing_if = "Gone::is_empty")]
+    pub gone: Gone,
 }
 
 /// A row that a user added.
@@ -251,6 +254,10 @@ impl TableEntries {
                 break;
             }
             if let Some(at) = self.added.iter().position(|added| added.id == *id) {
+                let mut gone = std::mem::take(&mut self.gone);
+                let held: Vec<&str> = self.order(table).iter().map(|(id, _)| *id).collect();
+                gone.note(&held, |held| held == id);
+                self.gone = gone;
                 self.drop_added(at);
             } else if table.row(id).is_some_and(|row| table.repeats(row))
                 && !self.removed.contains(id)
@@ -287,6 +294,7 @@ impl TableEntries {
             let mut new = self.clone();
             new.added.truncate(MAX_ROWS);
             out.added = new.added;
+            out.gone.add(&new.gone);
             // A row that is to stay does.
             let may = |id: &&String| {
                 held.removed.contains(*id) || table.row(id).is_some_and(|row| table.repeats(row))
@@ -336,6 +344,7 @@ impl TableEntries {
     pub fn merged(base: &Self, mine: &Self, theirs: &Self) -> (Self, bool) {
         let mut clash = false;
         let mut out = theirs.clone();
+        out.gone.add(&mine.gone);
         let ids = base.cells.keys().chain(mine.cells.keys());
         for id in ids.collect::<BTreeSet<_>>() {
             let (was, my) = (base.cells.get(id), mine.cells.get(id));

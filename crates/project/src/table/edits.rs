@@ -194,6 +194,9 @@ impl Table {
                 self.draw_in(
                     &|line| matches!(line, Line::Row(id) if ids.iter().any(|gone| gone == id)),
                 );
+                let held: Vec<&str> = self.rows.iter().map(|row| row.id.as_str()).collect();
+                self.gone_rows
+                    .note(&held, |id| ids.iter().any(|gone| gone == id));
                 self.rows.retain(|row| !ids.contains(&row.id));
             }
             TableEdit::DeleteColumns(ids) => {
@@ -203,6 +206,10 @@ impl Table {
                 self.draw_in(
                     &|line| matches!(line, Line::Column(id) if ids.iter().any(|gone| gone == id)),
                 );
+                let held = self.columns.iter().map(|column| column.id.as_str());
+                let held: Vec<&str> = held.collect();
+                self.gone_columns
+                    .note(&held, |id| ids.iter().any(|gone| gone == id));
                 self.columns.retain(|column| !ids.contains(&column.id));
                 for row in &mut self.rows {
                     row.cells.retain(|column, _| !ids.contains(column));

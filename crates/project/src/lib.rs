@@ -79,7 +79,7 @@ pub use store::{
 pub use store::{edit_table, replace_table, set_cell_tags, set_table};
 pub use table::{
     ANSWER, AddedRow, Align, BadFormula, Book, CellId, CellKind, Change, DateOrder, Fault, Figure,
-    Grid, GridCell, GridColumn, GridRow, Hidden, Leaf, MAX_COLUMNS, MAX_ROWS, NumberStyle,
+    Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf, MAX_COLUMNS, MAX_ROWS, NumberStyle,
     OpenCell, Paint, Part, Pasted, Preset, Results, Setup, Shape, Spot, Table, TableCell,
     TableColumn, TableEdit, TableEntries, TableRow, TagFigures, Tagged, Token, answer_cell,
     choice_word, clipboard_cells, clipboard_text, column_name, is_before_tag, is_formula, outline,

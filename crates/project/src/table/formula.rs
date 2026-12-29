@@ -28,8 +28,8 @@ use ironcalc_base::types::CellType;
 
 use super::tagged::{ByTag, Tags, page_name, tags_in};
 use super::{
-    CellId, Figure, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle, Setup, Shape, Spot,
-    Table, TableEntries, column_name, is_formula,
+    CellId, Figure, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle, Setup, Shape,
+    Spot, Table, TableEntries, column_name, is_formula,
 };
 use crate::format::{AnswerType, AnswerValue, Checklist, NO_EXCEPTIONS, SEE_COMMENT, Step};
 
@@ -417,6 +417,8 @@ pub(super) struct Sheet {
     name: String,
     pub(super) grid: Grid,
     rows: Vec<RowAt>,
+    /// The columns and the rows that are not there any more.
+    gone: [Gone; 2],
 }
 
 impl Sheet {
@@ -444,6 +446,8 @@ impl Sheet {
             at: at.get(id).copied(),
         });
         let rows = rows.collect();
+        let mut gone_rows = table.gone_rows.clone();
+        gone_rows.add(&entries.gone);
         Some(Self {
             step: leaf.step.id.clone(),
             list: leaf.list.id.clone(),
@@ -452,6 +456,7 @@ impl Sheet {
             name: String::new(),
             rows,
             grid,
+            gone: [table.gone_columns.clone(), gone_rows],
         })
     }
 
@@ -496,7 +501,24 @@ impl Sheet {
                 fixed_rows: true,
                 shows_formulas: false,
             },
+            gone: <[Gone; 2]>::default(),
         }
+    }
+
+    /// A link to what is left of a range whose ends were taken out.
+    fn left_of(&self, link: &Link) -> Link {
+        let mut link = link.clone();
+        if let Link {
+            from, to: Some(to), ..
+        } = &mut link
+        {
+            let [columns, rows] = &self.gone;
+            let held: Vec<&str> = self.rows.iter().map(|row| row.id.as_str()).collect();
+            rows.draw_in(&held, &mut from.row, &mut to.row);
+            let held = self.grid.columns.iter().map(|column| column.id.as_str());
+            columns.draw_in(&held.collect::<Vec<_>>(), &mut from.column, &mut to.column);
+        }
+        link
     }
 
     fn formulas(&self) -> impl Iterator<Item = &super::GridCell> {
@@ -506,6 +528,7 @@ impl Sheet {
 
     /// Which part of the table a link is, for a formula in `own`, which is a row of this table.
     fn area(&self, link: &Link, own: Option<&str>) -> Area {
+        let link = &self.left_of(link);
         let row = |corner: &Corner| self.rows.iter().position(|row| row.id == corner.row);
         let column = |corner: &Corner| {
             let mut columns = self.grid.columns.iter();
@@ -1475,6 +1498,7 @@ impl Book {
             if self.sheets[target].answer {
                 return;
             }
+            *link = self.sheets[target].left_of(link);
             let grid = &self.sheets[target].grid;
             for corner in link.corners() {
                 if !corner.stays_row {
@@ -1512,6 +1536,9 @@ impl Book {
                 others.any(|id| id.row == corner.row && id.column == corner.column)
             };
             let own = self.target(at, link) == Some(at);
+            if own {
+                *link = self.sheets[at].left_of(link);
+            }
             if !own || !link.corners().all(|corner| is_cut(corner)) {
                 return;
             }

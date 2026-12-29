@@ -686,3 +686,171 @@ fn each_part_of_a_formula_says_what_it_comes_to() {
     assert!(part("SUM(").is_err());
     assert_eq!(part("A1:A3*2"), Err(BadFormula::ManyValues), "not one");
 }
+
+fn delete(path: &Path, code: &str, rows: &[usize], columns: &[usize]) {
+    let table = step(&load_checklist(path).unwrap(), code).table.unwrap();
+    let rows: Vec<String> = rows.iter().map(|ix| row_of(&table, *ix)).collect();
+    let columns = columns.iter().map(|ix| table.columns[*ix].id.clone());
+    let mut edits = Vec::new();
+    if !rows.is_empty() {
+        edits.push(TableEdit::DeleteRows(rows));
+    }
+    edits.extend(columns.map(|id| TableEdit::DeleteColumns(vec![id])));
+    edit_table(
+        path,
+        &step(&load_checklist(path).unwrap(), code).id,
+        &edits,
+        &me(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_range_in_another_table_is_what_is_left_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let loans = list(&root, "Loans", &["LOA"]);
+    let sums = list(&root, "Sums", &["SUM"]);
+    let ones = ["A1", "A2", "A3", "A4", "A5", "A6"];
+    let figures: Vec<(&str, &str)> = ones
+        .into_iter()
+        .zip(["1", "2", "4", "8", "16", "32"])
+        .collect();
+    write(&[&loans], "LOA", &figures);
+    write(&[&loans], "LOA", &[("B2", "64"), ("C2", "128")]);
+    let on: [&Path; 2] = [&sums, &loans];
+    write(
+        &on,
+        "SUM",
+        &[
+            ("A1", "=SUM(LOA!A2:A5)"),
+            ("A2", "=SUM(LOA!A5:A2)"),
+            ("A3", "=SUM(LOA!A1:C3)"),
+            ("A4", "=LOA!A5"),
+            ("A5", "=SUM(LOA!$A$5:$A$6)"),
+        ],
+    );
+    let says = |place: &str| (typed(&on, "SUM", place, &PLAIN), shown(&on, "SUM", place));
+    let is = |range: &str, sum: &str| (format!("=SUM('LOA'!{range})"), sum.to_owned());
+
+    // The last one, then the first one.
+    delete(&loans, "LOA", &[4], &[]);
+    assert_eq!(says("A1"), is("A2:A4", "14"));
+    assert_eq!(says("A2"), is("A2:A4", "14"));
+    assert_eq!(says("A5"), is("$A$5:$A$5", "32"));
+    // One cell is not what is left of anything.
+    assert_eq!(shown(&on, "SUM", "A4"), "#REF!");
+    delete(&loans, "LOA", &[1], &[]);
+    assert_eq!(says("A1"), is("A2:A3", "12"));
+    // Columns alike.
+    delete(&loans, "LOA", &[], &[2]);
+    assert_eq!(says("A3"), is("A1:B2", "5"));
+    // One after the other, until nothing is left.
+    delete(&loans, "LOA", &[2], &[]);
+    assert_eq!(says("A1"), is("A2:A2", "4"));
+    delete(&loans, "LOA", &[1], &[]);
+    assert_eq!(shown(&on, "SUM", "A1"), "#REF!");
+    // What comes in its place is not in it.
+    let table = step(&load_checklist(&loans).unwrap(), "LOA");
+    let beside = row_of(table.table.as_ref().unwrap(), 0);
+    let after = true;
+    edit_table(
+        &loans,
+        &table.id,
+        &[TableEdit::InsertRow { beside, after }],
+        &me(),
+    )
+    .unwrap();
+    assert_eq!(shown(&on, "SUM", "A1"), "#REF!");
+}
+
+#[test]
+fn a_formula_of_a_user_keeps_what_is_left_of_its_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let path = list(&root, "Loans", &["LOA"]);
+    let on: [&Path; 1] = [&path];
+    write(&on, "LOA", &[("A1", "1"), ("A2", "2"), ("A3", "4")]);
+    let mut list = load_checklist(&path).unwrap();
+    let table = step(&list, "LOA").table.unwrap();
+    let mut entries = TableEntries::default();
+    let one = entries.add_row(&table, &row_of(&table, 5), true).unwrap();
+    let two = entries.add_row(&table, &one, true).unwrap();
+    let column = |ix: usize| table.columns[ix].id.clone();
+    let cell = |row: &str, ix: usize| CellId::new(row, &column(ix));
+    entries.cells.insert(cell(&one, 0), "8".into());
+    entries.cells.insert(cell(&two, 0), "16".into());
+    let total = cell(&row_of(&table, 0), 1);
+    let put = |list: &mut Checklist, entries: &TableEntries| {
+        let steps = list.groups.iter_mut().flat_map(|group| &mut group.steps);
+        for step in steps.filter(|step| step.code == "LOA") {
+            step.answer.value = Some(AnswerValue::Table(entries.clone()));
+        }
+    };
+    let sums = |list: &Checklist| {
+        let step = step(list, "LOA");
+        let book = Book::of_lists([list]);
+        let mut grid = grid(&step);
+        let text = grid.cell(&total).unwrap().text.clone();
+        let typed = book.typed(&step.id, &total, &text, &PLAIN);
+        let results = book.work_out(&[&step.id], &Hidden::default());
+        results.put_in(&step.id, &mut grid);
+        let figure = grid.cell(&total).unwrap().figure.clone();
+        (typed, figure.shown(None, &PLAIN))
+    };
+    let is = |range: &str, sum: &str| (format!("=SUM({range})"), sum.to_owned());
+    put(&mut list, &entries);
+    let id = step(&list, "LOA").id;
+    let text = Book::of_lists([&list])
+        .read(&id, &total, "=SUM(A2:A8)", &PLAIN)
+        .unwrap();
+    entries.cells.insert(total.clone(), text);
+    put(&mut list, &entries);
+    assert_eq!(sums(&list), is("A2:A8", "30"));
+
+    // The row that the user added, on one side of a merge.
+    let base = entries.clone();
+    assert_eq!(entries.delete_rows(&table, &[two]), 1);
+    put(&mut list, &entries);
+    assert_eq!(sums(&list), is("A2:A7", "14"));
+    let (merged, clash) = TableEntries::merged(&base, &entries, &base);
+    assert!(!clash);
+    put(&mut list, &merged);
+    assert_eq!(sums(&list), is("A2:A7", "14"));
+    let kept = serde_json::to_string(&list).unwrap();
+    assert_eq!(
+        sums(&serde_json::from_str(&kept).unwrap()),
+        is("A2:A7", "14")
+    );
+
+    // Then the other one, and the author takes the first row of the range out.
+    assert_eq!(entries.delete_rows(&table, &[one]), 1);
+    put(&mut list, &entries);
+    assert_eq!(sums(&list), is("A2:A6", "6"));
+    let edit = TableEdit::DeleteRows(vec![row_of(&table, 1)]);
+    let steps = list.groups.iter_mut().flat_map(|group| &mut group.steps);
+    let mut tables = steps.filter_map(|step| step.table.as_mut());
+    tables.next().unwrap().edit(&edit).unwrap();
+    assert_eq!(sums(&list), is("A2:A5", "4"));
+}
+
+#[test]
+fn a_formula_is_copied_with_what_is_left_of_its_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let loans = list(&root, "Loans", &["LOA"]);
+    let sums = list(&root, "Sums", &["SUM"]);
+    let on: [&Path; 2] = [&sums, &loans];
+    write(&on, "SUM", &[("A1", "=SUM(LOA!A1:A4)")]);
+    delete(&loans, "LOA", &[3], &[]);
+    let held = [&sums, &loans].map(|path| load_checklist(path).unwrap());
+    let step = step(&held[0], "SUM");
+    let (from, to) = (id(&step, "A1"), id(&step, "A2"));
+    let text = grid(&step).cell(&from).unwrap().text.clone();
+    let book = Book::of_lists(&held);
+    let copied = book.copied(&step.id, &text, &from, &to);
+    assert_eq!(
+        book.typed(&step.id, &to, &copied, &PLAIN),
+        "=SUM('LOA'!A2:A4)"
+    );
+}
