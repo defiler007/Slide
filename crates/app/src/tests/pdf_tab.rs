@@ -1059,6 +1059,50 @@ fn ocr_reads_a_long_scan_to_its_end(cx: &mut TestAppContext) {
     });
 }
 
+/// Another program wrote the PDF anew while its tab was open.
+#[gpui::test]
+fn opening_a_pdf_again_shows_what_the_file_has_now(cx: &mut TestAppContext) {
+    use crate::workspace::pdf::PdfOcrState;
+    let _guard = ocr_test_lock();
+    let (dir, ws, cx) = open_written_pdf(cx, scan_pdf(3), "report.pdf");
+    let path = dir.path().join("report.pdf");
+    let controls =
+        |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx));
+    let state = |cx: &mut VisualTestContext| ws.update(cx, |ws, _| ws.pdf_ocr_state());
+    let failed = |cx: &mut VisualTestContext| cx.debug_bounds("pdf-load-failed").is_some();
+    let open_again = |cx: &mut VisualTestContext, bytes: &[u8]| {
+        std::fs::write(&path, bytes).unwrap();
+        ws.update_in(cx, |ws, window, cx| {
+            ws.activate(0, window, cx);
+            ws.open_pdf_tab(0, path.clone(), window, cx);
+        });
+    };
+    wait_pdf(cx, "scan probe", |cx| {
+        state(cx) == Some(PdfOcrState::NoText)
+    });
+    click_drawn(cx, "pdf-zoom-in");
+    settle(cx);
+    let zoom = controls(cx).zoom_percent;
+    let tabs = ws.update(cx, |ws, cx| ws.session_snapshot(cx).tabs.len());
+
+    open_again(cx, &text_pdf(false));
+    wait_pdf(cx, "the new page", |cx| controls(cx).pages == 1);
+    wait_pdf(cx, "the new text", |cx| {
+        state(cx) == Some(PdfOcrState::HasText)
+    });
+    assert_eq!(controls(cx).zoom_percent, zoom, "zoomed as it was");
+    let after = ws.update(cx, |ws, cx| ws.session_snapshot(cx).tabs.len());
+    assert_eq!(after, tabs, "in the tab it has");
+
+    // What can't be read is said, and tried again the next time.
+    open_again(cx, b"half written");
+    wait_pdf(cx, "the failure", failed);
+    open_again(cx, &scan_pdf(2));
+    wait_pdf(cx, "the pages again", |cx| {
+        !failed(cx) && controls(cx).pages == 2
+    });
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn duplicating_a_pdf_tab_opens_the_pdf_twice(cx: &mut TestAppContext) {

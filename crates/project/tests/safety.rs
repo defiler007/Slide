@@ -328,6 +328,8 @@ fn a_report_keeps_both_parts_of_its_extension() {
     assert_eq!(name_stem(&first), "Memo");
     let name = second.file_name().unwrap().to_string_lossy().into_owned();
     assert!(name.starts_with("Memo") && name.ends_with(".report.docx"));
+    let copy = arke_project::copy_item(root, &first, docs, me).unwrap();
+    assert!(copy.to_string_lossy().ends_with(".report.docx"), "{copy:?}");
     let mut path = first;
     for (typed, wanted) in [
         ("Opinion", "Opinion.report.docx"),

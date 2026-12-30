@@ -186,6 +186,50 @@ fn restores_home_from_the_last_session(cx: &mut TestAppContext) {
     assert!(!ws.update(cx, |ws, cx| ws.session_snapshot(cx)).tabs[0].home);
 }
 
+/// Back and Forward lead where they did before the restart, in a tab on a folder and in one with
+/// a PDF over its folder.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn restored_tabs_keep_their_back_and_forward(cx: &mut TestAppContext) {
+    use arke_core::{History, Location};
+    let folder = |path: &str| Location::Folder(PathBuf::from(path));
+    let fs = FakeFs::new();
+    for path in [r"C:\t\a", r"C:\t\b", r"C:\t\c", r"C:\t\d"] {
+        fs.insert_many(path, 1);
+    }
+    let mut browsed = History::default();
+    browsed.commit(NavKind::New, Some(folder(r"C:\t\a")), &folder(r"C:\t\b"));
+    browsed.commit(NavKind::New, Some(folder(r"C:\t\b")), &folder(r"C:\t\c"));
+    browsed.commit(NavKind::Back, Some(folder(r"C:\t\c")), &folder(r"C:\t\b"));
+    let pdf = PathBuf::from(r"C:\t\b\notes.pdf");
+    let mut read = browsed.clone();
+    let over = Location::Pdf(pdf.clone());
+    read.commit(NavKind::New, Some(folder(r"C:\t\b")), &over);
+    let saved = |path: &str, history: &History| {
+        let mut tab = saved_tab(path, false);
+        tab.histories = vec![history.clone()];
+        tab
+    };
+    let mut document = saved(r"C:\t\b", &read);
+    document.pdf = Some(pdf);
+    let session = crate::settings::Session {
+        workspace: None,
+        split: None,
+        tabs: vec![
+            saved(r"C:\t\d", &History::default()),
+            saved(r"C:\t\b", &browsed),
+            document,
+        ],
+        active: 1,
+        other: serde_json::Map::new(),
+    };
+    let (ws, cx) = cold_window(cx, fs, session, Instant::now(), None);
+    cx.run_until_parked();
+    let after = ws.update(cx, |ws, cx| ws.session_snapshot(cx)).tabs;
+    assert_eq!(after[1].histories, [browsed], "the folder tab");
+    assert_eq!(after[2].histories, [read], "the PDF tab");
+}
+
 /// Only the window created with the process start time is a cold start, and only once. Any other
 /// (a window opened later) would log hours as a cold start.
 #[gpui::test]

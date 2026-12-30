@@ -483,6 +483,18 @@ fn what_cannot_be_read_is_refused() {
         "=ROUND(A1*1,5;2)"
     );
     assert_eq!(greek("=ROUND(A1, 2)"), read("=ROUND(A1, 2)").unwrap());
+    // A list of numbers keeps `,` between them, and a dot can be part of a function's name.
+    for typed in [
+        "=SUM({10,20,30})*A1",
+        "=LOOKUP(A1,{0,50,100},{1.5,2,3})",
+        "=SUM({1,2;3,4})+1.5",
+        "=T.DIST.2T(A1,10)*0.5",
+    ] {
+        let kept = read(typed).unwrap_or_else(|bad| panic!("{typed}: {bad:?}"));
+        let shown = book.typed(&step.id, &cell, &kept, &GREEK);
+        let again = book.read(&step.id, &cell, &shown, &GREEK);
+        assert_eq!(again, Ok(kept), "{typed} is shown as {shown}");
+    }
 }
 
 #[test]

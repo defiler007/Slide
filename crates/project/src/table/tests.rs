@@ -17,6 +17,21 @@ const GREEK: NumberStyle = NumberStyle {
     date: '/',
 };
 
+#[test]
+fn numbers_are_written_as_the_region_does() {
+    let of = NumberStyle::of_marks;
+    let greek = of(Some(','), Some('.'), Some('/'), Some("d/M/yyyy"));
+    assert_eq!(greek.number(1234.5, Shape::Number(2)), "1.234,50");
+    assert_eq!(greek.number(46387., Shape::Date), "31/12/2026");
+    let american = of(Some('.'), Some(','), Some('/'), Some("M/d/yyyy"));
+    assert_eq!(american.number(46387., Shape::Date), "12/31/2026");
+    let swedish = of(Some(','), Some('\u{a0}'), Some('-'), Some("yyyy-MM-dd"));
+    assert_eq!(swedish.number(46387., Shape::Date), "2026-12-31");
+    // Marks that can't be told apart, or none at all.
+    let odd = of(Some('.'), Some('.'), None, None);
+    assert_eq!(odd, NumberStyle::default());
+}
+
 /// A header, two rows to fill in and a sum.
 fn sheet() -> Table {
     let mut table = Table::new(3, 4);
@@ -76,6 +91,12 @@ fn what_is_typed_is_stored_the_same_for_everyone() {
         ("-0", "0", "0"),
         ("€ 25", "25", "25"),
         ("5%", "5%", "5%"),
+        ("5 %", "5%", "5%"),
+        ("12,50 %", "12.50%", "12.50%"),
+        ("1 234 %", "1234%", "1234%"),
+        ("(5 %)", "-5%", "-5%"),
+        ("5 % %", "5 % %", "5 % %"),
+        ("%", "%", "%"),
         ("007", "007", "007"),
         ("210 1234567", "210 1234567", "210 1234567"),
         ("1234567890123456", "1234567890123456", "1234567890123456"),

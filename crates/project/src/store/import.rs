@@ -19,8 +19,8 @@ use super::{
     ensure_docs, find_project_root, forget_former, hash_file_sha256, is_list_path, is_slide_path,
     key_name, list_tree, load_checklist, load_project, load_tree_order, load_writable,
     lock_checklist, lock_shared, new_id, order_in_folder, parent_dir, read_tree, require_library,
-    require_right, require_structure, signoff_key, slide_file_in, stamp_files, unique_child,
-    write_json, write_list, write_project_state,
+    require_right, require_structure, signoff_key, slide_file_in, split_name, stamp_files,
+    unique_child, write_json, write_list, write_project_state,
 };
 use crate::Version;
 use crate::format::{ItemOrigin, LibraryOrigin, ListVersion, PartVersion, TagOrigin};
@@ -1073,10 +1073,8 @@ pub(super) fn open_folder(
 /// A free name in `into` for a copy of `from`.
 pub(super) fn free_name(into: &Path, from: &Path) -> PathBuf {
     let name = key_name(from);
-    match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => unique_child(into, stem, ext),
-        _ => unique_child(into, &name, ""),
-    }
+    let (stem, ext) = split_name(&name);
+    unique_child(into, stem, ext)
 }
 
 /// Copies a library's file to `into`, which was `made` just now or was there.

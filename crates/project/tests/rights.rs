@@ -146,7 +146,7 @@ fn each_editing_right_is_enforced_on_its_own() {
             ),
             (
                 ChecklistRight::RemoveSteps,
-                delete_steps(list, &[step], who),
+                delete_steps(list, &[step], who).map(|(list, _)| list),
             ),
         ];
         for (needed, result) in results {

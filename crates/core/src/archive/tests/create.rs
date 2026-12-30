@@ -86,3 +86,26 @@ fn seven_zip_cancellation_and_conflicts_leave_no_partial_output() {
     assert_eq!(fs::read_to_string(dest).unwrap(), "old");
     assert_eq!(fs::read_dir(&sb.0).unwrap().count(), 2);
 }
+
+/// Others may read what is made in a folder they share, as any new file there.
+#[cfg(unix)]
+#[test]
+fn a_new_archive_is_as_readable_as_any_new_file() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let sb = Sandbox::new("mode-archive");
+    let source = sb.0.join("a.txt");
+    fs::write(&source, "one").unwrap();
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let cancel = AtomicBool::new(false);
+    let options = CompressOptions {
+        cancel: &cancel,
+        progress: &|_| {},
+        local_time: &|_| None,
+    };
+    for format in [Container::Zip, Container::SevenZip] {
+        let dest = sb.0.join("out").with_extension(format.extension());
+        let config = Compression::new(format);
+        compress_with(std::slice::from_ref(&source), &dest, &options, &config).unwrap();
+        assert_eq!(mode(&dest), mode(&source), "{}", dest.display());
+    }
+}

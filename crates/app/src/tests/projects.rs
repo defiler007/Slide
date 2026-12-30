@@ -560,6 +560,56 @@ fn cutting_an_open_checklist_and_pasting_it_moves_it(cx: &mut TestAppContext) {
     wait_for_row(cx, "project-row-Planning.list");
 }
 
+/// The copy in the other project begins anew, so the original goes to the Recycle Bin, and a signed
+/// one stays.
+#[gpui::test]
+fn what_is_cut_into_another_project_is_recycled(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let from = ready_project(dir.path(), "From");
+    let to = ready_project(dir.path(), "To");
+    let list = |project: &arke_project::OpenProject| {
+        let docs = arke_project::docs_dir(&project.root);
+        docs.join("Fieldwork").join("Planning.list")
+    };
+    let docs = arke_project::docs_dir(&from.root);
+    std::fs::rename(docs.join("Planning").join("Planning.list"), list(&from)).unwrap();
+    let sign = |on| {
+        arke_project::set_sign_mark(&from.root, &list(&from), &project_actor(), "preparer", on)
+            .unwrap();
+    };
+    let (_ws, _view, shell, cx) = open_ready_project(cx, dir.path(), &to);
+    wait_for_row(cx, "project-row-Fieldwork");
+    let paste = |cx: &mut VisualTestContext| {
+        *shell.clipboard.lock() = Some((
+            ClipboardFiles {
+                paths: vec![list(&from)],
+                cut: true,
+            },
+            1,
+        ));
+        click_drawn(cx, "project-row-Fieldwork");
+        cx.simulate_keystrokes("ctrl-v");
+    };
+    sign(true);
+    paste(cx);
+    wait_for_row(cx, "project-error");
+    assert!(!list(&to).exists(), "a signed checklist stays where it is");
+    sign(false);
+    paste(cx);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while shell.tracked_deletes.lock().is_empty() && Instant::now() < deadline {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(list(&to).exists());
+    let deletes = shell.tracked_deletes.lock().clone();
+    let recycled = FileOp::Delete {
+        paths: vec![list(&from)],
+        recycle: true,
+    };
+    assert_eq!(format!("{deletes:?}"), format!("{:?}", [recycled]));
+}
+
 #[gpui::test]
 fn an_open_project_tab_is_kept_in_the_session(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -1798,6 +1848,39 @@ fn a_group_title_being_typed_is_saved_when_the_checklist_closes(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn a_group_title_being_typed_is_saved_when_something_else_is_begun(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "More Titles");
+    let list = planning_list(&project);
+    arke_project::add_group(&list, "Second", &project_actor()).unwrap();
+    let groups = || arke_project::load_checklist(&list).unwrap().groups;
+    let row = |ix: usize| drawn(format!("project-group-{}", groups()[ix].id));
+    let step = first_step(&list);
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &step.id);
+    press_drawn(cx, "bar-author-mode".into());
+    let rename = |cx: &mut VisualTestContext, ix: usize| {
+        super::project_library::right_click(cx, row(ix));
+        press_drawn(cx, "group-menu-rename".into());
+    };
+    rename(cx, 0);
+    cx.simulate_input("Typed first");
+    // The keyboard leaves the box, which stays open.
+    press_drawn(cx, row(1).into());
+    rename(cx, 1);
+    wait_for(cx, "the first title is saved", || {
+        groups()[0].title == "Typed first"
+    });
+    cx.simulate_input("Typed last");
+    press_drawn(cx, "bar-author-mode".into());
+    wait_for(cx, "the second title is saved", || {
+        groups()[1].title == "Typed last"
+    });
+    assert!(cx.debug_bounds("project-error").is_none());
+}
+
+#[gpui::test]
 fn undoing_a_delete_in_the_project_brings_its_sign_off_back(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Undo");
@@ -2119,6 +2202,55 @@ fn ticks_in_the_settings_stay_through_a_refresh(cx: &mut TestAppContext) {
     });
 }
 
+/// The settings write what was changed on the page, not what a colleague changed since it opened.
+#[gpui::test]
+fn saving_the_settings_keeps_what_someone_else_changed(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Both");
+    let (root, me) = (&project.root, project_actor());
+    let state = || arke_project::load_project(root).unwrap().state;
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    press_drawn(cx, "bar-setup".into());
+    for (field, text) in [("period", "2026"), ("purpose", "Mine")] {
+        press_drawn(cx, format!("project.detail_{field}"));
+        cx.simulate_input(text);
+    }
+    press_drawn(cx, "setup-tab-access".into());
+    press_drawn(cx, "setup-skipped".into());
+    let before = state().policies;
+    let details = arke_project::ProjectDetails {
+        client: "Theirs".into(),
+        purpose: "Theirs".into(),
+        ..Default::default()
+    };
+    arke_project::save_details(root, &me, details).unwrap();
+    set_policies(&project, |policies| {
+        policies.lock_structure = !before.lock_structure;
+        policies.set_right(
+            arke_project::ChecklistRight::Answer,
+            arke_project::Role::Reviewer,
+            false,
+        );
+    });
+    let mut rules = state().sign_rules;
+    rules.roles[0].name = "Made by".into();
+    arke_project::save_sign_rules(root, &me, rules.clone()).unwrap();
+    let theirs = state();
+    press_drawn(cx, "project-setup-save".into());
+    wait_for(cx, "the settings are saved", || {
+        state().details.period == "2026"
+    });
+    let_refresh(cx);
+    let now = state();
+    assert_eq!(now.details.client, "Theirs");
+    assert_eq!(now.details.purpose, "Mine", "the one who saves last wins");
+    let mut policies = theirs.policies;
+    policies.hide_skipped = !before.hide_skipped;
+    assert_eq!(now.policies, policies);
+    assert_eq!(now.sign_rules, rules);
+}
+
 #[gpui::test]
 fn a_step_dropped_below_a_groups_last_step_stays_in_the_group(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -2293,6 +2425,38 @@ fn a_new_checklist_opens_when_its_name_is_refused(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     wait_for_row(cx, "project-error");
     wait_for_refresh(cx, drawn(format!("project-step-{step}")));
+}
+
+/// What comes back is the step as it was deleted, with what a colleague changed just before.
+#[gpui::test]
+fn a_deleted_step_comes_back_with_a_colleagues_change(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Undo Theirs");
+    let eleni = colleague(&project);
+    let list = planning_list(&project);
+    let step = first_step(&list);
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    open_planning(cx, &step.id);
+    press_drawn(cx, "bar-author-mode".into());
+    let row = cx
+        .debug_bounds(drawn(format!("project-step-{}", step.id)))
+        .unwrap();
+    cx.simulate_click(
+        row.origin + gpui::point(gpui::px(3.), gpui::px(3.)),
+        gpui::Modifiers::none(),
+    );
+    let kind = step.answer_type;
+    arke_project::update_step(&list, &step.id, &step.code, "Theirs", kind, &eleni).unwrap();
+    let text = || {
+        let held = arke_project::load_checklist(&list).unwrap();
+        held.step(&step.id).map(|step| step.text.clone())
+    };
+    cx.simulate_keystrokes("delete");
+    wait_for(cx, "the step is deleted", || text().is_none());
+    cx.simulate_keystrokes("ctrl-z");
+    wait_for(cx, "the step is back", || text().is_some());
+    assert_eq!(text().as_deref(), Some("Theirs"));
 }
 
 #[gpui::test]

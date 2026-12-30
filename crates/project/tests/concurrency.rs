@@ -467,16 +467,11 @@ fn authors_can_add_and_delete_steps() {
     let unique: std::collections::HashSet<_> = codes.iter().cloned().collect();
     assert_eq!(unique.len(), codes.len());
     let id = added.groups[0].steps.last().unwrap().id.clone();
-    let snapshot = arke_project::DeletedStep {
-        group_id: added.groups[0].id.clone(),
-        index: added.groups[0].steps.len() - 1,
-        step: added.groups[0].steps.last().unwrap().clone(),
-    };
-    let trimmed = delete_steps(&list, std::slice::from_ref(&id), &admin).unwrap();
+    let (trimmed, deleted) = delete_steps(&list, std::slice::from_ref(&id), &admin).unwrap();
     assert_eq!(trimmed.groups[0].steps.len(), before.groups[0].steps.len());
-    let restored = restore_steps(&list, &[snapshot], &admin).unwrap();
-    assert_eq!(restored.groups[0].steps.last().unwrap().id, id);
-    let trimmed = delete_steps(&list, &[id], &admin).unwrap();
+    let restored = restore_steps(&list, &deleted, &admin).unwrap();
+    assert_eq!(restored.groups[0].steps, added.groups[0].steps);
+    let (trimmed, _) = delete_steps(&list, &[id], &admin).unwrap();
     assert_eq!(trimmed.groups[0].steps.len(), before.groups[0].steps.len());
     let viewer = actor("OFFICE\\eleni", "Eleni", "EL");
     request_role(&project.root, &viewer, Role::Viewer).unwrap();

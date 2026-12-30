@@ -1832,7 +1832,16 @@ struct Local {
     comma: bool,
     quoted: bool,
     depth: usize,
-    digit: bool,
+    before: Before,
+}
+
+/// What is before a character of a formula.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Before {
+    Digit,
+    /// Part of a word, such as `T.DIST.2T`: its dots are no points.
+    Word,
+    Other,
 }
 
 impl Local {
@@ -1841,7 +1850,7 @@ impl Local {
             comma: style.decimal == ',',
             quoted: false,
             depth: 0,
-            digit: false,
+            before: Before::Other,
         }
     }
 
@@ -1860,16 +1869,23 @@ impl Local {
                 '.' if self.comma
                     && !self.quoted
                     && self.depth == 0
-                    && (self.digit || next_digit) =>
+                    && self.before != Before::Word
+                    && (self.before == Before::Digit || next_digit) =>
                 {
                     ','
                 }
                 c => c,
             };
-            self.digit = c.is_ascii_digit();
+            self.before = if c.is_alphabetic() || self.before == Before::Word && is_word(c) {
+                Before::Word
+            } else if c.is_ascii_digit() {
+                Before::Digit
+            } else {
+                Before::Other
+            };
             out.push(shown);
         }
-        self.digit = false;
+        self.before = Before::Other;
     }
 }
 
@@ -1928,7 +1944,7 @@ impl Reader<'_> {
                     continue;
                 }
                 c if c.is_ascii_digit() => {
-                    self.number()?;
+                    self.number(braces > 0)?;
                     continue;
                 }
                 c if c == self.style.decimal || c == '.' => {
@@ -2001,7 +2017,9 @@ impl Reader<'_> {
         Some((self.table(&name)?, self.ix + end + 1))
     }
 
-    fn number(&mut self) -> Result<(), BadFormula> {
+    /// A number. In a list of them, between `{` and `}`, `,` is always what is between two: they
+    /// are shown that way too.
+    fn number(&mut self, listed: bool) -> Result<(), BadFormula> {
         let from = self.out.len();
         let digits = |reader: &mut Self| {
             while let Some(c) = reader.peek().filter(char::is_ascii_digit) {
@@ -2017,7 +2035,7 @@ impl Reader<'_> {
         let follows = |reader: &Self, by: usize| reader.text.get(reader.ix + by).copied();
         let point = self
             .peek()
-            .is_some_and(|c| c == self.style.decimal || c == '.');
+            .is_some_and(|c| c == self.style.decimal && !listed || c == '.');
         if point && follows(self, 1).is_some_and(|c| c.is_ascii_digit()) {
             self.out.push('.');
             self.ix += 1;

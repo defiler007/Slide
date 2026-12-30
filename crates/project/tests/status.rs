@@ -649,6 +649,54 @@ fn a_read_only_checklist_keeps_nothing_else_back() {
     assert_ne!(ids.0, ids.1);
 }
 
+/// The copy of a read-only checklist is one of its own, and the ones copied with it are too.
+#[test]
+fn a_read_only_checklist_can_be_copied() {
+    let held = held();
+    let read_only = |on: bool| {
+        let mut rights = fs::metadata(&held.list).unwrap().permissions();
+        rights.set_readonly(on);
+        fs::set_permissions(&held.list, rights).unwrap();
+    };
+    read_only(true);
+    let folder = held.list.parent().unwrap();
+    let copy = copy_item(&held.root, folder, &held.docs, &held.me);
+    read_only(false);
+    let copy = copy.unwrap().join("Planning.list");
+    let id = |list: &Path| load_checklist(list).unwrap().id;
+    assert_ne!(id(&copy), id(&held.list));
+    add_group(&copy, "More", &held.me).unwrap();
+}
+
+/// What is hidden in a folder goes along, or moving it to another project would lose it.
+#[test]
+fn a_copied_folder_has_its_hidden_files_too() {
+    let held = held();
+    let folder = held.list.parent().unwrap();
+    fs::create_dir(folder.join(".notes")).unwrap();
+    fs::write(folder.join(".notes").join("a.txt"), "x").unwrap();
+    fs::write(folder.join(".half-written.tmp"), "x").unwrap();
+    let copy = copy_item(&held.root, folder, &held.docs, &held.me).unwrap();
+    assert!(copy.join(".notes").join("a.txt").exists());
+    assert!(!copy.join(".half-written.tmp").exists());
+}
+
+#[test]
+fn a_signed_checklist_does_not_leave_its_project() {
+    let held = held();
+    let folder = held.list.parent().unwrap();
+    let may = |path: &Path| arke_project::check_leaving(&held.root, path, &held.me);
+    may(folder).unwrap();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    for path in [folder, &held.list] {
+        assert!(matches!(may(path), Err(Error::SignedLocked)));
+    }
+    // One beside it, with a name that begins the same.
+    let beside = held.docs.join("Planning 2");
+    fs::create_dir(&beside).unwrap();
+    may(&beside).unwrap();
+}
+
 #[test]
 fn tags_put_on_meanwhile_stay() {
     let held = held();

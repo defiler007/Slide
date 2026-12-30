@@ -2250,7 +2250,7 @@ impl Shell for WinShell {
     }
 
     fn number_style(&self) -> arke_project::NumberStyle {
-        regional_numbers()
+        arke_project::NumberStyle::of_system()
     }
 
     fn recent_files_enabled(&self) -> bool {
@@ -3275,27 +3275,6 @@ fn regional_date(local: &SYSTEMTIME, long: bool) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..n - 1]))
 }
 
-/// How Windows' regional settings write numbers and dates.
-fn regional_numbers() -> arke_project::NumberStyle {
-    use windows::Win32::Globalization::{
-        GetLocaleInfoEx, LOCALE_SDATE, LOCALE_SDECIMAL, LOCALE_SSHORTDATE, LOCALE_STHOUSAND,
-    };
-    let read = |what| {
-        let mut buf = [0u16; 80];
-        // SAFETY: a null locale name is the user's locale; `buf` is a valid out buffer.
-        let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), what, Some(&mut buf)) };
-        let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
-        Some(String::from_utf16_lossy(&buf[..n - 1]))
-    };
-    let first = |what| read(what)?.chars().next();
-    crate::shell::number_style_of(
-        first(LOCALE_SDECIMAL),
-        first(LOCALE_STHOUSAND),
-        first(LOCALE_SDATE),
-        read(LOCALE_SSHORTDATE).as_deref(),
-    )
-}
-
 /// `local`'s month and day as the user's short date has them, without its year (#1494).
 fn regional_month_day(local: &SYSTEMTIME) -> Option<String> {
     use windows::Win32::Globalization::{
@@ -3386,6 +3365,18 @@ pub(crate) fn print_pdf_file(
     owner: Option<WindowRef>,
 ) -> Result<(), ShellError> {
     pdf_print::print_pdf_file(path, password, owner)
+}
+
+/// What it means that a printer didn't start, by the `error` it left. One that prints to a file
+/// asks for its name first, and Cancel there is no failure.
+fn print_not_started(error: windows::Win32::Foundation::WIN32_ERROR) -> Result<(), ShellError> {
+    if error == windows::Win32::Foundation::ERROR_CANCELLED {
+        return Ok(());
+    }
+    Err(ShellError::Os(crate::shell::OsError::new(
+        0,
+        "the printer did not start",
+    )))
 }
 
 /// Opens `target` (a path or `shell:::{CLSID}`), something Arke can't show, in File Explorer. A
@@ -3733,6 +3724,15 @@ mod tests {
         assert_eq!(space_read(DRIVE_REMOTE), SpaceRead::Skip);
         assert_eq!(space_read(DRIVE_REMOVABLE), SpaceRead::Skip);
         assert_eq!(space_read(0), SpaceRead::Skip);
+    }
+
+    /// "Microsoft Print to PDF" asks where to save: Cancel there was told as a printer that failed.
+    #[test]
+    fn cancel_where_a_printer_asks_for_a_file_is_no_failure() {
+        use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_CANCELLED, WIN32_ERROR};
+        assert!(print_not_started(ERROR_CANCELLED).is_ok());
+        assert!(print_not_started(ERROR_ACCESS_DENIED).is_err());
+        assert!(print_not_started(WIN32_ERROR(0)).is_err());
     }
 
     /// A locked BitLocker stick is told from an empty card reader slot, which isn't listed (#1450).

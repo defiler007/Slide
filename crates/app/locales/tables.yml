@@ -847,6 +847,24 @@ table.cell_locked:
   uk: "Цю клітинку не можна змінити: її заблокував автор."
   el-GR: "Το κελί δεν αλλάζει: το κλείδωσε ο συντάκτης."
 
+table.waits:
+  en: "The checklist can't be written right now. Your change stays here, and Slide tries again by itself."
+  zh-TW: "目前無法寫入檢查清單。您的變更會保留在這裡，Slide 會自動重試。"
+  zh-CN: "目前无法写入检查清单。您的更改会保留在此处，Slide 会自动重试。"
+  de: "Die Checkliste kann gerade nicht geschrieben werden. Ihre Änderung bleibt hier, und Slide versucht es von selbst noch einmal."
+  es: "Ahora mismo no se puede escribir en la lista. Su cambio se queda aquí y Slide lo intenta de nuevo por sí solo."
+  pt-BR: "Não é possível gravar a lista agora. Sua alteração fica aqui, e o Slide tenta de novo sozinho."
+  ja: "現在、チェックリストに書き込めません。変更はここに残り、Slide が自動的に再試行します。"
+  ru: "Сейчас список нельзя записать. Ваше изменение остаётся здесь, и Slide сам повторит попытку."
+  fr: "La liste ne peut pas être écrite pour le moment. Votre modification reste ici et Slide réessaie de lui-même."
+  ko: "지금은 체크리스트에 쓸 수 없습니다. 변경한 내용은 여기에 남아 있으며 Slide가 자동으로 다시 시도합니다."
+  th: "ขณะนี้เขียนรายการตรวจสอบไม่ได้ การเปลี่ยนแปลงของคุณยังอยู่ที่นี่ และ Slide จะลองใหม่เอง"
+  vi: "Hiện không ghi được danh sách này. Thay đổi của bạn vẫn ở đây và Slide sẽ tự thử lại."
+  it: "Al momento la lista non può essere scritta. La modifica resta qui e Slide riprova da solo."
+  pl: "W tej chwili nie można zapisać listy. Twoja zmiana zostaje tutaj, a Slide sam spróbuje ponownie."
+  uk: "Зараз список не можна записати. Ваша зміна залишається тут, і Slide сам спробує ще раз."
+  el-GR: "Η λίστα δεν μπορεί να γραφτεί αυτή τη στιγμή. Η αλλαγή σας μένει εδώ και το Slide ξαναδοκιμάζει μόνο του."
+
 table.cell_gone:
   en: "Someone else changed the table meanwhile. This cell, row or column isn't there any more as it was."
   zh-TW: "其他人已變更表格，此儲存格、列或欄已不是原來的樣子。"

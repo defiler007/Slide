@@ -1037,9 +1037,12 @@ pub fn compress_with(
     }
     // Another window or application can take this name during a long compression.
     // The final move must not replace that file, even after the check above.
-    let (file, partial) = tempfile::Builder::new()
-        .prefix(".slide-")
-        .suffix(".partial")
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".slide-").suffix(".partial");
+    // Temporary files are their owner's alone; this one stays, and is like any new file.
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
+    let (file, partial) = builder
         .tempfile_in(dest.parent().unwrap_or_else(|| Path::new(".")))
         .map_err(|source| ArchiveError::Create {
             path: dest.to_path_buf(),

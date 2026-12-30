@@ -211,8 +211,8 @@ impl Workspace {
         ids
     }
 
-    /// The pages `session`'s tabs were on come back over them, once they are open: `ids` are the
-    /// tabs made for them ([`Self::restore_tabs`]).
+    /// The pages `session`'s tabs were on come back over them, once they are open, and where Back
+    /// and Forward led: `ids` are the tabs made for them ([`Self::restore_tabs`]).
     pub(super) fn restore_pages(
         &mut self,
         session: &crate::settings::Session,
@@ -221,9 +221,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         for (saved, id) in session.tabs.iter().zip(ids) {
-            if !saved.home && saved.page.is_none() {
-                continue;
-            }
             let Some(tab_ix) = id.and_then(|id| self.tabs.iter().position(|t| t.id == id)) else {
                 continue;
             };

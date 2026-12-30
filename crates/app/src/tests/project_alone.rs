@@ -199,6 +199,39 @@ fn a_closed_checklist_tab_comes_back_without_the_tree(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn duplicating_a_checklist_tab_opens_the_checklist_twice(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Tab);
+    double_click(cx, LIST);
+    wait_for_row(cx, held.step);
+    let before = tabs(cx, 0).len();
+    ws.update_in(cx, |ws, window, cx| {
+        ws.duplicate_tab(ws.active, window, cx);
+    });
+    wait_for_row(cx, held.step);
+    assert_eq!(tabs(cx, 0).len(), before + 1);
+    assert_eq!(alone(cx, 0, &held.list), 2);
+    assert!(cx.debug_bounds("project-tree").is_none());
+}
+
+#[gpui::test]
+fn duplicating_a_project_tab_shows_the_same_checklist_in_it(cx: &mut TestAppContext) {
+    let (held, (ws, _, _, cx)) = open(cx, ChecklistOpen::Pane);
+    open_planning(cx, &first_step(&held.list).id);
+    ws.update_in(cx, |ws, window, cx| {
+        ws.duplicate_tab(ws.active, window, cx);
+    });
+    wait_for_row(cx, held.step);
+    assert!(cx.debug_bounds("project-tree").is_some());
+    let mut twice = tabs(cx, 0);
+    twice.retain(|tab| tab.project.is_some());
+    assert_eq!(twice.len(), 2, "{twice:?}");
+    assert_eq!(twice[0].project, twice[1].project);
+    for tab in &twice {
+        assert_eq!(tab.project_checklist.as_ref(), Some(&held.list));
+    }
+}
+
+#[gpui::test]
 fn keys_for_the_tree_leave_the_file_of_a_lone_checklist(cx: &mut TestAppContext) {
     let (held, (_, _, shell, cx)) = open(cx, ChecklistOpen::Tab);
     double_click(cx, LIST);

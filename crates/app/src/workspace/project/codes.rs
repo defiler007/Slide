@@ -112,6 +112,7 @@ impl ProjectPane {
         let (begin, which) = (page.begin.read(cx).text().to_owned(), page.which(list));
         // What was typed before goes first: it would overwrite the new codes.
         let unsaved = self.unsaved(cx);
+        let saves = unsaved.is_some();
         if let Some(open) = &mut self.library_box {
             open.busy = true;
             open.error = None;
@@ -129,7 +130,10 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
-                pane.keep_refused(refused);
+                pane.keep_refused(refused, cx);
+                if saves && done.is_err() {
+                    pane.reload(window, cx);
+                }
                 let done = done.map(|list| {
                     if pane.checklist_path.as_ref() == Some(&path) {
                         // They show the codes from before.

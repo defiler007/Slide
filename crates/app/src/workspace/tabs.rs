@@ -774,21 +774,26 @@ impl Workspace {
             return;
         };
         tab.view().clone().update(cx, |e, _| e.set_document(at));
-        if let Some(pdf) = document.pdf {
+        if let Some(pdf) = document.pdf.clone() {
             self.attach_pdf(ix, pdf, window, cx);
         }
-        if let Some(project) = document.project {
+        if let Some(project) = document.project.clone() {
             self.attach_project_page(ix, project, document.alone, window, cx);
-            if let Some(pane) = self.tabs.get(ix).and_then(|tab| tab.project.clone()) {
-                pane.update(cx, |pane, _| {
-                    if let Some(root) = document.trial {
-                        pane.keep_trial(root);
-                    }
-                    if let Some(list) = document.checklist {
-                        pane.restore_open_checklist(list);
-                    }
-                });
-            }
+        }
+        self.open_kept_checklist(ix, document, cx);
+    }
+
+    /// The project page of tab `ix` shows the checklist that `document` had open in it.
+    fn open_kept_checklist(&self, ix: usize, document: KeptDocument, cx: &mut Context<Self>) {
+        if let Some(pane) = self.tabs.get(ix).and_then(|tab| tab.project.clone()) {
+            pane.update(cx, |pane, _| {
+                if let Some(root) = document.trial {
+                    pane.keep_trial(root);
+                }
+                if let Some(list) = document.checklist {
+                    pane.restore_open_checklist(list);
+                }
+            });
         }
     }
 
@@ -932,7 +937,7 @@ impl Workspace {
         Some(id)
     }
 
-    /// Tab context menu "Duplicate": opens a tab on the same folder next to it.
+    /// Tab context menu "Duplicate": opens a tab on the same folder, PDF or project next to it.
     pub(crate) fn duplicate_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(path) = self
             .tabs
@@ -940,6 +945,15 @@ impl Workspace {
             .and_then(|t| t.pdf.as_ref().map(|pdf| pdf.path.clone()))
         {
             self.add_pdf_tab(ix, path, window, cx);
+            return;
+        }
+        let document = self.tabs.get(ix).map(|tab| KeptDocument::of(tab, cx));
+        if let Some(document) = document
+            && let Some(project) = document.project.clone()
+        {
+            if self.add_project_tab(ix, project, document.alone, window, cx) {
+                self.open_kept_checklist(self.active, document, cx);
+            }
             return;
         }
         let Some(path) = self

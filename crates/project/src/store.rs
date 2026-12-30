@@ -1771,6 +1771,24 @@ pub fn check_delete(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error
     Ok(())
 }
 
+/// Whether `actor` may move `path` out of the project, into another one. Sign-offs stay behind
+/// with the project they were made in, so what is signed does not leave it.
+///
+/// # Errors
+///
+/// As [`check_delete`], and fails when a checklist there is signed.
+pub fn check_leaving(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error> {
+    check_delete(root, path, actor)?;
+    let mut lists = Vec::new();
+    collect_list_paths(path, &mut lists);
+    let locked = signing::locked_lists(root)?;
+    let signed = |list: &PathBuf| signing::holds_key(&locked, &signoff_key(root, list));
+    if lists.iter().any(signed) {
+        return Err(Error::SignedLocked);
+    }
+    Ok(())
+}
+
 /// What the project knew about an item that was deleted, for [`restore_deleted`].
 #[derive(Clone, Debug, Default)]
 pub struct DeletedMarks {
@@ -2008,13 +2026,12 @@ fn copy_one(dest_root: &Path, source: &Path, dest_dir: &Path) -> Result<PathBuf,
         message: "the item has no name".into(),
     })?;
     let stem_ext = name.to_string_lossy();
-    let dest = if source.is_dir() {
-        unique_child(&dest_dir, &stem_ext, "")
-    } else if let Some((stem, ext)) = stem_ext.rsplit_once('.') {
-        unique_child(&dest_dir, stem, ext)
+    let (stem, ext) = if source.is_dir() {
+        (&*stem_ext, "")
     } else {
-        unique_child(&dest_dir, &stem_ext, "")
+        split_name(&stem_ext)
     };
+    let dest = unique_child(&dest_dir, stem, ext);
     forget_former(dest_root, &dest)?;
     copy_tree(source, &dest)?;
     Ok(dest)
@@ -2032,17 +2049,34 @@ fn copy_tree(source: &Path, dest: &Path) -> Result<(), Error> {
     if source.is_dir() {
         fs::create_dir_all(dest).map_err(|e| Error::io(dest, e))?;
         let entries = fs::read_dir(source).map_err(|e| Error::io(source, e))?;
-        for entry in entries.flatten() {
-            let child = entry.path();
+        for entry in entries {
+            let entry = entry.map_err(|e| Error::io(source, e))?;
             let name = entry.file_name();
-            if name == DATA_DIR || name.to_string_lossy().starts_with('.') {
+            // What a save is writing right now is hidden too, and gone in a moment.
+            let shown = name.to_string_lossy();
+            if name == DATA_DIR || shown.starts_with('.') && shown.ends_with(".tmp") {
                 continue;
             }
-            copy_tree(&child, &dest.join(name))?;
+            copy_tree(&entry.path(), &dest.join(&name))?;
         }
         return Ok(());
     }
     fs::copy(source, dest).map_err(|e| Error::io(dest, e))?;
+    // A copied checklist is written once more, as one of its own.
+    #[cfg(windows)]
+    if is_list_path(dest) {
+        let mut rights = fs::metadata(dest)
+            .map_err(|e| Error::io(dest, e))?
+            .permissions();
+        if rights.readonly() {
+            #[expect(
+                clippy::permissions_set_readonly_false,
+                reason = "it only opens a file to everyone on Unix"
+            )]
+            rights.set_readonly(false);
+            fs::set_permissions(dest, rights).map_err(|e| Error::io(dest, e))?;
+        }
+    }
     Ok(())
 }
 
@@ -3511,12 +3545,17 @@ fn integrity_mark(
     }
 }
 
-/// Removes the steps with these ids. Empty groups stay.
+/// Removes the steps with these ids. Empty groups stay. Returns the checklist, and the steps as
+/// they were, for [`restore_steps`].
 ///
 /// # Errors
 ///
 /// Fails when the role cannot edit the checklist or the file cannot be written.
-pub fn delete_steps(path: &Path, ids: &[String], actor: &Actor) -> Result<Checklist, Error> {
+pub fn delete_steps(
+    path: &Path,
+    ids: &[String],
+    actor: &Actor,
+) -> Result<(Checklist, Vec<DeletedStep>), Error> {
     let root = require_right(path, actor, ChecklistRight::RemoveSteps)?;
     let _lock = lock_checklist(path, &root)?.kept();
     let mut list = load_checklist(path)?;
@@ -3529,17 +3568,25 @@ pub fn delete_steps(path: &Path, ids: &[String], actor: &Actor) -> Result<Checkl
         return Err(Error::StepComplete);
     }
     let was = list.clone();
+    let mut deleted = Vec::new();
     for group in &mut list.groups {
-        group
-            .steps
-            .retain(|step| !ids.iter().any(|id| id == &step.id));
+        for (index, step) in group.steps.iter().enumerate() {
+            if ids.contains(&step.id) {
+                deleted.push(DeletedStep {
+                    group_id: group.id.clone(),
+                    index,
+                    step: step.clone(),
+                });
+            }
+        }
+        group.steps.retain(|step| !ids.contains(&step.id));
     }
     list.revision = list.revision.saturating_add(1);
     frozen::before_write(&root, path, &was, &list, actor)?;
     write_list(&root, path, &mut list)?;
     stamp_path(&root, path, actor);
     append_history(&root, actor, "delete_steps", &list.id, "deleted steps")?;
-    Ok(list)
+    Ok((list, deleted))
 }
 
 /// One step removed by [`delete_steps`], with the place it held.

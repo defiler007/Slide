@@ -36,10 +36,12 @@ mod menus;
 mod password;
 pub(crate) mod rules;
 mod search_panel;
+mod setup_edits;
 pub(crate) mod tables;
 
 use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
+use self::setup_edits::SetupEdits;
 use self::tables::Tables;
 use super::TooltipBelowExt as _;
 use super::Workspace;
@@ -399,10 +401,13 @@ pub(crate) struct ProjectPane {
     saving: HashMap<String, bool>,
     lists: Vec<(PathBuf, Checklist)>,
     project_steps: Vec<StepRef>,
+    /// What the page of the settings began with, to save only what was changed on it.
+    setup_was: ProjectPolicies,
     setup_details: ProjectDetails,
     detail_inputs: Option<DetailInputs>,
     signoffs: std::collections::BTreeMap<String, Vec<arke_project::ItemSignOff>>,
     sign_draft: Option<SignRules>,
+    sign_was: SignRules,
     sign_names: Vec<Entity<TextInput>>,
     sign_colors: Vec<Entity<TextInput>>,
     sign_color_subs: Vec<Subscription>,
@@ -551,6 +556,8 @@ struct GroupMenu {
 }
 
 struct DetailInputs {
+    /// What they were filled with.
+    was: ProjectDetails,
     client: Entity<TextInput>,
     period: Entity<TextInput>,
     address: Entity<TextInput>,
@@ -814,7 +821,7 @@ impl Workspace {
 
     /// Shows the project page of `path` in a new tab beside tab `opener`: with `alone` that of
     /// one checklist. `false` when there is no such tab.
-    fn add_project_tab(
+    pub(super) fn add_project_tab(
         &mut self,
         opener: usize,
         path: PathBuf,
@@ -1615,10 +1622,12 @@ impl ProjectPane {
             saving: HashMap::new(),
             lists: Vec::new(),
             project_steps: Vec::new(),
+            setup_was: ProjectPolicies::default(),
             setup_details: ProjectDetails::default(),
             detail_inputs: None,
             signoffs: std::collections::BTreeMap::new(),
             sign_draft: None,
+            sign_was: SignRules::default(),
             sign_names: Vec::new(),
             sign_colors: Vec::new(),
             sign_color_subs: Vec::new(),
@@ -1967,6 +1976,7 @@ impl ProjectPane {
                 // Ticks not saved yet stay while the settings are open.
                 if !self.settings_showing() {
                     self.setup = loaded.project.state.policies.clone();
+                    self.setup_was = self.setup.clone();
                     self.setup_details = loaded.project.state.details.clone();
                 }
                 self.setup_needed =
@@ -2343,6 +2353,9 @@ impl ProjectPane {
         }
         let same_list = self.checklist_path.as_ref() == Some(&path);
         if !same_list {
+            if !self.cell_is_done(window, cx) {
+                return;
+            }
             self.save_before_leaving(cx);
             self.tables.leave();
             self.saving.clear();
@@ -2806,6 +2819,7 @@ impl ProjectPane {
     fn unsaved(&mut self, cx: &App) -> Option<Unsaved> {
         self.settle_cell(cx);
         self.pull_comments(cx);
+        let running = self.tables.give_running();
         let tables = self.tables.take_jobs();
         let path = self.checklist_path.clone()?;
         let list = self.checklist.as_ref()?;
@@ -2822,12 +2836,7 @@ impl ProjectPane {
         let mut title = None;
         let mut group = None;
         if self.in_author_mode() {
-            group = self.renaming_group.take().and_then(|(id, input)| {
-                let held = list.groups.iter().find(|group| group.id == id)?;
-                let title = input.read(cx).text().trim();
-                let is_new = !title.is_empty() && title != held.title;
-                is_new.then(|| (id, title.to_owned()))
-            });
+            group = new_group_title(list, self.renaming_group.take(), cx);
             for step in steps() {
                 let (Some(code), Some(text)) =
                     (self.step_codes.get(&step.id), self.step_texts.get(&step.id))
@@ -2851,10 +2860,11 @@ impl ProjectPane {
                 .filter(|title| !same_text(title, &shown_title(&path, list)));
         }
         let any = !answers.is_empty() || !wording.is_empty() || !tables.is_empty();
-        (any || title.is_some() || group.is_some()).then(|| Unsaved {
+        (any || running.is_some() || title.is_some() || group.is_some()).then(|| Unsaved {
             path,
             who: actor(cx),
             answers,
+            running,
             tables,
             wording,
             title,
@@ -2862,12 +2872,19 @@ impl ProjectPane {
         })
     }
 
-    /// Puts refused changes of tables back in line, if their checklist is still the open one.
-    fn keep_refused(&mut self, refused: Refused) {
-        if let Some((path, jobs)) = refused
-            && self.checklist_path.as_ref() == Some(&path)
-        {
-            self.tables.put_back(jobs);
+    /// Puts changes of tables that could not be written yet back in line and tries them again, if
+    /// their checklist is still the open one.
+    fn keep_refused(&mut self, refused: Vec<tables::Job>, cx: &mut Context<Self>) {
+        let (Some(first), Some(list), Some(path)) =
+            (refused.first(), &self.checklist, &self.checklist_path)
+        else {
+            return;
+        };
+        if first.is_for(&list.id) {
+            self.tables.put_back(refused);
+            // It may have been moved since.
+            self.tables.follow_moved(path);
+            self.retry_jobs(cx);
         }
     }
 
@@ -2878,8 +2895,28 @@ impl ProjectPane {
         };
         let left = unsaved.path.clone();
         cx.spawn(async move |this, cx| {
-            let failed = cx.background_spawn(async move { unsaved.save() }).await;
-            if let Err(error) = failed {
+            let (mut tables, others, mut unsaved) = cx
+                .background_spawn(async move {
+                    let tables = unsaved.save_tables();
+                    (tables, unsaved.save_others(), unsaved)
+                })
+                .await;
+            // Nobody sees them any more to make them again.
+            for _ in 0..LEFT_TRIES {
+                if unsaved.tables.is_empty() {
+                    break;
+                }
+                cx.background_executor().timer(tables::RETRY).await;
+                let again;
+                (again, unsaved) = cx
+                    .background_spawn(async move { (unsaved.save_tables(), unsaved) })
+                    .await;
+                // One that was given up is still to be told.
+                if tables.as_ref().err().is_none_or(tables::may_pass) {
+                    tables = again;
+                }
+            }
+            if let Err(error) = tables.and(others) {
                 let _ = this.update(cx, |pane, cx| {
                     // Another checklist is open by now: say which one it is about.
                     pane.error = Some(format!("{}: {}", item_name(&left), error_text(&error)));
@@ -3541,6 +3578,7 @@ impl ProjectPane {
                 .as_ref()
                 .map_or_default(|project| project.state.sign_rules.clone());
             self.fill_sign_inputs(&rules, cx);
+            self.sign_was = rules.clone();
             self.sign_draft = Some(rules);
         }
         let this = cx.entity().downgrade();
@@ -3945,6 +3983,9 @@ impl ProjectPane {
                                         |pane, _: &ClickEvent, window, cx| {
                                             pane.confirm_archive = false;
                                             pane.setup_open = false;
+                                            if !pane.cell_is_done(window, cx) {
+                                                return;
+                                            }
                                             let unsaved = pane.unsaved(cx);
                                             pane.save_and_change_project(
                                                 unsaved,
@@ -4005,7 +4046,7 @@ impl ProjectPane {
                 )
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
-                pane.keep_refused(refused);
+                pane.keep_refused(refused, cx);
                 if let Err(error) = changed {
                     pane.error = Some(error_text(&error));
                 }
@@ -4180,24 +4221,21 @@ impl ProjectPane {
             return;
         };
         let root = project.root.clone();
-        let policies = self.setup.clone();
-        let details = self.read_setup_details(cx);
+        let edits = SetupEdits {
+            policies: [self.setup_was.clone(), self.setup.clone()],
+            details: self.read_setup_details(cx),
+            rules: self
+                .collected_sign_rules(cx)
+                .map(|rules| [self.sign_was.clone(), rules]),
+        };
         let actor = actor(cx);
-        let rules = self.collected_sign_rules(cx);
         self.sign_pick = None;
         cx.spawn_in(window, async move |this, cx| {
             let saved = cx
-                .background_spawn(async move {
-                    let state = arke_project::save_setup(&root, &actor, policies)?;
-                    arke_project::save_details(&root, &actor, details)?;
-                    if let Some(rules) = rules {
-                        arke_project::save_sign_rules(&root, &actor, rules)?;
-                    }
-                    Ok::<_, arke_project::Error>(state)
-                })
+                .background_spawn(async move { edits.save(&root, &actor) })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match saved {
-                Ok(_) => {
+                Ok(()) => {
                     pane.setup_needed = false;
                     pane.setup_open = false;
                     pane.reload(window, cx);
@@ -7060,6 +7098,7 @@ impl ProjectPane {
         if self.author_refused(ChecklistRight::EditSteps, cx) {
             return;
         }
+        self.save_group_rename(window, cx);
         let title = self
             .checklist
             .as_ref()
@@ -7101,6 +7140,18 @@ impl ProjectPane {
         self.edit_checklist(ChecklistRight::EditSteps, window, cx, move |path, who| {
             arke_project::rename_group(path, &group_id, &title, who)
         });
+    }
+
+    /// Saves the title being typed for a group, as something else begins.
+    fn save_group_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.group_rename_sub = None;
+        let typed = self.renaming_group.take();
+        let list = self.checklist.as_ref();
+        if let Some((group, title)) = list.and_then(|list| new_group_title(list, typed, cx)) {
+            self.edit_checklist(ChecklistRight::EditSteps, window, cx, move |path, who| {
+                arke_project::rename_group(path, &group, &title, who)
+            });
+        }
     }
 
     fn signed_tick(&self, path: &Path, cx: &App) -> (String, gpui::Rgba, String) {
@@ -7204,10 +7255,14 @@ impl ProjectPane {
         self.menu = None;
         // What is still being typed is part of what gets signed; after that it could not be saved.
         let unsaved = if on && self.holds_open_list(&path) {
+            if !self.cell_is_done(window, cx) {
+                return;
+            }
             self.unsaved(cx)
         } else {
             None
         };
+        let saves = unsaved.is_some();
         cx.spawn_in(window, async move |this, cx| {
             let (signed, refused) = cx
                 .background_spawn(async move {
@@ -7217,10 +7272,13 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
-                pane.keep_refused(refused);
+                pane.keep_refused(refused, cx);
                 match signed {
                     Ok(_) => pane.reload_and_check(window, cx),
                     Err(error) => {
+                        if saves {
+                            pane.reload(window, cx);
+                        }
                         pane.error = Some(error_text(&error));
                         cx.notify();
                     }
@@ -9475,6 +9533,7 @@ impl ProjectPane {
         if !self.finish_cell(cx) {
             return;
         }
+        self.save_group_rename(window, cx);
         self.tables.dismiss();
         self.author_mode = on;
         self.circles_open = false;
@@ -9484,7 +9543,6 @@ impl ProjectPane {
         self.group_menu = None;
         self.rule_edit = None;
         self.tag_dialog = None;
-        self.renaming_group = None;
         self.step_drag = None;
         self.step_drop = None;
         self.step_drop_group = None;
@@ -9870,6 +9928,13 @@ impl ProjectPane {
     }
 
     fn finish_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self
+            .renaming
+            .as_ref()
+            .is_some_and(|(path, _)| self.holds_open_list(path));
+        if open && !self.cell_is_done(window, cx) {
+            return;
+        }
         let Some((path, input)) = self.renaming.take() else {
             return;
         };
@@ -9900,7 +9965,7 @@ impl ProjectPane {
                     })
                 })
                 .await;
-            let _ = this.update(cx, |pane, _| pane.keep_refused(refused));
+            let _ = this.update(cx, |pane, cx| pane.keep_refused(refused, cx));
             let _ = this.update_in(cx, |pane, window, cx| match renamed {
                 Ok(next) => {
                     pane.follow_moved(&renamed_from, &next, cx);
@@ -10112,6 +10177,7 @@ impl ProjectPane {
             return;
         };
         self.checklist_path = Some(next.clone());
+        self.tables.follow_moved(&next);
         // The mark is the checklist's, wherever its file is.
         if let Some(held) = self.list_held.replace(next.clone()) {
             arke_project::release_list(&held);
@@ -11040,6 +11106,7 @@ impl ProjectPane {
                             .project
                             .as_ref()
                             .map_or_else(ProjectPolicies::default, |p| p.state.policies.clone());
+                        pane.setup_was = pane.setup.clone();
                         pane.setup_details = pane
                             .project
                             .as_ref()
@@ -11455,9 +11522,10 @@ impl ProjectPane {
         if let Some(clip) = &clip {
             progress.set_work_total(clip.paths.len() as u64, false);
         }
+        let owner = crate::shell::window_ref(window);
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("project-paste", move || {
-            let pasted = paste_into_project(clip, &shell, &root, &dest, &who, &progress);
+            let pasted = paste_into_project(clip, &shell, &root, &dest, &who, owner, &progress);
             let _ = tx.send(pasted);
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -11902,7 +11970,6 @@ impl ProjectPane {
             cx.notify();
             return;
         }
-        let snapshot = self.deleted_step_snapshot(&ids);
         self.selected_steps.clear();
         let Some(path) = self.checklist_path.clone() else {
             return;
@@ -11912,13 +11979,12 @@ impl ProjectPane {
             let edited = cx
                 .background_spawn({
                     let path = path.clone();
-                    let ids = ids.clone();
-                    async move { arke_project::delete_steps(&path, &ids, &who).map(|list| (path, list)) }
+                    async move { arke_project::delete_steps(&path, &ids, &who) }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| match edited {
-                Ok((path, list)) => {
-                    pane.last_steps_undo = Some((list.id.clone(), snapshot));
+                Ok((list, deleted)) => {
+                    pane.last_steps_undo = Some((list.id.clone(), deleted));
                     pane.undo_steps_last = true;
                     pane.show_edited(path, list, window, cx);
                     cx.notify();
@@ -11934,25 +12000,6 @@ impl ProjectPane {
             });
         })
         .detach();
-    }
-
-    fn deleted_step_snapshot(&self, ids: &[String]) -> Vec<arke_project::DeletedStep> {
-        let Some(list) = &self.checklist else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for group in &list.groups {
-            for (index, step) in group.steps.iter().enumerate() {
-                if ids.iter().any(|id| id == &step.id) {
-                    out.push(arke_project::DeletedStep {
-                        group_id: group.id.clone(),
-                        index,
-                        step: step.clone(),
-                    });
-                }
-            }
-        }
-        out
     }
 
     fn edit_checklist(
@@ -12698,6 +12745,7 @@ impl ProjectPane {
             address: detail_field(cx, "project.detail_address", &details.address),
             contacts: detail_field(cx, "project.detail_contacts", &details.contacts),
             purpose: detail_field(cx, "project.detail_purpose", &details.purpose),
+            was: details,
         });
     }
 
@@ -12729,23 +12777,35 @@ impl ProjectPane {
                 .child({
                     let focused = input.focus_handle(cx).is_focused(window);
                     grown_project_field(&input, focused, 280., 420., window, cx)
+                        .debug_selector(|| key.to_owned())
                 })
                 .into_any_element()
         })
         .collect()
     }
 
-    fn read_setup_details(&self, cx: &App) -> ProjectDetails {
-        let Some(inputs) = &self.detail_inputs else {
-            return self.setup_details.clone();
+    /// The details that the page began with, and those typed there now.
+    fn read_setup_details(&self, cx: &App) -> Option<[ProjectDetails; 2]> {
+        let inputs = self.detail_inputs.as_ref()?;
+        let typed = |input: &Entity<TextInput>, was: &str| {
+            let text = input.read(cx).text();
+            // The spaces around it are no change.
+            let text = if same_text(text, was) {
+                was
+            } else {
+                text.trim()
+            };
+            text.to_owned()
         };
-        ProjectDetails {
-            client: inputs.client.read(cx).text().trim().to_owned(),
-            period: inputs.period.read(cx).text().trim().to_owned(),
-            address: inputs.address.read(cx).text().trim().to_owned(),
-            contacts: inputs.contacts.read(cx).text().trim().to_owned(),
-            purpose: inputs.purpose.read(cx).text().trim().to_owned(),
-        }
+        let was = &inputs.was;
+        let page = ProjectDetails {
+            client: typed(&inputs.client, &was.client),
+            period: typed(&inputs.period, &was.period),
+            address: typed(&inputs.address, &was.address),
+            contacts: typed(&inputs.contacts, &was.contacts),
+            purpose: typed(&inputs.purpose, &was.purpose),
+        };
+        Some([was.clone(), page])
     }
 }
 
@@ -13042,6 +13102,7 @@ fn paste_into_project(
     root: &Path,
     dest: &Path,
     who: &Actor,
+    owner: Option<crate::shell::WindowRef>,
     progress: &arke_platform::types::OpProgress,
 ) -> Result<Option<(PathBuf, bool)>, arke_project::Error> {
     let clip = if let Some(clip) = clip.filter(|clip| clip.paths.iter().any(|path| path.exists())) {
@@ -13073,7 +13134,7 @@ fn paste_into_project(
             let source_root = arke_project::find_project_root(path).filter(|_| cut);
             if let Some(source_root) = &source_root {
                 // Asked first: a copy must not stay behind when the original may not go.
-                arke_project::check_delete(source_root, path, who)?;
+                arke_project::check_leaving(source_root, path, who)?;
             }
             let beside = dest.parent().filter(|_| arke_core::path::same(path, dest));
             copies.push((path, beside.unwrap_or(dest), source_root));
@@ -13087,7 +13148,7 @@ fn paste_into_project(
         // What was copied is moved, even if a later one could not be.
         for (path, _, source_root) in &copies[..done.len()] {
             if let Some(source_root) = source_root {
-                arke_project::delete_item(source_root, path, who)?;
+                recycle_moved(shell, source_root, path, who, owner)?;
             }
         }
         if let Some(error) = failed {
@@ -13097,6 +13158,32 @@ fn paste_into_project(
     }
     progress.finish_work();
     Ok(last.map(|path| (path, cut)))
+}
+
+/// Puts what was copied into another project in the Recycle Bin: the copy begins with nothing
+/// completed, and what was is there.
+fn recycle_moved(
+    shell: &Arc<dyn Shell>,
+    root: &Path,
+    path: &Path,
+    who: &Actor,
+    owner: Option<crate::shell::WindowRef>,
+) -> Result<(), arke_project::Error> {
+    arke_project::keep_before_delete(root, &[path.to_path_buf()], who)?;
+    let op = FileOp::Delete {
+        paths: vec![path.to_path_buf()],
+        recycle: shell.has_recycle_bin(path),
+    };
+    let (done, _) = shell.file_op_tracked(&op, owner, &Arc::default());
+    done.map_err(|error| arke_project::Error::Format {
+        path: path.to_path_buf(),
+        message: error.to_string(),
+    })?;
+    // Windows can ask, and a No there leaves the item where it is.
+    if !path.exists() {
+        arke_project::note_deleted(root, path, who)?;
+    }
+    Ok(())
 }
 
 /// How many of the codes that changed are listed with a change.
@@ -13363,8 +13450,21 @@ enum ListField {
     Text(String),
 }
 
-/// Changes of tables that could not be written, with the checklist they are for.
-type Refused = Option<(PathBuf, Vec<tables::Job>)>;
+/// What was typed for the title of a group, with its id, if that is another title.
+fn new_group_title(
+    list: &Checklist,
+    typed: Option<(String, Entity<TextInput>)>,
+    cx: &App,
+) -> Option<(String, String)> {
+    let (id, input) = typed?;
+    let held = list.groups.iter().find(|group| group.id == id)?;
+    let title = input.read(cx).text().trim();
+    let is_new = !title.is_empty() && title != held.title;
+    is_new.then(|| (id, title.to_owned()))
+}
+
+/// How often the changes of tables in a checklist that was closed are tried again.
+const LEFT_TRIES: usize = 10;
 
 /// Edits a checklist still held when it was closed.
 struct Unsaved {
@@ -13372,6 +13472,8 @@ struct Unsaved {
     who: Actor,
     /// Each with the answer it was begun on.
     answers: Vec<(StepPatch, arke_project::Answer)>,
+    /// The change of a table that was being written: it comes before those in `tables`.
+    running: Option<tables::Running>,
     tables: Vec<tables::Job>,
     wording: Vec<(String, String, String, AnswerType)>,
     title: Option<String>,
@@ -13381,17 +13483,16 @@ struct Unsaved {
 
 impl Unsaved {
     /// Saves what is unsaved and then does `next`, unless something could not be saved. Those
-    /// changes of tables that were refused are given back, so that they are not lost.
+    /// changes of tables that can only be written later are given back, so that they are not lost.
     fn save_first<T>(
         unsaved: Option<Self>,
         next: impl FnOnce() -> Result<T, arke_project::Error>,
-    ) -> (Result<T, arke_project::Error>, Refused) {
+    ) -> (Result<T, arke_project::Error>, Vec<tables::Job>) {
         let Some(mut unsaved) = unsaved else {
-            return (next(), None);
+            return (next(), Vec::new());
         };
         let saved = unsaved.save();
-        let refused = (!unsaved.tables.is_empty()).then_some((unsaved.path, unsaved.tables));
-        (saved.and_then(|()| next()), refused)
+        (saved.and_then(|()| next()), unsaved.tables)
     }
 
     /// Saves one answer. If someone else changed the step meanwhile, their part of it is kept
@@ -13437,7 +13538,11 @@ impl Unsaved {
                 .map(|(patch, _)| patch.clone())
                 .collect()
         };
+        // Not waited for here: one that is locked is being written still.
+        let written =
+            |running: &tables::Running| running.try_lock().is_some_and(|running| running.is_none());
         self.tables.is_empty()
+            && self.running.as_ref().is_none_or(written)
             && self.path == other.path
             && patches(self) == patches(other)
             && self.wording == other.wording
@@ -13446,19 +13551,36 @@ impl Unsaved {
     }
 
     /// Saves every edit on its own, so that one that is refused does not hold back the others.
-    /// Only the changes of tables that were refused are left in `tables`.
+    /// Only the changes of tables that can still be written later are left in `tables`.
     fn save(&mut self) -> Result<(), arke_project::Error> {
+        let (tables, others) = (self.save_tables(), self.save_others());
+        tables.and(others)
+    }
+
+    /// Writes the changes of tables. From the first one on that has to wait, the others do too:
+    /// two for the same cell must not arrive the other way round.
+    fn save_tables(&mut self) -> Result<(), arke_project::Error> {
+        // This waits until it is written, or failed.
+        let running = self
+            .running
+            .take()
+            .and_then(|running| running.lock().take());
+        self.tables.splice(0..0, running);
         let mut result = Ok(());
+        let mut waits = false;
         let who = &self.who;
         self.tables.retain(|job| {
-            job.run(who).map_or_else(
-                |error| {
-                    result = Err(error);
-                    true
-                },
-                |_| false,
-            )
+            if !waits && let Err(error) = job.run(who) {
+                waits = tables::may_pass(&error);
+                result = Err(error);
+            }
+            waits
         });
+        result
+    }
+
+    fn save_others(&self) -> Result<(), arke_project::Error> {
+        let mut result = Ok(());
         for (patch, was) in &self.answers {
             if let Err(error) = self.save_answer(patch, was) {
                 result = Err(error);

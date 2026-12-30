@@ -158,6 +158,10 @@ impl ProjectPane {
     /// Opens the builder for the picked cell of `step`, or for what is being typed there.
     pub(super) fn open_builder(&mut self, step: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.error = None;
+        let elsewhere = self.tables.editor.as_ref();
+        if elsewhere.is_some_and(|editor| editor.step != step) && !self.cell_is_done(window, cx) {
+            return;
+        }
         let editor = self.tables.editor.take();
         let begun = if let Some(editor) = editor.filter(|editor| editor.step == step) {
             let typed = editor.input.read(cx).text().to_owned();

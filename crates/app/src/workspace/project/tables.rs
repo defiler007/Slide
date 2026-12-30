@@ -16,8 +16,10 @@ mod menu;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 
 use arke_project::{
     Actor, AnswerValue, BadFormula, CellId, Checklist, ChecklistRight, Error, Grid, Moved,
@@ -25,8 +27,9 @@ use arke_project::{
 };
 use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
-    ScrollHandle, Subscription, Window, actions, prelude::*,
+    ScrollHandle, Subscription, Task, Window, actions, prelude::*,
 };
+use parking_lot::Mutex;
 
 use self::builder::Builder;
 use self::formulas::{Copied, Pointed, Sums, bad_text};
@@ -38,6 +41,9 @@ use crate::workspace::sidebar_keys::{FocusNextStop, FocusPrevStop};
 
 /// The most changes of tables that can be taken back.
 const UNDO_LIMIT: usize = 100;
+
+/// How long a change that could not be written for now waits for its next try.
+pub(super) const RETRY: Duration = Duration::from_secs(2);
 
 actions!(
     project_tables,
@@ -149,8 +155,20 @@ struct Editor {
 /// must not arrive the other way round.
 pub(super) struct Job {
     path: PathBuf,
+    /// The id of the checklist, which it keeps when it is moved.
+    list: String,
     step: String,
     work: Work,
+}
+
+/// The change being written. It is locked until that is done, and holds it still if it failed:
+/// whoever waits for it can then write it instead, so that it is written once.
+pub(super) type Running = Arc<Mutex<Option<Job>>>;
+
+struct Writing {
+    job: Running,
+    /// What is unsaved was taken with it: it is up to who has that now if it fails.
+    given: bool,
 }
 
 enum Work {
@@ -162,7 +180,52 @@ enum Work {
 /// What a table was before a change, with the formulas elsewhere that changed with it.
 type Was = Option<(Table, Vec<Moved>)>;
 
+/// What came of writing a change.
+struct Written {
+    list: String,
+    step: String,
+    done: Result<(Checklist, Was), Error>,
+    /// The checklist as it is in the file, if the change is not in it.
+    now: Option<Checklist>,
+}
+
+impl Written {
+    /// Writes the change in `running`, unless that was done instead by who waited for it.
+    fn write(running: &Running, who: &Actor) -> Option<Self> {
+        let mut held = running.lock();
+        let job = held.as_ref()?;
+        let done = job.run(who);
+        // What is shown went ahead of the file: it is put right.
+        let now = done
+            .is_err()
+            .then(|| arke_project::load_checklist(&job.path).ok())
+            .flatten();
+        let written = Self {
+            list: job.list.clone(),
+            step: job.step.clone(),
+            done,
+            now,
+        };
+        if written.done.is_ok() {
+            *held = None;
+        }
+        drop(held);
+        Some(written)
+    }
+}
+
+/// Whether the same change can still be written later: somebody else has the file for now, or it
+/// cannot be reached.
+pub(super) const fn may_pass(error: &Error) -> bool {
+    matches!(error, Error::Busy | Error::Io { .. })
+}
+
 impl Job {
+    /// Whether it is for the checklist with this id.
+    pub(super) fn is_for(&self, list: &str) -> bool {
+        self.list == list
+    }
+
     /// Makes the change. Returns the checklist, and what the table was, to take it back.
     pub(super) fn run(&self, who: &Actor) -> Result<(Checklist, Was), Error> {
         match &self.work {
@@ -225,10 +288,6 @@ type Heights = Rc<RefCell<HashMap<(String, String), Pixels>>>;
 type Drawn = Rc<RefCell<Option<Bounds<Pixels>>>>;
 
 /// What the page knows of the tables in its checklist.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "separate things that are going on, not the states of one"
-)]
 pub(super) struct Tables {
     style: NumberStyle,
     picked: Option<Picked>,
@@ -249,7 +308,9 @@ pub(super) struct Tables {
     convert: Option<arke_project::AnswerType>,
     undo: Vec<Undone>,
     jobs: VecDeque<Job>,
-    writing: bool,
+    writing: Option<Writing>,
+    /// Tries those in line again after a while.
+    retry: Option<Task<()>>,
     /// Ctrl+Z came before the change it is for was written.
     undo_waits: bool,
     /// A library's tables are filled in, to try them out.
@@ -286,7 +347,8 @@ impl Tables {
             convert: None,
             undo: Vec::new(),
             jobs: VecDeque::new(),
-            writing: false,
+            writing: None,
+            retry: None,
             undo_waits: false,
             trying: false,
             resize: None,
@@ -384,10 +446,24 @@ impl Tables {
         self.jobs.drain(..).collect()
     }
 
-    /// Puts changes that were taken but refused back in line, before those made since.
+    /// The change being written now, for who takes the others: it has to be waited for.
+    pub(super) fn give_running(&mut self) -> Option<Running> {
+        let writing = self.writing.as_mut()?;
+        writing.given = true;
+        Some(Arc::clone(&writing.job))
+    }
+
+    /// Puts changes that were taken but could not be written back in line, before those made since.
     pub(super) fn put_back(&mut self, jobs: Vec<Job>) {
         for job in jobs.into_iter().rev() {
             self.jobs.push_front(job);
+        }
+    }
+
+    /// The checklist is at `path` now: what waits to be written goes there.
+    pub(super) fn follow_moved(&mut self, path: &Path) {
+        for job in &mut self.jobs {
+            path.clone_into(&mut job.path);
         }
     }
 
@@ -813,6 +889,8 @@ impl ProjectPane {
             Ok(write) => write,
             Err(bad) => {
                 self.error = Some(bad_text(&bad));
+                // It stays open, to be put right.
+                self.tables.editor = Some(editor);
                 return None;
             }
         };
@@ -826,6 +904,17 @@ impl ProjectPane {
             })?;
         }
         Some((editor.step, editor.defines))
+    }
+
+    /// Saves what was typed in the open cell, before something that would lose it or needs it in
+    /// the file. If that is a formula that cannot be read this is `false`, and the keyboard is back
+    /// in the cell.
+    pub(super) fn cell_is_done(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let done = self.finish_cell(cx);
+        if !done {
+            self.back_to_cell(window, cx);
+        }
+        done
     }
 
     /// Goes on writing in the open cell.
@@ -889,13 +978,18 @@ impl ProjectPane {
     /// Puts changes of a step's table in line for the file, and shows them already where they come
     /// out the same there.
     fn queue_edits(&mut self, step: &str, edits: Vec<TableEdit>) {
-        if let Some(path) = self.checklist_path.clone() {
+        self.queue_job(step.to_owned(), Work::Edit(edits));
+        self.show_jobs();
+    }
+
+    fn queue_job(&mut self, step: String, work: Work) {
+        if let (Some(path), Some(list)) = (self.checklist_path.clone(), &self.checklist) {
             self.tables.jobs.push_back(Job {
                 path,
-                step: step.to_owned(),
-                work: Work::Edit(edits),
+                list: list.id.clone(),
+                step,
+                work,
             });
-            self.show_jobs();
         }
     }
 
@@ -940,31 +1034,43 @@ impl ProjectPane {
     }
 
     fn write_next_job(&mut self, cx: &mut Context<Self>) {
-        if self.tables.writing {
+        if self.tables.writing.is_some() {
             return;
         }
         let Some(job) = self.tables.jobs.pop_front() else {
             return;
         };
-        self.tables.writing = true;
+        let running: Running = Arc::new(Mutex::new(Some(job)));
+        self.tables.writing = Some(Writing {
+            job: Arc::clone(&running),
+            given: false,
+        });
         let who = actor(cx);
         cx.spawn(async move |this, cx| {
-            let (job, done, now) = cx
-                .background_spawn(async move {
-                    let done = job.run(&who);
-                    // What is shown went ahead of the file: it is put right.
-                    let now = done
-                        .is_err()
-                        .then(|| arke_project::load_checklist(&job.path).ok())
-                        .flatten();
-                    (job, done, now)
+            let written = cx
+                .background_spawn({
+                    let running = Arc::clone(&running);
+                    async move { Written::write(&running, &who) }
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
-                pane.tables.writing = false;
-                pane.job_done(job, done, now, cx);
-                pane.write_next_job(cx);
-                if !pane.tables.writing && std::mem::take(&mut pane.tables.undo_waits) {
+                let writing = pane.tables.writing.take();
+                let given = writing.is_some_and(|writing| writing.given);
+                let failed = written
+                    .as_ref()
+                    .and_then(|written| written.done.as_ref().err());
+                let waits = !given && failed.is_some_and(may_pass);
+                if waits {
+                    let job = running.lock().take();
+                    pane.keep_refused(job.into_iter().collect(), cx);
+                }
+                if let Some(written) = written.filter(|written| !given || written.done.is_ok()) {
+                    pane.job_done(written, cx);
+                }
+                if !waits {
+                    pane.write_next_job(cx);
+                }
+                if pane.tables.writing.is_none() && std::mem::take(&mut pane.tables.undo_waits) {
                     pane.undo_cells(cx);
                 }
                 cx.notify();
@@ -973,32 +1079,43 @@ impl ProjectPane {
         .detach();
     }
 
-    fn job_done(
-        &mut self,
-        job: Job,
-        done: Result<(Checklist, Was), Error>,
-        now: Option<Checklist>,
-        cx: &mut Context<Self>,
-    ) {
-        let open = self.checklist_path.as_ref() == Some(&job.path);
-        let list = match done {
+    /// Tries what is in line again after a while.
+    pub(super) fn retry_jobs(&mut self, cx: &mut Context<Self>) {
+        self.tables.retry = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(RETRY).await;
+            let _ = this.update(cx, Self::write_next_job);
+        }));
+    }
+
+    fn job_done(&mut self, written: Written, cx: &mut Context<Self>) {
+        let open = self.checklist.as_ref().map(|list| &list.id) == Some(&written.list);
+        let waits = t!("table.waits");
+        let list = match written.done {
             Ok((list, was)) => {
-                let next = list.step(&job.step).and_then(|step| step.table.clone());
+                if self.error.as_deref() == Some(&*waits) {
+                    self.error = None;
+                }
+                let next = list.step(&written.step);
+                let next = next.and_then(|step| step.table.clone());
                 if let Some(((was, moved), next)) = was.zip(next)
                     && open
                     && was != next
                 {
                     self.tables.note(Undone {
                         list: list.id.clone(),
-                        step: job.step,
+                        step: written.step,
                         what: What::Made(Box::new((was, next)), moved),
                     });
                 }
                 Some(list)
             }
             Err(error) => {
-                self.error = Some(error_text(&error));
-                now
+                self.error = Some(if may_pass(&error) {
+                    waits.into_owned()
+                } else {
+                    error_text(&error)
+                });
+                written.now
             }
         };
         let Some(list) = list.filter(|list| open && !self.holds_newer(list)) else {
@@ -1187,7 +1304,7 @@ impl ProjectPane {
 
     /// Takes the last change of a table back.
     fn undo_cells(&mut self, cx: &mut Context<Self>) {
-        if self.tables.writing {
+        if self.tables.writing.is_some() || !self.tables.jobs.is_empty() {
             self.tables.undo_waits = true;
             return;
         }
@@ -1218,15 +1335,9 @@ impl ProjectPane {
                 self.save_step(&last.step, cx);
             }
             What::Made(both, moved) => {
-                if let Some(path) = self.checklist_path.clone() {
-                    let (was, next) = *both;
-                    self.tables.jobs.push_back(Job {
-                        path,
-                        step: last.step,
-                        work: Work::Put(Box::new((next, was)), moved),
-                    });
-                    self.write_next_job(cx);
-                }
+                let (was, next) = *both;
+                self.queue_job(last.step, Work::Put(Box::new((next, was)), moved));
+                self.write_next_job(cx);
             }
         }
         cx.notify();

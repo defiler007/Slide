@@ -45,6 +45,63 @@ impl Default for NumberStyle {
     }
 }
 
+impl NumberStyle {
+    /// As the regional settings of Windows have it. Elsewhere it is as by default.
+    #[must_use]
+    pub fn of_system() -> Self {
+        #[cfg(windows)]
+        {
+            use windows::Win32::Globalization::{
+                GetLocaleInfoEx, LOCALE_SDATE, LOCALE_SDECIMAL, LOCALE_SSHORTDATE, LOCALE_STHOUSAND,
+            };
+            let read = |what| {
+                let mut buf = [0u16; 80];
+                // SAFETY: a null locale name is the user's locale; `buf` is a valid out buffer.
+                let n =
+                    unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), what, Some(&mut buf)) };
+                let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+                Some(String::from_utf16_lossy(&buf[..n - 1]))
+            };
+            let first = |what| read(what)?.chars().next();
+            Self::of_marks(
+                first(LOCALE_SDECIMAL),
+                first(LOCALE_STHOUSAND),
+                first(LOCALE_SDATE),
+                read(LOCALE_SSHORTDATE).as_deref(),
+            )
+        }
+        #[cfg(not(windows))]
+        Self::default()
+    }
+
+    /// From the marks of the regional settings and their short date pattern. What isn't known is as
+    /// by default.
+    #[cfg(any(windows, test))]
+    pub(super) fn of_marks(
+        decimal: Option<char>,
+        group: Option<char>,
+        date: Option<char>,
+        pattern: Option<&str>,
+    ) -> Self {
+        let default = Self::default();
+        let decimal = decimal.unwrap_or(default.decimal);
+        // The two have to be told apart.
+        let other = if decimal == ',' { '.' } else { ',' };
+        let first =
+            pattern.and_then(|pattern| pattern.chars().find(|c| matches!(c, 'd' | 'M' | 'y')));
+        Self {
+            decimal,
+            group: group.filter(|group| *group != decimal).unwrap_or(other),
+            order: match first {
+                Some('M') => DateOrder::MonthDayYear,
+                Some('y') => DateOrder::YearMonthDay,
+                _ => DateOrder::DayMonthYear,
+            },
+            date: date.unwrap_or(default.date),
+        }
+    }
+}
+
 /// How the numbers of a cell are written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -446,6 +503,11 @@ impl NumberStyle {
 
     fn typed_number(&self, text: &str) -> Option<String> {
         let text = text.replace('\u{2212}', "-").replace(['€', '$', '£'], "");
+        // As many countries write it: 5 %.
+        let text = text.split_once('%').map_or_else(
+            || text.clone(),
+            |(number, after)| format!("{}%{after}", number.trim_end()),
+        );
         // Spaces between groups of three digits, and nowhere else.
         let spaced: Vec<&str> = text.split_whitespace().collect();
         let apart = |part: &&str| {

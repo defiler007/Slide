@@ -114,33 +114,6 @@ pub(crate) fn short_time_text(
     }
 }
 
-/// How numbers and dates are written, from the marks of the regional settings and their short date
-/// pattern. What isn't known is as by default.
-#[cfg(any(windows, test))]
-pub(crate) fn number_style_of(
-    decimal: Option<char>,
-    group: Option<char>,
-    date: Option<char>,
-    pattern: Option<&str>,
-) -> arke_project::NumberStyle {
-    use arke_project::{DateOrder, NumberStyle};
-    let default = NumberStyle::default();
-    let decimal = decimal.unwrap_or(default.decimal);
-    // The two have to be told apart.
-    let other = if decimal == ',' { '.' } else { ',' };
-    let first = pattern.and_then(|pattern| pattern.chars().find(|c| matches!(c, 'd' | 'M' | 'y')));
-    NumberStyle {
-        decimal,
-        group: group.filter(|group| *group != decimal).unwrap_or(other),
-        order: match first {
-            Some('M') => DateOrder::MonthDayYear,
-            Some('y') => DateOrder::YearMonthDay,
-            _ => DateOrder::DayMonthYear,
-        },
-        date: date.unwrap_or(default.date),
-    }
-}
-
 /// The month and day of a Windows short date pattern, without the year: `dd.MM.` of `dd.MM.yyyy`,
 /// `MM-dd` of `yyyy-MM-dd`. `None` when the pattern has no day or month number or name, or has
 /// the year between them.
@@ -211,21 +184,6 @@ mod short_time_tests {
         ] {
             assert_eq!(month_day_pattern(pattern), want, "{pattern}");
         }
-    }
-
-    #[test]
-    fn numbers_are_written_as_the_region_does() {
-        use arke_project::Shape;
-        let greek = number_style_of(Some(','), Some('.'), Some('/'), Some("d/M/yyyy"));
-        assert_eq!(greek.number(1234.5, Shape::Number(2)), "1.234,50");
-        assert_eq!(greek.number(46387., Shape::Date), "31/12/2026");
-        let american = number_style_of(Some('.'), Some(','), Some('/'), Some("M/d/yyyy"));
-        assert_eq!(american.number(46387., Shape::Date), "12/31/2026");
-        let swedish = number_style_of(Some(','), Some('\u{a0}'), Some('-'), Some("yyyy-MM-dd"));
-        assert_eq!(swedish.number(46387., Shape::Date), "2026-12-31");
-        // Marks that can't be told apart, or none at all.
-        let odd = number_style_of(Some('.'), Some('.'), None, None);
-        assert_eq!(odd, arke_project::NumberStyle::default());
     }
 
     /// Dates of this year are in the region's order, as those of other years are: an English

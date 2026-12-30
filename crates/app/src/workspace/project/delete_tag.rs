@@ -125,6 +125,10 @@ impl ProjectPane {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
         };
+        if !self.cell_is_done(window, cx) {
+            self.tag_dialog = None;
+            return;
+        }
         let Some(dialog) = self.tag_dialog.as_mut().filter(|dialog| !dialog.adding) else {
             return;
         };
@@ -144,7 +148,7 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
-                pane.keep_refused(refused);
+                pane.keep_refused(refused, cx);
                 let dialog = pane.tag_dialog.as_mut();
                 if let Some(dialog) = dialog.filter(|dialog| dialog.name.entity_id() == field) {
                     dialog.adding = false;

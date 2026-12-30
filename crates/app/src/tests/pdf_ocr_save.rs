@@ -269,6 +269,24 @@ fn a_pdf_changed_meanwhile_is_not_overwritten_and_says_so(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn opening_a_changed_pdf_again_keeps_recognized_text_that_is_not_saved(cx: &mut TestAppContext) {
+    let _guard = ocr_test_lock();
+    let (dir, ws, cx) = recognized(cx, scan_pdf(1), PdfOcrState::Done);
+    let path = dir.path().join("scan.pdf");
+    std::fs::write(&path, scan_pdf(2)).unwrap();
+    ws.update_in(cx, |ws, window, cx| {
+        ws.open_pdf_tab(0, path, window, cx);
+    });
+    wait_pdf(cx, "it says so", |cx| {
+        settle(cx);
+        drawn(cx, "pdf-print-error")
+    });
+    assert_eq!(ocr_state(&ws, cx), PdfOcrState::Done, "still to be saved");
+    let pages = ws.update(cx, |ws, cx| ws.pdf_controls_for_test(cx).pages);
+    assert_eq!(pages, 1);
+}
+
+#[gpui::test]
 fn a_scan_without_words_offers_nothing_to_save(cx: &mut TestAppContext) {
     let _guard = ocr_test_lock();
     let blank = pdf("/MediaBox [0 0 600 800]", "", "q Q");

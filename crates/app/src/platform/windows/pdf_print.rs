@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use windows::Win32::Foundation::{GlobalFree, HWND};
+use windows::Win32::Foundation::{GetLastError, GlobalFree, HWND};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteDC, GetDeviceCaps, HALFTONE, HDC,
     HORZRES, LOGPIXELSX, LOGPIXELSY, SRCCOPY, SetStretchBltMode, StretchDIBits, VERTRES,
@@ -116,7 +116,8 @@ fn send_pages(
     };
     // SAFETY: hdc is the printer DC from PrintDlg; info lives for this call.
     if unsafe { StartDocW(hdc, &raw const info) } <= 0 {
-        return Err(ShellError::Os(OsError::new(0, "the printer did not start")));
+        // SAFETY: only reads this thread's last error, which StartDoc set just now.
+        return super::print_not_started(unsafe { GetLastError() });
     }
 
     let (first, last) = page_range(dialog, dims.len());

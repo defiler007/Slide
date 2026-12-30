@@ -24,9 +24,9 @@ use arke_project::{
     docs_fingerprint, duplicate_library, edit_table, import_items, join_library, libraries,
     library_changes, library_news, list_checklists, list_tree, load_checklist, load_history,
     load_project, load_signoffs, locked_lists, mark_list_open, missing_files, note_project_open,
-    open_project, place_item, preview_update, project_summary, publish_library, read_library,
-    rename_item, save_answers, save_project_tag, scan_integrity, set_file_tags, set_sign_mark,
-    stamp_new_files, unlock_checklist,
+    open_project, preview_update, project_summary, publish_library, read_library, rename_item,
+    save_answers, save_project_tag, scan_integrity, set_file_tags, set_sign_mark, stamp_new_files,
+    unlock_checklist,
 };
 
 fn iris() -> Actor {
@@ -820,7 +820,7 @@ fn a_file_that_cannot_be_read_just_now_is_not_begun_anew() {
         place.list("Planning/Planning.list"),
         place.list("Planning/Minutes.txt"),
     );
-    place_item(
+    arke_project::place_item(
         &root,
         &minutes,
         minutes.parent().unwrap(),

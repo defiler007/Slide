@@ -13,7 +13,8 @@ use gpui::{ClipboardItem, Modifiers, MouseButton};
 use super::project_library::{library, open_design, open_row, right_click};
 use super::projects::{
     answer_all, colleague, drawn, first_step, let_refresh, open_planning, open_ready_project,
-    planning_list, press_drawn, project_actor, ready_project, wait_for, wait_for_row,
+    open_sign_menu, planning_list, press_drawn, project_actor, ready_project, wait_for,
+    wait_for_row,
 };
 use super::*;
 
@@ -698,6 +699,157 @@ fn a_formula_that_cannot_be_read_is_not_left_behind(cx: &mut TestAppContext) {
     sheet.click(cx, "A2");
     keys(cx, "ctrl-v");
     sheet.wait_formula(cx, "A2", "=B1+(1)");
+}
+
+/// Nothing leaves the open checklist, or signs it, over the head of a formula that cannot be read.
+#[gpui::test]
+fn a_formula_that_cannot_be_read_holds_up_what_would_lose_it(cx: &mut TestAppContext) {
+    const LIST: &str = "project-row-Planning.list";
+    let sheet = Sheet::new();
+    let (root, me) = (&sheet.project.root, project_actor());
+    arke_project::create_checklist(root, &arke_project::docs_dir(root), "Loans", &me).unwrap();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    wait_for_row(cx, "project-row-Loans.list");
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "A3");
+    write(cx, "=B2+(");
+    open_sign_menu(cx, LIST);
+    press_drawn(cx, "project-menu-sign-preparer".into());
+    assert!(!arke_project::list_is_locked(root, &sheet.list));
+    // It goes on where it was, every time.
+    write(cx, "1+(");
+    for (row, item) in [
+        ("project-row-Loans.list", "project-menu-open"),
+        (LIST, "project-menu-open-tab"),
+    ] {
+        right_click(cx, row);
+        press_drawn(cx, "project-menu-open-sub".into());
+        wait_for_row(cx, item);
+        press_drawn(cx, item.into());
+        assert!(cx.debug_bounds("project-tree").is_some());
+        write(cx, "1+(");
+    }
+    right_click(cx, LIST);
+    press_drawn(cx, "project-menu-rename".into());
+    wait_for_row(cx, "place-rename-box");
+    write(cx, "Other");
+    keys(cx, "enter");
+    assert!(sheet.list.exists(), "it keeps its name for now");
+    write(cx, "1+(1)))))");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "A3", "=B2+(1+(1+(1+(1+(1)))))");
+}
+
+/// Takes the file of the checklist away while `doing`, as a server does that cannot be reached.
+fn while_away(cx: &mut VisualTestContext, list: &Path, doing: impl FnOnce(&mut VisualTestContext)) {
+    let away = list.with_extension("away");
+    std::fs::rename(list, &away).unwrap();
+    doing(cx);
+    std::fs::rename(&away, list).unwrap();
+}
+
+#[gpui::test]
+fn a_change_of_a_table_waits_until_it_can_be_written(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    while_away(cx, &sheet.list, |cx| {
+        keys(cx, "enter");
+        assert!(cx.debug_bounds("project-error").is_some(), "it says so");
+    });
+    // Those made since come after it, and it is taken back after they are.
+    write(cx, "6");
+    let_refresh(cx);
+    sheet.wait(cx, "B2", "5");
+    assert!(cx.debug_bounds("project-error").is_none());
+    keys(cx, "enter");
+    sheet.wait(cx, "B3", "6");
+    keys(cx, "ctrl-z");
+    sheet.wait(cx, "B3", "");
+    assert_eq!(sheet.text("B2"), "5");
+}
+
+/// A change of what somebody else deleted can never be written: that is said, and the next one
+/// does not wait for it.
+#[gpui::test]
+fn a_change_that_can_never_be_written_is_given_up(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let last = sheet.id("B4");
+    sheet.click(cx, "B4");
+    write(cx, "5");
+    sheet.edit(&[TableEdit::DeleteRows(vec![last.row])]);
+    keys(cx, "enter");
+    assert!(cx.debug_bounds("project-error").is_some());
+    sheet.click(cx, "B2");
+    write(cx, "6");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "6");
+    assert_eq!(sheet.rows(), 3);
+}
+
+#[gpui::test]
+fn a_change_that_waits_goes_along_when_the_checklist_moves(cx: &mut TestAppContext) {
+    let mut sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    while_away(cx, &sheet.list, |cx| keys(cx, "enter"));
+    right_click(cx, "project-row-Planning.list");
+    press_drawn(cx, "project-menu-cut".into());
+    right_click(cx, "project-row-Fieldwork");
+    press_drawn(cx, "project-menu-paste".into());
+    let docs = arke_project::docs_dir(&sheet.project.root);
+    sheet.list = docs.join("Fieldwork").join("Planning.list");
+    wait_for(cx, "the checklist is moved", || sheet.list.exists());
+    let_refresh(cx);
+    sheet.wait(cx, "B2", "5");
+}
+
+#[gpui::test]
+fn a_change_of_a_table_is_kept_when_its_checklist_was_closed(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    while_away(cx, &sheet.list, |cx| {
+        press_drawn(cx, "project-close-corner".into());
+    });
+    let_refresh(cx);
+    sheet.wait(cx, "B2", "5");
+}
+
+/// A change that is being written when the tab closes is in the file once it is closed, and only
+/// once.
+#[gpui::test]
+fn closing_the_tab_waits_for_the_change_being_written(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    // Neither waits for what goes on in the background.
+    cx.update(|window, cx| {
+        window.dispatch_keystroke(gpui::Keystroke::parse("enter").unwrap(), cx);
+    });
+    assert_eq!(sheet.text("B2"), "", "it is on its way");
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| ws.close_tab(ws.active, window, cx));
+    });
+    assert_eq!(sheet.text("B2"), "5");
+    let writes = || {
+        let events = arke_project::load_history(&sheet.project.root).unwrap();
+        let writes = events.iter().filter(|event| event.action == "edit_table");
+        writes.count()
+    };
+    let before = writes();
+    cx.run_until_parked();
+    assert_eq!(writes(), before);
 }
 
 /// The builder takes over the open cell with all that it writes, and leaves it as it was.

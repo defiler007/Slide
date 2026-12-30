@@ -771,19 +771,7 @@ impl PdfView {
             };
             let _ = this.update(cx, |this, cx| {
                 this.bytes = Some(bytes);
-                match prepared {
-                    Ok(p) => this.install_document(p, cx),
-                    // Encrypted: hold for the host to prompt + call `unlock`.
-                    Err(LoadError::Locked) => {
-                        this.locked = true;
-                        cx.emit(PdfEvent::LockChanged);
-                        cx.notify();
-                    }
-                    Err(LoadError::Other(e)) => {
-                        log::error!("parse pdf: {e}");
-                        this.fail_load(format!("Couldn’t open the PDF: {e}"), cx);
-                    }
-                }
+                this.show_prepared(prepared, cx);
             });
         })
         .detach();
@@ -870,6 +858,26 @@ impl PdfView {
         }
     }
 
+    /// What came of reading the bytes: the document, a prompt for its password, or
+    /// why it can't be shown.
+    fn show_prepared(&mut self, prepared: Result<Prepared, LoadError>, cx: &mut Context<Self>) {
+        match prepared {
+            Ok(p) => self.install_document(p, cx),
+            // Encrypted: hold for the host to prompt + call `unlock`.
+            Err(LoadError::Locked) => {
+                self.locked = true;
+                self.load_error = None;
+                cx.emit(PdfEvent::LockChanged);
+                cx.notify();
+            }
+            Err(LoadError::Other(e)) => {
+                log::error!("parse pdf: {e}");
+                self.locked = false;
+                self.fail_load(format!("Couldn’t open the PDF: {e}"), cx);
+            }
+        }
+    }
+
     /// Store a freshly parsed document + its measurements and clear the lock — the
     /// shared tail of the initial load, a successful [`PdfView::unlock`], and
     /// [`PdfView::replace_bytes`].
@@ -916,6 +924,7 @@ impl PdfView {
         }
         self.locked = false;
         self.unlock_failed = false;
+        self.load_error = None;
         cx.emit(PdfEvent::LockChanged);
         cx.notify();
         // A note→PDF jump that arrived before the document loaded: apply it now.
@@ -1006,19 +1015,18 @@ impl PdfView {
 
     /// Swap in a new version of the document — e.g. after a form-field write
     /// rewrote the file — keeping the scroll position, zoom, and view state.
-    /// Re-parses off-thread; pages re-render as they come back on screen.
-    pub fn replace_bytes(&mut self, bytes: Vec<u8>, cx: &mut Context<Self>) {
+    /// Re-parses off-thread with `password`; pages re-render as they come back
+    /// on screen. One that needs another password, or can't be read, ends as it
+    /// does on the initial load.
+    pub fn replace_bytes(&mut self, bytes: Vec<u8>, password: String, cx: &mut Context<Self>) {
         let bytes = Arc::new(bytes);
         self.bytes = Some(bytes.clone());
         cx.spawn(async move |this, cx| {
             let prepared = cx
                 .background_executor()
-                .spawn(async move { prepare(bytes, "") })
+                .spawn(async move { prepare(bytes, &password) })
                 .await;
-            let _ = this.update(cx, |this, cx| match prepared {
-                Ok(p) => this.install_document(p, cx),
-                Err(e) => log::error!("replace pdf bytes: {e:?}"),
-            });
+            let _ = this.update(cx, |this, cx| this.show_prepared(prepared, cx));
         })
         .detach();
     }
@@ -3251,6 +3259,7 @@ fn load_failed(
     open_external: Option<OpenExternalFn>,
 ) -> impl IntoElement {
     div()
+        .debug_selector(|| "pdf-load-failed".into())
         .size_full()
         .flex()
         .flex_col()

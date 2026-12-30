@@ -199,6 +199,21 @@ impl PdfPane {
         self.password_dialog.is_some() || self.save_ask.is_some()
     }
 
+    /// Text recognized in this tab is only here, or is on its way.
+    fn has_unsaved_text(&self, cx: &App) -> bool {
+        let view = self.view.read(cx);
+        match self.ocr {
+            PdfOcrState::Running { .. } | PdfOcrState::Done | PdfOcrState::Saving => true,
+            // The pages before the one that failed.
+            PdfOcrState::Failed => (0..view.reader_state().pages)
+                .any(|page| view.page_text(page).is_some_and(|text| !text.is_empty())),
+            PdfOcrState::Unknown
+            | PdfOcrState::HasText
+            | PdfOcrState::NoText
+            | PdfOcrState::Empty => false,
+        }
+    }
+
     pub(super) fn title(&self) -> String {
         self.path.file_name().map_or_else(
             || self.path.to_string_lossy().into_owned(),
@@ -208,7 +223,8 @@ impl PdfPane {
 }
 
 impl Workspace {
-    /// Opens `path` in a PDF tab after tab `opener`, or brings the tab already showing it forward.
+    /// Opens `path` in a PDF tab after tab `opener`, or brings the tab already showing it forward,
+    /// with what the file has now.
     pub(crate) fn open_pdf_tab(
         &mut self,
         opener: usize,
@@ -222,9 +238,60 @@ impl Workspace {
                 .is_some_and(|pdf| arke_core::path::key(&pdf.path) == arke_core::path::key(&path))
         }) {
             self.activate(ix, window, cx);
+            self.reread_pdf(ix, cx);
             return;
         }
         self.add_pdf_tab(opener, path, window, cx);
+    }
+
+    /// Shows the file of PDF tab `ix` as it is now, if it changed since it was read. Text that was
+    /// recognized and not saved belongs to the pages as they were: those stay, and the tab says so.
+    fn reread_pdf(&self, ix: usize, cx: &mut Context<Self>) {
+        let Some(pdf) = self.tabs.get(ix).and_then(|tab| tab.pdf.as_ref()) else {
+            return;
+        };
+        let view = pdf.view.clone();
+        let shown = view.read(cx).source_bytes();
+        if shown.is_none() && view.read(cx).load_error().is_none() {
+            // It is being read right now.
+            return;
+        }
+        let path = pdf.path.clone();
+        cx.spawn(async move |this, cx| {
+            let changed = cx
+                .background_executor()
+                .spawn(async move {
+                    let now = std::fs::read(&path).ok()?;
+                    shown.is_none_or(|shown| *shown != now).then_some(now)
+                })
+                .await;
+            let Some(now) = changed else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                let Some(pdf) = this
+                    .tabs
+                    .iter_mut()
+                    .find_map(|tab| tab.pdf.as_mut().filter(|pdf| pdf.view == view))
+                else {
+                    return;
+                };
+                if pdf.has_unsaved_text(cx) {
+                    pdf.print_error = Some(t!("pdf.changed_unsaved_text").into_owned());
+                } else {
+                    // Asked again once the new pages are there (`on_pdf_event`): no recognition
+                    // can start on the old ones meanwhile.
+                    pdf.ocr = PdfOcrState::Unknown;
+                    pdf.ocr_serial = pdf.ocr_serial.wrapping_add(1);
+                    pdf.print_error = None;
+                    pdf.saved_note = None;
+                    let password = pdf.password.clone().unwrap_or_default();
+                    view.update(cx, |view, cx| view.replace_bytes(now, password, cx));
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Opens `path` in a PDF tab after tab `opener`, whether another shows it already or not.

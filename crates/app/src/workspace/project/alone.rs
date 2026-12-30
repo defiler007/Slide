@@ -61,6 +61,9 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) {
         self.error = None;
+        if self.checklist_path.as_deref() == Some(path) && !self.cell_is_done(window, cx) {
+            return;
+        }
         let path = path.to_path_buf();
         // One that is still being read for this page isn't shown here any more.
         self.open_token = self.open_token.wrapping_add(1);
@@ -71,9 +74,14 @@ impl ProjectPane {
             let mut saved = None;
             // Until there is nothing more to save: typing goes on meanwhile. The page is gone if
             // its tab was closed, which saved it.
-            while let Ok(Some(mut unsaved)) = this.update(cx, |pane, cx| {
-                pane.leave_if_saved(&path, saved.as_ref(), cx)
+            while let Ok(leaving) = this.update_in(cx, |pane, window, cx| {
+                pane.leave_if_saved(&path, saved.as_ref(), window, cx)
             }) {
+                let mut unsaved = match leaving {
+                    Leaving::Done => break,
+                    Leaving::Stays => return,
+                    Leaving::Saves(unsaved) => *unsaved,
+                };
                 let (result, done) = cx
                     .background_spawn(async move { (unsaved.save(), unsaved) })
                     .await;
@@ -81,7 +89,7 @@ impl ProjectPane {
                     // It stays open here, with what was typed.
                     let _ = this.update_in(cx, |pane, window, cx| {
                         pane.error = Some(format!("{}: {}", item_name(&path), error_text(&error)));
-                        pane.tables.put_back(done.tables);
+                        pane.keep_refused(done.tables, cx);
                         pane.reload(window, cx);
                     });
                     return;
@@ -100,24 +108,28 @@ impl ProjectPane {
     }
 
     /// Closes the checklist at `path` if it is the open one and nothing in it is left to save
-    /// after `saved`. Otherwise gives what to save first.
+    /// after `saved`.
     fn leave_if_saved(
         &mut self,
         path: &Path,
         saved: Option<&Unsaved>,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Unsaved> {
+    ) -> Leaving {
         if self.checklist_path.as_deref() != Some(path) {
-            return None;
+            return Leaving::Done;
+        }
+        if !self.cell_is_done(window, cx) {
+            return Leaving::Stays;
         }
         let unsaved = self.unsaved(cx);
         if let Some(unsaved) = unsaved
             && !saved.is_some_and(|saved| unsaved.same_as(saved))
         {
-            return Some(unsaved);
+            return Leaving::Saves(Box::new(unsaved));
         }
         self.leave_checklist(cx);
-        None
+        Leaving::Done
     }
 
     /// A click on an item listed beside the tree, or found by a search. The list makes way for the
@@ -226,7 +238,13 @@ impl ProjectPane {
 
     /// Selects `path` in the tree as soon as it is listed, and with `open` opens it if it is a
     /// checklist. Without, an open checklist stays as it is.
-    fn show_item(&mut self, path: PathBuf, open: bool, cx: &mut Context<Self>) {
+    fn show_item(
+        &mut self,
+        path: PathBuf,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !open && self.checklist.is_some() {
             return;
         }
@@ -235,6 +253,9 @@ impl ProjectPane {
             .as_ref()
             .is_some_and(|held| *held != path)
         {
+            if !self.cell_is_done(window, cx) {
+                return;
+            }
             self.close_checklist(cx);
         }
         self.reveal_tree_path(&path);
@@ -246,6 +267,16 @@ impl ProjectPane {
         self.selected = Some(path);
         cx.notify();
     }
+}
+
+/// How far it is with leaving a checklist that opens elsewhere.
+enum Leaving {
+    /// It is not open here any more.
+    Done,
+    /// This is to be saved first.
+    Saves(Box<Unsaved>),
+    /// Something in it has to be put right.
+    Stays,
 }
 
 /// The rows of the Open menu of the checklist at `path`. Enter is written beside the one that it
@@ -394,7 +425,7 @@ impl Workspace {
         };
         if let Some(ix) = self.tabs.iter().position(has) {
             self.activate(ix, window, cx);
-            self.point_active_at(path, open, cx);
+            self.point_active_at(path, open, window, cx);
             return;
         }
         cx.spawn_in(window, async move |this, cx| {
@@ -405,18 +436,24 @@ impl Workspace {
                 let opener = ws.tab_with_page(page).unwrap_or(ws.active);
                 if let Some(slide) = slide {
                     ws.open_project_tab(opener, slide, window, cx);
-                    ws.point_active_at(path, open, cx);
+                    ws.point_active_at(path, open, window, cx);
                 }
             });
         })
         .detach();
     }
 
-    fn point_active_at(&self, path: PathBuf, open: bool, cx: &mut Context<Self>) {
+    fn point_active_at(
+        &self,
+        path: PathBuf,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let pane = self.tabs.get(self.active);
         let pane = pane.and_then(|tab| tab.project.clone());
         if let Some(pane) = pane.filter(|pane| !pane.read(cx).alone) {
-            pane.update(cx, |pane, cx| pane.show_item(path, open, cx));
+            pane.update(cx, |pane, cx| pane.show_item(path, open, window, cx));
         }
     }
 }

@@ -530,7 +530,7 @@ impl ProjectPane {
     }
 
     fn open_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.box_busy() {
+        if self.box_busy() || !self.cell_is_done(window, cx) {
             return;
         }
         // A field saves when it loses the focus.
@@ -569,7 +569,7 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
-                pane.keep_refused(refused);
+                pane.keep_refused(refused, cx);
                 if saves {
                     pane.reload_if_docs_changed(window, cx);
                 }
