@@ -1,0 +1,10 @@
+# The root's settings are not read here: this is a workspace of its own.
+
+# What GitHub's checks run with.
+[profile.ci]
+fail-fast = false
+retries = 1
+
+[profile.default]
+# The longest one works in a project for some ten seconds. A runner of GitHub is a few times slower.
+slow-timeout = { period = "30s", terminate-after = 6 }

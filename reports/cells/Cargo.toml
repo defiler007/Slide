@@ -11,10 +11,10 @@ publish.workspace = true
 arke-project = { path = "../../crates/project" }
 notify = "8"
 serde = { version = "1", features = ["derive"] }
-# Without `float_roundtrip` a number may come back as its neighbor.
-serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]
+# As the app has it: without `float_roundtrip` a number may come back as its neighbor.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 tempfile = "3"
 
 [lints]

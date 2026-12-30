@@ -1,5 +1,6 @@
 # Slide Reports: documents whose cells show what is in Slide's checklists. A workspace of its own, so
-# that nothing it needs gets into Slide's lock file. Slide's own checks do not build it.
+# that nothing it needs gets into Slide's lock file. Slide's own checks do not build it; the job
+# `reports` in .github/workflows/ci.yml does.
 [workspace]
 members = ["cells", "app"]
 resolver = "3"

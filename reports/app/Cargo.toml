@@ -32,6 +32,7 @@ craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba8039
 eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "links"] }
 egui = "0.37"
 log = "0.4"
+# Without `float_roundtrip` a number may come back as its neighbor.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 rfd = "0.17"
 getrandom = "0.3"
