@@ -13,6 +13,8 @@
 //! Now the reason also goes to an error dialog, as FilmCraft does since 0.14.0. The dialog keeps
 //! the process alive until it is dismissed; the exit code afterwards is still the error's.
 
+use crate::brand::NAME;
+
 /// What the dialog and the log say. Any error `run_native` returns lands here. One from the app's
 /// own start-up (`AppCreation`, e.g. a runtime that can't be installed) says only that it couldn't
 /// start. One from winit, the windowing layer (on Linux, for example, no display session),
@@ -21,12 +23,12 @@
 /// cause, not the certain one.
 pub(crate) fn message(error: &eframe::Error) -> String {
     match error {
-        eframe::Error::AppCreation(_) => format!("WordCraft could not start: {error}"),
+        eframe::Error::AppCreation(_) => format!("{NAME} could not start: {error}"),
         eframe::Error::Winit(_) | eframe::Error::WinitEventLoop(_) => {
-            format!("WordCraft's window could not start or stopped with an error: {error}")
+            format!("The window of {NAME} could not start or stopped with an error: {error}")
         }
         _ => format!(
-            "WordCraft's window could not start or stopped with an error: {error}\n\nIf this keeps happening, updating the graphics driver often fixes it."
+            "The window of {NAME} could not start or stopped with an error: {error}\n\nIf this keeps happening, updating the graphics driver often fixes it."
         ),
     }
 }
@@ -36,8 +38,29 @@ pub(crate) fn report(error: &eframe::Error) {
     let message = message(error);
     log::error!("{message}");
     let _ = rfd::MessageDialog::new()
-        .set_title("WordCraft")
+        .set_title(NAME)
         .set_description(&message)
         .set_level(rfd::MessageLevel::Error)
         .show();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_names_this_program_and_what_may_help() {
+        let graphics = eframe::egui_wgpu::WgpuError::NoSurfaceFormatsAvailable;
+        let graphics = message(&eframe::Error::Wgpu(graphics));
+        assert!(graphics.starts_with("The window of Slide Reports could not start or stopped"));
+        assert!(graphics.contains("no valid format for the surface"));
+        assert!(graphics.contains("graphics driver"));
+        // Nothing about the driver where that is not the cause.
+        let own = message(&eframe::Error::AppCreation("no runtime".into()));
+        assert!(own.starts_with("Slide Reports could not start"), "{own}");
+        assert!(own.contains("no runtime") && !own.contains("graphics"));
+        for said in [graphics, own] {
+            assert!(!said.contains("WordCraft"), "nobody has started that");
+        }
+    }
 }

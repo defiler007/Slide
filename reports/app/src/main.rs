@@ -21,7 +21,12 @@ mod joint;
 mod prefs;
 mod region;
 mod start_failure;
+#[cfg(test)]
+mod testing;
+#[cfg(test)]
+mod tests;
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -279,15 +284,30 @@ fn number_style(region: &wordcraft_engine::Region) -> NumberStyle {
 /// Its own folder, so that nothing of an installed WordCraft is read or changed.
 /// `SLIDE_REPORTS_DIR` names another, for tests.
 fn choose_settings_dir() -> Result<(), String> {
-    let named = std::env::var_os("SLIDE_REPORTS_DIR").map(PathBuf::from);
-    let base = if cfg!(windows) {
-        std::env::var_os("APPDATA").map(PathBuf::from)
-    } else {
-        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-        config.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))
-    };
-    let dir = named.or_else(|| Some(base?.join(NAME)));
+    let dir = settings_dir(|name| std::env::var_os(name));
     wordcraft_control_key::use_settings_dir(dir.ok_or("there is no folder for settings")?)
+}
+
+/// The folder for settings, by what the variables of the system are.
+fn settings_dir(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let path = |name| var(name).map(PathBuf::from);
+    if let Some(named) = path("SLIDE_REPORTS_DIR") {
+        return Some(named);
+    }
+    let base = if cfg!(windows) {
+        path("APPDATA")
+    } else {
+        path("XDG_CONFIG_HOME").or_else(|| Some(path("HOME")?.join(".config")))
+    };
+    Some(base?.join(NAME))
+}
+
+/// The files named on the command line. One whose name is no text is not found, which is said, while
+/// `std::env::args` would stop the program.
+fn files(args: impl Iterator<Item = OsString>) -> Vec<String> {
+    args.skip(1)
+        .map(|file| file.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// What wakes the window, once there is one.
@@ -319,7 +339,7 @@ fn main() -> eframe::Result {
         log::warn!("no log file: {why}");
     }
     crash::install(NAME, env!("CARGO_PKG_VERSION"), logs_dir);
-    let files: Vec<String> = std::env::args().skip(1).collect();
+    let files = files(std::env::args_os());
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(NAME)
@@ -365,6 +385,7 @@ fn main() -> eframe::Result {
         drops,
         files,
         has_font_dir,
+        region: region::system(),
     };
     let result = eframe::run_native(NAME, options, Box::new(|cc| Ok(Box::new(start.run(cc)?))));
     if let Err(why) = &result {
@@ -383,6 +404,7 @@ struct Start {
     drops: IntakeSender,
     files: Vec<String>,
     has_font_dir: bool,
+    region: wordcraft_engine::Region,
 }
 
 impl Start {
@@ -413,7 +435,7 @@ impl Start {
         embed::install(&ctx, spec, &wordcraft_ui_egui::ui_fonts(lang))
             .map_err(|why| format!("the window cannot be set up: {why}"))?;
         let mut session = Session::new(wordcraft_engine::doc::Document::new());
-        session.system_region = region::system();
+        session.system_region = self.region;
         let style = number_style(&session.system_region);
         session.normal_store = prefs::normal_store();
         // Before the settings, which drop what no command is known for from the ribbon.

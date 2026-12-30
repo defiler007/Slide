@@ -86,3 +86,65 @@ fn settle(
         std::thread::sleep(Duration::from_millis(1));
     }
 }
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a test may stop at the first thing that is wrong"
+)]
+mod tests {
+    use std::cell::Cell;
+    use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+
+    use super::*;
+
+    const LONG: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn the_window_waits_for_the_theme_and_no_longer_than_it_should() {
+        let reads = Cell::new(0);
+        let read = || {
+            reads.set(reads.get() + 1);
+            (reads.get() > 3).then_some(Theme::Dark)
+        };
+        settle(LONG, |_| Some(Theme::Dark), read);
+        assert_eq!(reads.get(), 4, "it goes on once the theme is known");
+        settle(
+            LONG,
+            |_| panic!("it was known already"),
+            || Some(Theme::Light),
+        );
+        let start = Instant::now();
+        settle(LONG, |_| None, || None);
+        assert!(start.elapsed() < LONG / 2, "there is no choice to wait for");
+        let short = Duration::from_millis(20);
+        settle(short, |_| Some(Theme::Dark), || None);
+        assert!(start.elapsed() >= short && start.elapsed() < LONG / 2);
+    }
+
+    #[test]
+    fn what_ends_slowly_does_not_hold_the_window() {
+        struct Slow(Receiver<()>, Sender<()>);
+        impl Drop for Slow {
+            fn drop(&mut self) {
+                let _ = self.0.recv_timeout(LONG);
+                let _ = self.1.send(());
+            }
+        }
+        let (release, wait) = channel();
+        let (finished, done) = channel();
+        drop_apart(Some(Slow(wait, finished)));
+        assert_eq!(done.try_recv(), Err(TryRecvError::Empty));
+        release.send(()).unwrap();
+        assert!(done.recv_timeout(LONG).is_ok(), "it ends all the same");
+        drop_apart::<Slow>(None);
+    }
+
+    #[test]
+    fn a_reader_is_there_at_once_without_a_system_theme_to_follow() {
+        let start = Instant::now();
+        let _reader = FirstTheme::start(false, || {}).into_reader();
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+}

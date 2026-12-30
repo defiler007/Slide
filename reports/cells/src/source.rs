@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arke_project::{
-    AnswerType, AnswerValue, Book, CellId, Checklist, Error, Figure, Group, NumberStyle,
+    AnswerType, AnswerValue, Book, CellId, Checklist, Error, Fault, Figure, Group, NumberStyle,
     OpenProject, Placed, ProjectTag, Shape, Step, TreeItem, Verdict, attach_signed, choice_word,
-    column_name, is_list_path, list_tree, load_project, read_list, tags_over,
+    column_name, is_list_path, list_tree, load_project, read_list, tags_over, was_checklist,
 };
 
 use crate::record::{Held, Kind, Tag, Value};
@@ -93,11 +93,14 @@ pub struct Snapshot {
     verdict: Verdict,
     book: Book,
     tags: Vec<Tag>,
+    /// All checklists were read. A damaged one may be what is missing where something is.
+    is_whole: bool,
 }
 
 impl Snapshot {
     /// Reads all checklists of the project at `root`. As in Slide, files that hold no checklist are
-    /// left out.
+    /// left out. If one of them may be a damaged checklist, links that lack something cannot be read
+    /// now, and tags are as they were.
     ///
     /// # Errors
     ///
@@ -107,11 +110,11 @@ impl Snapshot {
         let project = project_at(root)?;
         let mut paths = Vec::new();
         list_paths(&list_tree(root)?, &mut paths);
-        let mut read = Vec::new();
+        let (mut read, mut is_whole) = (Vec::new(), true);
         for path in paths {
             match patient(|| read_list(&path)) {
                 Ok(list) => read.push((path, list)),
-                Err(Error::Format { .. }) => {}
+                Err(Error::Format { .. }) => is_whole &= !was_checklist(&path),
                 Err(why) => return Err(why),
             }
         }
@@ -141,12 +144,27 @@ impl Snapshot {
             verdict,
             book,
             tags,
+            is_whole,
         })
     }
 
     /// The tags of the project, with what the functions about them come to.
     pub fn tags(&self) -> &[Tag] {
         &self.tags
+    }
+
+    /// Whether what goes by tags is what it comes to now.
+    pub(crate) fn knows_tags(&self) -> bool {
+        self.is_whole
+    }
+
+    /// The tags for a report that has had `last` until now.
+    pub(crate) fn tags_after(&self, last: &[Tag]) -> Vec<Tag> {
+        let tags = self.tags.iter().map(|tag| {
+            let was = last.iter().find(|was| !self.is_whole && was.id == tag.id);
+            was.unwrap_or(tag).clone()
+        });
+        tags.collect()
     }
 
     /// All that a cell can be linked to, without what rules hide.
@@ -233,7 +251,12 @@ impl Snapshot {
 
     fn linked(&self, list: &str, step: &str, cell: Option<&CellId>) -> Result<Read, Gone> {
         let found = self.lists.iter().find(|(held, _)| held.id == list);
-        let (list, hidden) = found.ok_or(Gone::List)?;
+        let gone = if self.is_whole {
+            Gone::List
+        } else {
+            Gone::Unreadable
+        };
+        let (list, hidden) = found.ok_or(gone)?;
         let step = list.step(step).ok_or(Gone::Step)?;
         let hidden = *hidden || self.is_hidden(list, step);
         let mut read = match cell {
@@ -269,6 +292,10 @@ impl Snapshot {
             .work_out(&[&step.id], self.verdict.cells())
             .put_in(&step.id, &mut grid);
         let cell = grid.cell(cell).ok_or(Gone::Cell)?;
+        let gone = Fault::CellGone.sign();
+        if !self.is_whole && matches!(&cell.figure, Figure::Fault(fault) if fault.sign() == gone) {
+            return Err(Gone::Unreadable);
+        }
         let value = match (&cell.figure, cell.setup.shape) {
             (Figure::Number(number, _), Some(shape)) if shape.is_number() => {
                 Value::Number(*number, shape)

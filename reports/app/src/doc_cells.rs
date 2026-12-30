@@ -21,7 +21,7 @@ use wordcraft_engine::cmd::{controls, delete_selection, new_revision};
 use wordcraft_engine::{CmdError, CmdResult, Session};
 
 /// The property with all cells.
-const RECORD: &str = "Slide.Cells";
+pub(crate) const RECORD: &str = "Slide.Cells";
 /// How long a piece of that text is at most. In an OpenDocument file 4096 characters are read.
 const PIECE: usize = 4000;
 /// What the names of the properties with their texts begin with.

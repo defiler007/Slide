@@ -615,10 +615,12 @@ fn tell(ui: &egui::Ui, rect: Rect, (what, why): &(String, Option<String>)) {
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::panic,
     reason = "a test may stop at the first thing that is wrong"
 )]
 mod tests {
     use super::*;
+    use crate::testing::{Client, Window, me};
 
     fn shown(id: &str, label: &str, gone: Option<Gone>, at: Option<&str>) -> Shown {
         Shown {
@@ -701,6 +703,158 @@ mod tests {
         app.session.close_document(second).unwrap();
         joint.step(&mut app);
         assert_eq!(joint.tied.len(), 1);
+    }
+
+    /// The marks of the cells on the page now.
+    fn marked(window: &mut Window) -> Vec<Mark> {
+        window.settle();
+        let ctx = window.ctx.clone();
+        let app = &mut window.app;
+        let marks = app.joint.marks(&mut app.word, &ctx, ViewportId::ROOT);
+        marks.map_or_default(|marks| marks.cells)
+    }
+
+    fn report_of(client: &Client) -> Window {
+        let mut window = Window::new();
+        window.save_as(&client.report());
+        window
+    }
+
+    #[test]
+    fn cells_are_marked_where_they_are_on_the_page() {
+        let client = Client::new();
+        let mut window = report_of(&client);
+        assert!(marked(&mut window).is_empty());
+        window.write("Sales: ");
+        window.link("2400");
+        window.wait("the value", |window| window.overview().is_read);
+        let marks = marked(&mut window);
+        let [link] = marks.as_slice() else {
+            panic!("{marks:?}")
+        };
+        assert_eq!((link.fill, link.border), (LINKED, BORDER));
+        assert!(link.rect.width() > 10. && link.said.is_none(), "{link:?}");
+        let link = link.rect;
+
+        window.ask("slide.formula");
+        window.click_field(0);
+        window.write_over("A1*2");
+        window.click("Insert");
+        window.wait("the result", |window| window.overview().is_read);
+        let marks = marked(&mut window);
+        assert_eq!(marks.len(), 2);
+        assert_eq!((marks[0].fill, marks[1].fill), (LINKED, WORKED_OUT));
+        assert!(marks[1].rect.left() >= marks[0].rect.right() - 1.);
+
+        // The mouse over one says what it is.
+        window.point_at(link.center());
+        window.settle();
+        assert!(window.shows("Receivables · "), "what it is linked to");
+        window.point_at(link.left_bottom() + Vec2::new(0., 200.));
+        window.settle();
+        assert!(!window.shows("Receivables · "));
+        // Nothing is marked over what is in the place of the page.
+        window.app.word.ui.backstage = true;
+        assert!(marked(&mut window).is_empty());
+    }
+
+    #[test]
+    fn an_empty_cell_that_must_be_filled_in_is_seen() {
+        let client = Client::new();
+        let mut window = report_of(&client);
+        window.link("PLA-103  Is it listed?  →  —");
+        window.wait("the value", |window| window.overview().is_read);
+        let least = marked(&mut window)[0].rect.width();
+        assert!((LEAST..LEAST_MISSING).contains(&least), "{least}");
+        window.ask("slide.properties");
+        window.click_box("Must be filled in");
+        window.click("Change");
+        window.wait("the mark", |window| !window.overview().look_at.is_empty());
+        let marks = marked(&mut window);
+        assert_eq!(marks[0].border, MISSING);
+        assert!(marks[0].rect.width() >= LEAST_MISSING);
+        assert_eq!(window.overview().look_at[0].2, NOT_FILLED);
+    }
+
+    #[test]
+    fn a_report_follows_what_is_done_in_slide() {
+        let client = Client::new();
+        let mut window = report_of(&client);
+        window.link("PLA-101  Name of the client  →  Alpha");
+        window.write(" / ");
+        window.link("2400");
+        window.save_as(&client.report());
+        client.say(&client.text, "Beta");
+        client.write("B1", "2500");
+        window.wait("both values", |window| window.text() == "Beta / 2500");
+        assert!(!window.app.word.session.dirty, "that is nothing to save");
+        let undone = window.run("edit.undo", serde_json::json!({}));
+        assert_ne!(window.text(), "Alpha / 2400", "{undone}");
+        window.run("edit.redo", serde_json::json!({}));
+
+        // A step that goes leaves its last value, and the report says so.
+        let gone = std::slice::from_ref(&client.text);
+        arke_project::delete_steps(&client.path, gone, &me()).unwrap();
+        window.wait("the step to go", |window| {
+            !window.overview().look_at.is_empty()
+        });
+        assert_eq!(window.text(), "Beta / 2500");
+        let overview = window.overview();
+        assert_eq!((overview.cells, overview.look_at.len()), (2, 1));
+        assert!(overview.look_at[0].2.contains("no longer in the checklist"));
+        assert_eq!(marked(&mut window)[0].fill, OLD);
+    }
+
+    #[test]
+    fn a_project_that_is_away_comes_back() {
+        let client = Client::new();
+        let place = tempfile::tempdir().unwrap();
+        let mut window = Window::new();
+        window.save_as(&client.report());
+        window.link("2400");
+        // The report goes elsewhere, and finds its project where it was.
+        window.save_as(&place.path().join("elsewhere.report.docx"));
+        client.write("B1", "2500");
+        window.wait("the value", |window| window.text() == "2500");
+        let away = client.dir.path().join("Away");
+        // Another program may look at the folder just then.
+        let moved = |from: &std::path::Path, to: &std::path::Path| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while let Err(why) = std::fs::rename(from, to) {
+                assert!(std::time::Instant::now() < until, "{why}");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        };
+        moved(&client.root, &away);
+        window.wait("the project to go", |window| {
+            !window.overview().look_at.is_empty()
+        });
+        assert_eq!(window.text(), "2500");
+        let why = window.overview().look_at.remove(0).2;
+        assert!(why.contains("“Client” was not found"), "{why}");
+        moved(&away, &client.root);
+        client.write("B1", "2600");
+        window.wait("the project to come back", |window| {
+            window.text() == "2600" && window.overview().look_at.is_empty()
+        });
+    }
+
+    #[test]
+    fn a_format_that_holds_no_cells_is_said() {
+        let client = Client::new();
+        let dir = tempfile::tempdir().unwrap();
+        let mut window = Window::new();
+        window.write("No cells");
+        window.save_as(&dir.path().join("plain.docx"));
+        window.save_as(&dir.path().join("plain.rtf"));
+        assert!(!window.shows("Rich Text files cannot hold cells"));
+        let mut window = window.again(&[]);
+        window.save_as(&client.report());
+        window.link("2400");
+        window.save_as(&dir.path().join("cells.rtf"));
+        window.wait("the warning", |window| {
+            window.shows("Rich Text files cannot hold cells")
+        });
     }
 
     #[test]

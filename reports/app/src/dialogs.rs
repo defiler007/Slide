@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
 use craft::ui::contract::ShowContainer as _;
-use craft::ui::dialog::{Dialog, DialogId, DialogResult, DialogStack, StackDialog, dialog_id};
+use craft::ui::dialog::{
+    Dialog, DialogId, DialogOutput, DialogResult, DialogStack, StackDialog, dialog_id,
+};
+use craft::ui::runtime::overlay::CloseReason;
 use craft::ui::sections::{DialogRole, FooterButton};
 use egui::{Color32, RichText, ScrollArea, Ui};
 use reports_cells::{
@@ -63,6 +66,47 @@ fn body(ui: &mut Ui, height: f32, show: impl FnOnce(&mut Ui)) {
         ui.set_min_size(size);
         show(ui);
     });
+}
+
+/// What the keys are about before a dialog is shown.
+///
+/// The dialogs know the keys of craft's own fields. A field of egui ends with Enter and Escape and
+/// tells nobody, so without this each of them would have to be pressed twice.
+struct Keys {
+    /// The field for text that has the caret.
+    field: Option<egui::Id>,
+    /// A list to choose from is open, which Escape closes first.
+    has_list: bool,
+}
+
+impl Keys {
+    fn new(ctx: &egui::Context) -> Self {
+        let in_field = ctx.text_edit_focused();
+        Self {
+            field: ctx.memory(|memory| memory.focused().filter(|_| in_field)),
+            has_list: egui::Popup::is_any_open(ctx),
+        }
+    }
+
+    /// Closes the dialog with a key that a field took. Enter closes only one that `is_good`.
+    fn close(self, ctx: &egui::Context, shown: &mut DialogOutput, is_top: bool, is_good: bool) {
+        if shown.closed.is_some() || !is_top {
+            return;
+        }
+        let pressed = |key| ctx.input(|input| input.key_pressed(key));
+        if pressed(egui::Key::Escape) && !self.has_list {
+            shown.closed = Some(CloseReason::Escape);
+        } else if let Some(field) = self.field
+            && pressed(egui::Key::Enter)
+        {
+            if is_good {
+                shown.closed = Some(CloseReason::Enter);
+            } else {
+                // What is wrong is corrected there.
+                ctx.memory_mut(|memory| memory.request_focus(field));
+            }
+        }
+    }
 }
 
 /// The first line of a text, not too long for a list.
@@ -331,16 +375,24 @@ impl StackDialog for LinkDialog {
         dialog_id("slide.link")
     }
 
-    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+    fn show(&mut self, ui: &mut Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let ok = if self.held.is_some() {
             "Change"
         } else {
             "Insert"
         };
-        let shown = Dialog::new("Link to Slide".to_owned())
-            .buttons(footer(ok, self.picked.is_some()))
-            .close_on_enter(self.picked.is_some())
+        let keys = Keys::new(ui.ctx());
+        let is_good = self.picked.is_some();
+        let mut shown = Dialog::new("Link to Slide".to_owned())
+            .buttons(footer(ok, is_good))
+            .close_on_enter(is_good)
             .show(ui, |ui, _| body(ui, HEIGHT, |ui| self.body(ui)));
+        keys.close(
+            ui.ctx(),
+            &mut shown.output,
+            stack.is_top(self.id()),
+            is_good,
+        );
         shown.output.result(|| {
             let (kind, label, text) = self.picked.clone()?;
             let is_new = self.held.is_none();
@@ -493,8 +545,10 @@ impl FormulaDialog {
                     }
                 });
             });
+        let mut goes_on = false;
         if let Some(name) = clicked {
             type_in(ui, field, &mut self.typed, &name);
+            goes_on = true;
         }
         if let Some(name) = self.tag(ui) {
             let name = format!("\"{}\"", name.replace('"', "\"\""));
@@ -509,12 +563,17 @@ impl FormulaDialog {
                 format!("SUMTAG({name})")
             };
             type_in(ui, field, &mut self.typed, &new);
+            goes_on = true;
         }
         let edit = egui::TextEdit::singleline(&mut self.typed)
             .id(field)
             .desired_width(WIDTH)
             .font(egui::TextStyle::Monospace);
-        ui.add(edit);
+        let edit = ui.add(edit);
+        if goes_on {
+            // Not before the field was there, which gives up the caret with a click beside it.
+            edit.request_focus();
+        }
         let cell = self.report.cells.iter_mut().find(|cell| cell.id == self.id);
         if let Some(cell) = cell {
             ui.horizontal(|ui| {
@@ -544,7 +603,7 @@ fn marked(ui: &Ui, field: egui::Id, text: &str) -> (usize, usize) {
     })
 }
 
-/// Puts `new` where the caret of a field is, or over what is selected in it, and goes on from there.
+/// Puts `new` where the caret of a field is, or over what is selected in it, with the caret behind.
 fn type_in(ui: &Ui, field: egui::Id, text: &mut String, new: &str) {
     let mut state = egui::TextEdit::load_state(ui.ctx(), field).unwrap_or_default();
     let (from, to) = marked(ui, field, text);
@@ -556,7 +615,6 @@ fn type_in(ui: &Ui, field: egui::Id, text: &mut String, new: &str) {
         .cursor
         .set_char_range(Some(egui::text::CCursorRange::one(at)));
     state.store(ui.ctx(), field);
-    ui.memory_mut(|memory| memory.request_focus(field));
 }
 
 /// What is wrong with a formula.
@@ -585,13 +643,20 @@ impl StackDialog for FormulaDialog {
         dialog_id("slide.formula")
     }
 
-    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+    fn show(&mut self, ui: &mut Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let ok = if self.is_new { "Insert" } else { "Change" };
         let is_good = self.made().is_ok();
-        let shown = Dialog::new("Formula Cell".to_owned())
+        let keys = Keys::new(ui.ctx());
+        let mut shown = Dialog::new("Formula Cell".to_owned())
             .buttons(footer(ok, is_good))
             .close_on_enter(is_good)
             .show(ui, |ui, _| body(ui, HEIGHT / 1.5, |ui| self.body(ui)));
+        keys.close(
+            ui.ctx(),
+            &mut shown.output,
+            stack.is_top(self.id()),
+            is_good,
+        );
         shown.output.result(|| {
             let (cell, text) = self.made().ok()?;
             Some(Made {
@@ -831,12 +896,19 @@ impl StackDialog for PropertiesDialog {
         dialog_id("slide.properties")
     }
 
-    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+    fn show(&mut self, ui: &mut Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let is_good = self.made().is_ok();
-        let shown = Dialog::new("Cell Properties".to_owned())
+        let keys = Keys::new(ui.ctx());
+        let mut shown = Dialog::new("Cell Properties".to_owned())
             .buttons(footer("Change", is_good))
             .close_on_enter(is_good)
             .show(ui, |ui, _| body(ui, HEIGHT, |ui| self.body(ui)));
+        keys.close(
+            ui.ctx(),
+            &mut shown.output,
+            stack.is_top(self.id()),
+            is_good,
+        );
         shown.output.result(|| {
             let (cell, shown) = self.made().ok()?;
             Some(Made {
@@ -911,11 +983,13 @@ impl StackDialog for ProjectDialog {
         dialog_id("slide.project")
     }
 
-    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+    fn show(&mut self, ui: &mut Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let close = FooterButton::new("Close".to_owned(), DialogRole::Cancel);
-        let shown = Dialog::new("Project of This Report".to_owned())
+        let keys = Keys::new(ui.ctx());
+        let mut shown = Dialog::new("Project of This Report".to_owned())
             .buttons(vec![close])
             .show(ui, |ui, _| body(ui, HEIGHT / 1.5, |ui| self.body(ui)));
+        keys.close(ui.ctx(), &mut shown.output, stack.is_top(self.id()), false);
         if let Some(picked) = self.picked.take() {
             return Some(DialogResult::Ok(picked));
         }
@@ -924,8 +998,99 @@ impl StackDialog for ProjectDialog {
 }
 
 #[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "a test may stop at the first thing that is wrong"
+)]
 mod tests {
     use super::*;
+    use crate::testing::{Client, Window};
+
+    /// Answers the question for a folder, as the system would.
+    fn choose(window: &mut Window, folder: Option<&Path>) {
+        let (tell, chosen) = channel();
+        let dialog = window.app.word.dialog_host_mut().get_mut::<LinkDialog>();
+        dialog.unwrap().folder = Some(chosen);
+        window.settle();
+        assert!(
+            !window.is_enabled("Choose project folder…"),
+            "one at a time"
+        );
+        tell.send(folder.map(Path::to_path_buf)).unwrap();
+        window.settle();
+        assert!(window.is_enabled("Choose project folder…"));
+    }
+
+    #[test]
+    fn a_report_that_is_nowhere_yet_is_linked_to_the_folder_that_is_chosen() {
+        let client = Client::new();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let mut window = Window::new();
+        window.ask("slide.link");
+        assert!(window.shows("No project"));
+        assert!(!window.shows("There is no Slide project"), "nobody asked");
+        choose(&mut window, None);
+        assert!(window.shows("No project"));
+        choose(&mut window, Some(elsewhere.path()));
+        assert!(window.shows("There is no Slide project in this folder."));
+        // One inside the project will do.
+        choose(&mut window, client.path.parent());
+        assert!(!window.shows("There is no Slide project in this folder."));
+        window.pick("2400");
+        // Another folder that is none leaves what was there.
+        choose(&mut window, Some(elsewhere.path()));
+        assert!(window.shows("There is no Slide project in this folder."));
+        window.click("Insert");
+        assert_eq!(window.text(), "2400");
+    }
+
+    #[test]
+    fn a_report_is_linked_to_one_project_only() {
+        let (client, other) = (Client::new(), Client::new());
+        let mut window = Window::new();
+        window.save_as(&client.report());
+        for _ in 0..2 {
+            window.ask("slide.link");
+            window.pick("2400");
+            window.click("Insert");
+        }
+        window.ask("slide.link");
+        choose(&mut window, Some(&other.root));
+        assert!(window.shows("The other cells are linked to another project."));
+        window.press(egui::Key::Escape);
+        // The only cell may go to another project.
+        window.run("edit.undo", serde_json::json!({}));
+        window.ask("slide.edit");
+        choose(&mut window, Some(&other.root));
+        window.pick("5%");
+        window.click("Change");
+        window.wait_for("5%");
+        let report = crate::doc_cells::report(&window.app.word.session.doc).unwrap();
+        assert_eq!(report.project.unwrap().path, other.root);
+    }
+
+    #[test]
+    fn a_project_that_cannot_be_read_is_said() {
+        let client = Client::new();
+        let data = client.root.join(arke_project::DATA_DIR);
+        let file = data.join(arke_project::PROJECT_STATE);
+        std::fs::write(&file, "{").unwrap();
+        let mut window = Window::new();
+        window.ask("slide.link");
+        choose(&mut window, Some(&client.root));
+        assert!(window.shows("This project cannot be read"));
+        assert!(!window.is_enabled("Insert"));
+    }
+
+    #[test]
+    fn a_text_is_cut_at_a_letter_and_says_so() {
+        assert_eq!(short("One line"), "One line");
+        assert_eq!(short("One line\n"), "One line");
+        assert_eq!(short("One line\nand more"), "One line…");
+        assert_eq!(cut("Έλεγχος", 3), "Έλε…");
+        assert_eq!(cut("Έλεγχος", 7), "Έλεγχος");
+        assert_eq!(cut("", 3), "");
+    }
 
     #[test]
     fn a_search_goes_by_letters_not_by_accents() {

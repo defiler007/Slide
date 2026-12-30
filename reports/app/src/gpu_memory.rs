@@ -24,3 +24,19 @@ pub(crate) fn configure_memory_hints(create: &mut WgpuSetupCreateNew) {
     create.device_descriptor =
         std::sync::Arc::new(move |adapter| with_small_memory_blocks(describe(adapter)));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn graphics_memory_is_taken_in_small_blocks() {
+        let asked = DeviceDescriptor {
+            label: Some("kept"),
+            ..DeviceDescriptor::default()
+        };
+        let got = with_small_memory_blocks(asked);
+        assert!(matches!(got.memory_hints, MemoryHints::MemoryUsage));
+        assert_eq!(got.label, Some("kept"));
+    }
+}

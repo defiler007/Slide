@@ -40,6 +40,9 @@ getrandom = "0.3"
 winresource = "0.1"
 
 [dev-dependencies]
+arke-project = { path = "../../crates/project" }
+# Drives the windows without a screen, as WordCraft's own tests do.
+craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", default-features = false, features = ["ui-testing"] }
 tempfile = "3"
 wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
 

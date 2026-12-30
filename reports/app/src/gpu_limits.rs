@@ -25,3 +25,32 @@ pub(crate) fn keep_within_adapter(create: &mut WgpuSetupCreateNew) {
     create.device_descriptor =
         std::sync::Arc::new(move |adapter| within(describe(adapter), &adapter.limits()));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_graphics_card_is_asked_for_what_it_has() {
+        let asked = || DeviceDescriptor {
+            label: Some("kept"),
+            required_limits: Limits {
+                max_texture_dimension_2d: 8192,
+                ..Limits::default()
+            },
+            ..DeviceDescriptor::default()
+        };
+        let small = Limits {
+            max_texture_dimension_2d: 4096,
+            max_bind_groups: 32,
+            ..Limits::default()
+        };
+        assert!(!asked().required_limits.check_limits(&small));
+        let got = within(asked(), &small);
+        assert!(got.required_limits.check_limits(&small));
+        assert_eq!(got.required_limits.max_texture_dimension_2d, 4096);
+        let groups = asked().required_limits.max_bind_groups;
+        assert_eq!(got.required_limits.max_bind_groups, groups, "and no more");
+        assert_eq!(got.label, Some("kept"));
+    }
+}

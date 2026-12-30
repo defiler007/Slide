@@ -59,14 +59,19 @@ pub fn work_out(
             let (mut gone, mut hidden) = (None, false);
             let read = match source {
                 Ok(source) => source.value(&cell.kind),
-                Err(why) => {
-                    let is_old = match &cell.kind {
-                        Kind::Link { .. } => true,
-                        Kind::Formula { formula } => tags_in(formula).next().is_some(),
-                    };
-                    is_old.then_some(Err(why))
-                }
+                Err(why) => matches!(cell.kind, Kind::Link { .. }).then_some(Err(why)),
             };
+            let read = read.or_else(|| {
+                let Kind::Formula { formula } = &cell.kind else {
+                    return None;
+                };
+                let why = match source {
+                    Ok(source) if source.knows_tags() => return None,
+                    Ok(_) => Gone::Unreadable,
+                    Err(why) => why,
+                };
+                tags_in(formula).next().map(|_| Err(why))
+            });
             match read {
                 Some(Ok(read)) => (cell.last, hidden) = (read.held, read.hidden),
                 Some(Err(why)) => gone = Some(why),
@@ -88,8 +93,11 @@ pub fn work_out(
         .collect();
     let mut host = host(&now);
     add_limits(&mut host, &now);
-    let tags = source.map_or(report.tags.as_slice(), Snapshot::tags);
-    let book = with_tags(Book::of_lists([&host]), tags);
+    let tags = source.map_or_else(
+        |_| report.tags.clone(),
+        |source| source.tags_after(&report.tags),
+    );
+    let book = with_tags(Book::of_lists([&host]), &tags);
     let results = book.work_out(&[HOST], &Hidden::default());
     for (cell, shown) in now.cells.iter().zip(&mut out) {
         if let Kind::Formula { formula } = &cell.kind {
@@ -316,6 +324,8 @@ fn host(report: &Report) -> Checklist {
                 Value::Text(text) => format!("'{text}"),
                 // As a formula it keeps all its digits: a number that is typed has fifteen.
                 Value::Number(number, _) => format!("={number}"),
+                // What goes on with it has the same fault.
+                Value::Fault(sign) if sign.starts_with('#') => format!("={sign}"),
                 Value::Fault(_) => "=NA()".to_owned(),
             },
         };

@@ -223,17 +223,19 @@ impl Follower {
             cell.last.clone_from(&shown.held);
             cell.label.clone_from(&shown.label);
         }
-        if let Ok(source) = &snapshot {
-            job.report.set_tags(source.tags());
-        }
-        let tags = snapshot
-            .as_ref()
-            .map_or(job.report.tags.as_slice(), Snapshot::tags);
+        let tags = match &snapshot {
+            Ok(source) => {
+                let tags = source.tags_after(&job.report.tags);
+                job.report.set_tags(&tags);
+                tags
+            }
+            Err(_) => job.report.tags.clone(),
+        };
         let update = Update {
             report: job.number,
             root: self.watched.as_ref().map(|held| held.root.clone()),
             cells,
-            tags: tags.to_vec(),
+            tags,
         };
         if self.told.as_ref() == Some(&update) {
             return None;
