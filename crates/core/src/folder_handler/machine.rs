@@ -16,13 +16,20 @@
 //! exe with administrator approval, and marks them as its own ([`MARK_VALUE`]): turning the setting
 //! off then removes only what Arke wrote, never the installer's.
 //!
+//! Up to 0.20.0 the class had the id of Arke's ([`ARKE_CLSID`]). It isn't written any more, but goes on
+//! working until the new one is there ([`only_old_reaches_slide`]), and goes with it ([`unregister`])
+//! where it starts Slide.
+//!
 //! Keys here are relative to `HKEY_LOCAL_MACHINE`, through the same [`Registry`] trait as the
 //! per-user registration. On their own the values open nothing: only the folder verbs of an
 //! account with "Open folders in Arke" on name the class.
 
 use std::path::Path;
 
-use super::{ARKE_CLSID, CLASSES, Error, RegValue, Registry, check_allowed, command_exe, same_exe};
+use super::{
+    ARKE_CLSID, CLASSES, Error, RegValue, Registry, SLIDE_CLSID, check_allowed, command_exe,
+    is_arke_exe, same_exe,
+};
 
 /// The AppID's `RunAs`: COM starts the server as the user signed in at the console.
 pub const RUN_AS: &str = "Interactive User";
@@ -35,18 +42,18 @@ pub const MARK: &str = "Open folders in Arke";
 const NAME: &str = "Slide";
 
 /// `Software\Classes\CLSID\{class}`.
-fn class_key() -> String {
-    format!(r"{CLASSES}\CLSID\{ARKE_CLSID}")
+fn class_key(id: &str) -> String {
+    format!(r"{CLASSES}\CLSID\{id}")
 }
 
 /// `Software\Classes\CLSID\{class}\LocalServer32`.
-fn server_key() -> String {
-    format!(r"{}\LocalServer32", class_key())
+fn server_key(id: &str) -> String {
+    format!(r"{}\LocalServer32", class_key(id))
 }
 
 /// `Software\Classes\AppID\{class}`: the AppID has the class's id.
-fn app_id_key() -> String {
-    format!(r"{CLASSES}\AppID\{ARKE_CLSID}")
+fn app_id_key(id: &str) -> String {
+    format!(r"{CLASSES}\AppID\{id}")
 }
 
 /// What the machine-wide registration is, seen from one exe ([`read`]). `ours`: Arke wrote it
@@ -102,8 +109,7 @@ impl Machine {
 
     /// Whether turning the setting off removes it ([`unregister`]): Arke wrote it, and not for
     /// another copy that is still there.
-    #[must_use]
-    pub const fn wants_unregister(self) -> bool {
+    const fn wants_unregister(self) -> bool {
         self.ours() && !matches!(self, Self::Other { .. })
     }
 }
@@ -111,21 +117,74 @@ impl Machine {
 /// What the machine-wide registration is, for `exe`. `exists` is only asked about another exe.
 /// Reads only; anything that can't be read counts as not there.
 pub fn read(reg: &dyn Registry, exe: &Path, exists: &dyn Fn(&Path) -> bool) -> Machine {
+    read_class(reg, SLIDE_CLSID, exe, exists)
+}
+
+/// Whether programs running as administrator reach a Slide that is there only by the class with the
+/// old id: the new one isn't registered yet.
+pub(super) fn only_old_reaches_slide(
+    reg: &dyn Registry,
+    exe: &Path,
+    exists: &dyn Fn(&Path) -> bool,
+) -> bool {
+    let missing = matches!(
+        read(reg, exe, exists),
+        Machine::Missing { .. } | Machine::Gone { .. }
+    );
+    let old = server_exe(reg, ARKE_CLSID).filter(|path| is_slide(path));
+    missing
+        && old.is_some_and(|path| same_exe(&path, exe) || exists(&path))
+        && runs_as_user(reg, ARKE_CLSID)
+}
+
+/// Whether [`unregister`] would remove something. Reads only.
+#[must_use]
+pub fn wants_unregister(reg: &dyn Registry, exe: &Path, exists: &dyn Fn(&Path) -> bool) -> bool {
+    !removable(reg, exe, exists).is_empty()
+}
+
+/// The ids of the classes [`unregister`] removes. Arke marks its own as Slide does, so the one with
+/// the old id has to start Slide.
+fn removable(reg: &dyn Registry, exe: &Path, exists: &dyn Fn(&Path) -> bool) -> Vec<&'static str> {
+    [SLIDE_CLSID, ARKE_CLSID]
+        .into_iter()
+        .filter(|id| read_class(reg, id, exe, exists).wants_unregister())
+        .filter(|id| *id == SLIDE_CLSID || server_exe(reg, id).is_some_and(|path| is_slide(&path)))
+        .collect()
+}
+
+/// Whether the file at `path` is Slide by its name.
+fn is_slide(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| is_arke_exe(&name.to_string_lossy()))
+}
+
+/// The exe the class `id` starts.
+fn server_exe(reg: &dyn Registry, id: &str) -> Option<std::path::PathBuf> {
+    let server = reg.read(&server_key(id), "").ok().flatten()?.as_sz()?;
+    command_exe(&server, "")
+}
+
+/// Whether COM starts the class `id` as the signed-in user.
+fn runs_as_user(reg: &dyn Registry, id: &str) -> bool {
     let text = |key: &str, name: &str| reg.read(key, name).ok().flatten().and_then(|v| v.as_sz());
-    let class = class_key();
-    let ours = text(&class, MARK_VALUE).is_some_and(|mark| mark == MARK);
-    let Some(server) = text(&server_key(), "") else {
+    text(&app_id_key(id), "RunAs").is_some_and(|run_as| run_as.eq_ignore_ascii_case(RUN_AS))
+        && text(&class_key(id), "AppID").is_some_and(|app_id| app_id.eq_ignore_ascii_case(id))
+}
+
+/// [`read`] of the class `id`.
+fn read_class(reg: &dyn Registry, id: &str, exe: &Path, exists: &dyn Fn(&Path) -> bool) -> Machine {
+    let text = |key: &str, name: &str| reg.read(key, name).ok().flatten().and_then(|v| v.as_sz());
+    let ours = text(&class_key(id), MARK_VALUE).is_some_and(|mark| mark == MARK);
+    let Some(server) = text(&server_key(id), "") else {
         return Machine::Missing { ours };
     };
-    let runs_as_user = text(&app_id_key(), "RunAs")
-        .is_some_and(|run_as| run_as.eq_ignore_ascii_case(RUN_AS))
-        && text(&class, "AppID").is_some_and(|id| id.eq_ignore_ascii_case(ARKE_CLSID));
     match command_exe(&server, "") {
         None if ours => Machine::Gone { ours },
         // Not a value Arke or the installer writes: somebody else's, left alone.
         None => Machine::Other { ours },
         Some(path) if same_exe(&path, exe) => {
-            if runs_as_user {
+            if runs_as_user(reg, id) {
                 Machine::This { ours }
             } else {
                 Machine::Missing { ours }
@@ -182,19 +241,24 @@ pub fn ensure(
 /// As [`ensure`].
 pub fn register(reg: &dyn Registry, exe: &Path) -> Result<(), Error> {
     let command = server_command(exe)?;
-    let (class, server, app_id) = (class_key(), server_key(), app_id_key());
+    let (class, server, app_id) = (
+        class_key(SLIDE_CLSID),
+        server_key(SLIDE_CLSID),
+        app_id_key(SLIDE_CLSID),
+    );
     for key in [&class, &server, &app_id] {
         check_allowed(key)?;
     }
     reg.write(&app_id, "RunAs", &RegValue::sz(RUN_AS))?;
-    reg.write(&class, "AppID", &RegValue::sz(ARKE_CLSID))?;
+    reg.write(&class, "AppID", &RegValue::sz(SLIDE_CLSID))?;
     reg.write(&class, MARK_VALUE, &RegValue::sz(MARK))?;
     reg.write(&class, "", &RegValue::sz(NAME))?;
     reg.write(&server, "", &RegValue::sz(&command))
 }
 
-/// Removes what [`register`] wrote when [`Machine::wants_unregister`] says so: the server first,
-/// `RunAs` last, and each key only once nothing else is in it. Returns whether anything went.
+/// Removes what [`register`] wrote for `exe`, or for a copy that is gone, and what it wrote under the
+/// old id up to 0.20.0: the server first, `RunAs` last, and each key only once nothing else is in
+/// it. Returns whether anything went.
 /// Needs administrator rights (the elevated helper runs it).
 ///
 /// # Errors
@@ -204,10 +268,16 @@ pub fn unregister(
     exe: &Path,
     exists: &dyn Fn(&Path) -> bool,
 ) -> Result<bool, Error> {
-    if !read(reg, exe, exists).wants_unregister() {
-        return Ok(false);
+    let ids = removable(reg, exe, exists);
+    for id in &ids {
+        remove(reg, id)?;
     }
-    let (class, server, app_id) = (class_key(), server_key(), app_id_key());
+    Ok(!ids.is_empty())
+}
+
+/// Removes the class `id`.
+fn remove(reg: &dyn Registry, id: &str) -> Result<(), Error> {
+    let (class, server, app_id) = (class_key(id), server_key(id), app_id_key(id));
     for key in [&class, &server, &app_id] {
         check_allowed(key)?;
     }
@@ -219,7 +289,7 @@ pub fn unregister(
     reg.delete_key_if_empty(&class)?;
     reg.delete_value(&app_id, "RunAs")?;
     reg.delete_key_if_empty(&app_id)?;
-    Ok(true)
+    Ok(())
 }
 
 // Registry keys and `.exe` paths: only Windows has what these tests describe.
@@ -230,9 +300,9 @@ mod tests {
 
     const EXE: &str = r"C:\Users\me\Tools\Slide\slide.exe";
     const SERVER: &str =
-        r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
-    const CLASS: &str = r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
-    const APP_ID: &str = r"Software\Classes\AppID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
+        r"Software\Classes\CLSID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}\LocalServer32";
+    const CLASS: &str = r"Software\Classes\CLSID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}";
+    const APP_ID: &str = r"Software\Classes\AppID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}";
 
     fn exe() -> &'static Path {
         Path::new(EXE)
@@ -250,7 +320,7 @@ mod tests {
     /// What `installer/slide.iss` writes for an all-users install at `exe`.
     fn installer(reg: &MemoryRegistry, exe: &str) {
         reg.put(CLASS, "", "Slide");
-        reg.put(CLASS, "AppID", ARKE_CLSID);
+        reg.put(CLASS, "AppID", SLIDE_CLSID);
         reg.put(SERVER, "", &format!("\"{exe}\""));
         reg.put(APP_ID, "RunAs", RUN_AS);
     }
@@ -277,7 +347,7 @@ mod tests {
         assert_eq!(read(&reg, exe(), THERE), Machine::This { ours: true });
         assert_eq!(reg.text(SERVER, "").unwrap(), format!("\"{EXE}\""));
         assert_eq!(reg.text(APP_ID, "RunAs").as_deref(), Some(RUN_AS));
-        assert_eq!(reg.text(CLASS, "AppID").as_deref(), Some(ARKE_CLSID));
+        assert_eq!(reg.text(CLASS, "AppID").as_deref(), Some(SLIDE_CLSID));
         // Done once: nothing more to write.
         let writes = reg.writes();
         assert_eq!(ensure(&reg, exe(), THERE).unwrap(), Ensured::Unchanged);
@@ -331,6 +401,43 @@ mod tests {
         assert!(state.wants_register() && state.wants_unregister());
         assert!(unregister(&reg, exe(), NOT_THERE).unwrap());
         assert_eq!(read(&reg, exe(), THERE), Machine::Missing { ours: false });
+    }
+
+    /// Registers the class with the old id for `server`, as Slide up to 0.20.0 and Arke do.
+    fn register_old(reg: &MemoryRegistry, server: &str) {
+        let (class, app_id) = (class_key(ARKE_CLSID), app_id_key(ARKE_CLSID));
+        reg.put(&app_id, "RunAs", RUN_AS);
+        reg.put(&class, "AppID", ARKE_CLSID);
+        reg.put(&class, MARK_VALUE, MARK);
+        reg.put(&class, "", "Slide");
+        reg.put(&server_key(ARKE_CLSID), "", &format!("\"{server}\""));
+    }
+
+    /// Turning the setting off removes what Slide up to 0.20.0 wrote under the old id too, but never
+    /// Arke's, which has the same mark, whether its exe is there or not.
+    #[test]
+    fn removes_the_class_with_the_old_id_only_where_it_starts_slide() {
+        let reg = machine();
+        let before = reg.snapshot();
+        register_old(&reg, EXE);
+        register(&reg, exe()).unwrap();
+        assert!(wants_unregister(&reg, exe(), THERE));
+        assert!(unregister(&reg, exe(), THERE).unwrap());
+        assert_eq!(reg.snapshot(), before);
+
+        register_old(&reg, EXE);
+        assert!(unregister(&reg, exe(), THERE).unwrap(), "only the old one");
+        assert_eq!(reg.snapshot(), before);
+
+        register_old(&reg, r"C:\Program Files\Arke\arke.exe");
+        let arkes = reg.snapshot();
+        for exists in [THERE, NOT_THERE] {
+            assert!(!wants_unregister(&reg, exe(), exists));
+            assert!(!unregister(&reg, exe(), exists).unwrap());
+        }
+        register(&reg, exe()).unwrap();
+        assert!(unregister(&reg, exe(), THERE).unwrap());
+        assert_eq!(reg.snapshot(), arkes);
     }
 
     /// A server without `RunAs` would start Arke as administrator: it counts as missing, and

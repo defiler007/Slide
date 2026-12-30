@@ -214,7 +214,7 @@ sections! {
     ; local: (recent_commands quick_access_seen net_places_removed insecure_http dav_redirects
         update_route redirection_guard_by_policy taskbar_pins_id mft_list more_options_rows
         layout_tip_seen pin_hint_seen update_checked update_dismissed whats_new_seen
-        whats_new_previewed start_menu_offered onboarding_done onboarding_offered
+        whats_new_previewed start_menu_offered onboarding_done onboarding_offered own_sign_ins
         tags tags_on tag_names)
 }
 

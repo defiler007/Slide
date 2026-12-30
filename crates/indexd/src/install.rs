@@ -5,19 +5,24 @@
 //! Installs and removes the service. Needs admin; Arke launches it through a UAC prompt.
 //!
 //! Safeguards:
-//! - The binary is copied to `%ProgramFiles%\Arke` (admin-writable only) and the service points
+//! - The binary is copied to `%ProgramFiles%\Slide` (admin-writable only) and the service points
 //!   at that copy. A SYSTEM service running from a user-writable path could be swapped out for
 //!   privilege escalation.
 //! - Demand start only (not at boot); it exits on its own when idle.
 //! - The token keeps only `SeChangeNotifyPrivilege`; every other privilege is dropped.
 //! - Service ACL: only the users named at install can start it; everyone else can only query.
 //! - Uninstall removes the registration and the copied binary.
+//!
+//! Up to 0.20.0 the service had the name of Arke's. One that is there under that name goes on
+//! working ([`crate::client`]) until the next install, which asks for approval anyway, puts one under
+//! Slide's own name in its place. Under Arke's name only a service that runs Slide's program is
+//! touched ([`is_slides`]).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::proto::SERVICE_NAME;
+use crate::proto::{OLD_SERVICE_NAME, SERVICE_NAME};
 use crate::sec::{SecurityDescriptor, is_plain_sid};
 use arke_core::wide;
 use windows::Win32::Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_NOT_ACTIVE, HANDLE};
@@ -37,7 +42,9 @@ use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitFo
 use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KNOWN_FOLDER_FLAG, SHGetKnownFolderPath};
 use windows::core::{Owned, PCWSTR, PWSTR};
 
-const DISPLAY_NAME: &str = "Slide Index";
+/// Not "Slide Index", as up to 0.20.0: Windows has no two services with one display name, and the old
+/// one is there until the new one is.
+const DISPLAY_NAME: &str = "Slide Search Index";
 const DESCRIPTION: &str = "Lets Slide see file changes on NTFS drives instantly, including \
     changes made while Slide was closed (reads the change journal; never reads file contents). \
     Installed only when you choose it in Slide; remove it there.";
@@ -184,6 +191,9 @@ pub(crate) enum InstallError {
     },
 }
 
+/// The service's program file.
+const PROGRAM: &str = "slide-indexd.exe";
+
 /// `%ProgramFiles%\Slide\slide-indexd.exe`. The location comes from the system, not environment
 /// variables: users can change those and point a SYSTEM service at their own folder.
 pub(crate) fn install_path() -> Option<PathBuf> {
@@ -194,7 +204,7 @@ pub(crate) fn install_path() -> Option<PathBuf> {
     let dir = unsafe { raw.to_string() }.ok();
     // SAFETY: raw was allocated by SHGetKnownFolderPath.
     unsafe { CoTaskMemFree(Some(raw.0.cast())) };
-    Some(PathBuf::from(dir?).join("Slide").join("slide-indexd.exe"))
+    Some(PathBuf::from(dir?).join("Slide").join(PROGRAM))
 }
 
 fn manager(access: u32) -> Result<Handle, InstallError> {
@@ -205,8 +215,8 @@ fn manager(access: u32) -> Result<Handle, InstallError> {
     Ok(unsafe { Handle::new(manager) })
 }
 
-fn open(manager: &Handle) -> Result<Option<Handle>, InstallError> {
-    let name = wide(SERVICE_NAME);
+fn open(manager: &Handle, name: &str) -> Result<Option<Handle>, InstallError> {
+    let name = wide(name);
     // SAFETY: name is NUL-terminated and valid for the call.
     match unsafe { OpenServiceW(*manager.0, PCWSTR(name.as_ptr()), SERVICE_ALL_ACCESS) } {
         Ok(h) => {
@@ -304,28 +314,38 @@ fn retry_in_use(mut op: impl FnMut() -> std::io::Result<()>) -> std::io::Result<
     }
 }
 
-/// Users already allowed, read from the registered command line.
-fn allowed_users(service: &Handle) -> Vec<String> {
+/// Whether a service with this command line runs Slide's program: Arke's runs its own.
+pub(crate) fn is_slides(command: &str) -> bool {
+    let command = command.trim_start();
+    let program = command.strip_prefix('"').map_or_else(
+        || command.split_whitespace().next().unwrap_or_default(),
+        |rest| rest.split('"').next().unwrap_or_default(),
+    );
+    let name = program.rsplit(['\\', '/']).next().unwrap_or_default();
+    name.eq_ignore_ascii_case(PROGRAM)
+}
+
+/// The command line `service` is registered with; empty when it can't be read.
+pub(crate) fn command_of(service: SC_HANDLE) -> String {
     let mut needed = 0u32;
     // Ignored: without a buffer this call fails by design; it only reports the size needed, and
     // `needed` is checked below.
     // SAFETY: the first call only asks for the required size.
-    let _ = unsafe { QueryServiceConfigW(*service.0, None, 0, &raw mut needed) };
+    let _ = unsafe { QueryServiceConfigW(service, None, 0, &raw mut needed) };
     if needed == 0 || needed > 64 * 1024 {
-        return Vec::new();
+        return String::new();
     }
     let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
     let config = buf.as_mut_ptr().cast::<QUERY_SERVICE_CONFIGW>();
     // SAFETY: buf holds at least `needed` bytes, is suitably aligned and valid for the call.
-    if unsafe { QueryServiceConfigW(*service.0, Some(config), needed, &raw mut needed) }.is_err() {
-        return Vec::new();
+    if unsafe { QueryServiceConfigW(service, Some(config), needed, &raw mut needed) }.is_err() {
+        return String::new();
     }
     // SAFETY: the call succeeded, so config points to a QUERY_SERVICE_CONFIGW in buf.
     let binary_path = unsafe { (*config).lpBinaryPathName };
     // SAFETY: the config's string pointers point into buf, which is still alive, and the
     // strings are NUL-terminated.
-    let command = unsafe { binary_path.to_string() }.unwrap_or_default();
-    parse_allowed(&command)
+    unsafe { binary_path.to_string() }.unwrap_or_default()
 }
 
 /// The `--allow <SID>` values in a command line.
@@ -370,50 +390,113 @@ pub(crate) fn service_sddl(allowed: &[String]) -> String {
     sddl
 }
 
+/// What installing and removing does to this PC; tests have one of their own.
+trait Services {
+    /// The command line of the service `name`; `None` when there is none.
+    fn command(&self, name: &str) -> Result<Option<String>, InstallError>;
+    /// Stops the service `name` and waits until its process has exited.
+    fn stop(&self, name: &str) -> Result<(), InstallError>;
+    /// Creates the service `name`, or changes the one there, to run the program for `allowed`.
+    fn set(&self, name: &str, allowed: &[String]) -> Result<(), InstallError>;
+    fn delete(&self, name: &str) -> Result<(), InstallError>;
+    /// Copies this program to where the service runs it.
+    fn put_program(&self) -> Result<(), InstallError>;
+    fn remove_program(&self) -> Result<(), InstallError>;
+}
+
 pub(crate) fn install(user: &str) -> Result<(), InstallError> {
+    install_in(
+        &Pc::open(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?,
+        user,
+    )
+}
+
+fn install_in(pc: &dyn Services, user: &str) -> Result<(), InstallError> {
     if !is_plain_sid(user) {
         return Err(InstallError::NotSid {
             user: user.to_string(),
         });
     }
-    let target = install_path().ok_or(InstallError::NoProgramFiles)?;
-    let manager = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
-    let existing = open(&manager)?;
-    let mut allowed = existing.as_ref().map_or_default(allowed_users);
-    if !allowed.iter().any(|s| s == user) {
-        allowed.push(user.to_string());
+    let existing = slides(pc)?;
+    let mut allowed: Vec<String> = Vec::new();
+    let known = existing
+        .iter()
+        .flat_map(|(_, command)| parse_allowed(command));
+    for sid in known.chain([user.to_owned()]) {
+        if !allowed.contains(&sid) {
+            allowed.push(sid);
+        }
     }
-    if let Some(service) = &existing {
-        stop(service)?;
+    // They run the file that is replaced now.
+    for (name, _) in &existing {
+        pc.stop(name)?;
+    }
+    pc.put_program()?;
+    pc.set(SERVICE_NAME, &allowed)?;
+    if existing.iter().any(|(name, _)| *name == OLD_SERVICE_NAME) {
+        // Slide may have started it again since. If it can't be deleted nobody uses it any more,
+        // and the next install or removal tries again.
+        let gone = pc
+            .stop(OLD_SERVICE_NAME)
+            .and_then(|()| pc.delete(OLD_SERVICE_NAME));
+        if let Err(err) = gone {
+            log::warn!("the service with the old name stays: {err}");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn uninstall() -> Result<(), InstallError> {
+    uninstall_in(&Pc::open(SC_MANAGER_CONNECT)?)
+}
+
+fn uninstall_in(pc: &dyn Services) -> Result<(), InstallError> {
+    for (name, _) in slides(pc)? {
+        pc.stop(name)?;
+        pc.delete(name)?;
+    }
+    pc.remove_program()
+}
+
+/// Slide's services on this PC and their command lines.
+fn slides(pc: &dyn Services) -> Result<Vec<(&'static str, String)>, InstallError> {
+    let mut found = Vec::new();
+    if let Some(command) = pc.command(SERVICE_NAME)? {
+        found.push((SERVICE_NAME, command));
+    }
+    if let Some(command) = pc
+        .command(OLD_SERVICE_NAME)?
+        .filter(|command| is_slides(command))
+    {
+        found.push((OLD_SERVICE_NAME, command));
+    }
+    Ok(found)
+}
+
+/// This PC.
+struct Pc(Handle);
+
+impl Pc {
+    fn open(access: u32) -> Result<Self, InstallError> {
+        manager(access).map(Self)
+    }
+}
+
+impl Services for Pc {
+    fn command(&self, name: &str) -> Result<Option<String>, InstallError> {
+        let service = open(&self.0, name)?;
+        Ok(service.map(|service| command_of(*service.0)))
     }
 
-    // Copy to an admin-only location.
-    let me = std::env::current_exe().map_err(|source| InstallError::CurrentExe { source })?;
-    if let Some(dir) = target.parent() {
-        std::fs::create_dir_all(dir).map_err(|source| InstallError::CreateDir {
-            path: dir.to_path_buf(),
-            source,
-        })?;
-    }
-    let same = me
-        .canonicalize()
-        .ok()
-        .zip(target.canonicalize().ok())
-        .is_some_and(|(a, b)| a == b);
-    if !same {
-        retry_in_use(|| std::fs::copy(&me, &target).map(|_| ())).map_err(|source| {
-            InstallError::Copy {
-                path: target.clone(),
-                source,
-            }
-        })?;
+    fn stop(&self, name: &str) -> Result<(), InstallError> {
+        open(&self.0, name)?.map_or(Ok(()), |service| stop(&service))
     }
 
-    let command = wide(command_line(&target, &allowed));
-    let name = wide(SERVICE_NAME);
-    let display = wide(DISPLAY_NAME);
-    let service = if let Some(service) = existing {
-        {
+    fn set(&self, name: &str, allowed: &[String]) -> Result<(), InstallError> {
+        let target = install_path().ok_or(InstallError::NoProgramFiles)?;
+        let command = wide(command_line(&target, allowed));
+        let display = wide(DISPLAY_NAME);
+        let service = if let Some(service) = open(&self.0, name)? {
             // SAFETY: the strings are NUL-terminated and valid for the call; other fields kept.
             unsafe {
                 ChangeServiceConfigW(
@@ -432,13 +515,12 @@ pub(crate) fn install(user: &str) -> Result<(), InstallError> {
             }
             .map_err(|source| InstallError::ChangeConfig { source })?;
             service
-        }
-    } else {
-        {
+        } else {
+            let name = wide(name);
             // SAFETY: strings are NUL-terminated and valid for the call; no account = LocalSystem.
             let h = unsafe {
                 CreateServiceW(
-                    *manager.0,
+                    *self.0.0,
                     PCWSTR(name.as_ptr()),
                     PCWSTR(display.as_ptr()),
                     SERVICE_ALL_ACCESS,
@@ -456,10 +538,70 @@ pub(crate) fn install(user: &str) -> Result<(), InstallError> {
             .map_err(|source| InstallError::Create { source })?;
             // SAFETY: CreateServiceW returned a new handle that only this function holds.
             unsafe { Handle::new(h) }
-        }
-    };
+        };
+        harden(&service, allowed)
+    }
 
-    harden(&service, &allowed)
+    fn delete(&self, name: &str) -> Result<(), InstallError> {
+        let Some(service) = open(&self.0, name)? else {
+            return Ok(());
+        };
+        // SAFETY: service has DELETE access (SERVICE_ALL_ACCESS).
+        unsafe { DeleteService(*service.0) }.map_err(|source| InstallError::Delete { source })
+    }
+
+    fn put_program(&self) -> Result<(), InstallError> {
+        let target = install_path().ok_or(InstallError::NoProgramFiles)?;
+        // Copy to an admin-only location.
+        let me = std::env::current_exe().map_err(|source| InstallError::CurrentExe { source })?;
+        if let Some(dir) = target.parent() {
+            std::fs::create_dir_all(dir).map_err(|source| InstallError::CreateDir {
+                path: dir.to_path_buf(),
+                source,
+            })?;
+        }
+        let same = me
+            .canonicalize()
+            .ok()
+            .zip(target.canonicalize().ok())
+            .is_some_and(|(a, b)| a == b);
+        if !same {
+            retry_in_use(|| std::fs::copy(&me, &target).map(|_| ())).map_err(|source| {
+                InstallError::Copy {
+                    path: target.clone(),
+                    source,
+                }
+            })?;
+        }
+        Ok(())
+    }
+
+    fn remove_program(&self) -> Result<(), InstallError> {
+        let Some(target) = install_path() else {
+            return Ok(());
+        };
+        let me = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.canonicalize().ok());
+        let running_from_target = me.is_some_and(|me| target.canonicalize().ok() == Some(me));
+        if target.exists() && !running_from_target {
+            match retry_in_use(|| std::fs::remove_file(&target)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(InstallError::RemoveBinary {
+                        path: target,
+                        source: e,
+                    });
+                }
+                _ => {}
+            }
+        }
+        // Remove the folder only if empty (the user may have put things there).
+        if let Some(dir) = target.parent() {
+            let _ = std::fs::remove_file(dir.join("indexd.log"));
+            let _ = std::fs::remove_dir(dir);
+        }
+        Ok(())
+    }
 }
 
 /// Description, privileges and ACL: the service gets only what it needs.
@@ -504,38 +646,6 @@ fn harden(service: &Handle, allowed: &[String]) -> Result<(), InstallError> {
     Ok(())
 }
 
-pub(crate) fn uninstall() -> Result<(), InstallError> {
-    let manager = manager(SC_MANAGER_CONNECT)?;
-    if let Some(service) = open(&manager)? {
-        stop(&service)?;
-        // SAFETY: service has DELETE access (SERVICE_ALL_ACCESS).
-        unsafe { DeleteService(*service.0) }.map_err(|source| InstallError::Delete { source })?;
-    }
-    if let Some(target) = install_path() {
-        let me = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.canonicalize().ok());
-        let running_from_target = me.is_some_and(|me| target.canonicalize().ok() == Some(me));
-        if target.exists() && !running_from_target {
-            match retry_in_use(|| std::fs::remove_file(&target)) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(InstallError::RemoveBinary {
-                        path: target,
-                        source: e,
-                    });
-                }
-                _ => {}
-            }
-        }
-        // Remove the folder only if empty (the user may have put things there).
-        if let Some(dir) = target.parent() {
-            let _ = std::fs::remove_file(dir.join("indexd.log"));
-            let _ = std::fs::remove_dir(dir);
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -574,6 +684,177 @@ mod tests {
 
     const ME: &str = "S-1-5-21-1-2-3-1001";
     const YOU: &str = "S-1-5-21-1-2-3-1002";
+    /// How 0.20.0 registered the service, and how Arke does.
+    const OLD: &str =
+        r#""C:\Program Files\Slide\slide-indexd.exe" --indexd run --allow S-1-5-21-1-2-3-1002"#;
+    const ARKES: &str =
+        r#""C:\Program Files\Arke\arke-indexd.exe" --indexd run --allow S-1-5-21-1-2-3-1002"#;
+
+    /// A PC in memory: its services by name, and what was done, in order.
+    #[derive(Default)]
+    struct Fake {
+        services: std::cell::RefCell<std::collections::BTreeMap<String, String>>,
+        done: std::cell::RefCell<Vec<String>>,
+        refuses_new: bool,
+    }
+
+    impl Fake {
+        fn with(services: &[(&str, &str)]) -> Self {
+            let fake = Self::default();
+            for (name, command) in services {
+                let mut all = fake.services.borrow_mut();
+                all.insert((*name).to_owned(), (*command).to_owned());
+            }
+            fake
+        }
+
+        /// The names of the services, and the line of `name`.
+        fn names(&self) -> Vec<String> {
+            self.services.borrow().keys().cloned().collect()
+        }
+
+        fn line(&self, name: &str) -> Option<String> {
+            self.services.borrow().get(name).cloned()
+        }
+
+        fn note(&self, what: &str) {
+            self.done.borrow_mut().push(what.to_owned());
+        }
+    }
+
+    impl Services for Fake {
+        fn command(&self, name: &str) -> Result<Option<String>, InstallError> {
+            Ok(self.line(name))
+        }
+
+        fn stop(&self, name: &str) -> Result<(), InstallError> {
+            self.note(&format!("stop {name}"));
+            Ok(())
+        }
+
+        fn set(&self, name: &str, allowed: &[String]) -> Result<(), InstallError> {
+            if self.refuses_new {
+                return Err(InstallError::StopTimeout);
+            }
+            self.note(&format!("set {name}"));
+            let line = command_line(
+                Path::new(r"C:\Program Files\Slide\slide-indexd.exe"),
+                allowed,
+            );
+            self.services.borrow_mut().insert(name.to_owned(), line);
+            Ok(())
+        }
+
+        fn delete(&self, name: &str) -> Result<(), InstallError> {
+            self.note(&format!("delete {name}"));
+            self.services.borrow_mut().remove(name);
+            Ok(())
+        }
+
+        fn put_program(&self) -> Result<(), InstallError> {
+            self.note("program");
+            Ok(())
+        }
+
+        fn remove_program(&self) -> Result<(), InstallError> {
+            self.note("no program");
+            Ok(())
+        }
+    }
+
+    /// The service of Slide up to 0.20.0 makes room for one with a name of its own, with the
+    /// accounts it was for, and there is one at every step.
+    #[test]
+    fn installing_replaces_the_service_with_the_old_name() {
+        let pc = Fake::with(&[("ArkeIndex", OLD)]);
+        install_in(&pc, ME).unwrap();
+        assert_eq!(pc.names(), ["SlideIndex"]);
+        assert_eq!(parse_allowed(&pc.line("SlideIndex").unwrap()), [YOU, ME]);
+        assert_eq!(
+            *pc.done.borrow(),
+            [
+                "stop ArkeIndex",
+                "program",
+                "set SlideIndex",
+                "stop ArkeIndex",
+                "delete ArkeIndex"
+            ]
+        );
+        // The next time there is only the new one.
+        pc.done.borrow_mut().clear();
+        install_in(&pc, ME).unwrap();
+        assert_eq!(
+            *pc.done.borrow(),
+            ["stop SlideIndex", "program", "set SlideIndex"]
+        );
+
+        let refusing = Fake {
+            refuses_new: true,
+            ..Fake::with(&[("ArkeIndex", OLD)])
+        };
+        assert!(install_in(&refusing, ME).is_err());
+        assert_eq!(
+            refusing.line("ArkeIndex").as_deref(),
+            Some(OLD),
+            "still there"
+        );
+    }
+
+    /// Arke's service is never stopped, changed or deleted, nor are its accounts taken over.
+    #[test]
+    fn a_service_of_arkes_is_left_alone() {
+        let pc = Fake::with(&[("ArkeIndex", ARKES)]);
+        install_in(&pc, ME).unwrap();
+        assert_eq!(pc.names(), ["ArkeIndex", "SlideIndex"]);
+        assert_eq!(parse_allowed(&pc.line("SlideIndex").unwrap()), [ME]);
+        uninstall_in(&pc).unwrap();
+        assert_eq!(pc.names(), ["ArkeIndex"]);
+        assert_eq!(pc.line("ArkeIndex").as_deref(), Some(ARKES));
+        assert!(
+            !pc.done
+                .borrow()
+                .iter()
+                .any(|what| what.contains("ArkeIndex"))
+        );
+    }
+
+    #[test]
+    fn removing_takes_the_service_with_the_old_name_too() {
+        let pc = Fake::with(&[("ArkeIndex", OLD)]);
+        uninstall_in(&pc).unwrap();
+        assert_eq!(pc.names(), [""; 0]);
+        assert_eq!(
+            *pc.done.borrow(),
+            ["stop ArkeIndex", "delete ArkeIndex", "no program"]
+        );
+    }
+
+    /// Windows refuses a second service with a display name that is taken, and the one with the old
+    /// name is there while the new one is made.
+    #[test]
+    fn the_new_service_is_not_called_as_the_old_one() {
+        assert_ne!(DISPLAY_NAME, "Slide Index");
+        assert!(!DISPLAY_NAME.contains("Arke"));
+    }
+
+    #[test]
+    fn slides_service_is_known_by_its_program() {
+        for command in [
+            OLD,
+            r"C:\Tools\SLIDE-INDEXD.EXE run",
+            r#""C:\Program Files\Slide\slide-indexd.exe""#,
+        ] {
+            assert!(is_slides(command), "{command}");
+        }
+        for command in [
+            "",
+            ARKES,
+            r#""C:\Program Files\Slide\arke-indexd.exe" run"#,
+            r#""C:\slide-indexd.exe\other.exe" run --allow slide-indexd.exe"#,
+        ] {
+            assert!(!is_slides(command), "{command}");
+        }
+    }
 
     #[test]
     fn command_line_round_trips_the_allowed_users() {

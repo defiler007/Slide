@@ -122,7 +122,11 @@ pub fn agreed(sent: &Request, reply: &Reply) -> Option<Agreed> {
 pub const PIPE_NAME: &str = r"\\.\pipe\slide-indexd";
 /// Windows service name (SCM).
 #[cfg(windows)]
-pub const SERVICE_NAME: &str = "ArkeIndex";
+pub const SERVICE_NAME: &str = "SlideIndex";
+/// The name up to 0.20.0, which is Arke's: a service with it is Slide's only when it runs Slide's
+/// program.
+#[cfg(windows)]
+pub const OLD_SERVICE_NAME: &str = "ArkeIndex";
 /// Socket the installed service listens on (systemd's `RuntimeDirectory`).
 #[cfg(target_os = "linux")]
 pub const SOCKET_PATH: &str = "/run/slide-indexd/socket";

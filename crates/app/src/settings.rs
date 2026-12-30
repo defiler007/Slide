@@ -1239,6 +1239,10 @@ pub(crate) struct Settings {
     /// Saved SFTP, WebDAV and FTP locations (sidebar Network section). Never holds a password:
     /// those stay in Windows Credential Manager.
     pub(crate) remote_places: Vec<RemotePlace>,
+    /// Saved passwords have names of Slide's own: up to 0.20.0 they had Arke's, and the first start
+    /// after that copies them (`remote_shell.rs`). On a PC without Slide's settings there is nothing
+    /// to copy: what is there is an Arke's. Per machine: not exported.
+    pub(crate) own_sign_ins: bool,
     /// Origins (`http://user@host:port`, `ftp://user@host`) the user allowed to connect to
     /// without encryption (plain http, FTP), where the password crosses the network as it is, and
     /// SFTP servers that sign with SHA-1 only (#2465). Per location and per user, never per
@@ -1706,6 +1710,7 @@ impl Default for Settings {
             home_folded: Vec::new(),
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
+            own_sign_ins: false,
             insecure_http: Vec::new(),
             dav_redirects: std::collections::BTreeMap::new(),
             place_names: crate::place_names::Names::new(),
@@ -4410,10 +4415,15 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         let (settings, first_run) = read_at_start(&path);
         assert!(first_run, "no file: a first run");
-        assert_eq!(settings, Settings::default());
+        let fresh = Settings {
+            own_sign_ins: true,
+            ..Settings::default()
+        };
+        assert_eq!(settings, fresh, "an Arke's passwords are not Slide's");
         std::fs::write(&path, br#"{"show_hidden": true, "material": "glass"}"#).unwrap();
         let (settings, first_run) = read_at_start(&path);
         assert!(settings.show_hidden && !first_run);
+        assert!(!settings.own_sign_ins, "0.20.0's are to be copied");
         assert!(
             copies().is_empty(),
             "nothing copied for a missing or readable file"

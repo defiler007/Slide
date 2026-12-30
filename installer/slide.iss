@@ -67,8 +67,13 @@
 #define ProjectClass "Slide.Project"
 #define LibraryClass "Slide.Library"
 
+; Slide up to 0.20.0 was installed under Arke's id, and with an Arke on the PC the two took each
+; other's place. Setup knows an older Slide by that id and takes its place (`OldFolder`): it stays in
+; its folder and for whom it was installed, and the old entry goes once the new one is there. Its
+; uninstall log can't be gone on with under another id, so the new uninstaller is unins001.exe then.
+; An Arke's entry is left alone.
 [Setup]
-AppId={{3593FF9D-559F-4CAF-98F5-21A310C846D4}
+AppId={{C34FE0C9-0C0C-45F7-B75A-601A000B2719}
 AppName=Slide
 AppVersion={#AppVersion}
 AppVerName=Slide {#AppVersion}
@@ -79,7 +84,7 @@ AppUpdatesURL=https://github.com/defiler007/Slide/releases
 VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)}
 VersionInfoProductName=Slide
 VersionInfoDescription=Slide setup
-DefaultDirName={autopf}\Slide
+DefaultDirName={code:DefaultFolder}
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 ; Setup tells File Explorer about the .slide and .slidelib file types when it is done.
@@ -358,6 +363,10 @@ Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "slide.exe.new"; Flags: igno
 ; Setup only knows slide.exe.new.
 Type: files; Name: "{app}\slide.exe"
 Type: files; Name: "{app}\slide.exe.kept*"
+; Made by the setup of an older Slide, whose uninstall log is gone.
+Type: files; Name: "{autoprograms}\Slide.lnk"
+Type: files; Name: "{autodesktop}\Slide.lnk"
+Type: dirifempty; Name: "{app}"
 
 [Icons]
 ; The installed copy's AppUserModelID (`crates/platform/src/windows/app_id.rs`): pinned from
@@ -372,11 +381,12 @@ Name: "{autodesktop}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defil
 ; program running as administrator doesn't read per-user COM classes, so it got "Class not
 ; registered". The class in HKLM lets it reach Arke; RunAs "Interactive User" makes COM start
 ; slide.exe as the signed-in user, never as administrator. On its own (the setting off) nothing uses
-; it. Uninstalling deletes both keys.
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: ""; ValueData: "Slide"; Flags: uninsdeletekey; Check: IsAdminInstallMode
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "AppID"; ValueData: "{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; Check: IsAdminInstallMode
-Root: HKLM; Subkey: "Software\Classes\CLSID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"""; Check: IsAdminInstallMode
-Root: HKLM; Subkey: "Software\Classes\AppID\{{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Flags: uninsdeletekey; Check: IsAdminInstallMode
+; it. No uninstall flags: another copy of Slide may have taken the class since, so `ForgetComClass`
+; looks whose it is before it deletes. Up to 0.20.0 the class had the id of Arke's (`OldComClass`).
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}"; ValueType: string; ValueName: ""; ValueData: "Slide"; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}"; ValueType: string; ValueName: "AppID"; ValueData: "{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}"; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\CLSID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"""; Check: IsAdminInstallMode
+Root: HKLM; Subkey: "Software\Classes\AppID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Check: IsAdminInstallMode
 ; The .slide and .slidelib file types (crates/core/src/file_type.rs), for this user or for all users:
 ; the files show their icon and open with Slide. Not on an update that has the type: one, which runs
 ; unseen, must not bring back what the user turned off under Settings > Slide projects. Slide
@@ -406,9 +416,14 @@ Filename: "{app}\slide.exe"; Parameters: "--from-setup --background"; Check: Lau
 
 [Code]
 const
-  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1';
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C34FE0C9-0C0C-45F7-B75A-601A000B2719}_is1';
+  { Arke's, which Slide had as well up to 0.20.0. }
+  OldKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1';
   { Setup's exit code when the old version is back although the files went in. }
   ExitPutBack = 100;
+  { Slide's COM class, and the id it had up to 0.20.0, which is Arke's. }
+  ComClass = '{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}';
+  OldComClass = '{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}';
 
 var
   KeepSettings: Boolean;
@@ -421,6 +436,11 @@ var
   { An Arke of this install mode is there already (set before anything is installed: Setup writes
     its own entry at the end). }
   Updating: Boolean;
+  { That one is a Slide with the old id. }
+  TakesOver: Boolean;
+  { Setup registered the COM class for all users under its own id before: each account's Slide had
+    the time since to let go of the old one. }
+  HadComClass: Boolean;
   { Setup registers the .slide file type, and .slidelib: on a first install, and for all users also
     on an update from a version without it, or each account would register its own, which no
     uninstaller of another account finds. }
@@ -429,6 +449,55 @@ var
 function HasParam(Name: String): Boolean;
 begin
   Result := Pos(Uppercase(Name), Uppercase(GetCmdTail)) > 0;
+end;
+
+{ The folder of a Slide installed with the old id, for this user (HKCU) or for all (HKLM); empty when
+  there is none, or one with an id of its own. An Arke's folder has no slide.exe. }
+function OldFolder(Root: Integer): String;
+begin
+  if RegKeyExists(Root, UninstallKey)
+    or not RegQueryStringValue(Root, OldKey, 'InstallLocation', Result) then
+    Result := '';
+  if Result = '' then
+    Exit;
+  Result := RemoveBackslashUnlessRoot(Result);
+  if not FileExists(Result + '\slide.exe') and not FileExists(Result + '\slide.exe.kept') then
+    Result := '';
+end;
+
+{ For DefaultDirName. }
+function DefaultFolder(Param: String): String;
+begin
+  Result := OldFolder(HKA);
+  if Result = '' then
+    Result := ExpandConstant('{autopf}\Slide');
+end;
+
+procedure ExitProcess(Code: Cardinal);
+external 'ExitProcess@kernel32.dll stdcall setuponly';
+
+{ With another id Setup doesn't see by itself that the Slide there is installed for all users, and an
+  update would become a second Slide, for this user: it starts itself again for all users, and ends
+  as that one does. }
+function InitializeSetup: Boolean;
+var
+  I, Code: Integer;
+  Command: String;
+begin
+  Result := True;
+  if IsAdminInstallMode or RegKeyExists(HKCU, UninstallKey) or (OldFolder(HKCU) <> '')
+    or (OldFolder(HKLM) = '') then
+    Exit;
+  Result := False;
+  Command := AddQuotes(ExpandConstant('{srcexe}')) + ' /ALLUSERS';
+  { Without what Setup passes on to itself. }
+  for I := 1 to ParamCount do
+    if (Pos('/SL5=', Uppercase(ParamStr(I))) <> 1) and (CompareText(ParamStr(I), '/CURRENTUSER') <> 0) then
+      Command := Command + ' ' + AddQuotes(ParamStr(I));
+  Log('Slide is installed for all users: ' + Command);
+  if Exec('>', Command, '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
+    ExitProcess(Code);
+  Log(Format('Setup does not start again: %d, %s', [Code, SysErrorMessage(Code)]));
 end;
 
 { For [Icons]: a Check names a function. }
@@ -467,10 +536,12 @@ begin
 end;
 
 { An update has nothing to ask on the tasks page: its only task is a shortcut, and an update makes
-  none. The page would offer the box ticked as the last install left it (#1712). }
+  none. The page would offer the box ticked as the last install left it (#1712). Nor does it ask for
+  the folder: Setup itself leaves that page out only when the id is the same. }
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = wpSelectTasks) and RegKeyExists(HKA, UninstallKey);
+  Result := (PageID = wpSelectTasks) and RegKeyExists(HKA, UninstallKey)
+    or ((PageID = wpSelectTasks) or (PageID = wpSelectDir)) and (OldFolder(HKA) <> '');
 end;
 
 { Arke's updater passes /LAUNCH so the new version starts when the silent update is done. }
@@ -646,6 +717,49 @@ begin
   RegDeleteKeyIfEmpty(HKA, 'Software\Classes\' + Ext);
 end;
 
+{ Removes the COM class `Id` for all users, while it still starts this program file: Arke's goes by
+  the old id. }
+procedure ForgetComClass(Id: String);
+var
+  Command: String;
+begin
+  if not IsAdminInstallMode then
+    Exit;
+  if not RegQueryStringValue(HKLM, 'Software\Classes\CLSID\' + Id + '\LocalServer32', '', Command) then
+    Exit;
+  if Pos(Lowercase('"' + Exe + '"'), Lowercase(Command)) <> 1 then
+    Exit;
+  RegDeleteKeyIncludingSubkeys(HKLM, 'Software\Classes\CLSID\' + Id);
+  RegDeleteKeyIncludingSubkeys(HKLM, 'Software\Classes\AppID\' + Id);
+end;
+
+{ Removes the entry and the uninstaller an older Slide had, now that the new ones are there. The old
+  uninstaller isn't run: it would undo what stays. Where an Arke is in the same folder they are its
+  as well, and stay. }
+procedure ForgetOldEntry;
+var
+  Old, New: String;
+begin
+  if FileExists(ExpandConstant('{app}\arke.exe'))
+    or not RegQueryStringValue(HKA, UninstallKey, 'UninstallString', New) then
+    Exit;
+  New := RemoveQuotes(New);
+  if not FileExists(New) then
+    Exit;
+  if RegQueryStringValue(HKA, OldKey, 'UninstallString', Old) then
+  begin
+    Old := RemoveQuotes(Old);
+    if (CompareText(ExtractFileDir(Old), ExpandConstant('{app}')) = 0) and (CompareText(Old, New) <> 0) then
+    begin
+      DeleteFile(Old);
+      DeleteFile(ChangeFileExt(Old, '.dat'));
+      DeleteFile(ChangeFileExt(Old, '.msg'));
+    end;
+  end;
+  RegDeleteKeyIncludingSubkeys(HKA, OldKey);
+  Log('Took the place of the Slide with the old id');
+end;
+
 { Ask a running Arke to quit. Nothing happens when none is running. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -654,12 +768,15 @@ begin
   Result := '';
   Exe := ExpandConstant('{app}\slide.exe');
   Kept := Exe + '.kept';
-  Updating := RegKeyExists(HKA, UninstallKey);
+  TakesOver := CompareText(OldFolder(HKA), ExpandConstant('{app}')) = 0;
+  Updating := TakesOver or RegKeyExists(HKA, UninstallKey);
+  HadComClass := RegKeyExists(HKLM, 'Software\Classes\CLSID\' + ComClass);
   NewProjectType := not Updating or (IsAdminInstallMode
     and not RegKeyExists(HKLM, 'Software\Classes\{#ProjectClass}'));
   NewLibraryType := not Updating or (IsAdminInstallMode
     and not RegKeyExists(HKLM, 'Software\Classes\{#LibraryClass}'));
-  if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion) then
+  if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion)
+    and not (TakesOver and RegQueryStringValue(HKA, OldKey, 'DisplayVersion', KeptVersion)) then
     KeptVersion := '';
   if FileExists(Exe) then
   begin
@@ -720,12 +837,15 @@ begin
     DeleteFile(Source + '.failed');
     RenameFile(Source + '.minisig', Source + '.failed');
   end;
-  { Windows' list of apps got the new version's number when the files went in. }
-  if (Back or KeptRuns) and (KeptVersion <> '') then
+  { Windows' list of apps got the new version's number when the files went in. If they did not, an
+    older Slide still has only the old entry. }
+  if (Back or KeptRuns) and (KeptVersion <> '') and RegKeyExists(HKA, UninstallKey) then
     RegWriteStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion);
   if not Back then
   begin
     HandFoldersBack;
+    ForgetComClass(ComClass);
+    ForgetComClass(OldComClass);
     ForgetFileType('{#ProjectClass}', '.slide');
     ForgetFileType('{#LibraryClass}', '.slidelib');
   end;
@@ -766,6 +886,12 @@ begin
     DeleteFile(Kept);
   if not Installed or not Back then
     AfterFailure(Back);
+  if TakesOver then
+    ForgetOldEntry;
+  { Not on the update that brings the new class: until Slide has started in an account, folders there
+    are registered to the old one. }
+  if Installed and Back and HadComClass then
+    ForgetComClass(OldComClass);
 end;
 
 function GetCustomSetupExitCode: Integer;
@@ -811,6 +937,8 @@ begin
     if not FileExists(Exe) then
     begin
       HandFoldersBack;
+      ForgetComClass(ComClass);
+      ForgetComClass(OldComClass);
       ForgetFileType('{#ProjectClass}', '.slide');
       ForgetFileType('{#LibraryClass}', '.slidelib');
     end;

@@ -6,7 +6,7 @@
 //! Keyring, KWallet, KeePassXC), Linux's counterpart of Windows' Credential Manager. Written only
 //! when the user ticks "Remember"; never in settings or any file of Arke's.
 //!
-//! One item per server and user in the default keyring, labelled `Arke: <host>`, with the
+//! One item per server and user in the default keyring, labelled `Slide: <host>`, with the
 //! attributes `xdg:schema` ([`SCHEMA`]), `server` and `user`, which libsecret's tools (`secret-tool
 //! search server nas`) and Seahorse show. Without a keyring nothing is remembered and nothing
 //! fails: [`SecretService`] logs and answers as if nothing were saved.
@@ -51,6 +51,7 @@ type Secret = (OwnedObjectPath, Vec<u8>, Vec<u8>, String);
 
 /// The desktop's keyring. Every call talks to it over D-Bus and may wait for the user to unlock
 /// it: not on the UI thread.
+#[derive(Default)]
 pub struct SecretService;
 
 impl SecretStore for SecretService {
@@ -94,7 +95,7 @@ fn attributes<'a>(host: &'a str, user: &'a str) -> HashMap<&'static str, &'a str
 
 /// The item's label, as the keyring's manager lists it.
 fn label(host: &str) -> String {
-    format!("Arke: {host}")
+    format!("Slide: {host}")
 }
 
 /// A `plain` session with the keyring, closed when dropped.
@@ -307,7 +308,7 @@ mod tests {
         assert_eq!(attributes.get("server"), Some(&"nas.local"));
         assert_eq!(attributes.get("user"), Some(&"me"));
         assert_eq!(attributes.len(), 3);
-        assert_eq!(label("nas.local"), "Arke: nas.local");
+        assert_eq!(label("nas.local"), "Slide: nas.local");
     }
 
     /// Against a real keyring: run alone on a session bus of its own with an unlocked keyring

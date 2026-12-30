@@ -3,7 +3,7 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Arke's folder-open COM class (#340): the folder verbs' `DelegateExecute` once it was checked to
-//! work (`arke_core::folder_handler::ARKE_CLSID`).
+//! work (`arke_core::folder_handler::SLIDE_CLSID`).
 //!
 //! With an empty `DelegateExecute` the shell starts `"slide.exe" "%1"` from the calling program's
 //! process. Programs that block their own child processes (an "Open file location" command in
@@ -57,8 +57,10 @@ use crate::platform::windows::to_explorer::{ItemId, Window};
 /// `slide.exe --com-check`: asks COM for Arke's class and exits 0 when it got it ([`works`]).
 pub(crate) const CHECK_ARG: &str = "--com-check";
 
-/// The class id; the same as `arke_core::folder_handler::ARKE_CLSID`.
-const CLSID: GUID = GUID::from_u128(0x8F3B_6C21_4E7A_4D2B_9C5E_A1D0_4F7E_3340);
+/// The class id; the same as `arke_core::folder_handler::SLIDE_CLSID`.
+const CLSID: GUID = GUID::from_u128(0xB5D0_C3A1_6E54_4F0B_9B7A_2C1E_8D7F_4A63);
+/// The id up to 0.20.0, `arke_core::folder_handler::ARKE_CLSID`.
+const OLD_CLSID: GUID = GUID::from_u128(0x8F3B_6C21_4E7A_4D2B_9C5E_A1D0_4F7E_3340);
 
 /// How long [`works`] waits for the check: a working class answers in milliseconds; a refused one
 /// makes the caller wait about a minute.
@@ -332,6 +334,23 @@ pub(crate) fn serve() -> flume::Receiver<bool> {
         match registered {
             Ok(_) => {
                 log::info!("folder COM: class registered");
+                // Another account, or a program that read the folder verbs before they changed, may
+                // still ask for the old one.
+                if super::folder_handler::answers_old_class() {
+                    // SAFETY: as above.
+                    let old = unsafe {
+                        CoRegisterClassObject(
+                            &OLD_CLSID,
+                            &factory,
+                            CLSCTX_LOCAL_SERVER,
+                            REGCLS_MULTIPLEUSE,
+                        )
+                    };
+                    match old {
+                        Ok(_) => log::info!("folder COM: answers to the old class id too"),
+                        Err(err) => log::warn!("folder COM: not the old class id: {err}"),
+                    }
+                }
                 let _ = done_tx.send(true);
                 // Keeps the apartment, and with it the registration, alive.
                 loop {
@@ -557,10 +576,10 @@ pub(crate) const fn is_embedding_arg(arg: &str) -> bool {
     arg.eq_ignore_ascii_case("-Embedding") || arg.eq_ignore_ascii_case("/Embedding")
 }
 
-/// [`CLSID`] as the registry spells it.
+/// `id` as the registry spells it.
 #[cfg(test)]
-fn clsid_text() -> String {
-    format!("{{{CLSID:?}}}")
+fn clsid_text(id: GUID) -> String {
+    format!("{{{id:?}}}")
 }
 
 #[cfg(test)]
@@ -569,12 +588,11 @@ mod tests {
 
     #[test]
     fn the_class_id_is_the_one_the_folder_verbs_name() {
-        assert!(
-            clsid_text().eq_ignore_ascii_case(arke_core::folder_handler::ARKE_CLSID),
-            "{} vs {}",
-            clsid_text(),
-            arke_core::folder_handler::ARKE_CLSID
-        );
+        use arke_core::folder_handler::{ARKE_CLSID, SLIDE_CLSID};
+        for (id, named) in [(CLSID, SLIDE_CLSID), (OLD_CLSID, ARKE_CLSID)] {
+            let text = clsid_text(id);
+            assert!(text.eq_ignore_ascii_case(named), "{text} vs {named}");
+        }
     }
 
     /// The shell names the verb before `Execute`: only "Open in new window" asks for a window of

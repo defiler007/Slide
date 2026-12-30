@@ -1180,10 +1180,12 @@ pub(crate) fn start(
             Some(http) => http,
             None => Arc::new(NoHttp),
         };
+    let secrets: Arc<dyn arke_remote::creds::SecretStore> =
+        Arc::<crate::platform::sys::SystemSecrets>::default();
     let remotes = Remotes::new(arke_remote::RemotesConfig {
         known_hosts,
         cache_dir: crate::paths::remote_cache_dir(),
-        secrets: Arc::new(crate::platform::sys::SystemSecrets),
+        secrets: Arc::clone(&secrets),
         transport,
         portable: system_portable(),
     });
@@ -1196,11 +1198,7 @@ pub(crate) fn start(
             places.push(url);
         }
     }
-    // Passwords saved by host alone, before 0.12.3, go under their location's name.
-    crate::explorer::spawn_thread("remote-saved-passwords", move || {
-        use arke_remote::creds::SecretStore as _;
-        crate::platform::sys::SystemSecrets.adopt_host_passwords(&places);
-    });
+    adopt_passwords(store, secrets, places, cx);
     for origin in &store.read(cx).settings.insecure_http {
         if let Some(url) = remote(Path::new(origin)) {
             remotes.set_insecure_allowed(&url, true);
@@ -1227,6 +1225,37 @@ pub(crate) fn start(
         .detach();
     }
     remotes
+}
+
+/// Gives passwords saved by an older version the names they have today: up to 0.20.0 they had
+/// Arke's, once, as noted in the settings, so one forgotten since doesn't come back; and before
+/// 0.12.3 they were saved by host alone.
+fn adopt_passwords(
+    store: &gpui::Entity<crate::settings::SettingsStore>,
+    secrets: Arc<dyn arke_remote::creds::SecretStore>,
+    places: Vec<RemoteUrl>,
+    cx: &gpui::App,
+) {
+    let settings = store.read(cx);
+    // Settings that aren't read yet don't say: the next start does it.
+    let due = settings.is_loaded() && !settings.settings.own_sign_ins;
+    if due {
+        secrets.read_old_names();
+    }
+    let (tx, rx) = flume::bounded(1);
+    crate::explorer::spawn_thread("remote-saved-passwords", move || {
+        if due && secrets.adopt_old_names() {
+            let _ = tx.send(());
+        }
+        secrets.adopt_host_passwords(&places);
+    });
+    let store = store.downgrade();
+    cx.spawn(async move |cx| {
+        if rx.recv_async().await.is_ok() {
+            let _ = store.update(cx, |s, cx| s.update(|st| st.own_sign_ins = true, cx));
+        }
+    })
+    .detach();
 }
 
 /// Where [`changed_elsewhere`] sends folders, for the UI ([`start`]).

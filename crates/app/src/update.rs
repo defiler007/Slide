@@ -209,14 +209,33 @@ pub(crate) fn installed() -> bool {
     installed_by_setup() || package_manager().is_some()
 }
 
-/// Whether `exe` is an installed copy: Inno Setup's `unins000.exe` is in the same folder.
+/// Whether `exe` is an installed copy: Inno Setup's uninstaller is in the same folder.
 pub(crate) fn setup_install_at(exe: &Path) -> bool {
     exe.parent()
-        .is_some_and(|dir| dir.join(SETUP_UNINSTALLER).is_file())
+        .is_some_and(|dir| setup_uninstaller(dir).is_some())
 }
 
-/// The uninstaller Inno Setup leaves next to the exe.
-pub(crate) const SETUP_UNINSTALLER: &str = "unins000.exe";
+/// The uninstaller Inno Setup leaves next to the exe: `unins000.exe`, or the next number where one
+/// of an older Slide or of an Arke was there (`OldFolder` in `installer/slide.iss`). The last one is
+/// Slide's.
+pub(crate) fn setup_uninstaller(dir: &Path) -> Option<PathBuf> {
+    let is_one = |path: &PathBuf| {
+        let name = path.file_name().map(|name| name.to_string_lossy());
+        let number = name.as_deref().and_then(|name| {
+            let name = name.to_ascii_lowercase();
+            Some(name.strip_prefix("unins")?.strip_suffix(".exe")?.to_owned())
+        });
+        number.is_some_and(|number| {
+            number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit()) && path.is_file()
+        })
+    };
+    let entries = std::fs::read_dir(dir).ok()?;
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(is_one)
+        .max()
+}
 
 /// Whether a downloaded update is the installer rather than the exe itself.
 pub(crate) fn is_setup(path: &Path) -> bool {
@@ -3073,7 +3092,19 @@ mod tests {
         let exe = dir.join("slide.exe");
         std::fs::write(&exe, b"").unwrap();
         assert!(!setup_install_at(&exe));
-        std::fs::write(dir.join(SETUP_UNINSTALLER), b"").unwrap();
-        assert!(setup_install_at(&exe));
+        for other in [
+            "unins000.dat",
+            "unins.exe",
+            "uninstall.exe",
+            "unins0000.exe",
+        ] {
+            std::fs::write(dir.join(other), b"").unwrap();
+        }
+        assert!(!setup_install_at(&exe));
+        for uninstaller in ["unins000.exe", "unins001.exe"] {
+            std::fs::write(dir.join(uninstaller), b"").unwrap();
+            assert!(setup_install_at(&exe));
+            assert_eq!(setup_uninstaller(&dir), Some(dir.join(uninstaller)));
+        }
     }
 }

@@ -30,11 +30,12 @@ use windows::Win32::System::IO::CancelIoEx;
 use windows::Win32::System::Pipes::{GetNamedPipeServerProcessId, WaitNamedPipeW};
 use windows::Win32::System::Services::{
     OpenSCManagerW, OpenServiceW, QueryServiceStatusEx, SC_HANDLE, SC_MANAGER_CONNECT,
-    SC_STATUS_PROCESS_INFO, SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START,
-    SERVICE_STATUS_PROCESS, StartServiceW,
+    SC_STATUS_PROCESS_INFO, SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS, SERVICE_RUNNING,
+    SERVICE_START, SERVICE_STATUS_PROCESS, StartServiceW,
 };
 use windows::core::{Owned, PCWSTR};
 
+use crate::install::{command_of, is_slides};
 use crate::proto::{self, Agreed, Reply, Request};
 use crate::sec::OwnedHandle;
 
@@ -62,16 +63,37 @@ fn dev_pipe() -> Option<String> {
 /// A service or service control manager handle, closed on drop.
 struct Service(Owned<SC_HANDLE>);
 
+/// Slide's service, opened with `access`.
 fn open_service(access: u32) -> Option<Service> {
     // SAFETY: asks for connect access only.
     let manager = unsafe { OpenSCManagerW(None, None, SC_MANAGER_CONNECT) }.ok()?;
     // SAFETY: OpenSCManagerW returned a new handle that only this function holds.
     let manager = unsafe { Owned::new(manager) };
-    let name = wide(proto::SERVICE_NAME);
-    // SAFETY: name is NUL-terminated and valid for the call; manager is a valid handle.
-    let service = unsafe { OpenServiceW(*manager, PCWSTR(name.as_ptr()), access) }.ok()?;
-    // SAFETY: OpenServiceW returned a new handle that only the returned Service holds.
-    Some(Service(unsafe { Owned::new(service) }))
+    slides(
+        |name, access| {
+            let name = wide(name);
+            // SAFETY: name is NUL-terminated and valid for the call; manager is a valid handle.
+            let service = unsafe { OpenServiceW(*manager, PCWSTR(name.as_ptr()), access) }.ok()?;
+            // SAFETY: OpenServiceW returned a new handle that only the returned Service holds.
+            Some(Service(unsafe { Owned::new(service) }))
+        },
+        |service| command_of(*service.0),
+        access,
+    )
+}
+
+/// The service with Slide's name, or the one with Arke's that Slide had up to 0.20.0. `open` opens
+/// one by its name, `command` tells what it runs.
+fn slides<S>(
+    open: impl Fn(&str, u32) -> Option<S>,
+    command: impl Fn(&S) -> String,
+    access: u32,
+) -> Option<S> {
+    open(proto::SERVICE_NAME, access).or_else(|| {
+        // Its command line can be read by everyone who is signed in, like its state.
+        open(proto::OLD_SERVICE_NAME, access | SERVICE_QUERY_CONFIG)
+            .filter(|service| is_slides(&command(service)))
+    })
 }
 
 /// Whether the background service is installed (asks the system, doesn't connect).
@@ -666,5 +688,34 @@ mod version_tests {
             "{version}"
         );
         assert_eq!(product_version(Path::new(r"C:\no\such\slide.exe")), None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The service that Slide uses, and that its removal removes, is one that runs its program: an
+    /// Arke's counts as none.
+    #[test]
+    fn arkes_service_is_not_taken_for_slides() {
+        const SLIDES: &str = r#""C:\Program Files\Slide\slide-indexd.exe" --indexd run"#;
+        const ARKES: &str = r#""C:\Program Files\Arke\arke-indexd.exe" --indexd run"#;
+        let found = |services: &[(&'static str, &'static str)]| {
+            slides(
+                |name, _| services.iter().copied().find(|(known, _)| *known == name),
+                |(_, command)| (*command).to_owned(),
+                SERVICE_QUERY_STATUS,
+            )
+            .map(|(name, _)| name)
+        };
+        assert_eq!(found(&[]), None);
+        assert_eq!(found(&[("ArkeIndex", ARKES)]), None);
+        assert_eq!(found(&[("ArkeIndex", SLIDES)]), Some("ArkeIndex"));
+        assert_eq!(found(&[("SlideIndex", SLIDES)]), Some("SlideIndex"));
+        for old in [SLIDES, ARKES] {
+            let both = [("ArkeIndex", old), ("SlideIndex", SLIDES)];
+            assert_eq!(found(&both), Some("SlideIndex"));
+        }
     }
 }

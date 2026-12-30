@@ -27,9 +27,12 @@ pub const FOLDER_TYPES: [&str; 2] = [super::mime::DIRECTORY, "x-directory/normal
 /// The group of `mimeapps.list` that holds the defaults.
 const DEFAULTS: &str = "[Default Applications]";
 
-/// The first line of an activation file Arke wrote: only such a file is Arke's to remove.
-const MARK: &str = "# Written by Arke, which answers for the file manager while \"Open folders in \
-                    Arke\" is on; it removes this file when that is turned off.";
+/// The first line of an activation file Slide wrote: only such a file is Slide's to remove.
+const MARK: &str = "# Written by Slide, which answers for the file manager while \"Open folders in \
+                    Slide\" is on; it removes this file when that is turned off.";
+/// The same up to 0.20.0, which is what Arke writes ([`is_ours`]).
+const OLD_MARK: &str = "# Written by Arke, which answers for the file manager while \"Open folders in \
+                        Arke\" is on; it removes this file when that is turned off.";
 
 /// Where the registration goes: [`Places::user`] for this user; tests point it at a temp folder.
 #[derive(Clone, Debug)]
@@ -377,9 +380,22 @@ fn exec_word(word: &OsStr) -> String {
     }
 }
 
-/// Whether the activation file text `text` is one Arke wrote.
+/// Whether the activation file text `text` is one Slide wrote: one with the old mark starts Arke when
+/// it is Arke's.
 fn is_ours(text: &str) -> bool {
-    text.lines().next() == Some(MARK)
+    match text.lines().next() {
+        Some(MARK) => true,
+        Some(OLD_MARK) => {
+            // `Exec=<exe> <arg>`, the exe in quotes where it has to be.
+            let exec = text.lines().find_map(|line| line.strip_prefix("Exec="));
+            let exe = exec
+                .and_then(|exec| exec.rsplit_once(' '))
+                .map(|(exe, _)| exe);
+            let name = exe.and_then(|exe| exe.trim_matches('\'').rsplit('/').next());
+            name.is_none_or(|name| !name.to_ascii_lowercase().starts_with("arke"))
+        }
+        _ => false,
+    }
 }
 
 /// The text of `path`; `None` when there is no such file.
@@ -632,6 +648,34 @@ mod tests {
         // Without a record, only Arke's own file goes.
         assert_eq!(unregister(&places, ARKE).unwrap().files, 0);
         assert_eq!(read(&places.service_file()), theirs);
+    }
+
+    /// Arke marks its activation file with the same line as Slide up to 0.20.0: it is put back, where
+    /// a file of an older Slide is Slide's own.
+    #[test]
+    fn an_activation_file_of_arkes_is_kept_and_put_back() {
+        let file = |exec: &str| {
+            format!("{OLD_MARK}\n[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec={exec}\n")
+        };
+        for (exec, ours) in [
+            ("/usr/bin/slide --s", true),
+            ("'/home/arke users/slide' --s", true),
+            ("/usr/bin/arke --s", false),
+            ("'/home/a b/Arke-0.17.0.AppImage' --s", false),
+        ] {
+            let theirs = file(exec);
+            assert_eq!(is_ours(&theirs), ours, "{exec}");
+            let dir = tempfile::tempdir().unwrap();
+            let places = places(dir.path(), &[]);
+            put(&places.service_file(), &theirs);
+            register(&places, ARKE, Path::new("/a"), "--s").unwrap();
+            assert!(read(&places.service_file()).starts_with(MARK));
+            unregister(&places, ARKE).unwrap();
+            assert_eq!(places.service_file().exists(), !ours, "{exec}");
+            if !ours {
+                assert_eq!(read(&places.service_file()), theirs);
+            }
+        }
     }
 
     #[test]

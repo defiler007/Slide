@@ -29,6 +29,11 @@
 //! `Folder` also covers Control Panel and other virtual folders, so `slide.exe` hands everything it
 //! cannot show to `explorer.exe` (see `takeover::route_argument`).
 //!
+//! Up to 0.20.0 the COM class had the id of Arke's ([`ARKE_CLSID`]), so each of the two programs took
+//! the other's. The verbs name Slide's own class now, and what Slide registered under the old id goes
+//! ([`drop_old_class`]), unless programs running as administrator only reach Slide by it still
+//! ([`old_class_serves`], [`VerbMode::OldCom`]). What says `arke.exe` is Arke's and is left alone.
+//!
 //! Everything goes through the [`Registry`] trait (the app implements it with the Win32 registry
 //! API; tests use [`MemoryRegistry`]) and the [`BackupStore`] trait (the previous values are saved
 //! to `%APPDATA%\Slide\folder-handler-backup.json` before the first write). Turning it off puts
@@ -58,6 +63,8 @@ const WIN_E_CLSID: &str = "{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 /// The shell then calls the running Arke over COM, or COM starts `slide.exe -Embedding`, instead of
 /// the caller starting `slide.exe "%1"` itself, which some programs can't (they block every
 /// program they would start).
+pub const SLIDE_CLSID: &str = "{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}";
+/// The id of Arke's class, which was Slide's too up to 0.20.0.
 pub const ARKE_CLSID: &str = "{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
 /// The verb of File Explorer's "Open in new window" (#1528). The shell tells Arke's COM class
 /// which verb it was made for by this name.
@@ -94,9 +101,12 @@ fn home_key(clsid: &str) -> String {
 /// How the folder verbs reach Arke: what their `DelegateExecute` says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VerbMode {
-    /// Arke's class id ([`ARKE_CLSID`]): the shell calls Arke over COM. Only once it was checked
+    /// Slide's class id ([`SLIDE_CLSID`]): the shell calls Slide over COM. Only once it was checked
     /// to work.
     Com,
+    /// The id Slide had up to 0.20.0 ([`ARKE_CLSID`]), while programs running as administrator know
+    /// Slide only by it ([`old_class_serves`]).
+    OldCom,
     /// Empty: the shell runs the command line instead of its stock handler.
     Command,
 }
@@ -238,9 +248,10 @@ pub enum Pattern {
     Literal(String),
     /// `"<some slide.exe>"` followed by this suffix.
     Command(String),
-    /// A folder verb's `DelegateExecute` as Arke writes it: empty (the shell runs the command) or
-    /// Arke's class id (the shell calls Arke over COM). Both are Arke's, so switching between them
-    /// never takes the other for the value that was there before.
+    /// A folder verb's `DelegateExecute` as Slide writes it: empty (the shell runs the command) or
+    /// its class id, today's or the old one (the shell calls it over COM). All are Slide's, so
+    /// switching between them never takes another for the value that was there before. Beside a
+    /// command of Arke's they are Arke's ([`is_arkes_delegate`]).
     Delegate,
 }
 
@@ -257,7 +268,12 @@ impl Pattern {
             Self::Command(suffix) => command_exe(&text, suffix)
                 .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .is_some_and(|name| is_arke_exe(&name)),
-            Self::Delegate => text.is_empty() || text.eq_ignore_ascii_case(ARKE_CLSID),
+            Self::Delegate => {
+                text.is_empty()
+                    || [SLIDE_CLSID, ARKE_CLSID]
+                        .iter()
+                        .any(|id| text.eq_ignore_ascii_case(id))
+            }
         }
     }
 }
@@ -324,8 +340,13 @@ fn classes_key(rest: &str) -> String {
 /// order: in COM mode each verb's `DelegateExecute` comes before its command, so no moment has
 /// Arke's command under the verb without Arke's class id next to it (#540).
 fn specs(exe: &Path, win_e: bool, mode: VerbMode) -> Vec<Spec> {
+    // The class before the verbs that name it.
+    let mut out = vec![com_class_spec(SLIDE_CLSID, exe)];
+    if mode == VerbMode::OldCom {
+        out.push(com_class_spec(ARKE_CLSID, exe));
+    }
     // Before the `Folder` verb that they keep Win+E from.
-    let mut out: Vec<Spec> = HOME_CLSIDS.iter().flat_map(|id| home_specs(id)).collect();
+    out.extend(HOME_CLSIDS.iter().flat_map(|id| home_specs(id)));
     for (verb, args) in FOLDER_VERBS {
         let key = verb_key(verb);
         let command = Spec {
@@ -341,18 +362,18 @@ fn specs(exe: &Path, win_e: bool, mode: VerbMode) -> Vec<Spec> {
             key,
             value: "DelegateExecute",
             data: match mode {
-                VerbMode::Com => ARKE_CLSID.to_owned(),
+                VerbMode::Com => SLIDE_CLSID.to_owned(),
+                VerbMode::OldCom => ARKE_CLSID.to_owned(),
                 VerbMode::Command => String::new(),
             },
             pattern: Pattern::Delegate,
             stock: false,
         };
         match mode {
-            VerbMode::Com => out.extend([delegate, command]),
+            VerbMode::Com | VerbMode::OldCom => out.extend([delegate, command]),
             VerbMode::Command => out.extend([command, delegate]),
         }
     }
-    out.push(com_class_spec(exe));
     if win_e {
         out.extend(win_e_specs(exe));
     }
@@ -379,10 +400,10 @@ fn home_specs(clsid: &str) -> Vec<Spec> {
     ]
 }
 
-/// The registration of Arke's COM class. COM appends `-Embedding` when it starts this.
-fn com_class_spec(exe: &Path) -> Spec {
+/// The registration of the COM class `id`. COM appends `-Embedding` when it starts this.
+fn com_class_spec(id: &str, exe: &Path) -> Spec {
     Spec {
-        key: com_class_key(),
+        key: com_class_key(id),
         value: "",
         data: format!(r#""{}""#, exe.display()),
         pattern: Pattern::Command(String::new()),
@@ -390,9 +411,9 @@ fn com_class_spec(exe: &Path) -> Spec {
     }
 }
 
-/// The key of Arke's COM class registration.
-fn com_class_key() -> String {
-    classes_key(&format!(r"CLSID\{ARKE_CLSID}\LocalServer32"))
+/// The key of the registration of the COM class `id`.
+fn com_class_key(id: &str) -> String {
+    classes_key(&format!(r"CLSID\{id}\LocalServer32"))
 }
 
 /// Sorts backup entries into the order they are put back in, whatever order the backup lists
@@ -401,10 +422,13 @@ fn com_class_key() -> String {
 /// with it, and the COM class last, after every verb that may name it (#540). The sort is stable,
 /// so entries of the same kind keep their order.
 fn in_put_back_order(entries: &mut [BackupEntry]) {
-    let class = com_class_key();
+    let classes = [SLIDE_CLSID, ARKE_CLSID].map(com_class_key);
     entries.sort_by_key(|entry| {
-        // 0: a command (the default value), 1: anything else (`DelegateExecute`), 2: the class.
-        if entry.key.eq_ignore_ascii_case(&class) {
+        // 0: a command (the default value), 1: anything else (`DelegateExecute`), 2: a class.
+        if classes
+            .iter()
+            .any(|class| entry.key.eq_ignore_ascii_case(class))
+        {
             2
         } else {
             u8::from(!entry.value.is_empty())
@@ -536,7 +560,7 @@ pub fn apply_scoped(
 }
 
 /// [`apply_scoped`], with the folder verbs reaching Arke as `mode` says ([`VerbMode::Com`] only
-/// once it was checked to work, see [`ARKE_CLSID`]). The class's registration is written either
+/// once it was checked to work, see [`SLIDE_CLSID`]). The class's registration is written either
 /// way. Each value is written straight to what `mode` wants, so going to COM mode after
 /// [`register_com_class`] never passes through an empty `DelegateExecute`.
 ///
@@ -567,7 +591,7 @@ pub fn register_com_class(
     store: &dyn BackupStore,
     exe: &Path,
 ) -> Result<Applied, Error> {
-    apply_specs(reg, store, &[com_class_spec(exe)])
+    apply_specs(reg, store, &[com_class_spec(SLIDE_CLSID, exe)])
 }
 
 /// What the per-user registration of Arke's COM class starts, as [`com_server`] finds it.
@@ -595,10 +619,10 @@ pub fn com_server(
     exe: &Path,
     exists: &dyn Fn(&Path) -> bool,
 ) -> Result<ComServer, Error> {
-    let Some(value) = reg.read(&com_class_key(), "")? else {
+    let Some(value) = reg.read(&com_class_key(SLIDE_CLSID), "")? else {
         return Ok(ComServer::Missing);
     };
-    let pattern = com_class_spec(exe).pattern;
+    let pattern = com_class_spec(SLIDE_CLSID, exe).pattern;
     let server = value
         .as_sz()
         .filter(|_| pattern.matches(&value))
@@ -616,7 +640,8 @@ pub fn com_server(
 /// again: once COM failed to start an exe that was gone, it keeps answering "Class not
 /// registered" for the class, even after the value names an exe that is there, until the key
 /// is created anew (ARM 12-04, #750, #793). Deleting first also drops a value of another type;
-/// the backup never takes the old value for one to put back.
+/// the backup never takes the old value for one to put back. The same for the class with the old id
+/// while the verbs name it, unless it is Arke's now.
 ///
 /// # Errors
 /// As [`apply`].
@@ -625,11 +650,148 @@ pub fn repair_com_class(
     store: &dyn BackupStore,
     exe: &Path,
 ) -> Result<Applied, Error> {
-    let key = com_class_key();
+    let mut ids = vec![SLIDE_CLSID];
+    if verbs_name(reg, ARKE_CLSID)
+        && !is_foreign(reg.read(&com_class_key(ARKE_CLSID), "")?.as_ref())
+    {
+        ids.push(ARKE_CLSID);
+    }
+    let mut done = Applied::default();
+    for id in ids {
+        let key = com_class_key(id);
+        check_allowed(&key)?;
+        reg.delete_value(&key, "")?;
+        reg.delete_key_if_empty(&key)?;
+        let applied = apply_specs(reg, store, &[com_class_spec(id, exe)])?;
+        done.written += applied.written;
+        done.repaired += applied.repaired;
+    }
+    Ok(done)
+}
+
+/// Whether a COM class's server is another program's, such as Arke's.
+fn is_foreign(server: Option<&RegValue>) -> bool {
+    server.is_some_and(|server| !Pattern::Command(String::new()).matches(server))
+}
+
+/// Whether the account's class with the old id is Arke's, or was before Slide up to 0.20.0 took it.
+/// What can't be read counts as Arke's.
+fn old_class_is_arkes(user: &dyn Registry, store: &dyn BackupStore) -> bool {
+    let key = com_class_key(ARKE_CLSID);
+    let (Ok(class), Ok(backup)) = (user.read(&key, ""), store.load()) else {
+        return true;
+    };
+    let mut entries = backup.unwrap_or_default().entries.into_iter();
+    let before = entries.find(|e| e.key.eq_ignore_ascii_case(&key));
+    is_foreign(class.as_ref()) || is_foreign(before.and_then(|e| e.prior).as_ref())
+}
+
+/// Whether the folder verbs have to keep the old class id for now ([`VerbMode::OldCom`]): programs
+/// running as administrator only read the class in the `machine`-wide registry, and there Slide has
+/// only the one with the old id, since adding the new one needs administrator approval. Never while
+/// an Arke uses that id for the account. Only reads; `exists` is asked about exes other than `exe`.
+pub fn old_class_serves(
+    user: &dyn Registry,
+    machine: &dyn Registry,
+    store: &dyn BackupStore,
+    exe: &Path,
+    exists: &dyn Fn(&Path) -> bool,
+) -> bool {
+    !old_class_is_arkes(user, store) && machine::only_old_reaches_slide(machine, exe, exists)
+}
+
+/// Whether Slide still answers to the old class id: it is registered for a Slide, for the account or
+/// machine-wide, and nowhere for an Arke, whose callers would come to Slide. Only reads.
+pub fn answers_old_class(
+    user: &dyn Registry,
+    machine: &dyn Registry,
+    store: &dyn BackupStore,
+) -> bool {
+    let key = com_class_key(ARKE_CLSID);
+    let class = |reg: &dyn Registry| reg.read(&key, "").ok().flatten();
+    let (account, all) = (class(user), class(machine));
+    (account.is_some() || all.is_some())
+        && !old_class_is_arkes(user, store)
+        && !is_foreign(all.as_ref())
+}
+
+/// Takes away the account's class with the old id, once no verb names it any more: what was there
+/// before Slide (an Arke's) comes back. An Arke's is left alone, and so is one that starts another
+/// Slide that is still there. Returns whether something changed.
+///
+/// # Errors
+/// A registry or backup call failed; it can be done again.
+pub fn drop_old_class(
+    reg: &dyn Registry,
+    store: &dyn BackupStore,
+    exe: &Path,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Result<bool, Error> {
+    let key = com_class_key(ARKE_CLSID);
     check_allowed(&key)?;
-    reg.delete_value(&key, "")?;
-    reg.delete_key_if_empty(&key)?;
-    register_com_class(reg, store, exe)
+    let current = reg.read(&key, "")?;
+    let server = current
+        .as_ref()
+        .and_then(RegValue::as_sz)
+        .and_then(|text| command_exe(&text, ""));
+    if server
+        .is_some_and(|path| !is_foreign(current.as_ref()) && !same_exe(&path, exe) && exists(&path))
+    {
+        return Ok(false);
+    }
+    let mut backup = store.load()?.unwrap_or_default();
+    let is_class = |e: &BackupEntry| e.key.eq_ignore_ascii_case(&key);
+    let saved = backup
+        .entries
+        .iter()
+        .position(is_class)
+        .map(|at| backup.entries.remove(at));
+    let known = saved.is_some();
+    if !known && current.is_none() {
+        return Ok(false);
+    }
+    let entry = saved.unwrap_or_else(|| BackupEntry {
+        key: key.clone(),
+        value: String::new(),
+        ours: Pattern::Command(String::new()),
+        prior: None,
+    });
+    let done = put_back(reg, &entry, false)?;
+    delete_empty(reg, managed_chain(&key))?;
+    if known {
+        store.save(&backup)?;
+    }
+    Ok(done == PutBack::Changed)
+}
+
+/// Whether `value` (`name` of `key`) is a `DelegateExecute` Arke wrote: it writes the same as Slide
+/// up to 0.20.0, but beside a command that starts `arke.exe`.
+fn is_arkes_delegate(
+    reg: &dyn Registry,
+    key: &str,
+    name: &str,
+    value: Option<&RegValue>,
+) -> Result<bool, Error> {
+    let same = |text: String| text.is_empty() || text.eq_ignore_ascii_case(ARKE_CLSID);
+    if name != "DelegateExecute" || !value.and_then(RegValue::as_sz).is_some_and(same) {
+        return Ok(false);
+    }
+    let command = reg.read(key, "")?.and_then(|command| command.as_sz());
+    let stem = command.as_deref().and_then(command_path).map(|exe| {
+        let stem = Path::new(exe).file_stem().unwrap_or_default();
+        stem.to_string_lossy().to_ascii_lowercase()
+    });
+    Ok(stem.is_some_and(|stem| stem == "arke" || stem.starts_with("arke-")))
+}
+
+/// Which of `entries` hold a `DelegateExecute` of Arke's now. Asked before the first of them is put
+/// back, as the commands go first and tell whose it is.
+fn arkes_delegates(reg: &dyn Registry, entries: &[BackupEntry]) -> Result<Vec<bool>, Error> {
+    let arkes = |e: &BackupEntry| {
+        let value = reg.read(&e.key, &e.value)?;
+        is_arkes_delegate(reg, &e.key, &e.value, value.as_ref())
+    };
+    entries.iter().map(arkes).collect()
 }
 
 /// Saves what is there before each of `specs` to the backup (before the first write), then writes
@@ -659,8 +821,9 @@ fn apply_specs(
         {
             continue;
         }
-        // What to put back later: whatever is there that Arke didn't write.
-        let foreign = current.filter(|v| !spec.pattern.matches(v));
+        // What to put back later: whatever is there that Slide didn't write.
+        let arkes = is_arkes_delegate(reg, &spec.key, spec.value, current.as_ref())?;
+        let foreign = current.filter(|v| arkes || !spec.pattern.matches(v));
         let known = backup
             .entries
             .iter_mut()
@@ -731,9 +894,10 @@ fn drop_win_e(reg: &dyn Registry, store: &dyn BackupStore) -> Result<usize, Erro
         return Ok(0);
     }
     let mut done = 0;
-    for entry in &win_e {
+    let arkes = arkes_delegates(reg, &win_e)?;
+    for (entry, arkes) in win_e.iter().zip(arkes) {
         check_allowed(&entry.key)?;
-        if put_back(reg, entry)? == PutBack::Changed {
+        if put_back(reg, entry, arkes)? == PutBack::Changed {
             done += 1;
         }
     }
@@ -758,15 +922,27 @@ enum PutBack {
     LeftAlone,
 }
 
-/// Puts one value back as it was before Arke, unless somebody else changed it since.
-fn put_back(reg: &dyn Registry, entry: &BackupEntry) -> Result<PutBack, Error> {
+/// Puts one value back as it was before Slide, unless somebody else changed it since (`arkes`: an
+/// Arke did, [`arkes_delegates`]).
+fn put_back(reg: &dyn Registry, entry: &BackupEntry, arkes: bool) -> Result<PutBack, Error> {
     let current = reg.read(&entry.key, &entry.value)?;
-    if !current.as_ref().is_none_or(|v| entry.ours.matches(v)) {
+    if arkes || !current.as_ref().is_none_or(|v| entry.ours.matches(v)) {
         return Ok(PutBack::LeftAlone);
     }
     // A backup from an older build may hold another Arke's command as the value before Arke:
-    // that is Arke's too, so it goes away instead of coming back.
-    let prior = entry.prior.as_ref().filter(|p| !entry.ours.matches(p));
+    // that is Arke's too, so it goes away instead of coming back. Of a `DelegateExecute` only
+    // today's class id is certainly Slide's (Slide 0.20.0, started again after this one, takes it
+    // for another program's): the others were saved because they were Arke's.
+    let is_ours = |prior: &RegValue| {
+        if entry.value == "DelegateExecute" {
+            prior
+                .as_sz()
+                .is_some_and(|id| id.eq_ignore_ascii_case(SLIDE_CLSID))
+        } else {
+            entry.ours.matches(prior)
+        }
+    };
+    let prior = entry.prior.as_ref().filter(|p| !is_ours(p));
     match (prior, current) {
         (Some(prior), current) if current.as_ref() != Some(prior) => {
             reg.write(&entry.key, &entry.value, prior)?;
@@ -794,7 +970,7 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
         (b.entries, b.created_keys)
     } else {
         // No record of the originals: assume there were none.
-        let entries: Vec<BackupEntry> = specs(Path::new("slide.exe"), true, VerbMode::Command)
+        let entries: Vec<BackupEntry> = specs(Path::new("slide.exe"), true, VerbMode::OldCom)
             .into_iter()
             .map(|s| BackupEntry {
                 key: s.key,
@@ -807,9 +983,10 @@ pub fn restore(reg: &dyn Registry, store: &dyn BackupStore) -> Result<Restored, 
         (entries, created)
     };
     in_put_back_order(&mut entries);
-    for entry in &entries {
+    let arkes = arkes_delegates(reg, &entries)?;
+    for (entry, arkes) in entries.iter().zip(arkes) {
         check_allowed(&entry.key)?;
-        match put_back(reg, entry)? {
+        match put_back(reg, entry, arkes)? {
             PutBack::Changed => done.values += 1,
             PutBack::LeftAlone => done.left_alone += 1,
             PutBack::Same => {}
@@ -908,14 +1085,12 @@ fn command_exes(reg: &dyn Registry) -> impl Iterator<Item = PathBuf> + '_ {
 /// Another copy of Arke that is still there keeps its registration, and another program's values
 /// are never Arke's. `exists` is asked about each exe named. Only reads.
 pub fn leftover(reg: &dyn Registry, exe: &Path, exists: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
-    let server = reg
-        .read(&com_class_key(), "")
-        .ok()
-        .flatten()
-        .and_then(|value| value.as_sz())
-        .and_then(|text| command_exe(&text, ""));
+    let servers = [SLIDE_CLSID, ARKE_CLSID].into_iter().filter_map(|id| {
+        let server = reg.read(&com_class_key(id), "").ok().flatten()?.as_sz()?;
+        command_exe(&server, "")
+    });
     command_exes(reg)
-        .chain(server)
+        .chain(servers)
         .filter(|path| {
             path.file_name()
                 .is_some_and(|name| is_arke_exe(&name.to_string_lossy()))
@@ -923,14 +1098,19 @@ pub fn leftover(reg: &dyn Registry, exe: &Path, exists: &dyn Fn(&Path) -> bool) 
         .find(|path| same_exe(path, exe) || !exists(path))
 }
 
-/// Whether the folder verbs call Arke over COM now (`DelegateExecute` is Arke's class id).
+/// Whether the folder verbs call Slide over COM now (`DelegateExecute` is its class id, today's or
+/// the old one).
 pub fn uses_com(reg: &dyn Registry) -> bool {
+    verbs_name(reg, SLIDE_CLSID) || verbs_name(reg, ARKE_CLSID)
+}
+
+/// Whether Slide's folder verbs name the class `id`.
+fn verbs_name(reg: &dyn Registry, id: &str) -> bool {
     let key = verb_key(FOLDER_VERBS[0].0);
-    reg.read(&key, "DelegateExecute")
-        .ok()
-        .flatten()
-        .and_then(|v| v.as_sz())
-        .is_some_and(|id| id.eq_ignore_ascii_case(ARKE_CLSID))
+    let value = reg.read(&key, "DelegateExecute").ok().flatten();
+    let named = value.as_ref().and_then(RegValue::as_sz);
+    named.is_some_and(|named| named.eq_ignore_ascii_case(id))
+        && !is_arkes_delegate(reg, &key, "DelegateExecute", value.as_ref()).unwrap_or(true)
 }
 
 /// The same exe: the same path without case, or the same file through a link. Scoop registers
@@ -979,30 +1159,36 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
             let delegate = match read(&key, "DelegateExecute").as_deref() {
                 None => "no DelegateExecute",
                 Some("") => "DelegateExecute empty",
-                Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
+                Some(id) if id.eq_ignore_ascii_case(SLIDE_CLSID) => {
                     "DelegateExecute Arke's COM class"
+                }
+                Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
+                    "DelegateExecute the old COM class"
                 }
                 Some(_) => "DelegateExecute set (the shell's own handler runs)",
             };
             format!("- {label}: {who}, {delegate}")
         })
-        .chain(std::iter::once({
-            let server = read(
-                &classes_key(&format!(r"CLSID\{ARKE_CLSID}\LocalServer32")),
-                "",
-            );
-            let who = match server.as_deref().and_then(|text| command_exe(text, "")) {
-                None if server.is_none() => "not registered".to_string(),
-                None => "another program".to_string(),
-                Some(path) if path == exe => "this Arke".to_string(),
-                Some(path) => format!(
-                    "another exe ({})",
-                    path.file_name()
-                        .map_or_default(|n| n.to_string_lossy().into_owned())
-                ),
-            };
-            format!("- COM class: {who}")
-        }))
+        .chain(
+            [(SLIDE_CLSID, "COM class"), (ARKE_CLSID, "old COM class")]
+                .into_iter()
+                .filter_map(|(id, label)| {
+                    let server = read(&com_class_key(id), "");
+                    let who = match server.as_deref().and_then(|text| command_exe(text, "")) {
+                        // Nothing uses the old one any more: only worth a line where it is there.
+                        None if server.is_none() && id == ARKE_CLSID => return None,
+                        None if server.is_none() => "not registered".to_string(),
+                        None => "another program".to_string(),
+                        Some(path) if path == exe => "this Arke".to_string(),
+                        Some(path) => format!(
+                            "another exe ({})",
+                            path.file_name()
+                                .map_or_default(|n| n.to_string_lossy().into_owned())
+                        ),
+                    };
+                    Some(format!("- {label}: {who}"))
+                }),
+        )
         .collect()
 }
 
@@ -1055,8 +1241,11 @@ pub fn describe_open_commands(
             let delegate_text = match delegate.as_deref() {
                 None => "no DelegateExecute",
                 Some("") => "DelegateExecute empty",
-                Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
+                Some(id) if id.eq_ignore_ascii_case(SLIDE_CLSID) => {
                     "DelegateExecute Arke's COM class"
+                }
+                Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
+                    "DelegateExecute the old COM class"
                 }
                 Some(_) => "DelegateExecute set",
             };
@@ -1289,6 +1478,8 @@ mod tests {
     const WIN_E_CMD: &str = r"Software\Classes\CLSID\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}\shell\opennewwindow\command";
     const STOCK_DELEGATE: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
     const COM_SERVER: &str =
+        r"Software\Classes\CLSID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}\LocalServer32";
+    const ARKE_SERVER: &str =
         r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
 
     fn exe() -> &'static Path {
@@ -1314,6 +1505,205 @@ mod tests {
         assert!(script.contains(STOCK_CLSID), "what HandBackHome looks for");
     }
 
+    /// The installer registers Slide's own class for all users. Arke's has the id Slide's had up to
+    /// 0.20.0, so of that one it takes away only one that starts Slide; an update from a version
+    /// without the new one leaves it, for accounts that Slide hasn't started in since.
+    #[test]
+    fn the_installer_leaves_a_com_class_that_is_not_its_own() {
+        let script = include_str!("../../../installer/slide.iss");
+        let entries: Vec<_> = script.lines().filter(|l| l.starts_with("Root:")).collect();
+        let class: Vec<_> = entries.iter().filter(|l| l.contains(SLIDE_CLSID)).collect();
+        assert_eq!(class.len(), 4);
+        assert!(
+            class.iter().all(|line| !line.contains("uninsdelete")),
+            "deleted whoever's it is"
+        );
+        assert!(!entries.iter().any(|line| line.contains(ARKE_CLSID)));
+
+        let body = |name: &str| {
+            let (_, body) = script.split_once(name).unwrap();
+            body.split_once("\nend;").unwrap().0
+        };
+        let (looks, deletes) = body("procedure ForgetComClass(Id: String);")
+            .split_once("RegDeleteKey")
+            .unwrap();
+        assert!(looks.contains(r"'Software\Classes\CLSID\' + Id + '\LocalServer32'"));
+        assert!(looks.contains("Lowercase(Command)) <> 1"));
+        for key in ["CLSID", "AppID"] {
+            assert!(deletes.contains(&format!(r"'Software\Classes\{key}\' + Id)")));
+        }
+        assert!(script.contains(&format!("ComClass = '{SLIDE_CLSID}';")));
+        assert!(script.contains(&format!("OldComClass = '{ARKE_CLSID}';")));
+        for (id, uses) in [("ComClass", 2), ("OldComClass", 3)] {
+            let calls = script.matches(&format!("ForgetComClass({id});")).count();
+            assert_eq!(calls, uses, "{id}");
+        }
+        assert!(body("procedure DeinitializeSetup;").contains(
+            "if Installed and Back and HadComClass then\n    ForgetComClass(OldComClass);"
+        ));
+        // Looked at before the new one is written.
+        assert!(body("function PrepareToInstall(").contains("HadComClass := "));
+    }
+
+    /// What an Arke that opens folders registered, on top of `reg`.
+    fn register_arke(reg: &MemoryRegistry) {
+        const ARKE: &str = r"C:\Program Files\Arke\arke.exe";
+        reg.put(ARKE_SERVER, "", &format!(r#""{ARKE}""#));
+        for (verb, args) in FOLDER_VERBS {
+            reg.put(&verb_key(verb), "", &format!(r#""{ARKE}"{args}"#));
+            reg.put(&verb_key(verb), "DelegateExecute", ARKE_CLSID);
+        }
+        reg.put(WIN_E_CMD, "", &format!(r#""{ARKE}" --home"#));
+        reg.put(WIN_E_CMD, "DelegateExecute", "");
+    }
+
+    /// Slide's registration leaves Arke's class as it is, and undone it puts back all that Arke
+    /// had: its class id and empty values are Arke's beside Arke's command.
+    #[test]
+    fn an_arke_gets_its_registration_back() {
+        for mode in [VerbMode::Com, VerbMode::Command] {
+            let reg = MemoryRegistry::default();
+            let backup = MemoryBackup::default();
+            register_arke(&reg);
+            let before = reg.snapshot();
+            let class = reg.text(ARKE_SERVER, "");
+            apply_mode(&reg, &backup, exe(), true, mode).unwrap();
+            assert_eq!(reg.text(OPEN_CMD, "").unwrap(), cmd(EXE));
+            assert_eq!(reg.text(ARKE_SERVER, ""), class, "{mode:?}");
+            // Again, as at each start, and without Win+E.
+            apply_mode(&reg, &backup, exe(), true, mode).unwrap();
+            apply_mode(&reg, &backup, exe(), false, mode).unwrap();
+            restore(&reg, &backup).unwrap();
+            assert_eq!(reg.snapshot(), before, "{mode:?}");
+        }
+    }
+
+    /// An Arke that took folders over since keeps them when Slide's registration is undone, with a
+    /// backup or without.
+    #[test]
+    fn an_arke_that_took_over_keeps_folders() {
+        for has_backup in [true, false] {
+            let reg = MemoryRegistry::default();
+            let backup = MemoryBackup::default();
+            apply_mode(&reg, &backup, exe(), true, VerbMode::Com).unwrap();
+            register_arke(&reg);
+            let arkes = MemoryRegistry::default();
+            register_arke(&arkes);
+            if !has_backup {
+                *backup.0.lock() = None;
+            }
+            restore(&reg, &backup).unwrap();
+            assert_eq!(reg.snapshot(), arkes.snapshot(), "backup: {has_backup}");
+        }
+    }
+
+    /// What Slide 0.20.0 registered: the class has the old id, and an Arke's that was there is only
+    /// in the backup, without the `DelegateExecute` values.
+    fn register_0_20(reg: &MemoryRegistry, backup: &MemoryBackup, exe: &Path) {
+        apply_mode(reg, backup, exe, true, VerbMode::OldCom).unwrap();
+        let mut saved = backup.load().unwrap().unwrap();
+        saved.entries.retain(|e| e.key != COM_SERVER);
+        for entry in &mut saved.entries {
+            entry.prior = entry.prior.take().filter(|p| !entry.ours.matches(p));
+        }
+        backup.save(&saved).unwrap();
+        reg.delete_value(COM_SERVER, "").unwrap();
+        delete_empty(reg, managed_chain(COM_SERVER)).unwrap();
+    }
+
+    /// Once the verbs name Slide's own class, the one with the old id goes, whoever's exe it starts
+    /// as long as that is this Slide or one that is gone; an Arke's that was there before is back.
+    #[test]
+    fn the_class_with_the_old_id_goes() {
+        for registered in [EXE, r"C:\Gone\slide-0.20.0.exe"] {
+            let reg = MemoryRegistry::default();
+            let backup = MemoryBackup::default();
+            register_0_20(&reg, &backup, Path::new(registered));
+            apply_mode(&reg, &backup, exe(), true, VerbMode::Com).unwrap();
+            assert!(drop_old_class(&reg, &backup, exe(), &|_| false).unwrap());
+            assert_eq!(reg.text(ARKE_SERVER, ""), None);
+            assert!(
+                !drop_old_class(&reg, &backup, exe(), &|_| false).unwrap(),
+                "once"
+            );
+            restore(&reg, &backup).unwrap();
+            assert!(reg.snapshot().is_empty(), "{:?}", reg.snapshot());
+        }
+
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        register_arke(&reg);
+        let arkes = reg.text(ARKE_SERVER, "");
+        register_0_20(&reg, &backup, exe());
+        assert_eq!(reg.text(ARKE_SERVER, "").unwrap(), format!(r#""{EXE}""#));
+        apply_mode(&reg, &backup, exe(), true, VerbMode::Com).unwrap();
+        assert!(drop_old_class(&reg, &backup, exe(), &|_| true).unwrap());
+        assert_eq!(reg.text(ARKE_SERVER, ""), arkes, "Arke's is back");
+        assert!(!drop_old_class(&reg, &backup, exe(), &|_| true).unwrap());
+        assert_eq!(reg.text(ARKE_SERVER, ""), arkes);
+        restore(&reg, &backup).unwrap();
+        assert_eq!(reg.text(ARKE_SERVER, ""), arkes);
+        assert_eq!(
+            reg.text(OPEN_CMD, "").unwrap(),
+            cmd(r"C:\Program Files\Arke\arke.exe")
+        );
+    }
+
+    /// Another Slide that is there keeps the class it registered with the old id.
+    #[test]
+    fn another_slide_keeps_its_class_with_the_old_id() {
+        let reg = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        let other = r#""D:\Tools\slide-0.20.0.exe""#;
+        reg.put(ARKE_SERVER, "", other);
+        assert!(!drop_old_class(&reg, &backup, exe(), &|_| true).unwrap());
+        assert_eq!(reg.text(ARKE_SERVER, "").as_deref(), Some(other));
+    }
+
+    /// The old id stays in use only where programs running as administrator know no other, and
+    /// never while it is an Arke's.
+    #[test]
+    fn the_old_id_is_kept_for_programs_run_as_administrator() {
+        let user = MemoryRegistry::default();
+        let all = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        let there = |_: &Path| true;
+        let serves = || old_class_serves(&user, &all, &backup, exe(), &there);
+        let answers = || answers_old_class(&user, &all, &backup);
+        register_0_20(&user, &backup, exe());
+        assert!(!serves(), "nothing registered for them");
+        assert!(answers());
+
+        let (class, app_id) = (
+            format!(r"{CLASSES}\CLSID\{ARKE_CLSID}"),
+            format!(r"{CLASSES}\AppID\{ARKE_CLSID}"),
+        );
+        all.put(ARKE_SERVER, "", &format!(r#""{EXE}""#));
+        assert!(!serves(), "it would start Slide as administrator");
+        all.put(&class, "AppID", ARKE_CLSID);
+        all.put(&app_id, "RunAs", machine::RUN_AS);
+        assert!(serves() && answers());
+
+        user.put(ARKE_SERVER, "", r#""C:\Program Files\Arke\arke.exe""#);
+        assert!(!serves() && !answers(), "an Arke's now");
+        user.put(ARKE_SERVER, "", &format!(r#""{EXE}""#));
+        all.put(ARKE_SERVER, "", r#""C:\Program Files\Arke\arke.exe""#);
+        assert!(!serves() && !answers(), "an Arke's for all users");
+        all.put(ARKE_SERVER, "", &format!(r#""{EXE}""#));
+        machine::register(&all, exe()).unwrap();
+        assert!(!serves(), "the new one is there");
+        assert!(answers(), "for accounts that still name the old one");
+
+        let user = MemoryRegistry::default();
+        let backup = MemoryBackup::default();
+        register_arke(&user);
+        register_0_20(&user, &backup, exe());
+        assert!(
+            !answers_old_class(&user, &all, &backup),
+            "Arke's before 0.20.0 took it"
+        );
+    }
+
     /// Problem reports say who handles Win+E and the folder verbs, by exe name only.
     #[test]
     fn describes_who_handles_each_command() {
@@ -1337,7 +1727,7 @@ mod tests {
         );
         reg.put(EXPLORE_CMD, "DelegateExecute", STOCK_DELEGATE);
         reg.put(NEW_WINDOW_CMD, "", &format!(r#""{EXE}" --new-window "%1""#));
-        reg.put(NEW_WINDOW_CMD, "DelegateExecute", ARKE_CLSID);
+        reg.put(NEW_WINDOW_CMD, "DelegateExecute", SLIDE_CLSID);
         reg.put(WIN_E_CMD, "", r#""C:\Files\Files.App.Launcher.exe""#);
         reg.put(WIN_E_CMD, "DelegateExecute", "");
         reg.put(COM_SERVER, "", &format!(r#""{EXE}""#));
@@ -1384,7 +1774,7 @@ mod tests {
         assert!(lines.iter().all(|l| !l.contains("private")), "no path");
 
         // With a `DelegateExecute` the command line isn't run, so it isn't the cause.
-        user.put(DIR_OPEN, "DelegateExecute", ARKE_CLSID);
+        user.put(DIR_OPEN, "DelegateExecute", SLIDE_CLSID);
         let lines = describe_open_commands(&user, &machine, &there);
         assert!(lines[4].contains("No Directory or Drive open command"));
     }
@@ -2011,13 +2401,13 @@ mod tests {
         assert_eq!(applied.written, 3, "only the three DelegateExecute values");
         assert_eq!(
             reg.text(NEW_WINDOW_CMD, "DelegateExecute").as_deref(),
-            Some(ARKE_CLSID)
+            Some(SLIDE_CLSID)
         );
         assert_eq!(applied.repaired, 0);
         for key in [OPEN_CMD, EXPLORE_CMD] {
             assert_eq!(
                 reg.text(key, "DelegateExecute").as_deref(),
-                Some(ARKE_CLSID)
+                Some(SLIDE_CLSID)
             );
             assert_eq!(reg.text(key, "").unwrap(), cmd(EXE));
         }
@@ -2069,7 +2459,7 @@ mod tests {
         for key in [OPEN_CMD, EXPLORE_CMD, NEW_WINDOW_CMD] {
             assert_eq!(
                 reg.text(key, "DelegateExecute").as_deref(),
-                Some(ARKE_CLSID)
+                Some(SLIDE_CLSID)
             );
         }
         restore(&reg, &backup).unwrap();

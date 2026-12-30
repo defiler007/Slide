@@ -11,7 +11,8 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
 - "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Slide in the Start
   menu" one in your Start menu folder.
 - Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick
-  "Remember".
+  "Remember". Their names begin with `Slide:`. Up to 0.20.0 they began with `Arke:`; those are copied
+  once and stay, as an Arke may use them, until Slide is removed from a PC without one.
 - Tags you put on a file or folder are kept in `%APPDATA%\Slide\tags.jsonl`, and their names and colors
   with the item itself, so they are found again when another program moves it: on NTFS and ReFS drives
   and most file servers in a stream beside its data, `arke.tags` (Arke reads the same one), on Linux
@@ -33,8 +34,9 @@ approval; it also writes the COM class described below.
 Settings › Search › Live updates installs a small Windows service, with administrator approval. It
 reads only the file system's change journal and master file table, never file contents, and never
 reports names inside other users' profile folders. Windows keeps it under
-`HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\ArkeIndex`. You can remove it from the same
-place.
+`HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SlideIndex`. One that Slide 0.20.0 or older
+installed is called `ArkeIndex` there and goes on working; installing it again replaces it. An `ArkeIndex`
+that runs Arke's own program is Arke's: Slide leaves it alone. You can remove Slide's from the same place.
 
 ## Open folders in Slide
 
@@ -50,8 +52,16 @@ File Explorer. Only with "Win+E opens Slide too", the Win+E handler as well.
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
 read per-user registrations, so turning the setting on also asks once for administrator approval to
 register Slide's folder-open COM class under `HKEY_LOCAL_MACHINE\Software\Classes` (`CLSID` and `AppID`
-`{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}`, with "run as the signed-in user", so Slide never runs as
+`{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}`, with "run as the signed-in user", so Slide never runs as
 administrator). Declined, only those programs keep using File Explorer.
+
+**Up to Slide 0.20.0** the class had Arke's id, `{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}`. Slide moves to its
+own at the first start after the update and removes the old one for your account; an Arke's class that
+was there before comes back. Where the old one was approved for programs running as administrator, it
+stays in use, so the update doesn't ask again; turning the setting off removes it, and turning it on
+again registers the new one. Setup for all users registers the new one itself and removes the old one
+with the update after. A class or verbs that start `arke.exe` are Arke's: Slide leaves the class alone,
+and puts the verbs back when you turn the setting off.
 
 **Undoing it.** Whatever was there before is saved to `%APPDATA%\Slide\folder-handler-backup.json` and
 put back exactly when you turn the setting off or run `slide --restore-explorer`. Turning it off or

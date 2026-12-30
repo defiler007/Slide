@@ -32,6 +32,9 @@ pub(crate) struct Handler {
     /// Where the machine-wide class's jobs go when the setting changes (#451, #629); only the
     /// resident Arke has them.
     machine_jobs: Option<flume::Sender<machine_class::Job>>,
+    /// The machine-wide registry, only read: whether Slide still needs the class with the old id
+    /// ([`folder_handler::old_class_serves`]).
+    machine: Option<Arc<dyn Registry>>,
 }
 
 impl Handler {
@@ -45,11 +48,14 @@ impl Handler {
         }
         let exe = crate::paths::own_exe().ok()?;
         let dir = settings_dir()?;
-        Some(Self::new(
-            Arc::new(super::registry::UserRegistry),
-            Arc::new(FileBackup(dir.join(folder_handler::BACKUP_FILE))),
-            exe,
-        ))
+        Some(
+            Self::new(
+                Arc::new(super::registry::UserRegistry),
+                Arc::new(FileBackup(dir.join(folder_handler::BACKUP_FILE))),
+                exe,
+            )
+            .with_machine(Arc::new(super::registry::MachineRegistry)),
+        )
     }
 
     pub(crate) fn new(
@@ -63,7 +69,14 @@ impl Handler {
             exe,
             com_check: None,
             machine_jobs: None,
+            machine: None,
         }
+    }
+
+    /// Lets the handler look at the machine-wide registry `machine`.
+    pub(crate) fn with_machine(mut self, machine: Arc<dyn Registry>) -> Self {
+        self.machine = Some(machine);
+        self
     }
 
     /// Lets `check` decide whether the folder verbs use COM each time the handler is registered.
@@ -79,48 +92,75 @@ impl Handler {
         self
     }
 
+    /// Whether programs running as administrator reach Slide only by the class with the old id.
+    fn old_class_serves(&self) -> bool {
+        self.machine.as_ref().is_some_and(|machine| {
+            folder_handler::old_class_serves(
+                &*self.registry,
+                &**machine,
+                &*self.backup,
+                &self.exe,
+                &|path| path.exists(),
+            )
+        })
+    }
+
     /// Registers the handler. Without a check the verbs keep reaching Arke the way they do now.
     /// With one, only the COM class (and its backup entry) goes in first, since the check needs
     /// it; the folder verbs are written once, after the check, straight in the mode it found. So
     /// when COM works they never hold an empty `DelegateExecute` on the way, not even while
-    /// repairing a registration (#540). A check that passes again changes nothing.
+    /// repairing a registration (#540). A check that passes again changes nothing. The class with the
+    /// old id goes last, when no verb names it any more.
     fn register(&self, win_e: bool) -> Result<folder_handler::Applied, folder_handler::Error> {
-        let now = if folder_handler::uses_com(&*self.registry) {
+        let com = if self.old_class_serves() {
+            VerbMode::OldCom
+        } else {
             VerbMode::Com
+        };
+        let now = if folder_handler::uses_com(&*self.registry) {
+            com
         } else {
             verbs_without_com()
         };
         let Some(check) = &self.com_check else {
-            return folder_handler::apply_mode(
-                &*self.registry,
-                &*self.backup,
-                &self.exe,
-                win_e,
-                now,
-            );
+            return self.apply(win_e, now);
         };
         let class = folder_handler::register_com_class(&*self.registry, &*self.backup, &self.exe)?;
-        let mode = if check() {
-            VerbMode::Com
-        } else {
-            verbs_without_com()
-        };
+        let mode = if check() { com } else { verbs_without_com() };
         if mode != now {
             log::info!(
                 "folder handler: folder verbs {}",
                 match mode {
-                    VerbMode::Com => "call Arke over COM",
+                    VerbMode::Com | VerbMode::OldCom => "call Arke over COM",
                     VerbMode::Command => "run the command (COM does not reach Arke)",
                 }
             );
         }
-        let verbs =
-            folder_handler::apply_mode(&*self.registry, &*self.backup, &self.exe, win_e, mode)?;
+        let verbs = self.apply(win_e, mode)?;
         Ok(folder_handler::Applied {
             written: class.written + verbs.written,
             repaired: class.repaired + verbs.repaired,
             dropped: verbs.dropped,
         })
+    }
+
+    /// Writes the verbs as `mode` says, then takes away the class with the old id when they don't
+    /// need it.
+    fn apply(
+        &self,
+        win_e: bool,
+        mode: VerbMode,
+    ) -> Result<folder_handler::Applied, folder_handler::Error> {
+        let (registry, backup) = (&*self.registry, &*self.backup);
+        let applied = folder_handler::apply_mode(registry, backup, &self.exe, win_e, mode)?;
+        if mode != VerbMode::OldCom {
+            match folder_handler::drop_old_class(registry, backup, &self.exe, &|p| p.exists()) {
+                Ok(true) => log::info!("folder handler: the COM class with the old id is gone"),
+                Ok(false) => {}
+                Err(err) => log::warn!("folder handler: the old COM class stays: {err}"),
+            }
+        }
+        Ok(applied)
     }
 
     /// At startup with the setting on: deletes the per-user COM class and writes it again for
@@ -219,6 +259,20 @@ impl Handler {
             }
         }
     }
+}
+
+/// Whether programs running as administrator reach this Slide only by the class with the old id
+/// (`machine_class`). Reads the registry.
+pub(super) fn old_class_serves() -> bool {
+    Handler::real().is_some_and(|handler| handler.old_class_serves())
+}
+
+/// Whether this Slide still answers to the old class id (`folder_com`). Reads the registry.
+pub(super) fn answers_old_class() -> bool {
+    Handler::real().is_some_and(|handler| {
+        let machine = &super::registry::MachineRegistry;
+        folder_handler::answers_old_class(&*handler.registry, machine, &*handler.backup)
+    })
 }
 
 /// How the folder verbs reach Arke when COM is not known to: the check failed (DCOM was seen to
@@ -589,7 +643,7 @@ mod tests {
     const DIR_CMD: &str = r"Software\Classes\Folder\shell\open\command";
     const EXPLORE_CMD: &str = r"Software\Classes\Folder\shell\explore\command";
     const COM_SERVER: &str =
-        r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
+        r"Software\Classes\CLSID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}\LocalServer32";
     const STOCK_DELEGATE: &str = "{11dbb47c-a525-400b-9e80-a54615a090c0}";
 
     fn wait_for(cx: &mut TestAppContext, what: &str, done: impl Fn() -> bool) {
@@ -817,9 +871,9 @@ mod tests {
         };
         let delegate = || reg.text(DIR_CMD, "DelegateExecute");
         handler(true).sync(true, false);
-        assert_eq!(delegate().as_deref(), Some(folder_handler::ARKE_CLSID));
+        assert_eq!(delegate().as_deref(), Some(folder_handler::SLIDE_CLSID));
         handler(false).sync(true, false);
-        assert_eq!(delegate().as_deref(), Some(folder_handler::ARKE_CLSID));
+        assert_eq!(delegate().as_deref(), Some(folder_handler::SLIDE_CLSID));
         reaches.store(false, Ordering::SeqCst);
         handler(true).sync(true, false);
         assert_eq!(delegate().as_deref(), Some(""));
@@ -874,7 +928,7 @@ mod tests {
         VERBS.iter().any(|verb| {
             value(state, verb, "").is_some()
                 && value(state, verb, "delegateexecute")
-                    .is_none_or(|id| !id.eq_ignore_ascii_case(folder_handler::ARKE_CLSID))
+                    .is_none_or(|id| !id.eq_ignore_ascii_case(folder_handler::SLIDE_CLSID))
         })
     }
 
@@ -891,7 +945,7 @@ mod tests {
         value(state, COM_SERVER, "").is_none()
             && VERBS.iter().any(|verb| {
                 value(state, verb, "delegateexecute")
-                    .is_some_and(|id| id.eq_ignore_ascii_case(folder_handler::ARKE_CLSID))
+                    .is_some_and(|id| id.eq_ignore_ascii_case(folder_handler::SLIDE_CLSID))
             })
     }
 
@@ -984,7 +1038,7 @@ mod tests {
         for key in [DIR_CMD, EXPLORE_CMD] {
             assert_eq!(
                 rec.reg.text(key, "DelegateExecute").as_deref(),
-                Some(folder_handler::ARKE_CLSID)
+                Some(folder_handler::SLIDE_CLSID)
             );
         }
         assert!(
@@ -1008,7 +1062,7 @@ mod tests {
         handler(r"E:\New\slide.exe").sync(true, false);
         assert_eq!(
             rec.reg.text(DIR_CMD, "DelegateExecute").as_deref(),
-            Some(folder_handler::ARKE_CLSID)
+            Some(folder_handler::SLIDE_CLSID)
         );
 
         assert!(!rec.states.lock().is_empty(), "writes were recorded");
@@ -1062,7 +1116,7 @@ mod tests {
             handler.sync(true, true);
             assert_eq!(
                 rec.reg.text(EXPLORE_CMD, "DelegateExecute").as_deref(),
-                Some(folder_handler::ARKE_CLSID),
+                Some(folder_handler::SLIDE_CLSID),
                 "{order}"
             );
             if order == "reversed" {
@@ -1087,6 +1141,111 @@ mod tests {
                 rec.states.lock()
             );
         }
+    }
+
+    const OLD_SERVER: &str =
+        r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
+
+    /// Registers folders as Slide 0.20.0 did, its class under the old id only, with its backup.
+    fn register_0_20(reg: &dyn Registry, backup: &MemoryBackup, exe: &Path) {
+        folder_handler::apply_mode(reg, backup, exe, true, VerbMode::OldCom).unwrap();
+        let mut saved = backup.load().unwrap().unwrap();
+        saved.entries.retain(|e| e.key != COM_SERVER);
+        backup.save(&saved).unwrap();
+        reg.delete_value(COM_SERVER, "").unwrap();
+        for key in [COM_SERVER, COM_SERVER.rsplit_once('\\').unwrap().0] {
+            reg.delete_key_if_empty(key).unwrap();
+        }
+    }
+
+    /// The first start after an update from 0.20.0: the verbs go from the old class to Slide's own
+    /// and are never without one that is registered; an Arke's that Slide had taken is back, and
+    /// turning off leaves what was there before 0.20.0.
+    #[test]
+    fn an_update_moves_folders_to_slides_own_class() {
+        for arke in [None, Some(r#""C:\Program Files\Arke\arke.exe""#)] {
+            let rec = Arc::new(Recording::default());
+            let backup = Arc::new(MemoryBackup::default());
+            let exe = PathBuf::from(r"C:\Apps\Slide\slide.exe");
+            rec.reg.put(DIR_CMD, "DelegateExecute", STOCK_DELEGATE);
+            if let Some(arke) = arke {
+                rec.reg.put(OLD_SERVER, "", arke);
+            }
+            let before = rec.reg.snapshot();
+            register_0_20(&rec.reg, &backup, &exe);
+            let handler = Handler::new(
+                Arc::clone(&rec) as Arc<dyn Registry>,
+                Arc::clone(&backup) as Arc<dyn BackupStore>,
+                exe,
+            )
+            .with_com_check(Arc::new(|| true))
+            .with_machine(Arc::new(MemoryRegistry::default()));
+            handler.repair_com_server();
+            // The start writes the class anew, as ever, while the running Slide answers for it.
+            rec.states.lock().clear();
+            let broken = |state: &[(String, String, String)]| {
+                VERBS.iter().any(|verb| {
+                    let id = value(state, verb, "delegateexecute").unwrap_or_default();
+                    let server = format!(r"Software\Classes\CLSID\{id}\LocalServer32");
+                    value(state, verb, "").is_none()
+                        || value(state, &server, "").is_none_or(|exe| !exe.contains("slide.exe"))
+                })
+            };
+            handler.sync(true, true);
+            assert!(!broken(&rec.reg.snapshot()));
+            assert_eq!(rec.count(broken), 0, "{:?}", rec.states.lock());
+            for key in VERBS {
+                assert_eq!(
+                    rec.reg.text(key, "DelegateExecute").as_deref(),
+                    Some(folder_handler::SLIDE_CLSID)
+                );
+            }
+            assert_eq!(rec.reg.text(OLD_SERVER, "").as_deref(), arke);
+            handler.sync(false, true);
+            assert_eq!(rec.reg.snapshot(), before, "{arke:?}");
+        }
+    }
+
+    /// Where programs running as administrator know only the class with the old id, the verbs keep
+    /// it, at each start, until the new one is registered for them too.
+    #[test]
+    fn the_verbs_keep_the_old_class_until_all_programs_know_the_new_one() {
+        use arke_core::folder_handler::{ARKE_CLSID, SLIDE_CLSID, machine};
+        let reg = Arc::new(MemoryRegistry::default());
+        let all = Arc::new(MemoryRegistry::default());
+        let backup = Arc::new(MemoryBackup::default());
+        let exe = PathBuf::from(r"C:\Apps\Slide\slide.exe");
+        register_0_20(&*reg, &backup, &exe);
+        let class = OLD_SERVER.rsplit_once('\\').unwrap().0;
+        all.put(&class.replace("CLSID", "AppID"), "RunAs", machine::RUN_AS);
+        all.put(class, "AppID", ARKE_CLSID);
+        all.put(OLD_SERVER, "", r#""C:\Apps\Slide\slide.exe""#);
+        let handler = |check: bool| {
+            let handler = Handler::new(
+                Arc::clone(&reg) as Arc<dyn Registry>,
+                Arc::clone(&backup) as Arc<dyn BackupStore>,
+                exe.clone(),
+            )
+            .with_machine(Arc::clone(&all) as Arc<dyn Registry>);
+            if check {
+                handler.with_com_check(Arc::new(|| true))
+            } else {
+                handler
+            }
+        };
+        let delegate = || reg.text(DIR_CMD, "DelegateExecute");
+        for resident in [true, false, true] {
+            handler(resident).repair_com_server();
+            handler(resident).sync(true, false);
+            assert_eq!(delegate().as_deref(), Some(ARKE_CLSID));
+            assert!(reg.text(OLD_SERVER, "").is_some() && reg.text(COM_SERVER, "").is_some());
+        }
+        machine::register(&*all, &exe).unwrap();
+        handler(true).sync(true, false);
+        assert_eq!(delegate().as_deref(), Some(SLIDE_CLSID));
+        assert_eq!(reg.text(OLD_SERVER, ""), None);
+        handler(true).sync(false, false);
+        assert!(reg.snapshot().is_empty(), "{:?}", reg.snapshot());
     }
 
     #[gpui::test]

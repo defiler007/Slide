@@ -12,7 +12,8 @@
 //!    file gets "Open folders in Arke" turned off.
 //! 4. Remove the `.slide` file type (`platform/windows/file_type.rs`).
 //! 5. Delete the Start menu and "Start with Windows" shortcuts.
-//! 6. Delete saved SFTP/WebDAV passwords (Credential Manager, `Arke:<host>`).
+//! 6. Delete saved SFTP/WebDAV passwords (Credential Manager, `Slide:...`; without an Arke also
+//!    `Arke:...`, their names up to 0.20.0).
 //! 7. Clear the taskbar jump list.
 //! 8. Delete `%LOCALAPPDATA%\Slide` (index, log, downloaded updates) and, unless settings are
 //!    kept, `%APPDATA%\Slide` (settings, workspaces, trusted host keys).
@@ -22,7 +23,9 @@
 //!    then removes the files, the Start menu shortcut and the entry in Settings > Apps; "Remove
 //!    Arke from this PC" starts that uninstaller instead.
 //!
-//! - Another copy of Arke for this user (see [`other_copies`]) shares the search service, the folder
+//! - An Arke this user has shares nothing with Slide. Only the passwords saved up to 0.20.0 have
+//!   names that could be its: they stay while there is one.
+//! - Another copy of Slide for this user (see [`SLIDE`]) shares the search service, the folder
 //!   handler, saved passwords, the jump list and both data folders. While one is left, only this
 //!   copy's exe (and what points at it: the folder handler, the `.slide` file type, the "Start with
 //!   Windows" shortcut) goes, and only a resident process running this exe is asked to quit.
@@ -93,8 +96,11 @@ pub(crate) struct Machine {
     pub(crate) service: bool,
     /// Only touch the profile folders and the exe (see `ARKE_UNINSTALL_SANDBOX`).
     pub(crate) sandbox: bool,
-    /// Other copies of Arke this user keeps ([`other_copies`]).
+    /// Other copies of Slide this user keeps ([`Program::copies`]).
     pub(crate) others: Vec<PathBuf>,
+    /// An Arke this user has. The passwords Slide saved up to 0.20.0 have the names Arke gives its
+    /// own, so removing them would take them from it.
+    pub(crate) arke: Option<PathBuf>,
     /// What every copy shares but that points at this exe, so it goes with it.
     pub(crate) ours: Ours,
 }
@@ -141,7 +147,8 @@ impl Machine {
             .as_ref()
             .is_none_or(|a| ours(crate::platform::windows::autostart_shortcut(a)));
         Some(Self {
-            others: other_copies(&exe),
+            others: SLIDE.copies(&exe),
+            arke: ARKE.copies(&exe).into_iter().next(),
             ours: Ours {
                 folder_handler: crate::platform::windows::folder_handler::handled_by_this_exe(),
                 file_type: crate::platform::windows::file_type::opens_this_exe(),
@@ -159,52 +166,98 @@ impl Machine {
     }
 }
 
-/// The installer's entry in Settings > Apps (`AppId` in `installer/slide.iss`).
-const SETUP_UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1";
+/// The installers' entries in Settings > Apps: Slide's (`AppId` in `installer/slide.iss`), and
+/// Arke's, which Slide had as well up to 0.20.0. The exe in the folder says which one it is.
+const SETUP_UNINSTALL_KEYS: [&str; 2] = [
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{C34FE0C9-0C0C-45F7-B75A-601A000B2719}_is1",
+    r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{3593FF9D-559F-4CAF-98F5-21A310C846D4}_is1",
+];
 
-/// Other copies of Arke this user has: installed by the installer (for this user or for all
-/// users), by winget or by Scoop, in the usual per-user folder, or running now in this session
-/// (a portable copy). They share the search service, the folder handler, saved passwords, the
-/// jump list and the data folders with this one. Only reads.
-pub(crate) fn other_copies(exe: &Path) -> Vec<PathBuf> {
-    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-    let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
-    let mut candidates: Vec<PathBuf> = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
-        .into_iter()
-        .filter_map(|root| {
-            crate::platform::windows::read_reg_string(root, SETUP_UNINSTALL_KEY, "InstallLocation")
-        })
-        .map(|dir| PathBuf::from(dir).join("slide.exe"))
-        .collect();
-    if let Some(local) = env("LOCALAPPDATA") {
-        candidates.push(local.join(r"Programs\Slide\slide.exe"));
-        // winget's portable install: Packages\defiler007.Slide_<source>\slide.exe
-        if let Ok(dirs) = std::fs::read_dir(local.join(r"Microsoft\WinGet\Packages")) {
-            candidates.extend(
-                dirs.flatten()
-                    .filter(|d| {
-                        d.file_name()
-                            .to_string_lossy()
-                            .starts_with("defiler007.Slide_")
-                    })
-                    .map(|d| d.path().join("slide.exe")),
-            );
-        }
-    }
-    let scoop_roots = [
-        env("SCOOP"),
-        env("SCOOP_GLOBAL"),
-        env("USERPROFILE").map(|p| p.join("scoop")),
-        env("ProgramData").map(|p| p.join("scoop")),
-    ];
-    candidates.extend(
-        scoop_roots
+/// A program whose copies are looked for.
+struct Program {
+    /// Its folder below `Programs`; in lower case the name of its exe and what Scoop calls it.
+    name: &'static str,
+    /// Its id with winget.
+    winget: &'static str,
+}
+
+/// Other copies share the search service, the folder handler, saved passwords, the jump list and
+/// the data folders with this one.
+const SLIDE: Program = Program {
+    name: "Slide",
+    winget: "defiler007.Slide",
+};
+
+/// Uses the names Slide had for saved passwords up to 0.20.0.
+const ARKE: Program = Program {
+    name: "Arke",
+    winget: "Koimsurai.Arke",
+};
+
+impl Program {
+    /// The copies this user has besides `exe`: installed by the installer (for this user or for
+    /// all users), by winget or by Scoop, in the usual per-user folder, or running now in this
+    /// session (a portable copy). Only reads.
+    fn copies(&self, exe: &Path) -> Vec<PathBuf> {
+        use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+        let setup: Vec<PathBuf> = [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
             .into_iter()
-            .flatten()
-            .map(|root| root.join(r"apps\slide\current\slide.exe")),
-    );
-    candidates.extend(running_copies());
-    distinct_others(exe, candidates)
+            .flat_map(|root| SETUP_UNINSTALL_KEYS.map(|key| (root, key)))
+            .filter_map(|(root, key)| {
+                crate::platform::windows::read_reg_string(root, key, "InstallLocation")
+            })
+            .map(PathBuf::from)
+            .collect();
+        let env = |name: &str| std::env::var_os(name).map(PathBuf::from);
+        let mut candidates = self.places(&setup, env);
+        candidates.extend(running().into_iter().filter(|path| self.is_exe(path)));
+        distinct_others(exe, candidates)
+    }
+
+    /// Where the exes of installed copies are, if there are any. `setup`: the folders the installer
+    /// says it used.
+    fn places(&self, setup: &[PathBuf], env: impl Fn(&str) -> Option<PathBuf>) -> Vec<PathBuf> {
+        let lower = self.name.to_lowercase();
+        let exe = format!("{lower}.exe");
+        let mut places: Vec<PathBuf> = setup.iter().map(|dir| dir.join(&exe)).collect();
+        if let Some(local) = env("LOCALAPPDATA") {
+            places.push(local.join("Programs").join(self.name).join(&exe));
+            // winget's portable install: Packages\<id>_<source>\<exe>
+            if let Ok(dirs) = std::fs::read_dir(local.join(r"Microsoft\WinGet\Packages")) {
+                let package = format!("{}_", self.winget);
+                places.extend(
+                    dirs.flatten()
+                        .filter(|d| d.file_name().to_string_lossy().starts_with(&package))
+                        .map(|d| d.path().join(&exe)),
+                );
+            }
+        }
+        let scoop_roots = [
+            env("SCOOP"),
+            env("SCOOP_GLOBAL"),
+            env("USERPROFILE").map(|p| p.join("scoop")),
+            env("ProgramData").map(|p| p.join("scoop")),
+        ];
+        places.extend(
+            scoop_roots
+                .into_iter()
+                .flatten()
+                .map(|root| root.join("apps").join(&lower).join("current").join(&exe)),
+        );
+        places
+    }
+
+    /// Whether `path` is named as a copy of this program is (`slide*.exe`): not its search service,
+    /// nor Slide Reports.
+    fn is_exe(&self, path: &Path) -> bool {
+        let lower = |part: Option<&std::ffi::OsStr>| {
+            part.map_or_default(|text| text.to_string_lossy().to_lowercase())
+        };
+        let stem = lower(path.file_stem());
+        let rest = stem.strip_prefix(&self.name.to_lowercase());
+        lower(path.extension()) == "exe"
+            && rest.is_some_and(|rest| !matches!(rest, "-indexd" | "-reports"))
+    }
 }
 
 /// `candidates` that are files, aren't `exe` and aren't listed twice.
@@ -219,9 +272,8 @@ fn distinct_others(exe: &Path, candidates: impl IntoIterator<Item = PathBuf>) ->
     out
 }
 
-/// The exes of Arke processes in this session (`arke*.exe`, not the search service, which runs
-/// in session 0 as `slide-indexd.exe`).
-fn running_copies() -> Vec<PathBuf> {
+/// The exes of the processes in this session.
+fn running() -> Vec<PathBuf> {
     use windows::Win32::System::ProcessStatus::EnumProcesses;
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     let mut pids = vec![0u32; 4096];
@@ -243,15 +295,6 @@ fn running_copies() -> Vec<PathBuf> {
     pids.into_iter()
         .filter(|&pid| pid != 0 && session(pid) == mine)
         .filter_map(crate::instance::process_exe)
-        .filter(|path| {
-            let is_exe = path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("exe"));
-            let stem = path
-                .file_stem()
-                .map_or_default(|n| n.to_string_lossy().to_lowercase());
-            is_exe && stem.starts_with("slide") && stem != "slide-indexd"
-        })
         .collect()
 }
 
@@ -275,7 +318,10 @@ pub(crate) enum Step {
     /// `.slide` files no longer open with Slide.
     RemoveFileType,
     DeleteShortcut(Shortcut, PathBuf),
-    ForgetPasswords,
+    /// `old_names`: also the ones saved up to 0.20.0, whose names an Arke uses.
+    ForgetPasswords {
+        old_names: bool,
+    },
     ClearJumpList,
     /// `%LOCALAPPDATA%\Slide`: rebuilt by Arke, nothing of the user's.
     DeleteData(PathBuf),
@@ -325,7 +371,9 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
         ));
     }
     if !m.sandbox {
-        steps.push(Step::ForgetPasswords);
+        steps.push(Step::ForgetPasswords {
+            old_names: m.arke.is_none(),
+        });
         steps.push(Step::ClearJumpList);
     }
     if let Some(local) = &m.local_appdata {
@@ -536,7 +584,7 @@ pub(crate) fn label(step: &Step) -> String {
         Step::RemoveFileType => t!("uninstall.step_file_type"),
         Step::DeleteShortcut(Shortcut::StartMenu, _) => t!("uninstall.step_start_menu"),
         Step::DeleteShortcut(Shortcut::Startup, _) => t!("uninstall.step_startup"),
-        Step::ForgetPasswords => t!("uninstall.step_passwords"),
+        Step::ForgetPasswords { .. } => t!("uninstall.step_passwords"),
         Step::ClearJumpList => t!("uninstall.step_jump_list"),
         Step::DeleteData(p) => t!("uninstall.step_data", path = path(p)),
         Step::DeleteSettings(p) => t!("uninstall.step_settings", path = path(p)),
@@ -620,7 +668,7 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
             crate::platform::windows::remove_shortcut(path)
                 .map_or_else(|e| io_error(&e), |()| Outcome::Done(None))
         }
-        Step::ForgetPasswords => match arke_remote::creds::forget_all() {
+        Step::ForgetPasswords { old_names } => match arke_remote::creds::forget_all(*old_names) {
             Ok(0) => Outcome::Skipped(t!("uninstall.none").into_owned()),
             Ok(n) => Outcome::Done(Some(tn!("uninstall.passwords_removed", n).into_owned())),
             Err(err) => Outcome::Failed(err.to_string()),
@@ -804,11 +852,11 @@ pub(crate) fn start_from_app(keep_settings: bool) -> std::io::Result<()> {
     }
     let exe = crate::paths::own_exe()?;
     if crate::update::installed_by_setup()
-        && let Some(dir) = exe.parent()
+        && let Some(uninstaller) = exe.parent().and_then(crate::update::setup_uninstaller)
     {
         // The installer's uninstaller: it runs `--uninstall --quiet` for Arke's own changes, then
         // removes the files and the entry in Settings > Apps. The user already confirmed here.
-        return std::process::Command::new(dir.join(crate::update::SETUP_UNINSTALLER))
+        return std::process::Command::new(uninstaller)
             .arg("/SILENT")
             .arg(if keep_settings {
                 "/KEEPSETTINGS"
@@ -848,6 +896,7 @@ mod tests {
             service: false,
             sandbox: false,
             others: Vec::new(),
+            arke: None,
             ours: Ours {
                 folder_handler: true,
                 file_type: true,
@@ -898,7 +947,7 @@ mod tests {
                         r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\Slide.lnk"
                     )
                 ),
-                Step::ForgetPasswords,
+                Step::ForgetPasswords { old_names: true },
                 Step::ClearJumpList,
                 Step::DeleteData(PathBuf::from(r"C:\Users\me\AppData\Local\Slide")),
                 Step::DeleteSettings(PathBuf::from(r"C:\Users\me\AppData\Roaming\Slide")),
@@ -958,6 +1007,110 @@ mod tests {
             plan(&m, false),
             vec![Step::QuitArke, Step::KeepShared(other), Step::LeaveToSetup]
         );
+    }
+
+    /// Slide saved passwords under Arke's names up to 0.20.0: those stay while there is an Arke, and
+    /// all that is Slide's own goes.
+    #[test]
+    fn an_arke_keeps_its_passwords_and_nothing_else_of_slide_stays() {
+        let root = Path::new(r"C:\Users\me\AppData");
+        let mut m = machine(root);
+        m.service = true;
+        let mut expected = plan(&m, false);
+        m.arke = Some(PathBuf::from(
+            r"C:\Users\me\AppData\Local\Programs\Arke\arke.exe",
+        ));
+        for step in &mut expected {
+            if let Step::ForgetPasswords { old_names } = step {
+                assert!(*old_names);
+                *old_names = false;
+            }
+        }
+        assert_eq!(plan(&m, false), expected);
+        assert!(expected.contains(&Step::RemoveService));
+        // Another Slide shares them all.
+        m.others = vec![PathBuf::from(r"D:\Slide\slide.exe")];
+        let steps = plan(&m, false);
+        assert!(steps.contains(&Step::KeepShared(m.others[0].clone())));
+        assert!(!steps.contains(&Step::RemoveService));
+        assert!(
+            !steps
+                .iter()
+                .any(|s| matches!(s, Step::ForgetPasswords { .. }))
+        );
+    }
+
+    /// With Arke's id, the setups of the two took each other's place.
+    #[test]
+    fn the_installer_has_an_id_of_its_own() {
+        let script = include_str!("../../../installer/slide.iss");
+        let id = |key: &str| {
+            let (_, id) = key.rsplit_once('{').unwrap();
+            id.trim_end_matches("}_is1").to_owned()
+        };
+        let [own, old] = SETUP_UNINSTALL_KEYS.map(id);
+        assert!(script.contains(&format!("\nAppId={{{{{own}}}")));
+        for (name, key) in ["UninstallKey", "OldKey"].iter().zip(SETUP_UNINSTALL_KEYS) {
+            assert!(script.contains(&format!("  {name} = '{key}';")), "{name}");
+        }
+        assert_eq!(
+            script.matches(&old).count(),
+            1,
+            "only to find an older Slide"
+        );
+    }
+
+    #[test]
+    fn copies_are_looked_for_where_each_installer_puts_them() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path();
+        let env = |name: &str| match name {
+            "LOCALAPPDATA" => Some(dir.join("Local")),
+            "USERPROFILE" => Some(dir.join("me")),
+            _ => None,
+        };
+        let winget = r"Local\Microsoft\WinGet\Packages";
+        let places = |name: &str, id: &str| {
+            let exe = format!("{}.exe", name.to_lowercase());
+            [
+                dir.join("setup").join(&exe),
+                dir.join(r"Local\Programs").join(name).join(&exe),
+                dir.join(winget).join(format!("{id}_x")).join(&exe),
+                dir.join(r"me\scoop\apps")
+                    .join(name.to_lowercase())
+                    .join("current")
+                    .join(&exe),
+            ]
+        };
+        let (slide, arke) = (
+            places("Slide", "defiler007.Slide"),
+            places("Arke", "Koimsurai.Arke"),
+        );
+        for exe in slide.iter().chain(&arke) {
+            std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            std::fs::write(exe, b"").unwrap();
+        }
+        let setup = [dir.join("setup")];
+        assert_eq!(
+            distinct_others(&slide[0], SLIDE.places(&setup, env)),
+            slide[1..]
+        );
+        assert_eq!(distinct_others(&slide[0], ARKE.places(&setup, env)), arke);
+        // By the name of the program that runs, wherever it is.
+        let named = |exe: &str| (SLIDE.is_exe(Path::new(exe)), ARKE.is_exe(Path::new(exe)));
+        assert_eq!(named(r"D:\a\Slide-0.20.0.exe"), (true, false));
+        assert_eq!(named(r"D:\a\slide (1).exe"), (true, false));
+        assert_eq!(named(r"D:\a\arke.exe"), (false, true));
+        assert_eq!(named(r"D:\a\arke-0.15.2.exe"), (false, true));
+        for other in [
+            "arke-indexd.exe",
+            "slide-indexd.exe",
+            "slide-reports.exe",
+            "arke.txt",
+            "other.exe",
+        ] {
+            assert_eq!(named(&format!(r"D:\a\{other}")), (false, false), "{other}");
+        }
     }
 
     #[test]
@@ -1041,7 +1194,7 @@ mod tests {
             "{steps:?}"
         );
         // Passwords go even when settings stay.
-        assert!(steps.contains(&Step::ForgetPasswords));
+        assert!(steps.contains(&Step::ForgetPasswords { old_names: true }));
         assert_eq!(steps.last(), Some(&Step::KeepExe(PackageManager::Scoop)));
         // winget's portable folder too; a plain folder is Arke's to delete.
         let winget = PathBuf::from(
@@ -1066,7 +1219,11 @@ mod tests {
         m.sandbox = true;
         m.appdata = None;
         let steps = plan(&m, false);
-        assert!(!steps.contains(&Step::ForgetPasswords));
+        assert!(
+            !steps
+                .iter()
+                .any(|s| matches!(s, Step::ForgetPasswords { .. }))
+        );
         assert!(!steps.contains(&Step::ClearJumpList));
         assert!(
             !steps
@@ -1136,7 +1293,7 @@ mod tests {
         let results = vec![
             (Step::ClearJumpList, Outcome::Done(None)),
             (
-                Step::ForgetPasswords,
+                Step::ForgetPasswords { old_names: true },
                 Outcome::Skipped("nothing to remove".into()),
             ),
             (Step::RemoveService, Outcome::Failed("declined".into())),
@@ -1146,7 +1303,7 @@ mod tests {
         assert!(text.contains(&format!("✓ {}", label(&Step::ClearJumpList))));
         assert!(text.contains(&format!(
             "– {} (nothing to remove)",
-            label(&Step::ForgetPasswords)
+            label(&Step::ForgetPasswords { old_names: true })
         )));
         assert!(text.contains(&format!("✗ {}: declined", label(&Step::RemoveService))));
         assert!(summary(&results[..2]).1);

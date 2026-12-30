@@ -13,6 +13,9 @@
 //! - Turning it off, or removing Arke, asks once to remove what Arke wrote for this exe. Declined,
 //!   it stays: on its own it opens nothing, as only the folder verbs of an account with the setting
 //!   on name the class, and [`run_job`] copes with it next time.
+//! - Up to 0.20.0 the class had the id of Arke's. Where Slide registered that one, it goes on being
+//!   used (`folder_handler::old_class_serves`), so an update asks for nothing; it goes when the
+//!   setting is turned off or Slide is removed.
 //! - An all-users install already has the installer's registration: nothing is asked or changed.
 //! - Arke itself never runs as administrator. A separate, short run of the same exe does the
 //!   writing ([`run_cli`]): `slide.exe --register-elevated "<exe>"` or `--unregister-elevated
@@ -40,6 +43,10 @@ const FAILED: u8 = 1;
 pub(crate) trait MachineClass: Send + Sync {
     /// What is registered now. Reads only; no prompt.
     fn status(&self) -> Machine;
+    /// Whether they reach this Slide by the class with the old id meanwhile. Reads only.
+    fn old_serves(&self) -> bool;
+    /// Whether unregistering would remove something. Reads only.
+    fn removable(&self) -> bool;
     /// Asks for administrator approval and registers (`true`) or unregisters this exe's class.
     /// Whether it was done; declined or failed (logged) is `false`. Blocking.
     fn change(&self, register: bool) -> bool;
@@ -74,6 +81,15 @@ impl MachineClass for SystemMachine {
     fn status(&self) -> Machine {
         let exists = |path: &Path| path.exists();
         machine::read(&super::registry::MachineRegistry, &self.exe(), &exists)
+    }
+
+    fn old_serves(&self) -> bool {
+        super::folder_handler::old_class_serves()
+    }
+
+    fn removable(&self) -> bool {
+        let exists = |path: &Path| path.exists();
+        machine::wants_unregister(&super::registry::MachineRegistry, &self.exe(), &exists)
     }
 
     fn change(&self, register: bool) -> bool {
@@ -129,17 +145,17 @@ pub(crate) const fn job_after(last: Option<bool>, now: bool) -> Option<Job> {
 /// running as administrator still miss this Arke afterwards, and "Fix" would change that.
 /// Blocking.
 pub(crate) fn run_job(machine: &dyn MachineClass, job: Job) -> bool {
-    let now = machine.status();
+    let missing = || machine.status().wants_register() && !machine.old_serves();
+    let now = missing();
     let ask = match job {
         Job::Check => None,
-        Job::Register => now.wants_register().then_some(true),
-        Job::Unregister => now.wants_unregister().then_some(false),
+        Job::Register => now.then_some(true),
+        Job::Unregister => machine.removable().then_some(false),
     };
-    let after = match ask {
-        Some(register) if machine.change(register) => machine.status(),
+    match ask {
+        Some(register) if machine.change(register) => missing(),
         _ => now,
-    };
-    after.wants_register()
+    }
 }
 
 /// What Settings shows about it.
@@ -326,13 +342,13 @@ pub(crate) fn run_cli(args: &[String]) -> Option<std::process::ExitCode> {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use arke_core::folder_handler::MemoryRegistry;
+    use arke_core::folder_handler::{ARKE_CLSID, MemoryBackup, MemoryRegistry, old_class_serves};
     use parking_lot::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     const EXE: &str = r"D:\APP\Tool\Slide\slide.exe";
     const SERVER: &str =
-        r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}\LocalServer32";
+        r"Software\Classes\CLSID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}\LocalServer32";
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|&a| a.to_owned()).collect()
@@ -438,6 +454,16 @@ pub(super) mod tests {
             machine::read(&self.reg, &self.exe, &|_: &Path| true)
         }
 
+        fn old_serves(&self) -> bool {
+            let exists = |_: &Path| true;
+            let (user, backup) = (MemoryRegistry::default(), MemoryBackup::default());
+            old_class_serves(&user, &self.reg, &backup, &self.exe, &exists)
+        }
+
+        fn removable(&self) -> bool {
+            machine::wants_unregister(&self.reg, &self.exe, &|_: &Path| true)
+        }
+
         fn change(&self, register: bool) -> bool {
             self.asked.lock().push(register);
             if !self.approve.load(Ordering::SeqCst) {
@@ -483,10 +509,10 @@ pub(super) mod tests {
     #[test]
     fn leaves_an_all_users_install_alone() {
         let fake = FakeMachine::new(true);
-        let class = r"Software\Classes\CLSID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
-        let app_id = r"Software\Classes\AppID\{8F3B6C21-4E7A-4D2B-9C5E-A1D04F7E3340}";
+        let class = r"Software\Classes\CLSID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}";
+        let app_id = r"Software\Classes\AppID\{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}";
         fake.reg
-            .put(class, "AppID", arke_core::folder_handler::ARKE_CLSID);
+            .put(class, "AppID", arke_core::folder_handler::SLIDE_CLSID);
         fake.reg.put(app_id, "RunAs", machine::RUN_AS);
         for exe in [EXE, r"C:\Program Files\Slide\slide.exe"] {
             fake.reg.put(SERVER, "", &format!("\"{exe}\""));
@@ -494,6 +520,44 @@ pub(super) mod tests {
             assert!(!run_job(&fake, Job::Unregister), "{exe}");
         }
         assert!(fake.asked.lock().is_empty());
+    }
+
+    /// The class Slide up to 0.20.0 registered for this exe does until the setting goes off: nothing
+    /// is asked after the update, and removing asks once for all of it. Arke's is not Slide's.
+    #[test]
+    fn the_class_with_the_old_id_needs_no_approval() {
+        let register_old = |fake: &FakeMachine, exe: &str| {
+            let class = format!(r"Software\Classes\CLSID\{ARKE_CLSID}");
+            let app_id = format!(r"Software\Classes\AppID\{ARKE_CLSID}");
+            fake.reg.put(&app_id, "RunAs", machine::RUN_AS);
+            fake.reg.put(&class, "AppID", ARKE_CLSID);
+            fake.reg.put(&class, machine::MARK_VALUE, machine::MARK);
+            fake.reg.put(
+                &format!(r"{class}\LocalServer32"),
+                "",
+                &format!("\"{exe}\""),
+            );
+        };
+        let fake = FakeMachine::new(true);
+        register_old(&fake, EXE);
+        assert!(!run_job(&fake, Job::Check), "nothing is missing");
+        assert!(!run_job(&fake, Job::Register));
+        assert!(fake.asked.lock().is_empty());
+        assert!(run_job(&fake, Job::Unregister), "none reaches it now");
+        assert_eq!(*fake.asked.lock(), [false]);
+        let only_keys = |(_, name, _): &(String, String, String)| name == "<key>";
+        assert!(fake.reg.snapshot().iter().all(only_keys));
+        assert!(!run_job(&fake, Job::Register), "the new one");
+        assert_eq!(*fake.asked.lock(), [false, true]);
+        assert!(fake.reg.text(SERVER, "").is_some());
+
+        let fake = FakeMachine::new(true);
+        register_old(&fake, r"C:\Program Files\Arke\arke.exe");
+        let arkes = fake.reg.snapshot();
+        assert!(run_job(&fake, Job::Check), "it doesn't reach Slide");
+        run_job(&fake, Job::Unregister);
+        assert!(fake.asked.lock().is_empty());
+        assert_eq!(fake.reg.snapshot(), arkes);
     }
 
     #[test]

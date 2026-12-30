@@ -3,8 +3,15 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Saved passwords: Windows Credential Manager, generic credential
-//! `Arke:<scheme>://<user>@<host>:<port>`, written only when the user ticks "Remember". Never in
-//! settings or any file of Arke's.
+//! `Slide:<scheme>://<user>@<host>:<port>`, written only when the user ticks "Remember". Never in
+//! settings or any file of Slide's.
+//!
+//! Slide up to 0.20.0 saved them as `Arke:...`, the names Arke uses, so the two shared them. The
+//! first start of a later version copies them to names of its own
+//! ([`SecretStore::adopt_old_names`]). The old ones stay: an Arke may be using them.
+
+#[cfg(windows)]
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use arke_core::remote::RemoteUrl;
 #[cfg(windows)]
@@ -22,9 +29,19 @@ pub trait SecretStore: Send + Sync + 'static {
     /// `places` they can only be for ([`owners_of_host_passwords`]). Touches the store: background
     /// thread.
     fn adopt_host_passwords(&self, _places: &[RemoteUrl]) {}
+    /// [`Self::load`] also finds passwords under the names of 0.20.0 and earlier, until
+    /// [`Self::adopt_old_names`] has copied them.
+    fn read_old_names(&self) {}
+    /// Copies the passwords saved under the names of 0.20.0 and earlier to today's, where there is
+    /// none yet. Whether that is done; if not, it is for the next start. Touches the store:
+    /// background thread.
+    fn adopt_old_names(&self) -> bool {
+        true
+    }
 }
 
 /// Remembers nothing (tests, benchmarks).
+#[derive(Default)]
 pub struct NoSecrets;
 
 impl SecretStore for NoSecrets {
@@ -35,7 +52,7 @@ impl SecretStore for NoSecrets {
     fn forget(&self, _: &RemoteUrl) {}
 }
 
-/// Credential Manager target name: `Arke:<scheme>://<user>@<host>:<port>`, so a password is only
+/// Credential Manager target name: `Slide:<scheme>://<user>@<host>:<port>`, so a password is only
 /// read back for the location it was saved for.
 pub fn target_name(url: &RemoteUrl) -> String {
     let host = if url.host.contains(':') {
@@ -88,29 +105,71 @@ pub fn owners_of_host_passwords(places: &[RemoteUrl]) -> Vec<&RemoteUrl> {
     owners
 }
 
-/// Prefix of every target name Arke writes (`Arke:...`).
-pub const TARGET_PREFIX: &str = "Arke:";
+/// Prefix of every target name Slide writes (`Slide:...`).
+pub const TARGET_PREFIX: &str = "Slide:";
 
-/// Whether a Credential Manager target name is one of Arke's (case as Windows compares them).
-#[must_use]
-pub fn is_arke_target(name: &str) -> bool {
-    name.get(..TARGET_PREFIX.len())
-        .is_some_and(|p| p.eq_ignore_ascii_case(TARGET_PREFIX))
-        && name.len() > TARGET_PREFIX.len()
+/// The prefix of Arke's target names, which Slide used as well up to 0.20.0.
+const OLD_PREFIX: &str = "Arke:";
+
+/// What follows `prefix` in a Credential Manager target name (case as Windows compares them);
+/// `None` when the name has another, or nothing after it.
+fn after_prefix<'a>(name: &'a str, prefix: &str) -> Option<&'a str> {
+    let (start, rest) = name.split_at_checked(prefix.len())?;
+    (start.eq_ignore_ascii_case(prefix) && !rest.is_empty()).then_some(rest)
 }
 
-/// Deletes every saved Arke password (uninstall). Returns how many were removed.
+/// Copies what `read` finds under each of the `old` names to Slide's own, with `write`, where there
+/// is nothing yet. Whether all that could be read is there now.
+#[cfg_attr(
+    not(any(windows, test)),
+    expect(dead_code, reason = "only Credential Manager has passwords saved so")
+)]
+fn copy_old_names<T>(
+    old: &[String],
+    read: impl Fn(&str) -> Option<T>,
+    write: impl Fn(&str, &T) -> bool,
+) -> bool {
+    let mut done = true;
+    for name in old {
+        let Some(rest) = after_prefix(name, OLD_PREFIX) else {
+            continue;
+        };
+        let own = format!("{TARGET_PREFIX}{rest}");
+        if read(&own).is_none()
+            && let Some(saved) = read(name)
+        {
+            done &= write(&own, &saved);
+        }
+    }
+    done
+}
+
+/// Deletes every password Slide saved (uninstall); with `old_names` also the ones it saved up to
+/// 0.20.0 under the names an Arke uses. Returns how many were removed.
 ///
 /// # Errors
 /// Listing the saved credentials failed (other than there being none).
 #[cfg(windows)]
-pub fn forget_all() -> windows::core::Result<usize> {
+pub fn forget_all(old_names: bool) -> windows::core::Result<usize> {
+    let mut names = saved_names(TARGET_PREFIX)?;
+    if old_names {
+        names.extend(saved_names(OLD_PREFIX)?);
+    }
+    Ok(names
+        .iter()
+        .filter(|name| CredentialManager::delete(name))
+        .count())
+}
+
+/// The target names of the saved passwords that begin with `prefix`.
+#[cfg(windows)]
+fn saved_names(prefix: &str) -> windows::core::Result<Vec<String>> {
     use windows::Win32::Foundation::ERROR_NOT_FOUND;
     use windows::Win32::Security::Credentials::{
-        CRED_ENUMERATE_FLAGS, CRED_TYPE_GENERIC, CREDENTIALW, CredDeleteW, CredEnumerateW, CredFree,
+        CRED_ENUMERATE_FLAGS, CRED_TYPE_GENERIC, CREDENTIALW, CredEnumerateW, CredFree,
     };
     use windows::core::PCWSTR;
-    let filter = wide(format!("{TARGET_PREFIX}*"));
+    let filter = wide(format!("{prefix}*"));
     let mut count = 0u32;
     let mut list: *mut *mut CREDENTIALW = std::ptr::null_mut();
     // SAFETY: filter is NUL-terminated; on success `list` points to `count` entries freed below.
@@ -124,7 +183,7 @@ pub fn forget_all() -> windows::core::Result<usize> {
     };
     match listed {
         Ok(()) => {}
-        Err(err) if err.code() == ERROR_NOT_FOUND.to_hresult() => return Ok(0),
+        Err(err) if err.code() == ERROR_NOT_FOUND.to_hresult() => return Ok(Vec::new()),
         Err(err) => return Err(err),
     }
     let mut targets = Vec::new();
@@ -139,27 +198,23 @@ pub fn forget_all() -> windows::core::Result<usize> {
         // SAFETY: TargetName is a NUL-terminated string inside the list, valid until CredFree.
         let name = unsafe { cred.TargetName.to_string() };
         if let Ok(name) = name
-            && is_arke_target(&name)
+            && after_prefix(&name, prefix).is_some()
         {
             targets.push(name);
         }
     }
     // SAFETY: the list CredEnumerateW allocated; nothing points into it after this.
     unsafe { CredFree(list.cast()) };
-    let mut removed = 0;
-    for name in targets {
-        let target = wide(&name);
-        // SAFETY: target is NUL-terminated.
-        if unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) }.is_ok() {
-            removed += 1;
-        }
-    }
-    Ok(removed)
+    Ok(targets)
 }
 
 /// Windows Credential Manager.
 #[cfg(windows)]
-pub struct CredentialManager;
+#[derive(Default)]
+pub struct CredentialManager {
+    /// [`SecretStore::read_old_names`].
+    old_names: AtomicBool,
+}
 
 /// `len` items at `ptr`, or none when `ptr` is null or `len` is 0.
 ///
@@ -237,14 +292,68 @@ impl CredentialManager {
         // SAFETY: target is NUL-terminated.
         unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) }.is_ok()
     }
+
+    /// Saves `secret` for `user` under `target`, over what is there.
+    fn write(target: &str, user: &str, secret: &str) -> windows::core::Result<()> {
+        use windows::Win32::Security::Credentials::{
+            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
+        };
+        use windows::core::PWSTR;
+        let mut target = wide(target);
+        let mut name = wide(user);
+        let mut blob: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let credential = CREDENTIALW {
+            Type: CRED_TYPE_GENERIC,
+            TargetName: PWSTR(target.as_mut_ptr()),
+            CredentialBlobSize: u32::try_from(blob.len()).unwrap_or(0),
+            CredentialBlob: blob.as_mut_ptr(),
+            Persist: CRED_PERSIST_LOCAL_MACHINE,
+            UserName: PWSTR(name.as_mut_ptr()),
+            ..Default::default()
+        };
+        // SAFETY: the buffers credential points to are valid for the call.
+        let written = unsafe { CredWriteW(&raw const credential, 0) };
+        blob.fill(0);
+        written
+    }
 }
 
 #[cfg(windows)]
 impl SecretStore for CredentialManager {
     fn load(&self, url: &RemoteUrl) -> Option<String> {
-        let (user, secret) = Self::read(&target_name(url))?;
+        let own = target_name(url);
+        let (user, secret) = Self::read(&own).or_else(|| {
+            let rest = after_prefix(&own, TARGET_PREFIX)?;
+            self.old_names
+                .load(Ordering::Acquire)
+                .then(|| Self::read(&format!("{OLD_PREFIX}{rest}")))?
+        })?;
         // Another account: not ours to use.
         (url.user.as_deref() == Some(user.as_str())).then_some(secret)
+    }
+
+    fn read_old_names(&self) {
+        self.old_names.store(true, Ordering::Release);
+    }
+
+    fn adopt_old_names(&self) -> bool {
+        let old = match saved_names(OLD_PREFIX) {
+            Ok(old) => old,
+            Err(err) => {
+                log::warn!("Credential Manager did not list the saved passwords: {err}");
+                return false;
+            }
+        };
+        let done = copy_old_names(&old, Self::read, |own, (user, secret)| {
+            Self::write(own, user, secret)
+                .inspect_err(|err| log::warn!("a saved password was not copied: {err}"))
+                .is_ok()
+        });
+        if done {
+            self.old_names.store(false, Ordering::Release);
+            log::info!("saved passwords have Slide's own names now");
+        }
+        done
     }
 
     fn adopt_host_passwords(&self, places: &[RemoteUrl]) {
@@ -270,31 +379,13 @@ impl SecretStore for CredentialManager {
     }
 
     fn save(&self, url: &RemoteUrl, secret: &str) {
-        use windows::Win32::Security::Credentials::{
-            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
-        };
-        use windows::core::PWSTR;
         let Some(user) = &url.user else { return };
-        let mut target = wide(target_name(url));
-        let mut name = wide(user);
-        let mut blob: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
-        let credential = CREDENTIALW {
-            Type: CRED_TYPE_GENERIC,
-            TargetName: PWSTR(target.as_mut_ptr()),
-            CredentialBlobSize: u32::try_from(blob.len()).unwrap_or(0),
-            CredentialBlob: blob.as_mut_ptr(),
-            Persist: CRED_PERSIST_LOCAL_MACHINE,
-            UserName: PWSTR(name.as_mut_ptr()),
-            ..Default::default()
-        };
-        // SAFETY: the buffers credential points to are valid for the call.
-        if let Err(err) = unsafe { CredWriteW(&raw const credential, 0) } {
+        if let Err(err) = Self::write(&target_name(url), user, secret) {
             log::warn!(
                 "Credential Manager did not save credentials for {}: {err}",
                 url.host
             );
         }
-        blob.fill(0);
     }
 
     fn forget(&self, url: &RemoteUrl) {
@@ -313,7 +404,7 @@ impl SecretStore for CredentialManager {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_arke_target, owners_of_host_passwords, target_name};
+    use super::{TARGET_PREFIX, after_prefix, owners_of_host_passwords, target_name};
     use arke_core::remote::RemoteUrl;
 
     fn url(text: &str) -> RemoteUrl {
@@ -326,7 +417,7 @@ mod tests {
     fn a_password_is_saved_for_its_location() {
         assert_eq!(
             target_name(&url("sftp://bob@NAS.local/home")),
-            "Arke:sftp://bob@nas.local:22"
+            "Slide:sftp://bob@nas.local:22"
         );
         let names = [
             target_name(&url("sftp://bob@nas.local")),
@@ -335,14 +426,14 @@ mod tests {
             target_name(&url("davs://bob@nas.local")),
         ];
         for (i, a) in names.iter().enumerate() {
-            assert!(is_arke_target(a), "{a}");
+            assert!(after_prefix(a, TARGET_PREFIX).is_some(), "{a}");
             for b in &names[i + 1..] {
                 assert_ne!(a, b);
             }
         }
         assert_eq!(
             target_name(&url("sftp://bob@[::1]:2222")),
-            "Arke:sftp://bob@[::1]:2222"
+            "Slide:sftp://bob@[::1]:2222"
         );
     }
 
@@ -362,7 +453,34 @@ mod tests {
             .into_iter()
             .map(target_name)
             .collect();
-        assert_eq!(owners, ["Arke:sftp://bob@solo.local:22"]);
+        assert_eq!(owners, ["Slide:sftp://bob@solo.local:22"]);
+    }
+
+    /// Slide up to 0.20.0 used Arke's names: each password gets Slide's own, an Arke's stays, and
+    /// one saved since is not replaced by the old one.
+    #[test]
+    fn passwords_of_before_are_copied_to_names_of_their_own() {
+        use std::cell::RefCell;
+        use std::collections::BTreeMap;
+        let store = RefCell::new(BTreeMap::from([
+            ("Arke:sftp://bob@nas:22".to_owned(), "one"),
+            ("arke:ftp://bob@nas:21".to_owned(), "old"),
+            ("Slide:ftp://bob@nas:21".to_owned(), "new"),
+            ("Arke:solo.local".to_owned(), "by host"),
+        ]));
+        let old: Vec<String> = store.borrow().keys().cloned().collect();
+        let before = store.borrow().clone();
+        let read = |name: &str| store.borrow().get(name).copied();
+        assert!(!super::copy_old_names(&old, read, |_, _| false));
+        assert_eq!(*store.borrow(), before, "to be tried again");
+        assert!(super::copy_old_names(&old, read, |name, secret| {
+            store.borrow_mut().insert(name.to_owned(), secret);
+            true
+        }));
+        let mut after = before;
+        after.insert("Slide:sftp://bob@nas:22".to_owned(), "one");
+        after.insert("Slide:solo.local".to_owned(), "by host");
+        assert_eq!(*store.borrow(), after);
     }
 
     #[cfg(windows)]
@@ -382,12 +500,18 @@ mod tests {
     }
 
     #[test]
-    fn only_arke_targets_are_forgotten() {
-        assert!(is_arke_target("Arke:nas.local"));
-        assert!(is_arke_target("arke:files.example.com"));
-        assert!(!is_arke_target("Arke:"));
-        assert!(!is_arke_target("Arkey:host"));
-        assert!(!is_arke_target("git:https://github.com"));
-        assert!(!is_arke_target("Ark"));
+    fn only_slide_s_targets_are_forgotten() {
+        let own = |name| after_prefix(name, TARGET_PREFIX).is_some();
+        assert!(own("Slide:nas.local"));
+        assert!(own("slide:files.example.com"));
+        for other in [
+            "Slide:",
+            "Slides:host",
+            "Arke:nas.local",
+            "git:https://github.com",
+            "Sli",
+        ] {
+            assert!(!own(other), "{other}");
+        }
     }
 }

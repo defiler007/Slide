@@ -54,8 +54,11 @@ pub(super) fn read_files_at_start(path: &Path, long: bool) -> std::io::Result<Lo
         // The settings file keeps it: the next start finds it there and moves it again.
         log::warn!("failed to write settings {}: {err}", path.display());
     }
+    let mut settings = read.value;
+    // Saved passwords with Arke's names are only Slide's where it was used before.
+    settings.own_sign_ins |= read.first;
     Ok(LoadedFiles {
-        settings: read.value,
+        settings,
         first_run: read.first,
         uncopied: read.uncopied,
         state,
