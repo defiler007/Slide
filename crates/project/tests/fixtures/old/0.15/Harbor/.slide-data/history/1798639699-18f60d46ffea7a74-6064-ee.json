@@ -1,0 +1,9 @@
+{
+  "at": 1798639699,
+  "account": "HARBOR\\iris",
+  "name": "Iris Vale",
+  "initials": "IV",
+  "action": "set_file_tags",
+  "target": "Letter.txt",
+  "detail": "tagged an item"
+}

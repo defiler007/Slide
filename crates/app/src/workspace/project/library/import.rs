@@ -495,7 +495,7 @@ impl ProjectPane {
         let indent = theme::s_16() * row.depth;
         div()
             .flex()
-            .items_start()
+            .items_center()
             .gap(theme::s_4())
             .pl(indent)
             .child(div().flex_none().w(theme::s_16()).children(chevron))

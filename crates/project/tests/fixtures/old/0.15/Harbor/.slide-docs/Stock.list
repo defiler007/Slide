@@ -1,0 +1,81 @@
+{
+  "format": 1,
+  "id": "18f60d4702124bb0-6064-fa",
+  "title": "Stock",
+  "revision": 1,
+  "groups": [
+    {
+      "id": "18f60d47021229b4-6064-f6",
+      "title": "Stock",
+      "steps": [
+        {
+          "id": "18f60d47021239b8-6064-f7",
+          "code": "NEW-001",
+          "text": "Describe the first step.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "18f60d4702123c74-6064-f8",
+          "code": "STO-010",
+          "text": "Was the count watched?",
+          "answer_type": "yes_no",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [
+            {
+              "id": "18f60d47021255d8-6064-fb",
+              "when": "yes",
+              "action": "hide",
+              "targets": [
+                "18f60d4702123e04-6064-f9"
+              ],
+              "tags": []
+            }
+          ],
+          "tags": []
+        },
+        {
+          "id": "18f60d4702123e04-6064-f9",
+          "code": "STO-020",
+          "text": "Say why not.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null
+}

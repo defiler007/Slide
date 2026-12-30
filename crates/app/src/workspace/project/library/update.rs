@@ -24,7 +24,7 @@ use super::super::rules::{circle_text, rule_line_with, source_name};
 use super::super::{
     DeletedItem, ProjectPane, Unsaved, actor, error_text, item_name, look_of, type_label,
 };
-use super::{LibraryBox, OpenBox, format_unix, heading, libraries_folder, muted};
+use super::{LibraryBox, OpenBox, before_text, format_unix, heading, libraries_folder, muted};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, CheckState, Checkbox};
 use crate::settings::SettingsStore;
@@ -1082,8 +1082,8 @@ impl ProjectPane {
             .flex()
             .items_start()
             .gap(theme::s_4())
-            .child(div().flex_none().w(theme::s_16()).children(chevron))
-            .child(self.update_icon(ix, item, cx))
+            .child(before_text(div().w(theme::s_16()).children(chevron)))
+            .child(before_text(self.update_icon(ix, item, cx)))
             .child(
                 div()
                     .flex_1()

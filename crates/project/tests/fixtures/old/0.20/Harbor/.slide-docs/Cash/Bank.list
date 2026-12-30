@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "id": "43c84f4b-0fc0-8955-8f09-3987a115bc22",
+  "title": "Bank",
+  "revision": 3,
+  "groups": [
+    {
+      "id": "95d462be-9499-8310-a8cf-52e8a348ff9f",
+      "title": "Bank",
+      "steps": [
+        {
+          "id": "9d0c9bbe-2cc5-867e-a9fb-554f99386632",
+          "code": "BANK-001",
+          "text": "Describe the step and set answer type to the right.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "165dab16-6c9a-8db3-adc2-02b24a316055",
+          "code": "BAN-010",
+          "text": "Were all banks asked?",
+          "answer_type": "completion",
+          "required": false,
+          "answer": {
+            "revision": 1,
+            "value": {
+              "choice": "see_comment"
+            },
+            "comment": "The third one is closed.",
+            "complete": true,
+            "initials": "IV",
+            "completed_by": "Iris Vale",
+            "completed_at": 1798639671
+          },
+          "rules": [
+            {
+              "id": "e46cd0fe-6420-83ec-a470-b4e575ed343c",
+              "when": {
+                "equals": "no_exceptions"
+              },
+              "action": "hide",
+              "targets": [
+                "90e2287f-f8e8-8e59-981f-4f767c02cc6c"
+              ],
+              "tags": []
+            }
+          ],
+          "tags": [
+            2
+          ]
+        },
+        {
+          "id": "90e2287f-f8e8-8e59-981f-4f767c02cc6c",
+          "code": "BAN-020",
+          "text": "Say which ones were not.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "30298612-ae2d-874b-b85c-1440d0ea9c87",
+          "code": "BAN-030",
+          "text": "Balances of the banks",
+          "answer_type": "table",
+          "table": {
+            "columns": [
+              {
+                "id": "ee84f9f0"
+              },
+              {
+                "id": "5f775483"
+              }
+            ],
+            "rows": [
+              {
+                "id": "f857fa76",
+                "cells": {
+                  "ee84f9f0": {
+                    "text": "First bank"
+                  }
+                }
+              },
+              {
+                "id": "60c991ce",
+                "cells": {
+                  "ee84f9f0": {
+                    "text": "Second bank"
+                  }
+                }
+              },
+              {
+                "id": "f3142736",
+                "cells": {
+                  "5f775483": {
+                    "text": "=SUM(⟦f857fa76.5f775483:60c991ce.5f775483⟧)",
+                    "setup": {
+                      "locked": true
+                    }
+                  },
+                  "ee84f9f0": {
+                    "text": "Together"
+                  }
+                }
+              }
+            ]
+          },
+          "required": false,
+          "answer": {
+            "revision": 1,
+            "value": {
+              "table": {
+                "cells": {
+                  "60c991ce.5f775483": "300",
+                  "f857fa76.5f775483": "1200.5"
+                }
+              }
+            },
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null,
+  "tag_source": {
+    "project": "ea29d46e-9b9c-825d-84cf-f1d484324398",
+    "names": {
+      "2": "Cash work"
+    }
+  },
+  "library": {
+    "library": "da82e714-a04b-8fab-ac40-f3b6c4a7d2ec",
+    "id": "c6312c77-6c45-8528-b994-8fb6f2e86b9b",
+    "version": "1.0.0.0",
+    "at": 1798639671,
+    "parts": {
+      "165dab16-6c9a-8db3-adc2-02b24a316055": {
+        "id": "2d062fcf-f178-8b26-87be-700564b11687",
+        "version": "1.0.0.0",
+        "at": 1798639671
+      },
+      "30298612-ae2d-874b-b85c-1440d0ea9c87": {
+        "id": "5bd152cb-a8ef-8026-a9bd-5f8ee494dc18",
+        "version": "1.0.0.0",
+        "at": 1798639671
+      },
+      "90e2287f-f8e8-8e59-981f-4f767c02cc6c": {
+        "id": "78ac1ca8-ba64-87a6-b692-51b11e3d8231",
+        "version": "1.0.0.0",
+        "at": 1798639671
+      },
+      "95d462be-9499-8310-a8cf-52e8a348ff9f": {
+        "id": "8d4bb969-b80f-85ed-ae68-ce5a53911d17",
+        "version": "1.0.0.0",
+        "at": 1798639671
+      },
+      "9d0c9bbe-2cc5-867e-a9fb-554f99386632": {
+        "id": "032a7446-882a-8094-82b1-d98d2c0bdc65",
+        "version": "1.0.0.0",
+        "at": 1798639671
+      }
+    },
+    "base": "0e9a6ca6-2a5d-8d9a-8312-1eb00bdf3d0d"
+  }
+}

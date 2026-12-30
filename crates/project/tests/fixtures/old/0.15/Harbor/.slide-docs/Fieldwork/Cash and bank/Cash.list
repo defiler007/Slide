@@ -1,0 +1,173 @@
+{
+  "format": 1,
+  "id": "18f60d46dfad4750-6064-6a",
+  "title": "Cash",
+  "revision": 17,
+  "groups": [
+    {
+      "id": "18f60d46dfad51dc-6064-6b",
+      "title": "Cash",
+      "steps": [
+        {
+          "id": "18f60d46dfad536c-6064-6c",
+          "code": "NEW-001",
+          "text": "Describe the first step.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "18f60d46e0b4adc8-6064-71",
+          "code": "CAS-010",
+          "text": "Is there more than one bank?",
+          "answer_type": "yes_no",
+          "required": false,
+          "answer": {
+            "revision": 2,
+            "value": {
+              "choice": "no"
+            },
+            "comment": "One bank only.",
+            "complete": true,
+            "initials": "IV",
+            "completed_by": "Iris Vale",
+            "completed_at": 1798639699
+          },
+          "rules": [
+            {
+              "id": "r-hide",
+              "when": "no",
+              "action": "hide",
+              "targets": [
+                "18f60d46e2ff4818-6064-7a"
+              ],
+              "tags": []
+            },
+            {
+              "id": "r-show",
+              "when": "no",
+              "action": "show",
+              "targets": [
+                "18f60d46e87df384-6064-92"
+              ],
+              "tags": []
+            }
+          ],
+          "tags": []
+        },
+        {
+          "id": "18f60d46e2ff4818-6064-7a",
+          "code": "CAS-020",
+          "text": "List the other banks.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": [
+            2
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "id": "r-group",
+          "when": "incomplete",
+          "action": "hide",
+          "targets": [],
+          "tags": [
+            1
+          ]
+        }
+      ],
+      "tags": []
+    },
+    {
+      "id": "18f60d46e5141368-6064-83",
+      "title": "Letters",
+      "steps": [
+        {
+          "id": "18f60d46e5141818-6064-84",
+          "code": "NEW-002",
+          "text": "Describe the first step.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "18f60d46e6567838-6064-89",
+          "code": "CAS-030",
+          "text": "Were the letters sent?",
+          "answer_type": "yes_no",
+          "required": false,
+          "answer": {
+            "revision": 2,
+            "value": {
+              "choice": "yes"
+            },
+            "comment": "",
+            "complete": true,
+            "initials": "IV",
+            "completed_by": "Iris Vale",
+            "completed_at": 1798639699
+          },
+          "rules": [],
+          "tags": [
+            1
+          ]
+        },
+        {
+          "id": "18f60d46e87df384-6064-92",
+          "code": "CAS-040",
+          "text": "Which ones came back?",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": [
+        1,
+        2
+      ]
+    }
+  ],
+  "sign_off": null
+}

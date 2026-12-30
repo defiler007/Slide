@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "18f60d46f7af10cc-6064-cd",
+  "title": "Creditors",
+  "revision": 6,
+  "groups": [
+    {
+      "id": "18f60d46f7af1a2c-6064-ce",
+      "title": "Creditors",
+      "steps": [
+        {
+          "id": "18f60d46f7af1d4c-6064-cf",
+          "code": "NEW-001",
+          "text": "Describe the first step.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "18f60d46f8b81dec-6064-d4",
+          "code": "CRE-010",
+          "text": "Were late bills looked for?",
+          "answer_type": "yes_no",
+          "required": false,
+          "answer": {
+            "revision": 4,
+            "value": {
+              "choice": "yes"
+            },
+            "comment": "Up to March.",
+            "complete": true,
+            "initials": "IV",
+            "completed_by": "Iris Vale",
+            "completed_at": 1798639699
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null
+}

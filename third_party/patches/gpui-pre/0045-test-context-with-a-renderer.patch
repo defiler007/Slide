@@ -1,0 +1,47 @@
+Arke: tests can have the windows of a test context drawn by a renderer of their own (`TestAppContext::build_with_renderer`).
+
+diff --git a/src/app/test_context.rs b/src/app/test_context.rs
+index f4c1b38df5cb7c299c38231fe11a38367e2cf233..316ffbe9cc783cd202c72d341d6afec6e2da5d19 100644
+--- a/src/app/test_context.rs
++++ b/src/app/test_context.rs
+@@ -180,6 +180,40 @@ impl TestAppContext {
+         )
+     }
+ 
++    /// Arke: a context whose windows are drawn by the renderers of `renderer_factory`, so
++    /// [`Window::render_to_image`] works, with the icons and other assets of `asset_source`.
++    pub fn build_with_renderer(
++        dispatcher: TestDispatcher,
++        fn_name: Option<&'static str>,
++        platform_text_system: Arc<dyn PlatformTextSystem>,
++        asset_source: Arc<dyn crate::AssetSource>,
++        renderer_factory: impl Fn() -> Result<Option<Box<dyn crate::PlatformHeadlessRenderer>>>
++        + 'static,
++    ) -> Self {
++        let arc_dispatcher = Arc::new(dispatcher.clone());
++        let background_executor = BackgroundExecutor::new(arc_dispatcher.clone());
++        let foreground_executor = ForegroundExecutor::new(arc_dispatcher);
++        let platform = TestPlatform::with_platform(
++            background_executor.clone(),
++            foreground_executor.clone(),
++            platform_text_system,
++            Some(Box::new(renderer_factory)),
++        );
++        let this = Self::build_with_platform(
++            dispatcher,
++            fn_name,
++            background_executor,
++            foreground_executor,
++            platform,
++        );
++        {
++            let mut app = this.app.borrow_mut();
++            app.svg_renderer = crate::SvgRenderer::new(asset_source.clone());
++            app.asset_source = asset_source;
++        }
++        this
++    }
++
+     fn build_with_platform(
+         dispatcher: TestDispatcher,
+         fn_name: Option<&'static str>,

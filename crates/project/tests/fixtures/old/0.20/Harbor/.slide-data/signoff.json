@@ -1,0 +1,46 @@
+{
+  "items": {
+    ".slide-docs/Completion/Sums.list": [
+      {
+        "role": "admin",
+        "account": "HARBOR\\iris",
+        "name": "Iris Vale",
+        "initials": "IV",
+        "at": 1798639672,
+        "hash": "1ccf14e0dd0496e5735bd55e6612ae474d2eecc6def65beea9d6296a00fcee2b",
+        "algo": "crc32",
+        "sign_role": "preparer"
+      },
+      {
+        "role": "reviewer",
+        "account": "HARBOR\\tomas",
+        "name": "Tomas Reed",
+        "initials": "TR",
+        "at": 1798639672,
+        "hash": "1ccf14e0dd0496e5735bd55e6612ae474d2eecc6def65beea9d6296a00fcee2b",
+        "algo": "crc32",
+        "sign_role": "reviewer"
+      }
+    ],
+    ".slide-docs/Fieldwork/Loans.list": [
+      {
+        "role": "admin",
+        "account": "HARBOR\\iris",
+        "name": "Iris Vale",
+        "initials": "IV",
+        "at": 1798639672,
+        "hash": "cc3934e2ffad512eff1dfe758e60e69e672de42e48acd6a428ce95fff9226645",
+        "algo": "crc32",
+        "sign_role": "preparer"
+      }
+    ]
+  },
+  "unlocked": {
+    ".slide-docs/Fieldwork/Loans.list": {
+      "account": "HARBOR\\tomas",
+      "name": "Tomas Reed",
+      "at": 1798639672,
+      "reason": "One more loan"
+    }
+  }
+}

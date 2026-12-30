@@ -2,3 +2,5 @@
 *.png binary
 *.ico binary
 *.docx binary
+# Projects as older versions of Slide wrote them, to the byte: their checksums are in them.
+crates/project/tests/fixtures/** -text

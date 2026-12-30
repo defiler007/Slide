@@ -19,15 +19,15 @@ use super::*;
 
 /// The project's planning checklist, with a table as its first step:
 /// locked titles `Item`, `Amount` and `Stock` around cells whose second column is for a number.
-struct Sheet {
+pub(super) struct Sheet {
     dir: tempfile::TempDir,
-    project: arke_project::OpenProject,
-    list: PathBuf,
-    step: String,
+    pub(super) project: arke_project::OpenProject,
+    pub(super) list: PathBuf,
+    pub(super) step: String,
 }
 
 impl Sheet {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let project = ready_project(dir.path(), "Tables");
         let list = planning_list(&project);
@@ -53,7 +53,7 @@ impl Sheet {
         sheet
     }
 
-    fn edit(&self, edits: &[TableEdit]) {
+    pub(super) fn edit(&self, edits: &[TableEdit]) {
         arke_project::edit_table(&self.list, &self.step, edits, &project_actor()).unwrap();
     }
 
@@ -71,7 +71,7 @@ impl Sheet {
         grid.rows[row - 1].cells[column].clone()
     }
 
-    fn id(&self, place: &str) -> CellId {
+    pub(super) fn id(&self, place: &str) -> CellId {
         self.cell(place).id
     }
 
@@ -85,7 +85,7 @@ impl Sheet {
     }
 
     /// What the cell at `A1` is drawn as.
-    fn at(&self, place: &str) -> &'static str {
+    pub(super) fn at(&self, place: &str) -> &'static str {
         let id = self.id(place);
         drawn(format!("cell-{}-{}.{}", self.step, id.row, id.column))
     }
@@ -106,7 +106,7 @@ impl Sheet {
         self.now().answer.complete
     }
 
-    fn open<'a>(&self, cx: &'a mut TestAppContext) -> super::projects::Opened<'a> {
+    pub(super) fn open<'a>(&self, cx: &'a mut TestAppContext) -> super::projects::Opened<'a> {
         let opened = open_ready_project(cx, self.dir.path(), &self.project);
         opened.3.update(|window, _| window.activate_window());
         open_planning(opened.3, &self.step);
@@ -1885,7 +1885,7 @@ fn a_menu_takes_the_place_of_another_and_keeps_its_submenu(cx: &mut TestAppConte
 }
 
 /// Another checklist, with a table whose first column has 1, 2 and 4. Returns it, and its rows.
-fn loans(sheet: &Sheet) -> (PathBuf, String, Vec<String>) {
+pub(super) fn loans(sheet: &Sheet) -> (PathBuf, String, Vec<String>) {
     let (root, me) = (&sheet.project.root, project_actor());
     let docs = arke_project::docs_dir(root);
     let list = arke_project::create_checklist(root, &docs, "Loans", &me).unwrap();

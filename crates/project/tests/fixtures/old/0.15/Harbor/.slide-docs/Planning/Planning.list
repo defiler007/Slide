@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "id": "18f60d46d1978d4c-6064-2f",
+  "title": "Planning",
+  "revision": 6,
+  "groups": [
+    {
+      "id": "18f60d46d197a138-6064-30",
+      "title": "Planning",
+      "steps": [
+        {
+          "id": "18f60d46d197a4bc-6064-31",
+          "code": "PLN-001",
+          "text": "Have we identified the engagement risks?",
+          "answer_type": "yes_no",
+          "required": true,
+          "answer": {
+            "revision": 1,
+            "value": {
+              "choice": "yes"
+            },
+            "comment": "See the memo of 3 March.",
+            "complete": true,
+            "initials": "IV",
+            "completed_by": "Iris Vale",
+            "completed_at": 1798639699
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "18f60d46d197a778-6064-32",
+          "code": "PLN-002",
+          "text": "Note any unusual year-end items.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 1,
+            "value": {
+              "text": "Αποθέματα: € 1.250,50\nand a \"second\" line"
+            },
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "18f60d46db9bcfb0-6064-59",
+          "code": "PLN-003",
+          "text": "Is a component auditor needed?",
+          "answer_type": "yes_no_na",
+          "required": false,
+          "answer": {
+            "revision": 2,
+            "value": {
+              "choice": "na"
+            },
+            "comment": "",
+            "complete": true,
+            "initials": "TR",
+            "completed_by": "Tomas Reed",
+            "completed_at": 1798639699
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null
+}

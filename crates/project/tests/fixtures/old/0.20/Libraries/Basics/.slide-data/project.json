@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "id": "da82e714-a04b-8fab-ac40-f3b6c4a7d2ec",
+  "name": "Basics",
+  "members": [
+    {
+      "account": "HARBOR\\iris",
+      "name": "Iris Vale",
+      "initials": "IV",
+      "role": "admin",
+      "status": "approved"
+    }
+  ],
+  "reserved_initials": [],
+  "policies": {
+    "same_person_prepare_review": true,
+    "sign_off_order_matters": false,
+    "warn_after_sign_off": true,
+    "unlock_anyone": true,
+    "unlock_needs_reason": false,
+    "archive_anyone": true,
+    "hide_skipped": true,
+    "lock_structure": false,
+    "structure_admin": true,
+    "structure_author": false,
+    "structure_preparer": false,
+    "structure_reviewer": false,
+    "edit_author": true,
+    "edit_preparer": false,
+    "edit_reviewer": false,
+    "library_author": true,
+    "library_preparer": false,
+    "library_reviewer": false
+  },
+  "setup_done": true,
+  "details": {
+    "client": "",
+    "period": "",
+    "address": "",
+    "contacts": "",
+    "purpose": ""
+  },
+  "tags": [
+    {
+      "id": 1,
+      "guid": "695c1d7a-5641-8058-ae1f-01b8d9833881",
+      "name": "Cash work",
+      "emoji": "💶",
+      "color": 3046706
+    }
+  ],
+  "sign_rules": {
+    "roles": [
+      {
+        "id": "preparer",
+        "name": "Preparer",
+        "color": 3046706,
+        "allowed": [
+          "admin",
+          "author",
+          "preparer"
+        ]
+      },
+      {
+        "id": "reviewer",
+        "name": "Reviewer",
+        "color": 12986408,
+        "allowed": [
+          "admin",
+          "reviewer"
+        ]
+      },
+      {
+        "id": "partner",
+        "name": "Partner",
+        "color": 1402304,
+        "allowed": [
+          "admin"
+        ]
+      }
+    ]
+  },
+  "checks_kept": true,
+  "file_tags": {
+    ".slide-docs/Cash/Letter.txt": [
+      1
+    ]
+  },
+  "library": {
+    "version": "2.0.0.0",
+    "description": "What every audit needs",
+    "author": "Iris Vale",
+    "organisation": "",
+    "framework": "ISA",
+    "country": "",
+    "language": "",
+    "effective": "",
+    "contact": "",
+    "notes": "",
+    "releases": [
+      {
+        "version": "1.0.0.0",
+        "at": 1798639671,
+        "by": "Iris Vale",
+        "note": "The first one",
+        "added": 3,
+        "changed": 0,
+        "removed": 0
+      },
+      {
+        "version": "2.0.0.0",
+        "at": 1798639672,
+        "by": "Iris Vale",
+        "note": "Letters",
+        "added": 0,
+        "changed": 1,
+        "removed": 0
+      }
+    ]
+  }
+}

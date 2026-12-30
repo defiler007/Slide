@@ -12,7 +12,7 @@ use super::projects::{
 use super::*;
 
 /// A libraries folder with one library: a checklist whose first step hides the second.
-fn shelf(folder: &Path) -> PathBuf {
+pub(super) fn shelf(folder: &Path) -> PathBuf {
     let me = project_actor();
     let shelf = folder.join("Libraries");
     std::fs::create_dir(&shelf).unwrap();
@@ -34,7 +34,7 @@ fn shelf(folder: &Path) -> PathBuf {
     shelf
 }
 
-fn opened<'a>(cx: &'a mut TestAppContext, folder: &Path, shelf: &Path) -> Opened<'a> {
+pub(super) fn opened<'a>(cx: &'a mut TestAppContext, folder: &Path, shelf: &Path) -> Opened<'a> {
     let project = ready_project(folder, "Client");
     let opened = open_ready_project(cx, folder, &project);
     let shelf = shelf.display().to_string();

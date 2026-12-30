@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "9d13a93c-64e7-8e9b-bfba-1b0b344461e8",
+  "title": "Planning",
+  "revision": 1,
+  "groups": [
+    {
+      "id": "22cdaf01-a12f-8a89-92bf-971e92d6981e",
+      "title": "Planning",
+      "steps": [
+        {
+          "id": "42aa22c3-bde2-8452-8b95-de7f86284db7",
+          "code": "PLN-001",
+          "text": "Have we identified the engagement risks?",
+          "answer_type": "yes_no",
+          "required": true,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "28d433ab-3937-8d11-ab18-4ed30fe12c88",
+          "code": "PLN-002",
+          "text": "Note any unusual year-end items.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null
+}

@@ -18,7 +18,7 @@ use gpui::{
 
 use super::super::rules::Offer;
 use super::super::{
-    ProjectPane, TagTarget, color_choices, menu_bounds_canvas, menu_split, project_menu, tag_color,
+    ProjectPane, TagTarget, color_choices, menu_bounds_canvas, menu_split, project_menu, swatch,
 };
 use super::{Access, Block, Picked, entries_of};
 use crate::assets::Icon;
@@ -628,6 +628,35 @@ impl ProjectPane {
             }))
     }
 
+    /// A name and what it can be. What does not fit goes under the first choice, not the name.
+    fn style_line(name: String, choices: Vec<AnyElement>) -> gpui::Div {
+        div()
+            .flex()
+            .items_start()
+            .gap(theme::s_4())
+            .child(
+                div()
+                    .w(theme::scaled_px(72.))
+                    .flex_none()
+                    .min_h(theme::scaled_px(26.))
+                    .flex()
+                    .items_center()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(name),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(theme::s_4())
+                    .children(choices),
+            )
+    }
+
     /// The card that says how the picked cells, their rows or columns, or all cells look.
     pub(in crate::workspace::project) fn render_cell_styles(
         &self,
@@ -639,20 +668,9 @@ impl ProjectPane {
             return None;
         }
         let setup = grid.cell(&picked.from)?.setup;
-        let line = |name: String| {
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(theme::s_4())
-                .child(
-                    div()
-                        .w(theme::scaled_px(72.))
-                        .flex_none()
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_muted())
-                        .child(name),
-                )
+        let all = |buttons: Vec<Button>| {
+            let buttons = buttons.into_iter();
+            buttons.map(IntoElement::into_any_element).collect()
         };
         let scopes = Scope::ALL.map(|scope| {
             Button::new(
@@ -688,26 +706,30 @@ impl ProjectPane {
             .text_color(theme::text())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .child(line(t!("table.style_for").into_owned()).children(scopes))
-            .child(line(t!("table.look").into_owned()).children(Self::look_buttons(setup, cx)))
-            .child(line(t!("table.text").into_owned()).children(Self::text_buttons(setup, cx)))
-            .child(
-                line(t!("table.text_color").into_owned()).children(Self::paint_choices(
-                    "text",
-                    setup.color,
-                    Change::Color,
-                    cx,
-                )),
-            )
-            .child(
-                line(t!("table.fill").into_owned()).children(Self::paint_choices(
-                    "fill",
-                    setup.fill,
-                    Change::Fill,
-                    cx,
-                )),
-            )
-            .child(line(t!("table.numbers").into_owned()).children(self.shape_buttons(setup, cx)))
+            .child(Self::style_line(
+                t!("table.style_for").into(),
+                all(scopes.into()),
+            ))
+            .child(Self::style_line(
+                t!("table.look").into(),
+                all(Self::look_buttons(setup, cx)),
+            ))
+            .child(Self::style_line(
+                t!("table.text").into(),
+                all(Self::text_buttons(setup, cx)),
+            ))
+            .child(Self::style_line(
+                t!("table.text_color").into(),
+                Self::paint_choices("text", setup.color, Change::Color, cx),
+            ))
+            .child(Self::style_line(
+                t!("table.fill").into(),
+                Self::paint_choices("fill", setup.fill, Change::Fill, cx),
+            ))
+            .child(Self::style_line(
+                t!("table.numbers").into(),
+                all(self.shape_buttons(setup, cx)),
+            ))
             .child(
                 div().flex().justify_end().child(
                     Button::new("cell-style-close", t!("project.close_setup").to_string())
@@ -789,17 +811,9 @@ impl ProjectPane {
             let id = format!("cell-style-{kind}-{ix}");
             let selector = id.clone();
             out.push(
-                div()
+                swatch(rgb, 18., now == Paint::Rgb(rgb))
                     .id(SharedString::from(id))
                     .debug_selector(move || selector)
-                    .w(theme::scaled_px(18.))
-                    .h(theme::scaled_px(18.))
-                    .rounded(theme::r_8())
-                    .bg(tag_color(rgb))
-                    .cursor_pointer()
-                    .when(now == Paint::Rgb(rgb), |d| {
-                        d.border_2().border_color(theme::text())
-                    })
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         pane.style_cells(change(Paint::Rgb(rgb)), cx);
                     }))

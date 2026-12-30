@@ -73,6 +73,8 @@ extend-exclude = [
   "crates/core/data/pinyin-more.txt",
   "third_party",
   "vendor",
+  # Written by older versions of Slide, with ids that look like words
+  "crates/project/tests/fixtures",
   "crates/app/src/update_sig.rs",
   "README.ja.md",
   "README.de.md",

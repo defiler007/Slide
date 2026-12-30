@@ -1,0 +1,136 @@
+{
+  "format": 1,
+  "id": "18f60d46d0e2cca4-6064-2c",
+  "name": "Harbor",
+  "members": [
+    {
+      "account": "HARBOR\\iris",
+      "name": "Iris Vale",
+      "initials": "IV",
+      "role": "admin",
+      "status": "approved"
+    },
+    {
+      "account": "HARBOR\\tomas",
+      "name": "Tomas Reed",
+      "initials": "TR",
+      "role": "reviewer",
+      "status": "approved"
+    },
+    {
+      "account": "HARBOR\\nora",
+      "name": "Nora Lind",
+      "initials": "NL",
+      "role": "preparer",
+      "status": "pending"
+    }
+  ],
+  "reserved_initials": [],
+  "policies": {
+    "same_person_prepare_review": true,
+    "sign_off_order_matters": false,
+    "warn_after_sign_off": true,
+    "unlock_anyone": true,
+    "unlock_needs_reason": true,
+    "archive_anyone": true,
+    "hide_skipped": true,
+    "lock_structure": false,
+    "structure_admin": true,
+    "structure_author": false,
+    "structure_preparer": false,
+    "structure_reviewer": false,
+    "edit_author": false,
+    "edit_preparer": false,
+    "edit_reviewer": false,
+    "library_author": true,
+    "library_preparer": false,
+    "library_reviewer": false,
+    "checklist_rights": {
+      "author_mode": [
+        "author"
+      ],
+      "edit_steps": [
+        "author"
+      ],
+      "remove_steps": [
+        "author"
+      ],
+      "reorder": [
+        "author"
+      ],
+      "rules_tags": [],
+      "answer": [
+        "author",
+        "preparer",
+        "reviewer"
+      ],
+      "complete": [
+        "author",
+        "preparer",
+        "reviewer"
+      ]
+    }
+  },
+  "setup_done": true,
+  "details": {
+    "client": "Harbor Trading Ltd",
+    "period": "Year to 31 December 2025",
+    "address": "1 Quay Road\nPort Vale",
+    "contacts": "The cashier",
+    "purpose": "Έλεγχος χρήσης"
+  },
+  "tags": [
+    {
+      "id": 1,
+      "name": "Key risk",
+      "emoji": "🔑",
+      "color": 12986408
+    },
+    {
+      "id": 2,
+      "name": "Next year",
+      "emoji": "",
+      "color": 1402304
+    }
+  ],
+  "sign_rules": {
+    "roles": [
+      {
+        "id": "preparer",
+        "name": "Preparer",
+        "color": 3046706,
+        "allowed": [
+          "admin",
+          "author",
+          "preparer"
+        ]
+      },
+      {
+        "id": "reviewer",
+        "name": "Reviewer",
+        "color": 12986408,
+        "allowed": [
+          "admin",
+          "reviewer"
+        ]
+      },
+      {
+        "id": "partner",
+        "name": "Partner in charge",
+        "color": 1402304,
+        "allowed": [
+          "admin"
+        ]
+      }
+    ]
+  },
+  "checks_kept": true,
+  "file_tags": {
+    ".slide-docs/Fieldwork/Cash and bank/Letter.txt": [
+      2
+    ],
+    ".slide-docs/Fieldwork/Debtors.list": [
+      1
+    ]
+  }
+}

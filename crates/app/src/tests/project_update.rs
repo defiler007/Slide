@@ -12,12 +12,12 @@ use super::projects::{
 use super::*;
 use arke_project::{AnswerType, Role, RuleWhen, Step, StepRule};
 
-struct World {
+pub(super) struct World {
     dir: tempfile::TempDir,
     project: arke_project::OpenProject,
-    library: PathBuf,
+    pub(super) library: PathBuf,
     /// The checklist in the library, and the one the project took from it.
-    there: PathBuf,
+    pub(super) there: PathBuf,
     here: PathBuf,
 }
 
@@ -27,7 +27,7 @@ fn steps(list: &Path) -> Vec<Step> {
         .clone()
 }
 
-fn say(list: &Path, at: usize, text: &str) {
+pub(super) fn say(list: &Path, at: usize, text: &str) {
     let step = &steps(list)[at];
     let (code, kind) = (format!("S{at}"), AnswerType::YesNo);
     arke_project::update_step(list, &step.id, &code, text, kind, &project_actor()).unwrap();
@@ -47,14 +47,14 @@ fn hide(list: &Path, from: usize, to: usize) {
     arke_project::set_step_rules(list, &steps[from].id, &[], vec![rule], &me).unwrap();
 }
 
-fn publish(library: &Path) {
+pub(super) fn publish(library: &Path) {
     let state = arke_project::load_project(library).unwrap().state;
     let next = state.library.unwrap().version.next();
     arke_project::publish_library(library, next, "", &project_actor(), &|_, _| Ok(None)).unwrap();
 }
 
 /// A project that took the checklist of two steps of a library's first version.
-fn world() -> World {
+pub(super) fn world() -> World {
     let me = project_actor();
     let dir = tempfile::tempdir().unwrap();
     let shelf = dir.path().join("Libraries");
@@ -80,7 +80,7 @@ fn world() -> World {
 
 impl World {
     /// A window with the project, that then hears where the libraries are.
-    fn open<'a>(&self, cx: &'a mut TestAppContext) -> Opened<'a> {
+    pub(super) fn open<'a>(&self, cx: &'a mut TestAppContext) -> Opened<'a> {
         let opened = open_ready_project(cx, self.dir.path(), &self.project);
         let folder = self.dir.path().join("Libraries").display().to_string();
         opened.3.update(|_, cx| {

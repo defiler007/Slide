@@ -130,6 +130,7 @@ pub(super) fn boxed(
         .on_mouse_down(MouseButton::Left, move |_, window, cx| close(window, cx))
         .child(
             div()
+                .debug_selector(move || format!("{id}-card"))
                 .occlude()
                 .w(theme::scaled_px(width))
                 .max_w_full()
@@ -183,6 +184,18 @@ fn heading(text: String) -> AnyElement {
         .text_size(theme::fs_14())
         .child(text)
         .into_any_element()
+}
+
+/// What stands before a text of several lines: in the middle of its first one.
+pub(super) fn before_text(mark: impl IntoElement) -> gpui::Div {
+    /// How high a line is for the size of its text, where nothing else is said.
+    const LINE: f32 = 1.618;
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .h(theme::fs_14() * LINE)
+        .child(mark)
 }
 
 pub(super) fn muted(text: String) -> AnyElement {
@@ -641,6 +654,14 @@ impl Workspace {
             }))
             .into_any_element(),
         )
+    }
+
+    /// Says the libraries are in `folder`, for a picture that is the same on every machine.
+    #[cfg(test)]
+    pub(crate) fn set_library_folder_for_test(&mut self, folder: PathBuf) {
+        if let Some(desk) = &mut self.library_desk {
+            desk.folder = folder;
+        }
     }
 
     fn library_row(

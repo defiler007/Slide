@@ -1,0 +1,191 @@
+{
+  "format": 1,
+  "id": "e2d73435-0a3c-8017-85f3-7cd92bed3373",
+  "title": "Loans",
+  "revision": 9,
+  "groups": [
+    {
+      "id": "390e6473-07d2-8e29-b410-29c029d84452",
+      "title": "Loans",
+      "steps": [
+        {
+          "id": "2b905d1c-8d89-8448-84c9-c2af1e5bb6c1",
+          "code": "LOANS-001",
+          "text": "Describe the step and set answer type to the right.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "7c6f7cdd-642e-833b-b4c8-62584fbbeacd",
+          "code": "LOA-010",
+          "text": "The loans of the year",
+          "answer_type": "table",
+          "table": {
+            "columns": [
+              {
+                "id": "a1a9e0e4"
+              },
+              {
+                "id": "c6c1e437",
+                "setup": {
+                  "shape": {
+                    "number": 2
+                  }
+                }
+              },
+              {
+                "id": "f30a0157"
+              }
+            ],
+            "rows": [
+              {
+                "id": "c9dbf200",
+                "cells": {
+                  "a1a9e0e4": {
+                    "text": "Lender",
+                    "setup": {
+                      "locked": true,
+                      "preset": "title"
+                    }
+                  },
+                  "c6c1e437": {
+                    "text": "Taken",
+                    "setup": {
+                      "locked": true,
+                      "preset": "title"
+                    }
+                  },
+                  "f30a0157": {
+                    "text": "Paid",
+                    "setup": {
+                      "locked": true,
+                      "preset": "title"
+                    }
+                  }
+                }
+              },
+              {
+                "id": "159f39d2",
+                "cells": {
+                  "a1a9e0e4": {
+                    "text": "North"
+                  },
+                  "c6c1e437": {
+                    "text": "1000"
+                  },
+                  "f30a0157": {
+                    "text": "250"
+                  }
+                }
+              },
+              {
+                "id": "ae27926c",
+                "cells": {
+                  "a1a9e0e4": {
+                    "text": "South"
+                  },
+                  "c6c1e437": {
+                    "text": "2000"
+                  },
+                  "f30a0157": {
+                    "text": "500"
+                  }
+                }
+              },
+              {
+                "id": "84d7ded5",
+                "cells": {
+                  "a1a9e0e4": {
+                    "text": "East"
+                  },
+                  "c6c1e437": {
+                    "text": "4000"
+                  },
+                  "f30a0157": {
+                    "text": "0"
+                  }
+                }
+              },
+              {
+                "id": "2c93d4fc",
+                "cells": {
+                  "a1a9e0e4": {
+                    "text": "Left"
+                  },
+                  "c6c1e437": {
+                    "text": "=SUM(⟦159f39d2.c6c1e437:84d7ded5.c6c1e437⟧)-SUM(⟦159f39d2.f30a0157:84d7ded5.f30a0157⟧)",
+                    "setup": {
+                      "locked": true
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "required": false,
+          "answer": {
+            "revision": 1,
+            "value": {
+              "table": {
+                "cells": {
+                  "159f39d2.f30a0157": "300",
+                  "4d07f50f.a1a9e0e4": "West",
+                  "4d07f50f.c6c1e437": "8000",
+                  "4d07f50f.f30a0157": "1000"
+                },
+                "added": [
+                  {
+                    "id": "4d07f50f",
+                    "after": "84d7ded5",
+                    "like": "84d7ded5"
+                  }
+                ]
+              }
+            },
+            "comment": "West came in December.",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "7553d51b-4d5d-8a68-99aa-acb645b5f3eb",
+          "code": "LOA-020",
+          "text": "Is any of them secured?",
+          "answer_type": "yes_no_na",
+          "required": false,
+          "answer": {
+            "revision": 2,
+            "value": {
+              "choice": "na"
+            },
+            "comment": "",
+            "complete": true,
+            "initials": "TR",
+            "completed_by": "Tomas Reed",
+            "completed_at": 1798639672
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null
+}

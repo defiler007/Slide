@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "items": {
+    "220448c4-8cb1-887c-acaa-24da9c974035": {
+      "path": ".slide-docs/Cash/Letter.txt",
+      "kind": "file",
+      "version": "1.0.0.0",
+      "at": 1798639671,
+      "content": "e09e3cecbb3325e2a87398983e0daf847ee460e14566ff3b08de57015244862d",
+      "look": "842395847a1510d1d28fa10ef2e3633e8b08609736a54550d0fc3bbd02f896df"
+    },
+    "681ae4c4-6f73-837e-97a1-f59f5b9f8f80": {
+      "path": ".slide-docs/Cash",
+      "kind": "folder",
+      "version": "1.0.0.0",
+      "at": 1798639671,
+      "content": "",
+      "look": "925e3f94320734dae38f7ecb2b27d15636837c3b9e044846bc553671e2edfea3"
+    },
+    "c6312c77-6c45-8528-b994-8fb6f2e86b9b": {
+      "path": ".slide-docs/Cash/Bank.list",
+      "kind": "checklist",
+      "version": "2.0.0.0",
+      "at": 1798639672,
+      "content": "79c18417093b61f8f43b9115b049c2d65c2b327a01ec2b600b56ddf61de1b8f1",
+      "look": "8946a44e25abaefb095649dca1d7cc2fa8a346f2bf807e501c8e9d49eda775d4",
+      "parts": {
+        "032a7446-882a-8094-82b1-d98d2c0bdc65": "96098c35712acb5ded4cd48a9ce13b32ffcf7ef1ed5c87ba7fbf225781ec361e",
+        "2d062fcf-f178-8b26-87be-700564b11687": "3292d5fa09ee87ba2e861358fd3847cd3941c5adb95a10f68cc1039ddd526875",
+        "5bd152cb-a8ef-8026-a9bd-5f8ee494dc18": "e419d32ed69ee6db7509c92b0668caff5b518a3cb9509227d4b92430c5263843",
+        "78ac1ca8-ba64-87a6-b692-51b11e3d8231": "f23ce0c1ca819f2edfcc134e8c24ef32e60a4f0b4f334df418a13c022586118e",
+        "8d4bb969-b80f-85ed-ae68-ce5a53911d17": "32f7d1da3e2f79ee19453e3b1e7efad252d2f76a5715bdb9a844a843137d58f1",
+        "e12fccae-9eb6-8acc-b68f-ba0bfd6b5b9d": "b37553bf2236f4b64d4e0a21bd8449331826a4bea94b43d5047e8e1a1d7c990b"
+      }
+    }
+  }
+}

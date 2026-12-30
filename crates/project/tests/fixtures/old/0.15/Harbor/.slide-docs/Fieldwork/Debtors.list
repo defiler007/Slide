@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "id": "18f60d46f2e97eec-6064-b8",
+  "title": "Debtors",
+  "revision": 4,
+  "groups": [
+    {
+      "id": "18f60d46f2e98914-6064-b9",
+      "title": "Debtors",
+      "steps": [
+        {
+          "id": "18f60d46f2e98b6c-6064-ba",
+          "code": "NEW-001",
+          "text": "Describe the first step.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "18f60d46f3ee66b8-6064-bf",
+          "code": "DEB-010",
+          "text": "Who owes the most?",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 1,
+            "value": {
+              "text": "Nordic Fish"
+            },
+            "comment": "",
+            "complete": true,
+            "initials": "TR",
+            "completed_by": "Tomas Reed",
+            "completed_at": 1798639699
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null
+}

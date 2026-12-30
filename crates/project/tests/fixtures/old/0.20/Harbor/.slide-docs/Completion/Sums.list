@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "id": "602b2d90-cdac-8430-9115-7adbbaca9140",
+  "title": "Sums",
+  "revision": 4,
+  "groups": [
+    {
+      "id": "dd9fc724-0df2-8a74-ad16-4d607c0b11d4",
+      "title": "Sums",
+      "steps": [
+        {
+          "id": "3feaf9ee-8214-8661-809e-9cbb31007d9b",
+          "code": "SUMS-001",
+          "text": "Describe the step and set answer type to the right.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "e8526ee4-a8ec-8e69-ac74-13c26ed41a3e",
+          "code": "SUM-010",
+          "text": "What it comes to",
+          "answer_type": "table",
+          "table": {
+            "columns": [
+              {
+                "id": "4519db47"
+              },
+              {
+                "id": "cb620716"
+              }
+            ],
+            "rows": [
+              {
+                "id": "292a647a",
+                "cells": {
+                  "4519db47": {
+                    "text": "Taken"
+                  },
+                  "cb620716": {
+                    "text": "=SUM(⟦7c6f7cdd-642e-833b-b4c8-62584fbbeacd!159f39d2.c6c1e437:84d7ded5.c6c1e437⟧)",
+                    "setup": {
+                      "locked": true
+                    }
+                  }
+                }
+              },
+              {
+                "id": "94822dd4",
+                "cells": {
+                  "4519db47": {
+                    "text": "Share paid"
+                  },
+                  "cb620716": {
+                    "text": "=SUM(⟦7c6f7cdd-642e-833b-b4c8-62584fbbeacd!159f39d2.f30a0157:84d7ded5.f30a0157⟧)/⟦292a647a.cb620716⟧",
+                    "setup": {
+                      "locked": true
+                    }
+                  }
+                }
+              },
+              {
+                "id": "ae02bc63",
+                "cells": {
+                  "4519db47": {
+                    "text": "Banks"
+                  },
+                  "cb620716": {
+                    "text": "=⟦30298612-ae2d-874b-b85c-1440d0ea9c87!f3142736.5f775483⟧",
+                    "setup": {
+                      "locked": true
+                    }
+                  }
+                }
+              },
+              {
+                "id": "957b87da",
+                "cells": {
+                  "4519db47": {
+                    "text": "Low?"
+                  },
+                  "cb620716": {
+                    "text": "=IF(⟦292a647a.cb620716⟧>10000,\"high\",\"low\")",
+                    "setup": {
+                      "locked": true
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        }
+      ],
+      "rules": [],
+      "tags": []
+    }
+  ],
+  "sign_off": null
+}

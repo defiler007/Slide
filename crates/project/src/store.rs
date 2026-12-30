@@ -396,6 +396,12 @@ pub fn load_project(root: &Path) -> Result<OpenProject, Error> {
     }
     let state_path = root.join(DATA_DIR).join(PROJECT_STATE);
     let state: ProjectState = read_json(&state_path)?;
+    if state.format > FORMAT_VERSION {
+        return Err(Error::Format {
+            path: state_path,
+            message: format!("format {} is newer than this Slide", state.format),
+        });
+    }
     Ok(OpenProject {
         root: root.to_path_buf(),
         file,
@@ -862,6 +868,18 @@ fn load_tree_order(root: &Path) -> TreeOrder {
     read_json(&tree_order_path(root)).unwrap_or_default()
 }
 
+/// What the file at `path` holds, to be changed and written again. A damaged one begins anew. One
+/// that cannot be read just now does not: what it holds would be gone.
+fn read_to_change<T: Default + for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
+    match read_json(path) {
+        Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            Ok(T::default())
+        }
+        Err(Error::Format { .. }) => Ok(T::default()),
+        read => read,
+    }
+}
+
 fn copy_tree_order(from: &Path, to: &Path) {
     let _ = write_json(&tree_order_path(to), &load_tree_order(from));
 }
@@ -992,7 +1010,7 @@ fn write_folder_order(
     names: Vec<String>,
 ) -> Result<(), Error> {
     let _lock = lock_shared(root, ORDER_LOCK)?;
-    let mut order = load_tree_order(root);
+    let mut order: TreeOrder = read_to_change(&tree_order_path(root))?;
     order.folders.insert(folder_order_key(docs, folder), names);
     write_json(&tree_order_path(root), &order)
 }
@@ -1002,7 +1020,9 @@ fn relocate_order(root: &Path, from: &Path, to: &Path) {
     let Ok(_lock) = lock_shared(root, ORDER_LOCK) else {
         return;
     };
-    let mut order = load_tree_order(root);
+    let Ok(mut order) = read_to_change::<TreeOrder>(&tree_order_path(root)) else {
+        return;
+    };
     if order.folders.is_empty() {
         return;
     }
@@ -3930,6 +3950,36 @@ fn collect_checklists(item: &TreeItem, out: &mut Vec<(PathBuf, Checklist)>) {
     }
 }
 
+/// Checks that every checklist of the project can be read. The error is about one that cannot.
+fn lists_are_whole(root: &Path) -> Result<(), Error> {
+    fn look(item: &TreeItem) -> Result<(), Error> {
+        if !item.is_dir
+            && is_list_path(&item.path)
+            && let Err(error) = read_list(&item.path)
+            && (!matches!(error, Error::Format { .. }) || was_checklist(&item.path))
+        {
+            return Err(error);
+        }
+        item.children.iter().try_for_each(look)
+    }
+    look(&list_tree(root)?)
+}
+
+/// Whether a file that cannot be read as a checklist may be a damaged one, and not that of another
+/// program. What is left of a checklist begins as one, or there is nothing left in it.
+#[must_use]
+pub fn was_checklist(path: &Path) -> bool {
+    let Ok(bytes) = fs::read(path) else {
+        return true;
+    };
+    // An editor may have saved it with a mark at its beginning.
+    let marks: [&[u8]; 3] = [b"\xEF\xBB\xBF", b"\xFF\xFE", b"\xFE\xFF"];
+    let text = marks.iter().find_map(|mark| bytes.strip_prefix(*mark));
+    let mut text = text.unwrap_or(&bytes).iter();
+    let first = text.find(|byte| **byte != 0 && !byte.is_ascii_whitespace());
+    first.is_none_or(|first| *first == b'{')
+}
+
 /// The ids of all steps and groups.
 fn project_target_ids(root: &Path) -> std::collections::HashSet<String> {
     let lists = list_checklists(root).into_iter();
@@ -4565,7 +4615,11 @@ fn open_log_path(root: &Path) -> PathBuf {
 }
 
 fn read_open_log(root: &Path) -> OpenLog {
-    let mut log: OpenLog = read_json(&open_log_path(root)).unwrap_or_default();
+    by_person(read_json(&open_log_path(root)).unwrap_or_default())
+}
+
+/// Older ones had only the last note of each file.
+fn by_person(mut log: OpenLog) -> OpenLog {
     for (key, note) in std::mem::take(&mut log.items) {
         log.people
             .entry(note.account.to_lowercase())
@@ -4578,7 +4632,7 @@ fn read_open_log(root: &Path) -> OpenLog {
 /// Changes the notes of opened files, one writer at a time.
 fn edit_open_log<T>(root: &Path, edit: impl FnOnce(&mut OpenLog) -> T) -> Option<T> {
     let _lock = lock_shared(root, OPENED_LOCK).ok()?;
-    let mut log = read_open_log(root);
+    let mut log = by_person(read_to_change(&open_log_path(root)).ok()?);
     let done = edit(&mut log);
     write_json(&open_log_path(root), &log).ok()?;
     Some(done)
@@ -4913,6 +4967,18 @@ fn unix_now() -> u64 {
 
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
     let bytes = fs::read(path).map_err(|e| Error::io(path, e))?;
+    // All of these files hold an object. A list would be read as one too, with everything it lacks
+    // left out, and then be written over.
+    if bytes
+        .trim_ascii_start()
+        .first()
+        .is_some_and(|first| *first == b'[')
+    {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "a list is not what belongs in this file".into(),
+        });
+    }
     serde_json::from_slice(&bytes).map_err(|e| Error::Format {
         path: path.to_path_buf(),
         message: e.to_string(),

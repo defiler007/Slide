@@ -343,6 +343,14 @@ impl TableEntries {
     #[must_use]
     pub fn merged(base: &Self, mine: &Self, theirs: &Self) -> (Self, bool) {
         let mut clash = false;
+        // Nothing to put together: all is as the one who did something has it.
+        for (one, other) in [(mine, theirs), (theirs, mine)] {
+            if other == base {
+                let mut out = one.clone();
+                out.gone.add(&other.gone);
+                return (out, clash);
+            }
+        }
         let mut out = theirs.clone();
         out.gone.add(&mine.gone);
         let ids = base.cells.keys().chain(mine.cells.keys());
@@ -406,6 +414,9 @@ impl TableEntries {
             if gone && wrote(other, row) {
                 clash = true;
                 out.removed.remove(row);
+                let cells = other.cells.iter().filter(|(id, _)| id.row == *row);
+                out.cells
+                    .extend(cells.map(|(id, text)| (id.clone(), text.clone())));
             } else if gone {
                 out.removed.insert(row.clone());
                 out.cells.retain(|id, _| id.row != *row);
@@ -413,7 +424,59 @@ impl TableEntries {
                 out.removed.remove(row);
             }
         }
+        let stay: BTreeSet<&str> = out.added.iter().map(|added| added.id.as_str()).collect();
+        out.added = Self::in_order(mine, theirs, &stay);
         (out, clash)
+    }
+
+    /// The rows among those that `mine` and `theirs` added which are in `stay`, so that each one
+    /// finds them in the order they had. What one row was put next to can have gone meanwhile.
+    fn in_order(mine: &Self, theirs: &Self, stay: &BTreeSet<&str>) -> Vec<AddedRow> {
+        let mut order = theirs.added_after();
+        for rows in order.values_mut() {
+            rows.retain(|row| stay.contains(row.id.as_str()));
+        }
+        for (after, rows) in mine.added_after() {
+            let there = order.entry(after).or_default();
+            let mut next = 0;
+            for row in rows {
+                if let Some(at) = there.iter().position(|held| held.id == row.id) {
+                    next = at + 1;
+                } else if stay.contains(row.id.as_str()) {
+                    there.insert(next, row);
+                    next += 1;
+                }
+            }
+        }
+        let mut out: Vec<AddedRow> = Vec::new();
+        for (first, rows) in order {
+            let mut after = first.map(str::to_owned);
+            for row in rows {
+                let id = row.id.clone();
+                out.push(AddedRow {
+                    after: after.replace(id),
+                    ..row.clone()
+                });
+            }
+        }
+        out
+    }
+
+    /// The added rows in order, by the author's row that they come after; the first ones by none.
+    fn added_after(&self) -> BTreeMap<Option<&str>, Vec<&AddedRow>> {
+        let mut out: BTreeMap<Option<&str>, Vec<&AddedRow>> = BTreeMap::new();
+        for added in &self.added {
+            let after = added.after.as_deref();
+            let beside = out.values_mut().find_map(|rows| {
+                let at = rows.iter().position(|row| Some(row.id.as_str()) == after)?;
+                Some((rows, at + 1))
+            });
+            match beside {
+                Some((rows, at)) => rows.insert(at, added),
+                None => out.entry(after).or_default().insert(0, added),
+            }
+        }
+        out
     }
 }
 

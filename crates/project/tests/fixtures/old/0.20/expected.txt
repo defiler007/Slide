@@ -1,0 +1,129 @@
+project Harbor id ea29d46e-9b9c-825d-84cf-f1d484324398 setup true
+policies order true unlock-reason false unlock-anyone true warn true rights ChecklistRights { author_mode: [Author], edit_steps: [Author], remove_steps: [Author], reorder: [Author], rules_tags: [Author], answer: [Author, Preparer, Reviewer], complete: [Author, Preparer, Reviewer] }
+details ProjectDetails { client: "Harbor Trading Ltd", period: "Year to 31 December 2025", address: "1 Quay Road", contacts: "", purpose: "Έλεγχος" }
+member HARBOR\iris | Iris Vale | IV | Admin | Approved
+member HARBOR\tomas | Tomas Reed | TR | Reviewer | Approved
+sign role preparer | Preparer | 2e7d32 | [Admin, Author, Preparer]
+sign role reviewer | Reviewer | c62828 | [Admin, Reviewer]
+sign role partner | Partner | 1565c0 | [Admin]
+tag 1 | Key risk | 🔑 | c62828
+tag 2 | Cash work | 💶 | 2e7d32
+tagged .slide-docs/Cash/Letter.txt [2]
+tagged .slide-docs/Fieldwork [1]
+item .slide-docs/Cash
+item .slide-docs/Cash/Bank.list
+item .slide-docs/Cash/Letter.txt
+item .slide-docs/Completion
+item .slide-docs/Completion/Open points.list
+item .slide-docs/Completion/Sums.list
+item .slide-docs/Fieldwork
+item .slide-docs/Fieldwork/Loans.list
+item .slide-docs/Planning
+item .slide-docs/Planning/Planning.list
+item .slide-docs/Planning/Minutes.txt
+list .slide-docs/Cash/Bank.list | 43c84f4b-0fc0-8955-8f09-3987a115bc22 | Bank | revision 3
+  group 95d462be-9499-8310-a8cf-52e8a348ff9f | Bank | tags [] | shown true
+  step 9d0c9bbe-2cc5-867e-a9fb-554f99386632 | BANK-001 | Describe the step and set answer type to the right. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 165dab16-6c9a-8db3-adc2-02b24a316055 | BAN-010 | Were all banks asked? | Completion | required false | tags [2] | shown true
+    answer choice see_comment | The third one is closed. | true | Some("IV") Some("Iris Vale") Some(1798639671) | revision 1
+    rule e46cd0fe-6420-83ec-a470-b4e575ed343c Hide Equals("no_exceptions") | ["90e2287f-f8e8-8e59-981f-4f767c02cc6c"] | []
+  step 90e2287f-f8e8-8e59-981f-4f767c02cc6c | BAN-020 | Say which ones were not. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 30298612-ae2d-874b-b85c-1440d0ea9c87 | BAN-030 | Balances of the banks | Table | required false | tags [] | shown true
+    answer table {CellId { row: "60c991ce", column: "5f775483" }: "300", CellId { row: "f857fa76", column: "5f775483" }: "1200.5"} added [] removed {} |  | false | None None None | revision 1
+list .slide-docs/Completion/Open points.list | 55615813-5a2c-8bcc-89a2-f1383d2c0ecd | Open points | revision 10
+  group c8887325-f80b-8056-9f4c-b45f1190c611 | Open points | tags [1] | shown true
+  step d10db546-432d-8265-adac-356a13de7f65 | OPEN-001 | Describe the step and set answer type to the right. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 510a89c1-0e4d-8636-bdfe-ddc8d8212950 | OPE-010 | Limits | Table | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+    rule r-cell Hide AtMost("5") | [] | []
+      by Some(CellId { row: "2d0e2666", column: "4906b7d4" }) hides [Spot { step: "510a89c1-0e4d-8636-bdfe-ddc8d8212950", row: Some("fa08e694"), column: None }]
+  step e2eef7b6-db39-81d5-aa5f-fc7263cf4ad4 | OPE-020 | What is left? | Text | required false | tags [1] | shown true
+    answer text "Nothing, says Τόμας" |  | true | Some("TR") Some("Tomas Reed") Some(1798639672) | revision 1
+list .slide-docs/Completion/Sums.list | 602b2d90-cdac-8430-9115-7adbbaca9140 | Sums | revision 4
+  group dd9fc724-0df2-8a74-ad16-4d607c0b11d4 | Sums | tags [] | shown true
+  step 3feaf9ee-8214-8661-809e-9cbb31007d9b | SUMS-001 | Describe the step and set answer type to the right. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step e8526ee4-a8ec-8e69-ac74-13c26ed41a3e | SUM-010 | What it comes to | Table | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+list .slide-docs/Fieldwork/Loans.list | e2d73435-0a3c-8017-85f3-7cd92bed3373 | Loans | revision 9
+  group 390e6473-07d2-8e29-b410-29c029d84452 | Loans | tags [] | shown true
+  step 2b905d1c-8d89-8448-84c9-c2af1e5bb6c1 | LOANS-001 | Describe the step and set answer type to the right. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 7c6f7cdd-642e-833b-b4c8-62584fbbeacd | LOA-010 | The loans of the year | Table | required false | tags [] | shown true
+    answer table {CellId { row: "159f39d2", column: "f30a0157" }: "300", CellId { row: "4d07f50f", column: "a1a9e0e4" }: "West", CellId { row: "4d07f50f", column: "c6c1e437" }: "8000", CellId { row: "4d07f50f", column: "f30a0157" }: "1000"} added [("4d07f50f", Some("84d7ded5"), Some("84d7ded5"))] removed {} | West came in December. | false | None None None | revision 1
+  step 7553d51b-4d5d-8a68-99aa-acb645b5f3eb | LOA-020 | Is any of them secured? | YesNoNa | required false | tags [] | shown true
+    answer choice na |  | true | Some("TR") Some("Tomas Reed") Some(1798639672) | revision 2
+list .slide-docs/Planning/Planning.list | 9d13a93c-64e7-8e9b-bfba-1b0b344461e8 | Planning | revision 1
+  group 22cdaf01-a12f-8a89-92bf-971e92d6981e | Planning | tags [] | shown true
+  step 42aa22c3-bde2-8452-8b95-de7f86284db7 | PLN-001 | Have we identified the engagement risks? | YesNo | required true | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 28d433ab-3937-8d11-ab18-4ed30fe12c88 | PLN-002 | Note any unusual year-end items. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+row 1 of BAN-030: First bank | 1200.5
+row 2 of BAN-030: Second bank | 300
+row 3 of BAN-030: Together | 1500.5
+row 1 of OPE-010: 5 | 10
+row 2 of OPE-010:  | 
+row 1 of SUM-010: Taken | 15000
+row 2 of SUM-010: Share paid | 0.12
+row 3 of SUM-010: Banks | 1500.5
+row 4 of SUM-010: Low? | high
+row 1 of LOA-010: Lender | Taken | Paid
+row 2 of LOA-010: North | 1,000.00 | 300
+row 3 of LOA-010: South | 2,000.00 | 500
+row 4 of LOA-010: East | 4,000.00 | 0
+row 5 of LOA-010: West | 8,000.00 | 1000
+row 6 of LOA-010: Left | 13,200.00 | 
+signed .slide-docs/Completion/Sums.list by IV HARBOR\iris as preparer at 1798639672
+signed .slide-docs/Completion/Sums.list by TR HARBOR\tomas as reviewer at 1798639672
+signed .slide-docs/Fieldwork/Loans.list by IV HARBOR\iris as preparer at 1798639672
+locked .slide-docs/Completion/Sums.list
+check .slide-docs/Cash/Bank.list: clean
+check .slide-docs/Cash/Letter.txt: clean
+check .slide-docs/Completion/Open points.list: clean
+check .slide-docs/Completion/Sums.list: signed, TR HARBOR\tomas as reviewer at 1798639672
+check .slide-docs/Fieldwork/Loans.list: signed, IV HARBOR\iris as preparer at 1798639672
+check .slide-docs/Planning/Minutes.txt: altered, last by  
+check .slide-docs/Planning/Planning.list: clean
+event 1798639671 HARBOR\iris IV | approve_member | HARBOR\tomas | approved a member
+event 1798639671 HARBOR\iris IV | create_project | Harbor | created the project
+event 1798639671 HARBOR\iris IV | add_step | e2d73435-0a3c-8017-85f3-7cd92bed3373 | added a step
+event 1798639671 HARBOR\iris IV | save_answers | 43c84f4b-0fc0-8955-8f09-3987a115bc22 | 165dab16-6c9a-8db3-adc2-02b24a316055
+event 1798639671 HARBOR\iris IV | add_from_library | Basics | added items from a library
+event 1798639671 HARBOR\iris IV | add_step | e2d73435-0a3c-8017-85f3-7cd92bed3373 | added a step
+event 1798639671 HARBOR\iris IV | setup | Harbor | finished project setup
+event 1798639671 HARBOR\tomas TR | save_answers | 43c84f4b-0fc0-8955-8f09-3987a115bc22 | 30298612-ae2d-874b-b85c-1440d0ea9c87
+event 1798639671 HARBOR\iris IV | edit_table | 7c6f7cdd-642e-833b-b4c8-62584fbbeacd | edited a table
+event 1798639671 HARBOR\iris IV | update_step | 7c6f7cdd-642e-833b-b4c8-62584fbbeacd | edited a step
+event 1798639671 HARBOR\iris IV | save_tag | Key risk | saved a project tag
+event 1798639671 HARBOR\iris IV | set_password | Harbor | set a password
+event 1798639671 HARBOR\iris IV | details | Harbor | updated project details
+event 1798639671 HARBOR\tomas TR | request_role | HARBOR\tomas | asked to join
+event 1798639671 HARBOR\iris IV | create_checklist | Loans | created a checklist
+event 1798639671 HARBOR\iris IV | edit_table | 7c6f7cdd-642e-833b-b4c8-62584fbbeacd | edited a table
+event 1798639672 HARBOR\iris IV | update_step | e8526ee4-a8ec-8e69-ac74-13c26ed41a3e | edited a step
+event 1798639672 HARBOR\iris IV | sign_off | .slide-docs/Completion/Sums.list | signed off an item
+event 1798639672 HARBOR\tomas TR | save_answers | 55615813-5a2c-8bcc-89a2-f1383d2c0ecd | e2eef7b6-db39-81d5-aa5f-fc7263cf4ad4
+event 1798639672 HARBOR\iris IV | sign_off | .slide-docs/Fieldwork/Loans.list | signed off an item
+event 1798639672 HARBOR\iris IV | update_step | 7553d51b-4d5d-8a68-99aa-acb645b5f3eb | edited a step
+event 1798639672 HARBOR\iris IV | add_step | 55615813-5a2c-8bcc-89a2-f1383d2c0ecd | added a step
+event 1798639672 HARBOR\iris IV | add_step | 602b2d90-cdac-8430-9115-7adbbaca9140 | added a step
+event 1798639672 HARBOR\iris IV | set_file_tags | Fieldwork | tagged an item
+event 1798639672 HARBOR\iris IV | edit_table | 510a89c1-0e4d-8636-bdfe-ddc8d8212950 | edited a table
+event 1798639672 HARBOR\iris IV | update_step | e2eef7b6-db39-81d5-aa5f-fc7263cf4ad4 | edited a step
+event 1798639672 HARBOR\tomas TR | sign_off | .slide-docs/Completion/Sums.list | signed off an item
+event 1798639672 HARBOR\iris IV | set_step_rules | 510a89c1-0e4d-8636-bdfe-ddc8d8212950 | edited step rules
+event 1798639672 HARBOR\iris IV | add_step | 55615813-5a2c-8bcc-89a2-f1383d2c0ecd | added a step
+event 1798639672 HARBOR\iris IV | edit_table | e8526ee4-a8ec-8e69-ac74-13c26ed41a3e | edited a table
+event 1798639672 HARBOR\iris IV | add_file | Minutes.txt | added a file
+event 1798639672 HARBOR\iris IV | set_step_tags | e2eef7b6-db39-81d5-aa5f-fc7263cf4ad4 | tagged a step
+event 1798639672 HARBOR\iris IV | create_checklist | Sums | created a checklist
+event 1798639672 HARBOR\iris IV | create_checklist | Open points | created a checklist
+event 1798639672 HARBOR\iris IV | update_step | 510a89c1-0e4d-8636-bdfe-ddc8d8212950 | edited a step
+event 1798639672 HARBOR\tomas TR | unlock | .slide-docs/Fieldwork/Loans.list | unlocked a signed checklist: One more loan
+event 1798639672 HARBOR\iris IV | set_group_tags | c8887325-f80b-8056-9f4c-b45f1190c611 | tagged a group
+event 1798639672 HARBOR\tomas TR | save_answers | e2d73435-0a3c-8017-85f3-7cd92bed3373 | 7c6f7cdd-642e-833b-b4c8-62584fbbeacd
+event 1798639672 HARBOR\tomas TR | save_answers | e2d73435-0a3c-8017-85f3-7cd92bed3373 | 7553d51b-4d5d-8a68-99aa-acb645b5f3eb

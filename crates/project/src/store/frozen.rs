@@ -12,7 +12,9 @@ use super::{
     locked_lists, read_json, read_signoffs, sign_role_of, signoff_key, stamp_path, tags_over,
     unix_now, write_json, write_list,
 };
-use crate::table::{Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, lost_between};
+use crate::table::{
+    Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, lost_between, reaches_out,
+};
 use std::collections::{BTreeSet, HashSet};
 
 /// Beside the sign-offs. By the id of the checklist, for that stays when its file is renamed.
@@ -159,8 +161,13 @@ impl AtSigning {
             frozen,
         };
         let alone = Book::of_lists([&list]);
-        if alone.formulas_of(&list).next().is_none() {
+        let mut formulas = alone.formulas_of(&list).peekable();
+        if formulas.peek().is_none() {
             return Ok(Some(made(Vec::new())));
+        }
+        // What it signs would lack what is in such a file, also once that can be read again.
+        if formulas.any(|(_, _, formula)| reaches_out(formula, &list)) {
+            super::lists_are_whole(root)?;
         }
         let mut lists = super::read_lists(root)?;
         attach_signed(root, &mut lists)?;

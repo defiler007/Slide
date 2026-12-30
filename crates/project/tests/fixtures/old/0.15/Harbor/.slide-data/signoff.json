@@ -1,0 +1,76 @@
+{
+  "items": {
+    ".slide-docs/Fieldwork/Cash and bank/Cash.list": [
+      {
+        "role": "admin",
+        "account": "HARBOR\\iris",
+        "name": "Iris Vale",
+        "initials": "IV",
+        "at": 1798639699,
+        "hash": "1f0502e84b7ceb26dbaac37e26bc986fa9c7c6ef79f979b193030ec4cdb92dc1",
+        "algo": "crc32",
+        "sign_role": "preparer"
+      },
+      {
+        "role": "reviewer",
+        "account": "HARBOR\\tomas",
+        "name": "Tomas Reed",
+        "initials": "TR",
+        "at": 1798639699,
+        "hash": "1f0502e84b7ceb26dbaac37e26bc986fa9c7c6ef79f979b193030ec4cdb92dc1",
+        "algo": "crc32",
+        "sign_role": "reviewer"
+      }
+    ],
+    ".slide-docs/Fieldwork/Cash and bank/Letter.txt": [
+      {
+        "role": "admin",
+        "account": "HARBOR\\iris",
+        "name": "Iris Vale",
+        "initials": "IV",
+        "at": 1798639699,
+        "hash": "4c6bfc8977b00a7f65c9b890b01f9a16c56c15f04ad7b7e64cb975fbc2b29ec6",
+        "algo": "crc32",
+        "sign_role": "preparer"
+      }
+    ],
+    ".slide-docs/Fieldwork/Creditors.list": [
+      {
+        "role": "admin",
+        "account": "HARBOR\\iris",
+        "name": "Iris Vale",
+        "initials": "IV",
+        "at": 1798639699,
+        "hash": "c57d56d8a8cba9d1ca64bbac37240b12aa7a43200b756a3178f5c9347292776f",
+        "algo": "crc32",
+        "sign_role": "partner"
+      }
+    ],
+    ".slide-docs/Fieldwork/Debtors.list": [
+      {
+        "role": "admin",
+        "account": "HARBOR\\iris",
+        "name": "Iris Vale",
+        "initials": "IV",
+        "at": 1798639699,
+        "hash": "dc262553e9f66f4006f2118075be5e4edbce9c055d12467c495f74848ba04d22",
+        "algo": "crc32",
+        "sign_role": "preparer"
+      }
+    ]
+  },
+  "unlocked": {
+    ".slide-docs/Fieldwork/Creditors.list": {
+      "account": "HARBOR\\iris",
+      "name": "Iris Vale",
+      "at": 1798639699,
+      "reason": "Dates"
+    },
+    ".slide-docs/Fieldwork/Debtors.list": {
+      "account": "HARBOR\\tomas",
+      "name": "Tomas Reed",
+      "at": 1798639699,
+      "reason": "A debtor was left out"
+    }
+  }
+}

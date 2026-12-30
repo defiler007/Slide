@@ -1,0 +1,159 @@
+{
+  "format": 1,
+  "id": "ea29d46e-9b9c-825d-84cf-f1d484324398",
+  "name": "Harbor",
+  "members": [
+    {
+      "account": "HARBOR\\iris",
+      "name": "Iris Vale",
+      "initials": "IV",
+      "role": "admin",
+      "status": "approved"
+    },
+    {
+      "account": "HARBOR\\tomas",
+      "name": "Tomas Reed",
+      "initials": "TR",
+      "role": "reviewer",
+      "status": "approved"
+    }
+  ],
+  "reserved_initials": [],
+  "policies": {
+    "same_person_prepare_review": true,
+    "sign_off_order_matters": true,
+    "warn_after_sign_off": true,
+    "unlock_anyone": true,
+    "unlock_needs_reason": false,
+    "archive_anyone": true,
+    "hide_skipped": true,
+    "lock_structure": false,
+    "structure_admin": true,
+    "structure_author": false,
+    "structure_preparer": false,
+    "structure_reviewer": false,
+    "edit_author": true,
+    "edit_preparer": false,
+    "edit_reviewer": false,
+    "library_author": true,
+    "library_preparer": false,
+    "library_reviewer": false,
+    "update_roles": [
+      "author",
+      "preparer"
+    ]
+  },
+  "setup_done": true,
+  "details": {
+    "client": "Harbor Trading Ltd",
+    "period": "Year to 31 December 2025",
+    "address": "1 Quay Road",
+    "contacts": "",
+    "purpose": "Έλεγχος"
+  },
+  "tags": [
+    {
+      "id": 1,
+      "guid": "c8a9949a-60a1-80f4-98ff-c9b125532e58",
+      "name": "Key risk",
+      "emoji": "🔑",
+      "color": 12986408
+    },
+    {
+      "id": 2,
+      "guid": "592c7723-73e3-89f7-8c78-ae9203402ced",
+      "name": "Cash work",
+      "emoji": "💶",
+      "color": 3046706
+    }
+  ],
+  "sign_rules": {
+    "roles": [
+      {
+        "id": "preparer",
+        "name": "Preparer",
+        "color": 3046706,
+        "allowed": [
+          "admin",
+          "author",
+          "preparer"
+        ]
+      },
+      {
+        "id": "reviewer",
+        "name": "Reviewer",
+        "color": 12986408,
+        "allowed": [
+          "admin",
+          "reviewer"
+        ]
+      },
+      {
+        "id": "partner",
+        "name": "Partner",
+        "color": 1402304,
+        "allowed": [
+          "admin"
+        ]
+      }
+    ]
+  },
+  "checks_kept": true,
+  "file_tags": {
+    ".slide-docs/Cash/Letter.txt": [
+      2
+    ],
+    ".slide-docs/Fieldwork": [
+      1
+    ]
+  },
+  "password": {
+    "salt": "d00ed1f8-9d47-8f40-aae0-adfcdf0d6972",
+    "hash": "88524691dcf8f4be4ed0d299a7a76711c5a96ac8e44a544016f3b600c8d8bd42",
+    "memory": 19456,
+    "rounds": 2
+  },
+  "origins": {
+    "libraries": {
+      "da82e714-a04b-8fab-ac40-f3b6c4a7d2ec": {
+        "name": "Basics",
+        "version": "1.0.0.0",
+        "known": [
+          "220448c4-8cb1-887c-acaa-24da9c974035",
+          "681ae4c4-6f73-837e-97a1-f59f5b9f8f80",
+          "c6312c77-6c45-8528-b994-8fb6f2e86b9b"
+        ],
+        "place": ".slide-docs"
+      }
+    },
+    "items": {
+      ".slide-docs/Cash": {
+        "library": "da82e714-a04b-8fab-ac40-f3b6c4a7d2ec",
+        "id": "681ae4c4-6f73-837e-97a1-f59f5b9f8f80",
+        "version": "1.0.0.0",
+        "at": 1798639671,
+        "content": "",
+        "tags": []
+      },
+      ".slide-docs/Cash/Letter.txt": {
+        "library": "da82e714-a04b-8fab-ac40-f3b6c4a7d2ec",
+        "id": "220448c4-8cb1-887c-acaa-24da9c974035",
+        "version": "1.0.0.0",
+        "at": 1798639671,
+        "content": "e09e3cecbb3325e2a87398983e0daf847ee460e14566ff3b08de57015244862d",
+        "tags": [
+          "695c1d7a-5641-8058-ae1f-01b8d9833881"
+        ]
+      }
+    },
+    "tags": [
+      {
+        "library": "da82e714-a04b-8fab-ac40-f3b6c4a7d2ec",
+        "id": "695c1d7a-5641-8058-ae1f-01b8d9833881",
+        "here": 2
+      }
+    ],
+    "asked": []
+  },
+  "notes_origins": true
+}

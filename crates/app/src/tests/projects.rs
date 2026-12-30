@@ -1346,7 +1346,7 @@ fn the_tree_scrollbar_sits_at_the_trees_right_edge(cx: &mut TestAppContext) {
     );
 }
 
-fn wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, by: f32) {
+pub(super) fn wheel(cx: &mut VisualTestContext, at: gpui::Point<gpui::Pixels>, by: f32) {
     cx.simulate_event(gpui::ScrollEvent {
         position: at,
         delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(by))),
@@ -2242,7 +2242,7 @@ fn previewing_a_project_moves_no_files() {
     assert!(loose.is_file());
 }
 
-fn open_sign_menu(cx: &mut VisualTestContext, row: &'static str) {
+pub(super) fn open_sign_menu(cx: &mut VisualTestContext, row: &'static str) {
     let at = cx.debug_bounds(row).unwrap().center();
     cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
     cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());

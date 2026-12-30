@@ -431,8 +431,10 @@ fn two_people_in_one_table_keep_each_others_figures() {
     assert!(!clash);
     assert_eq!(out.cells[&id(&table, "B2")], "2");
     assert_eq!(out.cells[&id(&table, "B3")], "3");
-    let rows: Vec<&str> = out.added.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!(rows, [&their_row, &my_row]);
+    let grid = table.grid(Some(&out));
+    let rows: Vec<&str> = grid.rows.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(rows[1..4], [&second, &my_row, &their_row]);
+    assert!(!rows.contains(&added.as_str()));
     let same = TableEntries::merged(&base, &mine, &base);
     assert_eq!(same, (mine.clone(), false));
 

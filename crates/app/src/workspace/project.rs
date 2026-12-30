@@ -220,7 +220,9 @@ pub(crate) struct ProjectPane {
     error: Option<String>,
     /// The error showing when the mouse was pressed: a click done with it takes it away.
     pressed_error: Option<String>,
-    /// Why the project could not be read, until it can be.
+    /// The row that the first click of a double-click was on, and whether it is a folder.
+    clicked_row: Option<(PathBuf, bool)>,
+    /// Why the project, or its sign-offs, could not be read, until they can be.
     load_error: Option<String>,
     role_needed: bool,
     /// The library's password that was typed here. Another one is asked for again.
@@ -990,6 +992,13 @@ impl Workspace {
         steps
     }
 
+    /// What the project page in front says went wrong.
+    #[cfg(test)]
+    pub(crate) fn project_errors_for_test(&self, cx: &App) -> Vec<String> {
+        let pane = self.tabs[self.active].project.as_ref().unwrap().read(cx);
+        pane.load_error.iter().chain(&pane.error).cloned().collect()
+    }
+
     /// The day `at` as a completed step shows it.
     #[cfg(test)]
     pub(crate) fn step_day_for_test(&self, at: u64, cx: &App) -> String {
@@ -1139,6 +1148,16 @@ impl Workspace {
         }
         let view = self.active_view().clone();
         view.update(cx, crate::explorer::Explorer::render_menu_keys)
+    }
+
+    /// Says a new project goes in `folder`, for a picture that is the same on every machine.
+    #[cfg(test)]
+    pub(crate) fn set_project_folder_for_test(&self, folder: &str, cx: &mut Context<Self>) {
+        if let Some(ask) = &self.project_ask {
+            let folder = folder.to_owned();
+            ask.location
+                .update(cx, |location, cx| location.set_text(folder, cx));
+        }
     }
 
     /// Asks for a project name, then creates the folder in the current tab's folder.
@@ -1624,6 +1643,7 @@ impl ProjectPane {
             checks_lost: false,
             confirm_archive: false,
             pressed_error: None,
+            clicked_row: None,
             load_error: None,
             watch_again: false,
             title_input: None,
@@ -1928,7 +1948,9 @@ impl ProjectPane {
                     Ok(locked) => Some(locked),
                     Err(error) => {
                         let why = error_text(&error);
-                        self.error = Some(t!("project.signs_unread", why = why).into_owned());
+                        // Said for as long as it is so.
+                        let said = t!("project.signs_unread", why = why).into_owned();
+                        self.load_error = Some(said);
                         None
                     }
                 };
@@ -3283,7 +3305,10 @@ impl ProjectPane {
             }))
             .child(self.menu_watch(window, cx));
         body = body
-            .capture_any_mouse_down(cx.listener(|pane, _: &MouseDownEvent, _, _| {
+            .capture_any_mouse_down(cx.listener(|pane, event: &MouseDownEvent, _, _| {
+                if event.click_count < 2 {
+                    pane.clicked_row = None;
+                }
                 pane.pressed_error.clone_from(&pane.error);
                 pane.tables.pressed();
             }))
@@ -3892,6 +3917,7 @@ impl ProjectPane {
                 .justify_center()
                 .child(
                     div()
+                        .debug_selector(|| "project-confirm-archive-card".to_owned())
                         .occlude()
                         .w(theme::scaled_px(360.))
                         .max_w_full()
@@ -4266,6 +4292,7 @@ impl ProjectPane {
         Some(tag_overlay(
             div()
                 .id("project-sign-color-card")
+                .debug_selector(|| "project-sign-color-card".to_owned())
                 .occlude()
                 .p(theme::s_16())
                 .rounded(theme::r_8())
@@ -6235,14 +6262,8 @@ impl ProjectPane {
         for (ix, rgb) in color_choices(cx).into_iter().enumerate() {
             let on = dialog.color == rgb;
             colors = colors.child(
-                div()
+                swatch(rgb, 18., on)
                     .id(SharedString::from(format!("tag-color-{ix}")))
-                    .w(theme::scaled_px(18.))
-                    .h(theme::scaled_px(18.))
-                    .rounded(theme::r_8())
-                    .bg(tag_color(rgb))
-                    .cursor_pointer()
-                    .when(on, |d| d.border_2().border_color(theme::text()))
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         if let Some(dialog) = &mut pane.tag_dialog {
                             dialog.color = rgb;
@@ -6411,6 +6432,7 @@ impl ProjectPane {
         tag_overlay(
             div()
                 .id("project-tag-gallery-card")
+                .debug_selector(|| "project-tag-gallery-card".to_owned())
                 .occlude()
                 .w(theme::scaled_px(420.))
                 .p(theme::s_16())
@@ -6466,6 +6488,7 @@ impl ProjectPane {
         tag_overlay(
             div()
                 .id("project-tag-color-card")
+                .debug_selector(|| "project-tag-color-card".to_owned())
                 .occlude()
                 .p(theme::s_16())
                 .rounded(theme::r_8())
@@ -7481,6 +7504,14 @@ impl ProjectPane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The line of an error comes or goes with the first click and moves the rows, so that the
+        // second one lands on another. It is meant for the same.
+        let first = match &self.clicked_row {
+            Some(first) if clicks >= 2 => first.clone(),
+            _ => (path.to_path_buf(), is_dir),
+        };
+        let (path, is_dir) = (first.0.as_path(), first.1);
+        self.clicked_row = Some(first.clone());
         self.menu = None;
         self.step_menu = None;
         self.group_menu = None;
@@ -12481,6 +12512,7 @@ impl ProjectPane {
                 .justify_center()
                 .child(
                     div()
+                        .debug_selector(|| "project-confirm-delete-card".to_owned())
                         .occlude()
                         .w(theme::scaled_px(360.))
                         .max_w_full()
@@ -13581,6 +13613,7 @@ fn detail_ask_rows(ask: &ProjectAsk, window: &Window, cx: &mut App) -> Vec<AnyEl
 fn bar_menu_frame() -> gpui::Stateful<gpui::Div> {
     div()
         .id("project-bar-menu")
+        .debug_selector(|| "project-bar-menu".to_owned())
         .occlude()
         .min_w(theme::scaled_px(200.))
         .py(theme::s_4())
@@ -14099,14 +14132,8 @@ fn sign_swatches(
     for (color_ix, &rgb) in colors.iter().enumerate() {
         let on = shown == rgb;
         row = row.child(
-            div()
+            swatch(rgb, 16., on)
                 .id(SharedString::from(format!("sign-{kind}-{ix}-{color_ix}")))
-                .w(theme::scaled_px(16.))
-                .h(theme::scaled_px(16.))
-                .rounded(theme::r_8())
-                .bg(tag_color(rgb))
-                .cursor_pointer()
-                .when(on, |d| d.border_2().border_color(theme::text()))
                 .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                     pane.set_sign_color(ix, rgb, cx);
                 })),
@@ -14132,6 +14159,22 @@ fn tag_overlay(card: impl IntoElement) -> AnyElement {
         .justify_center()
         .child(card)
         .into_any_element()
+}
+
+/// A color to pick. Its edge shows it where it is the color of what it is on: white in the light
+/// theme, black in the dark one.
+fn swatch(rgb: u32, side: f32, on: bool) -> gpui::Div {
+    let color = div()
+        .w(theme::scaled_px(side))
+        .h(theme::scaled_px(side))
+        .rounded(theme::r_8())
+        .bg(tag_color(rgb))
+        .cursor_pointer();
+    if on {
+        color.border_2().border_color(theme::text())
+    } else {
+        color.border_1().border_color(theme::line_strong())
+    }
 }
 
 fn color_choices(cx: &App) -> Vec<u32> {

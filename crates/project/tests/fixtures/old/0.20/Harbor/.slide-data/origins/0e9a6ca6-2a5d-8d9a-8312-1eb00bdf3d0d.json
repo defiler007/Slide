@@ -1,0 +1,151 @@
+{
+  "list": {
+    "format": 1,
+    "id": "c6312c77-6c45-8528-b994-8fb6f2e86b9b",
+    "title": "Bank",
+    "revision": 10,
+    "groups": [
+      {
+        "id": "8d4bb969-b80f-85ed-ae68-ce5a53911d17",
+        "title": "Bank",
+        "steps": [
+          {
+            "id": "032a7446-882a-8094-82b1-d98d2c0bdc65",
+            "code": "BANK-001",
+            "text": "Describe the step and set answer type to the right.",
+            "answer_type": "text",
+            "required": false,
+            "answer": {
+              "revision": 0,
+              "value": null,
+              "comment": "",
+              "complete": false,
+              "initials": null,
+              "completed_by": null,
+              "completed_at": null
+            },
+            "rules": [],
+            "tags": []
+          },
+          {
+            "id": "2d062fcf-f178-8b26-87be-700564b11687",
+            "code": "BAN-010",
+            "text": "Were all banks asked?",
+            "answer_type": "completion",
+            "required": false,
+            "answer": {
+              "revision": 0,
+              "value": null,
+              "comment": "",
+              "complete": false,
+              "initials": null,
+              "completed_by": null,
+              "completed_at": null
+            },
+            "rules": [
+              {
+                "id": "r-lib",
+                "when": {
+                  "equals": "no_exceptions"
+                },
+                "action": "hide",
+                "targets": [
+                  "78ac1ca8-ba64-87a6-b692-51b11e3d8231"
+                ],
+                "tags": []
+              }
+            ],
+            "tags": [
+              1
+            ]
+          },
+          {
+            "id": "78ac1ca8-ba64-87a6-b692-51b11e3d8231",
+            "code": "BAN-020",
+            "text": "Say which ones were not.",
+            "answer_type": "text",
+            "required": false,
+            "answer": {
+              "revision": 0,
+              "value": null,
+              "comment": "",
+              "complete": false,
+              "initials": null,
+              "completed_by": null,
+              "completed_at": null
+            },
+            "rules": [],
+            "tags": []
+          },
+          {
+            "id": "5bd152cb-a8ef-8026-a9bd-5f8ee494dc18",
+            "code": "BAN-030",
+            "text": "Balances of the banks",
+            "answer_type": "table",
+            "table": {
+              "columns": [
+                {
+                  "id": "ee84f9f0"
+                },
+                {
+                  "id": "5f775483"
+                }
+              ],
+              "rows": [
+                {
+                  "id": "f857fa76",
+                  "cells": {
+                    "ee84f9f0": {
+                      "text": "First bank"
+                    }
+                  }
+                },
+                {
+                  "id": "60c991ce",
+                  "cells": {
+                    "ee84f9f0": {
+                      "text": "Second bank"
+                    }
+                  }
+                },
+                {
+                  "id": "f3142736",
+                  "cells": {
+                    "5f775483": {
+                      "text": "=SUM(⟦f857fa76.5f775483:60c991ce.5f775483⟧)",
+                      "setup": {
+                        "locked": true
+                      }
+                    },
+                    "ee84f9f0": {
+                      "text": "Together"
+                    }
+                  }
+                }
+              ]
+            },
+            "required": false,
+            "answer": {
+              "revision": 0,
+              "value": null,
+              "comment": "",
+              "complete": false,
+              "initials": null,
+              "completed_by": null,
+              "completed_at": null
+            },
+            "rules": [],
+            "tags": []
+          }
+        ],
+        "rules": [],
+        "tags": []
+      }
+    ],
+    "sign_off": null
+  },
+  "tags": {
+    "1": "695c1d7a-5641-8058-ae1f-01b8d9833881"
+  },
+  "own": []
+}

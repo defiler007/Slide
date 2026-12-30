@@ -1,0 +1,140 @@
+project Harbor id 18f60d46d0e2cca4-6064-2c setup true
+policies order false unlock-reason true unlock-anyone true warn true rights ChecklistRights { author_mode: [Author], edit_steps: [Author], remove_steps: [Author], reorder: [Author], rules_tags: [], answer: [Author, Preparer, Reviewer], complete: [Author, Preparer, Reviewer] }
+details ProjectDetails { client: "Harbor Trading Ltd", period: "Year to 31 December 2025", address: "1 Quay Road\nPort Vale", contacts: "The cashier", purpose: "Έλεγχος χρήσης" }
+member HARBOR\iris | Iris Vale | IV | Admin | Approved
+member HARBOR\tomas | Tomas Reed | TR | Reviewer | Approved
+member HARBOR\nora | Nora Lind | NL | Preparer | Pending
+sign role preparer | Preparer | 2e7d32 | [Admin, Author, Preparer]
+sign role reviewer | Reviewer | c62828 | [Admin, Reviewer]
+sign role partner | Partner in charge | 1565c0 | [Admin]
+tag 1 | Key risk | 🔑 | c62828
+tag 2 | Next year |  | 1565c0
+tagged .slide-docs/Fieldwork/Cash and bank/Letter.txt [2]
+tagged .slide-docs/Fieldwork/Debtors.list [1]
+item .slide-docs/Completion
+item .slide-docs/Completion/Opinion.txt
+item .slide-docs/Fieldwork
+item .slide-docs/Fieldwork/Cash and bank
+item .slide-docs/Fieldwork/Cash and bank/Cash.list
+item .slide-docs/Fieldwork/Cash and bank/Letter.txt
+item .slide-docs/Fieldwork/Creditors.list
+item .slide-docs/Fieldwork/Debtors.list
+item .slide-docs/Planning
+item .slide-docs/Planning/Planning.list
+item .slide-docs/Planning/Minutes.txt
+item .slide-docs/Stock.list
+list .slide-docs/Fieldwork/Cash and bank/Cash.list | 18f60d46dfad4750-6064-6a | Cash | revision 17
+  group 18f60d46dfad51dc-6064-6b | Cash | tags [] | shown true
+    rule r-group Hide Incomplete | [] | [1]
+  step 18f60d46dfad536c-6064-6c | NEW-001 | Describe the first step. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 18f60d46e0b4adc8-6064-71 | CAS-010 | Is there more than one bank? | YesNo | required false | tags [] | shown true
+    answer choice no | One bank only. | true | Some("IV") Some("Iris Vale") Some(1798639699) | revision 2
+    rule r-hide Hide No | ["18f60d46e2ff4818-6064-7a"] | []
+    rule r-show Show No | ["18f60d46e87df384-6064-92"] | []
+  step 18f60d46e2ff4818-6064-7a | CAS-020 | List the other banks. | Text | required false | tags [2] | shown false
+    answer none |  | false | None None None | revision 0
+  group 18f60d46e5141368-6064-83 | Letters | tags [1, 2] | shown false
+  step 18f60d46e5141818-6064-84 | NEW-002 | Describe the first step. | Text | required false | tags [] | shown false
+    answer none |  | false | None None None | revision 0
+  step 18f60d46e6567838-6064-89 | CAS-030 | Were the letters sent? | YesNo | required false | tags [1] | shown false
+    answer choice yes |  | true | Some("IV") Some("Iris Vale") Some(1798639699) | revision 2
+  step 18f60d46e87df384-6064-92 | CAS-040 | Which ones came back? | Text | required false | tags [] | shown false
+    answer none |  | false | None None None | revision 0
+list .slide-docs/Fieldwork/Creditors.list | 18f60d46f7af10cc-6064-cd | Creditors | revision 6
+  group 18f60d46f7af1a2c-6064-ce | Creditors | tags [] | shown true
+  step 18f60d46f7af1d4c-6064-cf | NEW-001 | Describe the first step. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 18f60d46f8b81dec-6064-d4 | CRE-010 | Were late bills looked for? | YesNo | required false | tags [] | shown true
+    answer choice yes | Up to March. | true | Some("IV") Some("Iris Vale") Some(1798639699) | revision 4
+list .slide-docs/Fieldwork/Debtors.list | 18f60d46f2e97eec-6064-b8 | Debtors | revision 4
+  group 18f60d46f2e98914-6064-b9 | Debtors | tags [] | shown true
+  step 18f60d46f2e98b6c-6064-ba | NEW-001 | Describe the first step. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 18f60d46f3ee66b8-6064-bf | DEB-010 | Who owes the most? | Text | required false | tags [] | shown true
+    answer text "Nordic Fish" |  | true | Some("TR") Some("Tomas Reed") Some(1798639699) | revision 1
+list .slide-docs/Planning/Planning.list | 18f60d46d1978d4c-6064-2f | Planning | revision 6
+  group 18f60d46d197a138-6064-30 | Planning | tags [] | shown true
+  step 18f60d46d197a4bc-6064-31 | PLN-001 | Have we identified the engagement risks? | YesNo | required true | tags [] | shown true
+    answer choice yes | See the memo of 3 March. | true | Some("IV") Some("Iris Vale") Some(1798639699) | revision 1
+  step 18f60d46d197a778-6064-32 | PLN-002 | Note any unusual year-end items. | Text | required false | tags [] | shown true
+    answer text "Αποθέματα: € 1.250,50\nand a \"second\" line" |  | false | None None None | revision 1
+  step 18f60d46db9bcfb0-6064-59 | PLN-003 | Is a component auditor needed? | YesNoNa | required false | tags [] | shown true
+    answer choice na |  | true | Some("TR") Some("Tomas Reed") Some(1798639699) | revision 2
+list .slide-docs/Stock.list | 18f60d4702124bb0-6064-fa | Stock | revision 1
+  group 18f60d47021229b4-6064-f6 | Stock | tags [] | shown true
+  step 18f60d47021239b8-6064-f7 | NEW-001 | Describe the first step. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+  step 18f60d4702123c74-6064-f8 | STO-010 | Was the count watched? | YesNo | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+    rule 18f60d47021255d8-6064-fb Hide Yes | ["18f60d4702123e04-6064-f9"] | []
+  step 18f60d4702123e04-6064-f9 | STO-020 | Say why not. | Text | required false | tags [] | shown true
+    answer none |  | false | None None None | revision 0
+signed .slide-docs/Fieldwork/Cash and bank/Cash.list by IV HARBOR\iris as preparer at 1798639699
+signed .slide-docs/Fieldwork/Cash and bank/Cash.list by TR HARBOR\tomas as reviewer at 1798639699
+signed .slide-docs/Fieldwork/Cash and bank/Letter.txt by IV HARBOR\iris as preparer at 1798639699
+signed .slide-docs/Fieldwork/Creditors.list by IV HARBOR\iris as partner at 1798639699
+signed .slide-docs/Fieldwork/Debtors.list by IV HARBOR\iris as preparer at 1798639699
+locked .slide-docs/Fieldwork/Cash and bank/Cash.list
+check .slide-docs/Completion/Opinion.txt: clean
+check .slide-docs/Fieldwork/Cash and bank/Cash.list: signed, TR HARBOR\tomas as reviewer at 1798639699
+check .slide-docs/Fieldwork/Cash and bank/Letter.txt: signed, IV HARBOR\iris as preparer at 1798639699
+check .slide-docs/Fieldwork/Creditors.list: altered after IV HARBOR\iris as partner at 1798639699, last by Iris Vale
+check .slide-docs/Fieldwork/Debtors.list: signed, IV HARBOR\iris as preparer at 1798639699
+check .slide-docs/Planning/Minutes.txt: altered, last by  
+check .slide-docs/Planning/Planning.list: clean
+check .slide-docs/Stock.list: clean
+event 1798639699 HARBOR\iris IV | create_project | Harbor | created the project
+event 1798639699 HARBOR\iris IV | setup | Harbor | finished project setup
+event 1798639699 HARBOR\iris IV | details | Harbor | updated project details
+event 1798639699 HARBOR\tomas TR | request_role | HARBOR\tomas | asked to join
+event 1798639699 HARBOR\iris IV | approve_member | HARBOR\tomas | approved a member
+event 1798639699 HARBOR\nora NL | request_role | HARBOR\nora | asked to join
+event 1798639699 HARBOR\iris IV | sign_rules |  | changed sign-off rules
+event 1798639699 HARBOR\iris IV | save_tag | Key risk | saved a project tag
+event 1798639699 HARBOR\iris IV | save_tag | Next year | saved a project tag
+event 1798639699 HARBOR\iris IV | save_answers | 18f60d46d1978d4c-6064-2f | 18f60d46d197a4bc-6064-31
+event 1798639699 HARBOR\tomas TR | save_answers | 18f60d46d1978d4c-6064-2f | 18f60d46d197a778-6064-32
+event 1798639699 HARBOR\iris IV | add_step | 18f60d46d1978d4c-6064-2f | added a step
+event 1798639699 HARBOR\iris IV | update_step | 18f60d46db9bcfb0-6064-59 | edited a step
+event 1798639699 HARBOR\tomas TR | save_answers | 18f60d46d1978d4c-6064-2f | 18f60d46db9bcfb0-6064-59
+event 1798639699 HARBOR\iris IV | create_folder | Cash and bank | created a folder
+event 1798639699 HARBOR\iris IV | create_checklist | Cash | created a checklist
+event 1798639699 HARBOR\iris IV | add_step | 18f60d46dfad4750-6064-6a | added a step
+event 1798639699 HARBOR\iris IV | update_step | 18f60d46e0b4adc8-6064-71 | edited a step
+event 1798639699 HARBOR\iris IV | add_step | 18f60d46dfad4750-6064-6a | added a step
+event 1798639699 HARBOR\iris IV | update_step | 18f60d46e2ff4818-6064-7a | edited a step
+event 1798639699 HARBOR\iris IV | add_group | Letters | added a group
+event 1798639699 HARBOR\iris IV | add_step | 18f60d46dfad4750-6064-6a | added a step
+event 1798639699 HARBOR\iris IV | update_step | 18f60d46e6567838-6064-89 | edited a step
+event 1798639699 HARBOR\iris IV | add_step | 18f60d46dfad4750-6064-6a | added a step
+event 1798639699 HARBOR\iris IV | update_step | 18f60d46e87df384-6064-92 | edited a step
+event 1798639699 HARBOR\iris IV | set_step_tags | 18f60d46e6567838-6064-89 | tagged a step
+event 1798639699 HARBOR\iris IV | set_step_tags | 18f60d46e2ff4818-6064-7a | tagged a step
+event 1798639699 HARBOR\iris IV | set_group_tags | 18f60d46e5141368-6064-83 | tagged a group
+event 1798639699 HARBOR\iris IV | set_step_rules | 18f60d46e0b4adc8-6064-71 | edited step rules
+event 1798639699 HARBOR\iris IV | set_group_rules | 18f60d46dfad51dc-6064-6b | changed group rules
+event 1798639699 HARBOR\iris IV | save_answers | 18f60d46dfad4750-6064-6a | 18f60d46e0b4adc8-6064-71
+event 1798639699 HARBOR\iris IV | save_answers | 18f60d46dfad4750-6064-6a | 18f60d46e6567838-6064-89
+event 1798639699 HARBOR\iris IV | create_checklist | Debtors | created a checklist
+event 1798639699 HARBOR\iris IV | add_step | 18f60d46f2e97eec-6064-b8 | added a step
+event 1798639699 HARBOR\iris IV | update_step | 18f60d46f3ee66b8-6064-bf | edited a step
+event 1798639699 HARBOR\tomas TR | save_answers | 18f60d46f2e97eec-6064-b8 | 18f60d46f3ee66b8-6064-bf
+event 1798639699 HARBOR\iris IV | create_checklist | Creditors | created a checklist
+event 1798639699 HARBOR\iris IV | add_step | 18f60d46f7af10cc-6064-cd | added a step
+event 1798639699 HARBOR\iris IV | update_step | 18f60d46f8b81dec-6064-d4 | edited a step
+event 1798639699 HARBOR\iris IV | save_answers | 18f60d46f7af10cc-6064-cd | 18f60d46f8b81dec-6064-d4
+event 1798639699 HARBOR\iris IV | add_file | Letter.txt | added a file
+event 1798639699 HARBOR\iris IV | add_file | Minutes.txt | added a file
+event 1798639699 HARBOR\iris IV | add_file | Opinion.txt | added a file
+event 1798639699 HARBOR\iris IV | set_file_tags | Letter.txt | tagged an item
+event 1798639699 HARBOR\iris IV | set_file_tags | Debtors.list | tagged an item
+event 1798639699 HARBOR\iris IV | sign_off | .slide-docs/Fieldwork/Cash and bank/Cash.list | signed off an item
+event 1798639699 HARBOR\tomas TR | sign_off | .slide-docs/Fieldwork/Cash and bank/Cash.list | signed off an item
+event 1798639699 HARBOR\iris IV | sign_off | .slide-docs/Fieldwork/Cash and bank/Letter.txt | signed off an item
+event 1798639699 HARBOR\iris IV | sign_off | .slide-docs/Fieldwork/Debtors.list | signed off an item
+event 1798639699 HARBOR\tomas TR | unlock | .slide-docs/Fieldwork/Debtors.list | unlocked a signed checklist: A debtor was left out
+event 1798639699 HARBOR\iris IV | sign_off | .slide-docs/Fieldwork/Creditors.list | signed off an item
+event 1798639699 HARBOR\iris IV | unlock | .slide-docs/Fieldwork/Creditors.list | unlocked a signed checklist: Dates
+event 1798639699 HARBOR\iris IV | save_answers | 18f60d46f7af10cc-6064-cd | 18f60d46f8b81dec-6064-d4
+event 1798639699 HARBOR\iris IV | save_answers | 18f60d46f7af10cc-6064-cd | 18f60d46f8b81dec-6064-d4

@@ -14,23 +14,23 @@ use super::projects::{
 use super::*;
 
 /// A project whose checklist "Scope" asks about stock and cash, with all there is about them.
-struct Audit {
-    dir: tempfile::TempDir,
-    project: arke_project::OpenProject,
-    list: PathBuf,
+pub(super) struct Audit {
+    pub(super) dir: tempfile::TempDir,
+    pub(super) project: arke_project::OpenProject,
+    pub(super) list: PathBuf,
     /// The tag of everything about stock.
-    stock: u64,
+    pub(super) stock: u64,
     /// "Scope": the question about stock.
-    ask: String,
+    pub(super) ask: String,
     /// "Stock": two steps.
     stock_group: String,
     stock_steps: [String; 2],
     /// "Cash": two steps, the second about stock too.
     cash_group: String,
-    cash_steps: [String; 2],
+    pub(super) cash_steps: [String; 2],
 }
 
-fn audit() -> Audit {
+pub(super) fn audit() -> Audit {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Audit");
     set_policies(&project, |policies| policies.hide_skipped = true);
@@ -89,7 +89,7 @@ fn audit() -> Audit {
 }
 
 impl Audit {
-    fn rule(&self, when: RuleWhen, targets: &[&String], tags: &[u64]) {
+    pub(super) fn rule(&self, when: RuleWhen, targets: &[&String], tags: &[u64]) {
         let rule = StepRule {
             id: String::new(),
             when,
@@ -107,7 +107,7 @@ impl Audit {
         list.step(&self.ask).unwrap().rules.clone()
     }
 
-    fn open<'a>(&self, cx: &'a mut TestAppContext) -> &'a mut VisualTestContext {
+    pub(super) fn open<'a>(&self, cx: &'a mut TestAppContext) -> &'a mut VisualTestContext {
         let (_ws, _view, _shell, cx) = open_ready_project(cx, self.dir.path(), &self.project);
         cx.update(|window, _| window.activate_window());
         cx.simulate_resize(gpui::size(gpui::px(1300.), gpui::px(1400.)));

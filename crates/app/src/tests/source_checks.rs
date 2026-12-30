@@ -2485,6 +2485,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         REACHES,
     ),
     ("app/workspace/pdf/ribbon.rs pdf_controls_for_test", INSIDE),
+    ("app/workspace/project.rs project_errors_for_test", DRAWN),
     ("app/workspace/project.rs selected_steps_for_test", DRAWN),
     ("app/workspace/project.rs step_day_for_test", DRAWN),
     ("app/workspace/recycle_page.rs recycle_for_test", REACHES),
@@ -2563,6 +2564,15 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     // which a test can't have.
     (
         "platform/windows/fast_copy.rs refuse_flags_for_test",
+        SETS_UP,
+    ),
+    // Where a test's folder is would be in its pictures (`tests/project_pictures.rs`).
+    (
+        "app/workspace/project.rs set_project_folder_for_test",
+        SETS_UP,
+    ),
+    (
+        "app/workspace/project/library.rs set_library_folder_for_test",
         SETS_UP,
     ),
     ("ui/motion.rs force_for_test", SETS_UP),

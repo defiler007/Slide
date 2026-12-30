@@ -283,6 +283,19 @@ fn links(formula: &str) -> impl Iterator<Item = Link> {
     })
 }
 
+/// Whether a formula of `list` works with something that may be in another checklist: a table there,
+/// or whatever has a tag.
+pub(crate) fn reaches_out(formula: &str, list: &Checklist) -> bool {
+    pieces(formula).iter().any(|piece| match piece {
+        Piece::Text(_) => false,
+        Piece::Tag(_) => true,
+        Piece::Link(link) => {
+            let step = link.step.as_ref();
+            step.is_some_and(|step| list.step(step).is_none())
+        }
+    })
+}
+
 /// A formula of the row `like` for the row `new`, which is one more of it: what it takes from its
 /// own row it takes from the new one.
 pub(super) fn for_row(formula: &str, like: &str, new: &str) -> String {
@@ -579,6 +592,26 @@ impl Sheet {
             columns.draw_in(&held.collect::<Vec<_>>(), &mut from.column, &mut to.column);
         }
         link
+    }
+
+    /// The corners of a link: the first row and column of it, and the last ones.
+    fn in_order(&self, link: &Link) -> [Corner; 2] {
+        let Link { mut from, to, .. } = self.left_of(link);
+        let mut to = to.unwrap_or_else(|| from.clone());
+        let row = |corner: &Corner| self.rows.iter().position(|row| row.id == corner.row);
+        if row(&from) > row(&to) {
+            std::mem::swap(&mut from.row, &mut to.row);
+            std::mem::swap(&mut from.stays_row, &mut to.stays_row);
+        }
+        let column = |corner: &Corner| {
+            let mut columns = self.grid.columns.iter();
+            columns.position(|column| column.id == corner.column)
+        };
+        if column(&from) > column(&to) {
+            std::mem::swap(&mut from.column, &mut to.column);
+            std::mem::swap(&mut from.stays_column, &mut to.stays_column);
+        }
+        [from, to]
     }
 
     fn formulas(&self) -> impl Iterator<Item = &super::GridCell> {
@@ -1473,6 +1506,9 @@ impl Book {
             return GONE.to_owned();
         };
         let mark = |on| if on { "$" } else { "" };
+        // From left to right and from top to bottom, whichever way it was typed: a `$` goes with its
+        // row or column.
+        let [from, to] = sheet.in_order(link);
         let name = |corner: &Corner, row: usize, column: usize| {
             let (fixed, stays) = (mark(corner.stays_column), mark(corner.stays_row));
             format!("{fixed}{}{stays}{}", column_name(column), row + 1)
@@ -1485,9 +1521,9 @@ impl Book {
             out.push_str(ANSWER);
             return out;
         }
-        out.push_str(&name(&link.from, top, left));
-        if let Some(to) = &link.to {
-            let _ = write!(out, ":{}", name(to, bottom, right));
+        out.push_str(&name(&from, top, left));
+        if link.to.is_some() {
+            let _ = write!(out, ":{}", name(&to, bottom, right));
         }
         out
     }

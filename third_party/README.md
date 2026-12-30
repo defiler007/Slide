@@ -1260,6 +1260,11 @@ The test platform, which only builds with the `test-support` feature:
 With them, tests read what a screen reader is given through `Window::debug_a11y_tree_json`
 (`crates/app/src/tests/a11y_tree.rs`, #322).
 
+- `src/app/test_context.rs` `TestAppContext::build_with_renderer`: a test context whose windows
+  are drawn by a renderer the test brings, with a text system and assets of its own, so
+  `Window::render_to_image` works there too and not only in a `HeadlessAppContext`. The pictures
+  of the project dialogs are made with it (`crates/app/src/tests/pictures.rs`).
+
 - `src/gestures.rs` `advance_gesture_clock` (test support only) and `now`: the touch recognizer
   reads its own clock, which a test can hold still and move by hand, so a flick's release velocity
   and glide don't depend on how busy the machine is. Without a test moving it, it is the real time.

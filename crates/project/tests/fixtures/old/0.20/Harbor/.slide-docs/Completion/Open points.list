@@ -1,0 +1,137 @@
+{
+  "format": 1,
+  "id": "55615813-5a2c-8bcc-89a2-f1383d2c0ecd",
+  "title": "Open points",
+  "revision": 10,
+  "groups": [
+    {
+      "id": "c8887325-f80b-8056-9f4c-b45f1190c611",
+      "title": "Open points",
+      "steps": [
+        {
+          "id": "d10db546-432d-8265-adac-356a13de7f65",
+          "code": "OPEN-001",
+          "text": "Describe the step and set answer type to the right.",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [],
+          "tags": []
+        },
+        {
+          "id": "510a89c1-0e4d-8636-bdfe-ddc8d8212950",
+          "code": "OPE-010",
+          "text": "Limits",
+          "answer_type": "table",
+          "table": {
+            "columns": [
+              {
+                "id": "4906b7d4"
+              },
+              {
+                "id": "f6ce084b"
+              }
+            ],
+            "rows": [
+              {
+                "id": "2d0e2666",
+                "cells": {
+                  "4906b7d4": {
+                    "text": "5"
+                  },
+                  "f6ce084b": {
+                    "text": "=⟦2d0e2666.4906b7d4⟧*2",
+                    "setup": {
+                      "locked": true
+                    }
+                  }
+                }
+              },
+              {
+                "id": "fa08e694",
+                "cells": {
+                  "4906b7d4": {
+                    "text": "only if more"
+                  },
+                  "f6ce084b": {
+                    "text": "7"
+                  }
+                }
+              }
+            ]
+          },
+          "required": false,
+          "answer": {
+            "revision": 0,
+            "value": null,
+            "comment": "",
+            "complete": false,
+            "initials": null,
+            "completed_by": null,
+            "completed_at": null
+          },
+          "rules": [
+            {
+              "id": "r-cell",
+              "when": {
+                "at_most": "5"
+              },
+              "action": "hide_parts",
+              "targets": [],
+              "tags": [],
+              "cell": "2d0e2666.4906b7d4",
+              "spots": [
+                {
+                  "step": "510a89c1-0e4d-8636-bdfe-ddc8d8212950",
+                  "row": "fa08e694"
+                }
+              ]
+            }
+          ],
+          "tags": []
+        },
+        {
+          "id": "e2eef7b6-db39-81d5-aa5f-fc7263cf4ad4",
+          "code": "OPE-020",
+          "text": "What is left?",
+          "answer_type": "text",
+          "required": false,
+          "answer": {
+            "revision": 1,
+            "value": {
+              "text": "Nothing, says Τόμας"
+            },
+            "comment": "",
+            "complete": true,
+            "initials": "TR",
+            "completed_by": "Tomas Reed",
+            "completed_at": 1798639672
+          },
+          "rules": [],
+          "tags": [
+            1
+          ]
+        }
+      ],
+      "rules": [],
+      "tags": [
+        1
+      ]
+    }
+  ],
+  "sign_off": null,
+  "tag_source": {
+    "project": "ea29d46e-9b9c-825d-84cf-f1d484324398",
+    "names": {
+      "1": "Key risk"
+    }
+  }
+}
