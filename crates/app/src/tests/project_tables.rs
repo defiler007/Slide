@@ -2036,3 +2036,28 @@ fn a_tag_is_deleted_from_the_dialog(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(sheet.cell("B2").tags, [tags[1]]);
 }
+
+/// Results are those of the checklist that is open, also right after another one was changed.
+#[gpui::test]
+fn a_checklist_opened_after_a_change_elsewhere_shows_its_results(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (list, step, _) = loans(&sheet);
+    write_formula(&sheet, &sheet.list, &sheet.id("B2"), "=SUM(LOA!A1:A3)");
+    let other = Sheet {
+        dir: tempfile::tempdir().unwrap(),
+        project: arke_project::load_project(&sheet.project.root).unwrap(),
+        list,
+        step,
+    };
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    assert_eq!(sheet.shown(cx, "B2"), "7.00");
+    open_row(cx, "project-row-Loans.list");
+    wait_for_row(cx, other.at("A1"));
+    other.click(cx, "A1");
+    write(cx, "10");
+    keys(cx, "enter");
+    other.wait(cx, "A1", "10");
+    open_row(cx, "project-row-Planning.list");
+    wait_for_row(cx, sheet.at("B2"));
+    assert_eq!(sheet.shown(cx, "B2"), "16.00");
+}

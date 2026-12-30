@@ -27,7 +27,9 @@ pub(in crate::workspace::project) struct Worked {
     /// The project's tags, by what formulas call them.
     tags: Vec<(u64, String)>,
     pub(super) book: Book,
-    /// Of the open checklist's tables, and of those that these need.
+    /// The open checklist's steps with a table.
+    steps: Vec<String>,
+    /// Of these, and of those that they need.
     pub(super) results: Results,
     /// The same without what the open checklist keeps because it is signed, if it does.
     live: Option<Results>,
@@ -297,7 +299,9 @@ impl ProjectPane {
         };
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
         let minute = now.map_or(0, |now| now.as_secs() / 60);
+        let steps: Vec<&str> = self.checklist.iter().flat_map(table_steps).collect();
         if let Some(held) = &sums.held[at]
+            && held.steps == steps
             && held.hidden == hidden
             && held.minute == minute
             && held
@@ -319,7 +323,6 @@ impl ProjectPane {
             return Rc::clone(held);
         }
         let book = Book::new(leaves.iter().copied()).with_tags(self.project_tags());
-        let steps: Vec<&str> = self.checklist.iter().flat_map(table_steps).collect();
         let results = book.work_out(&steps, &hidden);
         let keeps = self.checklist.as_ref();
         let keeps = keeps.filter(|open| !open.frozen.is_empty());
@@ -332,6 +335,7 @@ impl ProjectPane {
                 .collect(),
             tags: tags.map(|tag| (tag.id, tag.name.clone())).collect(),
             book,
+            steps: steps.into_iter().map(str::to_owned).collect(),
             results,
             live,
             hidden,

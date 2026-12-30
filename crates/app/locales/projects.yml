@@ -2332,93 +2332,93 @@ project.folder_empty:
 
 project.col_name:
   en: "Name"
-  zh-TW: "Name"
-  zh-CN: "Name"
+  zh-TW: "名稱"
+  zh-CN: "名称"
   de: "Name"
-  es: "Name"
-  pt-BR: "Name"
-  ja: "Name"
-  ru: "Name"
-  fr: "Name"
-  ko: "Name"
-  th: "Name"
-  vi: "Name"
-  it: "Name"
-  pl: "Name"
-  uk: "Name"
-  el-GR: "Name"
+  es: "Nombre"
+  pt-BR: "Nome"
+  ja: "名前"
+  ru: "Имя"
+  fr: "Nom"
+  ko: "이름"
+  th: "ชื่อ"
+  vi: "Tên"
+  it: "Nome"
+  pl: "Nazwa"
+  uk: "Назва"
+  el-GR: "Όνομα"
 
 project.col_signed:
   en: Signed off
-  zh-TW: Signed off
-  zh-CN: Signed off
-  de: Signed off
-  es: Signed off
-  pt-BR: Signed off
-  ja: Signed off
-  ru: Signed off
-  fr: Signed off
-  ko: Signed off
-  th: Signed off
-  vi: Signed off
-  it: Signed off
-  pl: Signed off
-  uk: Signed off
-  el-GR: Signed off
+  zh-TW: "已簽核"
+  zh-CN: "已签核"
+  de: "Abgezeichnet"
+  es: "Firmado"
+  pt-BR: "Assinado"
+  ja: "サインオフ済み"
+  ru: "Подписано"
+  fr: "Visé"
+  ko: "서명됨"
+  th: "ลงนามแล้ว"
+  vi: "Đã ký"
+  it: "Firmato"
+  pl: "Podpisane"
+  uk: "Підписано"
+  el-GR: "Υπογεγραμμένο"
 
 project.col_type:
   en: "Type"
-  zh-TW: "Type"
-  zh-CN: "Type"
-  de: "Type"
-  es: "Type"
-  pt-BR: "Type"
-  ja: "Type"
-  ru: "Type"
+  zh-TW: "類型"
+  zh-CN: "类型"
+  de: "Typ"
+  es: "Tipo"
+  pt-BR: "Tipo"
+  ja: "種類"
+  ru: "Тип"
   fr: "Type"
-  ko: "Type"
-  th: "Type"
-  vi: "Type"
-  it: "Type"
-  pl: "Type"
-  uk: "Type"
-  el-GR: "Type"
+  ko: "종류"
+  th: "ประเภท"
+  vi: "Loại"
+  it: "Tipo"
+  pl: "Typ"
+  uk: "Тип"
+  el-GR: "Τύπος"
 
 project.col_status:
   en: Status
-  zh-TW: Status
-  zh-CN: Status
-  de: Status
-  es: Status
-  pt-BR: Status
-  ja: Status
-  ru: Status
-  fr: Status
-  ko: Status
-  th: Status
-  vi: Status
-  it: Status
-  pl: Status
-  uk: Status
-  el-GR: Status
+  zh-TW: "狀態"
+  zh-CN: "状态"
+  de: "Status"
+  es: "Estado"
+  pt-BR: "Status"
+  ja: "状態"
+  ru: "Состояние"
+  fr: "État"
+  ko: "상태"
+  th: "สถานะ"
+  vi: "Trạng thái"
+  it: "Stato"
+  pl: "Stan"
+  uk: "Стан"
+  el-GR: "Κατάσταση"
 
 project.col_path:
   en: Path
-  zh-TW: Path
-  zh-CN: Path
-  de: Path
-  es: Path
-  pt-BR: Path
-  ja: Path
-  ru: Path
-  fr: Path
-  ko: Path
-  th: Path
-  vi: Path
-  it: Path
-  pl: Path
-  uk: Path
-  el-GR: Path
+  zh-TW: "路徑"
+  zh-CN: "路径"
+  de: "Pfad"
+  es: "Ruta"
+  pt-BR: "Caminho"
+  ja: "パス"
+  ru: "Путь"
+  fr: "Chemin"
+  ko: "경로"
+  th: "เส้นทาง"
+  vi: "Đường dẫn"
+  it: "Percorso"
+  pl: "Ścieżka"
+  uk: "Шлях"
+  el-GR: "Διαδρομή"
 
 project.col_size:
   en: Size
@@ -2458,130 +2458,130 @@ project.col_modified:
 
 project.col_folder:
   en: "Folder"
-  zh-TW: "Folder"
-  zh-CN: "Folder"
-  de: "Folder"
-  es: "Folder"
-  pt-BR: "Folder"
-  ja: "Folder"
-  ru: "Folder"
-  fr: "Folder"
-  ko: "Folder"
-  th: "Folder"
-  vi: "Folder"
-  it: "Folder"
+  zh-TW: "資料夾"
+  zh-CN: "文件夹"
+  de: "Ordner"
+  es: "Carpeta"
+  pt-BR: "Pasta"
+  ja: "フォルダー"
+  ru: "Папка"
+  fr: "Dossier"
+  ko: "폴더"
+  th: "โฟลเดอร์"
+  vi: "Thư mục"
+  it: "Cartella"
   pl: "Folder"
-  uk: "Folder"
-  el-GR: "Folder"
+  uk: "Папка"
+  el-GR: "Φάκελος"
 
 project.col_checklist:
   en: Checklist
-  zh-TW: Checklist
-  zh-CN: Checklist
-  de: Checklist
-  es: Checklist
-  pt-BR: Checklist
-  ja: Checklist
-  ru: Checklist
-  fr: Checklist
-  ko: Checklist
-  th: Checklist
-  vi: Checklist
+  zh-TW: 檢查清單
+  zh-CN: 检查清单
+  de: Checkliste
+  es: Lista
+  pt-BR: Lista
+  ja: チェックリスト
+  ru: Список
+  fr: Liste
+  ko: 체크리스트
+  th: เช็คลิสต์
+  vi: Danh sách kiểm tra
   it: Checklist
-  pl: Checklist
-  uk: Checklist
-  el-GR: Checklist
+  pl: Lista
+  uk: Список
+  el-GR: Λίστα
 
 project.col_project:
   en: Project
-  zh-TW: Project
-  zh-CN: Project
-  de: Project
-  es: Project
-  pt-BR: Project
-  ja: Project
-  ru: Project
-  fr: Project
-  ko: Project
-  th: Project
-  vi: Project
-  it: Project
-  pl: Project
-  uk: Project
-  el-GR: Project
+  zh-TW: "專案"
+  zh-CN: "项目"
+  de: "Projekt"
+  es: "Proyecto"
+  pt-BR: "Projeto"
+  ja: "プロジェクト"
+  ru: "Проект"
+  fr: "Projet"
+  ko: "프로젝트"
+  th: "โปรเจกต์"
+  vi: "Dự án"
+  it: "Progetto"
+  pl: "Projekt"
+  uk: "Проєкт"
+  el-GR: "Έργο"
 
 project.menu_sign:
   en: Sign off
-  zh-TW: Sign off
-  zh-CN: Sign off
-  de: Sign off
-  es: Sign off
-  pt-BR: Sign off
-  ja: Sign off
-  ru: Sign off
-  fr: Sign off
-  ko: Sign off
-  th: Sign off
-  vi: Sign off
-  it: Sign off
-  pl: Sign off
-  uk: Sign off
-  el-GR: Sign off
+  zh-TW: "簽核"
+  zh-CN: "签核"
+  de: "Abzeichnen"
+  es: "Firmar"
+  pt-BR: "Assinar"
+  ja: "サインオフ"
+  ru: "Подписать"
+  fr: "Viser"
+  ko: "서명"
+  th: "ลงนาม"
+  vi: "Ký"
+  it: "Firma"
+  pl: "Podpisz"
+  uk: "Підписати"
+  el-GR: "Υπογραφή"
 
 
 project.sign_locked:
   en: "Your role cannot sign off items."
-  zh-TW: "Your role cannot sign off items."
-  zh-CN: "Your role cannot sign off items."
-  de: "Your role cannot sign off items."
-  es: "Your role cannot sign off items."
-  pt-BR: "Your role cannot sign off items."
-  ja: "Your role cannot sign off items."
-  ru: "Your role cannot sign off items."
-  fr: "Your role cannot sign off items."
-  ko: "Your role cannot sign off items."
-  th: "Your role cannot sign off items."
-  vi: "Your role cannot sign off items."
-  it: "Your role cannot sign off items."
-  pl: "Your role cannot sign off items."
-  uk: "Your role cannot sign off items."
-  el-GR: "Your role cannot sign off items."
+  zh-TW: "您的角色無法簽核項目。"
+  zh-CN: "你的角色无法签核项目。"
+  de: "Ihre Rolle darf keine Elemente abzeichnen."
+  es: "Tu rol no puede firmar elementos."
+  pt-BR: "Sua função não pode assinar itens."
+  ja: "あなたの役割では項目にサインオフできません。"
+  ru: "Ваша роль не может подписывать элементы."
+  fr: "Votre rôle ne peut pas viser les éléments."
+  ko: "현재 역할로는 항목에 서명할 수 없습니다."
+  th: "บทบาทของคุณไม่สามารถลงนามรายการได้"
+  vi: "Vai trò của bạn không thể ký các mục."
+  it: "Il tuo ruolo non può firmare gli elementi."
+  pl: "Twoja rola nie może podpisywać elementów."
+  uk: "Ваша роль не може підписувати елементи."
+  el-GR: "Ο ρόλος σας δεν μπορεί να υπογράψει στοιχεία."
 
 project.status_altered:
   en: "This item was changed. Who: %{who}. When: %{when}."
-  zh-TW: "This item was changed. Who: %{who}. When: %{when}."
-  zh-CN: "This item was changed. Who: %{who}. When: %{when}."
-  de: "This item was changed. Who: %{who}. When: %{when}."
-  es: "This item was changed. Who: %{who}. When: %{when}."
-  pt-BR: "This item was changed. Who: %{who}. When: %{when}."
-  ja: "This item was changed. Who: %{who}. When: %{when}."
-  ru: "This item was changed. Who: %{who}. When: %{when}."
-  fr: "This item was changed. Who: %{who}. When: %{when}."
-  ko: "This item was changed. Who: %{who}. When: %{when}."
-  th: "This item was changed. Who: %{who}. When: %{when}."
-  vi: "This item was changed. Who: %{who}. When: %{when}."
-  it: "This item was changed. Who: %{who}. When: %{when}."
-  pl: "This item was changed. Who: %{who}. When: %{when}."
-  uk: "This item was changed. Who: %{who}. When: %{when}."
-  el-GR: "This item was changed. Who: %{who}. When: %{when}."
+  zh-TW: "此項目已變更。變更者：%{who}。時間：%{when}。"
+  zh-CN: "此项目已更改。更改者：%{who}。时间：%{when}。"
+  de: "Dieses Element wurde geändert. Wer: %{who}. Wann: %{when}."
+  es: "Este elemento se modificó. Quién: %{who}. Cuándo: %{when}."
+  pt-BR: "Este item foi alterado. Quem: %{who}. Quando: %{when}."
+  ja: "この項目は変更されました。変更者: %{who}。日時: %{when}。"
+  ru: "Этот элемент изменён. Кто: %{who}. Когда: %{when}."
+  fr: "Cet élément a été modifié. Qui : %{who}. Quand : %{when}."
+  ko: "이 항목이 변경되었습니다. 변경한 사람: %{who}. 시간: %{when}."
+  th: "รายการนี้ถูกเปลี่ยนแปลง โดย: %{who} เมื่อ: %{when}"
+  vi: "Mục này đã bị thay đổi. Người thay đổi: %{who}. Thời gian: %{when}."
+  it: "Questo elemento è stato modificato. Chi: %{who}. Quando: %{when}."
+  pl: "Ten element został zmieniony. Kto: %{who}. Kiedy: %{when}."
+  uk: "Цей елемент змінено. Хто: %{who}. Коли: %{when}."
+  el-GR: "Αυτό το στοιχείο άλλαξε. Ποιος: %{who}. Πότε: %{when}."
 
 project.status_altered_after:
   en: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  zh-TW: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  zh-CN: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  de: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  es: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  pt-BR: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  ja: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  ru: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  fr: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  ko: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  th: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  vi: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  it: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  pl: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  uk: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  el-GR: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
+  zh-TW: "由%{who}於%{signed}簽核。之後由%{changer}於%{changed}變更。"
+  zh-CN: "由%{who}于%{signed}签核。之后由%{changer}于%{changed}更改。"
+  de: "Abgezeichnet von %{who} am %{signed}. Danach geändert von %{changer} am %{changed}."
+  es: "Firmado por %{who} (%{signed}). Modificado después por %{changer} (%{changed})."
+  pt-BR: "Assinado por %{who} (%{signed}). Alterado depois por %{changer} (%{changed})."
+  ja: "%{who}が%{signed}にサインオフ。その後%{changer}が%{changed}に変更。"
+  ru: "Подписано: %{who}, %{signed}. Затем изменено: %{changer}, %{changed}."
+  fr: "Visé par %{who} (%{signed}). Modifié ensuite par %{changer} (%{changed})."
+  ko: "%{who} 서명(%{signed}). 이후 %{changer} 변경(%{changed})."
+  th: "ลงนามโดย %{who} เมื่อ %{signed} จากนั้นเปลี่ยนแปลงโดย %{changer} เมื่อ %{changed}"
+  vi: "Đã ký bởi %{who} lúc %{signed}. Sau đó bị thay đổi bởi %{changer} lúc %{changed}."
+  it: "Firmato da %{who} (%{signed}). Modificato in seguito da %{changer} (%{changed})."
+  pl: "Podpisane przez: %{who} (%{signed}). Później zmienione przez: %{changer} (%{changed})."
+  uk: "Підписано: %{who}, %{signed}. Згодом змінено: %{changer}, %{changed}."
+  el-GR: "Υπογράφηκε από %{who} (%{signed}). Άλλαξε στη συνέχεια από %{changer} (%{changed})."
 
 
 project.title:
@@ -2604,21 +2604,21 @@ project.title:
 
 project.status_unknown:
   en: unknown
-  zh-TW: unknown
-  zh-CN: unknown
-  de: unknown
-  es: unknown
-  pt-BR: unknown
-  ja: unknown
-  ru: unknown
-  fr: unknown
-  ko: unknown
-  th: unknown
-  vi: unknown
-  it: unknown
-  pl: unknown
-  uk: unknown
-  el-GR: unknown
+  zh-TW: "不明"
+  zh-CN: "未知"
+  de: "unbekannt"
+  es: "desconocido"
+  pt-BR: "desconhecido"
+  ja: "不明"
+  ru: "неизвестно"
+  fr: "inconnu"
+  ko: "알 수 없음"
+  th: "ไม่ทราบ"
+  vi: "không rõ"
+  it: "sconosciuto"
+  pl: "nieznane"
+  uk: "невідомо"
+  el-GR: "άγνωστο"
 
 project.layout_reset:
   en: Reset layout
@@ -3249,6 +3249,23 @@ project.group_signed:
   pl: Podpisane
   uk: Підписано
   el-GR: Υπογεγραμμένο
+project.group_changed:
+  en: Changed
+  zh-TW: 已變更
+  zh-CN: 已更改
+  de: Geändert
+  es: Modificado
+  pt-BR: Alterado
+  ja: 変更済み
+  ru: Изменено
+  fr: Modifié
+  ko: 변경됨
+  th: เปลี่ยนแปลงแล้ว
+  vi: Đã thay đổi
+  it: Modificato
+  pl: Zmienione
+  uk: Змінено
+  el-GR: Τροποποιημένο
 project.group_unsigned:
   en: Not signed off
   zh-TW: 未簽核

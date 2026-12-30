@@ -344,11 +344,11 @@ mod access_tests {
         ),
         // A file's "Open with" (#821): the apps come with their own names, without a key.
         ("open_with_sub", "choose_other"),
-        // The folder's "New": Folder, New Slide project, Shortcut and the text document (the
-        // other file types Windows registers come with their own names, without a key).
+        // The folder's "New": Folder, New Slide project and report, Shortcut and the text document
+        // (the other file types Windows registers come with their own names, without a key).
         (
             "new_bg",
-            "new_sub_folder new_slide_project new_shortcut new_text",
+            "new_sub_folder new_slide_project new_slide_report new_shortcut new_text",
         ),
         ("new_in", "new_file_in new_folder_in"),
         ("sort_sub", "asc desc"),
@@ -453,7 +453,7 @@ mod access_tests {
     /// each and the `menu.*`-style key of the label it comes with.
     const LABELS: &str = "new=menu.new \
          new_sub_folder=menu.new_sub_folder new_slide_project=menu.new_slide_project \
-         new_shortcut=menu.new_shortcut \
+         new_slide_report=menu.new_slide_report new_shortcut=menu.new_shortcut \
          new_text=menu.new_text_file new_file_in=menu.new_file_in \
          new_folder_in=menu.new_folder_in \
          fav_add=sidebar.add_favorite fav_remove=sidebar.remove_favorite \
@@ -546,6 +546,32 @@ mod access_tests {
         ("it", "reveal"),
         ("el-GR", "reveal"),
     ];
+
+    /// Without a letter a row would take the first one of `access.…` itself, an `(A)`.
+    #[test]
+    fn every_row_that_has_an_access_name_has_its_letters() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/explorer");
+        let files = std::fs::read_dir(dir.join("menu")).unwrap();
+        let files = files
+            .map(|file| file.unwrap().path())
+            .filter(|file| file.is_file());
+        let mut seen = 0;
+        for file in files.chain([dir.join("menu.rs")]) {
+            let source = std::fs::read_to_string(&file).unwrap();
+            for part in source.split("lab(\"").skip(1) {
+                let name = part.split('"').next().unwrap();
+                // Digits, the same everywhere (`access_in`).
+                if ["compress_7z", "compress_options"].contains(&name) {
+                    continue;
+                }
+                seen += 1;
+                for locale in arke_lang::codes() {
+                    letter(locale, name);
+                }
+            }
+        }
+        assert!(seen > 10, "the rows are found");
+    }
 
     #[test]
     fn no_two_items_of_a_menu_share_an_access_key() {

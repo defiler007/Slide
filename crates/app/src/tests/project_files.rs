@@ -439,6 +439,23 @@ fn a_file_dropped_on_a_group_heading_goes_into_the_project(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn files_grouped_by_status_have_short_headings(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Status");
+    let file = put(docs(&project).join("note.txt"), "signed");
+    arke_project::set_sign_mark(&project.root, &file, &project_actor(), "preparer", true).unwrap();
+    std::fs::write(&file, "changed by another program").unwrap();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|settings| settings.project_tree_group = "status".into(), cx);
+        });
+    });
+    settle(cx);
+    wait_for_row(cx, "project-row-Changed");
+}
+
+#[gpui::test]
 fn a_checklist_dropped_in_is_one_of_its_own(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let project = ready_project(dir.path(), "Lists");

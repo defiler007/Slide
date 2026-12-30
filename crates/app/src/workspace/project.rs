@@ -12108,7 +12108,7 @@ impl ProjectPane {
             Some(
                 arke_project::ItemIntegrity::AlteredAfterSignOff { .. }
                 | arke_project::ItemIntegrity::Altered { .. },
-            ) => t!("project.status_altered").to_string(),
+            ) => t!("project.group_changed").to_string(),
             Some(arke_project::ItemIntegrity::Signed(_)) => t!("project.col_signed").to_string(),
             _ if self.signoff_of(path).is_some() => t!("project.col_signed").to_string(),
             _ => t!("project.group_unsigned").to_string(),

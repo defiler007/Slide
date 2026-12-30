@@ -3258,3 +3258,55 @@ fn locale_texts_dont_spell_out_keys_the_user_can_change() {
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
+
+/// Names that are the same in every language.
+const SAME_EVERYWHERE: &[&str] = &[
+    "channel.nightly",
+    "settings.file_icons_system",
+    "settings.group_windows_shell",
+    "workspaces.name_more",
+];
+
+/// A text whose every translation is the English one was never translated.
+#[test]
+fn locale_texts_are_translated() {
+    fn check(file: &str, key: &str, texts: &[&str], problems: &mut Vec<String>) {
+        let Some((english, others)) = texts.split_first() else {
+            return;
+        };
+        let words = english
+            .split(|c: char| !c.is_ascii_lowercase())
+            .any(|word| word.len() >= 3);
+        if words
+            && others.len() > 5
+            && others.iter().all(|text| text == english)
+            && !SAME_EVERYWHERE.contains(&key)
+        {
+            problems.push(format!(
+                "{file}: {key} is \"{english}\" in all of its languages"
+            ));
+        }
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("locales");
+    let mut problems = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (mut key, mut texts) = ("", Vec::new());
+        for line in text.lines() {
+            if line.starts_with('#') || line.trim().is_empty() {
+                continue;
+            }
+            if !line.starts_with(' ') {
+                check(&file, key, &texts, &mut problems);
+                key = line.trim_end_matches(':');
+                texts.clear();
+            } else if let Some((_, said)) = line.trim().split_once(':') {
+                texts.push(said.trim().trim_matches(['"', '\'']));
+            }
+        }
+        check(&file, key, &texts, &mut problems);
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}

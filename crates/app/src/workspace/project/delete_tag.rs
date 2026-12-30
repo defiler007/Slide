@@ -5,7 +5,7 @@
 //! Deleting a tag of the project, from the dialog that puts tags on things.
 
 use arke_project::{Checklist, TagUses};
-use gpui::{AnyElement, ClickEvent, Context, SharedString, Window, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, MouseButton, SharedString, Window, div, prelude::*};
 
 use super::{ProjectPane, TagPage, Unsaved, actor, error_text, tag_overlay};
 use crate::assets::Icon;
@@ -76,6 +76,14 @@ impl ProjectPane {
         let counts = counts.into_iter().filter(|(count, _)| *count > 0);
         let card = div()
             .debug_selector(|| "tag-delete-page".to_owned())
+            .occlude()
+            .w(theme::scaled_px(420.))
+            .max_w_full()
+            .p(theme::s_16())
+            .rounded(theme::r_8())
+            .bg(theme::overlay())
+            .shadow(theme::elev_3())
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .flex()
             .flex_col()
             .gap(theme::s_8())
