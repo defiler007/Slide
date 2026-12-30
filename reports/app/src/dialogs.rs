@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{
-    Dialog, DialogId, DialogOutput, DialogResult, DialogStack, StackDialog, dialog_id,
+    Dialog, DialogId, DialogOutput, DialogResult, DialogStack, Prompt, StackDialog, dialog_id,
 };
 use craft::ui::runtime::overlay::CloseReason;
 use craft::ui::sections::{DialogRole, FooterButton};
@@ -418,15 +418,18 @@ impl StackDialog for LinkDialog {
     }
 }
 
-/// The ways to write a number that the dialog offers.
-const SHAPES: [(&str, Option<Shape>); 6] = [
-    ("As it comes", None),
-    ("1.234", Some(Shape::Number(0))),
-    ("1.234,56", Some(Shape::Number(2))),
-    ("12%", Some(Shape::Percent(0))),
-    ("12,34%", Some(Shape::Percent(2))),
-    ("Date", Some(Shape::Date)),
-];
+/// The ways to write a number that the dialog offers, each as it would look here.
+fn shapes(style: &NumberStyle) -> [(String, Option<Shape>); 6] {
+    let shown = |number, shape| (style.number(number, shape), Some(shape));
+    [
+        ("As it comes".to_owned(), None),
+        shown(1234., Shape::Number(0)),
+        shown(1234.56, Shape::Number(2)),
+        shown(0.12, Shape::Percent(0)),
+        shown(0.1234, Shape::Percent(2)),
+        ("Date".to_owned(), Some(Shape::Date)),
+    ]
+}
 
 /// Types a formula over the cells of the report.
 pub(crate) struct FormulaDialog {
@@ -577,7 +580,7 @@ impl FormulaDialog {
         let cell = self.report.cells.iter_mut().find(|cell| cell.id == self.id);
         if let Some(cell) = cell {
             ui.horizontal(|ui| {
-                for (name, shape) in SHAPES {
+                for (name, shape) in shapes(&self.style) {
                     ui.selectable_value(&mut cell.shape, shape, name);
                 }
             });
@@ -994,6 +997,56 @@ impl StackDialog for ProjectDialog {
             return Some(DialogResult::Ok(picked));
         }
         shown.output.result(String::new)
+    }
+}
+
+/// Asks what to do with a file that another program changed since it was opened or saved here.
+pub(crate) struct OverwriteDialog {
+    name: String,
+}
+
+/// What to do with it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Overwrite {
+    /// Write over it.
+    Yes,
+    /// Leave it, and save as another file.
+    SaveAs,
+}
+
+impl OverwriteDialog {
+    pub(crate) const fn new(name: String) -> Self {
+        Self { name }
+    }
+}
+
+impl StackDialog for OverwriteDialog {
+    type Result = Overwrite;
+
+    fn id(&self) -> DialogId {
+        dialog_id("slide.overwrite")
+    }
+
+    fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
+        let message = format!(
+            "“{}” was changed by another program after it was opened or saved here. If you \
+             overwrite it, what is in it now is lost.",
+            self.name
+        );
+        // Enter must not be what loses it.
+        let answers = [
+            FooterButton::new("Save As…".to_owned(), DialogRole::Accept),
+            FooterButton::new("Overwrite".to_owned(), DialogRole::Destructive),
+            FooterButton::new("Cancel".to_owned(), DialogRole::Cancel),
+        ];
+        let shown = Prompt::new("The File Was Changed".to_owned(), message)
+            .answers(answers)
+            .show(ui);
+        match shown.picked {
+            Some(0) => Some(DialogResult::Ok(Overwrite::SaveAs)),
+            Some(1) => Some(DialogResult::Ok(Overwrite::Yes)),
+            _ => shown.closed.map(|_| DialogResult::Cancel),
+        }
     }
 }
 

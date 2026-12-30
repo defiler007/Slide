@@ -96,6 +96,8 @@ struct World {
     signed: Option<Sum>,
     deleted: Option<(DeletedStep, Plain)>,
     report: Report,
+    /// The report as it may be if it is open: that depends on what it was in time to see.
+    open: Option<Vec<Report>>,
     /// The rows that were there when the report was made.
     first: Vec<String>,
     /// What each cell showed last.
@@ -105,6 +107,18 @@ struct World {
 
 fn step(path: &Path, id: &str) -> Step {
     load_checklist(path).unwrap().step(id).unwrap().clone()
+}
+
+/// The report after it showed what is in the project.
+fn after(report: &Report, source: &Snapshot) -> Report {
+    let mut report = report.clone();
+    let shown = work_out(&report, Ok(source), &STYLE);
+    for (cell, shown) in report.cells.iter_mut().zip(shown) {
+        cell.last = shown.held;
+        cell.label = shown.label;
+    }
+    report.set_tags(source.tags());
+    report
 }
 
 fn shown(sum: Sum) -> String {
@@ -187,6 +201,7 @@ impl World {
             },
             signed: None,
             deleted: None,
+            open: None,
             last: BTreeMap::new(),
             done: String::new(),
         };
@@ -235,8 +250,22 @@ impl World {
         }
     }
 
-    fn edit(&self, edit: TableEdit) -> Edited {
-        edit_table(&self.loans, &self.table, &[edit], &me()).unwrap()
+    fn edit(&mut self, edit: TableEdit) -> Edited {
+        let edited = edit_table(&self.loans, &self.table, &[edit], &me()).unwrap();
+        self.may_be_seen();
+        edited
+    }
+
+    /// An open report may show what is in the project now, or be too late for it.
+    fn may_be_seen(&mut self) {
+        let Some(open) = &mut self.open else { return };
+        let source = Snapshot::read(&self.root).unwrap();
+        for report in open.clone() {
+            let seen = after(&report, &source);
+            if !open.contains(&seen) {
+                open.push(seen);
+            }
+        }
     }
 
     fn write_number(&mut self, row: &str, number: i64) {
@@ -349,11 +378,7 @@ impl World {
         let source = Snapshot::read(&self.root).unwrap();
         let shown = work_out(&self.report, Ok(&source), &STYLE);
         self.compare_with(&shown);
-        for (cell, shown) in self.report.cells.iter_mut().zip(&shown) {
-            cell.last = shown.held.clone();
-            cell.label.clone_from(&shown.label);
-        }
-        self.report.set_tags(source.tags());
+        self.report = after(&self.report, &source);
         let text = serde_json::to_string(&self.report).unwrap();
         let read: Report = serde_json::from_str(&text).unwrap();
         assert_eq!(read, self.report, "after:\n{}", self.done);
@@ -552,18 +577,31 @@ fn an_open_report_follows_what_people_do_in_its_project() {
     .unwrap();
     live.follow(world.report.clone(), Vec::new());
     for turn in 0..12 {
+        world.open = Some(vec![world.report.clone()]);
         for _ in 0..3 {
             world.change(&mut dice, turn);
+            world.may_be_seen();
+            // Sometimes the report has the time to show what comes in between. If that goes then,
+            // it is what was there last.
+            if turn % 3 == 1 {
+                std::thread::sleep(Duration::from_millis(300));
+            }
         }
         let source = Snapshot::read(&world.root).unwrap();
-        let want = work_out(&world.report, Ok(&source), &STYLE);
+        let mut want: Vec<Vec<Shown>> = Vec::new();
+        for report in world.open.take().unwrap() {
+            let shown = work_out(&report, Ok(&source), &STYLE);
+            if !want.contains(&shown) {
+                want.push(shown);
+            }
+        }
         let until = Instant::now() + Duration::from_secs(20);
         // What it shows already may be right.
         let mut last = Vec::new();
-        while last != want {
+        while !want.contains(&last) {
             let left = until.saturating_duration_since(Instant::now());
             let Ok(update) = heard.recv_timeout(left) else {
-                panic!("{last:#?} instead of {want:#?}, after:\n{}", world.done);
+                panic!("{last:#?} is none of {want:#?}, after:\n{}", world.done);
             };
             last = update.cells;
         }

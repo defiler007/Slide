@@ -11,11 +11,10 @@ use std::sync::Arc;
 use egui::Key;
 use reports_cells::{Kind, Report};
 use serde_json::json;
-use wordcraft_engine::Region;
 
 use crate::doc_cells::RECORD;
 use crate::testing::{Client, Window};
-use crate::{commands, doc_cells, files, number_style, settings_dir};
+use crate::{commands, doc_cells, files, settings_dir};
 
 /// What "New" in Slide makes.
 const BLANK: &[u8] = include_bytes!("../../../../crates/app/assets/blank.report.docx");
@@ -308,14 +307,6 @@ fn a_name_that_is_no_text_does_not_stop_the_start() {
     let bad = OsString::from_wide(&[0x41, 0xD800, 0x42]);
     let args = [OsString::from("slide-reports.exe"), bad, "good.docx".into()];
     assert_eq!(files(args.into_iter()), ["A\u{FFFD}B", "good.docx"]);
-}
-
-#[test]
-fn numbers_are_written_as_the_region_does() {
-    let greek = number_style(&Region::from_tag("el-GR"));
-    assert_eq!((greek.decimal, greek.group), (',', '.'));
-    let english = number_style(&Region::from_tag("en-GB"));
-    assert_eq!((english.decimal, english.group), ('.', ','));
 }
 
 #[test]

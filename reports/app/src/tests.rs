@@ -10,5 +10,7 @@
     reason = "a test may stop at the first thing that is wrong"
 )]
 
+mod changed_file;
 mod dialogs;
+mod further_starts;
 mod start;

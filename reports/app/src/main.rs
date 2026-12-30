@@ -20,6 +20,7 @@ mod gpu_memory;
 mod joint;
 mod prefs;
 mod region;
+mod running;
 mod start_failure;
 #[cfg(test)]
 mod testing;
@@ -39,20 +40,24 @@ use craft::platform::open::{DroppedFile, FileIntake, IntakeSender};
 use craft::print::spool::Spool;
 use craft::settings::SharedSettings;
 use craft::ui::InstallSpec;
-use craft::ui::dialog::{DialogResult, StackDialog};
+use craft::ui::dialog::{DialogResult, HostedUnsavedChangesDialog, StackDialog};
 use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed;
 use craft::window::restore::{self, Store};
 use craft::window::system::SystemWindows;
-use reports_cells::{DateOrder, Kind, NumberStyle};
+use reports_cells::{Kind, NumberStyle};
 use wordcraft_engine::Session;
+use wordcraft_engine::io::file_stamp;
 use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
 use brand::{About, NAME};
 use commands::Ask;
-use dialogs::{FormulaDialog, LinkDialog, Made, ProjectDialog, PropertiesDialog};
+use dialogs::{
+    FormulaDialog, LinkDialog, Made, Overwrite, OverwriteDialog, ProjectDialog, PropertiesDialog,
+};
 use joint::Joint;
+use running::Running;
 
 const APP_ID: &str = "slide.reports";
 
@@ -65,9 +70,40 @@ struct App {
     drops: IntakeSender,
     settings: SharedSettings<Prefs>,
     spool: Spool,
+    /// None if another one runs that does not answer.
+    running: Option<Running>,
 }
 
 impl App {
+    fn open(&mut self, files: &[String]) {
+        for file in files {
+            if let Err(why) = self.word.open_from_platform(file, None) {
+                self.word.report_open_failure(file, &why);
+            }
+        }
+    }
+
+    /// Opens the files that further starts of the program handed over, and comes to the front.
+    fn further_starts(&mut self, ctx: &egui::Context) {
+        // They would be lost with the window. The other program opens them if none is taken.
+        if self.word.quit_requested || ctx.input(|input| input.viewport().close_requested()) {
+            return;
+        }
+        let starts = self.running.as_ref().map(Running::take);
+        for files in starts.into_iter().flatten() {
+            self.open(&files);
+            // It was started without any file, as for a new report.
+            if files.is_empty()
+                && !self.word.session.is_untouched_blank()
+                && let Err(why) = self.word.run("file.new", serde_json::json!({}))
+            {
+                self.word.status_long(why);
+            }
+            // A new window comes to the front by itself, but only if the first is not minimized.
+            WindowHost::of(ctx).act(self.word.active_viewport(), WindowAction::Focus);
+        }
+    }
+
     /// Opens the dialogs that were asked for, and does what they were answered.
     fn cells(&mut self) {
         // Its settings can put the ribbon back as WordCraft has it, which knows no such tab.
@@ -86,6 +122,10 @@ impl App {
         self.answered::<LinkDialog>();
         self.answered::<FormulaDialog>();
         self.answered::<PropertiesDialog>();
+        let how = self.word.dialog_host_mut().take::<OverwriteDialog>();
+        if let Some(DialogResult::Ok(how)) = how {
+            self.save(how);
+        }
         let chosen = self.word.dialog_host_mut().take::<ProjectDialog>();
         if let Some(DialogResult::Ok(id)) = chosen {
             let gone = || "This cell is no longer in the text.".to_owned();
@@ -103,6 +143,14 @@ impl App {
             return self.word.run("ui.dialog", which).map(|_| ());
         }
         let session = &self.word.session;
+        if let Ask::Overwrite(document) = ask {
+            let path = session.path.as_ref().and_then(|path| path.file_name());
+            if let Some(name) = path.filter(|_| session.document_id() == document) {
+                let dialog = OverwriteDialog::new(name.to_string_lossy().into_owned());
+                self.word.dialog_host_mut().open(dialog);
+            }
+            return Ok(());
+        }
         let mut report = doc_cells::report(&session.doc)?;
         if let Some(tags) = self.joint.tags() {
             report.tags = tags.to_vec();
@@ -147,6 +195,30 @@ impl App {
         Ok(())
     }
 
+    /// Saves a document whose file another program changed, as it was answered.
+    fn save(&mut self, how: Overwrite) {
+        // The window may be closing, and then WordCraft's question is still open below this one.
+        let host = self.word.dialog_host_mut();
+        let is_closing = host.is_open::<HostedUnsavedChangesDialog>();
+        let answer = |answer| ("ui.saveChanges", serde_json::json!({"answer": answer}));
+        let (command, params) = match how {
+            Overwrite::SaveAs => {
+                if is_closing {
+                    let (command, params) = answer("cancel");
+                    let _ = self.word.run(command, params);
+                }
+                self.word.save_as_dialog();
+                return;
+            }
+            Overwrite::Yes if is_closing => answer("save"),
+            Overwrite::Yes => ("file.save", serde_json::json!({})),
+        };
+        let session = &mut self.word.session;
+        session.disk_stamp = session.path.as_deref().and_then(file_stamp);
+        // What goes wrong is said by WordCraft.
+        let _ = self.word.run(command, params);
+    }
+
     fn answered<D: StackDialog<Result = Option<Made>>>(&mut self) {
         let answer = self.word.dialog_host_mut().take::<D>();
         let Some(DialogResult::Ok(Some(made))) = answer else {
@@ -169,6 +241,7 @@ impl App {
     }
 
     fn finish(&mut self) {
+        self.running = None;
         // What is being printed goes to the printer first.
         self.spool.shutdown();
         self.word.session.finish_recovery();
@@ -198,6 +271,7 @@ impl eframe::App for App {
         }
         brand::name_windows(ctx);
         embed::logic(ctx, || self.word.close_decision());
+        self.further_starts(ctx);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -270,17 +344,6 @@ fn services(spool: Spool, intake: FileIntake) -> Services {
     }
 }
 
-/// How numbers are written, by the region of the system.
-fn number_style(region: &wordcraft_engine::Region) -> NumberStyle {
-    let decimal = region.decimal();
-    NumberStyle {
-        decimal,
-        group: if decimal == ',' { '.' } else { ',' },
-        order: DateOrder::DayMonthYear,
-        date: '/',
-    }
-}
-
 /// Its own folder, so that nothing of an installed WordCraft is read or changed.
 /// `SLIDE_REPORTS_DIR` names another, for tests.
 fn choose_settings_dir() -> Result<(), String> {
@@ -340,6 +403,17 @@ fn main() -> eframe::Result {
     }
     crash::install(NAME, env!("CARGO_PKG_VERSION"), logs_dir);
     let files = files(std::env::args_os());
+    let window = Arc::new(OnceLock::new());
+    let running = wordcraft_control_key::settings_dir().and_then(|dir| {
+        let running = Running::new(&dir, waker(&window)).unwrap_or_else(|why| {
+            log::warn!("further starts will not find this one: {why}");
+            None
+        });
+        if running.is_none() && running::hand_over(&dir, &files) {
+            std::process::exit(0);
+        }
+        running
+    });
     let mut options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(NAME)
@@ -367,7 +441,6 @@ fn main() -> eframe::Result {
     if report.has_problems() {
         log::warn!("preferences: {report:?}");
     }
-    let window = Arc::new(OnceLock::new());
     let system_theme = {
         let follows = settings.lock().get().theme == wordcraft_ui_egui::theme::Appearance::System;
         first_theme::FirstTheme::start(follows, waker(&window))
@@ -385,7 +458,10 @@ fn main() -> eframe::Result {
         drops,
         files,
         has_font_dir,
+        // WordCraft knows the region, but not what the person changed in its settings.
+        style: NumberStyle::of_system(),
         region: region::system(),
+        running,
     };
     let result = eframe::run_native(NAME, options, Box::new(|cc| Ok(Box::new(start.run(cc)?))));
     if let Err(why) = &result {
@@ -405,6 +481,8 @@ struct Start {
     files: Vec<String>,
     has_font_dir: bool,
     region: wordcraft_engine::Region,
+    style: NumberStyle,
+    running: Option<Running>,
 }
 
 impl Start {
@@ -436,7 +514,6 @@ impl Start {
             .map_err(|why| format!("the window cannot be set up: {why}"))?;
         let mut session = Session::new(wordcraft_engine::doc::Document::new());
         session.system_region = self.region;
-        let style = number_style(&session.system_region);
         session.normal_store = prefs::normal_store();
         // Before the settings, which drop what no command is known for from the ribbon.
         commands::add_to(&mut session);
@@ -483,21 +560,19 @@ impl Start {
                 log::warn!("recovery: {why}");
             }
         }
-        for file in &self.files {
-            if let Err(why) = app.open_from_platform(file, None) {
-                app.report_open_failure(file, &why);
-            }
-        }
-        let joint = Joint::new(&ctx, style);
-        Ok(App {
+        let joint = Joint::new(&ctx, self.style);
+        let mut app = App {
             word: app,
             joint,
             about: About::default(),
-            style,
+            style: self.style,
             panels,
             drops: self.drops,
             settings,
             spool,
-        })
+            running: self.running,
+        };
+        app.open(&self.files);
+        Ok(app)
     }
 }

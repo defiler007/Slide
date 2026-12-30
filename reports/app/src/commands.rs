@@ -5,9 +5,11 @@
 //! The commands of Slide Reports, and their tab in the ribbon.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use wordcraft_engine::{CommandSpec, Registry, Session};
+use serde_json::Value;
+use wordcraft_engine::io::file_stamp;
+use wordcraft_engine::{CmdError, CmdResult, CommandSpec, Registry, Session};
 
 use crate::doc_cells;
 
@@ -19,6 +21,7 @@ const EDIT: &str = "slide.edit";
 const PROPERTIES: &str = "slide.properties";
 const PROJECT: &str = "slide.project";
 const ABOUT: &str = "slide.about";
+const SAVE: &str = "file.save";
 const TAB: &str = "Slide";
 /// The groups of the tab, with one command each: `WordCraft` stacks two or three as high as the whole
 /// ribbon, and then only the first is seen.
@@ -51,22 +54,46 @@ pub(crate) enum Ask {
     Project,
     /// What this program is.
     About,
+    /// Whether to save this document over a file that another program changed.
+    Overwrite(u64),
 }
 
 static ASKED: Mutex<Vec<Ask>> = Mutex::new(Vec::new());
 
 #[expect(clippy::unnecessary_wraps, reason = "it is what commands return")]
-fn ask(what: Ask) -> wordcraft_engine::CmdResult {
+fn ask(what: Ask) -> CmdResult {
     ASKED
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .push(what);
-    Ok(serde_json::Value::Null)
+    Ok(Value::Null)
 }
 
 /// Takes what was asked for since the last time.
 pub(crate) fn asked() -> Vec<Ask> {
     std::mem::take(&mut *ASKED.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// Saves the document as WordCraft does, but asks first if another program changed its file since
+/// it was opened or saved here. WordCraft only looks at that when it saves by itself.
+fn save(session: &mut Session, params: &Value) -> CmdResult {
+    type Save = fn(&mut Session, &Value) -> CmdResult;
+    static OWN: LazyLock<Option<Save>> =
+        LazyLock::new(|| Some(wordcraft_engine::cmd::registry().get(SAVE)?.run));
+    // Who names a file was asked about it when it was chosen.
+    let is_own = params.get("path").is_none() && params["ifUnchanged"] != true;
+    if let Some(path) = session.path.as_ref().filter(|_| is_own)
+        && let there @ Some(_) = file_stamp(path)
+        && there != session.disk_stamp
+    {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let why =
+            format!("“{name}” was changed by another program after it was opened or saved here");
+        ask(Ask::Overwrite(session.document_id()))?;
+        return Err(CmdError::Failed(why));
+    }
+    let own = OWN.ok_or_else(|| CmdError::Failed("this program cannot save".into()))?;
+    own(session, params)
 }
 
 fn no_cell(session: &Session) -> Option<&'static str> {
@@ -125,6 +152,9 @@ fn label_of(name: &str) -> &'static str {
 pub(crate) fn add_to(session: &mut Session) {
     let place = "Slide › Cells";
     let mut all = session.registry.all().to_vec();
+    for command in all.iter_mut().filter(|command| command.id == SAVE) {
+        command.run = save;
+    }
     all.extend([
         CommandSpec::new(PUT, "Slide Cell", place, doc_cells::put),
         CommandSpec::new(LINK, "Link to Slide", place, |_, _| ask(Ask::Link)).pure(),

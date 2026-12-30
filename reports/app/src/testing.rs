@@ -22,7 +22,7 @@ use arke_project::{
     save_answers, update_step,
 };
 use craft::behavior::Mixed;
-use craft::host::Wake;
+use craft::host::{Host, ScriptedFiles, Wake};
 use craft::platform::open::FileIntake;
 use craft::ui::runtime::access::Role;
 use craft::ui::shell::embed::CloseDecision;
@@ -31,17 +31,27 @@ use craft::ui::testing::access::{AccessTree, NodeKey, is_interactive, name};
 use craft::window::restore::{self, Store};
 use eframe::App as _;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, Rect};
-use reports_cells::CellId;
+use reports_cells::{CellId, DateOrder, NumberStyle};
 use serde_json::{Value, json};
-use wordcraft_doc::StoryRef;
+use wordcraft_doc::{Document, StoryRef};
+use wordcraft_engine::Session;
+use wordcraft_ui_egui::{Services, WordApp};
 
-use crate::{App, Start, first_theme, joint::Overview, prefs};
+use crate::{App, Start, first_theme, joint::Overview, prefs, running::Running};
 
 /// How long something that another thread does is waited for.
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// The checklist of [`Client`]. Each new project has an empty one of its own beside it.
 pub(crate) const LIST: &str = "Receivables";
+
+/// How the tests write numbers, if they do not say it.
+const GREEK: NumberStyle = NumberStyle {
+    decimal: ',',
+    group: '.',
+    order: DateOrder::DayMonthYear,
+    date: '/',
+};
 
 /// The settings folder and what commands ask for are one for the whole process, so one test at a
 /// time works with them.
@@ -84,7 +94,15 @@ impl Window {
         let one = alone();
         let folder = settings_folder();
         std::fs::create_dir_all(&folder).unwrap();
-        Self::start(files, folder, one)
+        Self::start(files, folder, one, GREEK)
+    }
+
+    /// Of someone who writes numbers and dates in this way.
+    pub(crate) fn styled(style: NumberStyle) -> Self {
+        let one = alone();
+        let folder = settings_folder();
+        std::fs::create_dir_all(&folder).unwrap();
+        Self::start(&[], folder, one, style)
     }
 
     /// Closes the program, and starts it again with the settings that it left.
@@ -100,15 +118,21 @@ impl Window {
         let folder = self.settings.clone();
         drop(self);
         change(&folder);
-        Self::start(files, folder, one)
+        Self::start(files, folder, one, GREEK)
     }
 
-    fn start(files: &[&Path], folder: PathBuf, one: MutexGuard<'static, ()>) -> Self {
+    fn start(
+        files: &[&Path],
+        folder: PathBuf,
+        one: MutexGuard<'static, ()>,
+        style: NumberStyle,
+    ) -> Self {
         let mut placement = Store::at(&folder.join(restore::FILE_NAME));
         let (settings, _) = prefs::open(true, &mut placement);
         // Not that of the computer that runs the test.
         settings.lock().update(|prefs| prefs.language = "en".into());
         let (intake, sender) = FileIntake::new(Wake::new(|| {}));
+        let running = Running::new(&folder, || {}).unwrap();
         let start = Start {
             window: Arc::default(),
             settings,
@@ -122,6 +146,8 @@ impl Window {
                 .collect(),
             has_font_dir: false,
             region: wordcraft_engine::Region::from_tag("el-GR"),
+            style,
+            running,
         };
         let ctx = egui::Context::default();
         // What is on the screen is read there.
@@ -143,6 +169,14 @@ impl Window {
         };
         window.settle();
         window
+    }
+
+    /// Has questions for files answered by `files`, not by the system.
+    pub(crate) fn answer_files(&mut self, files: Arc<ScriptedFiles>) {
+        let host = Host::builder(wordcraft_ui_egui::APP).files(files).build();
+        let blank = WordApp::new(Session::new(Document::new()), Services::default());
+        let word = std::mem::replace(&mut self.app.word, blank);
+        self.app.word = word.with_host(Arc::new(host));
     }
 
     /// Whether the window may close now, as it is asked for that.
@@ -173,6 +207,23 @@ impl Window {
             }
             app.ui(ui, frame);
         });
+    }
+
+    /// One frame, and what the system is asked to do with the first window.
+    pub(crate) fn step_window(&mut self) -> Vec<egui::ViewportCommand> {
+        self.tree = None;
+        let Self {
+            app, ctx, frame, ..
+        } = self;
+        let mut is_first = true;
+        let done = ctx.run_ui(egui::RawInput::default(), |ui| {
+            if std::mem::take(&mut is_first) {
+                app.logic(ctx, frame);
+            }
+            app.ui(ui, frame);
+        });
+        let of = done.viewport_output.get(&egui::ViewportId::ROOT);
+        of.map_or_else(Vec::new, |window| window.commands.clone())
     }
 
     pub(crate) fn settle(&mut self) {

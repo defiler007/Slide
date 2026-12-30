@@ -5,7 +5,7 @@
 //! The dialogs that make and change cells, from the button on the ribbon to the text of the report.
 
 use egui::Key;
-use reports_cells::{Kind, Report, Shape, When};
+use reports_cells::{DateOrder, Kind, NumberStyle, Report, Shape, When};
 use serde_json::json;
 
 use crate::commands::PUT;
@@ -218,6 +218,25 @@ fn a_formula_works_with_the_cells_of_the_report() {
     assert_eq!(after.cells[2].id, report.cells[2].id);
     assert_eq!(after.cells[2].shape, Some(Shape::Number(2)));
     assert_eq!(after.cells.len(), 3);
+}
+
+#[test]
+fn numbers_are_shown_as_the_region_writes_them() {
+    let mut window = Window::styled(NumberStyle {
+        order: DateOrder::MonthDayYear,
+        ..NumberStyle::default()
+    });
+    window.ask("slide.formula");
+    for shown in ["1,234", "1,234.56", "12%", "12.34%"] {
+        assert!(window.has(shown), "{shown}");
+    }
+    window.click_field(0);
+    window.write_over("46386.5+0.5");
+    window.click("1,234.56");
+    assert!(window.shows("= 46,387.00"));
+    window.click("Date");
+    window.click("Insert");
+    assert_eq!(window.text().trim_end(), "12/31/2026");
 }
 
 #[test]
