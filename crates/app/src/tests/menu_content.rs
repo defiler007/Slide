@@ -283,6 +283,45 @@ fn new_lists_the_file_types_windows_registers(cx: &mut TestAppContext) {
     assert_eq!(shell.new_types_read.load(Ordering::Relaxed), 1);
 }
 
+/// "New Slide report" is there with Slide Reports, and makes an empty report whose name is asked
+/// without what tells it from other documents.
+#[gpui::test]
+fn new_makes_a_report_where_slide_reports_is(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let dir = Path::new(r"C:\r");
+    fs.insert_dir(dir, vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\r");
+    wait_until(cx, &view, "load", loaded(r"C:\r"));
+    wait_watcher(&fs, dir);
+    let label = t!("menu.new_slide_report").into_owned();
+    right_click(&view, cx, None);
+    assert!(!view.update(cx, |v, _| new_labels(v)).contains(&label));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+
+    shell.reports.store(true, Ordering::Relaxed);
+    right_click(&view, cx, None);
+    assert_eq!(view.update(cx, |v, _| new_labels(v))[2], label);
+    run_command(&view, cx, MenuCommand::NewSlideReport);
+    let name = format!("{label}.report.docx");
+    wait_until(cx, &view, "the new report is renamed", |v| {
+        v.renaming.as_ref().is_some_and(|r| *r.name == *name)
+    });
+    assert_eq!(
+        *shell.filled.lock(),
+        [(
+            dir.join(&name),
+            NewFill::Data(crate::reports::BLANK.to_vec())
+        )]
+    );
+    assert_eq!(
+        arke_core::path::rename_selection(&name, false),
+        0..label.len()
+    );
+}
+
 /// M-1: in a folder's "New", F makes a folder and S a shortcut, as in File Explorer; W opens
 /// "New".
 #[gpui::test]

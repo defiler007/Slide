@@ -14,8 +14,9 @@ use arke_project::{
     Actor, Book, CellId, Checklist, Fault, Figure, Hidden, NumberStyle, ProjectState, RuleWhen,
     Step, StepRule, TableEdit, TagUses, add_table_step, adopt_dropped_lists, copy_item,
     create_checklist, create_project, delete_project_tag, docs_dir, edit_table, list_checklists,
-    load_checklist, load_project, save_project_tag, set_cell_tags, set_file_tags, set_group_tags,
-    set_sign_mark, set_step_rules, set_step_tags, tag_uses, unlock_checklist,
+    load_checklist, load_project, note_deleted, replace_table, restore_deleted, save_project_tag,
+    set_cell_tags, set_file_tags, set_group_tags, set_sign_mark, set_step_rules, set_step_tags,
+    tag_uses, unlock_checklist,
 };
 
 fn me() -> Actor {
@@ -217,4 +218,125 @@ fn what_comes_from_another_project_brings_its_tags() {
     let copy = copy_item(&third, &mailed, &docs_dir(&third), &me()).unwrap();
     assert_eq!(names(&third).len(), 2);
     assert_eq!(shown(&third, &copy, 1), "5");
+}
+
+fn copy_folder(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let to = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_folder(&entry.path(), &to);
+        } else {
+            fs::copy(entry.path(), to).unwrap();
+        }
+    }
+}
+
+/// The project and a copy of its folder have the same id, and then each gives the same number to
+/// another tag.
+#[test]
+fn a_copied_project_folder_does_not_mix_up_tags() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = create_project(dir.path(), "2025", &me()).unwrap().root;
+    let both = tag(&old, "Both", "", 1);
+    let new = dir.path().join("2026");
+    copy_folder(&old, &new);
+    let (loans, cash) = (tag(&old, "Loans", "💼", 2), tag(&new, "Cash", "", 1));
+    assert_eq!(loans, cash);
+    // Renamed since in one of them: it is still that one.
+    save_project_tag(&new, &me(), Some(both), "Each", "", 1).unwrap();
+    let names = |root: &Path| -> Vec<String> {
+        let tags = state(root).tags.into_iter();
+        tags.map(|tag| tag.name).collect()
+    };
+    let bring = |title: &str| {
+        let from = list(&old, title, loans);
+        let first = step(&from, 0).id;
+        set_step_tags(&from, &[(first, vec![both])], None, &me()).unwrap();
+        let to = docs_dir(&new).join(format!("{title}.list"));
+        fs::copy(&from, &to).unwrap();
+        adopt_dropped_lists(&new).unwrap();
+        to
+    };
+    let first = bring("First");
+    assert_eq!(names(&new), ["Each", "Cash", "Loans"]);
+    let brought = state(&new).tags[2].id;
+    assert_eq!(step(&first, 0).tags, [both]);
+    assert_eq!(
+        step(&first, 1).table.unwrap().rows[0]
+            .cells
+            .values()
+            .next()
+            .unwrap()
+            .tags,
+        [brought]
+    );
+    assert_eq!(shown(&new, &first, 1), "5");
+
+    // The other project's tag is not the one that was deleted here.
+    delete_project_tag(&new, cash, &me()).unwrap();
+    let second = bring("Second");
+    assert_eq!(names(&new), ["Each", "Loans"]);
+    assert_eq!(shown(&new, &second, 1), "10");
+    // One that both had and that was deleted here does not come back.
+    delete_project_tag(&new, both, &me()).unwrap();
+    let third = bring("Third");
+    assert_eq!(names(&new), ["Loans"]);
+    assert!(step(&third, 0).tags.is_empty());
+    assert_eq!(shown(&new, &third, 1), "15");
+}
+
+#[test]
+fn a_busy_project_leaves_what_comes_as_it_is_until_the_next_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let from = create_project(dir.path(), "From", &me()).unwrap().root;
+    let to = create_project(dir.path(), "To", &me()).unwrap().root;
+    let lost = tag(&from, "Lost", "", 1);
+    let moved = docs_dir(&to).join("Work.list");
+    fs::rename(list(&from, "Work", lost), &moved).unwrap();
+    let bytes = fs::read(&moved).unwrap();
+    let lock = to.join(".slide-data/locks/project.lock");
+    fs::create_dir_all(lock.parent().unwrap()).unwrap();
+    fs::write(&lock, "someone").unwrap();
+    adopt_dropped_lists(&to).unwrap();
+    assert_eq!(fs::read(&moved).unwrap(), bytes);
+    fs::remove_file(&lock).unwrap();
+    adopt_dropped_lists(&to).unwrap();
+    assert_eq!(state(&to).tags[0].name, "Lost");
+    assert_eq!(shown(&to, &moved, 1), "5");
+}
+
+#[test]
+fn an_undo_does_not_bring_a_deleted_tag_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = create_project(dir.path(), "Client", &me()).unwrap().root;
+    let (keep, gone) = (tag(&root, "Keep", "", 1), tag(&root, "Gone", "", 1));
+    let (one, two) = (list(&root, "One", gone), list(&root, "Two", gone));
+    set_file_tags(&root, &one, &[gone], None, &me()).unwrap();
+    set_file_tags(&root, &two, &[keep, gone], None, &me()).unwrap();
+    // An edit of the table whose formula goes by the tag.
+    let three = list(&root, "Three", gone);
+    let id = step(&three, 1).id;
+    let write = TableEdit::Write(vec![(cell(&three, 2, 1), "9".to_owned())]);
+    let edited = edit_table(&three, &id, &[write], &me()).unwrap();
+    let now = step(&three, 1).table.unwrap();
+
+    let bytes = [fs::read(&one).unwrap(), fs::read(&two).unwrap()];
+    let marks = [&one, &two].map(|path| {
+        fs::remove_file(path).unwrap();
+        note_deleted(&root, path, &me()).unwrap()
+    });
+    delete_project_tag(&root, gone, &me()).unwrap();
+    for ((path, bytes), marks) in [&one, &two].into_iter().zip(bytes).zip(&marks) {
+        fs::write(path, bytes).unwrap();
+        restore_deleted(&root, marks, &me()).unwrap();
+    }
+    let tags: Vec<_> = state(&root).file_tags.values().cloned().collect();
+    assert_eq!(tags, [vec![keep]]);
+
+    replace_table(&three, &id, [&now, &edited.was], &edited.moved, &me()).unwrap();
+    let table = step(&three, 1).table.unwrap();
+    assert!(table.rows[2].cells.is_empty());
+    assert_eq!(figure(&root, &three, 1), Figure::Fault(Fault::TagGone));
 }

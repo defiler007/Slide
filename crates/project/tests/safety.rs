@@ -12,10 +12,10 @@ use std::thread;
 
 use arke_project::{
     Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies,
-    StepPatch, adopt_dropped_lists, copy_item, create_checklist, create_project, docs_dir,
-    import_items, load_checklist, load_project, load_signoffs, note_deleted, rename_item,
-    restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags,
-    set_sign_mark, stamp_new_files,
+    StepPatch, adopt_dropped_lists, copy_item, create_checklist, create_file, create_project,
+    docs_dir, import_items, load_checklist, load_project, load_signoffs, name_stem, note_deleted,
+    rename_item, restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity,
+    set_file_tags, set_sign_mark, stamp_new_files,
 };
 
 struct Held {
@@ -315,4 +315,32 @@ fn a_save_leaves_a_neighbour_named_tmp_alone() {
         .map(|entry| entry.unwrap().file_name())
         .collect();
     assert_eq!(left.len(), 2, "nothing left behind: {left:?}");
+}
+
+#[test]
+fn a_report_keeps_both_parts_of_its_extension() {
+    let held = held();
+    let (root, docs, me) = (&held.root, &held.docs, &held.me);
+    let make = || create_file(root, docs, "Memo.report.docx", b"x", me).unwrap();
+    let (first, second) = (make(), make());
+    assert_eq!(fs::read(&first).unwrap(), b"x");
+    assert_eq!(first, docs.join("Memo.report.docx"));
+    assert_eq!(name_stem(&first), "Memo");
+    let name = second.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(name.starts_with("Memo") && name.ends_with(".report.docx"));
+    let mut path = first;
+    for (typed, wanted) in [
+        ("Opinion", "Opinion.report.docx"),
+        ("Letter.docx", "Letter.report.docx"),
+        ("Final.Report.docx", "Final.report.docx"),
+        ("v1.2", "v1.2.report.docx"),
+    ] {
+        path = rename_item(root, &path, typed, me).unwrap();
+        assert_eq!(path, docs.join(wanted));
+        assert!(path.exists());
+    }
+    // It is one of the project's files, with a record of its own.
+    let marks = scan_integrity(root);
+    let mark = marks.iter().find(|(key, _)| key.contains("v1.2")).unwrap();
+    assert_eq!(*mark.1, ItemIntegrity::Clean);
 }

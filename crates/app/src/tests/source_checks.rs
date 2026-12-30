@@ -1839,6 +1839,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "given by the page before the first window",
     ),
     (
+        "reports.rs PROGRAM",
+        "where Slide Reports is, looked up once and the same from then on",
+    ),
+    (
         "web/page.rs WORKER",
         "whether this thread may wait; never drawn",
     ),

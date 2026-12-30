@@ -417,6 +417,7 @@ menu_entries! {
         C::NewFolder => plain().glyph(Icon::FolderPlus).id("new_folder").puts_in(),
         C::NewTextFile | C::NewFileIn => plain().glyph(Icon::Plus).puts_in(),
         C::NewSlideProject => plain().glyph(Icon::Plus).local().puts_in(),
+        C::NewSlideReport => plain().glyph(Icon::SlideReport).local().puts_in(),
         C::ToggleTag(_) => plain().local(),
         C::EditTags => plain().glyph(Icon::Rename).local(),
         C::NewShortcut => plain().glyph(Icon::External).local(),

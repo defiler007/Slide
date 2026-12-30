@@ -1302,7 +1302,7 @@ const PAGE: &str = "\
     bar-complete-steps bar-delete-steps bar-library-info bar-new bar-new-checklist bar-new-folder \
     bar-password bar-publish bar-select bar-select-all bar-close-setup bar-tag-steps \
     project-cancel project-delete-no project-delete-yes project-hit-0 project-list-close \
-    project-list-signed project-menu-checklist project-menu-copy project-menu-cut \
+    project-list-signed project-menu-checklist project-menu-report bar-new-report project-menu-copy project-menu-cut \
     project-menu-delete project-menu-folder project-menu-open project-menu-paste \
     project-menu-rename project-menu-sign project-menu-sign-partner project-menu-sign-preparer \
     project-menu-sign-reviewer project-menu-tags project-paste project-setup-close project-undo \

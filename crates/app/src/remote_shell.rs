@@ -2367,6 +2367,9 @@ impl Shell for RemoteShell {
     fn new_file_types(&self) -> crate::shell::NewTypes {
         self.inner.new_file_types()
     }
+    fn makes_reports(&self) -> bool {
+        self.inner.makes_reports()
+    }
     fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {
         on_disk(path)?;
         self.inner.fill_new_file(path, fill)

@@ -46,6 +46,8 @@ pub(crate) struct NewRow {
 pub(crate) struct NewList {
     pub(crate) types: Arc<[NewRow]>,
     pub(crate) shortcut: Option<Arc<NewType>>,
+    /// Whether Slide Reports is here.
+    reports: bool,
 }
 
 impl Default for NewList {
@@ -53,6 +55,7 @@ impl Default for NewList {
         Self {
             types: Vec::new().into(),
             shortcut: None,
+            reports: false,
         }
     }
 }
@@ -73,8 +76,8 @@ struct Known {
 
 impl Global for Known {}
 
-/// The rows of a folder's "New": Folder (F), New Slide project (P), Shortcut (S), then the types
-/// by name. The text document is Arke's own command (its name, its key T); without a registration
+/// The rows of a folder's "New": Folder (F), New Slide project (P), New Slide report, Shortcut (S),
+/// then the types by name. The text document is Arke's own command (its name, its key T); without a registration
 /// for it (or before the first read) it is Arke's own row.
 pub(super) fn new_rows(list: &NewList) -> Vec<MenuEntry> {
     use MenuCommand as C;
@@ -90,6 +93,13 @@ pub(super) fn new_rows(list: &NewList) -> Vec<MenuEntry> {
             C::NewSlideProject,
         ),
     ];
+    if list.reports {
+        rows.push(item(
+            lab("new_slide_report", t!("menu.new_slide_report")),
+            None,
+            C::NewSlideReport,
+        ));
+    }
     if list.shortcut.is_some() {
         rows.push(item(
             lab("new_shortcut", t!("menu.new_shortcut")),
@@ -166,7 +176,9 @@ impl Explorer {
     /// What a folder's "New" lists now, for a menu opening; read again in the background when it
     /// is old or was never read. Never waits.
     pub(super) fn new_list(&self, cx: &mut Context<Self>) -> NewList {
+        let reports = self.services.shell.makes_reports();
         let known = cx.default_global::<Known>();
+        known.list.reports = reports;
         let list = known.list.clone();
         let stale = known.read_at.is_none_or(|at| at.elapsed() >= KEPT_FOR);
         if stale && !known.reading {
@@ -216,6 +228,7 @@ impl Explorer {
         let list = NewList {
             types: rows.into(),
             shortcut: found.shortcut.map(Arc::new),
+            reports: self.services.shell.makes_reports(),
         };
         let known = cx.default_global::<Known>();
         known.list = list.clone();

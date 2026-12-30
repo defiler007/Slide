@@ -1368,6 +1368,10 @@ impl Shell for WinShell {
             !arke_core::fs::is_ui_thread(),
             "open must not run on the UI thread"
         );
+        if crate::reports::open(path).is_some() {
+            self.record_recent(path);
+            return Ok(());
+        }
         // Past `MAX_PATH` ShellExecuteEx cuts the path, and `…\abcdefg.zip` was opened as `…\ab`
         // (#645): it gets a form short enough that keeps the file's own name.
         let shown = long_path::shell_form(path);
@@ -1536,7 +1540,8 @@ impl Shell for WinShell {
         // shortcuts), and paths past `MAX_PATH` (which `open` shortens), open one by one as
         // before.
         let groups = crate::shell::open_groups(paths, |path| {
-            if crate::shell::runs_itself(path) || path.as_os_str().len() >= 240 {
+            let alone = crate::shell::runs_itself(path) || crate::reports::is_report(path);
+            if alone || path.as_os_str().len() >= 240 {
                 return None;
             }
             handler_progid(path).map(|progid| progid.to_lowercase())
@@ -2178,6 +2183,10 @@ impl Shell for WinShell {
     fn new_file_types(&self) -> crate::shell::NewTypes {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::shell_new::types()
+    }
+
+    fn makes_reports(&self) -> bool {
+        crate::reports::is_here()
     }
 
     fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {

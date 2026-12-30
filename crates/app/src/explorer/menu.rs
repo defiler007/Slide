@@ -207,6 +207,8 @@ pub(crate) enum MenuCommand {
     NewFolder,
     /// Empty-space "New" › "New Slide project": asks the window to create a project here.
     NewSlideProject,
+    /// A folder's "New" › "New Slide report": an empty one, for Slide Reports.
+    NewSlideReport,
     NewTextFile,
     /// A folder's "New" › "Shortcut": an empty shortcut given to Windows' wizard (#735).
     NewShortcut,

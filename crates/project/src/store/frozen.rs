@@ -6,10 +6,11 @@
 //! from: a signed one keeps its results, and in the others the ranges are drawn in.
 
 use super::{
-    Actor, BTreeMap, Checklist, DATA_DIR, Deserialize, Error, FROZEN_FILE, FROZEN_LOCK, Path,
-    PathBuf, Placed, Serialize, Verdict, append_history, find_project_root, list_checklists,
-    load_checklist, load_project, lock_checklist, lock_shared, locked_lists, read_json,
-    signoff_key, stamp_path, tags_over, unix_now, write_json, write_list,
+    Actor, BTreeMap, Checklist, DATA_DIR, Deserialize, Error, FROZEN_FILE, FROZEN_LOCK,
+    ItemSignOff, Path, PathBuf, Placed, Serialize, StoredMarks, Verdict, append_history,
+    find_project_root, list_checklists, load_checklist, load_project, lock_checklist, lock_shared,
+    locked_lists, read_json, read_signoffs, sign_role_of, signoff_key, stamp_path, tags_over,
+    unix_now, write_json, write_list,
 };
 use crate::table::{Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, lost_between};
 use std::collections::{BTreeSet, HashSet};
@@ -23,29 +24,73 @@ struct FrozenFile {
     /// signed again without a look at this file: its results are not those any more.
     #[serde(default)]
     revisions: BTreeMap<String, u64>,
+    /// The sign-offs that whoever wrote them knew of. With none of them left, an older Slide signed
+    /// it: what that showed are not these results either.
+    #[serde(default)]
+    marks: BTreeMap<String, Vec<String>>,
 }
 
 impl FrozenFile {
-    fn of(&self, list: &Checklist) -> Option<&Vec<FrozenCell>> {
+    /// Those of `list`, if they are about it as it is, with these sign-offs.
+    fn of(&self, list: &Checklist, marks: Option<&[String]>) -> Option<&Vec<FrozenCell>> {
         let revision = self.revisions.get(&list.id);
-        let held = self.lists.get(&list.id);
-        held.filter(|_| revision.is_none_or(|revision| *revision == list.revision))
+        let known = self.marks.get(&list.id);
+        let counts = revision.is_none_or(|revision| *revision == list.revision)
+            && known
+                .zip(marks)
+                .is_none_or(|(known, marks)| marks.iter().any(|mark| known.contains(mark)));
+        self.lists.get(&list.id).filter(|_| counts)
     }
 
-    fn put(&mut self, list: &str, revision: u64, frozen: Vec<FrozenCell>) {
+    fn put(&mut self, list: &str, revision: u64, marks: Vec<String>, frozen: Vec<FrozenCell>) {
         if frozen.is_empty() {
-            self.lists.remove(list);
-            self.revisions.remove(list);
+            self.take_out(list);
         } else {
             self.lists.insert(list.to_owned(), frozen);
             self.revisions.insert(list.to_owned(), revision);
+            self.marks.insert(list.to_owned(), marks);
         }
+    }
+
+    fn take_out(&mut self, list: &str) {
+        self.lists.remove(list);
+        self.revisions.remove(list);
+        self.marks.remove(list);
+    }
+}
+
+/// What tells a sign-off from all others.
+fn mark_id(mark: &ItemSignOff) -> String {
+    let account = mark.account.to_lowercase();
+    format!("{account}|{}|{}", sign_role_of(mark), mark.at)
+}
+
+/// The checklists that are signed and were not unlocked, with their sign-offs.
+struct Signed(BTreeMap<String, Vec<String>>);
+
+impl Signed {
+    fn read(root: &Path) -> Result<Self, Error> {
+        let file = read_signoffs(root)?;
+        let locked = locked_lists(root)?;
+        let items = file.items.into_iter();
+        let items = items.filter(|(key, _)| locked.contains(key));
+        let ids = |held: StoredMarks| held.into_vec().iter().map(mark_id).collect();
+        Ok(Self(items.map(|(key, held)| (key, ids(held))).collect()))
+    }
+
+    /// The sign-offs of the checklist at `path`, if it is one of them.
+    fn of(&self, root: &Path, path: &Path) -> Option<&[String]> {
+        let key = super::signing::held_key(&self.0, signoff_key(root, path));
+        self.0.get(&key).map(Vec::as_slice)
     }
 }
 
 fn frozen_path(root: &Path) -> PathBuf {
     root.join(DATA_DIR).join(FROZEN_FILE)
 }
+
+/// How often it is tried to read them while someone replaces them. A write tries for as long.
+const TRIES: u32 = 50;
 
 fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
     let mut tries = 0;
@@ -55,7 +100,7 @@ fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
                 return Ok(FrozenFile::default());
             }
             // Someone is just replacing it.
-            Err(Error::Io { .. }) if tries < 5 => {
+            Err(Error::Io { .. }) if tries < TRIES => {
                 tries += 1;
                 std::thread::sleep(std::time::Duration::from_millis(30));
             }
@@ -65,46 +110,66 @@ fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
 }
 
 /// Gives the signed ones among the checklists of the project at `root` the results that they keep.
-pub(super) fn attach(root: &Path, lists: &mut [(PathBuf, Checklist)]) {
-    let Ok(file) = read_frozen(root) else {
-        return;
-    };
+///
+/// # Errors
+///
+/// Fails when nobody can tell now which results these are.
+pub fn attach_signed(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(), Error> {
+    let file = read_frozen(root)?;
     if file.lists.is_empty() {
-        return;
+        return Ok(());
     }
     // If nobody knows which are signed, any may be.
-    let locked = locked_lists(root).ok();
+    let signed = Signed::read(root).ok();
     for (path, list) in lists {
-        let is_signed = locked
-            .as_ref()
-            .is_none_or(|keys| super::holds_key(keys, &signoff_key(root, path)));
-        if is_signed && let Some(frozen) = file.of(list) {
+        let marks = signed.as_ref().map(|signed| signed.of(root, path));
+        if marks != Some(None)
+            && let Some(frozen) = file.of(list, marks.flatten())
+        {
             list.frozen.clone_from(frozen);
         }
     }
+    Ok(())
 }
 
 /// What the formulas of a checklist came to as it was signed.
 pub(super) struct AtSigning {
     list: String,
     revision: u64,
+    /// Whether it was signed before, by a Slide that did not write them down.
+    was_signed: bool,
     frozen: Vec<FrozenCell>,
 }
 
 impl AtSigning {
-    /// Works them out, for the checklist at `path`, which is not signed yet. `None` for something
-    /// else than a checklist.
+    /// Works them out, for the checklist at `path`, which nobody else writes meanwhile. `None` if
+    /// it is signed and has them.
     pub(super) fn of(root: &Path, path: &Path) -> Result<Option<Self>, Error> {
-        if !super::is_list_path(path) {
+        let was_signed = Signed::read(root)?.of(root, path).is_some();
+        let mut one = [(path.to_path_buf(), super::read_list(path)?)];
+        attach_signed(root, &mut one)?;
+        let [(_, list)] = one;
+        if list.frozen.iter().any(|held| held.signed) {
             return Ok(None);
         }
-        let list = load_checklist(path)?;
-        let mut lists = list_checklists(root);
-        // As it is on the disk now: that is what gets signed.
-        lists.retain(|(_, held)| held.id != list.id);
-        lists.push((path.to_path_buf(), list.clone()));
-        let mut now = Outcome::of(root, &load_project(root)?.state.file_tags, &lists);
-        now.book = now.book.without_kept(&list.id);
+        let made = |frozen| Self {
+            list: list.id.clone(),
+            revision: list.revision,
+            was_signed,
+            frozen,
+        };
+        let alone = Book::of_lists([&list]);
+        if alone.formulas_of(&list).next().is_none() {
+            return Ok(Some(made(Vec::new())));
+        }
+        let mut lists = super::read_lists(root)?;
+        attach_signed(root, &mut lists)?;
+        // In its place among them: numbers added up in another order can come out another way.
+        match lists.iter_mut().find(|(_, held)| held.id == list.id) {
+            Some((_, held)) => held.clone_from(&list),
+            None => lists.push((path.to_path_buf(), list.clone())),
+        }
+        let now = Outcome::of(root, &load_project(root)?.state.file_tags, &lists);
         let cells: Vec<(&str, &CellId, &str)> = now.book.formulas_of(&list).collect();
         let wanted: Vec<(&str, &CellId)> =
             cells.iter().map(|(step, cell, _)| (*step, *cell)).collect();
@@ -112,26 +177,50 @@ impl AtSigning {
         let kept = cells.iter().zip(&figures);
         let frozen = kept
             .filter_map(|((step, cell, formula), figure)| {
-                FrozenCell::at_signing(step, cell, formula, figure)
+                let mut made = FrozenCell::at_signing(step, cell, formula, figure)?;
+                let kept = now.book.frozen(step, cell);
+                made.lost = kept.map_or_default(|held| held.lost.clone());
+                Some(made)
             })
             .collect();
-        Ok(Some(Self {
-            list: list.id.clone(),
-            revision: list.revision,
-            frozen,
-        }))
+        Ok(Some(made(frozen)))
     }
+}
 
-    /// Writes them down, in place of what the checklist kept before.
-    pub(super) fn keep(self, root: &Path) -> Result<(), Error> {
-        if self.frozen.is_empty() && !frozen_path(root).exists() {
-            return Ok(());
-        }
-        let _lock = lock_shared(root, FROZEN_LOCK)?;
-        let mut file = read_frozen(root)?;
-        file.put(&self.list, self.revision, self.frozen);
-        write_json(&frozen_path(root), &file)
+/// Writes down what the checklist at `path` comes to as it gets its last one of `marks`. `results`
+/// are `None` if it was signed and has them.
+pub(super) fn keep_signed(
+    root: &Path,
+    path: &Path,
+    results: Option<AtSigning>,
+    was_signed: bool,
+    marks: &[ItemSignOff],
+) -> Result<(), Error> {
+    let is_same = match &results {
+        Some(results) => results.was_signed == was_signed,
+        None => was_signed,
+    };
+    if !is_same {
+        // Someone unlocked it just now, or signed it.
+        return Err(Error::Busy);
     }
+    if !frozen_path(root).exists()
+        && results
+            .as_ref()
+            .is_none_or(|results| results.frozen.is_empty())
+    {
+        return Ok(());
+    }
+    let marks = marks.iter().map(mark_id).collect();
+    let _lock = lock_shared(root, FROZEN_LOCK)?;
+    let mut file = read_frozen(root)?;
+    match results {
+        Some(results) => file.put(&results.list, results.revision, marks, results.frozen),
+        None => {
+            file.marks.insert(super::read_list(path)?.id, marks);
+        }
+    }
+    write_json(&frozen_path(root), &file)
 }
 
 /// The formulas of a checklist that is not signed any more come to what they come to.
@@ -139,11 +228,11 @@ pub(super) fn thaw(root: &Path, path: &Path) -> Result<(), Error> {
     if !super::is_list_path(path) || !frozen_path(root).exists() {
         return Ok(());
     }
-    let id = load_checklist(path)?.id;
+    let id = super::read_list(path)?.id;
     let _lock = lock_shared(root, FROZEN_LOCK)?;
     let mut file = read_frozen(root)?;
     if file.lists.contains_key(&id) {
-        file.put(&id, 0, Vec::new());
+        file.take_out(&id);
         write_json(&frozen_path(root), &file)?;
     }
     Ok(())
@@ -157,14 +246,17 @@ pub(super) fn before_write(
     now: &Checklist,
     actor: &Actor,
 ) -> Result<(), Error> {
-    if lost_between(was, Some(now), &|_| false, ("", 0)).is_empty() {
+    // Without the tags that were deleted, as it gets written.
+    let mut now = now.clone();
+    super::copies::name_tags(root, &mut now);
+    if lost_between(was, Some(&now), &|_| false, ("", 0)).is_empty() {
         return Ok(());
     }
     let lists = list_checklists(root);
     // As the project writes its path: this one can have other capitals.
     let held = lists.iter().find(|(_, list)| list.id == was.id);
     let path = held.map_or(path, |(path, _)| path);
-    let changes = [(path.to_path_buf(), Some(now.clone()))];
+    let changes = [(path.to_path_buf(), Some(now))];
     keep_results(root, &changes, actor, &lists)
 }
 
@@ -374,9 +466,15 @@ pub(super) fn keep_results(
     let _lock = lock_shared(root, FROZEN_LOCK)?.kept();
     let locked = locked_lists(root)?;
     let signed = |path: &Path| is_signed(&locked, path);
-    let file = read_frozen(root);
+    let marks = Signed::read(root)?;
+    let file = match read_frozen(root) {
+        // Without them, results of now would be kept in their place.
+        Err(error @ Error::Io { .. }) => return Err(error),
+        read => read,
+    };
     for (path, list) in lists.iter_mut().filter(|(path, _)| signed(path)) {
-        let held = file.as_ref().ok().and_then(|file| file.of(list));
+        let marks = marks.of(root, path);
+        let held = file.as_ref().ok().and_then(|file| file.of(list, marks));
         list.frozen = held.cloned().unwrap_or_default();
         if let Some((_, next)) = next.iter_mut().find(|(held, _)| held == path) {
             next.frozen.clone_from(&list.frozen);
@@ -416,8 +514,9 @@ pub(super) fn keep_results(
         return Ok(());
     }
     let mut file = file?;
-    for (_, list, frozen, _) in &kept {
-        file.put(&list.id, list.revision, frozen.clone());
+    for (path, list, frozen, _) in &kept {
+        let marks = marks.of(root, path).map_or_default(<[String]>::to_vec);
+        file.put(&list.id, list.revision, marks, frozen.clone());
     }
     write_json(&frozen_path(root), &file)?;
     for (path, ..) in kept.iter().filter(|(.., is_more)| *is_more) {
@@ -528,7 +627,7 @@ pub(super) fn attach_one(path: &Path, list: Checklist) -> Checklist {
         return list;
     };
     let mut lists = [(path.to_path_buf(), list)];
-    attach(&root, &mut lists);
+    let _ = attach_signed(&root, &mut lists);
     let [(_, list)] = lists;
     list
 }

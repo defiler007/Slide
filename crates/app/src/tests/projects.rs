@@ -3933,6 +3933,50 @@ fn a_new_checklist_opens_under_the_name_it_is_given(cx: &mut TestAppContext) {
     assert!(opened, "the checklist is open");
 }
 
+/// "New" in the bar and in the tree's menu make a report where Slide Reports is, which stays one
+/// whatever it is called.
+#[gpui::test]
+fn a_project_gets_a_new_report(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Reported");
+    let (_ws, _view, shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    let folder = arke_project::docs_dir(&project.root).join("Planning");
+    press_drawn(cx, "project-row-Planning".into());
+    press_drawn(cx, "bar-new".into());
+    assert!(cx.debug_bounds("bar-new-checklist").is_some());
+    assert!(
+        cx.debug_bounds("bar-new-report").is_none(),
+        "nothing would open it"
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    shell
+        .reports
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+
+    let made = folder.join(format!("{}.report.docx", t!("menu.new_slide_report")));
+    press_drawn(cx, "bar-new".into());
+    press_drawn(cx, "bar-new-report".into());
+    wait_for(cx, "the report is made", || made.exists());
+    assert_eq!(std::fs::read(&made).unwrap(), crate::reports::BLANK);
+    let_refresh(cx);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Memo");
+    cx.simulate_keystrokes("enter");
+    let_refresh(cx);
+    let named = folder.join("Memo.report.docx");
+    wait_for(cx, "it is renamed", || named.exists());
+    assert!(!made.exists());
+
+    let at = cx.debug_bounds("project-row-Planning").unwrap().center();
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.run_until_parked();
+    press_drawn(cx, "project-menu-report".into());
+    wait_for(cx, "another report is made", || made.exists());
+}
+
 #[gpui::test]
 fn a_new_checklist_opens_and_says_why_it_kept_its_name(cx: &mut TestAppContext) {
     let (_dir, opened, error) = name_new_checklist(cx, "Taken");

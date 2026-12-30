@@ -1970,6 +1970,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn new_file_types(&self) -> NewTypes {
         NewTypes::default()
     }
+    /// Whether Slide Reports is here, which "New" makes a report for. Asked for each menu.
+    fn makes_reports(&self) -> bool {
+        false
+    }
     /// Gives the file just made at `path` what its type starts with: a template's or the
     /// registry's bytes, or the type's command run on it (the shortcut wizard). Background
     /// thread.

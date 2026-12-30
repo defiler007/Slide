@@ -594,6 +594,10 @@ impl Shell for SystemShell {
             !arke_core::fs::is_ui_thread(),
             "open must not run on the UI thread"
         );
+        if crate::reports::open(path).is_some() {
+            self.record_recent(path);
+            return Ok(());
+        }
         // How long each step took, for the log line below, as on Windows: an open slow in one
         // folder only (#1059) shows whether it waited for the type and its program or the start.
         let started = std::time::Instant::now();
@@ -647,8 +651,17 @@ impl Shell for SystemShell {
         let mut failed = Vec::new();
         // One call per program and folder, as before. (On Windows one program gets the files of
         // several folders in one call, #1979.)
-        let key = |p: &Path| entry_at(p).map(|e| (p.parent().map(Path::to_path_buf), e.id));
+        let key = |p: &Path| {
+            let entry = entry_at(p).filter(|_| !crate::reports::is_report(p));
+            entry.map(|e| (p.parent().map(Path::to_path_buf), e.id))
+        };
         for group in open_groups(paths, key) {
+            if let [report] = group.as_slice()
+                && crate::reports::open(report).is_some()
+            {
+                self.record_recent(report);
+                continue;
+            }
             let result = group
                 .first()
                 .and_then(|first| entry_at(first))
@@ -1210,6 +1223,10 @@ impl Shell for SystemShell {
         Ok(arke_platform::linux::file_details::set_attributes(
             paths, set, clear,
         )?)
+    }
+
+    fn makes_reports(&self) -> bool {
+        crate::reports::is_here()
     }
 
     /// The files in the user's Templates folder, one type each.

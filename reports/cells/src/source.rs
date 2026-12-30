@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use arke_project::{
     AnswerType, AnswerValue, Book, CellId, Checklist, Error, Figure, Group, NumberStyle,
-    OpenProject, Placed, ProjectTag, Shape, Step, TreeItem, Verdict, choice_word, column_name,
-    is_list_path, list_tree, load_checklist, load_project, tags_over,
+    OpenProject, Placed, ProjectTag, Shape, Step, TreeItem, Verdict, attach_signed, choice_word,
+    column_name, is_list_path, list_tree, load_project, read_list, tags_over,
 };
 
 use crate::record::{Held, Kind, Tag, Value};
@@ -107,14 +107,19 @@ impl Snapshot {
         let project = project_at(root)?;
         let mut paths = Vec::new();
         list_paths(&list_tree(root)?, &mut paths);
-        let (mut lists, mut tags) = (Vec::new(), Vec::new());
-        for path in &paths {
-            match patient(|| load_checklist(path)) {
-                Ok(list) => lists.push(list),
-                Err(Error::Format { .. }) => continue,
+        let mut read = Vec::new();
+        for path in paths {
+            match patient(|| read_list(&path)) {
+                Ok(list) => read.push((path, list)),
+                Err(Error::Format { .. }) => {}
                 Err(why) => return Err(why),
             }
-            tags.push(tags_over(root, &project.state.file_tags, path));
+        }
+        attach_signed(root, &mut read)?;
+        let (mut lists, mut tags) = (Vec::new(), Vec::new());
+        for (path, list) in read {
+            tags.push(tags_over(root, &project.state.file_tags, &path));
+            lists.push(list);
         }
         let placed: Vec<_> = lists
             .iter()

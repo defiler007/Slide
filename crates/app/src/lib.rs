@@ -161,6 +161,7 @@ mod recent_watch;
 mod recycle_bin;
 mod redraw;
 mod remote_shell;
+mod reports;
 mod resident;
 mod resident_service;
 mod resource_growth;

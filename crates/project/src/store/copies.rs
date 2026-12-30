@@ -6,8 +6,8 @@
 
 use super::tags::next_tag;
 use super::{
-    Actor, Checklist, Error, Path, PathBuf, ProjectState, ProjectTag, StepRule, load_checklist,
-    load_project, new_id, project_target_ids, stamp_path, write_list,
+    Actor, Checklist, Error, Path, PathBuf, ProjectState, ProjectTag, StepRule, load_project,
+    new_id, project_target_ids, read_list, stamp_path, write_list,
 };
 use super::{PROJECT_LOCK, load_writable, lock_shared, write_project_state};
 use crate::format::AnswerValue;
@@ -213,6 +213,7 @@ pub(super) fn name_tags(root: &Path, list: &mut Checklist) {
         let mut tags = project.state.tags;
         tags.retain(|tag| used.contains(&tag.id));
         let look = |tag: &ProjectTag| TagLook {
+            guid: tag.guid.clone(),
             emoji: tag.emoji.clone(),
             color: tag.color,
         };
@@ -224,17 +225,56 @@ pub(super) fn name_tags(root: &Path, list: &mut Checklist) {
     }
 }
 
+/// What a tag of a checklist that says it is of the project with this `state` is there.
+enum Here {
+    /// It has this id now.
+    Is(u64),
+    /// It was deleted.
+    Gone,
+    /// It is of a copy of the project folder, which had it later than this one.
+    Not,
+    /// The checklist says nothing that would tell.
+    Unsaid,
+}
+
+fn tag_here(source: &TagSource, id: u64, state: &ProjectState) -> Here {
+    let guid = source.looks.get(&id).map(|look| &look.guid);
+    let Some(guid) = guid.filter(|guid| !guid.is_empty()) else {
+        return Here::Unsaid;
+    };
+    if let Some(tag) = state.tags.iter().find(|tag| tag.guid == *guid) {
+        Here::Is(tag.id)
+    } else if state.retired_guids.contains(guid) {
+        Here::Gone
+    } else {
+        Here::Not
+    }
+}
+
 /// The tags of `list` that the project with this `state` lacks, as far as it says what they were
-/// where it came from. One that was deleted here is not among them.
-pub(super) fn foreign_tags(list: &Checklist, state: &ProjectState) -> Vec<ProjectTag> {
+/// where it came from. One that was deleted here is not among them. As for [`take_tags`], those of
+/// a file of this project count only if it is `new_here`.
+pub(super) fn foreign_tags(
+    list: &Checklist,
+    state: &ProjectState,
+    new_here: bool,
+) -> Vec<ProjectTag> {
     let Some(source) = &list.tag_source else {
         return Vec::new();
     };
     let ours = source.project == state.id;
-    let is_known =
-        |id: &u64| state.tags.iter().any(|tag| tag.id == *id) || state.retired_tags.contains(id);
+    if ours && !new_here {
+        return Vec::new();
+    }
+    let is_known = |id: u64| match tag_here(source, id, state) {
+        Here::Is(_) | Here::Gone => true,
+        Here::Not => false,
+        Here::Unsaid => {
+            state.tags.iter().any(|tag| tag.id == id) || state.retired_tags.contains(&id)
+        }
+    };
     let used = used_tags(list).into_iter();
-    used.filter(|id| !(ours && is_known(id)))
+    used.filter(|id| !(ours && is_known(*id)))
         .filter_map(|id| {
             let look = source.looks.get(&id).cloned().unwrap_or_default();
             Some(ProjectTag {
@@ -274,23 +314,28 @@ pub(super) fn add_missing(state: &mut ProjectState, tags: &[ProjectTag]) -> bool
 }
 
 /// As [`add_missing`], in the project at `root`. Returns what it has then, if that is something
-/// new. If it cannot be written, what came goes without its tags.
-pub(super) fn bring_tags(root: &Path, tags: &[ProjectTag]) -> Option<ProjectState> {
+/// new.
+///
+/// # Errors
+///
+/// Fails when the project cannot be written. What came would lose its tags for good now.
+pub(super) fn bring_tags(root: &Path, tags: &[ProjectTag]) -> Result<Option<ProjectState>, Error> {
     if tags.is_empty() {
-        return None;
+        return Ok(None);
     }
-    let _lock = lock_shared(root, PROJECT_LOCK).ok()?;
-    let mut state = load_writable(root).ok()?.state;
+    let _lock = lock_shared(root, PROJECT_LOCK)?;
+    let mut state = load_writable(root)?.state;
     if add_missing(&mut state, tags) {
-        write_project_state(root, &state).ok()?;
+        write_project_state(root, &state)?;
     }
-    Some(state)
+    Ok(Some(state))
 }
 
 /// Gives `list` the tags of the project with this `state` in place of those of another project that
 /// it came from. `false` if nothing is to change, or it does not say. A project folder that was
-/// copied has the same id and can have other tags by now: so the names count for a file that is
-/// `new_here`, but not for the project's own, whose tags may have been renamed since.
+/// copied has the same id and can have other tags by now: so the guids count for a file that is
+/// `new_here`, or else the names, but not for the project's own, whose tags may have been renamed
+/// since.
 pub(super) fn take_tags(list: &mut Checklist, state: &ProjectState, new_here: bool) -> bool {
     let used = used_tags(list);
     let Some(source) = &list.tag_source else {
@@ -305,11 +350,21 @@ pub(super) fn take_tags(list: &mut Checklist, state: &ProjectState, new_here: bo
         .filter_map(|&id| {
             let name = source.names.get(&id).map(|name| name.to_lowercase());
             let same = |tag: &&ProjectTag| Some(tag.name.to_lowercase()) == name;
-            let held = state.tags.iter().find(same).map(|tag| tag.id);
-            Some((id, held.or_else(|| ours.then_some(id))?))
+            let named = state.tags.iter().find(same).map(|tag| tag.id);
+            let here = if ours {
+                tag_here(source, id, state)
+            } else {
+                Here::Not
+            };
+            let held = match here {
+                Here::Is(id) => Some(id),
+                Here::Gone | Here::Not => named,
+                Here::Unsaid => named.or(Some(id)),
+            };
+            Some((id, held?))
         })
         .collect();
-    if ours && ids.iter().all(|(from, to)| from == to) {
+    if ours && ids.len() == used.len() && ids.iter().all(|(from, to)| from == to) {
         return false;
     }
     retag(list, &ids);
@@ -333,7 +388,7 @@ pub(super) fn reidentify_all(
     // One that cannot be read is copied as it is: it has no ids Slide could mix up.
     let mut lists: Vec<(PathBuf, Checklist)> = paths
         .into_iter()
-        .filter_map(|path| load_checklist(&path).ok().map(|list| (path, list)))
+        .filter_map(|path| read_list(&path).ok().map(|list| (path, list)))
         .collect();
     if lists.is_empty() {
         return Ok(());
@@ -357,9 +412,11 @@ pub(super) fn reidentify_all(
                 let tags = there.tags.iter();
                 tags.filter(|tag| used.contains(&tag.id)).cloned().collect()
             }
-            None => all.flat_map(|list| foreign_tags(list, state)).collect(),
+            None => all
+                .flat_map(|list| foreign_tags(list, state, true))
+                .collect(),
         };
-        if let Some(state) = bring_tags(root, &tags) {
+        if let Some(state) = bring_tags(root, &tags)? {
             here = Some(state);
         }
     }

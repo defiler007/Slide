@@ -91,6 +91,7 @@ art![
     SlideTemplate => "slidetemplate",
     SlideSettings => "slidesettings",
     SlideArchive => "slidearchive",
+    SlideReport => "slidereport",
 ];
 
 /// `look`'s icon as an SVG, small (lists) or large.

@@ -17,10 +17,11 @@ use std::path::{Path, PathBuf};
 use arke_project::{
     Actor, AnswerType, AnswerValue, Book, CellId, Checklist, Edited, FrozenCell, Hidden,
     ItemIntegrity, NumberStyle, RuleWhen, Spot, Step, StepPatch, StepRule, TableEdit, TableEntries,
-    Went, add_step, add_table_step, create_checklist, create_project, delete_item, delete_steps,
-    docs_dir, edit_table, keep_before_delete, list_checklists, load_checklist, rename_item,
-    replace_table, save_answers, save_project_tag, scan_integrity, set_cell_tags, set_sign_mark,
-    set_step_rules, set_step_tags, set_table, unlock_checklist, update_step,
+    Went, add_step, add_table_step, create_checklist, create_project, delete_item,
+    delete_project_tag, delete_steps, docs_dir, edit_table, keep_before_delete, list_checklists,
+    load_checklist, rename_item, replace_table, save_answers, save_project_tag, scan_integrity,
+    set_cell_tags, set_sign_mark, set_step_rules, set_step_tags, set_table, unlock_checklist,
+    update_step,
 };
 
 fn me() -> Actor {
@@ -764,4 +765,143 @@ fn a_tag_that_is_put_back_lets_a_signed_total_go_on() {
     assert!(place.why("A1").is_none());
     place.write(&place.loans, "A5", "17");
     assert_eq!(place.shown(&place.sums, "A1"), "49");
+}
+
+impl Place {
+    fn frozen_file(&self) -> PathBuf {
+        self.root.join(arke_project::DATA_DIR).join("frozen.json")
+    }
+
+    /// Has the first cell of `Sums` add up what has this tag.
+    fn sum_by_tag(&self, tag: u64) {
+        let text = format!("=SUMTAG(⟦#{tag}⟧)");
+        let edit = TableEdit::Write(vec![(Self::cell(&self.sums, "A1"), text)]);
+        edit_table(&self.sums, &Self::step(&self.sums).id, &[edit], &me()).unwrap();
+    }
+
+    fn unlock(path: &Path) {
+        unlock_checklist(path, "again", &me()).unwrap();
+    }
+}
+
+/// An older Slide does not know of the results that were kept, and leaves them where they are.
+#[test]
+fn results_do_not_count_when_an_older_slide_signs_again() {
+    let place = Place::new();
+    place.write(&place.sums, "A1", "=SUM(LOA!A2:A5)");
+    place.sign(true);
+    let kept = fs::read(place.frozen_file()).unwrap();
+    Place::unlock(&place.sums);
+    place.write(&place.loans, "A2", "102");
+    // Signed at another time, which goes by seconds.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    place.sign(true);
+    fs::write(place.frozen_file(), &kept).unwrap();
+    assert_eq!(place.shown(&place.sums, "A1"), "130");
+    assert_eq!(place.frozen("A1"), None);
+}
+
+#[test]
+fn a_second_signature_keeps_the_results_of_the_first() {
+    let place = Place::new();
+    place.write(&place.sums, "A1", "=SUM(LOA!A2:A5)");
+    let sign = |role: &str, on| set_sign_mark(&place.root, &place.sums, &me(), role, on).unwrap();
+    // The first one with a Slide that kept none.
+    place.sign_as_before();
+    sign("partner", true);
+    place.write(&place.loans, "A2", "102");
+    assert_eq!(place.shown(&place.sums, "A1"), "30");
+    // Another one changes nothing, nor does one that is taken back.
+    sign("reviewer", true);
+    assert_eq!(place.shown(&place.sums, "A1"), "30");
+    // One that an older Slide adds, which does not know of them, does not take them away.
+    let kept = fs::read(place.frozen_file()).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    sign("reviewer", true);
+    fs::write(place.frozen_file(), kept).unwrap();
+    assert_eq!(place.shown(&place.sums, "A1"), "30");
+    sign("reviewer", true);
+    sign("preparer", false);
+    sign("partner", false);
+    assert_eq!(place.shown(&place.sums, "A1"), "30");
+    sign("reviewer", false);
+    assert_eq!(place.shown(&place.sums, "A1"), "130");
+}
+
+#[test]
+fn unlocking_one_checklist_leaves_what_another_was_signed_with() {
+    let place = Place::new();
+    let state = save_project_tag(&place.root, &me(), None, "Gone", "", 1).unwrap();
+    let id = state.tags[0].id;
+    let cells = [Place::cell(&place.loans, "A2")];
+    let loans = Place::step(&place.loans).id;
+    set_cell_tags(&place.loans, &loans, &cells, &[id], None, &me()).unwrap();
+    place.sum_by_tag(id);
+    set_sign_mark(&place.root, &place.loans, &me(), "preparer", true).unwrap();
+    place.sign_as_before();
+    delete_project_tag(&place.root, id, &me()).unwrap();
+    assert_eq!(place.shown(&place.sums, "A1"), "2");
+    Place::unlock(&place.loans);
+    let table = Place::step(&place.loans).table.unwrap();
+    let mut cells = table.rows.iter().flat_map(|row| row.cells.values());
+    assert!(cells.all(|cell| cell.tags.is_empty()));
+    assert_eq!(place.shown(&place.sums, "A1"), "2");
+    assert_eq!(place.why("A1").unwrap().lost[0].what, Went::Tag);
+}
+
+/// Numbers that are added up in another order can leave another tiny rest.
+#[test]
+fn a_total_of_nothing_is_still_the_one_that_was_signed() {
+    let place = Place::new();
+    let state = save_project_tag(&place.root, &me(), None, "Check", "", 1).unwrap();
+    let id = state.tags[0].id;
+    let last = list(&place.root, "Zed", "ZED");
+    for (path, amount) in [(&place.loans, "0.2"), (&place.sums, "0.1"), (&last, "-0.3")] {
+        place.write(path, "B1", amount);
+        let cells = [Place::cell(path, "B1")];
+        set_cell_tags(path, &Place::step(path).id, &cells, &[id], None, &me()).unwrap();
+    }
+    place.sum_by_tag(id);
+    place.sign(true);
+    let (mut lists, step) = (place.lists(), Place::step(&place.sums));
+    lists.reverse();
+    let book = Book::of_lists(&lists);
+    let cell = Place::cell(&place.sums, "A1");
+    let held = book.frozen(&step.id, &cell).unwrap();
+    let live = book.without_kept(&load_checklist(&place.sums).unwrap().id);
+    let live = live.work_out(&[&step.id], &Hidden::default());
+    assert!(held.is_as(live.figure(&step.id, &cell).unwrap()));
+}
+
+/// Whoever saves while it is being signed is before or after that, and then too late.
+#[test]
+fn a_save_while_it_is_signed_does_not_part_it_from_its_results() {
+    let place = Place::new();
+    place.write(&place.sums, "A1", "=SUM(LOA!A2:A5)");
+    for ix in 0..20 {
+        list(&place.root, &format!("X{ix}"), &format!("X{ix}"));
+    }
+    let (cell, step) = (Place::cell(&place.sums, "B4"), Place::step(&place.sums).id);
+    for wait in 0..8 {
+        std::thread::scope(|scope| {
+            scope.spawn(|| place.sign(true));
+            std::thread::sleep(std::time::Duration::from_millis(wait * 3));
+            let edit = TableEdit::Write(vec![(cell.clone(), wait.to_string())]);
+            let _ = edit_table(&place.sums, &step, &[edit], &me());
+        });
+        assert!(place.sums_are_as_signed(), "after {wait}");
+        assert!(place.frozen("A1").is_some(), "after {wait}");
+        Place::unlock(&place.sums);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_name_with_other_capitals_is_the_same_checklist() {
+    let place = Place::new();
+    place.sign(true);
+    let low = place.sums.with_file_name("sums.list");
+    let marks = set_sign_mark(&place.root, &low, &me(), "partner", true).unwrap();
+    assert_eq!(marks.len(), 1);
+    assert_eq!(marks.values().next().unwrap().len(), 2);
 }

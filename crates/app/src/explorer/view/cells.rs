@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::Entry;
-use arke_core::file_look::Look;
+use arke_core::file_look::{Art, Look};
 use arke_core::filetype::{FileKind, file_kind};
 use arke_core::format::format_size_column;
 use arke_core::path::NameError;
@@ -48,10 +48,7 @@ pub(crate) fn shown_name(entry: &Entry, show_ext: bool) -> SharedString {
     if show_ext || entry.is_dir_like() {
         return SharedString::from(name.to_owned());
     }
-    match name.rfind('.') {
-        Some(dot) if dot > 0 => SharedString::from(name[..dot].to_owned()),
-        _ => SharedString::from(name.to_owned()),
-    }
+    SharedString::from(arke_core::path::split_hidden_extension(name).0.to_owned())
 }
 
 /// [`shown_name`] for a file known by its path alone, as Home's recent files are.
@@ -718,7 +715,7 @@ pub(crate) fn typed_icon(kind: FileKind, ext: &str, size: Pixels) -> AnyElement 
 /// The picture `look` of a file with the lowercase extension `ext`, or the system's for its type.
 /// Slide's own file types keep Slide's pictures.
 fn looked_icon(look: Look, ext: &str, size: Pixels) -> AnyElement {
-    if crate::media::keeps_slide_icon(ext) {
+    if crate::media::keeps_slide_icon(ext) || look.art == Art::SlideReport {
         return crate::file_icons::icon(look, size);
     }
     system_look::icon(

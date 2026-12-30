@@ -179,11 +179,13 @@ impl FrozenCell {
 }
 
 impl Figure {
-    /// Whether two results say the same: how a number is written is no part of it.
+    /// Whether two results say the same: how a number is written is no part of it, nor is
+    /// what is left over from adding up in another order.
     pub(crate) fn says(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Number(one, _), Self::Number(other, _)) => {
-                (one - other).abs() <= one.abs().max(other.abs()) * 1e-12
+                let room = (one.abs().max(other.abs()) * 1e-12).max(1e-9);
+                (one - other).abs() <= room
             }
             _ => self == other,
         }

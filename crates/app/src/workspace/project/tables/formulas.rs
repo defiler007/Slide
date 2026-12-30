@@ -22,6 +22,8 @@ use crate::theme;
 /// All tables of the project, with what their formulas come to.
 pub(in crate::workspace::project) struct Worked {
     made_of: Vec<Source>,
+    /// The results that stay as they were, by the id of the signed checklist they are in.
+    kept: Vec<(String, Vec<FrozenCell>)>,
     /// The project's tags, by what formulas call them.
     tags: Vec<(u64, String)>,
     pub(super) book: Book,
@@ -86,6 +88,16 @@ impl Worked {
     }
 }
 
+/// The signed checklists among those of the `leaves` that keep results.
+fn keepers<'a>(leaves: &'a [Leaf<'_>]) -> impl Iterator<Item = (&'a str, &'a [FrozenCell])> {
+    // Once for each checklist: they can keep many.
+    let lists = leaves.chunk_by(|one, next| one.list.id == next.list.id);
+    let lists = lists.map(|steps| steps[0].list);
+    lists
+        .filter(|list| !list.frozen.is_empty())
+        .map(|list| (list.id.as_str(), list.frozen.as_slice()))
+}
+
 /// How many cells with a tag are told of.
 const MOST_TAGGED: usize = 12;
 
@@ -100,8 +112,6 @@ struct Source {
     table: Option<Table>,
     value: Option<AnswerValue>,
     tags: Vec<u64>,
-    /// The results in its checklist that stay as they were.
-    frozen: Vec<FrozenCell>,
 }
 
 impl Source {
@@ -115,7 +125,6 @@ impl Source {
             table: table_of(leaf.step).cloned(),
             value: leaf.value.cloned(),
             tags: leaf.step.tags.clone(),
-            frozen: leaf.list.frozen.clone(),
         }
     }
 
@@ -128,7 +137,6 @@ impl Source {
             && self.table.as_ref() == table_of(leaf.step)
             && self.value.as_ref() == leaf.value
             && self.tags == leaf.step.tags
-            && self.frozen == leaf.list.frozen
     }
 }
 
@@ -306,6 +314,7 @@ impl ProjectPane {
                 .iter()
                 .zip(&leaves)
                 .all(|(was, now)| was.is(now))
+            && keepers(&leaves).eq(held.kept.iter().map(|(id, kept)| (id.as_str(), &kept[..])))
         {
             return Rc::clone(held);
         }
@@ -318,6 +327,9 @@ impl ProjectPane {
         let tags = self.project_tags().iter();
         let worked = Rc::new(Worked {
             made_of: leaves.iter().map(Source::of).collect(),
+            kept: keepers(&leaves)
+                .map(|(id, kept)| (id.to_owned(), kept.to_vec()))
+                .collect(),
             tags: tags.map(|tag| (tag.id, tag.name.clone())).collect(),
             book,
             results,

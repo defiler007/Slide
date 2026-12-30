@@ -466,6 +466,8 @@ struct FakeShell {
     /// The file types under "New" (#735), and how many times they were read.
     new_types: Mutex<crate::shell::NewTypes>,
     new_types_read: std::sync::atomic::AtomicUsize,
+    /// Whether Slide Reports is there.
+    pub(crate) reports: std::sync::atomic::AtomicBool,
     /// New files given what their type starts with (path, fill).
     filled: Mutex<Vec<(PathBuf, crate::shell::NewFill)>>,
     /// While set, reading one source's menu waits for a message on it (a slow source).
@@ -1884,6 +1886,10 @@ impl Shell for FakeShell {
         self.new_types_read
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.new_types.lock().clone()
+    }
+
+    fn makes_reports(&self) -> bool {
+        self.reports.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {

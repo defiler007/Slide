@@ -728,12 +728,34 @@ pub fn unique_file_name(stem: &str, ext: &str, exists: impl Fn(&str) -> bool) ->
         .unwrap_or(first)
 }
 
+/// What the names of the reports that Slide Reports writes end in. They are documents that other
+/// programs open too.
+const REPORT_ENDINGS: [&str; 2] = [".report.docx", ".report.odt"];
+
+/// The ending of `name` if it is that of a report, with its first dot.
+#[must_use]
+pub fn report_ending(name: &str) -> Option<&str> {
+    let mut endings = REPORT_ENDINGS.iter();
+    endings.find_map(|ending| {
+        let at = name.len().checked_sub(ending.len()).filter(|at| *at > 0)?;
+        name.get(at..)
+            .filter(|end| end.eq_ignore_ascii_case(ending))
+    })
+}
+
+/// Where the extension of `name` begins, with its dot: both of them for a report.
+fn extension_at(name: &str) -> Option<usize> {
+    report_ending(name)
+        .map(|ending| name.len() - ending.len())
+        .or_else(|| name.rfind('.'))
+}
+
 /// Default selection when renaming, as a byte range: the stem for files, everything for folders.
 pub fn rename_selection(name: &str, is_dir: bool) -> std::ops::Range<usize> {
     if is_dir {
         return 0..name.len();
     }
-    match name.rfind('.') {
+    match extension_at(name) {
         // Dot-prefixed names like ".gitignore" are selected whole.
         Some(0) | None => 0..name.len(),
         Some(dot) => 0..dot,
@@ -742,10 +764,10 @@ pub fn rename_selection(name: &str, is_dir: bool) -> std::ops::Range<usize> {
 
 /// Splits a file name into what shows with "Show file extensions" off and the extension that
 /// stays hidden (with its dot): only the last extension is hidden, so `archive.tar.gz` is
-/// `("archive.tar", ".gz")`. A name without an extension, or a dot-name like `.gitignore`, has
-/// nothing hidden.
+/// `("archive.tar", ".gz")`, but both of a report. A name without an extension, or a dot-name
+/// like `.gitignore`, has nothing hidden.
 pub fn split_hidden_extension(name: &str) -> (&str, &str) {
-    match name.rfind('.') {
+    match extension_at(name) {
         Some(dot) if dot > 0 => name.split_at(dot),
         _ => (name, ""),
     }
@@ -762,6 +784,11 @@ mod tests {
             split_hidden_extension("archive.tar.gz"),
             ("archive.tar", ".gz")
         );
+        assert_eq!(
+            split_hidden_extension("Memo.Report.DOCX"),
+            ("Memo", ".Report.DOCX")
+        );
+        assert_eq!(split_hidden_extension(".report.docx"), (".report", ".docx"));
         assert_eq!(split_hidden_extension(".gitignore"), (".gitignore", ""));
         assert_eq!(split_hidden_extension("README"), ("README", ""));
     }
@@ -1092,6 +1119,8 @@ mod tests {
             rename_selection("archive.tar.gz", false),
             0.."archive.tar".len()
         );
+        assert_eq!(rename_selection("報告.report.docx", false), 0.."報告".len());
+        assert_eq!(report_ending("ä.docx"), None);
         assert_eq!(rename_selection(".gitignore", false), 0..10);
         assert_eq!(rename_selection("folder.v2", true), 0..9);
     }

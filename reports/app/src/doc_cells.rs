@@ -1453,6 +1453,22 @@ mod tests {
         assert_eq!(session.doc.custom_prop("Slide.used"), Some("2"));
     }
 
+    /// The one that "New" in Slide makes.
+    #[test]
+    fn a_report_that_slide_made_is_an_empty_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("New.report.docx");
+        let blank = include_bytes!("../../../crates/app/assets/blank.report.docx");
+        std::fs::write(&path, blank).unwrap();
+        let mut held = session();
+        held.run("file.open", &json!({ "path": path })).unwrap();
+        assert_eq!(held.doc.end_of(StoryRef::Body).off, 0);
+        assert_eq!(report(&held.doc).unwrap(), Report::default());
+        add(&mut held, &cell("a", 1.), "1");
+        save_and_open(&mut held, "a.report.docx");
+        assert_eq!(places(&held.doc).len(), 1);
+    }
+
     #[test]
     fn a_report_leaves_a_project_with_its_last_link() {
         let project = |id: &str| ProjectRef {

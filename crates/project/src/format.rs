@@ -58,6 +58,10 @@ pub struct ProjectState {
     /// The ids of tags that were deleted. No other tag gets them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub retired_tags: Vec<u64>,
+    /// The guids that those had. A project folder that was copied has the same id as the first one,
+    /// and gives the same numbers to other tags.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retired_guids: Vec<String>,
     /// Sign-off roles, their colors, and who may use them. Travels with the project.
     #[serde(default)]
     pub sign_rules: SignRules,
@@ -757,9 +761,12 @@ pub struct TagSource {
     pub looks: BTreeMap<u64, TagLook>,
 }
 
-/// How a tag looks.
+/// How a tag looks, and which one it is.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TagLook {
+    /// The guid of the tag. Empty if nobody knows it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub guid: String,
     /// Emoji shown with the name.
     #[serde(default)]
     pub emoji: String,
@@ -772,6 +779,7 @@ impl Default for TagLook {
     /// As a new tag is before anything is picked for it.
     fn default() -> Self {
         Self {
+            guid: String::new(),
             emoji: "🏷️".to_owned(),
             color: 0x00_78D4,
         }

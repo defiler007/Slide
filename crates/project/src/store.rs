@@ -5,8 +5,9 @@
 //! Create, open, save and copy projects and checklists.
 
 use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -54,7 +55,7 @@ pub use codes::{
 };
 use codes::{first_code, next_new_code};
 use copies::renew_alone;
-pub use frozen::keep_before_delete;
+pub use frozen::{attach_signed, keep_before_delete};
 pub use history::{HistoryCache, load_history};
 pub use import::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
@@ -314,6 +315,7 @@ pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenPr
         details: ProjectDetails::default(),
         tags: Vec::new(),
         retired_tags: Vec::new(),
+        retired_guids: Vec::new(),
         sign_rules: crate::SignRules::default(),
         archived: None,
         checks_kept: false,
@@ -627,8 +629,13 @@ pub fn load_checklist(path: &Path) -> Result<Checklist, Error> {
     read_list(path).map(|list| frozen::attach_one(path, list))
 }
 
-/// What is in a `.list` file, and nothing else.
-fn read_list(path: &Path) -> Result<Checklist, Error> {
+/// What is in a `.list` file, and nothing else: not the results that it keeps if it is signed,
+/// which [`attach_signed`] adds for many at once.
+///
+/// # Errors
+///
+/// Fails when the file is missing or not a checklist of this format.
+pub fn read_list(path: &Path) -> Result<Checklist, Error> {
     let list: Checklist = read_json(path)?;
     if list.format > LIST_FORMAT_TAGS {
         return Err(Error::Format {
@@ -1341,8 +1348,20 @@ fn protected_item(root: &Path, path: &Path) -> bool {
     path == root || path == docs_dir(root) || is_slide_path(path) || !inside_project(root, path)
 }
 
-/// A file name without its extension, and the extension.
+/// What the names of the reports that Slide Reports writes end in.
+const REPORT_EXTS: [&str; 2] = ["report.docx", "report.odt"];
+
+/// A file name without its extension, and the extension: both of them for a report.
 fn split_name(name: &str) -> (&str, &str) {
+    let of_report = REPORT_EXTS.iter().find_map(|ext| {
+        let dot = name.len().checked_sub(ext.len() + 1).filter(|at| *at > 0)?;
+        let (stem, end) = name.split_at_checked(dot)?;
+        let end = end.strip_prefix('.')?;
+        end.eq_ignore_ascii_case(ext).then_some((stem, end))
+    });
+    if let Some(split) = of_report {
+        return split;
+    }
     name.rsplit_once('.')
         .filter(|(stem, _)| !stem.is_empty())
         .unwrap_or((name, ""))
@@ -1497,6 +1516,39 @@ pub fn add_file(
     Ok(dest)
 }
 
+/// Creates a file called `name`, or that with a number, with this `content` in `parent`.
+///
+/// # Errors
+///
+/// Fails when the role cannot change the structure or the file cannot be written.
+pub fn create_file(
+    root: &Path,
+    parent: &Path,
+    name: &str,
+    content: &[u8],
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
+    require_structure(root, actor)?;
+    let parent = parent_dir(root, parent)?;
+    let name = clean_name(name)?;
+    let (stem, ext) = split_name(&name);
+    let path = unique_child(&parent, stem, ext);
+    forget_former(root, &path)?;
+    let made = OpenOptions::new().write(true).create_new(true).open(&path);
+    made.and_then(|mut file| file.write_all(content))
+        .map_err(|e| Error::io(&path, e))?;
+    stamp_path(root, &path, actor);
+    append_history(root, actor, "add_file", &name, "added a file")?;
+    Ok(path)
+}
+
+/// The name of a file without its extension: without both if it is a report.
+#[must_use]
+pub fn name_stem(path: &Path) -> String {
+    let name = path.file_name().map_or_default(OsStr::to_string_lossy);
+    split_name(&name).0.to_owned()
+}
+
 /// Renames a folder, checklist, or file. The extension of a file is kept.
 ///
 /// # Errors
@@ -1514,18 +1566,21 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
     let parent = path.parent().unwrap_or(root);
     let dest = if path.is_dir() {
         parent.join(&name)
-    } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
-        let typed = Path::new(&name)
-            .extension()
-            .is_some_and(|typed| typed.eq_ignore_ascii_case(ext));
-        let stem = if typed {
-            &name[..name.len() - ext.len() - 1]
-        } else {
-            name.as_str()
-        };
-        parent.join(format!("{stem}.{ext}"))
     } else {
-        parent.join(&name)
+        let held = path.file_name().map_or_default(OsStr::to_string_lossy);
+        let (_, ext) = split_name(&held);
+        if ext.is_empty() {
+            parent.join(&name)
+        } else {
+            // Typed with it, or with the last part of it.
+            let last = ext.rsplit('.').next().unwrap_or(ext);
+            let typed = [ext, last].into_iter().find_map(|ext| {
+                let (stem, end) = name.split_at_checked(name.len().checked_sub(ext.len())?)?;
+                let stem = stem.strip_suffix('.')?;
+                end.eq_ignore_ascii_case(ext).then_some(stem)
+            });
+            parent.join(format!("{}.{ext}", typed.unwrap_or(&name)))
+        }
     };
     if dest == path {
         return Ok(dest);
@@ -1754,11 +1809,14 @@ pub fn restore_deleted(root: &Path, marks: &DeletedMarks, actor: &Actor) -> Resu
         let _lock = lock_shared(root, PROJECT_LOCK)?;
         let mut project = load_project(root)?;
         for (key, held) in &marks.tags {
-            project
-                .state
-                .file_tags
-                .entry(key.clone())
-                .or_insert_with(|| held.clone());
+            // One can have been deleted meanwhile.
+            let retired = &project.state.retired_tags;
+            let mut held = held.clone();
+            held.retain(|tag| !retired.contains(tag));
+            if !held.is_empty() {
+                let tags = &mut project.state.file_tags;
+                tags.entry(key.clone()).or_insert(held);
+            }
         }
         for (key, held) in &marks.origins {
             let items = &mut project.state.origins.items;
@@ -2254,7 +2312,12 @@ pub fn set_sign_mark(
             message: "this sign-off is not allowed for this role".into(),
         });
     }
-    let key = signoff_key(root, path);
+    // Nobody saves it between what is looked at here and the sign-off.
+    let _saves = if on && is_list_path(path) {
+        Some(lock_list_id(root, &read_list(path)?.id)?.kept())
+    } else {
+        None
+    };
     let digest = if !on {
         String::new()
     } else if path.is_dir() {
@@ -2263,14 +2326,14 @@ pub fn set_sign_mark(
         hash_file(path).ok_or(Error::Busy)?
     };
     // Worked out before the lock: that can take a while, and others may be waiting to sign.
-    let is_open = !signing::holds_key(&signing::locked_lists(root)?, &key);
-    let results = if on && is_open {
+    let results = if on && is_list_path(path) {
         frozen::AtSigning::of(root, path)?
     } else {
         None
     };
     let lock = lock_shared(root, SIGNOFF_LOCK)?;
     let mut file = read_signoffs(root)?;
+    let key = signing::held_key(&file.items, signoff_key(root, path));
     let was_locked = file.items.contains_key(&key) && !file.unlocked.contains_key(&key);
     let mut marks = file
         .items
@@ -2278,10 +2341,6 @@ pub fn set_sign_mark(
         .map_or_default(StoredMarks::into_vec);
     if on {
         check_sign_policies(&project.state, path, actor, sign_role, &digest, &marks)?;
-        if !was_locked && is_list_path(path) {
-            // Someone unlocked it just now.
-            results.ok_or(Error::Busy)?.keep(root)?;
-        }
         // Signed again, so what was unlocked is locked again.
         file.unlocked.remove(&key);
     }
@@ -2299,6 +2358,9 @@ pub fn set_sign_mark(
             algo: if path.is_dir() { "tree" } else { "crc32" }.into(),
             sign_role: sign_role.to_owned(),
         });
+        if is_list_path(path) {
+            frozen::keep_signed(root, path, results, was_locked, &marks)?;
+        }
     }
     let is_open = marks.is_empty();
     if is_open {
@@ -2898,7 +2960,7 @@ fn forget_former(root: &Path, path: &Path) -> Result<(), Error> {
 fn move_with_records(root: &Path, from: &Path, to: &Path) -> Result<(), Error> {
     // A save that is going on ends first: it would write the checklist to its old place again.
     let lists = lists_at(from).into_iter();
-    let ids = lists.filter_map(|path| Some(load_checklist(&path).ok()?.id));
+    let ids = lists.filter_map(|path| Some(read_list(&path).ok()?.id));
     let ids: std::collections::BTreeSet<String> = ids.collect();
     let ids = ids.iter().map(|id| lock_list_id(root, id));
     let _saves = ids.collect::<Result<Vec<_>, _>>()?;
@@ -3818,9 +3880,16 @@ pub fn checklists_in(tree: &TreeItem) -> Vec<(PathBuf, Checklist)> {
     if !out.is_empty()
         && let Some(root) = find_project_root(&tree.path)
     {
-        frozen::attach(&root, &mut out);
+        let _ = frozen::attach_signed(&root, &mut out);
     }
     out
+}
+
+/// As [`list_checklists`], without the results that signed ones keep.
+fn read_lists(root: &Path) -> Result<Vec<(PathBuf, Checklist)>, Error> {
+    let mut out = Vec::new();
+    collect_checklists(&list_tree(root)?, &mut out);
+    Ok(out)
 }
 
 /// Every step in every checklist of the project.
@@ -4347,7 +4416,7 @@ fn open_user_count(root: &Path) -> usize {
 /// Fails when the checklist or the marker cannot be written.
 pub fn mark_list_open(path: &Path, actor: &Actor) -> Result<(), Error> {
     let root = find_project_root(path).ok_or_else(|| Error::NotProject(path.to_path_buf()))?;
-    let list = load_checklist(path)?;
+    let list = read_list(path)?;
     let dir = root.join(DATA_DIR).join(OPEN_DIR);
     fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
     let marker = dir.join(open_marker_name(&list.id, actor));
@@ -4368,7 +4437,7 @@ pub fn clear_list_open(path: &Path, actor: &Actor) {
     let Some(root) = find_project_root(path) else {
         return;
     };
-    let Ok(list) = load_checklist(path) else {
+    let Ok(list) = read_list(path) else {
         return;
     };
     let marker = root
@@ -4661,15 +4730,19 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     let mut together: BTreeMap<(PathBuf, usize), Vec<PathBuf>> = BTreeMap::new();
     let mut times = std::collections::HashMap::<(PathBuf, String), usize>::new();
     for path in lists {
-        let Ok(mut list) = load_checklist(&path) else {
+        let Ok(mut list) = read_list(&path) else {
             continue;
         };
         if let Ok(state) = &mut state {
-            let is_ours = |source: &crate::format::TagSource| source.project == state.id;
-            if (!known(&path) || !list.tag_source.as_ref().is_none_or(is_ours))
-                && let Some(more) = copies::bring_tags(root, &copies::foreign_tags(&list, state))
-            {
-                *state = more;
+            let tags = copies::foreign_tags(&list, state, !known(&path));
+            match copies::bring_tags(root, &tags) {
+                Ok(Some(more)) => *state = more,
+                Ok(None) => {}
+                // It would lose them for good: it is looked at again the next time.
+                Err(error) => {
+                    failed.get_or_insert(error);
+                    continue;
+                }
             }
             let answered = state.library.is_some() && library::holds_answers(&list);
             if (copies::take_tags(&mut list, state, !known(&path)) || answered)
@@ -4774,7 +4847,7 @@ fn relocate_open_marks(root: &Path, from: &Path, to: &Path) {
 
 /// Whether the checklist is open, by someone else than `but` in this Slide.
 fn list_marker_live(root: &Path, path: &Path, but: Option<&Actor>) -> bool {
-    let Ok(list) = load_checklist(path) else {
+    let Ok(list) = read_list(path) else {
         return false;
     };
     let dir = root.join(DATA_DIR).join(OPEN_DIR);

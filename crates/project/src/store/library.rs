@@ -276,6 +276,7 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
         details: ProjectDetails::default(),
         tags: Vec::new(),
         retired_tags: Vec::new(),
+        retired_guids: Vec::new(),
         sign_rules: crate::SignRules::default(),
         archived: None,
         checks_kept: false,

@@ -55,6 +55,17 @@ pub fn holds_key(keys: &BTreeSet<String>, key: &str) -> bool {
     keys.contains(key) || (cfg!(windows) && keys.iter().any(same))
 }
 
+/// The key that `items` have an item with this `key` by, as [`holds_key`] tells them apart, or this
+/// one if they do not have it.
+pub(super) fn held_key<V>(items: &BTreeMap<String, V>, key: String) -> String {
+    if items.contains_key(&key) || !cfg!(windows) {
+        return key;
+    }
+    let mut held = items.keys();
+    let held = held.find(|held| held.to_lowercase() == key.to_lowercase());
+    held.cloned().unwrap_or(key)
+}
+
 /// Whether `actor` may unlock a checklist with these sign-offs.
 #[must_use]
 pub fn may_unlock(state: &ProjectState, actor: &Actor, marks: &[ItemSignOff]) -> bool {
@@ -87,6 +98,7 @@ pub fn unlock_checklist(path: &Path, reason: &str, actor: &Actor) -> Result<(), 
     let reason = reason.trim();
     let lock = lock_shared(&root, SIGNOFF_LOCK)?;
     let mut file = read_signoffs(&root)?;
+    let key = held_key(&file.items, key);
     let marks = file
         .items
         .get(&key)

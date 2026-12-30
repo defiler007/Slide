@@ -19,7 +19,7 @@ use arke_core::fs::WatchEvent;
 use arke_project::{
     Actor, AnswerType, AnswerValue, Checklist, ChecklistRight, MemberStatus, OpenProject,
     ProjectDetails, ProjectPolicies, ProjectTag, Role, SignRole, SignRules, StepPatch, StepRef,
-    TreeItem,
+    TagUses, TreeItem,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
@@ -593,8 +593,8 @@ enum TagPage {
     Form,
     Gallery,
     Color,
-    /// Whether to delete the tag with this id.
-    Delete(u64),
+    /// Whether to delete the tag with this id, and where it is used once that is counted.
+    Delete(u64, Option<TagUses>),
 }
 
 struct TagDialog {
@@ -6169,8 +6169,8 @@ impl ProjectPane {
         if matches!(dialog.page, TagPage::Color) {
             return Some(self.render_tag_color(window, cx));
         }
-        if let TagPage::Delete(id) = dialog.page
-            && let Some(asks) = self.render_delete_tag(id, cx)
+        if let TagPage::Delete(id, uses) = dialog.page
+            && let Some(asks) = self.render_delete_tag(id, uses, cx)
         {
             return Some(asks);
         }
@@ -9659,6 +9659,12 @@ impl ProjectPane {
         let who = actor(cx);
         let title = if kind == "folder" {
             t!("project.new_folder").to_string()
+        } else if kind == "report" {
+            format!(
+                "{}{}",
+                t!("menu.new_slide_report"),
+                crate::reports::EXTENSION
+            )
         } else {
             t!("project.new_checklist").to_string()
         };
@@ -9668,6 +9674,9 @@ impl ProjectPane {
                 .background_spawn(async move {
                     if kind == "folder" {
                         arke_project::create_folder(&root, &parent, &title, &who)
+                    } else if kind == "report" {
+                        let blank = crate::reports::BLANK;
+                        arke_project::create_file(&root, &parent, &title, blank, &who)
                     } else {
                         arke_project::create_checklist(&root, &parent, &title, &who)
                     }
@@ -9798,8 +9807,7 @@ impl ProjectPane {
             path.file_name()
                 .map_or_default(|n| n.to_string_lossy().into_owned())
         } else {
-            path.file_stem()
-                .map_or_default(|n| n.to_string_lossy().into_owned())
+            arke_project::name_stem(&path)
         };
         let input = cx.new(|cx| {
             let mut input = TextInput::new(t!("project.menu_rename").to_string(), cx).key_stop();
@@ -10130,6 +10138,15 @@ impl ProjectPane {
                 Icon::FolderPlus,
                 TreeAct::Folder,
             ));
+            if self.shell.makes_reports() {
+                rows.push(row(
+                    "project-menu-report",
+                    t!("menu.new_slide_report").to_string(),
+                    String::new(),
+                    Icon::SlideReport,
+                    TreeAct::Report,
+                ));
+            }
             rows.push(row(
                 "project-menu-file",
                 t!("project.menu_add_file").to_string(),
@@ -10696,6 +10713,7 @@ impl ProjectPane {
         match act {
             TreeAct::Checklist => self.create_here("checklist", window, cx),
             TreeAct::Folder => self.create_here("folder", window, cx),
+            TreeAct::Report => self.create_here("report", window, cx),
             TreeAct::File => self.add_file_here(window, cx),
             TreeAct::Open => {
                 let Some(path) = target else {
@@ -10780,6 +10798,7 @@ enum TreeAct {
     Properties,
     Checklist,
     Folder,
+    Report,
     File,
     Open,
     OpenTab,
@@ -11066,17 +11085,7 @@ impl ProjectPane {
                 },
             ))
         };
-        let mut menu = div()
-            .id("project-bar-menu")
-            .occlude()
-            .min_w(theme::scaled_px(200.))
-            .py(theme::s_4())
-            .rounded(theme::r_12())
-            .bg(theme::overlay())
-            .shadow(theme::elev_menu())
-            .text_size(theme::fs_14())
-            .text_color(theme::text())
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        let mut menu = bar_menu_frame();
         match kind {
             BarMenu::New => {
                 menu = menu
@@ -11092,6 +11101,14 @@ impl ProjectPane {
                         Icon::FolderPlus,
                         |pane, window, cx| pane.create_here("folder", window, cx),
                     ))
+                    .children(self.shell.makes_reports().then(|| {
+                        row(
+                            "bar-new-report",
+                            t!("menu.new_slide_report").to_string(),
+                            Icon::SlideReport,
+                            |pane, window, cx| pane.create_here("report", window, cx),
+                        )
+                    }))
                     .child(row(
                         "bar-add-file",
                         t!("project.menu_add_file").to_string(),
@@ -13561,6 +13578,20 @@ fn detail_ask_rows(ask: &ProjectAsk, window: &Window, cx: &mut App) -> Vec<AnyEl
     .collect()
 }
 
+fn bar_menu_frame() -> gpui::Stateful<gpui::Div> {
+    div()
+        .id("project-bar-menu")
+        .occlude()
+        .min_w(theme::scaled_px(200.))
+        .py(theme::s_4())
+        .rounded(theme::r_12())
+        .bg(theme::overlay())
+        .shadow(theme::elev_menu())
+        .text_size(theme::fs_14())
+        .text_color(theme::text())
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
 fn system_icons_on() -> bool {
     crate::system_look::is_on()
 }
@@ -13625,7 +13656,7 @@ fn tree_media_key_for(path: &Path, is_dir: bool, px: u32) -> Option<crate::media
         .and_then(|ext| ext.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if crate::media::keeps_slide_icon(&ext) {
+    if crate::media::keeps_slide_icon(&ext) || crate::reports::is_report(path) {
         return None;
     }
     Some(crate::media::MediaKey::system_path(path.to_path_buf(), px))

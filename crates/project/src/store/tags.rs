@@ -96,7 +96,7 @@ pub fn delete_project_tag(root: &Path, id: u64, actor: &Actor) -> Result<Project
         .collect();
     frozen::keep_results(root, &changes, actor, &lists)?;
     for (path, _) in &changes {
-        match take_out(root, path, &[id], actor) {
+        match take_out(root, path, &[id], actor, false) {
             // Signed meanwhile: it stays as that.
             Ok(()) | Err(Error::SignedLocked) => {}
             Err(_) if !path.exists() => {}
@@ -109,6 +109,9 @@ pub fn delete_project_tag(root: &Path, id: u64, actor: &Actor) -> Result<Project
     state.tags.retain(|held| held.id != id);
     if !state.retired_tags.contains(&id) {
         state.retired_tags.push(id);
+    }
+    if !tag.guid.is_empty() {
+        state.retired_guids.push(tag.guid.clone());
     }
     state.origins.tags.retain(|from| from.here != id);
     state.file_tags.retain(|_, tags| {
@@ -134,15 +137,27 @@ pub(super) fn catch_up(root: &Path, path: &Path, actor: &Actor) -> Result<(), Er
     }
     let used = used_tags(&load_checklist(path)?);
     if retired.iter().any(|tag| used.contains(tag)) {
-        take_out(root, path, &retired, actor)?;
+        take_out(root, path, &retired, actor, true)?;
     }
     Ok(())
 }
 
-fn take_out(root: &Path, path: &Path, tags: &[u64], actor: &Actor) -> Result<(), Error> {
-    let _lock = lock_checklist(path, root)?;
+/// Takes these `tags` out of the checklist at `path`. With `keep`, signed ones elsewhere keep what
+/// they come to with them.
+fn take_out(
+    root: &Path,
+    path: &Path,
+    tags: &[u64],
+    actor: &Actor,
+    keep: bool,
+) -> Result<(), Error> {
+    let _lock = lock_checklist(path, root)?.kept();
     let mut list = load_checklist(path)?;
+    let before = list.clone();
     if drop_tags(&mut list, tags) {
+        if keep {
+            frozen::before_write(root, path, &before, &list, actor)?;
+        }
         list.revision = list.revision.saturating_add(1);
         write_list(root, path, &mut list)?;
         stamp_path(root, path, actor);

@@ -76,6 +76,8 @@ pub enum Art {
     SlideSettings,
     /// A Slide project archive (`.slidearchive`).
     SlideArchive,
+    /// A report of Slide Reports (`.report.docx`).
+    SlideReport,
 }
 
 /// Up to four letters written on an icon.
@@ -167,7 +169,8 @@ impl Look {
         self
     }
 
-    /// The look of a file named `name`, including Slide settings files whose names are fixed.
+    /// The look of a file named `name`, including Slide settings files whose names are fixed, and
+    /// reports, whose names end in two extensions.
     #[must_use]
     pub fn of_name(kind: FileKind, name: &str) -> Self {
         let lower = name.to_ascii_lowercase();
@@ -176,6 +179,9 @@ impl Look {
             "settings.json" | "session.json" | "folder_views.json"
         ) {
             return Self::plain(Art::SlideSettings);
+        }
+        if crate::path::report_ending(name).is_some() {
+            return Self::plain(Art::SlideReport);
         }
         let ext = lower
             .rsplit_once('.')
@@ -383,6 +389,9 @@ mod tests {
         assert_eq!(Look::of_name(FileKind::Other, "data.json").art, Art::Data);
         assert_eq!(look("slide").art, Art::Slide);
         assert_eq!(look("list").art, Art::Checklist);
+        let named = |name| Look::of_name(FileKind::Document, name).art;
+        assert_eq!(named("Memo.report.docx"), Art::SlideReport);
+        assert_eq!(named("Memo.docx"), Art::Doc);
         assert_eq!(look("slidelib").art, Art::SlideLib);
         assert_eq!(look("slidetemplate").art, Art::SlideTemplate);
         assert_eq!(look("slidearchive").art, Art::SlideArchive);

@@ -227,6 +227,8 @@ icons![
     SlideLibrary => "slide-library",
     // A checklist of a project
     SlideChecklist => "slide-checklist",
+    // A report that Slide Reports writes
+    SlideReport => "slide-report",
     // Slide's settings, and those of a project
     SlideSettings => "slide-settings",
     // Slide itself

@@ -6,8 +6,9 @@
 
 use super::frozen::{self, DrawIn};
 use super::{
-    Actor, Checklist, ChecklistRight, Path, append_history, known_tags, load_checklist,
-    lock_checklist, merge_tags, require_right, retype, stamp_path, write_list,
+    Actor, Checklist, ChecklistRight, Path, append_history, find_project_root, known_tags,
+    load_checklist, load_project, lock_checklist, merge_tags, require_right, retype, stamp_path,
+    write_list,
 };
 use crate::Error;
 use crate::format::{AnswerType, AnswerValue, Step};
@@ -94,10 +95,21 @@ pub fn replace_table(
     moved: &[Moved],
     actor: &Actor,
 ) -> Result<Checklist, Error> {
+    // A tag that was deleted meanwhile is in neither of them any more.
+    let root = find_project_root(path).ok_or_else(|| Error::NotProject(path.to_path_buf()))?;
+    let retired = load_project(&root)?.state.retired_tags;
+    let left = |table: &Table| {
+        let mut table = table.clone();
+        if table.tags().iter().any(|tag| retired.contains(tag)) {
+            table.retag(&|tag| (!retired.contains(&tag)).then_some(tag));
+        }
+        table
+    };
+    let (was, next) = (left(was), left(next));
     change(path, step_id, actor, moved, |step| {
         let table = step.table.as_mut().ok_or(Error::CellGone)?;
         // Tags are not taken back: those given meanwhile stay.
-        if table.tagged_as(was) != *was {
+        if table.tagged_as(&was) != was {
             return Err(Error::CellGone);
         }
         *table = next.tagged_as(table);

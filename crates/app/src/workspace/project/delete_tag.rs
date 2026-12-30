@@ -4,7 +4,7 @@
 
 //! Deleting a tag of the project, from the dialog that puts tags on things.
 
-use arke_project::Checklist;
+use arke_project::{Checklist, TagUses};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, Window, div, prelude::*};
 
 use super::{ProjectPane, TagPage, Unsaved, actor, error_text, tag_overlay};
@@ -23,21 +23,50 @@ impl ProjectPane {
             .danger(true)
             .disabled(busy)
             .key_stop()
-            .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                if let Some(dialog) = &mut pane.tag_dialog {
-                    dialog.page = TagPage::Delete(id);
+            .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| pane.ask_delete_tag(id, cx)))
+    }
+
+    fn ask_delete_tag(&mut self, id: u64, cx: &mut Context<Self>) {
+        let (Some(project), Some(dialog)) = (&self.project, &mut self.tag_dialog) else {
+            return;
+        };
+        dialog.page = TagPage::Delete(id, None);
+        cx.notify();
+        // That looks at every cell of the project.
+        let state = project.state.clone();
+        let lists: Vec<Checklist> = self.lists.iter().map(|(_, list)| list.clone()).collect();
+        cx.spawn(async move |this, cx| {
+            let uses = cx
+                .background_spawn(async move {
+                    let lists: Vec<&Checklist> = lists.iter().collect();
+                    arke_project::tag_uses(&state, &lists, id)
+                })
+                .await;
+            let _ = this.update(cx, |pane, cx| {
+                let dialog = pane.tag_dialog.as_mut();
+                if let Some(TagPage::Delete(asked, held)) = dialog.map(|dialog| &mut dialog.page)
+                    && *asked == id
+                {
+                    *held = Some(uses);
                     cx.notify();
                 }
-            }))
+            });
+        })
+        .detach();
     }
 
     /// Asks whether the tag is to go, with where it is used.
-    pub(super) fn render_delete_tag(&self, id: u64, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn render_delete_tag(
+        &self,
+        id: u64,
+        uses: Option<TagUses>,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
         let state = &self.project.as_ref()?.state;
         let tag = state.tags.iter().find(|tag| tag.id == id)?;
-        let busy = self.tag_dialog.as_ref().is_some_and(|dialog| dialog.adding);
-        let lists: Vec<&Checklist> = self.lists.iter().map(|(_, list)| list).collect();
-        let uses = arke_project::tag_uses(state, &lists, id);
+        let adding = self.tag_dialog.as_ref().is_some_and(|dialog| dialog.adding);
+        let busy = adding || uses.is_none();
+        let uses = uses.unwrap_or_default();
         let line = |text: String| div().text_color(theme::text_muted()).child(text);
         let counts = [
             (uses.items, "project.tag_delete_items"),
