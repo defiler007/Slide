@@ -369,7 +369,9 @@ pub(crate) struct ProjectPane {
     tree_drag: Option<(Pixels, Pixels)>,
     columns: Vec<String>,
     column_menu: Option<Point<Pixels>>,
-    column_group_open: bool,
+    /// Which submenu of the columns' menu is open.
+    column_sub: Option<ColumnSub>,
+    column_sort_bounds: Rc<RefCell<Option<gpui::Bounds<Pixels>>>>,
     column_group_bounds: Rc<RefCell<Option<gpui::Bounds<Pixels>>>>,
     tree_sort: String,
     tree_sort_desc: bool,
@@ -1597,7 +1599,8 @@ impl ProjectPane {
                 "signed".into(),
             ],
             column_menu: None,
-            column_group_open: false,
+            column_sub: None,
+            column_sort_bounds: Rc::new(RefCell::new(None)),
             column_group_bounds: Rc::new(RefCell::new(None)),
             tree_sort: "manual".into(),
             tree_sort_desc: false,
@@ -3557,7 +3560,7 @@ impl ProjectPane {
         let table_size = self.render_table_size(cx);
         let group_menu = self.render_group_menu(cx);
         let column_menu = self.render_column_menu(cx);
-        let column_group = self.render_column_group_flyout(cx);
+        let column_group = self.render_column_flyout(cx);
         let visibility_menu = self.render_visibility_menu(cx);
         let confirm = self.render_confirm_delete(cx);
         let rules = self.render_rule_edit(window, cx);
@@ -5131,7 +5134,7 @@ impl ProjectPane {
         let Some(first) = paths.first() else {
             return;
         };
-        if self.tree_sort != "manual" && !self.tree_sort.is_empty() {
+        if self.tree_is_sorted() {
             return;
         }
         let before = over.is_some_and(|over| self.over_top_half(over, window));
@@ -5579,9 +5582,9 @@ impl ProjectPane {
     fn tree_header_cell(&self, column: &str, cx: &mut Context<Self>) -> AnyElement {
         let label = column_label(column);
         let mark = if self.tree_sort == column {
-            if self.tree_sort_desc { " ↓" } else { " ↑" }
+            format!(" {}", self.sort_arrow())
         } else {
-            ""
+            String::new()
         };
         let drop_side = self.column_drop_side(column);
         let press_col = column.to_owned();
@@ -6992,33 +6995,8 @@ impl ProjectPane {
                     .child(row("col-size", "size", Icon::Dimensions))
                     .child(row("col-modified", "modified", Icon::Clock))
                     .child(menu_split())
-                    .child(
-                        div()
-                            .relative()
-                            .child(menu_bounds_canvas(Rc::clone(&self.column_group_bounds)))
-                            .child(
-                                MenuRow::new("col-group-by", t!("menu.group_by").to_string())
-                                    .icon(Icon::Sort)
-                                    .detail(group_label(&self.tree_group))
-                                    .submenu(false)
-                                    .on_hover(cx.listener(|pane, hovered: &bool, _, cx| {
-                                        if *hovered {
-                                            pane.column_group_open = true;
-                                            cx.notify();
-                                        }
-                                    }))
-                                    .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
-                                        pane.column_group_open = true;
-                                        cx.notify();
-                                    })),
-                            )
-                            .on_mouse_move(cx.listener(|pane, _: &MouseMoveEvent, _, cx| {
-                                if !pane.column_group_open {
-                                    pane.column_group_open = true;
-                                    cx.notify();
-                                }
-                            })),
-                    )
+                    .child(self.column_sub_row(ColumnSub::Sort, cx))
+                    .child(self.column_sub_row(ColumnSub::Group, cx))
                     .child(menu_split())
                     .child(
                         MenuRow::new("col-reset", t!("project.layout_reset").to_string())
@@ -7030,6 +7008,48 @@ impl ProjectPane {
                 0,
             ),
         )
+    }
+
+    /// The row of the columns' menu that opens one of its submenus.
+    fn column_sub_row(&self, sub: ColumnSub, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (id, label, detail, bounds) = match sub {
+            ColumnSub::Sort => {
+                let by = if self.tree_is_sorted() {
+                    format!("{} {}", column_label(&self.tree_sort), self.sort_arrow())
+                } else {
+                    t!("settings.project_sort_manual").into_owned()
+                };
+                let label = t!("settings.project_tree_sort");
+                ("col-sort-by", label, by, &self.column_sort_bounds)
+            }
+            ColumnSub::Group => {
+                let by = group_label(&self.tree_group);
+                let label = t!("menu.group_by");
+                ("col-group-by", label, by, &self.column_group_bounds)
+            }
+        };
+        let open = move |pane: &mut Self, cx: &mut Context<Self>| {
+            if pane.column_sub != Some(sub) {
+                pane.column_sub = Some(sub);
+                cx.notify();
+            }
+        };
+        div()
+            .relative()
+            .child(menu_bounds_canvas(Rc::clone(bounds)))
+            .child(
+                MenuRow::new(id, label.into_owned())
+                    .icon(Icon::Sort)
+                    .detail(detail)
+                    .submenu(false)
+                    .on_hover(cx.listener(move |pane, hovered: &bool, _, cx| {
+                        if *hovered {
+                            open(pane, cx);
+                        }
+                    }))
+                    .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| open(pane, cx))),
+            )
+            .on_mouse_move(cx.listener(move |pane, _: &MouseMoveEvent, _, cx| open(pane, cx)))
     }
 
     fn toggle_column(&mut self, column: &str, cx: &mut Context<Self>) {
@@ -7051,22 +7071,40 @@ impl ProjectPane {
         cx.notify();
     }
 
-    fn render_column_group_flyout(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.column_menu.is_none() || !self.column_group_open {
-            return None;
-        }
-        let origin = self.column_group_bounds.borrow().map_or_else(
-            || {
-                self.column_menu.unwrap_or(Point {
-                    x: px(0.),
-                    y: px(0.),
-                })
-            },
-            |row| Point {
-                x: row.origin.x + row.size.width,
-                y: row.origin.y,
-            },
-        );
+    fn render_column_flyout(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = self.column_menu?;
+        let sub = self.column_sub?;
+        let bounds = match sub {
+            ColumnSub::Sort => &self.column_sort_bounds,
+            ColumnSub::Group => &self.column_group_bounds,
+        };
+        let origin = bounds.borrow().map_or(menu, |row| Point {
+            x: row.origin.x + row.size.width,
+            y: row.origin.y,
+        });
+        let sort = |id: &'static str, column: &'static str, icon: Icon| {
+            let on = if column == "manual" {
+                !self.tree_is_sorted()
+            } else {
+                self.tree_sort == column
+            };
+            let label = if column == "manual" {
+                t!("settings.project_sort_manual").into_owned()
+            } else if on {
+                format!("{} {}", column_label(column), self.sort_arrow())
+            } else {
+                column_label(column)
+            };
+            MenuRow::new(id, label)
+                .icon(icon)
+                .checked(on)
+                .check_beside_icon()
+                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
+                    pane.column_menu = None;
+                    pane.column_sub = None;
+                    pane.set_tree_sort(column, cx);
+                }))
+        };
         let row = |id: &'static str, group: &'static str, icon: Icon| {
             let on = self.tree_group == group;
             MenuRow::new(id, group_label(group))
@@ -7092,10 +7130,25 @@ impl ProjectPane {
                     .text_size(theme::fs_14())
                     .text_color(theme::text())
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .child(row("col-group-folder", "folder", Icon::Folder))
-                    .child(row("col-group-type", "type", Icon::FileExt))
-                    .child(row("col-group-signed", "signed", Icon::Signature))
-                    .child(row("col-group-status", "status", Icon::Info)),
+                    .children(match sub {
+                        ColumnSub::Sort => vec![
+                            sort("col-sort-manual", "manual", Icon::Folder),
+                            sort("col-sort-name", "name", Icon::Font),
+                            sort("col-sort-modified", "modified", Icon::Clock),
+                            sort("col-sort-type", "type", Icon::FileExt),
+                            sort("col-sort-size", "size", Icon::Dimensions),
+                            sort("col-sort-tags", "tags", Icon::Tag),
+                            sort("col-sort-signed", "signed", Icon::Signature),
+                            sort("col-sort-status", "status", Icon::Info),
+                            sort("col-sort-path", "path", Icon::CopyPath),
+                        ],
+                        ColumnSub::Group => vec![
+                            row("col-group-folder", "folder", Icon::Folder),
+                            row("col-group-type", "type", Icon::FileExt),
+                            row("col-group-signed", "signed", Icon::Signature),
+                            row("col-group-status", "status", Icon::Info),
+                        ],
+                    }),
                 1,
             ),
         )
@@ -7104,9 +7157,27 @@ impl ProjectPane {
     fn set_tree_group(&mut self, group: &str, cx: &mut Context<Self>) {
         group.clone_into(&mut self.tree_group);
         self.column_menu = None;
-        self.column_group_open = false;
+        self.column_sub = None;
         self.save_tree_layout(cx);
         cx.notify();
+    }
+
+    /// Sorts the tree by a column, or the other way round if it is by now. What was modified last
+    /// comes first.
+    fn set_tree_sort(&mut self, column: &str, cx: &mut Context<Self>) {
+        if self.tree_sort == column && column != "manual" {
+            self.tree_sort_desc = !self.tree_sort_desc;
+        } else {
+            column.clone_into(&mut self.tree_sort);
+            self.tree_sort_desc = column == "modified";
+        }
+        self.save_tree_layout(cx);
+        cx.notify();
+    }
+
+    /// The arrow for the way the tree is sorted.
+    const fn sort_arrow(&self) -> &'static str {
+        if self.tree_sort_desc { "↓" } else { "↑" }
     }
 
     fn start_group_rename(
@@ -7594,7 +7665,7 @@ impl ProjectPane {
         self.step_menu = None;
         self.group_menu = None;
         self.column_menu = None;
-        self.column_group_open = false;
+        self.column_sub = None;
         if is_group_path(path) {
             cx.notify();
             return;
@@ -12079,15 +12150,7 @@ impl ProjectPane {
             }
         }
         for (_, children) in &mut groups {
-            children.sort_by(|a, b| {
-                tree_band(a).cmp(&tree_band(b)).then_with(|| {
-                    if self.tree_sort == "manual" || self.tree_sort.is_empty() {
-                        std::cmp::Ordering::Equal
-                    } else {
-                        self.cmp_items(a, b)
-                    }
-                })
-            });
+            self.sort_items(children);
         }
         groups.sort_by_key(|a| a.0.to_lowercase());
         tree.children = groups
@@ -12115,12 +12178,33 @@ impl ProjectPane {
         for child in &mut item.children {
             self.sort_tree(child);
         }
-        item.children.sort_by(|a, b| {
+        self.sort_items(&mut item.children);
+        // By now those of the folders in it are the ones of what they hold.
+        let newest = item.children.iter().filter_map(|child| child.modified);
+        item.modified = newest.max().or(item.modified);
+    }
+
+    /// Whether a column decides the order of the tree.
+    fn tree_is_sorted(&self) -> bool {
+        self.tree_sort != "manual" && !self.tree_sort.is_empty()
+    }
+
+    /// Puts what is in one folder or group in order. By the time they were modified, checklists,
+    /// reports and other files go among each other; otherwise the checklists come first.
+    fn sort_items(&self, items: &mut [TreeItem]) {
+        if self.tree_sort == "modified" {
+            items.sort_by(|a, b| {
+                let kind = b.is_dir.cmp(&a.is_dir);
+                kind.then_with(|| self.cmp_items(a, b))
+            });
+            return;
+        }
+        items.sort_by(|a, b| {
             tree_band(a).cmp(&tree_band(b)).then_with(|| {
-                if self.tree_sort == "manual" || self.tree_sort.is_empty() {
-                    std::cmp::Ordering::Equal
-                } else {
+                if self.tree_is_sorted() {
                     self.cmp_items(a, b)
+                } else {
+                    std::cmp::Ordering::Equal
                 }
             })
         });
@@ -12180,7 +12264,7 @@ impl ProjectPane {
 
     fn modified_label(&self, path: &Path) -> String {
         self.tree_item(path)
-            .and_then(|item| item.modified)
+            .and_then(last_change)
             .map_or_else(String::new, |at| format_unix(&*self.shell, at))
     }
 
@@ -12282,14 +12366,7 @@ impl ProjectPane {
         }
         self.column_drag = None;
         self.column_press = None;
-        if self.tree_sort == column {
-            self.tree_sort_desc = !self.tree_sort_desc;
-        } else {
-            column.clone_into(&mut self.tree_sort);
-            self.tree_sort_desc = false;
-        }
-        self.save_tree_layout(cx);
-        cx.notify();
+        self.set_tree_sort(column, cx);
     }
 
     fn finish_column_drag(&mut self, column: &str, cx: &mut Context<Self>) {
@@ -12334,7 +12411,7 @@ impl ProjectPane {
         self.column_widths.clear();
         self.column_user_sized.clear();
         self.column_menu = None;
-        self.column_group_open = false;
+        self.column_sub = None;
         self.fit_shown_columns(cx);
         cx.notify();
     }
@@ -13856,6 +13933,12 @@ fn is_group_path(path: &Path) -> bool {
     path.to_string_lossy().starts_with("arke-group:")
 }
 
+/// When a file was modified, or the last one in a folder.
+fn last_change(item: &TreeItem) -> Option<u64> {
+    let newest = item.children.iter().filter_map(last_change);
+    newest.max().or(item.modified)
+}
+
 fn tree_band(item: &TreeItem) -> u8 {
     if item.is_dir {
         0
@@ -13876,6 +13959,13 @@ fn choice_label(value: &str) -> String {
         arke_project::SEE_COMMENT => t!("project.see_comment").into_owned(),
         _ => value.to_owned(),
     }
+}
+
+/// A submenu of the menu for the tree's columns.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ColumnSub {
+    Sort,
+    Group,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

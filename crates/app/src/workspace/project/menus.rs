@@ -36,7 +36,7 @@ impl ProjectPane {
         self.step_type_menu = None;
         self.group_menu = None;
         self.column_menu = None;
-        self.column_group_open = false;
+        self.column_sub = None;
         self.visibility_menu = None;
         self.bar_menu = None;
         self.tree_sub = None;

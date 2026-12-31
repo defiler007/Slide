@@ -137,11 +137,14 @@ fn tree_group_options() -> [(Cow<'static, str>, Cow<'static, str>); 4] {
     ]
 }
 
-fn tree_sort_options() -> [(Cow<'static, str>, Cow<'static, str>); 6] {
+fn tree_sort_options() -> [(Cow<'static, str>, Cow<'static, str>); 9] {
     [
         ("manual".into(), t!("settings.project_sort_manual")),
         ("name".into(), t!("project.col_name")),
+        ("modified".into(), t!("project.col_modified")),
         ("type".into(), t!("project.col_type")),
+        ("size".into(), t!("project.col_size")),
+        ("tags".into(), t!("project.col_tags")),
         ("signed".into(), t!("project.col_signed")),
         ("status".into(), t!("project.col_status")),
         ("path".into(), t!("project.col_path")),
@@ -210,6 +213,10 @@ pub(super) fn tree_sort(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElem
             current,
             move |st, v| {
                 if let Some(id) = ids.get(v) {
+                    // What was modified last comes first, until it is turned round.
+                    if id == "modified" && st.project_tree_sort != *id {
+                        st.project_tree_sort_desc = true;
+                    }
                     st.project_tree_sort.clone_from(id);
                 }
             },

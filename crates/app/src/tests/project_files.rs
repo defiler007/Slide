@@ -804,6 +804,92 @@ fn the_line_follows_a_tree_sorted_by_name(cx: &mut TestAppContext) {
     );
 }
 
+/// By the time of the last change, checklists, reports and files go among each other, and a folder
+/// goes by the newest thing in it.
+#[gpui::test]
+fn the_tree_is_sorted_by_what_was_modified_last(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Newest");
+    let list = planning_list(&project);
+    super::projects::answer_all(&list);
+    let planning = list.parent().unwrap();
+    let dated = |path: &Path, day: u64| {
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(day * 86_400);
+        let file = std::fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(at).unwrap();
+    };
+    for (name, day) in [("a.txt", 100), ("Memo.slidereport", 400), ("z.txt", 300)] {
+        dated(&put(planning.join(name), name), day);
+    }
+    dated(&list, 200);
+    let deep = docs(&project).join("Fieldwork").join("Deep");
+    std::fs::create_dir_all(&deep).unwrap();
+    dated(&put(deep.join("new.txt"), "new"), 500);
+
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    let step = first_step(&list);
+    super::projects::open_planning(cx, &step.id);
+    let order = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        let names = ["Fieldwork", "Planning", "a.txt", "z.txt", "Planning.list"];
+        let names = names.into_iter().chain(["Memo.slidereport"]);
+        let mut rows: Vec<_> = names
+            .map(|name| {
+                let row = cx.debug_bounds(drawn(format!("project-row-{name}")));
+                (row.unwrap_or_else(|| panic!("{name}")).top(), name)
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        rows.into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+    };
+    let sort = |cx: &mut VisualTestContext, by: &str| {
+        super::project_library::right_click(cx, "project-tree-header");
+        press_drawn(cx, "col-sort-by".into());
+        press_drawn(cx, by.to_owned());
+        assert!(cx.debug_bounds("col-sort-by").is_none(), "it was chosen");
+    };
+    let before = order(cx);
+    sort(cx, "col-sort-modified");
+    let newest = [
+        "Fieldwork",
+        "Planning",
+        "Memo.slidereport",
+        "z.txt",
+        "Planning.list",
+        "a.txt",
+    ];
+    assert_eq!(order(cx), newest);
+    // Chosen again it is the other way round, with the folders still first.
+    sort(cx, "col-sort-modified");
+    let oldest = [
+        "Planning",
+        "a.txt",
+        "Planning.list",
+        "z.txt",
+        "Memo.slidereport",
+        "Fieldwork",
+    ];
+    assert_eq!(order(cx), oldest);
+    // By name the checklists are together again.
+    sort(cx, "col-sort-name");
+    let named = order(cx);
+    let at = |name| named.iter().position(|held| *held == name).unwrap();
+    assert!(at("Planning.list") < at("a.txt") && at("a.txt") < at("Memo.slidereport"));
+
+    // What is done in the checklist brings it to the top.
+    sort(cx, "col-sort-modified");
+    assert_eq!(order(cx), newest);
+    press_drawn(cx, format!("done-{}", step.id));
+    wait_for(cx, "the step is complete", || {
+        first_step(&list).answer.complete
+    });
+    let_refresh(cx);
+    let after = order(cx);
+    assert_eq!(after[..2], ["Planning", "Planning.list"]);
+    sort(cx, "col-sort-manual");
+    assert_eq!(order(cx), before);
+}
+
 #[gpui::test]
 fn a_file_dragged_from_a_list_lands_at_the_line_shown(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

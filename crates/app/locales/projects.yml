@@ -3369,7 +3369,7 @@ settings.project_sort_manual:
   uk: Порядок у дереві
   el-GR: Σειρά δέντρου
 settings.project_tree_sort_help:
-  en: Keep the tree order, or sort items inside each folder or group. Checklists stay above other files.
+  en: Keep the tree order, or sort items inside each folder or group. Checklists stay above other files, except when sorted by last modified.
   zh-TW: 在每個資料夾或群組內排序項目。
   zh-CN: 在每个文件夹或分组内排序项目。
   de: Elemente in jedem Ordner oder jeder Gruppe sortieren.
