@@ -724,8 +724,6 @@ struct Loaded {
     /// Why this person can only look at the library.
     read_only: Option<arke_project::Error>,
     project: OpenProject,
-    /// What the documents looked like just before they were listed, if nothing follows them yet.
-    listed: Option<u64>,
     tree: Option<TreeItem>,
     history: Vec<arke_project::HistoryEvent>,
     checklist: Option<(PathBuf, Checklist)>,
@@ -1772,7 +1770,6 @@ impl ProjectPane {
             .or_else(|| first.then(|| path.clone()));
         let asked_list = keep_list.clone();
         let history = Arc::clone(&self.history_cache);
-        let is_followed = self.watching;
         let settle_opens = !self.opens_settled;
         self.opens_settled = true;
         cx.spawn_in(window, async move |this, cx| {
@@ -1784,7 +1781,7 @@ impl ProjectPane {
                         if settle_opens && let Ok(project) = arke_project::open_project(&path) {
                             arke_project::reseal_project_opens(&project.root, &actor);
                         }
-                        load_pane(&path, keep_list.as_deref(), &history, &actor, is_followed)
+                        load_pane(&path, keep_list.as_deref(), &history, &actor)
                     }
                 })
                 .await;
@@ -2063,7 +2060,7 @@ impl ProjectPane {
                 if self.checklist_path.is_some() {
                     self.keep_list_open(cx);
                 }
-                self.follow_project_folders(loaded.listed, window, cx);
+                self.follow_project_folders(window, cx);
                 if !self.alone {
                     self.look_for_updates(cx);
                 }
@@ -2174,15 +2171,7 @@ impl ProjectPane {
 
     /// Follows files that land in the project documents, including copies the explorer made
     /// into `.slide-docs` (the covered list watches the project root, not that folder).
-    ///
-    /// `listed` is what [`arke_project::docs_fingerprint`] said before the tree was read: what
-    /// changed since then came before anything followed the folder.
-    fn follow_project_folders(
-        &mut self,
-        listed: Option<u64>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn follow_project_folders(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.watching {
             return;
         }
@@ -2190,6 +2179,7 @@ impl ProjectPane {
             return;
         };
         self.watching = true;
+        let read = self.tree.clone();
         let docs = arke_project::docs_dir(&root);
         let fs = Arc::clone(&self.fs);
         let (wake, changes) = flume::unbounded::<WatchEvent>();
@@ -2219,7 +2209,8 @@ impl ProjectPane {
                 }),
             );
             let _ = ready_tx.send((docs_watch.ok(), root_watch.ok(), data_watch));
-            if listed.is_some_and(|before| before != arke_project::docs_fingerprint(&late_root)) {
+            // What came after the tree was read, but before anything followed the folder.
+            if read != arke_project::list_tree(&late_root).ok() {
                 let _ = late_wake.send(WatchEvent::Rescan);
             }
         });
@@ -12984,7 +12975,6 @@ fn load_pane(
     keep_list: Option<&Path>,
     history: &parking_lot::Mutex<arke_project::HistoryCache>,
     actor: &Actor,
-    is_followed: bool,
 ) -> Result<Loaded, arke_project::Error> {
     let mut project = arke_project::open_project(path)?;
     let mut read_only = None;
@@ -12999,7 +12989,6 @@ fn load_pane(
             Err(error) => read_only = Some(error),
         }
     }
-    let listed = (!is_followed).then(|| arke_project::docs_fingerprint(&project.root));
     let tree = arke_project::list_tree(&project.root).ok();
     let history = history.lock().load(&project.root).unwrap_or_default();
     let signoffs = arke_project::load_signoffs(&project.root);
@@ -13030,7 +13019,6 @@ fn load_pane(
         entry: arke_project::slide_file(&project_root),
         read_only,
         project,
-        listed,
         tree,
         history,
         checklist,
