@@ -2354,10 +2354,74 @@ fn history_lines_can_be_read() {
         .rfind(|event| event.action == "save_answers")
         .unwrap();
     let steps = arke_project::project_steps(&project.root);
-    let line = crate::workspace::project::history_line(&event, "26/12/2026", &steps);
+    let line = crate::workspace::project::history::history_line(&event, "26/12/2026", &steps);
     assert!(line.contains(&step.code), "{line}");
     assert!(!line.contains(&step.id), "{line}");
     assert!(!line.contains(&event.at.to_string()), "{line}");
+
+    let said = |action: &str, target: &str, detail: &str| {
+        let event = arke_project::HistoryEvent {
+            action: action.into(),
+            target: target.into(),
+            detail: detail.into(),
+            initials: "TU".into(),
+            ..event.clone()
+        };
+        crate::workspace::project::history::history_line(&event, "Now", &steps)
+    };
+    let edited = said("edit_table", &step.id, "edited a table");
+    assert_eq!(edited, format!("Now  TU  edited a table: {}", step.code));
+    let gone = said("edit_table", "gone", "edited a table");
+    assert_eq!(gone, "Now  TU  edited a table");
+    let deleted = said("delete", ".slide-docs/Planning/Memo.txt", "deleted an item");
+    assert_eq!(deleted, "Now  TU  deleted an item: Planning/Memo.txt");
+    let unlocked = "unlocked a signed checklist: a sum was wrong";
+    assert_eq!(
+        said("unlock", ".slide-docs/Loans.list", unlocked),
+        "Now  TU  unlocked a signed checklist: Loans.list (a sum was wrong)"
+    );
+    let codes = "renumbered steps in Loans: A to B, C to D, E to F, G to H, I to J";
+    assert_eq!(
+        said("renumber_steps", "id", codes),
+        "Now  TU  renumbered steps: A to B, C to D, E to F, G to H, …"
+    );
+    // One that only a newer Slide knows is said as that wrote it.
+    assert_eq!(
+        said("later", "Loans", "did more"),
+        "Now  TU  did more: Loans"
+    );
+}
+
+/// Every kind of change that is written down has its words, in the languages of Slide.
+#[test]
+fn every_change_in_the_history_has_words() {
+    let sources = [
+        include_str!("../../../project/src/store.rs"),
+        include_str!("../../../project/src/store/checks.rs"),
+        include_str!("../../../project/src/store/codes.rs"),
+        include_str!("../../../project/src/store/frozen.rs"),
+        include_str!("../../../project/src/store/import.rs"),
+        include_str!("../../../project/src/store/library.rs"),
+        include_str!("../../../project/src/store/signing.rs"),
+        include_str!("../../../project/src/store/tables.rs"),
+        include_str!("../../../project/src/store/tags.rs"),
+        include_str!("../../../project/src/store/undo.rs"),
+        include_str!("../../../project/src/store/updates.rs"),
+    ];
+    let words = include_str!("../workspace/project/history.rs");
+    let mut seen = 0;
+    for source in sources {
+        let code = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+        for call in code.split("append_history(").skip(1) {
+            let Some(action) = call.split(';').next().unwrap().split('"').nth(1) else {
+                continue;
+            };
+            seen += 1;
+            let arm = format!("t!(\"history.{action}\")");
+            assert!(words.contains(&arm), "{action} has no words");
+        }
+    }
+    assert!(seen > 40, "only {seen} found");
 }
 
 #[test]

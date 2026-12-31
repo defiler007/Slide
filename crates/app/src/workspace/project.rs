@@ -31,6 +31,7 @@ mod alone;
 mod codes;
 mod delete_tag;
 mod frame;
+pub(crate) mod history;
 pub(crate) mod library;
 mod menus;
 mod password;
@@ -4815,7 +4816,7 @@ impl ProjectPane {
                 .gap(theme::s_4());
             for event in self.history.iter().rev().take(12) {
                 let when = format_unix(&*self.shell, event.at);
-                let line = history_line(event, &when, &self.project_steps);
+                let line = history::history_line(event, &when, &self.project_steps);
                 lines = lines.child(
                     div()
                         .text_size(theme::fs_12())
@@ -13248,68 +13249,6 @@ fn recycle_moved(
         arke_project::note_deleted(root, path, who)?;
     }
     Ok(())
-}
-
-/// How many of the codes that changed are listed with a change.
-const CODES_TOLD: usize = 4;
-
-/// One change in words: when, who, what, and what it was done to where that has a name.
-pub(crate) fn history_line(
-    event: &arke_project::HistoryEvent,
-    when: &str,
-    steps: &[StepRef],
-) -> String {
-    let mut what = event.detail.clone();
-    if event.action == "save_answers" {
-        let codes: Vec<&str> = event
-            .detail
-            .split(", ")
-            .filter_map(|id| {
-                steps
-                    .iter()
-                    .find(|step| step.step_id == id)
-                    .map(|step| step.code.as_str())
-            })
-            .collect();
-        "saved answers".clone_into(&mut what);
-        if !codes.is_empty() {
-            what = format!("{what}: {}", codes.join(", "));
-        }
-    } else if event.action == "renumber_steps" {
-        // All of them are in the file: here the first few show what was done.
-        let codes: Vec<&str> = what.split(", ").collect();
-        if codes.len() > CODES_TOLD {
-            what = format!("{}, …", codes[..CODES_TOLD].join(", "));
-        }
-    } else if matches!(
-        event.action.as_str(),
-        "sign_off"
-            | "unsign"
-            | "unlock"
-            | "missing"
-            | "delete"
-            | "rename"
-            | "move"
-            | "copy"
-            | "title"
-            | "create_folder"
-            | "create_checklist"
-            | "add_file"
-            | "add_group"
-            | "rename_group"
-            | "add_from_library"
-            | "library_update"
-            | "link_library"
-            | "save_tag"
-            | "delete_tag"
-            | "freeze_results"
-    ) && !event.target.is_empty()
-    {
-        let docs = format!("{}/", arke_project::DOCS_DIR);
-        let target = event.target.strip_prefix(&docs).unwrap_or(&event.target);
-        what = format!("{what}: {target}");
-    }
-    format!("{when}  {}  {what}", event.initials)
 }
 
 /// How the project's files name an item: its path relative to the project root.
