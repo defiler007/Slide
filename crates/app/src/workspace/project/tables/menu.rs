@@ -16,6 +16,8 @@ use gpui::{
     SharedString, Window, anchored, div, prelude::*, px,
 };
 
+use super::super::choices::Choices;
+use super::super::menu_keys::is_arrow;
 use super::super::rules::Offer;
 use super::super::{
     ProjectPane, TagTarget, color_choices, menu_bounds_canvas, menu_split, project_menu, spoken,
@@ -25,7 +27,6 @@ use super::{Access, Block, Picked, entries_of};
 use crate::a11y::{A11yExt as _, readable};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, MenuRow};
-use crate::keynav::KeyStop as _;
 use crate::theme;
 
 /// The most columns and rows that the squares offer. More are added in the table.
@@ -644,6 +645,20 @@ impl ProjectPane {
 
     /// A name and what it can be. What does not fit goes under the first choice, not the name.
     fn style_line(name: String, choices: Vec<AnyElement>) -> gpui::Div {
+        Self::style_row(name, Self::style_choices().children(choices))
+    }
+
+    fn style_choices() -> gpui::Div {
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_4())
+    }
+
+    fn style_row(name: String, choices: impl IntoElement) -> gpui::Div {
         div()
             .flex()
             .items_start()
@@ -659,16 +674,7 @@ impl ProjectPane {
                     .text_color(theme::text_muted())
                     .child(name),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(theme::s_4())
-                    .children(choices),
-            )
+            .child(choices)
     }
 
     /// The card that says how the picked cells, their rows or columns, or all cells look.
@@ -713,7 +719,15 @@ impl ProjectPane {
         let title = t!("table.style").trim_end_matches('…').to_owned();
         let card = spoken::dialog(div().id("project-cell-styles"), title)
             .debug_selector(|| "project-cell-styles".to_owned())
-            .when(by_key, |card| card.track_focus(&self.menu_keys.card))
+            .when(by_key, |card| {
+                let card = card.track_focus(&self.menu_keys.card);
+                // The arrows are for the colors, not for the cells behind the card.
+                card.on_key_down(|event, _, cx| {
+                    if is_arrow(event.keystroke.key.as_str()) {
+                        cx.stop_propagation();
+                    }
+                })
+            })
             .occlude()
             .w(theme::scaled_px(420.))
             .p(theme::s_12())
@@ -739,11 +753,11 @@ impl ProjectPane {
                 t!("table.text").into(),
                 all(Self::text_buttons(setup, cx)),
             ))
-            .child(Self::style_line(
+            .child(Self::style_row(
                 t!("table.text_color").into(),
                 Self::paint_choices("text", setup.color, Change::Color, cx),
             ))
-            .child(Self::style_line(
+            .child(Self::style_row(
                 t!("table.fill").into(),
                 Self::paint_choices("fill", setup.fill, Change::Fill, cx),
             ))
@@ -819,7 +833,7 @@ impl ProjectPane {
         now: Option<Paint>,
         change: fn(Paint) -> Change,
         cx: &Context<Self>,
-    ) -> Vec<AnyElement> {
+    ) -> Choices {
         let now = now.unwrap_or(Paint::Auto);
         let kind_name = if kind == "fill" {
             t!("table.fill")
@@ -834,21 +848,21 @@ impl ProjectPane {
             cx,
         )
         .read_as(|| format!("{kind_name}: {}", t!("table.automatic")));
-        let mut out = vec![auto.into_any_element()];
+        let row = Self::style_choices().id(SharedString::from(format!("cell-style-{kind}")));
+        let mut out = Choices::new(row).choice(auto.into_div(), now == Paint::Auto);
         for (ix, rgb) in color_choices(cx).into_iter().enumerate() {
             let id = format!("cell-style-{kind}-{ix}");
             let selector = id.clone();
             let on = now == Paint::Rgb(rgb);
             let one = swatch(rgb, 18., on).id(SharedString::from(id));
             let name = || format!("{kind_name}: {}", spoken::color_name(rgb));
-            out.push(
+            out = out.choice(
                 spoken::choice(one, on, name)
                     .debug_selector(move || selector)
-                    .key_stop()
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         pane.style_cells(change(Paint::Rgb(rgb)), cx);
-                    }))
-                    .into_any_element(),
+                    })),
+                on,
             );
         }
         out

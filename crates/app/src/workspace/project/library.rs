@@ -158,13 +158,11 @@ pub(super) fn boxed(
                                 .p(theme::s_16())
                                 // One child as high as all of it: rows of their own would be
                                 // squeezed to the height that is left, and their text not.
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(theme::s_8())
-                                        .children(body),
-                                ),
+                                .map(|area| {
+                                    let all = div().flex().flex_col().gap(theme::s_8());
+                                    let all = all.children(body).into_any_element();
+                                    super::choices::shown_by(area, scroll, [all])
+                                }),
                         )
                         .child(crate::scrollbar::scrollbar(scroll.clone(), Rc::clone(bar))),
                 )

@@ -10,12 +10,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    App, Bounds, ClickEvent, Context, FocusHandle, KeyDownEvent, Keystroke, Pixels, Point,
-    Subscription, Window, prelude::*,
+    AnyElement, App, Bounds, ClickEvent, Context, Entity, FocusHandle, Focusable as _,
+    KeyDownEvent, Keystroke, Pixels, Point, Subscription, Window, prelude::*,
 };
 
 use super::{BarMenu, GroupMenu, ProjectPane, StepMenu, TreeMenu, is_group_path, measure_bounds};
 use crate::components::{MenuKeys, MenuPress, RowRun};
+use crate::text_input::TextInput;
 use crate::theme;
 
 /// A button that opens a menu.
@@ -56,6 +57,19 @@ pub(super) struct PageKeys {
     /// What had the keyboard before the question.
     back: Option<FocusHandle>,
     asking: bool,
+    windows: Windows,
+}
+
+/// What the page knows of the windows over it for the keyboard.
+struct Windows {
+    /// What they are in: Tab stays in it.
+    over: FocusHandle,
+    /// Whether one was open when the page was last drawn.
+    covered: bool,
+    /// What had the keyboard before it was opened.
+    opener: Option<FocusHandle>,
+    /// Nothing in it can have the keyboard now, such as while it works on something.
+    bare: bool,
 }
 
 impl PageKeys {
@@ -69,6 +83,12 @@ impl PageKeys {
             first: cx.focus_handle(),
             back: None,
             asking: false,
+            windows: Windows {
+                over: cx.focus_handle(),
+                covered: false,
+                opener: None,
+                bare: false,
+            },
         }
     }
 
@@ -103,6 +123,11 @@ fn is_menu_key(event: &KeyDownEvent) -> bool {
         "f10" => !other && mods.shift,
         _ => false,
     }
+}
+
+/// Whether `key` goes from one of several choices to another.
+pub(super) fn is_arrow(key: &str) -> bool {
+    matches!(key, "up" | "down" | "left" | "right" | "home" | "end")
 }
 
 /// Where the menu of what is drawn at `place` opens: under its first line, in the part of the page
@@ -174,6 +199,7 @@ impl ProjectPane {
             }
             return match name {
                 "tab" | "enter" | "space" => Taken::No,
+                name if is_arrow(name) && self.tables.styles() => Taken::No,
                 _ => Taken::Yes,
             };
         }
@@ -327,7 +353,7 @@ impl ProjectPane {
         cx.notify();
     }
 
-    /// Notes where the heading of a group is drawn, for its menu.
+    /// Notes where the heading of a group or a column is drawn, for its menu.
     pub(super) fn measure_group(&self, id: &str) -> impl IntoElement + use<> {
         measure_bounds(Rc::clone(&self.menu_keys.places), id.to_owned())
     }
@@ -393,6 +419,33 @@ impl ProjectPane {
         cx.notify();
     }
 
+    /// Enter and Space on the head of a column sort by it, and the Menu key opens the menu of the
+    /// columns.
+    pub(super) fn column_key(
+        &mut self,
+        column: &str,
+        event: &KeyDownEvent,
+        cx: &mut Context<Self>,
+    ) {
+        let key = event.keystroke.key.as_str();
+        if is_menu_key(event) {
+            let places = self.menu_keys.places.borrow();
+            let place = places.get(&format!("project-col-{column}")).copied();
+            drop(places);
+            if let Some(place) = place {
+                self.close_menus(cx);
+                self.column_menu = Some(under(place, place));
+                self.menu_keys.rows.open();
+                cx.notify();
+            }
+        } else if matches!(key, "enter" | "space") && !event.keystroke.modifiers.modified() {
+            self.sort_by_column(column, cx);
+        } else {
+            return;
+        }
+        cx.stop_propagation();
+    }
+
     /// The arrow keys go through the steps or the tree: from there on the keyboard is with the
     /// page, not on the button or the step that Tab or a click had left it on.
     pub(super) fn keys_to_page(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -435,17 +488,111 @@ impl ProjectPane {
         }
     }
 
-    /// Tab or Shift+Tab while a question is open: to its next control. Whether one is.
+    /// Whether a window is open over the page.
+    fn has_window(&self) -> bool {
+        self.tag_dialog.is_some()
+            || self.rule_edit.is_some()
+            || self.tables.builds()
+            || self.library_box.is_some()
+            || self.sign_pick.is_some()
+            || self.circles_open
+    }
+
+    /// Whether `focus` is what the windows over the page are in.
+    pub(in crate::workspace) fn is_over(&self, focus: &FocusHandle) -> bool {
+        self.menu_keys.windows.over == *focus
+    }
+
+    /// The windows over the page, in what keeps the keyboard while one is open.
+    pub(super) fn over_page(
+        &self,
+        windows: impl IntoIterator<Item = AnyElement>,
+    ) -> Option<gpui::Div> {
+        let mut windows = windows.into_iter().peekable();
+        windows.peek()?;
+        let over = gpui::div().absolute().inset_0();
+        Some(
+            over.track_focus(&self.menu_keys.windows.over)
+                .children(windows),
+        )
+    }
+
+    /// Keeps the keyboard in a window over the page, and gives it back to what had it when the
+    /// window is gone. Called while the page is drawn.
+    pub(super) fn sync_window(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let open = self.has_window();
+        let was = std::mem::replace(&mut self.menu_keys.windows.covered, open);
+        if self.tables.builds() {
+            // From there it goes to the cell that the formula is for.
+            self.menu_keys.windows.opener = None;
+        } else if !open && !was {
+            let has = window.focused(cx);
+            self.menu_keys.windows.opener =
+                has.filter(|has| *has != self.focus && self.focus.contains(has, window));
+        }
+        if open || was {
+            // What is drawn now can have the keyboard only then.
+            cx.defer_in(window, Self::settle_window);
+        }
+    }
+
+    fn settle_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Not when the person is elsewhere, such as in the search box above the page.
+        if window.focused(cx).is_some() && !self.focus.contains_focused(window, cx) {
+            return;
+        }
+        let over = &self.menu_keys.windows.over;
+        if self.has_window() {
+            // Also when the control that had it went away, such as a rule that was removed.
+            let inside = over.contains_focused(window, cx) && !over.is_focused(window);
+            let waits = self.menu_keys.windows.bare && over.is_focused(window);
+            if over.is_rendered(window) && !inside && !waits {
+                window.focus(over, cx);
+                crate::keynav::next_within(over, window, cx);
+                self.menu_keys.windows.bare = over.is_focused(window);
+            }
+        } else if let Some(opener) = self.menu_keys.windows.opener.take()
+            && self.focus.is_focused(window)
+            && self.focus.contains(&opener, window)
+        {
+            window.focus(&opener, cx);
+        }
+    }
+
+    /// Tab in the name of an item or a group: it is written, and the keyboard is with the page
+    /// again. Anywhere else the field would stay open behind the person.
+    pub(super) fn tab_in_name(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let has = |input: &Entity<TextInput>, window: &Window, cx: &App| {
+            input.read(cx).focus_handle(cx).is_focused(window)
+        };
+        let item = self.renaming.as_ref();
+        let group = self.renaming_group.as_ref();
+        if item.is_some_and(|(_, input)| has(input, window, cx)) {
+            self.finish_rename(window, cx);
+        } else if group.is_some_and(|(_, input)| has(input, window, cx)) {
+            self.finish_group_rename(window, cx);
+        } else {
+            return false;
+        }
+        window.focus(&self.focus, cx);
+        true
+    }
+
+    /// Tab or Shift+Tab while a question or a window is open: to its next control. Whether one is.
     pub(super) fn tab_in_question(
         &self,
         forward: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.menu_keys.asking {
+        let over = &self.menu_keys.windows.over;
+        let card = if self.menu_keys.asking {
+            &self.menu_keys.card
+        } else if self.has_window() && over.is_rendered(window) {
+            over
+        } else {
             return false;
-        }
-        let card = &self.menu_keys.card;
+        };
         if forward {
             crate::keynav::next_within(card, window, cx);
         } else {

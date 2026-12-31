@@ -25,6 +25,7 @@ use parking_lot::Mutex;
 
 pub(super) use self::cells::Offer;
 use self::cells::Tables;
+use super::choices::Choices;
 use super::frame::FrameOf;
 use super::menu_keys::MenuButton;
 use super::spoken;
@@ -919,6 +920,7 @@ impl ProjectPane {
                 .debug_selector(|| "bar-rule-circles".to_owned())
                 .child(
                     Button::new("bar-rule-circles", label)
+                        .key_stop()
                         .variant(ButtonVariant::Danger)
                         .size(ButtonSize::Small)
                         .on_click(move |_, _, cx| {
@@ -942,14 +944,14 @@ impl ProjectPane {
             return None;
         }
         let pane = cx.entity().downgrade();
-        let close = Button::new("rule-circles-close", t!("props.close").into_owned()).on_click(
-            move |_, _, cx| {
+        let close = Button::new("rule-circles-close", t!("props.close").into_owned())
+            .key_stop()
+            .on_click(move |_, _, cx| {
                 let _ = pane.update(cx, |pane, cx| {
                     pane.circles_open = false;
                     cx.notify();
                 });
-            },
-        );
+            });
         let card = spoken::dialog(div().id("rule-circles"), t!("project.step_rules"))
             .debug_selector(|| "rule-circles".to_owned())
             .occlude()
@@ -1468,22 +1470,19 @@ impl ProjectPane {
             }))
     }
 
-    fn rule_when_chips(edit: &RuleEdit, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
-        let mut row = div().flex().flex_wrap().gap(theme::s_4());
+    fn rule_when_chips(edit: &RuleEdit, cx: &mut Context<Self>) -> Choices {
+        let row = div().flex().flex_wrap().gap(theme::s_4());
+        let row = spoken::one_of("rule-when", row, t!("project.rule_when"));
+        let mut row = Choices::new(row);
         for (id, label, when) in edit.conditions() {
             let on = edit.is_when(&when);
-            row = row.child(Self::rule_chip(
-                format!("rule-when-{id}"),
-                label,
-                on,
-                cx,
-                move |edit| {
-                    edit.when = when.clone();
-                    edit.chosen = true;
-                },
-            ));
+            let chip = Self::rule_chip(format!("rule-when-{id}"), label, on, cx, move |edit| {
+                edit.when = when.clone();
+                edit.chosen = true;
+            });
+            row = row.choice(chip, on);
         }
-        spoken::one_of("rule-when", row, t!("project.rule_when"))
+        row
     }
 
     fn rule_checkbox(

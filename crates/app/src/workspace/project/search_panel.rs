@@ -22,8 +22,8 @@ use arke_core::tags::{Tag, TagColor, TagId};
 use arke_core::{Entry, EntryKind, Fs};
 use arke_project::{AnswerValue, Checklist, TreeItem};
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, KeyDownEvent, SharedString, Window, div,
-    prelude::*,
+    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, SharedString, Window,
+    div, prelude::*,
 };
 
 use super::tables::{table_rows, table_steps};
@@ -68,6 +68,8 @@ pub(super) struct ProjectSearch {
     pub(super) running: bool,
     /// There was more to find than is listed.
     pub(super) full: bool,
+    /// What has the keyboard on the first of them.
+    pub(super) first: FocusHandle,
     /// Stops the search that runs.
     cancel: Arc<AtomicBool>,
 }
@@ -80,6 +82,7 @@ impl ProjectSearch {
             hits: Vec::new(),
             running: false,
             full: false,
+            first: cx.focus_handle(),
             cancel: Arc::default(),
         }
     }
@@ -404,7 +407,10 @@ impl ProjectPane {
                 }
                 panel.dismissed = false;
                 panel.strip_open = false;
-                window.focus(&self.focus, cx);
+                // On what was found, if that is there by now.
+                let first = &self.finding.first;
+                let found = !empty && !self.finding.hits.is_empty() && first.is_rendered(window);
+                window.focus(if found { first } else { &self.focus }, cx);
             }
         }
         cx.notify();

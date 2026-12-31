@@ -101,6 +101,9 @@ impl ProjectPane {
             .size(ButtonSize::Small)
             .on_click(cx.listener(move |pane, event: &ClickEvent, _, cx| {
                 pane.people.menu = Some((event.position(), account.clone()));
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    pane.menu_keys.rows.open();
+                }
                 cx.notify();
             }))
     }

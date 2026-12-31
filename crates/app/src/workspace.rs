@@ -678,7 +678,7 @@ impl Workspace {
             // A control that went away inside the page shown (a status line's Fix once fixed)
             // leaves the keyboard on the page, as a dialog keeps it: Tab goes on from there.
             if let Some(near) = near.as_ref()
-                && this.page_focus(cx).as_ref() == Some(near)
+                && (this.page_focus(cx).as_ref() == Some(near) || this.over_project(near, cx))
             {
                 window.focus(near, cx);
                 return;

@@ -20,6 +20,7 @@ use gpui::{
     uniform_list,
 };
 
+use super::super::choices::Choices;
 use super::super::frame::FrameOf;
 use super::super::rules::look;
 use super::super::{ProjectPane, choice_label, list_label, project_field, project_tag, spoken};
@@ -29,6 +30,7 @@ use super::{Access, Block, Picked, draw};
 use crate::a11y::{self, A11yExt as _};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonVariant};
+use crate::keynav::KeyStop as _;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -123,8 +125,8 @@ impl super::Tables {
 }
 
 /// A list of its own in the window.
-fn listed(id: &'static str, height: f32) -> Stateful<gpui::Div> {
-    div()
+fn listed(id: &'static str, height: f32) -> Choices {
+    let list = div()
         .id(id)
         .debug_selector(move || id.to_owned())
         .h(theme::scaled_px(height))
@@ -132,7 +134,8 @@ fn listed(id: &'static str, height: f32) -> Stateful<gpui::Div> {
         .border_1()
         .border_color(theme::line())
         .rounded(theme::r_4())
-        .p(theme::s_4())
+        .p(theme::s_4());
+    Choices::new(list).scrolls()
 }
 
 /// Something in a list to click.
@@ -688,8 +691,9 @@ impl ProjectPane {
     }
 
     /// What a click puts in the formula between its values.
-    fn builder_signs(cx: &mut Context<Self>) -> gpui::Div {
-        let mut signs = div().flex().flex_wrap().gap(theme::s_4());
+    fn builder_signs(cx: &mut Context<Self>) -> Choices {
+        let signs = div().id("builder-signs").flex().flex_wrap();
+        let mut signs = Choices::new(signs.gap(theme::s_4()));
         for (id, sign) in SIGNS {
             let id = format!("builder-sign-{id}");
             let sign = line(id, sign)
@@ -702,7 +706,7 @@ impl ProjectPane {
                 .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
                     pane.put_in_formula(sign, "", window, cx);
                 }));
-            signs = signs.child(sign);
+            signs = signs.choice(sign, false);
         }
         signs
     }
@@ -803,12 +807,7 @@ impl ProjectPane {
     }
 
     /// The functions that the search finds, under what they are for.
-    fn function_lines(
-        &self,
-        builder: &Builder,
-        height: f32,
-        cx: &mut Context<Self>,
-    ) -> Stateful<gpui::Div> {
+    fn function_lines(&self, builder: &Builder, height: f32, cx: &mut Context<Self>) -> Choices {
         let needle = builder.find.read(cx).text().trim().to_lowercase();
         let mut out = listed("builder-functions", height);
         let mut kind = None;
@@ -822,13 +821,13 @@ impl ProjectPane {
                 continue;
             }
             if kind.replace(function.kind) != Some(function.kind) {
-                out = out.child(look::heading(function.kind.label()).px(theme::s_6()));
+                out = out.other(look::heading(function.kind.label()).px(theme::s_6()));
             }
-            out = out.child(self.function_line(function, about.into_owned(), cx));
+            out = out.choice(self.function_line(function, about.into_owned(), cx), false);
         }
         if kind.is_none() {
             let none = t!("table.builder_none").into_owned();
-            out = out.child(muted(none).px(theme::s_6()).py(theme::s_4()));
+            out = out.other(muted(none).px(theme::s_6()).py(theme::s_4()));
         }
         out
     }
@@ -878,6 +877,7 @@ impl ProjectPane {
             .min_h(theme::h_ctl())
             .child(
                 line("builder-lists", t!("table.builder_lists").into_owned())
+                    .key_stop()
                     .child(t!("table.builder_lists").into_owned())
                     .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
                         pane.go_to(Place::Lists, cx);
@@ -900,6 +900,7 @@ impl ProjectPane {
         let id = list.clone();
         out = out.child(look::sign(Icon::ChevronRight)).child(
             line("builder-list", title.clone())
+                .key_stop()
                 .min_w_0()
                 .truncate()
                 .child(title)
@@ -951,7 +952,7 @@ impl ProjectPane {
         height: f32,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Stateful<gpui::Div> {
+    ) -> Choices {
         let mut out = listed("builder-values", height);
         let Some(open) = &self.checklist else {
             return out;
@@ -966,19 +967,20 @@ impl ProjectPane {
             }
             let title = list_label(path, &list.title);
             let id = list.id.clone();
-            out = out.child(
+            out = out.choice(
                 line(format!("builder-list-{id}"), title.clone())
                     .child(look::list_look(path, title, window, cx))
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         pane.go_to(Place::Steps(id.clone()), cx);
                     })),
+                false,
             );
         }
         if self.project_tags().is_empty() {
             return out;
         }
         let tags = t!("project.step_tags").into_owned();
-        out.child(
+        out.choice(
             line("builder-tags", tags.clone())
                 .flex()
                 .items_center()
@@ -988,28 +990,24 @@ impl ProjectPane {
                 .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
                     pane.go_to(Place::Tags, cx);
                 })),
+            false,
         )
     }
 
     /// The project's tags with how many cells have each. A click puts one in the formula, with the
     /// function that adds up what has it unless there is one before it.
-    fn builder_tag_lines(
-        &self,
-        builder: &Builder,
-        height: f32,
-        cx: &mut Context<Self>,
-    ) -> Stateful<gpui::Div> {
+    fn builder_tag_lines(&self, builder: &Builder, height: f32, cx: &mut Context<Self>) -> Choices {
         let mut out = listed("builder-values", height);
         let mut tags: Vec<_> = self.project_tags().iter().collect();
         if tags.is_empty() {
             let none = t!("table.builder_no_tags").into_owned();
-            return out.child(muted(none).px(theme::s_6()).py(theme::s_4()));
+            return out.other(muted(none).px(theme::s_6()).py(theme::s_4()));
         }
         tags.sort_by_key(|tag| tag.name.to_lowercase());
         for tag in tags {
             let count = builder.worked.tag_count(tag.id);
             let name = format!("\"{}\"", tag.name.replace('"', "\"\""));
-            out = out.child(
+            out = out.choice(
                 line(format!("builder-tag-{}", tag.id), tag.name.clone())
                     .flex()
                     .gap(theme::s_8())
@@ -1018,6 +1016,7 @@ impl ProjectPane {
                     .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
                         pane.put_tag(&name, window, cx);
                     })),
+                false,
             );
         }
         out
@@ -1043,7 +1042,7 @@ impl ProjectPane {
         list: &str,
         height: f32,
         cx: &mut Context<Self>,
-    ) -> Stateful<gpui::Div> {
+    ) -> Choices {
         let mut out = listed("builder-values", height);
         let held = self.list_with(list).map(|(_, held)| held);
         let judged = self.judged();
@@ -1058,7 +1057,7 @@ impl ProjectPane {
             .peekable();
         if leaves.peek().is_none() {
             let none = t!("table.builder_no_steps").into_owned();
-            return out.child(muted(none).px(theme::s_6()).py(theme::s_4()));
+            return out.other(muted(none).px(theme::s_6()).py(theme::s_4()));
         }
         for group in held.iter().flat_map(|held| &held.groups) {
             let mut title = Some(&group.title);
@@ -1066,29 +1065,37 @@ impl ProjectPane {
                 leaves.next_if(|leaf| group.steps.iter().any(|step| step.id == leaf.step.id))
             {
                 if let Some(title) = title.take().filter(|title| !title.is_empty()) {
-                    out = out.child(look::group_look(title).p(theme::s_6()));
+                    out = out.other(look::group_look(title).p(theme::s_6()));
                 }
-                out = out.child(Self::builder_step_line(&leaf, cx));
+                let (row, chips) = Self::builder_step_line(&leaf, cx);
+                out = out.choice(row, false);
+                if let Some(chips) = chips {
+                    out = out.other(chips);
+                }
             }
         }
         out
     }
 
-    fn builder_step_line(leaf: &Leaf<'_>, cx: &mut Context<Self>) -> gpui::Div {
+    fn builder_step_line(
+        leaf: &Leaf<'_>,
+        cx: &mut Context<Self>,
+    ) -> (Stateful<gpui::Div>, Option<gpui::Div>) {
         let step = leaf.step;
         let id = step.id.clone();
         let look = look::step_look(&step.code, &step.text, step.answer_type);
         let row = line(format!("builder-step-{id}"), step.text.clone());
         if table_of(step).is_some() {
-            return div().child(row.child(look).on_click(cx.listener(
-                move |pane, _: &ClickEvent, _, cx| {
+            let row = row
+                .child(look)
+                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                     let builder = pane.tables.builder.as_ref();
                     let place = builder.and_then(|held| pane.cells_of(&id, held.defines));
                     if let Some(place) = place {
                         pane.go_to(place, cx);
                     }
-                },
-            )));
+                }));
+            return (row, None);
         }
         let answer = match leaf.value {
             Some(arke_project::AnswerValue::Choice(choice)) => choice_label(choice),
@@ -1119,17 +1126,16 @@ impl ProjectPane {
             Some(chip.into_any_element())
         });
         let chips: Vec<AnyElement> = chips.collect();
-        div().child(row).when(!chips.is_empty(), |d| {
-            d.child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(theme::s_4())
-                    .px(theme::s_6())
-                    .pb(theme::s_4())
-                    .children(chips),
-            )
-        })
+        let chips = (!chips.is_empty()).then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(theme::s_4())
+                .px(theme::s_6())
+                .pb(theme::s_4())
+                .children(chips)
+        });
+        (row, chips)
     }
 
     fn focus_formula(&self, window: &mut Window, cx: &mut Context<Self>) {

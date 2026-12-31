@@ -1082,8 +1082,9 @@ fn the_builder_goes_on_with_the_open_cell(cx: &mut TestAppContext) {
     press_drawn(cx, "cell-menu-column-formula".into());
     press_drawn(cx, builder.clone());
     write(cx, "B3*2");
-    // Tab goes on to the search of the window.
-    keys(cx, "tab");
+    // Tab goes on to the signs, and from there to the search of the window.
+    keys(cx, "tab tab");
+
     write(cx, "xlook");
     assert!(cx.debug_bounds("builder-fn-SUM").is_none());
     assert!(cx.debug_bounds("builder-fn-XLOOKUP").is_some());
