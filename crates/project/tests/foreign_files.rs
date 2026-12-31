@@ -435,6 +435,85 @@ fn a_link_to_a_folder_elsewhere_still_shows_what_is_in_it() {
     assert!(seen.contains_key(".slide-docs/Two/2025/a.txt"), "{seen:?}");
 }
 
+/// The tree says of each item what the item itself says, however it was found out.
+#[test]
+fn the_tree_says_of_each_item_what_is_so() {
+    fn look(item: &TreeItem, out: &mut Vec<String>) {
+        let meta = fs::metadata(&item.path).unwrap();
+        assert_eq!(item.is_dir, meta.is_dir(), "{item:?}");
+        let size = if meta.is_dir() { 0 } else { meta.len() };
+        assert_eq!(item.size, size, "{:?}", item.path);
+        let modified = meta.modified().unwrap();
+        let modified = modified.duration_since(SystemTime::UNIX_EPOCH).unwrap();
+        assert_eq!(item.modified, Some(modified.as_secs()), "{:?}", item.path);
+        out.push(item.name.clone());
+        for child in &item.children {
+            look(child, out);
+        }
+    }
+    let (dir, root) = empty();
+    let docs = docs_dir(&root);
+    let old = |path: &Path, days: u64| {
+        let time = SystemTime::now() - Duration::from_secs(days * 86_400);
+        let mut open = fs::File::options();
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt as _;
+            // What it takes to open a folder.
+            open.write(true).custom_flags(0x0200_0000);
+        }
+        #[cfg(unix)]
+        open.read(true);
+        open.open(path).unwrap().set_modified(time).unwrap();
+    };
+    create_checklist(&root, &docs, "Bank", &me()).unwrap();
+    let folder = create_folder(&root, &docs, "Cash", &me()).unwrap();
+    fs::write(folder.join("Κλειδιά.txt"), "abc").unwrap();
+    fs::write(docs.join("empty.txt"), "").unwrap();
+    old(&folder.join("Κλειδιά.txt"), 400);
+    old(&folder, 30);
+    let mut names = vec!["Bank.list", "Cash", "empty.txt", "Κλειδιά.txt"];
+    // A path longer than Windows used to take.
+    let long = "a".repeat(120);
+    let deep = docs.join(&long).join(&long);
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(deep.join("deep.txt"), "deep down").unwrap();
+    names.extend([long.as_str(), long.as_str(), "deep.txt"]);
+    // A folder and a file elsewhere: what counts is how old they are, not the links to them.
+    let outside = dir.path().join("Received");
+    fs::create_dir(&outside).unwrap();
+    fs::write(outside.join("letter.txt"), "a letter").unwrap();
+    old(&outside, 90);
+    link(&docs.join("Link"), &outside);
+    names.extend(["Link", "letter.txt"]);
+    let to_file = docs.join("Linked.txt");
+    #[cfg(windows)]
+    // Only some may make one.
+    let linked = std::os::windows::fs::symlink_file(outside.join("letter.txt"), &to_file).is_ok();
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(outside.join("letter.txt"), &to_file).is_ok();
+    names.extend(linked.then_some("Linked.txt"));
+    // Hidden by an attribute it is shown all the same, and by a dot it is not.
+    fs::write(docs.join(".hidden"), "x").unwrap();
+    let hidden = docs.join("hidden.txt");
+    fs::write(&hidden, "still shown").unwrap();
+    #[cfg(windows)]
+    {
+        let mut hide = std::process::Command::new("attrib");
+        assert!(hide.arg("+h").arg(&hidden).status().unwrap().success());
+    }
+    names.push("hidden.txt");
+
+    let tree = list_tree(&root).unwrap();
+    let mut seen = Vec::new();
+    for child in &tree.children {
+        look(child, &mut seen);
+    }
+    names.sort_unstable();
+    seen.sort_unstable();
+    assert_eq!(seen, names);
+}
+
 #[test]
 fn a_library_with_a_link_that_leads_back_is_published_and_copied() {
     let world = world();

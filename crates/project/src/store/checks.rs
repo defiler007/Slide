@@ -15,6 +15,12 @@ use super::{
 /// Documents Slide knows that are no longer there, though nobody moved or deleted them in Slide.
 #[must_use]
 pub fn missing_files(root: &Path) -> Vec<PathBuf> {
+    missing_but(root, |_| false)
+}
+
+/// [`missing_files`], for when those whose keys are `found` were just seen to be there. Any other is
+/// looked for: it can be there in other capitals, or have come since.
+pub(super) fn missing_but(root: &Path, found: impl Fn(&str) -> bool) -> Vec<PathBuf> {
     // A project folder that cannot be reached is not a project whose files were deleted.
     if fs::read_dir(docs_dir(root)).is_err() {
         return Vec::new();
@@ -25,6 +31,7 @@ pub fn missing_files(root: &Path) -> Vec<PathBuf> {
     }
     file.items
         .keys()
+        .filter(|key| !found(key))
         .filter(|key| !super::is_passing(key.rsplit('/').next().unwrap_or(key)))
         .filter_map(|key| place_in(root, key))
         .filter(|path| matches!(path.try_exists(), Ok(false)))

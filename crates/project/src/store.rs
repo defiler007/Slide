@@ -54,7 +54,7 @@ mod trial;
 mod undo;
 mod updates;
 
-use checks::{Record, note_checks_kept, read_record};
+use checks::{Record, missing_but, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
 pub use codes::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
@@ -945,11 +945,13 @@ fn read_tree(
     docs: &Path,
     order: &TreeOrder,
 ) -> Result<TreeItem, Error> {
-    read_item(path, is_root, docs, order, &Way::from(path))
+    let meta = fs::metadata(path).ok();
+    read_item(path, meta, is_root, docs, order, &Way::from(path))
 }
 
 fn read_item(
     path: &Path,
+    meta: Option<fs::Metadata>,
     is_root: bool,
     docs: &Path,
     order: &TreeOrder,
@@ -959,8 +961,6 @@ fn read_item(
         || path.to_string_lossy().into_owned(),
         |n| n.to_string_lossy().into_owned(),
     );
-    // Asked once: every item of the project is looked at here on each reload.
-    let meta = fs::metadata(path).ok();
     let is_dir = meta.as_ref().is_some_and(fs::Metadata::is_dir);
     let mut children = Vec::new();
     if is_dir {
@@ -979,7 +979,7 @@ fn read_item(
                 continue;
             }
             let item = way.go(&child, is_link(&entry), |way| {
-                read_item(&child, false, docs, order, way)
+                read_item(&child, look_at(&entry), false, docs, order, way)
             });
             children.push(item.unwrap_or_else(|| {
                 // It leads back to a folder that it is in.
@@ -1006,6 +1006,28 @@ fn read_item(
         modified,
         children,
     })
+}
+
+/// What there is to say about an entry of a folder. Each reload asks this of every item of the
+/// project, and Windows has told it of the files along with the folder. That size and time can be old
+/// while a program still writes to the file, or after one wrote to it by another name that it has:
+/// good enough to be shown, but not to tell whether a file changed ([`file_facts`] does). The time of
+/// a folder can stay old for long, and a link has only its own: they are asked themselves.
+fn look_at(entry: &fs::DirEntry) -> Option<fs::Metadata> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        use windows::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+        };
+        let asked = FILE_ATTRIBUTE_DIRECTORY.0 | FILE_ATTRIBUTE_REPARSE_POINT.0;
+        if let Ok(meta) = entry.metadata()
+            && meta.file_attributes() & asked == 0
+        {
+            return Some(meta);
+        }
+    }
+    fs::metadata(entry.path()).ok()
 }
 
 /// Files other programs keep beside the documents for a while (Word's `~$` files) or for themselves
@@ -3338,6 +3360,8 @@ pub struct DocumentScan {
     pub hashed: u64,
     /// [`docs_fingerprint`] of the documents as the scan found them.
     pub fingerprint: u64,
+    /// What [`missing_files`] says. Only those are looked for that the scan did not come across.
+    pub missing: Vec<PathBuf>,
 }
 
 /// Integrity of every file in `.slide-docs`, keyed like sign-offs.
@@ -3513,6 +3537,7 @@ pub fn scan_documents(root: &Path, progress: &mut dyn FnMut(u64, u64)) -> Docume
     write_scanned_stamps(root, stamps_now);
     write_scanned_signs(root, &signs_now);
     DocumentScan {
+        missing: missing_but(root, |key| out.contains_key(key)),
         integrity: out,
         hashed,
         fingerprint,

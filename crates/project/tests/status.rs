@@ -209,6 +209,17 @@ fn files_removed_outside_slide_are_reported_until_accepted() {
     assert!(missing_files(&held.root).is_empty(), "deleted in Slide");
     fs::remove_file(&path).unwrap();
     assert_eq!(missing_files(&held.root), std::slice::from_ref(&path));
+    let scan = || arke_project::scan_documents(&held.root, &mut |_, _| {}).missing;
+    assert_eq!(scan(), std::slice::from_ref(&path));
+    fs::write(&path, "again").unwrap();
+    assert!(scan().is_empty(), "it is there again");
+    fs::remove_file(&path).unwrap();
+    // On Windows it is the same file in capitals.
+    let capitals = file(&held, "c.txt", "here");
+    assert_eq!(scan(), std::slice::from_ref(&path));
+    fs::rename(&capitals, capitals.with_file_name("C.txt")).unwrap();
+    assert_eq!(scan(), missing_files(&held.root));
+    fs::rename(capitals.with_file_name("C.txt"), &capitals).unwrap();
     forget_missing(&held.root, &[path], &held.me).unwrap();
     assert!(missing_files(&held.root).is_empty());
     let history = load_history(&held.root).unwrap();

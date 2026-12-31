@@ -1887,9 +1887,8 @@ impl ProjectPane {
                         if let Some(progress) = progress {
                             progress.finish_work();
                         }
-                        let missing = arke_project::missing_files(&root);
                         let lost = arke_project::checks_lost(&root);
-                        (integrity, scan.fingerprint, missing, lost)
+                        (integrity, scan.fingerprint, scan.missing, lost)
                     }
                 })
                 .await;
