@@ -70,6 +70,20 @@ impl Verdict {
     #[must_use]
     pub fn of(lists: &[Placed<'_>]) -> Self {
         let (sources, book) = sources(lists);
+        Self::judge(lists, &sources, &book)
+    }
+
+    /// As [`Self::of`], and whether it can be another one later, with nothing changed but the time.
+    #[must_use]
+    pub fn of_now(lists: &[Placed<'_>]) -> (Self, bool) {
+        let (sources, book) = sources(lists);
+        let cells = sources.iter().filter_map(Source::cell);
+        let steps: Vec<&str> = cells.map(|(step, _)| step).collect();
+        let by_time = book.goes_by_time(&steps);
+        (Self::judge(lists, &sources, &book), by_time)
+    }
+
+    fn judge(lists: &[Placed<'_>], sources: &[Source<'_>], book: &Book) -> Self {
         if sources.is_empty() {
             return Self::default();
         }
@@ -79,13 +93,7 @@ impl Verdict {
         // chain of rules needs a round for each of its links.
         loop {
             let last = &seen[seen.len() - 1];
-            let next = pass(
-                lists,
-                &sources,
-                last,
-                &figures(&sources, &book, last),
-                &free,
-            );
+            let next = pass(lists, sources, last, &figures(sources, book, last), &free);
             if seen.last() == Some(&next) {
                 return next;
             }
@@ -97,7 +105,7 @@ impl Verdict {
                 continue;
             };
             // Those that hide each other stay, and the rest is judged again with them.
-            if free.add_circle(lists, &sources, &book, &seen[from..]) {
+            if free.add_circle(lists, sources, book, &seen[from..]) {
                 seen = vec![Self::default()];
                 continue;
             }

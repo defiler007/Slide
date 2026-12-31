@@ -923,6 +923,19 @@ impl Book {
         })
     }
 
+    /// Whether what [`Self::work_out`] finds for these steps can be something else later, with
+    /// nothing changed but the time.
+    #[must_use]
+    pub fn goes_by_time(&self, steps: &[&str]) -> bool {
+        let by_time = |sheet: &Sheet| sheet.formulas().any(|cell| goes_by_time(&cell.text));
+        // Few tables ask for the time, and then nothing is left to find out.
+        self.sheets.iter().any(by_time)
+            && self
+                .needed(steps)
+                .iter()
+                .any(|ix| by_time(&self.sheets[*ix]))
+    }
+
     /// What formulas in the table `from` call the table `to`.
     fn called(&self, from: usize, to: usize) -> &str {
         let sheet = &self.sheets[to];
@@ -1034,6 +1047,8 @@ impl Book {
                 wait.extend(self.taken_by(ix, &cell.text, &mut tags));
             }
         }
+        // Whoever asks for the same tables asks for the same, whichever step they begin with.
+        out.sort_unstable();
         out
     }
 
@@ -1763,8 +1778,8 @@ pub(super) enum Put {
 struct Asked {
     sheets: Vec<String>,
     puts: Vec<((u32, i32, i32), Put)>,
-    /// The minute it was asked in: some functions are about the time.
-    minute: u64,
+    /// The minute it was asked in, if any of it goes by the time.
+    minute: Option<u64>,
     /// The time zone that they tell it in.
     zone: String,
 }
@@ -1785,13 +1800,31 @@ const MOST_KNOWN: usize = 12;
 /// not tried again each minute.
 static TOO_MUCH: Mutex<VecDeque<(Arc<Asked>, bool)>> = Mutex::new(VecDeque::new());
 
+/// Whether a formula can come to something else later with nothing changed: these are all the
+/// functions of the engine that ask for the time or for a random number. It may say so of one
+/// that only has such a word in a text.
+fn goes_by_time(formula: &str) -> bool {
+    let text = formula.as_bytes();
+    let has = |word: &[u8]| {
+        let mut parts = text.windows(word.len());
+        parts.any(|part| part.eq_ignore_ascii_case(word))
+    };
+    // The last is also how `RANDBETWEEN` and `RANDARRAY` begin.
+    has(b"TODAY") || has(b"NOW") || has(b"RAND")
+}
+
 /// What the formulas among `puts` come to, in their order. `None` if the engine fails.
 fn figures_of(sheets: Vec<String>, puts: Vec<((u32, i32, i32), Put)>) -> Option<Arc<Vec<Figure>>> {
+    // All that a formula can reach is here, however it names it.
+    let by_time = puts.iter().any(|(_, what)| match what {
+        Put::Formula(formula) | Put::Beside(formula) => goes_by_time(formula),
+        Put::Number(_) | Put::Text(_) => false,
+    });
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let asked = Arc::new(Asked {
         sheets,
         puts,
-        minute: now.map_or(0, |now| now.as_secs() / 60),
+        minute: by_time.then(|| now.map_or(0, |now| now.as_secs() / 60)),
         zone: zone_here(),
     });
     let known = |held: &Known| {
@@ -2372,7 +2405,7 @@ mod tests {
         let asked = Asked {
             sheets: vec!["T1".to_owned()],
             puts: vec![((1, 1, 1), Put::Formula(formula.to_owned()))],
-            minute: 0,
+            minute: None,
             zone: zone.to_owned(),
         };
         match engine(&asked, Run::All).unwrap()[0] {

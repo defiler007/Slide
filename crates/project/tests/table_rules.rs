@@ -712,3 +712,38 @@ fn any_rules_come_to_an_end() {
     }
     assert!(hid > 1000, "{hid}");
 }
+
+/// Only what goes by the time is worked out anew when a minute is over, through however many
+/// formulas it does.
+#[test]
+fn what_depends_on_the_time_is_known() {
+    let sheet = sheet();
+    sheet.write("B", &[("A1", "=1+2"), ("B1", "=A1*2")]);
+    sheet.write("A", &[("C1", "='B'!B1"), ("C3", "=C1+1")]);
+    sheet.hide("A", Some("C3"), RuleWhen::More("1".into()), &["B3"], &[]);
+    let by_time = || {
+        let held = sheet.now();
+        let [a, b] = ["A", "B"].map(|code| step_in(&held, code).id);
+        let book = Book::of_lists([&held]);
+        let (verdict, rules) = Verdict::of_now(&[Placed::untagged(&held)]);
+        assert_eq!(verdict, Verdict::of(&[Placed::untagged(&held)]));
+        [
+            rules,
+            book.goes_by_time(&[a.as_str()]),
+            book.goes_by_time(&[b.as_str()]),
+        ]
+    };
+    assert_eq!(by_time(), [false; 3]);
+    // Nothing takes from there, but it is in the same table.
+    sheet.write("A", &[("A6", "=TODAY()")]);
+    assert_eq!(by_time(), [true, true, false]);
+    sheet.write("A", &[("A6", "")]);
+    for formula in ["=YEAR(NOW())", "=RANDBETWEEN(1,9)", "=IF(1>2,TODAY(),3)"] {
+        sheet.write("B", &[("A1", formula)]);
+        assert_eq!(by_time(), [true; 3], "{formula}");
+    }
+    // A reference that is only put together when it is worked out.
+    sheet.write("B", &[("A1", "3"), ("C6", "=TODAY()")]);
+    sheet.write("A", &[("C1", "=INDIRECT(ADDRESS(1,1))+'B'!A1")]);
+    assert_eq!(by_time(), [true; 3]);
+}
