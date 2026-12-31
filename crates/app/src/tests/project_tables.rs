@@ -2806,3 +2806,26 @@ fn the_rules_are_judged_only_for_what_they_go_by(cx: &mut TestAppContext) {
     let_refresh(cx);
     assert_eq!(judged(cx), before + 1);
 }
+
+/// The history has a file for each change: the page is there before it was read, and it follows.
+#[gpui::test]
+fn the_history_comes_after_the_page(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "project-history".into());
+    wait_for_row(cx, "project-history-line-0");
+    let lines = |cx: &mut VisualTestContext| {
+        let line = |ix: &usize| drawn(format!("project-history-line-{ix}"));
+        (0..12)
+            .take_while(|ix| cx.debug_bounds(line(ix)).is_some())
+            .count()
+    };
+    let before = lines(cx);
+    assert!(before < 12);
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "5");
+    let_refresh(cx);
+    assert_eq!(lines(cx), before + 1);
+}

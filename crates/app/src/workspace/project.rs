@@ -249,6 +249,7 @@ pub(crate) struct ProjectPane {
     history: Vec<arke_project::HistoryEvent>,
     /// What was read of the history, so that a reload only opens the files that are new.
     history_cache: Arc<parking_lot::Mutex<arke_project::HistoryCache>>,
+    history_read: history::Read,
     loading: bool,
     shell: Arc<dyn Shell>,
     fs: Arc<dyn Fs>,
@@ -726,7 +727,6 @@ struct Loaded {
     read_only: Option<arke_project::Error>,
     project: OpenProject,
     tree: Option<TreeItem>,
-    history: Vec<arke_project::HistoryEvent>,
     checklist: Option<(PathBuf, Checklist)>,
     /// The open checklist is no longer where it was.
     list_gone: bool,
@@ -1546,6 +1546,7 @@ impl ProjectPane {
             people: members::People::default(),
             history: Vec::new(),
             history_cache: Arc::default(),
+            history_read: history::Read::default(),
             loading: true,
             shell,
             fs,
@@ -1777,7 +1778,6 @@ impl ProjectPane {
             .clone()
             .or_else(|| first.then(|| path.clone()));
         let asked_list = keep_list.clone();
-        let history = Arc::clone(&self.history_cache);
         let settle_opens = !self.opens_settled;
         self.opens_settled = true;
         cx.spawn_in(window, async move |this, cx| {
@@ -1789,7 +1789,7 @@ impl ProjectPane {
                         if settle_opens && let Ok(project) = arke_project::open_project(&path) {
                             arke_project::reseal_project_opens(&project.root, &actor);
                         }
-                        load_pane(&path, keep_list.as_deref(), &history, &actor)
+                        load_pane(&path, keep_list.as_deref(), &actor)
                     }
                 })
                 .await;
@@ -1994,7 +1994,6 @@ impl ProjectPane {
                     self.error = Some(error_text(error));
                 }
                 self.pending = member.is_some_and(|m| m.status != MemberStatus::Approved);
-                self.history = loaded.history;
                 let tags = |state: &arke_project::ProjectState| {
                     (state.tags.clone(), state.file_tags.clone())
                 };
@@ -2035,6 +2034,7 @@ impl ProjectPane {
                 self.setup_needed =
                     !self.setup_put_off && wants_setup(&loaded.project.state, &actor.account);
                 self.project = Some(loaded.project);
+                self.read_history(cx);
                 self.guard_library(window, cx);
                 if loaded.list_gone {
                     self.open_list_gone(cx);
@@ -3261,22 +3261,7 @@ impl ProjectPane {
                 self.list_saved_at = self.reload_token;
                 self.refresh_open_checklist(list, cx);
                 self.refresh_lists(cx);
-                if let Some(project) = self.project.clone() {
-                    let root = project.root;
-                    let cache = Arc::clone(&self.history_cache);
-                    cx.spawn(async move |this, cx| {
-                        let history = cx
-                            .background_spawn(async move {
-                                cache.lock().load(&root).unwrap_or_default()
-                            })
-                            .await;
-                        let _ = this.update(cx, |pane, cx| {
-                            pane.history = history;
-                            cx.notify();
-                        });
-                    })
-                    .detach();
-                }
+                self.read_history(cx);
             }
             Err(arke_project::Error::Conflict { latest, step_id }) => {
                 let was = self.checklist.as_ref().and_then(|list| list.step(&step_id));
@@ -4781,13 +4766,18 @@ impl ProjectPane {
                 .flex()
                 .flex_col()
                 .gap(theme::s_4());
-            for event in self.history.iter().rev().take(12) {
+            if self.history.is_empty() && self.history_read != history::Read::Not {
+                let waits = t!("info.loading").into_owned();
+                lines = lines.child(div().text_size(theme::fs_12()).child(waits));
+            }
+            for (ix, event) in self.history.iter().rev().take(12).enumerate() {
                 let when = format_unix(&*self.shell, event.at);
                 let line = history::history_line(event, &when, &self.project_steps);
                 lines = lines.child(
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_subtle())
+                        .debug_selector(|| format!("project-history-line-{ix}"))
                         .child(line),
                 );
             }
@@ -4815,6 +4805,7 @@ impl ProjectPane {
         col.child(
             div()
                 .id("project-history")
+                .debug_selector(|| "project-history".to_owned())
                 .flex()
                 .items_center()
                 .gap(theme::s_6())
@@ -12977,7 +12968,6 @@ fn make_project(
 fn load_pane(
     path: &Path,
     keep_list: Option<&Path>,
-    history: &parking_lot::Mutex<arke_project::HistoryCache>,
     actor: &Actor,
 ) -> Result<Loaded, arke_project::Error> {
     let mut project = arke_project::open_project(path)?;
@@ -12994,7 +12984,6 @@ fn load_pane(
         }
     }
     let tree = arke_project::list_tree(&project.root).ok();
-    let history = history.lock().load(&project.root).unwrap_or_default();
     let signoffs = arke_project::load_signoffs(&project.root);
     let read = tree.as_ref().map(arke_project::checklists_with_results);
     let (lists, results) = read.unwrap_or_else(|| (Vec::new(), Ok(())));
@@ -13024,7 +13013,6 @@ fn load_pane(
         read_only,
         project,
         tree,
-        history,
         checklist,
         list_gone,
         list_error,

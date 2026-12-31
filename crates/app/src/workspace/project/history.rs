@@ -6,13 +6,52 @@
 //! what kind of change it was is kept too, and that is said in the language of who reads it.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use arke_project::{HistoryEvent, Role, StepRef};
+use gpui::{AppContext as _, Context};
 
-use super::role_label;
+use super::{ProjectPane, role_label};
 
 /// How many of the codes that changed are listed with a change.
 const CODES_TOLD: usize = 4;
+
+/// Whether the history is being read now.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Read {
+    #[default]
+    Not,
+    Now,
+    /// And once more after that: something was done since it began.
+    Again,
+}
+
+impl ProjectPane {
+    /// Reads the history again. It has a file for each change, so the page does not wait for it.
+    pub(super) fn read_history(&mut self, cx: &mut Context<Self>) {
+        let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
+            return;
+        };
+        if self.history_read != Read::Not {
+            self.history_read = Read::Again;
+            return;
+        }
+        self.history_read = Read::Now;
+        let cache = Arc::clone(&self.history_cache);
+        let read = cx.background_spawn(async move { cache.lock().load(&root).unwrap_or_default() });
+        cx.spawn(async move |this, cx| {
+            let history = read.await;
+            let _ = this.update(cx, |pane, cx| {
+                pane.history = history;
+                if std::mem::take(&mut pane.history_read) == Read::Again {
+                    pane.read_history(cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
 
 /// One change in words: when, who, what, and what it was done to where that has a name.
 pub(crate) fn history_line(event: &HistoryEvent, when: &str, steps: &[StepRef]) -> String {
