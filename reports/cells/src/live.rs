@@ -4,6 +4,7 @@
 
 //! Follows a project, so that a report shows what is saved in Slide at once.
 
+use std::fs::{DirEntry, Metadata};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -374,12 +375,14 @@ fn data_files(root: &Path) -> Vec<PathBuf> {
 /// Sums up the files that values come from: checklists, the project file and [`data_files`]. Other
 /// documents may be many and change nothing.
 fn files_print(root: &Path) -> u64 {
-    let mut files = data_files(root);
+    let of_data = |path: PathBuf| {
+        let about = std::fs::metadata(&path).ok();
+        (path, about)
+    };
+    let mut files: Vec<_> = data_files(root).into_iter().map(of_data).collect();
     let here = std::fs::read_dir(root).into_iter().flatten().flatten();
-    files.extend(
-        here.map(|entry| entry.path())
-            .filter(|path| is_slide_path(path)),
-    );
+    let here = here.filter(|entry| is_slide_path(&entry.path()));
+    files.extend(here.map(|entry| (entry.path(), about(&entry))));
     let mut folders = vec![docs_dir(root)];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
@@ -387,20 +390,30 @@ fn files_print(root: &Path) -> u64 {
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 folders.push(path);
             } else if is_list_path(&path) {
-                files.push(path);
+                files.push((path, about(&entry)));
             }
         }
     }
-    files.sort();
+    files.sort_by(|(a, _), (b, _)| a.cmp(b));
     let mut sum = DefaultHasher::new();
-    for path in files {
-        let about = std::fs::metadata(&path).ok();
+    for (path, about) in files {
         about
             .map(|about| (about.len(), about.modified().ok()))
             .hash(&mut sum);
         path.hash(&mut sum);
     }
     sum.finish()
+}
+
+/// What there is to know of a file in a folder. Windows tells that with the names in the folder, so
+/// that no file has to be asked, but of a link it does not tell what the link leads to.
+fn about(entry: &DirEntry) -> Option<Metadata> {
+    let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+    if cfg!(windows) && !is_link {
+        entry.metadata().ok()
+    } else {
+        std::fs::metadata(entry.path()).ok()
+    }
 }
 
 /// Watches the project's own folder with all in it. A watch of a folder further down would keep
@@ -423,4 +436,46 @@ fn watch(root: &Path, words: Sender<Word>) -> Option<RecommendedWatcher> {
     .ok()?;
     watcher.watch(root, RecursiveMode::Recursive).ok()?;
     Some(watcher)
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "a test may stop at the first thing that is wrong"
+)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_look_at_the_files_sees_each_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let docs = docs_dir(dir.path()).join("Folder");
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::create_dir_all(dir.path().join(DATA_DIR)).unwrap();
+        let list = docs.join("Loans.list");
+        let mut seen = vec![files_print(dir.path())];
+        let mut look = |what: &str| {
+            let print = files_print(dir.path());
+            assert_eq!(print, files_print(dir.path()), "{what}: twice the same");
+            assert!(!seen.contains(&print), "{what}");
+            seen.push(print);
+        };
+        std::fs::write(&list, "one").unwrap();
+        look("a new checklist");
+        std::fs::write(&list, "longer").unwrap();
+        look("another length");
+        let later = std::time::SystemTime::now() + Duration::from_secs(5);
+        let file = std::fs::File::options().write(true).open(&list).unwrap();
+        file.set_modified(later).unwrap();
+        drop(file);
+        look("another time");
+        std::fs::write(&data_files(dir.path())[0], "tags").unwrap();
+        look("a file of the project");
+        std::fs::remove_file(&list).unwrap();
+        look("a checklist that is gone");
+        // Other documents change nothing.
+        let print = files_print(dir.path());
+        std::fs::write(docs.join("Letter.docx"), "letter").unwrap();
+        assert_eq!(files_print(dir.path()), print);
+    }
 }
