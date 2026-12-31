@@ -620,6 +620,8 @@ struct TagDialog {
     /// Whether a new tag is on its way to the project, or one is being deleted. A new one is
     /// ticked once it is there.
     adding: bool,
+    /// The dialog was applied with a name still typed: it is done once that tag is there.
+    applies: bool,
     name: Entity<TextInput>,
     emoji: String,
     color: u32,
@@ -6227,9 +6229,15 @@ impl ProjectPane {
             input
         });
         for input in [&name, &hex] {
-            cx.subscribe_in(input, window, |pane, _, event, window, cx| {
-                if matches!(event, InputEvent::Cancel) {
-                    pane.close_tag_dialog(window, cx);
+            cx.subscribe_in(input, window, |pane, input, event, window, cx| {
+                let dialog = pane.tag_dialog.as_ref();
+                let is_name = dialog.is_some_and(|dialog| dialog.name == *input);
+                match event {
+                    InputEvent::Cancel => pane.close_tag_dialog(window, cx),
+                    InputEvent::Confirm if is_name => pane.add_project_tag(window, cx),
+                    // The button that adds the tag wants a name.
+                    InputEvent::Changed if is_name => cx.notify(),
+                    _ => {}
                 }
             })
             .detach();
@@ -6247,6 +6255,7 @@ impl ProjectPane {
             selected,
             touched: HashSet::new(),
             adding: false,
+            applies: false,
             name,
             emoji: PLAIN_TAG.into(),
             color: theme::ACCENT_PRESETS[0].1,
@@ -6409,8 +6418,9 @@ impl ProjectPane {
             .child(
                 Button::new("tag-add", t!("project.tags_add").to_string())
                     .key_stop()
-                    .on_click(move |_, _, cx| {
-                        let _ = add.update(cx, Self::add_project_tag);
+                    .disabled(adding || dialog.name.read(cx).text().trim().is_empty())
+                    .on_click(move |_, window, cx| {
+                        let _ = add.update(cx, |pane, cx| pane.add_project_tag(window, cx));
                     }),
             );
         if let Some(project) = &self.project {
@@ -6660,7 +6670,7 @@ impl ProjectPane {
         )
     }
 
-    fn add_project_tag(&mut self, cx: &mut Context<Self>) {
+    fn add_project_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(dialog) = self.tag_dialog.as_mut().filter(|dialog| !dialog.adding) else {
             return;
         };
@@ -6683,7 +6693,7 @@ impl ProjectPane {
         let field = dialog.name.entity_id();
         cx.notify();
         let actor = actor(cx);
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let saved = cx
                 .background_spawn({
                     let root = root.clone();
@@ -6692,10 +6702,12 @@ impl ProjectPane {
                     }
                 })
                 .await;
-            let _ = this.update(cx, |pane, cx| {
+            let _ = this.update_in(cx, |pane, window, cx| {
                 let dialog = pane.tag_dialog.as_mut();
+                let mut applies = false;
                 if let Some(dialog) = dialog.filter(|dialog| dialog.name.entity_id() == field) {
                     dialog.adding = false;
+                    applies = std::mem::take(&mut dialog.applies);
                 }
                 match saved {
                     Ok(state) => {
@@ -6712,6 +6724,9 @@ impl ProjectPane {
                                 .name
                                 .update(cx, |input, cx| input.set_text(String::new(), cx));
                         }
+                        if applies {
+                            pane.save_tag_dialog(window, cx);
+                        }
                         cx.notify();
                     }
                     Err(error) => {
@@ -6725,6 +6740,14 @@ impl ProjectPane {
     }
 
     fn save_tag_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A tag that is typed and not added yet is meant as well.
+        if let Some(dialog) = &mut self.tag_dialog
+            && !dialog.name.read(cx).text().trim().is_empty()
+        {
+            dialog.applies = true;
+            self.add_project_tag(window, cx);
+            return;
+        }
         let Some(dialog) = self.tag_dialog.take() else {
             return;
         };
