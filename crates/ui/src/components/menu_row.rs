@@ -10,13 +10,13 @@ use gpui::{
     Transformation, Window, div, prelude::*, radians, svg,
 };
 
-use super::ClickHandler;
+use super::{ClickHandler, menu_keys};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::theme;
 
 /// What a row runs when the pointer enters (`true`) or leaves it.
-type HoverHandler = Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
+pub(super) type HoverHandler = Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>;
 
 /// A menu row, as the file list's context menu and the sidebar's menus draw them: rounded, inset
 /// from the menu's edges, a wash under the pointer and a stronger one on the row the arrow keys
@@ -366,8 +366,27 @@ impl ParentElement for MenuRow {
 }
 
 impl RenderOnce for MenuRow {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        self.into_div()
+    fn render(mut self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let (enabled, opens) = (!self.disabled, self.submenu.is_some());
+        let mut keyed = false;
+        match menu_keys::drawn(&self.id, enabled, opens, self.on_click.take()) {
+            Ok(row) => {
+                keyed = row.highlighted;
+                self.highlighted |= keyed;
+                self.on_click = row.on_click;
+                let (mine, keys) = (self.on_hover.take(), row.on_hover);
+                self.on_hover = Some(Box::new(move |hovered, window, cx| {
+                    keys(hovered, window, cx);
+                    if let Some(mine) = &mine {
+                        mine(hovered, window, cx);
+                    }
+                }));
+            }
+            Err(on_click) => self.on_click = on_click,
+        }
+        // What had the keyboard before the menu keeps it, so a screen reader has to be told.
+        let row = self.into_div();
+        row.when(keyed, StatefulInteractiveElement::a11y_focus_override)
     }
 }
 
