@@ -281,6 +281,7 @@ pub(crate) fn add_tab(session: &mut Session) -> Result<bool, String> {
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
+    clippy::panic,
     reason = "a test may stop at the first thing that is wrong"
 )]
 mod tests {
@@ -333,6 +334,30 @@ mod tests {
         assert_eq!(asked(), [Ask::Insert]);
         assert!(session.run(EDIT, &serde_json::json!({})).is_err());
         assert!(session.run(PROPERTIES, &serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn each_command_of_the_tab_has_an_icon_of_its_own() {
+        use craft::ui::primitives::IconSource;
+        use wordcraft_ui_egui::icons::{WORDCRAFT_ICONS, for_command};
+        let mut session = Session::new(wordcraft_doc::Document::new());
+        add_to(&mut session);
+        add_tab(&mut session).unwrap();
+        let tabs = session.ribbon.tabs();
+        let tab = tabs.iter().find(|tab| tab.name == TAB).unwrap();
+        let mut seen = Vec::new();
+        for id in tab.groups.iter().flat_map(|group| &group.commands) {
+            let IconSource::Svg(icon) = for_command(id).source else {
+                panic!("{id} has letters for an icon");
+            };
+            // One that is not there is drawn as an empty tile.
+            let name = icon.name().to_owned();
+            let mut all = WORDCRAFT_ICONS.icons.iter();
+            assert!(all.any(|(held, _)| *held == name), "{id}: {name}");
+            assert!(!seen.contains(&name), "{id}: {name}");
+            seen.push(name);
+        }
+        assert_eq!(seen.len(), GROUPS.len());
     }
 
     #[test]

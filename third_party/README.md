@@ -1055,6 +1055,8 @@ another name:
   (`src/print_page.rs` `is_document_ext`).
 - `wordcraft-ui-egui`: beside a cell of a report, the menu of the page has Edit Cell and Cell
   Properties in the place of the rows for fields (`src/canvas/context_menu.rs` `rows`).
+- `wordcraft-ui-egui`: the commands of Slide Reports have icons (`src/icons.rs` `for_command`), two of
+  them drawn for it: `icons/cellInsert.svg` and `icons/cellOptions.svg`.
 - Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
   that upstream has beside `crates/` in `assets` and `contributors`.
 

@@ -1,3 +1,27 @@
+diff --git a/crates/ui-egui/icons/cellInsert.svg b/crates/ui-egui/icons/cellInsert.svg
+new file mode 100644
+index 0000000..2c387f8
+--- /dev/null
++++ b/crates/ui-egui/icons/cellInsert.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20">
++  <rect x="2.5" y="8" width="7" height="6" fill="#1E6FD9" class="accent"/>
++  <path d="M10.5 14 L3.5 14 Q2.5 14 2.5 13 L2.5 3 Q2.5 2 3.5 2 L15.5 2 Q16.5 2 16.5 3 L16.5 10" fill="none" stroke="currentColor" stroke-width="1.25"/>
++  <path d="M2.5 8 L16.5 8 M9.5 2 L9.5 14" fill="none" stroke="currentColor" stroke-width="1.25"/>
++  <path d="M15 11.5 L15 18.5 M11.5 15 L18.5 15" fill="none" stroke="currentColor" stroke-width="1.25"/>
++</svg>
+diff --git a/crates/ui-egui/icons/cellOptions.svg b/crates/ui-egui/icons/cellOptions.svg
+new file mode 100644
+index 0000000..7c2ae4f
+--- /dev/null
++++ b/crates/ui-egui/icons/cellOptions.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" width="20" height="20">
++  <path d="M2.5 5 L9.5 5 M14.5 5 L17.5 5 M2.5 10 L4 10 M9 10 L17.5 10 M2.5 15 L11 15 M16 15 L17.5 15" fill="none" stroke="currentColor" stroke-width="1.25"/>
++  <circle cx="12" cy="5" r="2.2" fill="none" stroke="#1E6FD9" class="accent" stroke-width="1.25"/>
++  <circle cx="6.5" cy="10" r="2.2" fill="none" stroke="#1E6FD9" class="accent" stroke-width="1.25"/>
++  <circle cx="13.5" cy="15" r="2.2" fill="none" stroke="#1E6FD9" class="accent" stroke-width="1.25"/>
++</svg>
 diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
 index 978aeb4..442d88a 100644
 --- a/crates/ui-egui/src/app/files.rs
@@ -41,6 +65,33 @@ index fee39d1..dc196fb 100644
      }
  }
  
+diff --git a/crates/ui-egui/src/icons.rs b/crates/ui-egui/src/icons.rs
+index 3739072..1fc6661 100644
+--- a/crates/ui-egui/src/icons.rs
++++ b/crates/ui-egui/src/icons.rs
+@@ -53,7 +53,9 @@ static WORDCRAFT_ICONS_TABLE: &[(&str, &[u8])] = &[
+     ("ccRepeat", include_bytes!("../icons/ccRepeat.svg")),
+     ("ccRichText", include_bytes!("../icons/ccRichText.svg")),
+     ("cellAlign", include_bytes!("../icons/cellAlign.svg")),
++    ("cellInsert", include_bytes!("../icons/cellInsert.svg")),
+     ("cellMargins", include_bytes!("../icons/cellMargins.svg")),
++    ("cellOptions", include_bytes!("../icons/cellOptions.svg")),
+     ("changeChartType", include_bytes!("../icons/changeChartType.svg")),
+     ("charborder", include_bytes!("../icons/charborder.svg")),
+     ("chart", include_bytes!("../icons/chart.svg")),
+@@ -463,6 +465,12 @@ pub fn for_command(id: &str) -> IconSpec<'static> {
+         ("edit.repeat", "redo"),
+         ("file.new", "blankPage"),
+         ("tools.customizeRibbon", "more"),
++        // The commands of Slide Reports.
++        ("slide.project", "folder"),
++        ("slide.insert", "cellInsert"),
++        ("slide.edit", "pencil"),
++        ("slide.properties", "cellOptions"),
++        ("slide.about", "info"),
+     ];
+     let name: Cow<'static, str> = match ICONS.iter().find(|(c, _)| *c == id) {
+         Some((_, icon)) => Cow::Borrowed(icon),
 diff --git a/crates/ui-egui/src/print_page.rs b/crates/ui-egui/src/print_page.rs
 index a467092..0c889dc 100644
 --- a/crates/ui-egui/src/print_page.rs

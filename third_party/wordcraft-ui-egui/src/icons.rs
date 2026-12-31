@@ -53,7 +53,9 @@ static WORDCRAFT_ICONS_TABLE: &[(&str, &[u8])] = &[
     ("ccRepeat", include_bytes!("../icons/ccRepeat.svg")),
     ("ccRichText", include_bytes!("../icons/ccRichText.svg")),
     ("cellAlign", include_bytes!("../icons/cellAlign.svg")),
+    ("cellInsert", include_bytes!("../icons/cellInsert.svg")),
     ("cellMargins", include_bytes!("../icons/cellMargins.svg")),
+    ("cellOptions", include_bytes!("../icons/cellOptions.svg")),
     ("changeChartType", include_bytes!("../icons/changeChartType.svg")),
     ("charborder", include_bytes!("../icons/charborder.svg")),
     ("chart", include_bytes!("../icons/chart.svg")),
@@ -463,6 +465,12 @@ pub fn for_command(id: &str) -> IconSpec<'static> {
         ("edit.repeat", "redo"),
         ("file.new", "blankPage"),
         ("tools.customizeRibbon", "more"),
+        // The commands of Slide Reports.
+        ("slide.project", "folder"),
+        ("slide.insert", "cellInsert"),
+        ("slide.edit", "pencil"),
+        ("slide.properties", "cellOptions"),
+        ("slide.about", "info"),
     ];
     let name: Cow<'static, str> = match ICONS.iter().find(|(c, _)| *c == id) {
         Some((_, icon)) => Cow::Borrowed(icon),
