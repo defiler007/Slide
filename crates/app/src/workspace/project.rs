@@ -38,11 +38,13 @@ pub(crate) mod rules;
 mod search_panel;
 mod setup_edits;
 pub(crate) mod tables;
+mod undo;
 
 use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
 use self::setup_edits::SetupEdits;
 use self::tables::Tables;
+use self::undo::{Undos, Way, entered};
 use super::TooltipBelowExt as _;
 use super::Workspace;
 use super::{ColorChange, Spectrum};
@@ -303,7 +305,7 @@ pub(crate) struct ProjectPane {
     /// The checklist this page is counted for, among those that show it.
     list_held: Option<PathBuf>,
     rename_starting: bool,
-    undo_steps_last: bool,
+    undos: Undos,
     step_codes: HashMap<String, Entity<TextInput>>,
     step_texts: HashMap<String, Entity<TextInput>>,
     step_events: Vec<Subscription>,
@@ -383,8 +385,6 @@ pub(crate) struct ProjectPane {
     column_resize: Option<(String, Pixels, f32)>,
     resize_content: Option<Pixels>,
     last_undo: Option<DeletedItem>,
-    /// The steps deleted last, with the id of their checklist: its file can be moved meanwhile.
-    last_steps_undo: Option<(String, Vec<arke_project::DeletedStep>)>,
     confirm_delete: Option<PathBuf>,
     confirm_no_bin: bool,
     show_all_steps: bool,
@@ -626,15 +626,6 @@ struct TagDialog {
 
 /// What a tag has that got no other emoji.
 const PLAIN_TAG: &str = "🏷️";
-
-/// What can be taken back in a checklist.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum InList {
-    /// The last change of a table.
-    Cells,
-    /// The steps deleted last.
-    Steps,
-}
 
 const TAG_EMOJIS: [&str; 12] = [
     PLAIN_TAG, "⭐", "📌", "❤️", "✅", "⏳", "🔥", "💡", "💼", "🏠", "📚", "🎨",
@@ -1566,7 +1557,7 @@ impl ProjectPane {
             alone_note: None,
             list_held: None,
             rename_starting: false,
-            undo_steps_last: false,
+            undos: Undos::default(),
             step_codes: HashMap::new(),
             step_texts: HashMap::new(),
             step_events: Vec::new(),
@@ -1621,7 +1612,6 @@ impl ProjectPane {
             column_resize: None,
             resize_content: None,
             last_undo: None,
-            last_steps_undo: None,
             confirm_delete: None,
             confirm_no_bin: false,
             show_all_steps: false,
@@ -2370,6 +2360,7 @@ impl ProjectPane {
             }
             self.save_before_leaving(cx);
             self.tables.leave();
+            self.undos.leave();
             self.saving.clear();
             self.rule_edit = None;
             self.unlock_reason = None;
@@ -2625,28 +2616,33 @@ impl ProjectPane {
             return;
         }
         let who = actor(cx);
+        let saving = self.begin_change();
         cx.spawn(async move |this, cx| {
-            let saved = cx
+            let (saved, change) = cx
                 .background_spawn({
                     let path = path.clone();
                     let title = title.clone();
-                    async move { arke_project::set_checklist_title(&path, &title, &who) }
+                    async move {
+                        arke_project::recorded(&path, || {
+                            arke_project::set_checklist_title(&path, &title, &who)
+                        })
+                    }
                 })
                 .await;
-            let _ = this.update(cx, |pane, cx| match saved {
-                Ok(()) => {
-                    if pane.checklist_path.as_ref() == Some(&path)
-                        && let Some(list) = pane.checklist.as_mut()
-                    {
-                        list.title = title;
-                        pane.list_saved_at = pane.reload_token;
+            let _ = this.update(cx, |pane, cx| {
+                match saved {
+                    Ok(()) => {
+                        if pane.checklist_path.as_ref() == Some(&path)
+                            && let Some(list) = pane.checklist.as_mut()
+                        {
+                            list.title = title;
+                            pane.list_saved_at = pane.reload_token;
+                        }
                     }
-                    cx.notify();
+                    Err(error) => pane.error = Some(error_text(&error)),
                 }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
-                }
+                pane.end_change(saving.as_ref(), change, ChecklistRight::EditSteps);
+                cx.notify();
             });
         })
         .detach();
@@ -2906,13 +2902,19 @@ impl ProjectPane {
             return;
         };
         let left = unsaved.path.clone();
+        let saving = self.begin_change();
         cx.spawn(async move |this, cx| {
-            let (mut tables, others, mut unsaved) = cx
+            let (mut tables, (others, change), mut unsaved) = cx
                 .background_spawn(async move {
                     let tables = unsaved.save_tables();
-                    (tables, unsaved.save_others(), unsaved)
+                    let path = unsaved.path.clone();
+                    let others = arke_project::recorded(&path, || unsaved.save_others());
+                    (tables, others, unsaved)
                 })
                 .await;
+            let _ = this.update(cx, |pane, _| {
+                pane.end_change(saving.as_ref(), entered(change), ChecklistRight::EditSteps);
+            });
             // Nobody sees them any more to make them again.
             for _ in 0..LEFT_TRIES {
                 if unsaved.tables.is_empty() {
@@ -3125,16 +3127,21 @@ impl ProjectPane {
             .map(|change| change.step_id.clone())
             .collect();
         self.saving.extend(ids.iter().map(|id| (id.clone(), false)));
+        let saving = self.begin_change();
         cx.spawn(async move |this, cx| {
-            let results = cx
+            let (results, change) = cx
                 .background_spawn({
                     let path = path.clone();
-                    async move { save_all(&path, changes, &actor) }
+                    async move {
+                        arke_project::recorded(&path, || save_all(&path, changes, &actor))
+                    }
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
+                let change = entered(change);
                 if pane.checklist.as_ref().map(|list| &list.id) != list_id.as_ref() {
                     // Left meanwhile: leaving it saved the same answer, and it must not come back.
+                    pane.end_change(saving.as_ref(), change, ChecklistRight::Answer);
                     return;
                 }
                 let moved = pane.checklist_path.as_ref() != Some(&path);
@@ -3164,6 +3171,7 @@ impl ProjectPane {
                 if !again.is_empty() {
                     pane.save_steps(&again, cx);
                 }
+                pane.end_change(saving.as_ref(), change, ChecklistRight::Answer);
                 cx.notify();
             });
         })
@@ -7859,7 +7867,9 @@ impl ProjectPane {
             .filter(|_| self.may_author(ChecklistRight::EditSteps, cx))
         {
             let focused = input.focus_handle(cx).is_focused(window);
-            grown_project_field(&input, focused, 240., 420., window, cx).into_any_element()
+            grown_project_field(&input, focused, 240., 420., window, cx)
+                .debug_selector(|| "list-title".to_owned())
+                .into_any_element()
         } else {
             div()
                 .min_w_0()
@@ -8951,24 +8961,34 @@ impl ProjectPane {
             .and_then(|list| list.step(&step_id))
             .is_some_and(|step| step.answer_type != answer_type);
         self.wording_saves += 1;
+        let saving = self.begin_change();
         cx.spawn_in(window, async move |this, cx| {
-            let edited = cx
+            let (edited, change) = cx
                 .background_spawn({
                     let path = path.clone();
                     let step_id = step_id.clone();
                     async move {
-                        arke_project::update_step(&path, &step_id, &code, &text, answer_type, &who)
-                            .map(|list| (path, list))
+                        arke_project::recorded(&path, || {
+                            arke_project::update_step(
+                                &path,
+                                &step_id,
+                                &code,
+                                &text,
+                                answer_type,
+                                &who,
+                            )
+                        })
                     }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
                 pane.wording_saves -= 1;
+                pane.end_change(saving.as_ref(), change, ChecklistRight::EditSteps);
                 cx.notify();
                 match edited {
-                    Ok((path, _)) if pane.checklist_path.as_ref() != Some(&path) => {}
-                    Ok((_, list)) if pane.holds_newer(&list) => {}
-                    Ok((path, list)) => {
+                    Ok(_) if pane.checklist_path.as_ref() != Some(&path) => {}
+                    Ok(list) if pane.holds_newer(&list) => {}
+                    Ok(list) => {
                         if type_changed {
                             pane.show_edited(path, list, window, cx);
                         } else {
@@ -9366,20 +9386,16 @@ impl ProjectPane {
             self.select_all_steps(cx);
             return;
         }
-        if ctrl && key.eq_ignore_ascii_case("z") {
+        if let Some(way) = Way::of(event) {
             // What was done in a checklist only comes back there: with that closed, the file is next.
-            let in_list = self.next_in_list(cx);
-            let is_last = match in_list {
-                Some(InList::Cells) => self.tables.undo_is_last(),
-                Some(InList::Steps) => self.undo_steps_last,
-                None => false,
-            };
-            if !is_last && self.last_undo.is_some() {
+            let in_list = self.can_step_back(way, cx);
+            let is_last = in_list && self.undos.is_last();
+            if way == Way::Undo && !is_last && self.last_undo.is_some() {
                 self.undo_delete(window, cx);
                 return;
             }
-            if in_list.is_some() {
-                self.undo_in_list(window, cx);
+            if in_list {
+                self.press_step_back(way, window, cx);
                 return;
             }
         }
@@ -11024,20 +11040,17 @@ impl ProjectPane {
                     "bar-undo",
                     Icon::Undo,
                     t!("cmd.undo").to_string(),
-                    match self.next_in_list(cx) {
-                        Some(InList::Cells) => true,
-                        Some(InList::Steps) => self.may_author(ChecklistRight::RemoveSteps, cx),
-                        None => false,
-                    },
+                    self.can_step_back(Way::Undo, cx),
                     cx,
-                    |pane, window, cx| {
-                        // What is being typed in a cell counts as the last change.
-                        if pane.finish_cell(cx) {
-                            pane.undo_in_list(window, cx);
-                        } else {
-                            pane.back_to_cell(window, cx);
-                        }
-                    },
+                    |pane, window, cx| pane.press_step_back(Way::Undo, window, cx),
+                ))
+                .child(Self::bar_button(
+                    "bar-redo",
+                    Icon::Redo,
+                    t!("cmd.redo").to_string(),
+                    self.can_step_back(Way::Redo, cx),
+                    cx,
+                    |pane, window, cx| pane.press_step_back(Way::Redo, window, cx),
                 ))
                 .child(menu_bar_split());
             // Nothing is done to steps that nobody sees.
@@ -11415,6 +11428,7 @@ impl ProjectPane {
         }
         self.checklist = None;
         self.tables.leave();
+        self.undos.leave();
         self.saving.clear();
         self.author_mode = false;
         self.circles_open = false;
@@ -11655,52 +11669,56 @@ impl ProjectPane {
             Some(seen.id.clone())
         });
         let who = actor(cx);
+        let saving = self.begin_change();
         cx.spawn_in(window, async move |this, cx| {
-            let edited = cx
+            let (edited, change, path) = cx
                 .background_spawn(async move {
                     let group = group.as_deref();
-                    let list = match table {
+                    let (list, change) = arke_project::recorded(&path, || match table {
                         Some((columns, rows)) => {
                             arke_project::add_table_step(&path, group, columns, rows, &who)
                         }
                         None => arke_project::add_step(&path, group, &who),
-                    };
-                    list.map(|list| (path, list))
+                    });
+                    (list, change, path)
                 })
                 .await;
-            let _ = this.update_in(cx, |pane, window, cx| match edited {
-                Ok((path, list)) => {
-                    let new_id = list
-                        .groups
-                        .iter()
-                        .flat_map(|group| group.steps.iter())
-                        .find(|step| !before.contains(&step.id))
-                        .map(|step| step.id.clone());
-                    pane.show_edited(path, list, window, cx);
-                    if let Some(id) = new_id {
-                        // A rule can hide a group's steps and leave its heading.
-                        let open = pane.checklist.as_ref();
-                        let open = open.is_some_and(|list| list.step(&id).is_some());
-                        if open && !pane.show_all_steps && !pane.judged().shows_step(&id) {
-                            pane.show_all(true);
-                        }
-                        pane.selected_steps.clear();
-                        pane.selected_steps.insert(id.clone());
-                        pane.step_anchor = Some(id.clone());
-                        pane.step_cursor = Some(id.clone());
-                        cx.defer_in(window, move |pane, window, cx| {
-                            if let Some(input) = pane.step_texts.get(&id) {
-                                window.focus(&input.read(cx).focus_handle(cx), cx);
-                                input.update(cx, TextInput::select_all_text);
+            let _ = this.update_in(cx, |pane, window, cx| {
+                pane.end_change(saving.as_ref(), change, ChecklistRight::EditSteps);
+                match edited {
+                    Ok(list) => {
+                        let new_id = list
+                            .groups
+                            .iter()
+                            .flat_map(|group| group.steps.iter())
+                            .find(|step| !before.contains(&step.id))
+                            .map(|step| step.id.clone());
+                        pane.show_edited(path, list, window, cx);
+                        if let Some(id) = new_id {
+                            // A rule can hide a group's steps and leave its heading.
+                            let open = pane.checklist.as_ref();
+                            let open = open.is_some_and(|list| list.step(&id).is_some());
+                            if open && !pane.show_all_steps && !pane.judged().shows_step(&id) {
+                                pane.show_all(true);
                             }
-                            cx.notify();
-                        });
+                            pane.selected_steps.clear();
+                            pane.selected_steps.insert(id.clone());
+                            pane.step_anchor = Some(id.clone());
+                            pane.step_cursor = Some(id.clone());
+                            cx.defer_in(window, move |pane, window, cx| {
+                                if let Some(input) = pane.step_texts.get(&id) {
+                                    window.focus(&input.read(cx).focus_handle(cx), cx);
+                                    input.update(cx, TextInput::select_all_text);
+                                }
+                                cx.notify();
+                            });
+                        }
+                        cx.notify();
                     }
-                    cx.notify();
-                }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
+                    Err(error) => {
+                        pane.error = Some(error_text(&error));
+                        cx.notify();
+                    }
                 }
             });
         })
@@ -12003,36 +12021,9 @@ impl ProjectPane {
             return;
         }
         self.selected_steps.clear();
-        let Some(path) = self.checklist_path.clone() else {
-            return;
-        };
-        let who = actor(cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let edited = cx
-                .background_spawn({
-                    let path = path.clone();
-                    async move { arke_project::delete_steps(&path, &ids, &who) }
-                })
-                .await;
-            let _ = this.update_in(cx, |pane, window, cx| match edited {
-                Ok((list, deleted)) => {
-                    pane.last_steps_undo = Some((list.id.clone(), deleted));
-                    pane.undo_steps_last = true;
-                    pane.tables.changed_elsewhere();
-                    pane.show_edited(path, list, window, cx);
-                    cx.notify();
-                }
-                Err(arke_project::Error::StepComplete) => {
-                    pane.error = Some(t!("project.step_complete").to_string());
-                    cx.notify();
-                }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
+        self.edit_checklist(ChecklistRight::RemoveSteps, window, cx, move |path, who| {
+            arke_project::delete_steps(path, &ids, who).map(|(list, _)| list)
+        });
     }
 
     fn edit_checklist(
@@ -12049,23 +12040,21 @@ impl ProjectPane {
             return;
         };
         let who = actor(cx);
+        let saving = self.begin_change();
         cx.spawn_in(window, async move |this, cx| {
-            let edited = cx
-                .background_spawn(async move { edit(&path, &who).map(|list| (path, list)) })
+            let (edited, change, path) = cx
+                .background_spawn(async move {
+                    let (edited, change) = arke_project::recorded(&path, || edit(&path, &who));
+                    (edited, change, path)
+                })
                 .await;
-            let _ = this.update_in(cx, |pane, window, cx| match edited {
-                Ok((path, list)) => {
-                    pane.show_edited(path, list, window, cx);
-                    cx.notify();
+            let _ = this.update_in(cx, |pane, window, cx| {
+                match edited {
+                    Ok(list) => pane.show_edited(path, list, window, cx),
+                    Err(error) => pane.error = Some(error_text(&error)),
                 }
-                Err(arke_project::Error::StepComplete) => {
-                    pane.error = Some(t!("project.step_complete").to_string());
-                    cx.notify();
-                }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
-                }
+                pane.end_change(saving.as_ref(), change, right);
+                cx.notify();
             });
         })
         .detach();
@@ -12449,8 +12438,7 @@ impl ProjectPane {
                     }
                     let undoable = undo.is_some();
                     pane.last_undo = undo;
-                    pane.undo_steps_last = false;
-                    pane.tables.changed_elsewhere();
+                    pane.undos.changed_elsewhere();
                     if pane.checklist_path.as_ref() == Some(&gone) {
                         pane.release_list_open(cx);
                         pane.checklist_path = None;
@@ -12474,66 +12462,6 @@ impl ProjectPane {
                     cx.notify();
                 }
                 Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
-    /// What Undo takes back next in the open checklist, if there is something.
-    fn next_in_list(&self, cx: &App) -> Option<InList> {
-        let open = &self.checklist.as_ref()?.id;
-        if self.steps_covered(cx) {
-            return None;
-        }
-        let steps = self.last_steps_undo.as_ref();
-        let steps = steps.is_some_and(|(list, _)| list == open);
-        let cells = self.can_undo_cells(cx);
-        if cells && (self.tables.undo_is_last() || !steps) {
-            Some(InList::Cells)
-        } else {
-            steps.then_some(InList::Steps)
-        }
-    }
-
-    fn undo_in_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.next_in_list(cx) {
-            Some(InList::Cells) => self.undo_cells(cx),
-            Some(InList::Steps) => self.undo_steps(window, cx),
-            None => {}
-        }
-    }
-
-    fn undo_steps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.author_refused(ChecklistRight::RemoveSteps, cx) {
-            return;
-        }
-        let Some(path) = self.checklist_path.clone() else {
-            return;
-        };
-        let Some(kept) = self.last_steps_undo.take() else {
-            return;
-        };
-        let who = actor(cx);
-        let deleted = kept.1.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let restored = cx
-                .background_spawn(async move {
-                    arke_project::restore_steps(&path, &deleted, &who).map(|list| (path, list))
-                })
-                .await;
-            let _ = this.update_in(cx, |pane, window, cx| match restored {
-                Ok((path, list)) => {
-                    pane.show_edited(path, list, window, cx);
-                    cx.notify();
-                }
-                Err(error) => {
-                    // Refused for now, as when it was signed meanwhile: it can be tried again.
-                    if pane.last_steps_undo.is_none() {
-                        pane.last_steps_undo = Some(kept);
-                    }
                     pane.error = Some(error_text(&error));
                     cx.notify();
                 }
@@ -13368,6 +13296,8 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::ArchiveRefused => t!("project.archive_refused").to_string(),
         Error::VersionTooLow => t!("library.version_low").to_string(),
         Error::StepGone(_) => t!("project.step_gone").to_string(),
+        Error::StepComplete => t!("project.step_complete").to_string(),
+        Error::ChangedSince => t!("project.changed_since").to_string(),
         Error::CellGone => t!("table.cell_gone").to_string(),
         Error::TableFull => t!("table.full").to_string(),
         Error::LastOfTable => t!("table.last").to_string(),

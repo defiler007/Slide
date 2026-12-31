@@ -347,17 +347,23 @@ impl ProjectPane {
         open.busy = true;
         open.error = None;
         let who = actor(cx);
+        // What comes into the open checklist can be taken back there.
+        let is_open = list.is_some() && list == self.checklist_path;
+        let saving = if is_open { self.begin_change() } else { None };
         cx.spawn_in(window, async move |this, cx| {
             let dest = list.clone();
-            let done = cx
+            let (done, change) = cx
                 .background_spawn(async move {
                     let into = dest
                         .as_deref()
                         .map_or(ImportInto::Folder(&folder), ImportInto::Checklist);
-                    arke_project::import_items(&root, &library, &pick, into, &who)
+                    arke_project::recorded(dest.as_deref().unwrap_or(&folder), || {
+                        arke_project::import_items(&root, &library, &pick, into, &who)
+                    })
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
+                pane.end_change(saving.as_ref(), change, ChecklistRight::EditSteps);
                 let mut failed = None;
                 let done = done.map(|done| {
                     if let (Some(path), Some(list)) = (list, done.list) {

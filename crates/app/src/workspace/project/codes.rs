@@ -118,18 +118,26 @@ impl ProjectPane {
             open.error = None;
         }
         let who = actor(cx);
+        let saving = self.begin_change();
         cx.spawn_in(window, async move |this, cx| {
-            let (done, refused) = cx
+            let (done, refused, change) = cx
                 .background_spawn({
                     let path = path.clone();
                     async move {
-                        Unsaved::save_first(unsaved, || {
-                            arke_project::renumber_steps(&path, &begin, which, &who)
-                        })
+                        let mut change = None;
+                        let (done, refused) = Unsaved::save_first(unsaved, || {
+                            let done;
+                            (done, change) = arke_project::recorded(&path, || {
+                                arke_project::renumber_steps(&path, &begin, which, &who)
+                            });
+                            done
+                        });
+                        (done, refused, change)
                     }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
+                pane.end_change(saving.as_ref(), change, ChecklistRight::EditSteps);
                 pane.keep_refused(refused, cx);
                 if saves && done.is_err() {
                     pane.reload(window, cx);

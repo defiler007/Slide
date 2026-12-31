@@ -35,12 +35,10 @@ use self::builder::Builder;
 use self::formulas::{Copied, Pointed, Sums, bad_text};
 pub(super) use self::formulas::{table_of, table_steps};
 use self::menu::{CellMenu, Sizing, Styling};
+use super::undo::{Done, Way};
 use super::{ProjectPane, actor, error_text};
 use crate::text_input::{InputEvent, TextInput};
 use crate::workspace::sidebar_keys::{FocusNextStop, FocusPrevStop};
-
-/// The most changes of tables that can be taken back.
-const UNDO_LIMIT: usize = 100;
 
 /// How long a change that could not be written for now waits for its next try.
 pub(super) const RETRY: Duration = Duration::from_secs(2);
@@ -171,19 +169,22 @@ struct Writing {
     given: bool,
 }
 
+#[derive(Clone)]
 enum Work {
     Edit(Vec<TableEdit>),
-    /// Puts the second one in place of the first, and the formulas elsewhere back as they were.
-    Put(Box<(Table, Table)>, Vec<Moved>),
+    /// Puts the second one in place of the first, and the formulas elsewhere back as they were, for
+    /// Undo or Redo.
+    Put(Box<(Table, Table)>, Vec<Moved>, Way),
 }
 
 /// What a table was before a change, with the formulas elsewhere that changed with it.
-type Was = Option<(Table, Vec<Moved>)>;
+type Was = (Table, Vec<Moved>);
 
 /// What came of writing a change.
 struct Written {
     list: String,
     step: String,
+    work: Work,
     done: Result<(Checklist, Was), Error>,
     /// The checklist as it is in the file, if the change is not in it.
     now: Option<Checklist>,
@@ -203,6 +204,7 @@ impl Written {
         let written = Self {
             list: job.list.clone(),
             step: job.step.clone(),
+            work: job.work.clone(),
             done,
             now,
         };
@@ -228,41 +230,15 @@ impl Job {
 
     /// Makes the change. Returns the checklist, and what the table was, to take it back.
     pub(super) fn run(&self, who: &Actor) -> Result<(Checklist, Was), Error> {
-        match &self.work {
-            Work::Edit(edits) => arke_project::edit_table(&self.path, &self.step, edits, who)
-                .map(|done| (done.list, Some((done.was, done.moved)))),
-            Work::Put(both, moved) => {
+        let done = match &self.work {
+            Work::Edit(edits) => arke_project::edit_table(&self.path, &self.step, edits, who),
+            Work::Put(both, moved, _) => {
                 let both = [&both.0, &both.1];
                 arke_project::replace_table(&self.path, &self.step, both, moved, who)
-                    .map(|list| (list, None))
             }
-        }
+        };
+        done.map(|done| (done.list, (done.was, done.moved)))
     }
-}
-
-/// A change that can be taken back.
-struct Undone {
-    list: String,
-    step: String,
-    what: What,
-}
-
-/// What Undo takes back in tables.
-#[derive(Default)]
-struct Undos {
-    /// From the first change to the last.
-    made: Vec<Undone>,
-    /// Undo came before the change it is for was written.
-    waits: bool,
-    /// The last of them came after whatever else can be taken back.
-    is_last: bool,
-}
-
-enum What {
-    /// What was entered before and after.
-    Entries(TableEntries, TableEntries),
-    /// The table before and after, with the formulas elsewhere that changed with it.
-    Made(Box<(Table, Table)>, Vec<Moved>),
 }
 
 /// A column being made wider or narrower with the mouse.
@@ -317,7 +293,6 @@ pub(super) struct Tables {
     sizing: Option<Sizing>,
     /// The answer type that a filled table is about to be given up for.
     convert: Option<arke_project::AnswerType>,
-    undo: Undos,
     jobs: VecDeque<Job>,
     writing: Option<Writing>,
     /// Tries those in line again after a while.
@@ -355,7 +330,7 @@ impl Tables {
             styling: None,
             sizing: None,
             convert: None,
-            undo: Undos::default(),
+
             jobs: VecDeque::new(),
             writing: None,
             retry: None,
@@ -431,7 +406,7 @@ impl Tables {
     pub(super) fn leave(&mut self) {
         self.dismiss();
         self.editor = None;
-        self.undo.made.clear();
+
         self.trying = false;
         self.resize = None;
         self.scrolls.borrow_mut().clear();
@@ -477,22 +452,9 @@ impl Tables {
         }
     }
 
-    fn note(&mut self, undone: Undone) {
-        if self.undo.made.len() >= UNDO_LIMIT {
-            self.undo.made.remove(0);
-        }
-        self.undo.made.push(undone);
-        self.undo.is_last = true;
-    }
-
-    /// Something else was changed that can be taken back, such as deleted steps.
-    pub(super) fn changed_elsewhere(&mut self) {
-        self.undo.is_last = false;
-    }
-
-    /// Whether a change of a table is what is taken back first.
-    pub(super) const fn undo_is_last(&self) -> bool {
-        self.undo.is_last
+    /// Whether a change is still on its way to the file.
+    pub(super) fn is_writing(&self) -> bool {
+        self.writing.is_some() || !self.jobs.is_empty()
     }
 }
 
@@ -504,7 +466,7 @@ enum PastedCells {
     Block(Vec<Vec<String>>),
 }
 
-const fn entries_of(value: Option<&AnswerValue>) -> Option<&TableEntries> {
+pub(super) const fn entries_of(value: Option<&AnswerValue>) -> Option<&TableEntries> {
     match value {
         Some(AnswerValue::Table(entries)) => Some(entries),
         _ => None,
@@ -767,7 +729,12 @@ impl ProjectPane {
             "f2" if !mods.modified() => self.write_cell(None, window, cx),
             "delete" | "backspace" if !mods.modified() => self.clear_cells(cx),
             "menu" | "f10" if key == "menu" || mods.shift => self.open_cell_menu_by_key(cx),
-            "a" | "c" | "x" | "v" | "z" if mods.control && !mods.shift && !mods.alt => match key {
+            _ if Way::of(event).is_some() => {
+                if let Some(way) = Way::of(event) {
+                    self.press_step_back(way, window, cx);
+                }
+            }
+            "a" | "c" | "x" | "v" if mods.control && !mods.shift && !mods.alt => match key {
                 "a" => {
                     let last = grid.rows.last().and_then(|row| row.cells.last());
                     let first = grid.rows.first().and_then(|row| row.cells.first());
@@ -781,8 +748,7 @@ impl ProjectPane {
                 }
                 "c" => self.copy_cells(cx),
                 "x" => self.cut_cells(cx),
-                "v" => self.paste_cells(cx),
-                _ => self.undo_in_list(window, cx),
+                _ => self.paste_cells(cx),
             },
             _ => {
                 // With both Ctrl and Alt a key can still type: they are what AltGr is.
@@ -986,12 +952,11 @@ impl ProjectPane {
         let out = change(&mut next, table);
         if next != was {
             draft.value = AnswerValue::Table(next.clone()).unless_blank();
-            let undone = Undone {
-                list: list.id.clone(),
+            let done = Done::Entries {
                 step: step_id.to_owned(),
-                what: What::Entries(was, next),
+                both: Box::new((was, next)),
             };
-            self.tables.note(undone);
+            self.undos.note(&list.id, None, done);
         }
         Some(out)
     }
@@ -1049,7 +1014,7 @@ impl ProjectPane {
                         }
                     }
                 }
-                Work::Put(both, _) => table.clone_from(&both.1),
+                Work::Put(both, ..) => table.clone_from(&both.1),
             }
         }
     }
@@ -1091,9 +1056,7 @@ impl ProjectPane {
                 if !waits {
                     pane.write_next_job(cx);
                 }
-                if pane.tables.writing.is_none() && std::mem::take(&mut pane.tables.undo.waits) {
-                    pane.undo_cells(cx);
-                }
+                pane.tell_waiting();
                 cx.notify();
             });
         })
@@ -1111,31 +1074,41 @@ impl ProjectPane {
     fn job_done(&mut self, written: Written, cx: &mut Context<Self>) {
         let open = self.checklist.as_ref().map(|list| &list.id) == Some(&written.list);
         let waits = t!("table.waits");
+        let way = match &written.work {
+            Work::Edit(_) => None,
+            Work::Put(.., way) => Some(*way),
+        };
         let list = match written.done {
-            Ok((list, was)) => {
+            Ok((list, (was, moved))) => {
                 if self.error.as_deref() == Some(&*waits) {
                     self.error = None;
                 }
                 let next = list.step(&written.step);
                 let next = next.and_then(|step| step.table.clone());
-                if let Some(((was, moved), next)) = was.zip(next)
-                    && open
-                    && was != next
-                {
-                    self.tables.note(Undone {
-                        list: list.id.clone(),
+                if let Some(next) = next.filter(|next| was != *next) {
+                    let done = Done::Table {
                         step: written.step,
-                        what: What::Made(Box::new((was, next)), moved),
-                    });
+                        both: Box::new((was, next)),
+                        moved,
+                    };
+                    self.undos.note(&written.list, way, done);
                 }
                 Some(list)
             }
             Err(error) => {
-                self.error = Some(if may_pass(&error) {
-                    waits.into_owned()
+                if may_pass(&error) {
+                    self.error = Some(waits.into_owned());
+                } else if let Work::Put(both, moved, way) = written.work {
+                    let (now, next) = *both;
+                    let done = Done::Table {
+                        step: written.step,
+                        both: Box::new((next, now)),
+                        moved,
+                    };
+                    self.not_taken_back(&written.list, done, way, &error);
                 } else {
-                    error_text(&error)
-                });
+                    self.error = Some(error_text(&error));
+                }
                 written.now
             }
         };
@@ -1323,55 +1296,29 @@ impl ProjectPane {
         rows.collect::<Result<_, _>>().map(PastedCells::Block)
     }
 
-    /// Whether the last change of a table can be taken back now. What an author did waits until the
-    /// checklist is in author mode again, and what a user entered until it is not.
-    pub(super) fn can_undo_cells(&self, cx: &App) -> bool {
-        if self.tables.writing.is_some() || !self.tables.jobs.is_empty() {
-            return true;
-        }
-        let open = self.checklist.as_ref().map(|list| &list.id);
-        self.tables.undo.made.last().is_some_and(|last| {
-            let access = self.open_step(&last.step);
-            let access = access.map(|step| self.table_access(step, cx));
-            let wanted = match last.what {
-                What::Entries(..) => Access::Fill,
-                What::Made(..) => Access::Define,
-            };
-            open == Some(&last.list) && access == Some(wanted)
-        })
+    /// Whether what is entered in the step's table may be changed now.
+    pub(super) fn may_fill(&self, step: &str, cx: &App) -> bool {
+        let step = self.open_step(step);
+        step.is_some_and(|step| self.table_access(step, cx) == Access::Fill)
     }
 
-    /// Takes the last change of a table back.
-    pub(super) fn undo_cells(&mut self, cx: &mut Context<Self>) {
-        if self.tables.writing.is_some() || !self.tables.jobs.is_empty() {
-            self.tables.undo.waits = true;
-            return;
-        }
-        if !self.can_undo_cells(cx) {
-            return;
-        }
-        let Some(last) = self.tables.undo.made.pop() else {
-            return;
-        };
-        match last.what {
-            What::Entries(was, next) => {
-                if let Some(draft) = self.drafts.get_mut(&last.step) {
-                    let now = entries_of(draft.value.as_ref())
-                        .cloned()
-                        .unwrap_or_default();
-                    // Only this change goes, not what came since, also in the same cells.
-                    let (back, _) = TableEntries::merged(&next, &now, &was);
-                    draft.value = AnswerValue::Table(back).unless_blank();
-                }
-                self.save_step(&last.step, cx);
-            }
-            What::Made(both, moved) => {
-                let (was, next) = *both;
-                self.queue_job(last.step, Work::Put(Box::new((next, was)), moved));
-                self.write_next_job(cx);
-            }
-        }
-        cx.notify();
+    /// Whether the step's table itself may be changed now.
+    pub(super) fn may_define(&self, step: &str, cx: &App) -> bool {
+        let step = self.open_step(step);
+        step.is_some_and(|step| self.table_access(step, cx) == Access::Define)
+    }
+
+    /// Puts a table back as it was before a change.
+    pub(super) fn put_table_back(
+        &mut self,
+        step: String,
+        (was, next): (Table, Table),
+        moved: Vec<Moved>,
+        way: Way,
+        cx: &mut Context<Self>,
+    ) {
+        self.queue_job(step, Work::Put(Box::new((next, was)), moved, way));
+        self.write_next_job(cx);
     }
 
     fn add_row_beside(&mut self, below: bool, cx: &mut Context<Self>) {

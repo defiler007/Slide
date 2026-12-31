@@ -46,6 +46,7 @@ mod signing;
 mod tables;
 mod tags;
 mod trial;
+mod undo;
 mod updates;
 
 use checks::{Record, note_checks_kept, read_record};
@@ -79,6 +80,7 @@ pub use password::{check_password, set_password};
 pub use tables::{Edited, edit_table, replace_table, set_cell_tags, set_table};
 pub use tags::{TagUses, delete_project_tag, tag_uses};
 pub use trial::{forget_trial, hold_trial, release_trial, show_trial};
+pub use undo::{ListChange, recorded, take_back};
 pub use updates::{
     Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take, UpdatePreview, Updated,
     apply_update, library_news, link_by_name, preview_update, tags_over,
@@ -745,6 +747,7 @@ pub fn save_answers(
         }
     }
     if library {
+        undo::note(path, || Some(was), &latest);
         trial::keep(&root, &latest);
         return Ok(SaveOutcome::Saved(latest));
     }
@@ -5044,6 +5047,7 @@ fn write_list(root: &Path, path: &Path, list: &mut Checklist) -> Result<(), Erro
     if library::holds_answers(list) && library::is_library(root) {
         library::clear_answers(list);
     }
+    undo::note(path, || undo::in_file(path), list);
     write_json(path, list)
 }
 

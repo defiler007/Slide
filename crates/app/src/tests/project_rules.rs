@@ -342,7 +342,7 @@ pub(super) fn open_rules(cx: &mut VisualTestContext, step: &str) {
 }
 
 /// Ticks a step in the rule dialog, which its search brings up, and empties the search.
-fn tick_target(cx: &mut VisualTestContext, list: &Path, step: &str) {
+pub(super) fn tick_target(cx: &mut VisualTestContext, list: &Path, step: &str) {
     let held = arke_project::load_checklist(list).unwrap();
     press_drawn(cx, "rule-find".into());
     cx.simulate_keystrokes("ctrl-a");

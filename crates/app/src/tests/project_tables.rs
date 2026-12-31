@@ -1980,7 +1980,7 @@ fn a_press_anywhere_else_closes_a_menu(cx: &mut TestAppContext) {
         (left, "bar-complete-steps"),
         (left, "project-tree-header"),
         (right, "sidebar-toggle"),
-        (MouseButton::Middle, "project-tree-header"),
+        (MouseButton::Middle, "sidebar-toggle"),
     ];
     for (button, opener, row) in menus(&sheet, &list.groups[0].id) {
         for (pressed, place) in outside {

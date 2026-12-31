@@ -74,6 +74,7 @@ pub use store::{
     list_is_locked, locked_lists, may_archive, may_unlock, missing_files, project_summary,
     rebuild_checks, unlock_checklist, was_checklist,
 };
+pub use store::{ListChange, recorded, take_back};
 pub use store::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
 };

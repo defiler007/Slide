@@ -1587,20 +1587,24 @@ impl ProjectPane {
         edit.problem = None;
         let (source, was, rules) = (edit.source.clone(), edit.was.clone(), edit.rules.clone());
         let (group, who) = (edit.answer.is_none(), actor(cx));
+        let saving = self.begin_change();
         cx.spawn_in(window, async move |this, cx| {
-            let saved = cx
+            let (saved, change) = cx
                 .background_spawn({
                     let (path, source) = (path.clone(), source.clone());
                     async move {
-                        if group {
-                            arke_project::set_group_rules(&path, &source, &was, rules, &who)
-                        } else {
-                            arke_project::set_step_rules(&path, &source, &was, rules, &who)
-                        }
+                        arke_project::recorded(&path, || {
+                            if group {
+                                arke_project::set_group_rules(&path, &source, &was, rules, &who)
+                            } else {
+                                arke_project::set_step_rules(&path, &source, &was, rules, &who)
+                            }
+                        })
                     }
                 })
                 .await;
             let _ = this.update_in(cx, |pane, window, cx| {
+                pane.end_change(saving.as_ref(), change, ChecklistRight::RulesTags);
                 pane.rules_saved(path, &source, saved, window, cx);
             });
         })

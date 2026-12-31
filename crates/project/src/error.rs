@@ -43,6 +43,9 @@ pub enum Error {
         /// Checklist as it is on disk now.
         latest: Box<crate::Checklist>,
     },
+    /// What a change is to be taken back from was changed by someone else since.
+    #[error("it was changed again since, so this cannot be taken back")]
+    ChangedSince,
     /// The step was deleted since it was read.
     #[error("the step was deleted by someone else")]
     StepGone(String),

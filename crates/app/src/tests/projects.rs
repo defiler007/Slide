@@ -268,7 +268,7 @@ fn project_tags_groups_and_sign_off_settings_are_wired() {
     assert!(src.contains("justify_center"));
     assert!(src.contains("menu.group_by"));
     assert!(src.contains("project.text_answer"));
-    assert!(src.contains("restore_steps"));
+    assert!(src.contains("press_step_back"));
     assert!(src.contains("editing_text"));
     assert!(src.contains("refresh_open_checklist"));
     assert!(src.contains("same_checklist_fields"));

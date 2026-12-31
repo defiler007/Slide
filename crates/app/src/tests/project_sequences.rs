@@ -247,6 +247,17 @@ impl Desk<'_> {
                 &format!("{rows} rows, after:\n{}", self.done),
                 || loans.grid(root).rows.len() == rows,
             );
+            if dice.below(2) == 0 {
+                let _ = writeln!(self.done, "and done again");
+                self.cx.run_until_parked();
+                self.keys("ctrl-y");
+                let (loans, root) = (&self.loans, &self.root);
+                wait_for(
+                    self.cx,
+                    &format!("{want} rows, after:\n{}", self.done),
+                    || loans.grid(root).rows.len() == want,
+                );
+            }
         }
     }
 

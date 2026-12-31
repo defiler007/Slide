@@ -805,8 +805,7 @@ impl ProjectPane {
                     let before = pane.notice.take().map(|notice| notice + " · ");
                     pane.notice = Some(before.unwrap_or_default() + &said);
                     pane.last_undo = undo;
-                    pane.undo_steps_last = false;
-                    pane.tables.changed_elsewhere();
+                    pane.undos.changed_elsewhere();
                 }
                 if !left.is_empty() {
                     let names: Vec<String> = left.iter().map(|path| item_name(path)).collect();

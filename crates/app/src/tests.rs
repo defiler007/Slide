@@ -132,6 +132,7 @@ mod project_rules;
 mod project_search;
 mod project_sequences;
 mod project_tables;
+mod project_undo;
 mod project_update;
 mod projects;
 mod properties_card;

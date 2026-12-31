@@ -48,7 +48,7 @@ pub fn set_table(
     .map(|(list, _)| list)
 }
 
-/// What [`edit_table`] changed, for [`replace_table`] to take it back.
+/// What [`edit_table`] or [`replace_table`] changed, for the latter to take it back.
 #[derive(Clone, Debug)]
 pub struct Edited {
     /// The checklist as it is now.
@@ -94,7 +94,7 @@ pub fn replace_table(
     [was, next]: [&Table; 2],
     moved: &[Moved],
     actor: &Actor,
-) -> Result<Checklist, Error> {
+) -> Result<Edited, Error> {
     // A tag that was deleted meanwhile is in neither of them any more.
     let root = find_project_root(path).ok_or_else(|| Error::NotProject(path.to_path_buf()))?;
     let retired = load_project(&root)?.state.retired_tags;
@@ -115,7 +115,7 @@ pub fn replace_table(
         *table = next.tagged_as(table);
         Ok(())
     })
-    .map(|(list, _)| list)
+    .map(|(list, moved)| Edited { list, was, moved })
 }
 
 /// Sets the tags on cells of a table, for formulas that go by them. With `touched`, only those of
