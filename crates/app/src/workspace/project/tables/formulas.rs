@@ -10,22 +10,25 @@ use std::rc::Rc;
 
 use arke_project::{
     AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, FrozenCell, Grid,
-    GridCell, Hidden, Leaf, NumberStyle, ProjectTag, Results, Shape, Step, Table, is_formula,
+    GridCell, Hidden, Leaf, ListVersion, NumberStyle, ProjectTag, Results, Shape, Step, Table,
+    is_formula,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Pixels, Point, SharedString, Window, div, prelude::*, px,
 };
 
 use super::super::ProjectPane;
+use super::super::rules::this_minute;
 use super::{Access, Block, Editor, Picked};
 use crate::components::{Button, ButtonSize};
 use crate::theme;
 
 /// All tables of the project, with what their formulas come to.
 pub(in crate::workspace::project) struct Worked {
-    made_of: Vec<Source>,
-    /// The results that stay as they were, by the id of the signed checklist they are in.
-    kept: Vec<(String, Vec<FrozenCell>)>,
+    /// The checklists by their numbers. The open one has none.
+    made_of: Vec<Option<u64>>,
+    /// The open one, with what is typed there.
+    open: Option<Opened>,
     /// The project's tags, by what formulas call them.
     tags: Vec<(u64, String)>,
     pub(super) book: Book,
@@ -36,8 +39,8 @@ pub(in crate::workspace::project) struct Worked {
     /// The same without what the open checklist keeps because it is signed, if it does.
     live: Option<Results>,
     hidden: Hidden,
-    /// When they were worked out: they can ask for the time.
-    minute: u64,
+    /// When they were worked out, if they ask for the time.
+    minute: Option<u64>,
 }
 
 impl Worked {
@@ -101,26 +104,49 @@ impl Worked {
     }
 }
 
-/// The signed checklists among those of the `leaves` that keep results.
-fn keepers<'a>(leaves: &'a [Leaf<'_>]) -> impl Iterator<Item = (&'a str, &'a [FrozenCell])> {
-    // Once for each checklist: they can keep many.
-    let lists = leaves.chunk_by(|one, next| one.list.id == next.list.id);
-    let lists = lists.map(|steps| steps[0].list);
-    lists
-        .filter(|list| !list.frozen.is_empty())
-        .map(|list| (list.id.as_str(), list.frozen.as_slice()))
-}
-
 /// How many cells with a tag are told of.
 const MOST_TAGGED: usize = 12;
 
+/// The open checklist as it was when the formulas were worked out: what they go by in it.
+struct Opened {
+    id: String,
+    title: String,
+    /// Which steps of a library its own came from.
+    library: Option<ListVersion>,
+    taken: Vec<ListVersion>,
+    /// The results that stay as they were, for it is signed.
+    kept: Vec<FrozenCell>,
+    steps: Vec<Source>,
+}
+
+impl Opened {
+    fn of(list: &Checklist, leaves: &[Leaf<'_>]) -> Self {
+        Self {
+            id: list.id.clone(),
+            title: list.title.clone(),
+            library: list.library.clone(),
+            taken: list.taken.clone(),
+            kept: list.frozen.clone(),
+            steps: leaves.iter().map(Source::of).collect(),
+        }
+    }
+
+    fn is(&self, list: &Checklist, leaves: &[Leaf<'_>]) -> bool {
+        self.id == list.id
+            && self.title == list.title
+            && self.library == list.library
+            && self.taken == list.taken
+            && self.kept == list.frozen
+            && self.steps.len() == leaves.len()
+            && self.steps.iter().zip(leaves).all(|(was, now)| was.is(now))
+    }
+}
+
 /// A table, or an answer, as it was when the formulas were worked out.
 struct Source {
-    list: String,
-    title: String,
-    revision: u64,
     step: String,
     code: String,
+    kind: AnswerType,
     /// `None` for a step without one.
     table: Option<Table>,
     value: Option<AnswerValue>,
@@ -130,11 +156,9 @@ struct Source {
 impl Source {
     fn of(leaf: &Leaf<'_>) -> Self {
         Self {
-            list: leaf.list.id.clone(),
-            title: leaf.list.title.clone(),
-            revision: leaf.list.revision,
             step: leaf.step.id.clone(),
             code: leaf.step.code.clone(),
+            kind: leaf.step.answer_type,
             table: table_of(leaf.step).cloned(),
             value: leaf.value.cloned(),
             tags: leaf.step.tags.clone(),
@@ -142,11 +166,9 @@ impl Source {
     }
 
     fn is(&self, leaf: &Leaf<'_>) -> bool {
-        self.revision == leaf.list.revision
-            && self.step == leaf.step.id
-            && self.list == leaf.list.id
-            && self.title == leaf.list.title
+        self.step == leaf.step.id
             && self.code == leaf.step.code
+            && self.kind == leaf.step.answer_type
             && self.table.as_ref() == table_of(leaf.step)
             && self.value.as_ref() == leaf.value
             && self.tags == leaf.step.tags
@@ -280,17 +302,35 @@ impl ProjectPane {
             return out;
         }
         for (list, open) in lists {
-            for step in list.groups.iter().flat_map(|group| &group.steps) {
-                let draft = self.drafts.get(&step.id).filter(|_| open);
-                let value = match draft {
-                    _ if open && defines && table_of(step).is_some() => None,
-                    Some(draft) => draft.value.as_ref(),
-                    None => step.answer.value.as_ref(),
-                };
-                out.push(Leaf { list, step, value });
+            if open {
+                out.extend(self.open_leaves(list, defines));
+                continue;
             }
+            let steps = list.groups.iter().flat_map(|group| &group.steps);
+            out.extend(steps.map(|step| Leaf {
+                list,
+                step,
+                value: step.answer.value.as_ref(),
+            }));
         }
         out
+    }
+
+    /// The steps of `list`, which is the open one: see [`Self::leaves`].
+    fn open_leaves<'a>(
+        &'a self,
+        list: &'a Checklist,
+        defines: bool,
+    ) -> impl Iterator<Item = Leaf<'a>> {
+        let steps = list.groups.iter().flat_map(|group| &group.steps);
+        steps.map(move |step| {
+            let value = match self.drafts.get(&step.id) {
+                _ if defines && table_of(step).is_some() => None,
+                Some(draft) => draft.value.as_ref(),
+                None => step.answer.value.as_ref(),
+            };
+            Leaf { list, step, value }
+        })
     }
 
     /// The project's tables with their formulas worked out, as they are now.
@@ -304,20 +344,23 @@ impl ProjectPane {
             return Rc::clone(held);
         }
         sums.seen[at] = true;
-        let leaves = self.leaves(defines);
+        let open = self.checklist.as_ref().map(|open| {
+            let leaves: Vec<_> = self.open_leaves(open, defines).collect();
+            (open, leaves)
+        });
+        let numbers = open.as_ref().and(self.checklist_path.as_deref());
+        let numbers = self.lists.numbers(numbers);
         // Its author sees all of a table.
         let hidden = if defines {
             Hidden::default()
         } else {
             self.judged().cells().clone()
         };
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let minute = now.map_or(0, |now| now.as_secs() / 60);
         let steps: Vec<&str> = self.checklist.iter().flat_map(table_steps).collect();
         if let Some(held) = &sums.held[at]
             && held.steps == steps
             && held.hidden == hidden
-            && held.minute == minute
+            && held.minute.is_none_or(|minute| minute == this_minute())
             && held
                 .tags
                 .iter()
@@ -326,34 +369,37 @@ impl ProjectPane {
                     .project_tags()
                     .iter()
                     .map(|tag| (tag.id, tag.name.as_str())))
-            && held.made_of.len() == leaves.len()
-            && held
-                .made_of
-                .iter()
-                .zip(&leaves)
-                .all(|(was, now)| was.is(now))
-            && keepers(&leaves).eq(held.kept.iter().map(|(id, kept)| (id.as_str(), &kept[..])))
+            && held.made_of == numbers
+            && match (&held.open, &open) {
+                (Some(was), Some((open, leaves))) => was.is(open, leaves),
+                (was, now) => was.is_none() && now.is_none(),
+            }
         {
             return Rc::clone(held);
         }
-        let book = Book::new(leaves.iter().copied()).with_tags(self.project_tags());
+        // Not that of the minute it ends in.
+        let minute = this_minute();
+        let book = Book::new(self.leaves(defines)).with_tags(self.project_tags());
+        let mut by_time = book.goes_by_time(&steps);
         let results = book.work_out(&steps, &hidden);
         let keeps = self.checklist.as_ref();
         let keeps = keeps.filter(|open| !open.frozen.is_empty());
-        let live = keeps.map(|open| book.without_kept(&open.id).work_out(&steps, &hidden));
+        let live = keeps.map(|open| {
+            let book = book.without_kept(&open.id);
+            by_time |= book.goes_by_time(&steps);
+            book.work_out(&steps, &hidden)
+        });
         let tags = self.project_tags().iter();
         let worked = Rc::new(Worked {
-            made_of: leaves.iter().map(Source::of).collect(),
-            kept: keepers(&leaves)
-                .map(|(id, kept)| (id.to_owned(), kept.to_vec()))
-                .collect(),
+            made_of: numbers,
+            open: open.map(|(open, leaves)| Opened::of(open, &leaves)),
             tags: tags.map(|tag| (tag.id, tag.name.clone())).collect(),
             book,
             steps: steps.into_iter().map(str::to_owned).collect(),
             results,
             live,
             hidden,
-            minute,
+            minute: by_time.then_some(minute),
         });
         sums.held[at] = Some(Rc::clone(&worked));
         worked

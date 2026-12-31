@@ -14,8 +14,8 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use arke_project::{
-    AnswerType, CellId, Checklist, ChecklistRight, CircleLink, Group, Hidden, NumberStyle, Placed,
-    ProjectTag, Reason, RuleWhen, Shown, Spot, Step, StepRef, StepRule, TreeItem, Verdict,
+    Answer, AnswerType, CellId, Checklist, ChecklistRight, CircleLink, Group, Hidden, NumberStyle,
+    Placed, ProjectTag, Reason, RuleWhen, Shown, Spot, Step, StepRef, StepRule, TreeItem, Verdict,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, Focusable as _, KeyDownEvent, MouseButton,
@@ -306,21 +306,74 @@ fn choice_when(choice: &str) -> RuleWhen {
     }
 }
 
-/// The last verdict on the project, kept because each frame asks for it.
+/// A verdict on the project, kept because each frame asks for it.
 struct Found {
-    /// The checklists with their tags, and whether circles were asked for.
-    made_of: Vec<(Checklist, Vec<u64>)>,
+    /// The checklists by their numbers, and their tags.
+    made_of: (Vec<Option<u64>>, Vec<Vec<u64>>),
+    /// The open one, with what is typed there.
+    open: Option<Checklist>,
+    /// Whether circles were asked for.
     authoring: bool,
-    /// Formulas can ask for the time.
-    minute: u64,
+    /// When it was made, if a rule goes by a formula that asks for the time.
+    minute: Option<u64>,
     verdict: Verdict,
     ruled: HashSet<String>,
     circles: usize,
 }
 
-/// Where the last verdict is kept.
+impl Found {
+    /// Whether it was made of the same.
+    fn is_of(&self, wanted: &Wanted<'_>) -> bool {
+        self.authoring == wanted.authoring
+            && self.minute.is_none_or(|minute| minute == this_minute())
+            && self.made_of == wanted.made_of
+            && self.open.as_ref() == wanted.open
+    }
+}
+
+/// What a verdict is asked for: see [`Found`].
+struct Wanted<'a> {
+    made_of: (Vec<Option<u64>>, Vec<Vec<u64>>),
+    open: Option<&'a Checklist>,
+    authoring: bool,
+}
+
+/// The minute it is now, counted from 1970.
+pub(super) fn this_minute() -> u64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.map_or(0, |now| now.as_secs() / 60)
+}
+
+/// The last two verdicts, the newest first: while something is typed, the one on what is saved is
+/// asked for as well.
 #[derive(Default)]
-pub(super) struct LastFound(RefCell<Option<Rc<Found>>>);
+pub(super) struct LastFound {
+    held: RefCell<Vec<Rc<Found>>>,
+    /// How many were made so far.
+    #[cfg(test)]
+    made: std::cell::Cell<usize>,
+}
+
+#[cfg(test)]
+impl LastFound {
+    pub(super) const fn made(&self) -> usize {
+        self.made.get()
+    }
+}
+
+/// Takes out of the open checklist what no rule goes by: a comment is typed without the project
+/// being judged again for each of its letters.
+fn for_rules(mut list: Checklist) -> Checklist {
+    list.revision = 0;
+    for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
+        step.answer = Answer {
+            value: step.answer.value.take(),
+            complete: step.answer.complete,
+            ..Answer::default()
+        };
+    }
+    list
+}
 
 /// What the answers as typed so far come to in the whole project.
 pub(super) struct Judged {
@@ -482,12 +535,13 @@ impl ProjectPane {
 
     /// Whether the answers not saved yet hide or show something.
     pub(super) fn drafts_change_what_shows(&self) -> bool {
-        self.verdict_with(self.checklist_with_drafts().as_ref())
-            != self.verdict_with(self.checklist.as_ref())
+        let saved = self.found(self.checklist.clone().map(for_rules).as_ref());
+        let now = self.found(self.checklist_with_drafts().map(for_rules).as_ref());
+        now.verdict != saved.verdict
     }
 
     pub(super) fn judge(&self) -> Judged {
-        let open = self.checklist_with_drafts();
+        let open = self.checklist_with_drafts().map(for_rules);
         let found = self.found(open.as_ref());
         let steps = open.iter().flat_map(|list| &list.groups);
         Judged {
@@ -502,32 +556,34 @@ impl ProjectPane {
         }
     }
 
-    /// What the rules come to with `open` as it is. Only worked out anew if something is different.
+    /// What the rules come to with `open`, which is as [`for_rules`] leaves it. Only worked out anew
+    /// if something is different.
     fn found(&self, open: Option<&Checklist>) -> Rc<Found> {
-        let authoring = self.in_author_mode();
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let minute = now.map_or(0, |now| now.as_secs() / 60);
+        let numbers = self.lists.numbers(open.and(self.checklist_path.as_deref()));
         self.with_placed(open, |lists| {
-            let mut last = self.last_found.0.borrow_mut();
-            if let Some(held) = &*last
-                && (held.authoring, held.minute) == (authoring, minute)
-                && held.made_of.len() == lists.len()
-                && held
-                    .made_of
-                    .iter()
-                    .zip(lists)
-                    .all(|((list, tags), now)| tags == now.tags && list == now.list)
-            {
-                return Rc::clone(held);
+            let tags = lists.iter().map(|placed| placed.tags.to_vec()).collect();
+            let wanted = Wanted {
+                made_of: (numbers, tags),
+                open,
+                authoring: self.in_author_mode(),
+            };
+            let mut last = self.last_found.held.borrow_mut();
+            if let Some(at) = last.iter().position(|held| held.is_of(&wanted)) {
+                last[..=at].rotate_right(1);
+                return Rc::clone(&last[0]);
             }
+            #[cfg(test)]
+            self.last_found.made.update(|made| made + 1);
+            // Not that of the minute it ends in.
+            let minute = this_minute();
+            let (verdict, by_time) = Verdict::of_now(lists);
+            let authoring = wanted.authoring;
             let found = Rc::new(Found {
-                made_of: lists
-                    .iter()
-                    .map(|placed| (placed.list.clone(), placed.tags.to_vec()))
-                    .collect(),
+                made_of: wanted.made_of,
+                open: open.cloned(),
                 authoring,
-                minute,
-                verdict: Verdict::of(lists),
+                minute: by_time.then_some(minute),
+                verdict,
                 ruled: open.map_or_default(|open| arke_project::ruled(lists, open)),
                 circles: if authoring {
                     arke_project::circles(lists, None).len()
@@ -535,7 +591,8 @@ impl ProjectPane {
                     0
                 },
             });
-            *last = Some(Rc::clone(&found));
+            last.insert(0, Rc::clone(&found));
+            last.truncate(2);
             found
         })
     }

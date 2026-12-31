@@ -34,6 +34,7 @@ mod delete_tag;
 mod frame;
 pub(crate) mod history;
 pub(crate) mod library;
+mod lists;
 mod members;
 mod menu_keys;
 mod menus;
@@ -411,7 +412,7 @@ pub(crate) struct ProjectPane {
     tables: Tables,
     /// The steps whose answers are being saved, and whether they changed again since.
     saving: HashMap<String, bool>,
-    lists: Vec<(PathBuf, Checklist)>,
+    lists: lists::Lists,
     project_steps: Vec<StepRef>,
     /// What the page of the settings began with, to save only what was changed on it.
     setup_was: ProjectPolicies,
@@ -1030,6 +1031,13 @@ impl Workspace {
     pub(crate) fn project_notice_for_test(&self, cx: &App) -> Option<String> {
         let pane = self.tabs[self.active].project.as_ref().unwrap().read(cx);
         pane.notice.clone()
+    }
+
+    /// How often the rules of the project page in front were judged so far.
+    #[cfg(test)]
+    pub(crate) fn verdicts_made_for_test(&self, cx: &App) -> usize {
+        let pane = self.tabs[self.active].project.as_ref().unwrap().read(cx);
+        pane.last_found.made()
     }
 
     /// The day `at` as a completed step shows it.
@@ -1663,7 +1671,7 @@ impl ProjectPane {
             tag_dialog: None,
             tables,
             saving: HashMap::new(),
-            lists: Vec::new(),
+            lists: lists::Lists::default(),
             project_steps: Vec::new(),
             setup_was: ProjectPolicies::default(),
             setup_details: ProjectDetails::default(),
@@ -1990,8 +1998,8 @@ impl ProjectPane {
                 let tags = |state: &arke_project::ProjectState| {
                     (state.tags.clone(), state.file_tags.clone())
                 };
-                let found_again = self.tree != loaded.tree
-                    || self.lists != loaded.lists
+                let found_again = self.lists.set(loaded.lists)
+                    || self.tree != loaded.tree
                     || self.project.as_ref().map(|held| tags(&held.state))
                         != Some(tags(&loaded.project.state))
                     || self.skipped_hidden != Some(loaded.project.state.policies.hide_skipped);
@@ -2009,7 +2017,6 @@ impl ProjectPane {
                     }
                 };
                 self.say_results_unread(loaded.results_error.as_ref());
-                self.lists = loaded.lists;
                 self.project_steps = loaded.steps;
                 self.apply_saved_tree_layout(cx);
                 let hide = loaded.project.state.policies.hide_skipped;
@@ -6047,8 +6054,7 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
-                let changed = pane.lists != loaded.0;
-                pane.lists = loaded.0;
+                let changed = pane.lists.set(loaded.0);
                 pane.project_steps = loaded.1;
                 if let (Some(project), Some(fresh)) = (&mut pane.project, loaded.2) {
                     project.state = fresh.state;
@@ -11535,10 +11541,8 @@ impl ProjectPane {
         self.release_list_open(cx);
         if let Some(path) = self.checklist_path.clone() {
             // What its answers hide stays hidden until the checklists are read again.
-            if let Some(list) = self.checklist_with_drafts()
-                && let Some((_, held)) = self.lists.iter_mut().find(|(held, _)| *held == path)
-            {
-                *held = list;
+            if let Some(list) = self.checklist_with_drafts() {
+                self.lists.put(&path, list);
             }
         }
         self.checklist = None;

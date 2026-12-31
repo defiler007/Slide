@@ -2770,3 +2770,39 @@ fn the_author_sees_which_cells_users_filled_in(cx: &mut TestAppContext) {
     wait_for_row(cx, sign("B2"));
     assert!(cx.debug_bounds(sign("B3")).is_none());
 }
+
+/// Judging the rules of a large project takes a while. That is done once for an entry, and not at
+/// all for a comment or a frame in which nothing changed.
+#[gpui::test]
+fn the_rules_are_judged_only_for_what_they_go_by(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let made = arke_project::add_step(&sheet.list, None, &project_actor()).unwrap();
+    let ask = made.groups.last().unwrap().steps.last().unwrap().id.clone();
+    sheet.hide_by_b2(RuleWhen::More("100".into()), &[(Some("B3"), None)]);
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let_refresh(cx);
+    let judged = |cx: &mut VisualTestContext| ws.read_with(cx, Workspace::verdicts_made_for_test);
+    let before = judged(cx);
+    super::projects::type_comment(cx, &ask, "Seen and agreed");
+    sheet.click(cx, "B2");
+    let comment = || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        list.step(&ask).unwrap().answer.comment.clone()
+    };
+    wait_for(cx, "the comment to be saved", || {
+        comment() == "Seen and agreed"
+    });
+    let_refresh(cx);
+    assert_eq!(judged(cx), before);
+    write(cx, "150");
+    assert_eq!(judged(cx), before, "it is not entered yet");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "150");
+    let_refresh(cx);
+    assert_eq!(judged(cx), before + 1);
+    // What a colleague does counts.
+    let (before, me) = (judged(cx), project_actor());
+    arke_project::update_step(&sheet.list, &ask, "ASK", "Ask", AnswerType::YesNo, &me).unwrap();
+    let_refresh(cx);
+    assert_eq!(judged(cx), before + 1);
+}
