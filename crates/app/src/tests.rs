@@ -406,6 +406,8 @@ struct FakeShell {
     virtual_clipboard: Mutex<Option<FakeClipboardData>>,
     /// A picture or text on the clipboard, read when there are no files (#675).
     data_clipboard: Mutex<Option<crate::shell::ClipboardData>>,
+    /// Cells copied in a spreadsheet, with their formulas.
+    sheet_clipboard: Mutex<Option<String>>,
     /// The local time `local_parts` tells (`None`: it can't be told).
     clock: Mutex<Option<[u16; 6]>>,
     seq: AtomicU32,
@@ -1664,6 +1666,10 @@ impl Shell for FakeShell {
             "clipboard opened on the UI thread"
         );
         Ok(self.data_clipboard.lock().clone())
+    }
+
+    fn clipboard_sheet(&self) -> Option<String> {
+        self.sheet_clipboard.lock().clone()
     }
 
     fn local_parts(&self, _time: SystemTime) -> Option<[u16; 6]> {

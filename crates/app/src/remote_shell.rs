@@ -2180,6 +2180,9 @@ impl Shell for RemoteShell {
     fn clipboard_data(&self) -> Result<Option<crate::shell::ClipboardData>, ShellError> {
         self.inner.clipboard_data()
     }
+    fn clipboard_sheet(&self) -> Option<String> {
+        self.inner.clipboard_sheet()
+    }
     fn is_local_disk(&self, path: &Path) -> bool {
         !off_disk(path) && self.inner.is_local_disk(path)
     }

@@ -22,8 +22,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use arke_project::{
-    Actor, AnswerValue, BadFormula, CellId, Checklist, ChecklistRight, Error, Grid, Moved,
-    NumberStyle, Results, Step, Table, TableEdit, TableEntries, is_formula,
+    Actor, AnswerValue, BadFormula, Brought, CellId, Checklist, ChecklistRight, CopiedSheet, Error,
+    Grid, Moved, NumberStyle, Results, Step, Table, TableEdit, TableEntries, is_formula,
 };
 use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
@@ -1229,12 +1229,23 @@ impl ProjectPane {
     }
 
     fn paste_cells(&mut self, cx: &mut Context<Self>) {
+        let since = self.shell.clipboard_seq();
         let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
             return;
         };
         let Some((picked, access, grid, block)) = self.picked_cells(cx) else {
             return;
         };
+        // Formulas are the author's. Not if something else was copied just now.
+        let sheet = (access == Access::Define).then(|| self.shell.clipboard_sheet());
+        let sheet = sheet
+            .flatten()
+            .filter(|_| since == self.shell.clipboard_seq());
+        let sheet = sheet.and_then(|sheet| CopiedSheet::read(&sheet));
+        if sheet.is_some() {
+            // Not from here, even if the cells look like those copied here before.
+            self.tables.copied = None;
+        }
         let typed = arke_project::clipboard_cells(&text);
         let read = self.read_pasted(&typed, &picked.step, access, &grid, block);
         let cells = match read {
@@ -1252,9 +1263,18 @@ impl ProjectPane {
             }
         };
         let cells = match cells {
-            PastedCells::Each(cells) => {
+            PastedCells::Each(mut cells) => {
                 if cells.is_empty() {
                     self.say_locked(&picked.step);
+                }
+                if let (Some(sheet), Some((_, text))) = (sheet, cells.first()) {
+                    let brought = sheet.bring(&mut [vec![text.clone()]]);
+                    if let Some(formula) = brought.alone() {
+                        for (_, text) in &mut cells {
+                            text.clone_from(&formula);
+                        }
+                    }
+                    self.say_left_out(&brought);
                 }
                 self.write_cells(&picked.step, cells, cx);
                 return;
@@ -1264,7 +1284,12 @@ impl ProjectPane {
         let at = grid.rows[block.top].cells[block.left].id.clone();
         match access {
             Access::Define => {
-                self.edit_step_table(&picked.step, vec![TableEdit::Paste { at, cells }], cx);
+                let mut cells = cells;
+                let brought = sheet.map(|sheet| sheet.bring(&mut cells));
+                let brought = brought.unwrap_or_default();
+                self.say_left_out(&brought);
+                let paste = TableEdit::Paste { at, cells, brought };
+                self.edit_step_table(&picked.step, vec![paste], cx);
             }
             Access::Fill => {
                 let judged = self.judged();
@@ -1281,6 +1306,13 @@ impl ProjectPane {
             Access::Look => self.say_locked(&picked.step),
         }
         cx.notify();
+    }
+
+    fn say_left_out(&mut self, brought: &Brought) {
+        if brought.left_out > 0 {
+            let count = brought.left_out;
+            self.notice = Some(t!("table.paste_results", count = count).into_owned());
+        }
     }
 
     /// What was on the clipboard, for the cells it is pasted in.

@@ -13,6 +13,7 @@
 //! - What is set for the table, a column, a row and a cell comes together in [`Setup`]: the most
 //!   exact one counts.
 
+mod copied;
 mod edits;
 mod entries;
 mod figures;
@@ -26,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use copied::{Brought, CopiedSheet};
 pub use edits::{Change, Part, TableEdit};
 pub use entries::{AddedRow, Pasted, TableEntries};
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};

@@ -5,9 +5,9 @@
 //! What an author changes in a table. Each change is made to the table as it is in the file by
 //! then, so that two authors in one table keep each other's work.
 
-use super::formula::Line;
+use super::formula::{LONGEST, Line};
 use super::{
-    Align, CellId, MAX_COLUMNS, MAX_ROWS, Paint, Preset, Setup, Shape, Table, TableCell,
+    Align, Brought, CellId, MAX_COLUMNS, MAX_ROWS, Paint, Preset, Setup, Shape, Table, TableCell,
     TableColumn, TableRow, free_id, is_formula,
 };
 use crate::Error;
@@ -125,6 +125,8 @@ pub enum TableEdit {
         at: CellId,
         /// The rows of the block.
         cells: Vec<Vec<String>>,
+        /// The formulas of it, if it was copied in a spreadsheet: these cells have the results.
+        brought: Brought,
     },
     /// Sets something for cells.
     Set(Part, Change),
@@ -171,7 +173,7 @@ impl Table {
                     self.write(id, text)?;
                 }
             }
-            TableEdit::Paste { at, cells } => self.paste(at, cells)?,
+            TableEdit::Paste { at, cells, brought } => self.paste(at, cells, brought)?,
             TableEdit::Set(part, change) => self.set(part, *change)?,
             TableEdit::FixRows(on) => self.fixed_rows = *on,
             TableEdit::ShowFormulas(on) => self.shows_formulas = *on,
@@ -269,7 +271,12 @@ impl Table {
         }
     }
 
-    fn paste(&mut self, at: &CellId, cells: &[Vec<String>]) -> Result<(), Error> {
+    fn paste(
+        &mut self,
+        at: &CellId,
+        cells: &[Vec<String>],
+        brought: &Brought,
+    ) -> Result<(), Error> {
         let (top, left) = self.place(at)?;
         let wide = cells.iter().map(Vec::len).max().unwrap_or(0);
         if top + cells.len() > MAX_ROWS || left + wide > MAX_COLUMNS {
@@ -283,8 +290,20 @@ impl Table {
         }
         for (down, line) in cells.iter().enumerate() {
             for (right, text) in line.iter().enumerate() {
-                let (row, column) = (&self.rows[top + down], &self.columns[left + right]);
-                self.write(&CellId::new(&row.id, &column.id), text)?;
+                let id = |down: usize, right: usize| {
+                    let (row, column) = (&self.rows[top + down], &self.columns[left + right]);
+                    CellId::new(&row.id, &column.id)
+                };
+                let formula = brought.formula((down, right), &id);
+                let formula = formula.filter(|text| text.chars().count() <= LONGEST);
+                let id = id(down, right);
+                self.write(&id, formula.as_ref().unwrap_or(text))?;
+                // As it was written there, unless the author said how it is here.
+                let row = top + down;
+                let said = self.setup_of(&self.rows[row], &self.columns[left + right]);
+                if let (None, Some(shape)) = (said.shape, brought.shape((down, right))) {
+                    self.with_cell(row, &id.column, |cell| cell.setup.shape = Some(shape));
+                }
             }
         }
         Ok(())

@@ -294,12 +294,17 @@ fn authors_add_and_take_out_rows_and_columns() {
         .edit(&TableEdit::Paste {
             at: at.clone(),
             cells,
+            brought: Brought::default(),
         })
         .unwrap();
     assert_eq!((table.rows.len(), table.columns.len()), (5, 5));
     assert_eq!(texts(&table, &none)[4], "||4|5|6");
     let cells = vec![vec![String::new(); MAX_COLUMNS]];
-    let full = table.edit(&TableEdit::Paste { at, cells });
+    let full = table.edit(&TableEdit::Paste {
+        at,
+        cells,
+        brought: Brought::default(),
+    });
     assert!(matches!(full, Err(Error::TableFull)));
 }
 

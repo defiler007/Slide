@@ -1643,6 +1643,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn clipboard_data(&self) -> Result<Option<ClipboardData>, ShellError> {
         Ok(None)
     }
+    /// The cells that a spreadsheet put on the clipboard with their formulas, as
+    /// `arke_project::CopiedSheet` reads them. Opens the clipboard, as pasting its text does.
+    fn clipboard_sheet(&self) -> Option<String> {
+        None
+    }
 
     /// Whether the path is on a local disk: internal, USB stick, SD card or RAM disk, but not a
     /// network or optical drive (thumbnails, folder sizes and cloud status are local only). Background thread.

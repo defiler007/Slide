@@ -937,6 +937,24 @@ table.paste_left_out:
   uk: "Не вставлено, бо заблоковані або поза таблицею: %{count}"
   el-GR: "Δεν επικολλήθηκαν, επειδή είναι κλειδωμένα ή εκτός πίνακα: %{count}"
 
+table.paste_results:
+  en: "Formulas pasted as results: %{count}. They use cells that were not copied with them, or Slide would work them out differently."
+  zh-TW: "以結果貼上的公式：%{count}。它們使用了未一併複製的儲存格，或 Slide 的計算結果會不同。"
+  zh-CN: "以结果粘贴的公式：%{count}。它们使用了未一并复制的单元格，或 Slide 的计算结果会不同。"
+  de: "Als Ergebnis eingefügte Formeln: %{count}. Sie nutzen Zellen, die nicht mitkopiert wurden, oder Slide käme auf etwas anderes."
+  es: "Fórmulas pegadas como resultado: %{count}. Usan celdas que no se copiaron con ellas, o Slide daría otro resultado."
+  pt-BR: "Fórmulas coladas como resultado: %{count}. Elas usam células que não foram copiadas junto, ou o Slide daria outro resultado."
+  ja: "結果として貼り付けた数式: %{count}。一緒にコピーされていないセルを使っているか、Slide では結果が異なります。"
+  ru: "Формул вставлено как результат: %{count}. В них есть ячейки, которые не были скопированы, или Slide вычислил бы их иначе."
+  fr: "Formules collées en tant que résultats : %{count}. Elles utilisent des cellules non copiées avec elles, ou Slide donnerait un autre résultat."
+  ko: "결과로 붙여 넣은 수식: %{count}. 함께 복사되지 않은 셀을 사용하거나 Slide의 계산 결과가 달라집니다."
+  th: "สูตรที่วางเป็นผลลัพธ์: %{count} สูตรเหล่านี้ใช้เซลล์ที่ไม่ได้คัดลอกมาด้วย หรือ Slide จะคำนวณได้ต่างออกไป"
+  vi: "Công thức được dán dưới dạng kết quả: %{count}. Chúng dùng các ô không được sao chép cùng, hoặc Slide sẽ tính ra kết quả khác."
+  it: "Formule incollate come risultati: %{count}. Usano celle non copiate insieme, oppure Slide darebbe un risultato diverso."
+  pl: "Formuły wklejone jako wyniki: %{count}. Używają komórek, których nie skopiowano razem z nimi, albo Slide obliczyłby je inaczej."
+  uk: "Формул вставлено як результат: %{count}. Вони використовують клітинки, які не були скопійовані разом, або Slide обчислив би їх інакше."
+  el-GR: "Τύποι που επικολλήθηκαν ως αποτελέσματα: %{count}. Χρησιμοποιούν κελιά που δεν αντιγράφηκαν μαζί, ή το Slide θα έβγαζε άλλο αποτέλεσμα."
+
 table.rows_stay:
   en: "Rows with titles of the author can't be deleted."
   zh-TW: "含有作者標題的列無法刪除。"

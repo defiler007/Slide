@@ -51,7 +51,7 @@ mod undo;
 
 pub use clipboard::{
     Global, clear_clipboard_if, clipboard_data, clipboard_files, clipboard_has_data,
-    clipboard_has_files, clipboard_has_paths, clipboard_seq, hdrop_bytes,
+    clipboard_has_files, clipboard_has_paths, clipboard_seq, clipboard_sheet, hdrop_bytes,
     render_clipboard_in_background, render_clipboard_on_quit, set_clipboard_files,
     set_clipboard_text,
 };

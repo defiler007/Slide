@@ -1972,6 +1972,10 @@ impl Shell for WinShell {
         fileops::clipboard_data().map_err(ShellError::from)
     }
 
+    fn clipboard_sheet(&self) -> Option<String> {
+        fileops::clipboard_sheet()
+    }
+
     fn is_local_disk(&self, path: &Path) -> bool {
         debug_assert!(!arke_core::fs::is_ui_thread());
         crate::platform::windows::icons::is_local_disk(path)

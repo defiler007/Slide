@@ -404,7 +404,7 @@ fn rounded(number: f64, decimals: usize) -> String {
 }
 
 /// `number` with as many digits as it needs.
-fn plain(number: f64) -> String {
+pub(super) fn plain(number: f64) -> String {
     let text = rounded(number, 10);
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text.is_empty() || text == "-" {

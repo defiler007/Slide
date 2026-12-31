@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use arke_core::wide;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND, POINT};
+use windows::Win32::Globalization::{CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber,
     IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
@@ -19,7 +20,7 @@ use windows::Win32::System::DataExchange::{
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
-use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_SYLK, CF_UNICODETEXT};
 use windows::Win32::UI::Shell::{DROPFILES, DragQueryFileW, HDROP};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
@@ -511,6 +512,83 @@ pub fn clipboard_data() -> Result<Option<ClipboardData>, PlatformError> {
     Ok(None)
 }
 
+/// The cells on the clipboard in the format `SYLK`, the only text Excel offers with the formulas;
+/// `None` if there is none. Letters that the system's code page doesn't have are lost in it.
+pub fn clipboard_sheet() -> Option<String> {
+    const FLAGS: MULTI_BYTE_TO_WIDE_CHAR_FLAGS = MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0);
+    let format = u32::from(CF_SYLK.0);
+    if !offers(format) {
+        return None;
+    }
+    let bytes = {
+        let _clipboard = OpenedClipboard::open(None).ok()?;
+        // SAFETY: the clipboard is open; the handle belongs to it and is only read before it
+        // closes, never freed.
+        let handle = unsafe { GetClipboardData(format) }.ok()?;
+        // SAFETY: clipboard memory, read while the clipboard is open.
+        unsafe { global_bytes(HGLOBAL(handle.0)) }?
+    };
+    let end = bytes.iter().position(|byte| *byte == 0);
+    let bytes = sylk_bytes(&bytes[..end.unwrap_or(bytes.len())]);
+    if bytes.is_empty() {
+        return None;
+    }
+    // SAFETY: only reads `bytes`; without a buffer it returns the length.
+    let length = unsafe { MultiByteToWideChar(CP_ACP, FLAGS, &bytes, None) };
+    let mut wide = vec![0_u16; usize::try_from(length).ok()?];
+    // SAFETY: as above, and writes no more than the buffer holds.
+    let written = unsafe { MultiByteToWideChar(CP_ACP, FLAGS, &bytes, Some(&mut wide)) };
+    wide.truncate(usize::try_from(written).ok()?);
+    (!wide.is_empty()).then(|| String::from_utf16_lossy(&wide))
+}
+
+/// SYLK with the bytes that it writes as an escape and some letters: those over 0x7F, and those
+/// below a space, which come as `?` (a line break would end the cell).
+fn sylk_bytes(text: &[u8]) -> Vec<u8> {
+    /// What stands for 0xA0 to 0xFF, after an escape and `N`. The rest is written by its two
+    /// halves.
+    const LETTERS: [&[u8]; 96] = [
+        b"", b"!", b"\"", b"#", b"(", b"%", b"", b"'", b"H ", b"S", b"c", b"+", b"", b"", b"R",
+        b"", b"0", b"1", b"2", b"3", b"B ", b"5", b"6", b"7", b"", b"Q", b"k", b";", b"<", b"=",
+        b">", b"?", b"AA", b"BA", b"CA", b"DA", b"HA", b"JA", b"a", b"KC", b"AE", b"BE", b"CE",
+        b"HE", b"AI", b"BI", b"CI", b"HI", b"b", b"DN", b"AO", b"BO", b"CO", b"DO", b"HO", b"",
+        b"i", b"AU", b"BU", b"CU", b"HU", b"", b"l", b"{", b"Aa", b"Ba", b"Ca", b"Da", b"Ha",
+        b"Ja", b"q", b"Kc", b"Ae", b"Be", b"Ce", b"He", b"Ai", b"Bi", b"Ci", b"Hi", b"s", b"Dn",
+        b"Ao", b"Bo", b"Co", b"Do", b"Ho", b"", b"y", b"Au", b"Bu", b"Cu", b"Hu", b"", b"|", b"Hy",
+    ];
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text;
+    while let [first, after @ ..] = rest {
+        rest = after;
+        if *first != 0x1B {
+            out.push(*first);
+            continue;
+        }
+        let read = match after {
+            [b'N', letter @ ..] => {
+                let found = (0xA0..=0xFF_u8).zip(LETTERS);
+                let mut found =
+                    found.filter(|(_, name)| !name.is_empty() && letter.starts_with(name));
+                found.next().map(|(byte, name)| (byte, 1 + name.len()))
+            }
+            [high @ 0x20..=0x2F, low @ 0x30..=0x3F, ..] => {
+                Some(((high - 0x20) << 4 | (low - 0x30), 2))
+            }
+            _ => None,
+        };
+        // The two that are not by halves among 0x80 to 0x9F.
+        let read = read.or(match after {
+            [b'N', b'j', ..] => Some((0x8C, 2)),
+            [b'N', b'z', ..] => Some((0x9C, 2)),
+            _ => None,
+        });
+        let (byte, long) = read.unwrap_or((b'?', 0));
+        out.push(if byte < b' ' { b'?' } else { byte });
+        rest = &after[long..];
+    }
+    out
+}
+
 /// A copy of a block of global memory, `None` when it can't be locked.
 ///
 /// # Safety
@@ -529,6 +607,25 @@ unsafe fn global_bytes(mem: HGLOBAL) -> Option<Vec<u8>> {
     // SAFETY: pairs with the GlobalLock above.
     let _ = unsafe { GlobalUnlock(mem) };
     Some(bytes)
+}
+
+#[cfg(test)]
+mod sylk_tests {
+    use super::sylk_bytes;
+
+    /// As Excel wrote each byte from 0x80 on, and a line break.
+    #[test]
+    fn escaped_letters_are_read_back() {
+        let nai = b"K\"\x1bNBI\x1bNBa\x1bNBe;; 1\"";
+        assert_eq!(sylk_bytes(nai), b"K\"\xCD\xE1\xE9;; 1\"");
+        let more = b"\x1bNj\x1bNz\x1b(0\x1b)?\x1b-7\x1b/=\x1bN{\x1bNH x\x1bNHyz\x1bNa\x1bNAa";
+        assert_eq!(
+            sylk_bytes(more),
+            b"\x8C\x9C\x80\x9F\xD7\xFD\xDF\xA8x\xFFz\xC6\xE0"
+        );
+        assert_eq!(sylk_bytes(b"Two\x1b :lines\x1b"), b"Two?lines?");
+        assert_eq!(sylk_bytes(b"\x1bN\x1bN~\x1b!"), b"?N?N~?!");
+    }
 }
 
 #[cfg(test)]

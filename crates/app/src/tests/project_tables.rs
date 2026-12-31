@@ -458,7 +458,11 @@ fn a_long_table_draws_the_rows_in_view(cx: &mut TestAppContext) {
     let sheet = Sheet::new();
     let rows: Vec<Vec<String>> = (0..300).map(|ix| vec![format!("Row {ix}")]).collect();
     let at = sheet.id("A3");
-    sheet.edit(&[TableEdit::Paste { at, cells: rows }]);
+    sheet.edit(&[TableEdit::Paste {
+        at,
+        cells: rows,
+        brought: arke_project::Brought::default(),
+    }]);
     let (_ws, _view, _shell, cx) = sheet.open(cx);
     for _ in 0..3 {
         cx.update(|window, _| window.refresh());
@@ -2351,4 +2355,41 @@ fn a_checklist_opened_after_a_change_elsewhere_shows_its_results(cx: &mut TestAp
     open_row(cx, "project-row-Planning.list");
     wait_for_row(cx, sheet.at("B2"));
     assert_eq!(sheet.shown(cx, "B2"), "16.00");
+}
+
+/// Excel offers its cells with their formulas as well. Only an author gets those.
+#[gpui::test]
+fn formulas_of_excel_are_pasted_in_author_mode(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, shell, cx) = sheet.open(cx);
+    let copied = "ID;PWXL;N;E\nB;Y9;X4;D7 1 8 3\nC;Y8;X2;K2.25\nC;X3;K3\nC;X4;K6.75;ERC[-2]*RC[-1]\n\
+        C;Y9;X2;K1\nC;X3;K4\nC;X4;K11;ESUM(R[-7]C:RC[-1])\nE\n";
+    *shell.sheet_clipboard.lock() = Some(copied.into());
+    let text = "2.3\t3\t6.75\r\n1\t4\t11\r\n";
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.into())));
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "A3");
+    keys(cx, "ctrl-v");
+    sheet.wait(cx, "A4", "1");
+    assert_eq!(sheet.text("A3"), "2.25");
+    let (a, b) = (sheet.id("A3"), sheet.id("B3"));
+    let wanted = format!("=⟦{}.{}⟧*⟦{}.{}⟧", a.row, a.column, b.row, b.column);
+    assert_eq!((sheet.text("C3"), sheet.text("C4")), (wanted, "11".into()));
+    let_refresh(cx);
+    assert!(cx.debug_bounds("project-notice").is_some());
+
+    // One cell with a formula that needs no other goes in all that are picked.
+    let copied = "ID;PWXL;N;E\nB;Y1;X1;D0 0 0 0\nC;Y1;X1;K12;E3*4\nE\n";
+    *shell.sheet_clipboard.lock() = Some(copied.into());
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_string("12".into())));
+    sheet.click(cx, "A4");
+    keys(cx, "shift-right ctrl-v");
+    sheet.wait(cx, "B4", "=3*4");
+    assert_eq!(sheet.text("A4"), "=3*4");
+
+    // Who fills in gets the results.
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    keys(cx, "ctrl-v");
+    sheet.wait(cx, "B2", "12");
 }

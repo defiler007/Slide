@@ -27,6 +27,7 @@ use ironcalc_base::cell::CellValue;
 use ironcalc_base::types::CellType;
 use serde::{Deserialize, Serialize};
 
+use super::copied::Place;
 use super::tagged::{ByTag, Tags, page_name, tags_in};
 use super::{
     CellId, Figure, FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle,
@@ -34,17 +35,17 @@ use super::{
 };
 use crate::format::{AnswerType, AnswerValue, Checklist, NO_EXCEPTIONS, SEE_COMMENT, Step};
 
-const OPEN: char = '⟦';
-const CLOSE: char = '⟧';
+pub(super) const OPEN: char = '⟦';
+pub(super) const CLOSE: char = '⟧';
 /// The longest formula, with the cells in it by their ids.
-const LONGEST: usize = 8_000;
+pub(super) const LONGEST: usize = 8_000;
 /// The longest formula as the engine gets it.
-const LONGEST_PLAIN: usize = 4_000;
+pub(super) const LONGEST_PLAIN: usize = 4_000;
 /// The engine goes down into a formula with the stack: with a sum of a thousand numbers, further
 /// than the stack of a window's thread goes.
 const STACK: usize = 128 << 20;
 /// How deep brackets go in a formula.
-const DEEPEST: usize = 40;
+pub(super) const DEEPEST: usize = 40;
 /// A cell that is always empty: no table goes that far.
 const NOWHERE: &str = "$AZ$2000";
 /// What the answer of a step without a table is called in formulas. In lower case it is the id of
@@ -217,6 +218,31 @@ impl Link {
     fn corners(&mut self) -> impl Iterator<Item = &mut Corner> {
         std::iter::once(&mut self.from).chain(&mut self.to)
     }
+}
+
+/// Writes a link to a cell of a block, or from one to another, in a formula. `ids` gives the row
+/// and column of each.
+pub(super) fn copied_link(
+    from: Place,
+    to: Option<Place>,
+    ids: &dyn Fn(usize, usize) -> CellId,
+    out: &mut String,
+) {
+    let corner = |place: Place| {
+        let CellId { row, column } = ids(place.row, place.column);
+        Corner {
+            row,
+            column,
+            stays_row: place.stays_row,
+            stays_column: place.stays_column,
+        }
+    };
+    let link = Link {
+        step: None,
+        from: corner(from),
+        to: to.map(corner),
+    };
+    link.put(out);
 }
 
 pub(super) enum Piece<'a> {
@@ -1707,7 +1733,9 @@ impl Book {
 }
 
 /// Runs the engine with enough of a stack.
-fn with_room<T: Send>(work: impl FnOnce() -> Result<T, String> + Send) -> Result<T, String> {
+pub(super) fn with_room<T: Send>(
+    work: impl FnOnce() -> Result<T, String> + Send,
+) -> Result<T, String> {
     std::thread::scope(|scope| {
         let thread = std::thread::Builder::new()
             .name("formulas".to_owned())
@@ -1808,7 +1836,12 @@ fn moved<'a>(
 }
 
 /// What the engine has in a cell.
-fn result(model: &Model<'_>, page: u32, row: i32, column: i32) -> Result<Figure, String> {
+pub(super) fn result(
+    model: &Model<'_>,
+    page: u32,
+    row: i32,
+    column: i32,
+) -> Result<Figure, String> {
     let value = model.get_cell_value_by_index(page, row, column)?;
     let kind = model.get_cell_type(page, row, column)?;
     Ok(match value {

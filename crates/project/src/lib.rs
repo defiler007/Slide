@@ -79,12 +79,12 @@ pub use store::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
 };
 pub use table::{
-    ANSWER, AddedRow, Align, BadFormula, Book, CellId, CellKind, Change, DateOrder, Fault, Figure,
-    FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf, Lost, LostCell,
-    MAX_COLUMNS, MAX_ROWS, Moved, NumberStyle, OpenCell, Paint, Part, Pasted, Preset, Results,
-    Setup, Shape, Spot, Table, TableCell, TableColumn, TableEdit, TableEntries, TableRow,
-    TagFigures, Tagged, Token, Went, answer_cell, choice_word, clipboard_cells, clipboard_text,
-    column_name, is_before_tag, is_formula, outline, tags_in,
+    ANSWER, AddedRow, Align, BadFormula, Book, Brought, CellId, CellKind, Change, CopiedSheet,
+    DateOrder, Fault, Figure, FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf,
+    Lost, LostCell, MAX_COLUMNS, MAX_ROWS, Moved, NumberStyle, OpenCell, Paint, Part, Pasted,
+    Preset, Results, Setup, Shape, Spot, Table, TableCell, TableColumn, TableEdit, TableEntries,
+    TableRow, TagFigures, Tagged, Token, Went, answer_cell, choice_word, clipboard_cells,
+    clipboard_text, column_name, is_before_tag, is_formula, outline, tags_in,
 };
 pub use version::{NotVersion, Version};
 

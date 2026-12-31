@@ -3527,11 +3527,12 @@ impl ProjectPane {
                                         .text_color(theme::danger())
                                         .child(text)
                                 }))
-                                .children(
-                                    self.notice.clone().map(|text| {
-                                        div().text_color(theme::text_muted()).child(text)
-                                    }),
-                                )
+                                .children(self.notice.clone().map(|text| {
+                                    div()
+                                        .debug_selector(|| "project-notice".to_owned())
+                                        .text_color(theme::text_muted())
+                                        .child(text)
+                                }))
                                 .children(self.opens_apart_line(filling, cx))
                                 .child(content)
                                 .children(
