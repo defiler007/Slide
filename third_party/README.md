@@ -1055,6 +1055,8 @@ another name:
   (`src/print_page.rs` `is_document_ext`).
 - `wordcraft-ui-egui`: beside a cell of a report, the menu of the page has Edit Cell and Cell
   Properties in the place of the rows for fields (`src/canvas/context_menu.rs` `rows`).
+- `wordcraft-ui-egui`: the tab of Slide Reports and its buttons have letters for Alt
+  (`src/keytips.rs` `TAB_LETTERS`, `controls`).
 - `wordcraft-ui-egui`: the commands of Slide Reports have icons (`src/icons.rs` `for_command`), two of
   them drawn for it: `icons/cellInsert.svg` and `icons/cellOptions.svg`.
 - Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
@@ -1064,7 +1066,8 @@ What the engine lacks for them is in `reports/app/src/commands.rs` `save_with`. 
 `wordcraft-layout`: only `src` without its tests is kept, the revisions in `Cargo.toml` change with
 those in `reports/`, `patches/` has the changes against upstream's `crates/docx` and
 `crates/ui-egui`, and `cargo xtask gpui-patches` does not keep them. The tests are in
-`reports/app/src/tests/file_type.rs` and `reports/app/src/dialogs/moved/tests.rs`.
+`reports/app/src/tests/file_type.rs`, `reports/app/src/tests/keys.rs` and
+`reports/app/src/dialogs/moved/tests.rs`.
 
 ## gpui-pre 0.3.14
 

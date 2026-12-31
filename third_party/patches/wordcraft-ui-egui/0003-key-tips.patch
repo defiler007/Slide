@@ -1,0 +1,37 @@
+diff --git a/crates/ui-egui/src/keytips.rs b/crates/ui-egui/src/keytips.rs
+index fcffeaa..43dcece 100644
+--- a/crates/ui-egui/src/keytips.rs
++++ b/crates/ui-egui/src/keytips.rs
+@@ -91,7 +91,7 @@
+ 
+ /// Word's tab letters, as Word for Windows shows them after Alt (File F, Design G, References S,
+ /// Review R, View W, Help Y). File opens the Backstage.
+-const TAB_LETTERS: [(&str, &str); 11] = [
++const TAB_LETTERS: [(&str, &str); 12] = [
+     ("File", "F"),
+     ("Home", "H"),
+     ("Insert", "N"),
+@@ -103,6 +103,8 @@ const TAB_LETTERS: [(&str, &str); 11] = [
+     ("Review", "R"),
+     ("View", "W"),
+     ("Help", "Y"),
++    // The tab of Slide Reports. S is References'.
++    ("Slide", "L"),
+ ];
+ 
+ /// Word's contextual table tabs take two letters (Alt, J, T and Alt, J, L), shown in a table.
+@@ -426,6 +428,14 @@ fn controls(tab: &str) -> Vec<Control> {
+             c("Macros", "tools.macros"),
+         ],
+         "Help" => vec![d("Help", "about"), c("Community Discord", "ui.discord"), d("Commands", "commands")],
++        // Slide Reports adds this tab and its commands.
++        "Slide" => vec![
++            c("Project", "slide.project"),
++            c("Insert Slide Cell", "slide.insert"),
++            c("Edit Cell", "slide.edit"),
++            c("Cell Properties", "slide.properties"),
++            c("About Slide Reports", "slide.about"),
++        ],
+         "Table Design" => {
+             vec![m("Shading", "table.shading"), m("Borders", "table.borders"), c("Border Painter", "table.borderPainter")]
+         }
