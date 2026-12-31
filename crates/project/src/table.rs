@@ -467,6 +467,8 @@ impl GridCell {
 /// What still has to be done in a cell before its step is complete.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenCell {
+    /// Which one.
+    pub id: CellId,
     /// Its name, such as `B3`.
     pub name: String,
     /// Whether something is in it that is no number. Otherwise it is empty.
@@ -661,6 +663,7 @@ impl Grid {
             let required = cell.setup.required == Some(true) && cell.is_open();
             let empty = required && cell.figure == Figure::Empty;
             (empty || cell.is_misfit()).then(|| OpenCell {
+                id: cell.id.clone(),
                 name: self.name(&cell.id).unwrap_or_default(),
                 misfit: !empty,
             })
@@ -677,10 +680,12 @@ impl Grid {
             return out;
         }
         let empty = inputs.find(|cell| cell.figure == Figure::Empty);
-        let empty = empty.and_then(|cell| self.name(&cell.id));
-        let first = empty.map(|name| OpenCell {
-            name,
-            misfit: false,
+        let first = empty.and_then(|cell| {
+            Some(OpenCell {
+                id: cell.id.clone(),
+                name: self.name(&cell.id)?,
+                misfit: false,
+            })
         });
         first.into_iter().collect()
     }

@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use arke_project::{
     Actor, AnswerValue, BadFormula, Brought, CellId, Checklist, ChecklistRight, CopiedSheet, Error,
-    Grid, Moved, NumberStyle, Results, Step, Table, TableEdit, TableEntries, is_formula,
+    Grid, Moved, NumberStyle, OpenCell, Results, Step, Table, TableEdit, TableEntries, is_formula,
 };
 use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
@@ -143,6 +143,8 @@ struct Editor {
     defines: bool,
     /// What was in the cell, as it would be typed.
     was: String,
+    /// The same as it is stored.
+    held: String,
     input: Entity<TextInput>,
     /// It is written in the formula bar, and the cell only shows it.
     in_bar: bool,
@@ -782,11 +784,12 @@ impl ProjectPane {
             return;
         };
         if access == Access::Look || (access == Access::Fill && !cell.is_open()) {
-            self.say_locked(&picked.step);
+            self.say_locked(&picked.step, cx);
             cx.notify();
             return;
         }
         let was = self.typed_text(&picked.step, cell, access == Access::Define);
+        let held = cell.text.clone();
         let text = typed.unwrap_or(&was).to_owned();
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
@@ -828,6 +831,7 @@ impl ProjectPane {
             cell: picked.from,
             defines: access == Access::Define,
             was,
+            held,
             input,
             in_bar: false,
             fill: Vec::new(),
@@ -906,16 +910,41 @@ impl ProjectPane {
         }
     }
 
-    fn say_locked(&mut self, step: &str) {
+    /// Says why a cell of the step's table cannot be changed.
+    fn say_locked(&mut self, step: &str, cx: &App) {
+        let right = if self.defines_tables(cx) {
+            ChecklistRight::EditSteps
+        } else {
+            ChecklistRight::Answer
+        };
         let complete = self.open_step(step).is_some_and(|step| {
             let draft = self.drafts.get(&step.id);
             draft.map_or(step.answer.complete, |draft| draft.complete)
         });
-        self.notice = Some(if complete {
-            t!("project.step_complete").into_owned()
-        } else {
-            t!("table.cell_locked").into_owned()
-        });
+        let closed = self.closed_reason(right, cx);
+        self.notice = Some(closed.unwrap_or_else(|| {
+            if complete {
+                t!("project.step_complete").into_owned()
+            } else {
+                t!("table.cell_locked").into_owned()
+            }
+        }));
+    }
+
+    /// Says that `cell` got something else while it was written in, if it no longer has what it
+    /// `held` then: it is about to be replaced.
+    fn say_replaced(
+        &mut self,
+        step: &str,
+        cell: &arke_project::GridCell,
+        (held, defines): (&str, bool),
+        cx: &App,
+    ) {
+        if cell.text != held {
+            let value = self.typed_text(step, cell, defines);
+            let said = t!("table.cell_replaced", value = value);
+            self.notice = Some(crate::commands::with_key(said, "undo", cx));
+        }
     }
 
     /// Takes what was typed out of the open cell, without saving it yet. Returns its step, and
@@ -927,10 +956,10 @@ impl ProjectPane {
         }
         let step = self.open_step(&editor.step)?;
         let grid = self.table_grid(step, editor.defines)?;
-        if grid.cell(&editor.cell).is_none() {
+        let Some(cell) = grid.cell(&editor.cell) else {
             self.notice = Some(t!("table.cell_gone").into_owned());
             return None;
-        }
+        };
         let write = match self.typed_cell(&editor, cx)? {
             Ok(write) => write,
             Err(bad) => {
@@ -940,6 +969,9 @@ impl ProjectPane {
                 return None;
             }
         };
+        if write.iter().any(|(id, _)| *id == editor.cell) {
+            self.say_replaced(&editor.step, cell, (&editor.held, editor.defines), cx);
+        }
         if editor.defines {
             self.queue_edits(&editor.step, vec![TableEdit::Write(write)]);
         } else {
@@ -1193,7 +1225,7 @@ impl ProjectPane {
                 });
                 self.save_step(step, cx);
             }
-            _ => self.say_locked(step),
+            _ => self.say_locked(step, cx),
         }
         cx.notify();
     }
@@ -1207,7 +1239,7 @@ impl ProjectPane {
         let full = cells.iter().filter(open).filter(|c| !c.text.is_empty());
         let full: Vec<_> = full.map(|cell| (cell.id.clone(), String::new())).collect();
         if full.is_empty() && !cells.iter().any(|cell| open(&cell)) {
-            self.say_locked(&picked.step);
+            self.say_locked(&picked.step, cx);
         }
         self.write_cells(&picked.step, full, cx);
     }
@@ -1286,7 +1318,7 @@ impl ProjectPane {
         let cells = match cells {
             PastedCells::Each(mut cells) => {
                 if cells.is_empty() {
-                    self.say_locked(&picked.step);
+                    self.say_locked(&picked.step, cx);
                 }
                 if let (Some(sheet), Some((_, text))) = (sheet, cells.first()) {
                     let brought = sheet.bring(&mut [vec![text.clone()]]);
@@ -1324,7 +1356,7 @@ impl ProjectPane {
                 }
                 self.save_step(&picked.step, cx);
             }
-            Access::Look => self.say_locked(&picked.step),
+            Access::Look => self.say_locked(&picked.step, cx),
         }
         cx.notify();
     }
@@ -1496,10 +1528,11 @@ impl ProjectPane {
     }
 
     /// Why a step can't be completed yet, if it can't: which cells of its table are open, or that
-    /// it has no answer.
+    /// it has no answer. Goes to the first of the cells.
     pub(super) fn answer_wanted(
         &mut self,
         step_id: &str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<String> {
         if !self.finish_cell(cx) {
@@ -1517,6 +1550,19 @@ impl ProjectPane {
         };
         grid.hide(step_id, judged.cells());
         let open = grid.open_cells();
+        if let Some(first) = open.first() {
+            self.pick_cell(step_id, first.id.clone());
+            window.focus(&self.focus, cx);
+        }
+        // Nobody can find a cell by its name in a table that does not show them.
+        if !self.defines_tables(cx) && !grid.shows_formulas {
+            let first = open.first().and_then(|cell| grid.cell(&cell.id));
+            // Its author marked none: any one that is filled in will do.
+            if first.is_some_and(|cell| cell.setup.required != Some(true) && !cell.is_misfit()) {
+                return Some(t!("project.answer_first").into_owned());
+            }
+            return Some(count_open(&open));
+        }
         let named = |misfit: bool| {
             let cells = open.iter().filter(|cell| cell.misfit == misfit);
             let mut names: Vec<&str> = cells.map(|cell| cell.name.as_str()).collect();
@@ -1535,6 +1581,21 @@ impl ProjectPane {
         }
         Some(out.join(" "))
     }
+}
+
+/// How many cells are open, for a table without names for them. The first one is picked.
+fn count_open(open: &[OpenCell]) -> String {
+    let wrong = open.iter().filter(|cell| cell.misfit).count();
+    let empty = open.len() - wrong;
+    let mut out = Vec::new();
+    if empty > 0 {
+        out.push(t!("table.fill_first_count", count = empty));
+    }
+    if wrong > 0 {
+        out.push(t!("table.not_numbers_count", count = wrong));
+    }
+    out.push(t!("table.first_picked"));
+    out.join(" ")
 }
 
 /// A table with its answer as text: one line for each row, for searching and to show it apart from

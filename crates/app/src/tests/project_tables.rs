@@ -453,6 +453,182 @@ fn two_people_fill_in_one_table(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("project-error").is_none());
 }
 
+impl Sheet {
+    /// Somebody else enters `text` in a cell. With `complete` they tick the step too.
+    fn enter_as(&self, who: &arke_project::Actor, place: &str, text: &str, complete: bool) {
+        let step = self.now();
+        let mut entries = match &step.answer.value {
+            Some(AnswerValue::Table(entries)) => entries.clone(),
+            _ => TableEntries::default(),
+        };
+        entries.write(step.table.as_ref().unwrap(), &self.id(place), text);
+        let patch = arke_project::StepPatch {
+            step_id: step.id.clone(),
+            expected_revision: step.answer.revision,
+            value: Some(AnswerValue::Table(entries)),
+            comment: step.answer.comment.clone(),
+            complete,
+        };
+        arke_project::save_answers(&self.list, &[patch], who).unwrap();
+    }
+}
+
+/// Clicks without waiting for what goes on in the background.
+fn click_at_once(position: gpui::Point<gpui::Pixels>, window: &mut gpui::Window, cx: &mut App) {
+    let (modifiers, button) = (Modifiers::none(), MouseButton::Left);
+    let down = gpui::MouseDownEvent {
+        position,
+        modifiers,
+        button,
+        click_count: 1,
+        first_mouse: false,
+    };
+    let up = gpui::MouseUpEvent {
+        position,
+        modifiers,
+        button,
+        click_count: 1,
+    };
+    window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx);
+    window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx);
+}
+
+/// Who ticks a step signs for the figures in it: not for one that came while they did.
+#[gpui::test]
+fn a_step_is_not_completed_over_figures_that_were_not_seen(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let eleni = colleague(&sheet.project);
+    sheet.enter_as(&eleni, "B2", "100", false);
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let done = format!("done-{}", sheet.step);
+    // This window has not seen it yet.
+    sheet.enter_as(&eleni, "B2", "900", false);
+    // What was entered here is saved all the same.
+    sheet.click(cx, "B3");
+    write(cx, "7");
+    let at = cx.debug_bounds(drawn(done.clone())).unwrap().center();
+    cx.update(|window, cx| click_at_once(at, window, cx));
+    sheet.wait(cx, "B3", "7");
+    let_refresh(cx);
+    assert!(!sheet.done());
+    let said = ws.read_with(cx, Workspace::project_errors_for_test);
+    assert_eq!(said, [t!("project.changed_before_tick")]);
+    assert_eq!(sheet.shown(cx, "B2"), "900.00");
+    // Now they have.
+    press_drawn(cx, done);
+    wait_for(cx, "the step to be complete", || sheet.done());
+    cx.run_until_parked();
+    assert_eq!(sheet.text("B2"), "900");
+    assert!(cx.debug_bounds("project-error").is_none());
+}
+
+/// The same when the tab closes before the first try came back.
+#[gpui::test]
+fn a_tick_that_closing_saves_is_not_for_figures_that_were_not_seen(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let eleni = colleague(&sheet.project);
+    sheet.enter_as(&eleni, "B2", "100", false);
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let done = cx
+        .debug_bounds(drawn(format!("done-{}", sheet.step)))
+        .unwrap()
+        .center();
+    sheet.enter_as(&eleni, "B2", "900", false);
+    cx.update(|window, cx| {
+        click_at_once(done, window, cx);
+        ws.update(cx, |ws, cx| ws.close_tab(ws.active, window, cx));
+    });
+    cx.run_until_parked();
+    assert_eq!((sheet.done(), sheet.text("B2")), (false, "900".into()));
+}
+
+/// What somebody else put in the cell that is written in is told, and can be brought back.
+#[gpui::test]
+fn an_entry_that_another_took_the_place_of_is_told(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let eleni = colleague(&sheet.project);
+    sheet.enter_as(&eleni, "B2", "100", false);
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let notice = |cx: &mut VisualTestContext| ws.read_with(cx, Workspace::project_notice_for_test);
+    sheet.click(cx, "B2");
+    write(cx, "120");
+    sheet.enter_as(&eleni, "B2", "150", false);
+    let_refresh(cx);
+    assert_eq!(notice(cx), None);
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "120");
+    let said = notice(cx).unwrap();
+    assert!(said.contains("150"), "{said}");
+    keys(cx, "ctrl-z");
+    sheet.wait(cx, "B2", "150");
+}
+
+/// Its author did not lock the cells: that is not why a signed table takes no entries.
+#[gpui::test]
+fn a_signed_table_says_that_it_is_signed(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (root, me) = (&sheet.project.root, project_actor());
+    arke_project::set_sign_mark(root, &sheet.list, &me, "preparer", true).unwrap();
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let notice = |cx: &mut VisualTestContext| ws.read_with(cx, Workspace::project_notice_for_test);
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    let signed = t!("project.list_signed").into_owned();
+    assert_eq!(notice(cx).as_ref(), Some(&signed));
+    arke_project::unlock_checklist(&sheet.list, "", &me).unwrap();
+    let_refresh(cx);
+    sheet.click(cx, "A2");
+    write(cx, "5");
+    assert_eq!(notice(cx), Some(t!("table.cell_locked").into_owned()));
+    super::projects::become_role(&sheet.project, arke_project::Role::Viewer);
+    cx.deactivate_window();
+    cx.run_until_parked();
+    cx.update(|window, _| window.activate_window());
+    let_refresh(cx);
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    assert_eq!(notice(cx), Some(t!("project.answer_locked").into_owned()));
+    assert_eq!(sheet.text("B2"), "");
+}
+
+/// In a table without names for its cells, none are said. Either way the first one is gone to.
+#[gpui::test]
+fn completing_a_table_goes_to_the_first_cell_to_fill_in(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let errors = |cx: &mut VisualTestContext| {
+        ws.read_with(cx, Workspace::project_errors_for_test)
+            .join(" ")
+    };
+    let done = format!("done-{}", sheet.step);
+    let first = t!("table.first_picked").into_owned();
+    // Nothing is marked: any cell will do.
+    press_drawn(cx, done.clone());
+    assert_eq!(errors(cx), t!("project.answer_first"));
+    let required = Part::Cells(vec![sheet.id("B3"), sheet.id("B4")]);
+    sheet.edit(&[TableEdit::Set(required, Change::Required(true))]);
+    let_refresh(cx);
+    press_drawn(cx, done.clone());
+    let count = t!("table.fill_first_count", count = 2);
+    assert_eq!(errors(cx), format!("{count} {first}"));
+    // What is typed goes in the cell that is picked.
+    write(cx, "many");
+    keys(cx, "enter");
+    sheet.wait(cx, "B3", "many");
+    press_drawn(cx, done.clone());
+    let one = t!("table.fill_first_count", count = 1);
+    let wrong = t!("table.not_numbers_count", count = 1);
+    assert_eq!(errors(cx), format!("{one} {wrong} {first}"));
+    sheet.edit(&[TableEdit::ShowFormulas(true)]);
+    let_refresh(cx);
+    press_drawn(cx, done);
+    let said = errors(cx);
+    assert!(said.contains("B3") && said.contains("B4"), "{said}");
+    write(cx, "7");
+    keys(cx, "enter");
+    sheet.wait(cx, "B3", "7");
+}
+
 #[gpui::test]
 fn a_long_table_draws_the_rows_in_view(cx: &mut TestAppContext) {
     let sheet = Sheet::new();

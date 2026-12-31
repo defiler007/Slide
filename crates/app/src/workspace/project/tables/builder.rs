@@ -73,6 +73,8 @@ pub(in crate::workspace::project) struct Builder {
     find: Entity<TextInput>,
     /// What was typed in the open cell, to go on with there if the window is closed.
     typed: Option<String>,
+    /// What was in the cell as it was begun, as it is stored.
+    held: String,
     place: Place,
     pointed: Option<Pointed>,
     /// What the whole formula comes to, or why it does not.
@@ -166,7 +168,7 @@ impl ProjectPane {
         let editor = self.tables.editor.take();
         let begun = if let Some(editor) = editor.filter(|editor| editor.step == step) {
             let typed = editor.input.read(cx).text().to_owned();
-            Some((editor.cell, editor.fill, Some(typed)))
+            Some((editor.cell, editor.fill, Some((typed, editor.held))))
         } else {
             let picked = self.tables.picked.as_ref().or(self.tables.before.as_ref());
             let picked = picked.filter(|picked| picked.step == step);
@@ -175,6 +177,7 @@ impl ProjectPane {
         let Some((cell, fill, typed)) = begun else {
             return;
         };
+        let (typed, before) = typed.unzip();
         self.tables.picked = Some(Picked::one(step, cell.clone()));
         let Some((_, access, grid, _)) = self.picked_cells(cx) else {
             return;
@@ -183,12 +186,13 @@ impl ProjectPane {
             return;
         };
         if access == Access::Look || (access == Access::Fill && !held.is_open()) {
-            self.say_locked(step);
+            self.say_locked(step, cx);
             cx.notify();
             return;
         }
         let defines = access == Access::Define;
         let was = self.typed_text(step, held, defines);
+        let held = before.unwrap_or_else(|| held.text.clone());
         let begun = typed.clone().unwrap_or(was);
         let begun = Some(begun).filter(|text| text.trim_start().starts_with('='));
         let field = |hint: String, cx: &mut Context<Self>| {
@@ -224,6 +228,7 @@ impl ProjectPane {
             input,
             find,
             typed,
+            held,
             place: self.cells_of(step, defines).unwrap_or(Place::Lists),
             pointed: None,
             total: Ok(String::new()),
@@ -246,6 +251,7 @@ impl ProjectPane {
             self.write_cell(Some(typed), window, cx);
             if let Some(editor) = &mut self.tables.editor {
                 editor.fill = builder.fill;
+                editor.held = builder.held;
             }
         }
         cx.notify();
@@ -275,7 +281,11 @@ impl ProjectPane {
                     let cells = cells.into_iter();
                     let new = cells
                         .filter(|(id, text)| grid.cell(id).is_some_and(|cell| cell.text != *text));
-                    let new = new.collect();
+                    let new: Vec<_> = new.collect();
+                    if new.iter().any(|(id, _)| *id == cell.id) {
+                        let (held, defines) = (builder.held.clone(), builder.defines);
+                        self.say_replaced(&step, cell, (&held, defines), cx);
+                    }
                     self.write_cells(&step, new, cx);
                 }
                 Err(bad) => {

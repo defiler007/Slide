@@ -35,6 +35,23 @@ project.text_answer:
   pl: Odpowiedź
   uk: Відповідь
   el-GR: Απάντηση
+project.changed_before_tick:
+  en: "Someone else changed this step just before you marked it complete. Look at it again, then mark it."
+  zh-TW: "在您標記完成之前，其他人剛變更了此步驟。請再次查看後再標記。"
+  zh-CN: "在您标记完成之前，其他人刚更改了此步骤。请再次查看后再标记。"
+  de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als erledigt markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
+  es: "Otra persona cambió este paso justo antes de que usted lo marcara como completado. Revíselo de nuevo y márquelo después."
+  pt-BR: "Outra pessoa alterou esta etapa pouco antes de você marcá-la como concluída. Confira de novo e depois marque."
+  ja: "完了にする直前に、他の人がこのステップを変更しました。もう一度確認してから完了にしてください。"
+  ru: "Кто-то изменил этот шаг прямо перед тем, как вы отметили его выполненным. Просмотрите его ещё раз и затем отметьте."
+  fr: "Quelqu'un d'autre a modifié cette étape juste avant que vous la marquiez comme terminée. Vérifiez-la, puis marquez-la."
+  ko: "완료로 표시하기 직전에 다른 사람이 이 단계를 변경했습니다. 다시 확인한 후 표시하세요."
+  th: "มีคนอื่นแก้ไขขั้นตอนนี้ก่อนที่คุณจะทำเครื่องหมายว่าเสร็จ ตรวจดูอีกครั้งแล้วจึงทำเครื่องหมาย"
+  vi: "Người khác đã thay đổi bước này ngay trước khi bạn đánh dấu hoàn thành. Hãy xem lại rồi đánh dấu."
+  it: "Qualcun altro ha modificato questo passaggio poco prima che lo segnassi come completato. Ricontrollalo, poi segnalo."
+  pl: "Ktoś inny zmienił ten krok tuż przed oznaczeniem go jako ukończony. Sprawdź go ponownie, a potem oznacz."
+  uk: "Хтось змінив цей крок безпосередньо перед тим, як ви позначили його виконаним. Перегляньте його ще раз і тоді позначте."
+  el-GR: "Κάποιος άλλος άλλαξε αυτό το βήμα λίγο πριν το σημειώσετε ως ολοκληρωμένο. Δείτε το ξανά και μετά σημειώστε το."
 project.conflict:
   en: Someone else changed this step. Your draft is kept; save again after you review it.
   zh-TW: 其他人已變更此步驟。你的草稿仍保留，請檢查後再儲存。

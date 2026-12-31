@@ -1014,6 +1014,13 @@ impl Workspace {
         pane.load_error.iter().chain(&pane.error).cloned().collect()
     }
 
+    /// What the project page in front only mentions.
+    #[cfg(test)]
+    pub(crate) fn project_notice_for_test(&self, cx: &App) -> Option<String> {
+        let pane = self.tabs[self.active].project.as_ref().unwrap().read(cx);
+        pane.notice.clone()
+    }
+
     /// The day `at` as a completed step shows it.
     #[cfg(test)]
     pub(crate) fn step_day_for_test(&self, at: u64, cx: &App) -> String {
@@ -3242,6 +3249,16 @@ impl ProjectPane {
             Err(arke_project::Error::Conflict { latest, step_id }) => {
                 let was = self.checklist.as_ref().and_then(|list| list.step(&step_id));
                 let both = was.zip(latest.step(&step_id));
+                if let Some((was, now)) = both
+                    && now.answer_type == AnswerType::Table
+                    && !was.answer.complete
+                    && !now.answer.complete
+                    && let Some(draft) = self.drafts.get_mut(&step_id)
+                    && std::mem::take(&mut draft.complete)
+                {
+                    // It was ticked for what was in the table then. What was entered here is saved.
+                    self.error = Some(t!("project.changed_before_tick").to_string());
+                }
                 let apart = both.is_some_and(|(was, now)| {
                     now.answer_type == AnswerType::Table
                         && self
@@ -3253,6 +3270,7 @@ impl ProjectPane {
                     && let Some(draft) = self.drafts.get_mut(&step_id)
                 {
                     draft.revision = step.answer.revision;
+
                     if !step.answer_type.takes(draft.value.as_ref()) {
                         draft.value.clone_from(&step.answer.value);
                         draft.comment.clone_from(&step.answer.comment);
@@ -8573,13 +8591,13 @@ impl ProjectPane {
                     .disabled(!self.may_in_list(ChecklistRight::Complete, cx))
                     .child(div())
                     .gap(px(0.))
-                    .on_toggle(move |on, _, cx| {
+                    .on_toggle(move |on, window, cx| {
                         let step_id = step_id.clone();
                         let _ = this.update(cx, |pane, cx| {
                             if !pane.finish_cell(cx) {
                                 return;
                             }
-                            if on && let Some(wanted) = pane.answer_wanted(&step_id, cx) {
+                            if on && let Some(wanted) = pane.answer_wanted(&step_id, window, cx) {
                                 pane.error = Some(wanted);
                                 cx.notify();
                                 return;
@@ -9624,17 +9642,29 @@ impl ProjectPane {
         if self.may_author(right, cx) {
             return false;
         }
-        self.error = Some(if self.locked.is_none() {
-            t!("project.signs_unknown").to_string()
-        } else if self.list_locked() {
-            t!("project.list_signed").to_string()
-        } else if self.may_in_list(right, cx) {
-            t!("project.author_mode_needed").to_string()
-        } else {
-            t!("project.checklist_locked").to_string()
-        });
+        let closed = self.closed_reason(right, cx);
+        self.error = Some(closed.unwrap_or_else(|| t!("project.author_mode_needed").to_string()));
         cx.notify();
         true
+    }
+
+    /// Why nobody, or not this person, may use a right on the open checklist now, whichever mode it
+    /// is in. `None` if they may.
+    fn closed_reason(&self, right: ChecklistRight, cx: &App) -> Option<String> {
+        Some(if self.locked.is_none() {
+            t!("project.signs_unknown").into_owned()
+        } else if let Some(archived) = self.archived() {
+            let when = format_unix(&*self.shell, archived.at);
+            t!("project.archived", who = archived.name, when = when).into_owned()
+        } else if self.list_locked() {
+            t!("project.list_signed").into_owned()
+        } else if self.may_by_role(right, cx) {
+            return None;
+        } else if right == ChecklistRight::Answer {
+            t!("project.answer_locked").into_owned()
+        } else {
+            t!("project.checklist_locked").into_owned()
+        })
     }
 
     fn set_author_mode(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -13552,6 +13582,15 @@ impl Unsaved {
         // The field was saved as it lost the keyboard: the same answer is already there.
         if !draft.differs(now) {
             return Ok(());
+        }
+        // Nobody signs for an answer that they have not seen. The rest is saved.
+        let is_seen = draft.value == patch.value && draft.comment == patch.comment;
+        if patch.complete && !was.complete && !is_seen {
+            draft.complete = now.complete;
+            if draft.differs(now) {
+                save(&draft.patch(patch.step_id.clone()))?;
+            }
+            return Err(error);
         }
         save(&draft.patch(patch.step_id.clone())).map(|_| ())
     }
