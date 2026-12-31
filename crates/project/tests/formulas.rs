@@ -450,6 +450,20 @@ fn what_cannot_be_read_is_refused() {
         let bad = read(unfinished);
         assert_eq!(bad, Err(BadFormula::Unreadable), "{unfinished}");
     }
+    // The engine would work out what is first, and say nothing of the rest.
+    for more in [
+        "=1 000",
+        "=1,000.5",
+        "=1.000,5",
+        "=A1 A2",
+        "=A1 \"a\"",
+        "=SUM(A1:A2) SUM(B1:B2)",
+        "=2(3)",
+        "=A1|A2",
+        "=A1 #N/A",
+    ] {
+        assert_eq!(read(more), Err(BadFormula::Unreadable), "{more}");
+    }
     assert_eq!(read("=NOPE(1)"), Err(BadFormula::NoFunction));
     assert_eq!(read("=A1:A3*2"), Err(BadFormula::ManyValues));
     // Up to where it is refused, the engine gets through.

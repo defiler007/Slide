@@ -19,7 +19,7 @@ use ironcalc_base::Model;
 use ironcalc_base::cell::CellValue;
 
 use super::figures::plain;
-use super::formula::{CLOSE, DEEPEST, Fault, LONGEST_PLAIN, OPEN, copied_link, result};
+use super::formula::{CLOSE, DEEPEST, Fault, LONGEST_PLAIN, OPEN, copied_link, result, whole};
 use super::guarded::guard;
 use super::stoppable::{Failed, try_apart};
 use super::tagged::ByTag;
@@ -358,7 +358,7 @@ fn try_out(cells: &[Vec<String>], formulas: &[String]) -> Result<Vec<Option<Figu
     // One of two rows and columns stays free, where it shows if a formula fills more.
     let mut put = Vec::new();
     for (row, formula) in (1..).step_by(2).zip(formulas) {
-        put.push(model.set_user_input(0, row, 1, formula.clone()).is_ok());
+        put.push(model.set_user_input(0, row, 1, whole(formula)).is_ok());
     }
     guard(&mut model, false);
     model.evaluate();

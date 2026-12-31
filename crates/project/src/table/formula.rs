@@ -1637,7 +1637,7 @@ impl Book {
             for name in names {
                 model.add_sheet(&name)?;
             }
-            model.set_user_input(0, 1, 1, plain.text)?;
+            model.set_user_input(0, 1, 1, whole(&plain.text))?;
             guard(&mut model, false);
             model.evaluate();
             let more = [(1, 2), (2, 1)].into_iter().any(|(row, column)| {
@@ -1907,6 +1907,12 @@ fn worked_out(asked: &Arc<Asked>) -> Option<Vec<Figure>> {
     }
 }
 
+/// A formula as the engine has to get it. It reads one until it makes sense, and says nothing of
+/// what is left: `=1 000` was 1. Between brackets all of it has to make sense.
+pub(super) fn whole(formula: &str) -> String {
+    format!("=({})", formula.strip_prefix('=').unwrap_or(formula))
+}
+
 fn engine(asked: &Asked, which: Run) -> Result<Vec<Figure>, Failed> {
     // Without a model no formula would have a result, just for a zone that the engine lacks.
     let mut model = Model::new_empty("book", "en", &asked.zone, "en")
@@ -1917,7 +1923,7 @@ fn engine(asked: &Asked, which: Run) -> Result<Vec<Figure>, Failed> {
     for ((page, row, column), what) in &asked.puts {
         match what {
             Put::Formula(formula) | Put::Beside(formula) => {
-                model.set_user_input(*page, *row, *column, formula.clone())?;
+                model.set_user_input(*page, *row, *column, whole(formula))?;
             }
             Put::Number(number) => {
                 model.update_cell_with_number(*page, *row, *column, *number)?;
