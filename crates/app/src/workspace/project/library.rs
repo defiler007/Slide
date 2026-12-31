@@ -69,6 +69,8 @@ pub(crate) struct LibraryDesk {
     busy: bool,
     error: Option<String>,
     focus: FocusHandle,
+    /// The button that keeps a library when it is asked if it may go.
+    keep: FocusHandle,
     scroll: ScrollHandle,
     bar: crate::scrollbar::ScrollbarDrag,
 }
@@ -107,6 +109,28 @@ fn version_text(library: &LibrarySummary) -> String {
     } else {
         said.into_owned()
     }
+}
+
+/// Keeps Tab in a [`boxed`] over the window. Outside a project's page the key would do nothing.
+pub(super) fn keeps_tab(
+    boxed: gpui::Stateful<gpui::Div>,
+    focus: &FocusHandle,
+) -> gpui::Stateful<gpui::Div> {
+    let scope = focus.clone();
+    boxed
+        .track_focus(focus)
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            let mods = event.keystroke.modifiers;
+            if event.keystroke.key != "tab" || mods.control || mods.alt || mods.platform {
+                return;
+            }
+            if mods.shift {
+                crate::keynav::prev_within(&scope, window, cx);
+            } else {
+                crate::keynav::next_within(&scope, window, cx);
+            }
+            cx.stop_propagation();
+        })
 }
 
 /// A box in the middle of what it is over, with `below` always in sight under its scrolling `body`.
@@ -264,6 +288,7 @@ impl Workspace {
             busy: false,
             error: None,
             focus,
+            keep: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             bar: crate::scrollbar::ScrollbarDrag::default(),
         });
@@ -634,24 +659,31 @@ impl Workspace {
         let close = move |window: &mut Window, cx: &mut App| {
             let _ = this.update(cx, |this, cx| this.close_library_design(window, cx));
         };
+        let desk_box = boxed(
+            ("library-design", t!("library.design").into_owned()),
+            560.,
+            &desk.scroll,
+            &desk.bar,
+            close,
+            body,
+            below,
+        );
         Some(
-            boxed(
-                ("library-design", t!("library.design").into_owned()),
-                560.,
-                &desk.scroll,
-                &desk.bar,
-                close,
-                body,
-                below,
-            )
-            .track_focus(&desk.focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" {
-                    this.close_library_design(window, cx);
-                    cx.stop_propagation();
-                }
-            }))
-            .into_any_element(),
+            keeps_tab(desk_box, &desk.focus)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        let desk = this.library_desk.as_ref();
+                        if desk.is_some_and(|desk| desk.naming.is_some() || desk.deleting.is_some())
+                        {
+                            // Only what is asked in the window ends.
+                            this.name_library(None, String::new(), window, cx);
+                        } else {
+                            this.close_library_design(window, cx);
+                        }
+                        cx.stop_propagation();
+                    }
+                }))
+                .into_any_element(),
         )
     }
 
@@ -710,6 +742,8 @@ impl Workspace {
                         this.name_library(None, String::new(), window, cx);
                         if let Some(desk) = this.library_desk.as_mut() {
                             desk.deleting = Some(delete.clone());
+                            // On the button that keeps it.
+                            window.focus(&desk.keep, cx);
                         }
                     }),
                 ),
@@ -760,12 +794,10 @@ impl Workspace {
                             this.delete_library(root.clone(), window, cx);
                         })),
                     Button::new("library-delete-no", t!("project.cancel").to_string())
+                        .track_focus(&desk.keep)
                         .key_stop()
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            if let Some(desk) = this.library_desk.as_mut() {
-                                desk.deleting = None;
-                            }
-                            cx.notify();
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.name_library(None, String::new(), window, cx);
                         })),
                 ]));
         }

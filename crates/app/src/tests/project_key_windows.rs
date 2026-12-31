@@ -12,8 +12,8 @@ use super::project_keys::{keys, on, shown};
 use super::project_rules::audit;
 use super::project_tables::Sheet;
 use super::projects::{
-    drawn, let_refresh, open_ready_project, press_drawn, step_ids, tree_names, wait_for,
-    wait_for_row,
+    drawn, let_refresh, open_ready_project, press_drawn, ready_project, step_ids, tree_names,
+    wait_for, wait_for_row,
 };
 use super::screen::{self, Screen};
 use super::*;
@@ -254,6 +254,35 @@ fn what_is_found_is_opened_by_key(cx: &mut TestAppContext) {
     assert!(shown(cx, "project-tree-header"));
 }
 
+/// A version of a library is published with the keys alone, also when what it changes is only
+/// known after the window opened.
+#[gpui::test]
+fn a_library_is_published_by_key(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = super::project_library::library(dir.path(), "Audit");
+    let docs = arke_project::docs_dir(&root);
+    let me = super::projects::project_actor();
+    arke_project::create_checklist(&root, &docs, "Scope", &me).unwrap();
+    let (_ws, _view, _shell, cx) = super::project_library::open_design(cx, dir.path());
+    cx.update(|window, _| window.activate_window());
+    wait_for_row(cx, "library-row-0");
+    go(cx, "library-open-0");
+    press(cx, "enter");
+    wait_for_row(cx, "bar-publish");
+    go(cx, "bar-publish");
+    press(cx, "enter");
+    wait_for_row(cx, "library-publish-now");
+    stays_in_window(cx);
+    go(cx, "text-input");
+    go(cx, "library-publish-now");
+    press(cx, "enter");
+    let version = || {
+        let project = arke_project::load_project(&root).unwrap();
+        project.state.library.unwrap().version.to_string()
+    };
+    wait_for(cx, "the version", || version() == "1.0.0.0");
+}
+
 /// The heads of the columns are one stop: Enter sorts by one, the Menu key opens its menu.
 #[gpui::test]
 fn the_tree_is_sorted_by_key(cx: &mut TestAppContext) {
@@ -402,4 +431,62 @@ fn a_formula_is_built_by_key(cx: &mut TestAppContext) {
     press(cx, "enter");
     keys(cx, "escape");
     assert!(!shown(cx, "formula-builder"));
+}
+
+/// The window that asks for a new project is filled in and left by key.
+#[gpui::test]
+fn a_new_project_is_asked_for_by_key(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Old");
+    let (ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.update(|window, _| window.activate_window());
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(1, window, cx));
+    cx.run_until_parked();
+    let ask = |cx: &mut VisualTestContext| {
+        ws.update_in(cx, Workspace::ask_new_project);
+        wait_for_row(cx, "project-create");
+    };
+    ask(cx);
+    stays_in_window(cx);
+    go(cx, "text-input");
+    keys(cx, "escape");
+    assert!(!shown(cx, "project-create"), "Escape in a field");
+    assert!(!place(cx).is_empty());
+    ask(cx);
+    go(cx, "project-cancel");
+    press(cx, "enter");
+    assert!(!shown(cx, "project-create"));
+    ask(cx);
+    keys(cx, "ctrl-a");
+    cx.simulate_input("By key");
+    keys(cx, "enter");
+    let made = dir.path().join("By key");
+    wait_for(cx, "the project", || made.is_dir());
+}
+
+/// The window that lists the libraries: Escape ends what is asked in it, and then the window.
+#[gpui::test]
+fn the_libraries_are_managed_by_key(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = super::project_library::library(dir.path(), "Audit");
+    let (_ws, _view, _shell, cx) = super::project_library::open_design(cx, dir.path());
+    cx.update(|window, _| window.activate_window());
+    wait_for_row(cx, "library-row-0");
+    stays_in_window(cx);
+    go(cx, "library-rename-0");
+    press(cx, "enter");
+    keys(cx, "escape");
+    assert!(!shown(cx, "library-name-ok") && shown(cx, "library-row-0"));
+    go(cx, "library-delete-0");
+    press(cx, "enter");
+    assert_eq!(place(cx), "library-delete-no");
+    press(cx, "enter");
+    assert!(!shown(cx, "library-delete-no") && root.is_dir());
+    go(cx, "library-delete-0");
+    press(cx, "enter");
+    keys(cx, "escape");
+    assert!(!shown(cx, "library-delete-no") && shown(cx, "library-row-0"));
+    keys(cx, "escape");
+    assert!(!shown(cx, "library-design"));
+    assert!(!place(cx).is_empty());
 }

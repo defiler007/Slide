@@ -121,6 +121,8 @@ pub(crate) struct ProjectAsk {
     pub(super) error: Option<String>,
     pub(super) scroll: ScrollHandle,
     pub(super) bar: crate::scrollbar::ScrollbarDrag,
+    /// The window that asks: Tab stays in it.
+    pub(super) focus: FocusHandle,
 }
 
 /// Whether a reload should hash project documents afterwards.
@@ -1243,7 +1245,9 @@ impl Workspace {
             error: None,
             scroll: ScrollHandle::new(),
             bar: crate::scrollbar::ScrollbarDrag::default(),
+            focus: cx.focus_handle(),
         });
+        self.hear_project_ask(window, cx);
         let folder = SettingsStore::try_global(cx)
             .map_or_default(|store| store.read(cx).settings.project_libraries.clone());
         if !folder.trim().is_empty() {
@@ -1266,6 +1270,40 @@ impl Workspace {
             .detach();
         }
         cx.notify();
+    }
+
+    /// Enter in the name or the place of a new project makes it, and Escape in any field gives up.
+    fn hear_project_ask(&self, window: &Window, cx: &mut Context<Self>) {
+        let Some(ask) = &self.project_ask else {
+            return;
+        };
+        let facts = [
+            &ask.client,
+            &ask.period,
+            &ask.address,
+            &ask.contacts,
+            &ask.purpose,
+        ];
+        let fields = [(&ask.name, true), (&ask.location, true)];
+        for (field, makes) in fields.into_iter().chain(facts.map(|field| (field, false))) {
+            cx.subscribe_in(
+                field,
+                window,
+                move |this, _, event, window, cx| match event {
+                    InputEvent::Cancel => this.close_project_ask(window, cx),
+                    InputEvent::Confirm if makes => this.confirm_new_project(window, cx),
+                    _ => {}
+                },
+            )
+            .detach();
+        }
+    }
+
+    fn close_project_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.project_ask.take().is_some() {
+            self.focus_active(window, cx);
+            cx.notify();
+        }
     }
 
     /// Opens the selected `.slide` / `.list`, or the current folder as a project.
@@ -1383,7 +1421,9 @@ impl Workspace {
                         import,
                         scroll: ScrollHandle::new(),
                         bar: crate::scrollbar::ScrollbarDrag::default(),
+                        focus: cx.focus_handle(),
                     });
+                    this.hear_project_ask(window, cx);
                     log::warn!("creating a project: {error}");
                     cx.notify();
                 }
@@ -1484,9 +1524,8 @@ impl Workspace {
             }));
         let cancel = Button::new("project-cancel", t!("project.cancel").to_string())
             .key_stop()
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.project_ask = None;
-                cx.notify();
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.close_project_ask(window, cx);
             }));
         let error = ask.error.clone().map(|error| {
             let line = div()
@@ -1499,15 +1538,20 @@ impl Workspace {
             .into_iter()
             .chain([library::row_of(vec![create, cancel])])
             .collect();
-        let dismiss = move |_: &mut Window, cx: &mut App| {
-            let _ = this.update(cx, |this, cx| {
-                this.project_ask = None;
-                cx.notify();
-            });
+        let dismiss = move |window: &mut Window, cx: &mut App| {
+            let _ = this.update(cx, |this, cx| this.close_project_ask(window, cx));
         };
         let (scroll, bar) = (&ask.scroll, &ask.bar);
         let ask_box = ("project-ask", t!("project.new").into_owned());
-        Some(library::boxed(ask_box, 460., scroll, bar, dismiss, body, below).into_any_element())
+        let ask_box = library::boxed(ask_box, 460., scroll, bar, dismiss, body, below);
+        let ask_box = library::keeps_tab(ask_box, &ask.focus);
+        let ask_box = ask_box.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+            if event.keystroke.key == "escape" {
+                cx.stop_propagation();
+                this.close_project_ask(window, cx);
+            }
+        }));
+        Some(ask_box.into_any_element())
     }
 
     fn open_settings_page_projects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
