@@ -362,6 +362,11 @@ impl Tables {
         self.style
     }
 
+    /// Whether cells of a table are picked: the arrow keys go from one to the next there.
+    pub(super) const fn has_picked(&self) -> bool {
+        self.picked.is_some()
+    }
+
     /// The page begins to be drawn, or is.
     pub(super) fn draw(&self, drawing: bool) {
         self.sums.borrow_mut().draw(drawing);

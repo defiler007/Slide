@@ -27,6 +27,7 @@ pub(super) use self::cells::Offer;
 use self::cells::Tables;
 use super::frame::FrameOf;
 use super::menu_keys::MenuButton;
+use super::spoken;
 use super::{
     ProjectPane, actor, choice_label, error_text, grown_project_field, item_key, list_label,
     project_tag,
@@ -949,8 +950,7 @@ impl ProjectPane {
                 });
             },
         );
-        let card = div()
-            .id("rule-circles")
+        let card = spoken::dialog(div().id("rule-circles"), t!("project.step_rules"))
             .debug_selector(|| "rule-circles".to_owned())
             .occlude()
             .w(theme::scaled_px(620.))
@@ -1023,10 +1023,18 @@ impl ProjectPane {
                 t!("project.steps_rules")
             }
         );
+        let open = self.visibility_menu.is_some();
         div()
             .id("bar-step-visibility")
             .debug_selector(|| "bar-step-visibility".into())
             .a11y_button(label.clone())
+            .a11y_open_close(open, cx.entity().downgrade(), move |pane, _, cx| {
+                if open {
+                    pane.close_menus(cx);
+                } else {
+                    pane.press_menu_button(MenuButton::Visibility, true, cx);
+                }
+            })
             .key_stop()
             .relative()
             .child(self.measure_opener(&MenuButton::Visibility))
@@ -1098,7 +1106,7 @@ impl ProjectPane {
                 Icon::Rule,
                 false,
             ));
-        Some(self.menu_panel(anchored().position(at), menu, 0))
+        Some(self.menu_panel(anchored().position(at), spoken::menu(menu), 0))
     }
 
     /// Opens the dialog on the rules of this step or group.
@@ -1253,6 +1261,7 @@ impl ProjectPane {
         ];
         let name = "project-rule-edit";
         let dialog = Self::framed(FrameOf::Rules, &self.rule_frame, name, parts, cx);
+        let dialog = spoken::dialog(dialog, t!("project.step_rules"));
         let dialog = dialog.on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
             if event.keystroke.key == "escape" {
                 cx.stop_propagation();
@@ -1297,14 +1306,16 @@ impl ProjectPane {
             .flex_col()
             .gap(theme::s_8())
             .children(edit.problem.clone().map(|problem| {
-                div()
+                let line = div()
                     .debug_selector(|| "rule-problem".to_owned())
                     .text_color(theme::danger())
-                    .child(problem)
+                    .child(problem.clone());
+                spoken::said("rule-problem", line, true, problem)
             }))
             .children((!edit.circles.is_empty()).then(|| {
                 div()
                     .id("rule-circle")
+                    .a11y_live(gpui::Role::Alert, edit.circles.concat().join("\n"))
                     .debug_selector(|| "rule-circle".to_owned())
                     .max_h(theme::scaled_px(180.))
                     .overflow_y_scroll()
@@ -1373,7 +1384,9 @@ impl ProjectPane {
                       cx: &mut Context<Self>| {
             let pane = cx.entity().downgrade();
             let id = format!("{id}-{ix}");
-            let button = Button::new(SharedString::from(id.clone()), label)
+            let which = || self.rule_line(&edit.rules[ix], None);
+            let button = Button::new(SharedString::from(id.clone()), label.clone())
+                .read_as(|| format!("{label}: {}", which()))
                 .key_stop()
                 .size(ButtonSize::Small)
                 .on_click(move |_, _, cx| {
@@ -1437,6 +1450,7 @@ impl ProjectPane {
     ) -> gpui::Stateful<gpui::Div> {
         div()
             .id(SharedString::from(id.clone()))
+            .map(|chip| spoken::choice(chip, on, || label.clone()))
             .debug_selector(move || id)
             .px(theme::s_8())
             .py(theme::s_4())
@@ -1454,7 +1468,7 @@ impl ProjectPane {
             }))
     }
 
-    fn rule_when_chips(edit: &RuleEdit, cx: &mut Context<Self>) -> gpui::Div {
+    fn rule_when_chips(edit: &RuleEdit, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let mut row = div().flex().flex_wrap().gap(theme::s_4());
         for (id, label, when) in edit.conditions() {
             let on = edit.is_when(&when);
@@ -1469,7 +1483,7 @@ impl ProjectPane {
                 },
             ));
         }
-        row
+        spoken::one_of("rule-when", row, t!("project.rule_when"))
     }
 
     fn rule_checkbox(

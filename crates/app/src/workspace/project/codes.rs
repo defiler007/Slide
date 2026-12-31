@@ -230,6 +230,7 @@ impl ProjectPane {
                 .debug_selector(move || id.to_owned())
                 .a11y(gpui::Role::RadioButton, label.clone().into_owned())
                 .aria_toggled(crate::a11y::toggled(on))
+                .a11y_disabled(busy)
                 .key_stop()
                 .px(theme::s_12())
                 .py(theme::s_4())
@@ -247,10 +248,10 @@ impl ProjectPane {
                     }))
             })
         });
-        div()
+        let row = div()
             .flex()
-            .child(Segmented::new().flex_wrap().children(choices))
-            .into_any_element()
+            .child(Segmented::new().flex_wrap().children(choices));
+        super::spoken::one_of("codes-which", row, t!("project.codes_title")).into_any_element()
     }
 
     /// The code a step has and the one it gets, with what it says.

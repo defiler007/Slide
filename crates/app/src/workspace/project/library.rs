@@ -30,6 +30,7 @@ use super::{
     item_name, project_field,
 };
 
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant};
 use crate::settings::SettingsStore;
@@ -111,7 +112,7 @@ fn version_text(library: &LibrarySummary) -> String {
 /// A box in the middle of what it is over, with `below` always in sight under its scrolling `body`.
 /// Clicking beside it does what `close` says.
 pub(super) fn boxed(
-    id: &'static str,
+    (id, title): (&'static str, String),
     width: f32,
     scroll: &ScrollHandle,
     bar: &crate::scrollbar::ScrollbarDrag,
@@ -129,7 +130,7 @@ pub(super) fn boxed(
         .justify_center()
         .on_mouse_down(MouseButton::Left, move |_, window, cx| close(window, cx))
         .child(
-            div()
+            super::spoken::dialog(div().id((id, 1usize)), title)
                 .debug_selector(move || format!("{id}-card"))
                 .occlude()
                 .w(theme::scaled_px(width))
@@ -206,11 +207,11 @@ pub(super) fn muted(text: String) -> AnyElement {
 }
 
 pub(super) fn failed(error: &str) -> AnyElement {
-    div()
+    let line = div()
         .debug_selector(|| "library-error".to_owned())
         .text_color(theme::danger())
-        .child(error.to_owned())
-        .into_any_element()
+        .child(error.to_owned());
+    super::spoken::said("library-error", line, true, error.to_owned()).into_any_element()
 }
 
 pub(super) fn row_of(children: Vec<Button>) -> AnyElement {
@@ -637,7 +638,7 @@ impl Workspace {
         };
         Some(
             boxed(
-                "library-design",
+                ("library-design", t!("library.design").into_owned()),
                 560.,
                 &desk.scroll,
                 &desk.bar,
@@ -671,10 +672,10 @@ impl Workspace {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let root = library.root.clone();
-        let name = library.name.clone();
+        let (root, name) = (library.root.clone(), library.name.clone());
         let quiet = |id: &str, label: String| {
-            Button::new(SharedString::from(format!("{id}-{ix}")), label)
+            Button::new(SharedString::from(format!("{id}-{ix}")), label.clone())
+                .read_as(|| format!("{label}: {name}"))
                 .key_stop()
                 .size(ButtonSize::Small)
                 .disabled(desk.busy)
@@ -1462,7 +1463,7 @@ impl ProjectPane {
                 ],
             ),
         };
-        body.insert(0, heading(title.into_owned()));
+        body.insert(0, heading(title.clone().into_owned()));
         let mut below: Vec<AnyElement> = open.error.as_deref().map(failed).into_iter().collect();
         below.push(Self::box_buttons(acts, open.busy, cx));
         let close = move |window: &mut Window, cx: &mut App| {
@@ -1475,14 +1476,22 @@ impl ProjectPane {
         };
         let width = if id == "library-updates" { 720. } else { 560. };
         Some(
-            boxed(id, width, &open.scroll, &open.bar, close, body, below)
-                .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
-                        pane.close_library_box(window, cx);
-                        cx.stop_propagation();
-                    }
-                }))
-                .into_any_element(),
+            boxed(
+                (id, title.into_owned()),
+                width,
+                &open.scroll,
+                &open.bar,
+                close,
+                body,
+                below,
+            )
+            .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    pane.close_library_box(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .into_any_element(),
         )
     }
 
@@ -1519,7 +1528,8 @@ impl ProjectPane {
             foot.into_any_element(),
         ];
         let (of, name) = (FrameOf::Details, "library-info");
-        Self::framed(of, &self.details_frame, name, parts, cx)
+        let info = Self::framed(of, &self.details_frame, name, parts, cx);
+        super::spoken::dialog(info, t!("library.info"))
             .text_color(theme::text())
             .on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
@@ -1707,6 +1717,7 @@ impl ProjectPane {
             div()
                 .id(SharedString::from(selector.clone()))
                 .debug_selector(move || selector)
+                .a11y_text_only(|| tip.clone())
                 .flex_none()
                 .px(theme::s_4())
                 .rounded(theme::r_4())
@@ -1741,6 +1752,7 @@ impl ProjectPane {
                 .child(
                     div()
                         .id("bar-library-origin")
+                        .map(|mark| super::spoken::picture(mark, || lines.join("\n")))
                         .debug_selector(|| "bar-library-origin".to_owned())
                         .flex_none()
                         .px(theme::s_4())

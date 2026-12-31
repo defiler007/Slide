@@ -15,6 +15,7 @@ use gpui::{AnyElement, ClickEvent, Context, MouseButton, SharedString, Window, d
 use super::super::rules::rule_line_with;
 use super::super::{ProjectPane, actor, error_text, item_name};
 use super::{LibraryBox, OpenBox, failed, libraries_folder, muted, version_text};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, CheckState, Checkbox};
 use crate::theme;
@@ -84,6 +85,13 @@ fn needs_in(stock: &LibraryStock, item: &TreeItem, parts_only: bool) -> Vec<Need
 impl ImportPage {
     fn parts_only(&self) -> bool {
         self.list.is_some()
+    }
+
+    /// Opens or closes a folder or a checklist.
+    fn fold(&mut self, path: &Path) {
+        if !self.open.remove(path) {
+            self.open.insert(path.to_path_buf());
+        }
     }
 
     fn state(&self, needs: &[Need]) -> CheckState {
@@ -464,6 +472,7 @@ impl ProjectPane {
         let state = page.state(&row.needs);
         let needs = row.needs;
         let id = SharedString::from(format!("import-row-{ix}"));
+        let name = row.label.clone();
         let boxed = Checkbox::new(id, row.label, state)
             .key_stop()
             .disabled(needs.is_empty())
@@ -474,10 +483,15 @@ impl ProjectPane {
             });
         let chevron = row.opens.map(|path| {
             let open = page.open.contains(&path);
+            let folds = path.clone();
             let id = format!("import-open-{ix}");
             div()
                 .id(SharedString::from(id.clone()))
                 .debug_selector(move || id)
+                .a11y_button(name)
+                .a11y_open_close(open, cx.entity().downgrade(), move |pane, _, cx| {
+                    pane.change_import(cx, |page| page.fold(&folds));
+                })
                 .cursor_pointer()
                 .child(
                     gpui::svg()
@@ -491,11 +505,7 @@ impl ProjectPane {
                 )
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                    pane.change_import(cx, |page| {
-                        if !page.open.remove(&path) {
-                            page.open.insert(path.clone());
-                        }
-                    });
+                    pane.change_import(cx, |page| page.fold(&path));
                 }))
         });
         let indent = theme::s_16() * row.depth;

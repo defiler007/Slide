@@ -25,6 +25,7 @@ use super::super::{
     DeletedItem, ProjectPane, Unsaved, actor, error_text, item_name, look_of, type_label,
 };
 use super::{LibraryBox, OpenBox, before_text, format_unix, heading, libraries_folder, muted};
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, CheckState, Checkbox};
 use crate::settings::SettingsStore;
@@ -156,6 +157,13 @@ impl UpdatePage {
     fn show(&mut self, news: Vec<LibraryNews>) {
         self.news = Some(news);
         self.choose(0);
+    }
+
+    /// Opens or closes what is under the item that `key` picks.
+    fn fold(&mut self, key: &str) {
+        if !self.open.remove(key) {
+            self.open.insert(key.to_owned());
+        }
     }
 
     fn choose(&mut self, at: usize) {
@@ -846,6 +854,7 @@ impl ProjectPane {
                     .key_stop()
                     .size(ButtonSize::Small)
                     .variant(chosen_look(ix == page.at))
+                    .chosen(ix == page.at)
                     .disabled(busy)
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         pane.change_update(cx, |page| page.choose(ix));
@@ -1017,10 +1026,15 @@ impl ProjectPane {
         let opens = !item.fields.is_empty() || !item.parts.is_empty();
         let chevron = opens.then(|| {
             let key = item.key.clone();
+            let folds = key.clone();
             let id = format!("update-open-{ix}");
             div()
                 .id(SharedString::from(id.clone()))
                 .debug_selector(move || id)
+                .a11y_button(item.path.clone())
+                .a11y_open_close(is_open, cx.entity().downgrade(), move |pane, _, cx| {
+                    pane.change_update(cx, |page| page.fold(&folds));
+                })
                 .cursor_pointer()
                 .child(
                     gpui::svg()
@@ -1034,11 +1048,7 @@ impl ProjectPane {
                 )
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                    pane.change_update(cx, |page| {
-                        if !page.open.remove(&key) {
-                            page.open.insert(key.clone());
-                        }
-                    });
+                    pane.change_update(cx, |page| page.fold(&key));
                 }))
         });
         let mut inner: Vec<AnyElement> = Vec::new();
@@ -1156,6 +1166,7 @@ impl ProjectPane {
                 .key_stop()
                 .size(ButtonSize::Small)
                 .variant(chosen_look(chosen == Some(take)))
+                .chosen(chosen == Some(take))
                 .disabled(busy)
                 .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                     pane.change_update(cx, |page| {

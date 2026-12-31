@@ -4361,6 +4361,42 @@ project.sign_recent_colors:
   uk: Нещодавні кольори
   el-GR: Πρόσφατα χρώματα
 
+project.color_black:
+  en: "Black"
+  zh-TW: "黑色"
+  zh-CN: "黑色"
+  de: "Schwarz"
+  es: "Negro"
+  pt-BR: "Preto"
+  ja: "黒"
+  ru: "Чёрный"
+  fr: "Noir"
+  ko: "검은색"
+  th: "ดำ"
+  vi: "Đen"
+  it: "Nero"
+  pl: "Czarny"
+  uk: "Чорний"
+  el-GR: "Μαύρο"
+
+project.color_white:
+  en: "White"
+  zh-TW: "白色"
+  zh-CN: "白色"
+  de: "Weiß"
+  es: "Blanco"
+  pt-BR: "Branco"
+  ja: "白"
+  ru: "Белый"
+  fr: "Blanc"
+  ko: "흰색"
+  th: "ขาว"
+  vi: "Trắng"
+  it: "Bianco"
+  pl: "Biały"
+  uk: "Білий"
+  el-GR: "Λευκό"
+
 project.role_add:
   en: Add role
   zh-TW: 新增角色

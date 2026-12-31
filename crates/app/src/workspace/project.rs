@@ -42,6 +42,7 @@ mod password;
 pub(crate) mod rules;
 mod search_panel;
 mod setup_edits;
+mod spoken;
 pub(crate) mod tables;
 mod undo;
 
@@ -54,7 +55,7 @@ use self::undo::{Undos, Way, entered};
 use super::TooltipBelowExt as _;
 use super::Workspace;
 use super::{ColorChange, Spectrum};
-use crate::a11y::A11yExt as _;
+use crate::a11y::{A11yExt as _, readable};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, Checkbox, MenuRow};
 use crate::explorer::drop_policy::Role as DropRole;
@@ -396,6 +397,8 @@ pub(crate) struct ProjectPane {
     column_user_sized: HashSet<String>,
     /// The project has the keyboard focus: its selection is drawn like a focused list's.
     list_focused: bool,
+    /// Whether it is the page itself, and not something on it, that has the keyboard.
+    page_focused: bool,
     column_resize: Option<(String, Pixels, f32)>,
     resize_content: Option<Pixels>,
     last_undo: Option<DeletedItem>,
@@ -1401,6 +1404,7 @@ impl Workspace {
             );
             Button::new(SharedString::from(id), label)
                 .key_stop()
+                .chosen(ask.import.as_ref() == library)
                 .when(ask.import.as_ref() == library, |button| {
                     button.variant(ButtonVariant::Primary)
                 })
@@ -1483,11 +1487,11 @@ impl Workspace {
                 cx.notify();
             }));
         let error = ask.error.clone().map(|error| {
-            div()
+            let line = div()
                 .debug_selector(|| "project-ask-error".to_owned())
                 .text_color(theme::danger())
-                .child(error)
-                .into_any_element()
+                .child(error.clone());
+            spoken::said("project-ask-error", line, true, error).into_any_element()
         });
         let below = error
             .into_iter()
@@ -1500,10 +1504,8 @@ impl Workspace {
             });
         };
         let (scroll, bar) = (&ask.scroll, &ask.bar);
-        Some(
-            library::boxed("project-ask", 460., scroll, bar, dismiss, body, below)
-                .into_any_element(),
-        )
+        let ask_box = ("project-ask", t!("project.new").into_owned());
+        Some(library::boxed(ask_box, 460., scroll, bar, dismiss, body, below).into_any_element())
     }
 
     fn open_settings_page_projects(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1659,6 +1661,7 @@ impl ProjectPane {
             column_widths: HashMap::new(),
             column_user_sized: HashSet::new(),
             list_focused: false,
+            page_focused: false,
             column_resize: None,
             resize_content: None,
             last_undo: None,
@@ -3343,6 +3346,7 @@ impl ProjectPane {
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree_icon_scale = window.scale_factor();
         self.list_focused = self.focus.contains_focused(window, cx);
+        self.page_focused = self.focus.is_focused(window);
 
         self.tree_limit = self.current_tree_limit(window);
         self.takes_drops = !self.alone && self.may_edit(cx);
@@ -3412,14 +3416,18 @@ impl ProjectPane {
                     cx.notify();
                 }
             }));
-        for error in self.load_error.iter().chain(&self.error) {
-            body = body.child(
-                div()
-                    .debug_selector(|| "project-error".to_owned())
-                    .px(theme::s_12())
-                    .text_color(theme::danger())
-                    .child(error.clone()),
-            );
+        for (ix, error) in self.load_error.iter().chain(&self.error).enumerate() {
+            let line = div()
+                .debug_selector(|| "project-error".to_owned())
+                .px(theme::s_12())
+                .text_color(theme::danger())
+                .child(error.clone());
+            body = body.child(spoken::said(
+                format!("project-error-{ix}"),
+                line,
+                true,
+                error.clone(),
+            ));
         }
         if self.loading && self.project.is_none() {
             return body.into_any_element();
@@ -3429,7 +3437,10 @@ impl ProjectPane {
                 div()
                     .p(theme::s_16())
                     .text_color(theme::text_muted())
-                    .child(t!("project.need_identity").to_string()),
+                    .child(readable(
+                        "project-need-identity",
+                        t!("project.need_identity"),
+                    )),
             );
             return body.into_any_element();
         }
@@ -3455,7 +3466,7 @@ impl ProjectPane {
                 div()
                     .p(theme::s_16())
                     .text_color(theme::text_muted())
-                    .child(t!("project.role_pending").to_string()),
+                    .child(readable("project-role-pending", t!("project.role_pending"))),
             );
             return body.into_any_element();
         }
@@ -3598,15 +3609,16 @@ impl ProjectPane {
 
     /// What there is to say about the last action. It stands above the part that scrolls, to be
     /// seen from anywhere in a long checklist.
-    fn said_lines(&self) -> Vec<gpui::Div> {
+    fn said_lines(&self) -> Vec<gpui::Stateful<gpui::Div>> {
         let line = |name: &'static str, color: gpui::Rgba, text: &String| {
-            div()
+            let line = div()
                 .debug_selector(move || name.to_owned())
                 .flex_none()
                 .px(theme::s_16())
                 .pt(theme::s_8())
                 .text_color(color)
-                .child(text.clone())
+                .child(text.clone());
+            spoken::said(name, line, name == "project-conflict", text.clone())
         };
         let conflict = self.conflict.as_ref();
         let notice = self.notice.as_ref().or(self.pressed_notice.as_ref());
@@ -3663,6 +3675,8 @@ impl ProjectPane {
         let save = this.clone();
         let tab = self.setup_tab;
         let mut tabs = div()
+            .id("setup-tabs")
+            .a11y_lazy(gpui::Role::TabList, || t!("project.setup_title").into())
             .flex()
             .flex_wrap()
             .gap(theme::s_4())
@@ -3699,6 +3713,8 @@ impl ProjectPane {
                 div()
                     .id(id)
                     .debug_selector(move || id.to_owned())
+                    .a11y_lazy(gpui::Role::Tab, || label.clone())
+                    .aria_selected(on)
                     .px(theme::s_8())
                     .py(theme::s_4())
                     .rounded(theme::r_8())
@@ -3997,6 +4013,7 @@ impl ProjectPane {
             .state
             .name
             .clone();
+        let asked = t!("project.archive_confirm", name = name).to_string();
         Some(
             div()
                 .id("project-confirm-archive")
@@ -4006,7 +4023,7 @@ impl ProjectPane {
                 .items_center()
                 .justify_center()
                 .child(
-                    div()
+                    spoken::dialog(div().id("project-confirm-archive-card"), asked.clone())
                         .debug_selector(|| "project-confirm-archive-card".to_owned())
                         .track_focus(&self.menu_keys.card)
                         .occlude()
@@ -4019,7 +4036,7 @@ impl ProjectPane {
                         .flex()
                         .flex_col()
                         .gap(theme::s_8())
-                        .child(t!("project.archive_confirm", name = name).to_string())
+                        .child(asked)
                         .child(
                             div()
                                 .flex()
@@ -4116,12 +4133,13 @@ impl ProjectPane {
     fn project_warnings(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut shown = Vec::new();
         let line = |id: &'static str, color: gpui::Rgba, text: String, button: Option<Button>| {
+            let words = div().min_w_0().text_color(color).child(text.clone());
             div()
                 .debug_selector(move || id.to_owned())
                 .flex()
                 .items_center()
                 .gap(theme::s_8())
-                .child(div().min_w_0().text_color(color).child(text))
+                .child(spoken::said(id, words, false, text))
                 .children(button)
                 .into_any_element()
         };
@@ -4192,6 +4210,12 @@ impl ProjectPane {
         shown
     }
 
+    /// What the sign role at `ix` is called, as it is typed now.
+    fn sign_name_typed(&self, ix: usize, cx: &App) -> String {
+        let name = self.sign_names.get(ix);
+        name.map_or_default(|name| name.read(cx).text().to_owned())
+    }
+
     /// Says that the open checklist is signed off, with what unlocks it.
     fn unlock_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let project = self.project.as_ref()?;
@@ -4215,7 +4239,7 @@ impl ProjectPane {
                     div()
                         .min_w_0()
                         .text_color(theme::text_muted())
-                        .child(t!("project.list_signed").to_string()),
+                        .child(readable("project-list-signed", t!("project.list_signed"))),
                 )
                 .children(reason)
                 .children(may.then(|| {
@@ -4382,7 +4406,7 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         self.sign_pick?;
-        Some(tag_overlay(
+        Some(tag_overlay(spoken::dialog(
             div()
                 .id("project-sign-color-card")
                 .debug_selector(|| "project-sign-color-card".to_owned())
@@ -4429,7 +4453,8 @@ impl ProjectPane {
                                 })),
                         ),
                 ),
-        ))
+            t!("settings.selection_picker"),
+        )))
     }
 
     /// Which member role may do what in checklists: a row for each right, a column for each role.
@@ -4561,6 +4586,8 @@ impl ProjectPane {
         for (ix, role) in draft.roles.iter().enumerate() {
             let shown = role.color;
             let mut card = div()
+                .id(("sign-role", ix))
+                .a11y_lazy(gpui::Role::Group, || self.sign_name_typed(ix, cx))
                 .flex()
                 .flex_col()
                 .gap(theme::s_8())
@@ -4768,7 +4795,7 @@ impl ProjectPane {
                 .gap(theme::s_4());
             if self.history.is_empty() && self.history_read != history::Read::Not {
                 let waits = t!("info.loading").into_owned();
-                lines = lines.child(div().text_size(theme::fs_12()).child(waits));
+                lines = lines.child(div().text_size(theme::fs_12()).child(readable("project-history-waits", waits)));
             }
             for (ix, event) in self.history.iter().rev().take(12).enumerate() {
                 let when = format_unix(&*self.shell, event.at);
@@ -4778,7 +4805,7 @@ impl ProjectPane {
                         .text_size(theme::fs_12())
                         .text_color(theme::text_subtle())
                         .debug_selector(|| format!("project-history-line-{ix}"))
-                        .child(line),
+                        .child(readable(("project-history-line", ix), line)),
                 );
             }
             col = col.child(
@@ -4806,6 +4833,11 @@ impl ProjectPane {
             div()
                 .id("project-history")
                 .debug_selector(|| "project-history".to_owned())
+                .a11y_button(t!("project.history"))
+                .a11y_open_close(open, cx.entity().downgrade(), |pane, _, cx| {
+                    pane.history_open = !pane.history_open;
+                    cx.notify();
+                })
                 .flex()
                 .items_center()
                 .gap(theme::s_6())
@@ -5115,6 +5147,7 @@ impl ProjectPane {
             .map(|project| arke_project::docs_dir(&project.root));
         let width = self.tree_width;
         let content = self.tree_content_width();
+        let mut top_rows = 0;
         let mut col = div()
             .w(content)
             .min_w(content)
@@ -5125,6 +5158,7 @@ impl ProjectPane {
             let shown = self.arranged_tree(tree);
             let mut rows = Vec::new();
             self.list_tree_rows(&shown, 0, &mut rows);
+            top_rows = shown.children.len();
             col = self.tree_rows(col, &rows, landing.as_ref(), window, cx);
         }
         let to_root = landing
@@ -5137,7 +5171,7 @@ impl ProjectPane {
         // dropped there goes into the project itself.
         col = col.child(div().flex_none().h(theme::h_row_list()));
         let tree_el = self
-            .tree_scroll_area(root, col, cx)
+            .read_tree(self.tree_scroll_area(root, col, cx), top_rows)
             .when(to_root, |tree| tree.bg(theme::signal_wash()));
         // The list clamps its offset only when it is laid out, after the header is built. When the
         // columns just got narrower, clamp it here so both move by the same amount this frame.
@@ -5550,6 +5584,8 @@ impl ProjectPane {
         let press_col = column.to_owned();
         let over_col = column.to_owned();
         let drop_col = column.to_owned();
+        let sorted = column.to_owned();
+        let pane = cx.entity().downgrade();
         let width = self.column_width(column);
         // About as wide as its letters are: where they don't fit, the name is told on hover.
         #[expect(clippy::cast_precision_loss, reason = "a name has a few letters")]
@@ -5557,6 +5593,13 @@ impl ProjectPane {
         let name = label.clone();
         div()
             .id(SharedString::from(format!("project-col-{column}")))
+            .a11y_column_header(
+                label.clone(),
+                (self.tree_sort == column).then_some(!self.tree_sort_desc),
+            )
+            .a11y_on_click(move |_, cx| {
+                let _ = pane.update(cx, |pane, cx| pane.sort_by_column(&sorted, cx));
+            })
             .when(is_cut, |d| d.tooltip_below(name))
             .debug_selector({
                 let column = column.to_owned();
@@ -5783,7 +5826,7 @@ impl ProjectPane {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(self.status_cell(path, cx))
+                    .child(self.status_cell(path))
                     .into_any_element(),
                 "name" => {
                     let icon = Self::tree_icon(path, is_dir, look, self.tree_icon_scale, cx);
@@ -5881,9 +5924,10 @@ impl ProjectPane {
             .into_any_element()
     }
 
-    fn status_cell(&self, path: &Path, cx: &App) -> AnyElement {
+    /// What the column of states says of `path`: a sign, its color and what it stands for.
+    fn status_of(&self, path: &Path) -> Option<(String, gpui::Rgba, String)> {
         let mark = self.integrity_of(path);
-        let (symbol, color, tip) = match mark {
+        Some(match mark {
             Some(arke_project::ItemIntegrity::AlteredAfterSignOff {
                 sign,
                 at,
@@ -5923,18 +5967,24 @@ impl ProjectPane {
                 )
                 .into_owned(),
             ),
-            Some(arke_project::ItemIntegrity::Signed(_)) => self.signed_tick(path, cx),
+            Some(arke_project::ItemIntegrity::Signed(_)) => self.signed_tick(path),
             _ => {
                 if self.shown_marks(path).is_empty() {
-                    return div()
-                        .w_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .into_any_element();
+                    return None;
                 }
-                self.signed_tick(path, cx)
+                self.signed_tick(path)
             }
+        })
+    }
+
+    fn status_cell(&self, path: &Path) -> AnyElement {
+        let Some((symbol, color, tip)) = self.status_of(path) else {
+            return div()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .into_any_element();
         };
         div()
             .id(SharedString::from(format!("status-{}", path.display())))
@@ -6259,9 +6309,9 @@ impl ProjectPane {
         .enumerate()
         {
             let on = dialog.emoji == emoji;
+            let one = div().id(SharedString::from(format!("tag-emoji-{ix}")));
             emojis = emojis.child(
-                div()
-                    .id(SharedString::from(format!("tag-emoji-{ix}")))
+                spoken::choice(one, on, || emoji.to_owned())
                     .px(theme::s_6())
                     .py(theme::s_4())
                     .rounded(theme::r_8())
@@ -6281,7 +6331,7 @@ impl ProjectPane {
                 .flex()
                 .items_center()
                 .justify_between()
-                .child(emojis)
+                .child(spoken::one_of("tag-emojis", emojis, t!("tag_editor.emoji")))
                 .child(
                     Button::new("tag-more", t!("tag_editor.more").to_string())
                         .key_stop()
@@ -6293,21 +6343,22 @@ impl ProjectPane {
         let mut colors = div().flex().flex_wrap().gap(theme::s_4());
         for (ix, rgb) in color_choices(cx).into_iter().enumerate() {
             let on = dialog.color == rgb;
+            let one = swatch(rgb, 18., on).id(SharedString::from(format!("tag-color-{ix}")));
             colors = colors.child(
-                swatch(rgb, 18., on)
-                    .id(SharedString::from(format!("tag-color-{ix}")))
-                    .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
+                spoken::choice(one, on, || spoken::color_name(rgb)).on_click(cx.listener(
+                    move |pane, _: &ClickEvent, _, cx| {
                         if let Some(dialog) = &mut pane.tag_dialog {
                             dialog.color = rgb;
                             remember_color(rgb, cx);
                             cx.notify();
                         }
-                    })),
+                    },
+                )),
             );
         }
         card = card
             .child(t!("tag_editor.color").to_string())
-            .child(colors)
+            .child(spoken::one_of("tag-colors", colors, t!("tag_editor.color")))
             .child(
                 Button::new("tag-custom", t!("settings.selection_picker").to_string())
                     .key_stop()
@@ -6405,6 +6456,7 @@ impl ProjectPane {
         ];
         let (of, name) = (frame::FrameOf::Tags, "project-tag-dialog");
         let dialog = Self::framed(of, &self.tag_frame, name, parts, cx);
+        let dialog = spoken::dialog(dialog, t!("project.tags_title"));
         let dialog = dialog.on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
             if event.keystroke.key == "escape" {
                 cx.stop_propagation();
@@ -6432,8 +6484,7 @@ impl ProjectPane {
     fn render_tag_gallery(&self, cx: &mut Context<Self>) -> AnyElement {
         let dialog = self.tag_dialog.as_ref();
         let selected = dialog.map_or("", |dialog| dialog.emoji.as_str());
-        let mut grid = div()
-            .id("project-tag-gallery")
+        let mut grid = spoken::one_of("project-tag-gallery", div(), t!("tag_editor.emoji"))
             .flex()
             .flex_wrap()
             .gap(theme::s_4())
@@ -6444,9 +6495,9 @@ impl ProjectPane {
         }
         for (ix, emoji) in tag_gallery().enumerate() {
             let on = selected == emoji;
+            let one = div().id(SharedString::from(format!("tag-gallery-{ix}")));
             grid = grid.child(
-                div()
-                    .id(SharedString::from(format!("tag-gallery-{ix}")))
+                spoken::choice(one, on, || emoji.to_owned())
                     .px(theme::s_6())
                     .py(theme::s_4())
                     .rounded(theme::r_8())
@@ -6462,7 +6513,7 @@ impl ProjectPane {
                     })),
             );
         }
-        tag_overlay(
+        tag_overlay(spoken::dialog(
             div()
                 .id("project-tag-gallery-card")
                 .debug_selector(|| "project-tag-gallery-card".to_owned())
@@ -6511,14 +6562,15 @@ impl ProjectPane {
                                 })),
                         ),
                 ),
-        )
+            t!("tag_editor.emoji"),
+        ))
     }
 
     fn render_tag_color(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(dialog) = self.tag_dialog.as_ref() else {
             return div().into_any_element();
         };
-        tag_overlay(
+        tag_overlay(spoken::dialog(
             div()
                 .id("project-tag-color-card")
                 .debug_selector(|| "project-tag-color-card".to_owned())
@@ -6567,7 +6619,8 @@ impl ProjectPane {
                                 })),
                         ),
                 ),
-        )
+            t!("settings.selection_picker"),
+        ))
     }
 
     fn add_project_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -6908,7 +6961,7 @@ impl ProjectPane {
         let rows = rows
             .child(menu_split())
             .child(delete.when(kept, |row| row.disabled(true)));
-        Some(self.menu_panel(anchored().position(at), rows, 0))
+        Some(self.menu_panel(anchored().position(at), spoken::menu(rows), 0))
     }
 
     /// Deletes a group with the steps that it has here. Undo brings them back.
@@ -6991,8 +7044,7 @@ impl ProjectPane {
         Some(
             self.menu_panel(
                 anchored().position(at),
-                div()
-                    .id("project-column-menu")
+                spoken::menu(div().id("project-column-menu"))
                     .occlude()
                     .min_w(theme::scaled_px(200.))
                     .py(theme::s_4())
@@ -7134,8 +7186,7 @@ impl ProjectPane {
         Some(
             self.menu_panel(
                 anchored().position(origin).snap_to_window(),
-                div()
-                    .id("project-column-group-menu")
+                spoken::menu(div().id("project-column-group-menu"))
                     .debug_selector(|| "project-column-group-menu".to_owned())
                     .occlude()
                     .min_w(theme::scaled_px(180.))
@@ -7261,7 +7312,7 @@ impl ProjectPane {
         }
     }
 
-    fn signed_tick(&self, path: &Path, cx: &App) -> (String, gpui::Rgba, String) {
+    fn signed_tick(&self, path: &Path) -> (String, gpui::Rgba, String) {
         let marks = self.sign_marks(path);
         let rules = self
             .project
@@ -7275,7 +7326,6 @@ impl ProjectPane {
             who.push(format!("{} ({role})", mark.name));
         }
         let color = blend_sign_colors(&colors).map_or_else(theme::text, tag_color);
-        let _ = cx;
         (
             "✓".into(),
             color,
@@ -7445,6 +7495,7 @@ impl ProjectPane {
         // Where a row was that is no longer drawn says nothing.
         self.row_bounds.borrow_mut().clear();
         let renaming = self.renaming.as_ref().map(|(path, _)| path.clone());
+        let nests = spoken::nests(rows);
         let mut skipped = 0;
         let space = |count: usize| div().flex_none().h(stride * count as f32);
         for (ix, (item, depth)) in rows.iter().enumerate() {
@@ -7457,7 +7508,8 @@ impl ProjectPane {
                 col = col.child(space(skipped));
                 skipped = 0;
             }
-            col = col.child(self.tree_row(item, *depth, landing, cx));
+            let row = self.tree_row(item, *depth, landing, cx);
+            col = col.child(self.read_tree_row(row, item, *depth, nests.get(ix), cx));
         }
         if skipped > 0 {
             col = col.child(space(skipped));
@@ -7812,16 +7864,18 @@ impl ProjectPane {
             return Self::empty_guide();
         };
         if item.is_dir {
-            let mut col = div()
-                .flex()
-                .flex_col()
-                .gap(theme::s_8())
-                .child(div().text_size(theme::fs_15()).child(item.name.clone()));
+            let mut col = div().flex().flex_col().gap(theme::s_8()).child(
+                div()
+                    .id("project-folder-name")
+                    .a11y_lazy(gpui::Role::Heading, || item.name.clone())
+                    .text_size(theme::fs_15())
+                    .child(item.name.clone()),
+            );
             if item.children.is_empty() {
                 col = col.child(
                     div()
                         .text_color(theme::text_muted())
-                        .child(t!("project.folder_empty").to_string()),
+                        .child(readable("project-folder-empty", t!("project.folder_empty"))),
                 );
             }
             col = col.children(self.hidden_inside_line(path));
@@ -7829,6 +7883,7 @@ impl ProjectPane {
                 if self.out_of_sight(&child.path) {
                     continue;
                 }
+                let kind = || item_type_label(&child.path, child.is_dir);
                 let child_path = child.path.clone();
                 let is_dir = child.is_dir;
                 col = col.child(
@@ -7837,6 +7892,9 @@ impl ProjectPane {
                             "project-child-{}",
                             child_path.display()
                         )))
+                        .a11y_lazy(gpui::Role::Button, || {
+                            crate::a11y::item_label(&child.name, &[kind()])
+                        })
                         .px(theme::s_8())
                         .py(theme::s_4())
                         .rounded(theme::r_8())
@@ -7864,7 +7922,7 @@ impl ProjectPane {
     }
 
     fn empty_guide() -> AnyElement {
-        let line = |text: String| {
+        let line = |ix: usize, text: String| {
             div()
                 .flex()
                 .items_center()
@@ -7876,7 +7934,7 @@ impl ProjectPane {
                         .size(theme::scaled_px(16.))
                         .text_color(theme::text_subtle()),
                 )
-                .child(div().min_w_0().child(text))
+                .child(div().min_w_0().child(readable(("project-guide", ix), text)))
         };
         div()
             .flex()
@@ -7885,12 +7943,12 @@ impl ProjectPane {
             .child(
                 div()
                     .text_size(theme::fs_15())
-                    .child(t!("project.empty_title").to_string()),
+                    .child(readable("project-guide-title", t!("project.empty_title"))),
             )
-            .child(line(t!("project.empty_checklist").to_string()))
-            .child(line(t!("project.empty_file").to_string()))
-            .child(line(t!("project.empty_drag").to_string()))
-            .child(line(t!("project.empty_search").to_string()))
+            .child(line(0, t!("project.empty_checklist").to_string()))
+            .child(line(1, t!("project.empty_file").to_string()))
+            .child(line(2, t!("project.empty_drag").to_string()))
+            .child(line(3, t!("project.empty_search").to_string()))
             .into_any_element()
     }
 
@@ -7908,16 +7966,20 @@ impl ProjectPane {
             Some(t!("project.search_none"))
         };
         col = col.children(line.map(|line| {
-            div()
+            let words = div()
                 .debug_selector(|| "project-search-state".to_owned())
                 .text_color(theme::text_muted())
-                .child(line.into_owned())
+                .child(line.clone().into_owned());
+            spoken::said("project-search-state", words, false, line)
         }));
         for (ix, hit) in found.hits.clone().into_iter().enumerate() {
             let path = hit.path.clone();
             col = col.child(
                 div()
                     .id(("project-hit", ix))
+                    .a11y_lazy(gpui::Role::Button, || {
+                        crate::a11y::item_label(&hit.title, &[&hit.detail])
+                    })
                     .debug_selector(move || format!("project-hit-{ix}"))
                     .flex()
                     .flex_col()
@@ -8225,6 +8287,9 @@ impl ProjectPane {
                         pane.group_menu_key(&id, event, window, cx);
                     }));
             }
+            if !self.authoring(cx) {
+                row = row.a11y_lazy(gpui::Role::Heading, || group.title.clone());
+            }
             row = row.children(self.group_title(group, cx));
         }
         row.into_any_element()
@@ -8434,7 +8499,7 @@ impl ProjectPane {
         div()
             .id(SharedString::from(format!("step-{}", step.id)))
             .debug_selector(move || selector)
-            .a11y_button(format!("{} {}", step.code, step.text))
+            .map(|row| self.read_step(row, step, picked))
             .key_stop()
             .relative()
             .flex()
@@ -8794,6 +8859,9 @@ impl ProjectPane {
                 .into_any_element();
         }
         let button = MenuButton::StepType(step.id.clone());
+        let opener = button.clone();
+        let menu = self.step_type_menu.as_ref();
+        let open = menu.is_some_and(|(_, shown)| *shown == step.id);
         step_control(format!("project-step-types-{}", step.id))
             .min_w_0()
             .max_w_full()
@@ -8807,12 +8875,25 @@ impl ProjectPane {
                 .max_w_full()
                 .key_stop()
                 .size(ButtonSize::Small)
+                .read_as(|| format!("{label}: {}", step.code))
                 .on_click(move |event, _, cx| {
                     let by_key = matches!(event, ClickEvent::Keyboard(_));
                     let _ = this.update(cx, |pane, cx| {
                         pane.press_menu_button(button.clone(), by_key, cx);
                     });
-                }),
+                })
+                .into_div()
+                .a11y_open_close(
+                    open,
+                    cx.entity().downgrade(),
+                    move |pane, _, cx| {
+                        if open {
+                            pane.close_menus(cx);
+                        } else {
+                            pane.press_menu_button(opener.clone(), true, cx);
+                        }
+                    },
+                ),
             )
             .into_any_element()
     }
@@ -8841,7 +8922,7 @@ impl ProjectPane {
                     })),
             );
         }
-        Some(self.menu_panel(anchored().position(at), menu, 0))
+        Some(self.menu_panel(anchored().position(at), spoken::menu(menu), 0))
     }
 
     /// What a step shows at its end: the choices to answer with, or that a written answer is wanted.
@@ -8897,6 +8978,8 @@ impl ProjectPane {
                 } else {
                     ButtonVariant::Standard
                 })
+                .chosen(selected)
+                .read_as(|| format!("{}: {}", choice_label(option), step.code))
                 .disabled(locked)
                 .on_click(move |_, window, cx| {
                     let _ = this.update(cx, |pane, cx| {
@@ -9311,7 +9394,7 @@ impl ProjectPane {
                     div().child(menu_split()).child(row.checked(shown))
                 }));
         }
-        Some(self.menu_panel(anchored().position(at), rows, 0))
+        Some(self.menu_panel(anchored().position(at), spoken::menu(rows), 0))
     }
 
     fn run_step_menu(
@@ -10531,8 +10614,7 @@ impl ProjectPane {
         Some(
             self.menu_panel(
                 anchored().position(at),
-                div()
-                    .id("project-tree-menu")
+                spoken::menu(div().id("project-tree-menu"))
                     .debug_selector(|| "project-tree-menu".to_owned())
                     .occlude()
                     .relative()
@@ -10639,8 +10721,7 @@ impl ProjectPane {
     }
 
     fn open_submenu_panel(rows: Vec<MenuRow>) -> AnyElement {
-        div()
-            .id("project-open-submenu")
+        spoken::menu(div().id("project-open-submenu"))
             .occlude()
             .min_w(theme::scaled_px(220.))
             .py(theme::s_4())
@@ -10686,8 +10767,7 @@ impl ProjectPane {
                 })),
             );
         }
-        div()
-            .id("project-sign-submenu")
+        spoken::menu(div().id("project-sign-submenu"))
             .debug_selector(|| "project-sign-submenu".to_owned())
             .occlude()
             .min_w(theme::scaled_px(220.))
@@ -11296,6 +11376,7 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
+        let open = self.bar_menu.is_some_and(|(_, shown)| shown == kind);
         let press = move |by_key: bool, cx: &mut App| {
             let _ = this.update(cx, |pane, cx| {
                 pane.press_menu_button(MenuButton::Bar(kind), by_key, cx);
@@ -11310,6 +11391,13 @@ impl ProjectPane {
             .disabled(!enabled)
             .key_stop()
             .into_div()
+            .a11y_open_close(open, cx.entity().downgrade(), move |pane, _, cx| {
+                if open {
+                    pane.close_menus(cx);
+                } else if enabled {
+                    pane.press_menu_button(MenuButton::Bar(kind), true, cx);
+                }
+            })
             .relative()
             .child(self.measure_opener(&MenuButton::Bar(kind)))
             .when(enabled, |d| {
@@ -11421,7 +11509,7 @@ impl ProjectPane {
                     ));
             }
         }
-        Some(self.menu_panel(anchored().position(at), menu, 0))
+        Some(self.menu_panel(anchored().position(at), spoken::menu(menu), 0))
     }
 
     /// The checklist menu's switch between user mode and author mode.
@@ -12648,6 +12736,11 @@ impl ProjectPane {
         let path = self.confirm_delete.clone()?;
         let name = item_name(&path);
         let no_bin = self.confirm_no_bin;
+        let asked = if no_bin {
+            t!("project.delete_no_bin", name = name).to_string()
+        } else {
+            t!("project.delete_confirm", name = name).to_string()
+        };
         let this = cx.entity().downgrade();
         let confirm = this.clone();
         Some(
@@ -12660,7 +12753,7 @@ impl ProjectPane {
                 .items_center()
                 .justify_center()
                 .child(
-                    div()
+                    spoken::dialog(div().id("project-confirm-delete-card"), asked.clone())
                         .debug_selector(|| "project-confirm-delete-card".to_owned())
                         .track_focus(&self.menu_keys.card)
                         .occlude()
@@ -12673,11 +12766,7 @@ impl ProjectPane {
                         .flex()
                         .flex_col()
                         .gap(theme::s_8())
-                        .child(if no_bin {
-                            t!("project.delete_no_bin", name = name).to_string()
-                        } else {
-                            t!("project.delete_confirm", name = name).to_string()
-                        })
+                        .child(asked)
                         .children(self.hidden_inside_line(&path))
                         .child(
                             div()
@@ -14292,6 +14381,7 @@ fn step_mark(id: String, mark: Option<(Icon, gpui::Rgba, MarkTip)>) -> gpui::Sta
     match mark {
         Some((icon, color, tip)) => place
             .debug_selector(move || id)
+            .map(|place| spoken::picture(place, || spoken::mark_name(icon)))
             .tooltip_below_with(tip)
             .child(
                 gpui::svg()
@@ -14336,18 +14426,24 @@ fn sign_swatches(
     colors: &[u32],
     cx: &mut Context<ProjectPane>,
 ) -> AnyElement {
+    let name = match kind {
+        "theme" => t!("project.sign_theme_colors"),
+        "basic" => t!("project.sign_basic_colors"),
+        _ => t!("project.sign_recent_colors"),
+    };
     let mut row = div().flex().flex_wrap().gap(theme::s_4());
     for (color_ix, &rgb) in colors.iter().enumerate() {
         let on = shown == rgb;
+        let id = SharedString::from(format!("sign-{kind}-{ix}-{color_ix}"));
         row = row.child(
-            swatch(rgb, 16., on)
-                .id(SharedString::from(format!("sign-{kind}-{ix}-{color_ix}")))
-                .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
+            spoken::choice(swatch(rgb, 16., on).id(id), on, || spoken::color_name(rgb)).on_click(
+                cx.listener(move |pane, _: &ClickEvent, _, cx| {
                     pane.set_sign_color(ix, rgb, cx);
-                })),
+                }),
+            ),
         );
     }
-    row.into_any_element()
+    spoken::one_of(format!("sign-{kind}-{ix}"), row, name).into_any_element()
 }
 
 /// A tag of the project as it looks everywhere: its emoji and its name in its color.

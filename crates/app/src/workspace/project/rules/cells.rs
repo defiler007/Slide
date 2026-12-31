@@ -16,7 +16,7 @@ use gpui::{
     AnyElement, App, Context, Entity, Focusable as _, SharedString, Window, div, prelude::*,
 };
 
-use super::super::{ProjectPane, grown_project_field};
+use super::super::{ProjectPane, grown_project_field, spoken};
 use super::{MarkTip, RuleEdit, look, small_line};
 use crate::components::{Button, ButtonSize};
 use crate::text_input::TextInput;
@@ -422,11 +422,11 @@ impl ProjectPane {
         if edit.answer != Some(AnswerType::Table) {
             return Vec::new();
         }
-        let mut row = div()
-            .flex()
-            .items_center()
-            .gap(theme::s_8())
-            .child(Self::rule_field("rule-cell", &edit.tables.cell, window, cx));
+        let mut row = spoken::field_in(
+            div().flex().items_center().gap(theme::s_8()),
+            || t!("table.rule_cell").into_owned(),
+            Self::rule_field("rule-cell", &edit.tables.cell, window, cx),
+        );
         let written = edit.tables.cell.read(cx).text().trim().to_owned();
         let offer = edit.tables.offer.cell.as_ref();
         if let Some(name) = offer.filter(|name| **name != written) {

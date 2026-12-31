@@ -92,10 +92,11 @@ impl ProjectPane {
     }
 
     /// The button that shows a role and opens the list of them.
-    fn role_button(account: &str, role: Role, cx: &Context<Self>) -> Button {
+    fn role_button(member: &Member, role: Role, cx: &Context<Self>) -> Button {
+        let account = member.account.clone();
         let id = SharedString::from(format!("role-of-{account}"));
-        let account = account.to_owned();
         Button::new(id, format!("{} \u{25be}", role_label(role)))
+            .read_as(|| format!("{}: {}", role_label(role), member.name))
             .key_stop()
             .size(ButtonSize::Small)
             .on_click(cx.listener(move |pane, event: &ClickEvent, _, cx| {
@@ -127,7 +128,8 @@ impl ProjectPane {
             let answer = |id: &str, label: String, role: Option<Role>| {
                 let id = SharedString::from(format!("{id}-{account}"));
                 let account = account.clone();
-                Button::new(id, label)
+                Button::new(id, label.clone())
+                    .read_as(|| format!("{label}: {}", member.name))
                     .key_stop()
                     .size(ButtonSize::Small)
                     .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
@@ -148,7 +150,7 @@ impl ProjectPane {
                     .items_center()
                     .gap(theme::s_8())
                     .child(div().min_w_0().child(asks.into_owned()))
-                    .child(Self::role_button(&member.account, role, cx))
+                    .child(Self::role_button(member, role, cx))
                     .child(approve.variant(ButtonVariant::Primary))
                     .child(answer("decline", t!("project.decline").into_owned(), None)),
             );
@@ -174,7 +176,7 @@ impl ProjectPane {
         for (ix, member) in self.members(MemberStatus::Approved).into_iter().enumerate() {
             let is_me = member.account.eq_ignore_ascii_case(&me);
             let role = if changes && !is_me {
-                Self::role_button(&member.account, member.role, cx).into_any_element()
+                Self::role_button(member, member.role, cx).into_any_element()
             } else {
                 muted(role_label(member.role))
             };
@@ -253,7 +255,7 @@ impl ProjectPane {
                 },
             )));
         }
-        Some(self.menu_panel(anchored().position(at), menu, 0))
+        Some(self.menu_panel(anchored().position(at), super::spoken::menu(menu), 0))
     }
 
     /// Asks for a role in a project this person is not in yet, under the name and initials that the

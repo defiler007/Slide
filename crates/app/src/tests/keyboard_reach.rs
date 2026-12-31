@@ -954,6 +954,18 @@ const NOT_SURFACES: &[(&str, &str)] = &[
          and End reach every picture",
     ),
     (
+        "dialog-role:workspace/project/spoken.rs",
+        "the windows and questions on a project's page: \
+         project_keys::questions_have_the_keyboard_until_they_are_answered answers the questions. \
+         In the tag window and the rules of a step, the emojis, the colors and the kinds of rule \
+         are for the pointer and screen readers",
+    ),
+    (
+        "menu:workspace/project/spoken.rs",
+        "the menus of a project's page: project_keys::the_menus_of_the_bar_are_used_by_key and \
+         steps_groups_and_files_have_their_menus_by_key",
+    ),
+    (
         "dialog:props-rename-ask",
         "in the Properties window too: properties_window::a_new_extension_is_asked_about answers \
          it with the keyboard",

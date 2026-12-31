@@ -426,7 +426,7 @@ fn giving_up_a_table_is_answered_by_key(cx: &mut TestAppContext) {
     let (_ws, _view, _shell, cx) = sheet.open(cx);
     press_drawn(cx, "bar-author-mode".into());
     let kind = |sheet: &Sheet| first_step(&sheet.list).answer_type;
-    tab_to(cx, &format!("{} \u{25be}", "Table"));
+    tab_to(cx, &format!("Table: {}", first_step(&sheet.list).code));
     press(cx, "enter");
     press(cx, "enter");
     assert!(shown(cx, "project-table-convert"));

@@ -74,7 +74,8 @@ impl ProjectPane {
             (uses.formulas, "project.tag_delete_formulas"),
         ];
         let counts = counts.into_iter().filter(|(count, _)| *count > 0);
-        let card = div()
+        let asked = t!("project.tag_delete_ask", name = tag.name);
+        let card = super::spoken::dialog(div().id("tag-delete-page"), asked.clone())
             .debug_selector(|| "tag-delete-page".to_owned())
             .occlude()
             .w(theme::scaled_px(420.))
@@ -90,7 +91,7 @@ impl ProjectPane {
             .child(
                 div()
                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(t!("project.tag_delete_ask", name = tag.name).to_string()),
+                    .child(asked.into_owned()),
             )
             .children(counts.map(|(count, key)| line(t!(key, count = count).to_string())))
             .child(line(t!("project.tag_delete_signed").to_string()))
