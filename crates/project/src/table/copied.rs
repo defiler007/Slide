@@ -23,7 +23,7 @@ use super::formula::{CLOSE, DEEPEST, Fault, LONGEST_PLAIN, OPEN, copied_link, re
 use super::guarded::guard;
 use super::stoppable::{Failed, try_apart};
 use super::tagged::ByTag;
-use super::{CellId, Figure, Shape, column_name};
+use super::{CellId, Figure, MAX_COLUMNS, MAX_ROWS, Shape, column_name};
 
 /// Stands for a character that cannot be told.
 const UNKNOWN: char = '\u{FFFD}';
@@ -213,8 +213,12 @@ impl CopiedSheet {
     }
 
     /// What comes with the block `cells`, which was read from the text of the same cells and is
-    /// about to be pasted. Its numbers get all their digits.
+    /// about to be pasted. Its numbers get all their digits. Nothing comes with one that no table has
+    /// room for: it is not pasted, and working out a long column of sums would take a while.
     pub fn bring(&self, cells: &mut [Vec<String>]) -> Brought {
+        if cells.len() > MAX_ROWS || cells.iter().any(|row| row.len() > MAX_COLUMNS) {
+            return Brought::default();
+        }
         let formulas = || self.cells.iter().filter(|(_, cell)| cell.formula.is_some());
         let lists = self.cells.values().filter(|cell| cell.listed);
         let mut out = Brought {
@@ -695,6 +699,25 @@ mod tests {
                 sheet.bring(&mut [vec![String::new()]]);
             }
         }
+    }
+
+    #[test]
+    fn nothing_comes_with_more_rows_than_a_table_can_have() {
+        let sums = |rows: usize| {
+            let mut text = format!("ID;P\nB;Y{rows};X2;D0 0 {} 1\n", rows - 1);
+            for row in 1..=rows {
+                let _ = writeln!(text, "C;Y{row};X1;K1");
+                let _ = writeln!(text, "C;X2;K{row};ESUM(R1C1:RC[-1])");
+            }
+            text.push_str("E\n");
+            let mut cells: Vec<_> = (1..=rows)
+                .map(|row| vec!["1".to_owned(), row.to_string()])
+                .collect();
+            CopiedSheet::read(&text).unwrap().bring(&mut cells)
+        };
+        assert_eq!(sums(MAX_ROWS).formulas.len(), MAX_ROWS);
+        let brought = sums(MAX_ROWS + 1);
+        assert_eq!((brought.formulas.len(), brought.left_out), (0, 0));
     }
 
     #[test]
