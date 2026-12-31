@@ -135,6 +135,8 @@ pub enum BadFormula {
     NoAnswer(String),
     /// A word in it means nothing.
     NoWord(String),
+    /// A number such as `1.000`, which can be a thousand or one: this is it as a thousand, `1000`.
+    Grouped(String),
     /// The project has no tag of this name.
     NoTag(String),
     /// A function in it is not known.
@@ -2176,6 +2178,20 @@ impl Reader<'_> {
 
     /// A number. In a list of them, between `{` and `}`, `,` is always what is between two: they
     /// are shown that way too.
+    /// The digits that follow `first` in groups of three, each behind a dot. A number that begins
+    /// with 0 has none.
+    fn grouped(&self, first: &str) -> Option<String> {
+        if first.len() > 3 || first.starts_with('0') {
+            return None;
+        }
+        let rest = &self.text[self.ix..];
+        let end = rest.iter().position(|c| *c != '.' && !c.is_ascii_digit());
+        let rest: String = rest[..end.unwrap_or(rest.len())].iter().collect();
+        let mut groups = rest.strip_prefix('.')?.split('.');
+        let are_thousands = groups.all(|group| group.len() == 3);
+        are_thousands.then(|| rest.replace('.', ""))
+    }
+
     fn number(&mut self, listed: bool) -> Result<(), BadFormula> {
         let from = self.out.len();
         let digits = |reader: &mut Self| {
@@ -2189,6 +2205,12 @@ impl Reader<'_> {
             return self.link(target);
         }
         digits(self);
+        if self.style.decimal != '.'
+            && !listed
+            && let Some(rest) = self.grouped(&self.out[from..])
+        {
+            return Err(BadFormula::Grouped(format!("{}{rest}", &self.out[from..])));
+        }
         let follows = |reader: &Self, by: usize| reader.text.get(reader.ix + by).copied();
         let point = self
             .peek()

@@ -1099,6 +1099,24 @@ table.bad_formula:
   uk: "Не вдається прочитати формулу. Перевірте дужки та знаки."
   el-GR: "Δεν είναι δυνατή η ανάγνωση του τύπου. Ελέγξτε τις παρενθέσεις και τα σύμβολα."
 
+table.bad_grouped:
+  en: "Write %{number} without a dot. In a formula it could also mean decimals."
+  zh-TW: "請寫成 %{number}，不要加點。在公式中，點也可能代表小數。"
+  zh-CN: "请写成 %{number}，不要加点。在公式中，点也可能表示小数。"
+  de: "%{number} ohne Punkt schreiben. In einer Formel könnte er auch Dezimalstellen bedeuten."
+  es: "Escribe %{number} sin punto. En una fórmula también podría indicar decimales."
+  pt-BR: "Escreva %{number} sem ponto. Em uma fórmula, ele também poderia indicar decimais."
+  ja: "%{number} はピリオドなしで入力してください。数式では小数点とも読めます。"
+  ru: "Напишите %{number} без точки. В формуле она может означать и дробную часть."
+  fr: "Écrivez %{number} sans point. Dans une formule, il pourrait aussi indiquer des décimales."
+  ko: "%{number}처럼 점 없이 입력하세요. 수식에서는 소수점일 수도 있습니다."
+  th: "พิมพ์ %{number} โดยไม่มีจุด ในสูตร จุดอาจหมายถึงทศนิยมได้ด้วย"
+  vi: "Hãy viết %{number} không có dấu chấm. Trong công thức, dấu chấm cũng có thể là phần thập phân."
+  it: "Scrivi %{number} senza punto. In una formula potrebbe indicare anche i decimali."
+  pl: "Wpisz %{number} bez kropki. W formule mogłaby też oznaczać część dziesiętną."
+  uk: "Напишіть %{number} без крапки. У формулі вона може означати й дробову частину."
+  el-GR: "Γράψτε %{number} χωρίς τελεία. Σε έναν τύπο θα μπορούσε να σημαίνει και δεκαδικά."
+
 table.bad_cell:
   en: "The table has no cell %{name}."
   zh-TW: "表格中沒有儲存格 %{name}。"

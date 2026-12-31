@@ -229,6 +229,9 @@ fn say(why: &BadEntry, has_project: bool) -> String {
         BadFormula::NoWord(word) => {
             format!("“{word}” means nothing in a formula. Put texts in quotation marks.")
         }
+        BadFormula::Grouped(number) => {
+            format!("Write {number} without a dot. In a formula it could also mean decimals.")
+        }
         BadFormula::NoFunction => "The formula has a function that is not known.".into(),
         BadFormula::ManyValues => {
             "The formula gives more than one value. A cell can only show one.".into()

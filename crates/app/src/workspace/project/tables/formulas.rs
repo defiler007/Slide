@@ -249,6 +249,7 @@ pub(super) fn bad_text(bad: &BadFormula) -> String {
             )
         }
         BadFormula::NoWord(name) => t!("table.bad_word", name = name),
+        BadFormula::Grouped(number) => t!("table.bad_grouped", number = number),
         BadFormula::NoTag(name) => t!("table.bad_tag", name = name),
         BadFormula::NoFunction => t!("table.bad_function"),
         BadFormula::ManyValues => t!("table.bad_many"),

@@ -416,6 +416,30 @@ fn faults_say_what_is_wrong() {
     assert_eq!(shown(&on, "T", "B3"), "TRUE");
 }
 
+/// The engine would work out what is first, and say nothing of the rest.
+#[test]
+fn a_formula_with_something_left_behind_it_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let held = load_checklist(&list(&root, "Bad", &["T"])).unwrap();
+    let book = Book::of_lists([&held]);
+    let step = step(&held, "T");
+    for more in [
+        "=1 000",
+        "=1,000.5",
+        "=1.000,5",
+        "=A1 A2",
+        "=A1 \"a\"",
+        "=SUM(A1:A2) SUM(B1:B2)",
+        "=2(3)",
+        "=A1|A2",
+        "=A1 #N/A",
+    ] {
+        let read = book.read(&step.id, &id(&step, "D6"), more, &PLAIN);
+        assert_eq!(read, Err(BadFormula::Unreadable), "{more}");
+    }
+}
+
 #[test]
 fn what_cannot_be_read_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -450,20 +474,6 @@ fn what_cannot_be_read_is_refused() {
         let bad = read(unfinished);
         assert_eq!(bad, Err(BadFormula::Unreadable), "{unfinished}");
     }
-    // The engine would work out what is first, and say nothing of the rest.
-    for more in [
-        "=1 000",
-        "=1,000.5",
-        "=1.000,5",
-        "=A1 A2",
-        "=A1 \"a\"",
-        "=SUM(A1:A2) SUM(B1:B2)",
-        "=2(3)",
-        "=A1|A2",
-        "=A1 #N/A",
-    ] {
-        assert_eq!(read(more), Err(BadFormula::Unreadable), "{more}");
-    }
     assert_eq!(read("=NOPE(1)"), Err(BadFormula::NoFunction));
     assert_eq!(read("=A1:A3*2"), Err(BadFormula::ManyValues));
     // Up to where it is refused, the engine gets through.
@@ -497,6 +507,19 @@ fn what_cannot_be_read_is_refused() {
         "=ROUND(A1*1,5;2)"
     );
     assert_eq!(greek("=ROUND(A1, 2)"), read("=ROUND(A1, 2)").unwrap());
+    // In a cell 1.000 is a thousand here. In a formula it would be 1.
+    let refused = |typed: &str| book.read(&step.id, &cell, typed, &GREEK).err();
+    for (typed, meant) in [
+        ("=1.000*2", "1000"),
+        ("=A1+12.345", "12345"),
+        ("=ROUND(1.000.000,5;0)", "1000000"),
+    ] {
+        let meant = BadFormula::Grouped(meant.into());
+        assert_eq!(refused(typed), Some(meant), "{typed}");
+    }
+    for typed in ["=A1*1.5", "=A1*0.125", "=A1*1.2345", "=1234.567", "=1000,5"] {
+        assert_eq!(refused(typed), None, "{typed}");
+    }
     // A list of numbers keeps `,` between them, and a dot can be part of a function's name.
     for typed in [
         "=SUM({10,20,30})*A1",
