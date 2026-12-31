@@ -210,6 +210,22 @@ impl Window {
         });
     }
 
+    /// One frame, and the boxes that are painted in it, with their fill.
+    pub(crate) fn boxes(&mut self, events: Vec<Event>) -> Vec<(Rect, egui::Color32)> {
+        self.frames.record_paint();
+        self.step(events);
+        let mut painted = self.frames.take_paint().unwrap();
+        painted.textures_delta.clear();
+        let boxes = painted
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(held) => Some((held.rect, held.fill)),
+                _ => None,
+            });
+        boxes.collect()
+    }
+
     /// One frame, and what the system is asked to do with the first window.
     pub(crate) fn step_window(&mut self) -> Vec<egui::ViewportCommand> {
         self.tree = None;

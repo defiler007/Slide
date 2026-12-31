@@ -5,7 +5,7 @@
 //! Keeps the cells of the open document up to date.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -23,7 +23,8 @@ use wordcraft_engine::layout::hit::Caret;
 use wordcraft_geom::Rect as PageRect;
 use wordcraft_ui_egui::{WordApp, canvas};
 
-use crate::{commands, doc_cells, network};
+use crate::known::Known;
+use crate::{commands, doc_cells, network, opened};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
@@ -47,8 +48,22 @@ const LONG: &str = "This text is longer than a line. Slide Reports cannot break 
                     from right to left, so the end may not be on the page. Word can.";
 const RTF: &str = "Rich Text files cannot hold cells: in this file they are plain text and no longer \
                    change. Save it as a Word document to keep them.";
+const OPEN_DOCUMENT: &str = "OpenDocument files can hold cells in the text and its tables only: those \
+                             in headers, footers, notes and text boxes are plain text in this file \
+                             and no longer change. Save it as a Word document to keep them.";
 /// How long a text may be that surely fits on a line of a page, or nearly.
 const LINE: usize = 100;
+
+/// What to say if a file of this name cannot hold all of the cells at `places`.
+fn loss(path: Option<&Path>, places: &[(String, Pos)]) -> Option<&'static str> {
+    let ending = path?.extension()?.to_str()?.to_ascii_lowercase();
+    let is_beside = |(_, at): &(String, Pos)| at.story != StoryRef::Body;
+    match ending.as_str() {
+        "rtf" => (!places.is_empty()).then_some(RTF),
+        "odt" | "ott" | "fodt" => places.iter().any(is_beside).then_some(OPEN_DOCUMENT),
+        _ => None,
+    }
+}
 
 /// Whether it is a text that WordCraft leaves in one piece: Hebrew, Arabic and the like.
 fn is_long(cell: &Shown) -> bool {
@@ -169,6 +184,10 @@ struct Tied {
     followed: Option<Followed>,
     number: u64,
     now: Vec<Shown>,
+    /// What was found last, whatever became of the document since.
+    known: Option<Known>,
+    /// What cells show while there is nothing in `now` yet.
+    kept: Vec<Shown>,
     /// Where each cell is in `now`.
     at: HashMap<String, usize>,
     /// The tags of the project, once it was looked at.
@@ -186,6 +205,8 @@ struct Tied {
     has_old: bool,
     /// Something in `now` is not in the document yet.
     is_fresh: bool,
+    /// What was said of the file, as it cannot hold all of the cells.
+    loss: Option<&'static str>,
     /// Which cells are formulas.
     formulas: HashMap<String, bool>,
     /// What is wrong with the record.
@@ -299,7 +320,7 @@ impl Joint {
             // One in another window, or that was opened behind this one.
             let done = session.with_document(id, |session| {
                 if is_new {
-                    doc_cells::drop_deleted(session);
+                    opened::prepare(session);
                     tied.look(session);
                 }
                 tied.show(session);
@@ -335,24 +356,20 @@ impl Joint {
         }
         let was = (self.seen.map(|(id, _)| id), tied.trouble.clone());
         let mut said = None;
-        if !is_same {
+        if is_same {
+            tied.show(session);
+        } else {
             if is_first {
-                doc_cells::drop_deleted(session);
+                opened::prepare(session);
             }
             let from = tied.followed.as_ref().and_then(|held| held.1.clone());
             tied.look(session);
             commands::name_project(session, tied.project().map(|held| held.name.as_str()));
-            let is_rtf = |path: &PathBuf| {
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("rtf"))
-            };
-            if !is_first && from != session.path && session.path.as_ref().is_some_and(is_rtf) {
-                said = (!self.places.is_empty()).then(|| RTF.to_owned());
-            }
-        }
-        tied.show(session);
-        if !is_same {
+            tied.show(session);
             self.places = doc_cells::shown_places(&session.doc);
+            let loss = loss(session.path.as_deref(), &self.places);
+            let is_told = std::mem::replace(&mut tied.loss, loss) == loss && from == session.path;
+            said = loss.filter(|_| !is_first && !is_told).map(str::to_owned);
         }
         doc_cells::keep_plain(session, &mut tied.waiting);
         said = said.or_else(|| tied.news(&self.places));
@@ -392,8 +409,15 @@ impl Joint {
     fn marks(&self, app: &mut WordApp, ctx: &egui::Context, window: ViewportId) -> Option<Marks> {
         // Then something else is drawn in the place of the page.
         let is_covered = app.ui.backstage || app.session.md_source.is_some();
-        let is_old = self.seen.is_none_or(|at| at.1 != app.session.rev());
-        if is_covered || is_old || self.places.is_empty() {
+        let (id, rev) = self.seen?;
+        if is_covered || id != app.session.document_id() {
+            return None;
+        }
+        // It was just typed in, and the page shows that already. Without them the marks would blink.
+        let is_old = rev != app.session.rev();
+        let now = is_old.then(|| doc_cells::shown_places(&app.session.doc));
+        let places = now.as_ref().unwrap_or(&self.places);
+        if places.is_empty() {
             return None;
         }
         let view = app.canvas.view_rect()?;
@@ -412,8 +436,7 @@ impl Joint {
         let is_cut = look.hide_white_space
             && look.mode == ViewMode::Print
             && app.session.sel.focus.story == StoryRef::Body;
-        let hidden: Vec<bool> = self
-            .places
+        let hidden: Vec<bool> = places
             .iter()
             .map(|(_, at)| is_cut && is_edge(at.story))
             .collect();
@@ -421,7 +444,7 @@ impl Joint {
         let pages: Vec<usize> = app.canvas.page_rects().map(|(page, _)| page).collect();
         let mut cells = Vec::new();
         let tied = self.here()?;
-        let shown = self.places.iter().zip(hidden).filter(|(_, hidden)| !hidden);
+        let shown = places.iter().zip(hidden).filter(|(_, hidden)| !hidden);
         for ((id, from), _) in shown {
             let mut to = from.clone();
             to.off += doc_cells::MARK;
@@ -502,6 +525,8 @@ impl Tied {
             followed: None,
             number: 0,
             now: Vec::new(),
+            known: None,
+            kept: Vec::new(),
             at: HashMap::new(),
             tags: None,
             named: None,
@@ -511,6 +536,7 @@ impl Tied {
             elsewhere: None,
             has_old: false,
             is_fresh: false,
+            loss: None,
             formulas: HashMap::new(),
             trouble: None,
             waiting: None,
@@ -532,7 +558,7 @@ impl Tied {
         });
         if self.away == Some(Gone::Remote) && is_wanted {
             // A server can take a while. Until then there is more to come.
-            self.now.clear();
+            self.kept = std::mem::take(&mut self.now);
         }
     }
 
@@ -544,6 +570,7 @@ impl Tied {
 
     /// Takes what came in. Whether there is something to show.
     fn hear(&mut self) -> bool {
+        let mut is_new = false;
         for update in self.updates.try_iter() {
             if update.report == self.number {
                 self.now = update.cells;
@@ -554,10 +581,24 @@ impl Tied {
                 self.away = update.away;
                 self.damaged = update.damaged;
                 self.elsewhere = update.elsewhere;
-                self.is_fresh = true;
+                is_new = true;
             }
         }
+        if is_new {
+            self.know();
+            self.is_fresh = true;
+        }
         self.is_fresh
+    }
+
+    /// Remembers what came in, for the time after an undo.
+    fn know(&mut self) {
+        self.known = self.followed.as_ref().map(|(.., report)| Known {
+            report: report.clone(),
+            cells: self.now.clone(),
+            tags: self.tags.clone().unwrap_or_default(),
+            places: self.named.clone().unwrap_or_default(),
+        });
     }
 
     /// The fill and the border of a cell, and its least width.
@@ -798,9 +839,10 @@ impl Tied {
 
     /// Shows the values in the document, which is the one in use for now.
     fn show(&mut self, session: &mut Session) {
+        let is_read = !self.now.is_empty();
         doc_cells::show(
             session,
-            &self.now,
+            if is_read { &self.now } else { &self.kept },
             self.tags.as_deref(),
             self.named.as_deref(),
         );
@@ -834,6 +876,7 @@ impl Tied {
         if self.followed.as_ref() == Some(&followed) {
             return;
         }
+        let bare = &followed.2;
         let formulas = report.cells.iter().map(|cell| {
             let is_formula = matches!(cell.kind, Kind::Formula { .. });
             (cell.id.clone(), is_formula)
@@ -843,6 +886,8 @@ impl Tied {
         (self.tags, self.named, self.root) = (None, None, None);
         (self.away, self.elsewhere) = (None, None);
         self.damaged.clear();
+        let known = self.known.as_ref();
+        self.kept = known.map_or_default(|known| known.give(&mut report, bare));
         // The project that the report is in, before the place where it was last.
         let places = session.path.iter().cloned().collect();
         self.number = self.live.follow(report, places);
@@ -1244,6 +1289,101 @@ mod tests {
     }
 
     #[test]
+    fn an_undo_does_not_bring_back_an_old_value() {
+        let client = Client::new();
+        let mut window = report_of(&client);
+        window.link("2400");
+        window.write(" ");
+        window.link("5%");
+        client.write("B1", "2500");
+        window.wait("the value", |window| window.text() == "2500 5%");
+        for (command, text) in [("edit.undo", "2500 "), ("edit.redo", "2500 5%")] {
+            window.app.word.run(command, serde_json::json!({})).unwrap();
+            // The project was not looked at again yet, and that can take long.
+            window.step(Vec::new());
+            assert_eq!(window.text(), text);
+        }
+
+        // Nor once the project is out of reach.
+        let place = tempfile::tempdir().unwrap();
+        window.save_as(&place.path().join("elsewhere.slidereport"));
+        window.wait("the project", |window| window.overview().is_read);
+        std::fs::remove_dir_all(&client.root).unwrap();
+        window.wait("the project to go", |window| {
+            !window.overview().look_at.is_empty()
+        });
+        window.ask("edit.undo");
+        window.wait("the last value", |window| window.overview().is_read);
+        assert_eq!(window.text(), "2500 ");
+    }
+
+    #[test]
+    fn a_deleted_cell_comes_back_with_its_value_while_the_project_is_away() {
+        let client = Client::new();
+        let place = tempfile::tempdir().unwrap();
+        let mut window = report_of(&client);
+        window.link("2400");
+        window.write(" ");
+        window.save_as(&place.path().join("elsewhere.slidereport"));
+        window.wait("the project", |window| window.overview().is_read);
+        std::fs::remove_dir_all(&client.root).unwrap();
+        window.wait("the project to go", |window| {
+            !window.overview().look_at.is_empty()
+        });
+        for back in ["edit.undo", "edit.paste"] {
+            window
+                .app
+                .word
+                .session
+                .run("select.all", &serde_json::json!({}))
+                .unwrap();
+            window
+                .app
+                .word
+                .session
+                .run("edit.cut", &serde_json::json!({}))
+                .unwrap();
+            window.wait("no cell", |window| {
+                window.overview().is_read && window.overview().cells == 0
+            });
+            // The cells are read anew for another place, now without this one's value.
+            let name = format!("{back}.slidereport");
+            window.save_as(&place.path().join(name));
+            window.wait("no cell", |window| window.overview().is_read);
+            for _ in 0..20 {
+                window.step(Vec::new());
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            window
+                .app
+                .word
+                .session
+                .run(back, &serde_json::json!({}))
+                .unwrap();
+            window.step(Vec::new());
+            assert_eq!(window.text(), "2400 ", "{back}");
+            window.wait("the last value", |window| window.overview().is_read);
+            assert_eq!(window.text(), "2400 ", "{back}");
+        }
+    }
+
+    #[test]
+    fn the_marks_do_not_blink_while_someone_types() {
+        let client = Client::new();
+        let mut window = report_of(&client);
+        window.link("2400");
+        window.wait("the value", |window| window.overview().is_read);
+        let mut marks = |events| {
+            let boxes = window.boxes(events).into_iter();
+            boxes.filter(|(_, fill)| *fill == LINKED).count()
+        };
+        assert_eq!(marks(Vec::new()), 1);
+        for _ in 0..3 {
+            assert_eq!(marks(vec![egui::Event::Text("x".into())]), 1);
+        }
+    }
+
+    #[test]
     fn a_format_that_holds_no_cells_is_said() {
         let client = Client::new();
         let dir = tempfile::tempdir().unwrap();
@@ -1259,6 +1399,17 @@ mod tests {
         window.wait("the warning", |window| {
             window.shows("Rich Text files cannot hold cells")
         });
+
+        // In an OpenDocument file it depends on where they are, also of those that come later.
+        let mut window = window.again(&[]);
+        window.save_as(&client.report());
+        window.link("2400");
+        window.save_as(&dir.path().join("cells.odt"));
+        let warning = "OpenDocument files can hold cells in the text";
+        assert!(!window.shows(warning));
+        window.ask("insert.createHeader");
+        window.link("5%");
+        window.wait("the warning", |window| window.shows(warning));
     }
 
     #[test]
