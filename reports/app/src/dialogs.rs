@@ -344,6 +344,7 @@ impl PropertiesDialog {
                 Ok(source)
             })
         };
+        field::begin_anew(ctx);
         // What the report knows by itself is there at once.
         let names = Names::new(&report, None, &style);
         let conditions = cell.colors.iter().map(|rule| {
@@ -373,6 +374,13 @@ impl PropertiesDialog {
             out.set_source(found);
         }
         Some(out)
+    }
+
+    /// The cell and what it says that it shows.
+    #[cfg(test)]
+    pub(crate) fn says(&mut self) -> Option<(String, String)> {
+        let (cell, shown) = self.made().ok()?;
+        Some((cell.id.clone(), shown.text.clone()))
     }
 
     #[cfg(test)]

@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, channel};
 
 use reports_cells::{ProjectRef, Report, Snapshot, find_project_root, load_project};
 
+use super::reading::wake;
 use crate::network;
 
 /// A project, and what is in its checklists.
@@ -68,7 +69,7 @@ pub(super) fn choose_folder(ctx: &egui::Context) -> Receiver<Option<PathBuf>> {
             .set_title("Choose a Slide project")
             .pick_folder();
         let _ = tell.send(folder);
-        ctx.request_repaint();
+        wake(&ctx);
     });
     chosen
 }

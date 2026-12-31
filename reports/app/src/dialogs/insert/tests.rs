@@ -771,3 +771,46 @@ fn what_is_typed_stays_as_it_is_for_another_project() {
     assert_eq!(window.field(0), "=SUMTAG(\"Cash\")");
     assert!(window.shows("The project has no tag “Cash”."));
 }
+
+/// Where the caret was in the window before does not count in this one.
+#[test]
+fn a_window_that_opens_has_its_caret_behind_the_formula() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    window.ask(EDIT);
+    window.press(Key::Home);
+    window.press(Key::ArrowRight);
+    window.press(Key::Escape);
+    let code = code(&client);
+    window.ask(EDIT);
+    window.click("B2 5%");
+    assert_eq!(window.field(0), format!("={code}!B2"));
+    window.press(Key::Home);
+    window.press(Key::Escape);
+    window.ask(EDIT);
+    window.write("*2");
+    assert_eq!(window.field(0), format!("={code}!B1*2"));
+    // Nor is what was typed there brought back.
+    window.write_over("=1+1");
+    window.press(Key::Escape);
+    window.ask(EDIT);
+    window.press_with(Key::Z, Modifiers::COMMAND);
+    assert_eq!(window.field(0), format!("={code}!B1"));
+}
+
+#[test]
+fn a_space_before_a_formula_changes_nothing() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    window.write(" ");
+    window.ask(INSERT);
+    window.click("This report");
+    window.click_field(0);
+    window.write_over(" =1+");
+    window.click_box("R1  ");
+    assert_eq!(window.field(0), " =1+R1");
+    window.click("Insert");
+    assert!(window.text().ends_with("2401"), "{}", window.text());
+}

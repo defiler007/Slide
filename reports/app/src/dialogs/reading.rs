@@ -22,6 +22,16 @@ const SHORT: Duration = Duration::from_millis(50);
 /// What was read, or what is wrong. That is `None` if there is nothing to read.
 pub(super) type Read<T> = Result<T, Option<String>>;
 
+/// Has all windows drawn, as a dialog may be in any of them.
+pub(super) fn wake(ctx: &egui::Context) {
+    let windows = ctx.input(|input| input.raw.viewports.keys().copied().collect());
+    let windows: Vec<egui::ViewportId> = windows;
+    for window in windows {
+        ctx.request_repaint_of(window);
+    }
+    ctx.request_repaint();
+}
+
 /// Something that is being read. Who drops it does not want it any more.
 pub(super) struct Reading<T>(Receiver<Read<T>>);
 
@@ -39,13 +49,7 @@ impl<T: Send + 'static> Reading<T> {
                 #[cfg(test)]
                 let _held = hold::wait();
                 let _ = tell.send(read());
-                // The dialog may be in any of them.
-                let windows = ctx.input(|input| input.raw.viewports.keys().copied().collect());
-                let windows: Vec<egui::ViewportId> = windows;
-                for window in windows {
-                    ctx.request_repaint_of(window);
-                }
-                ctx.request_repaint();
+                wake(&ctx);
             });
         if let Err(why) = started {
             // Nothing will come, which is said as for a project that cannot be read.

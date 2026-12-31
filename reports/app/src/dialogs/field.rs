@@ -8,6 +8,7 @@
 use std::ops::Range;
 
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
+use egui::text_edit::TextEditState;
 use egui::{Color32, Context, FontId, Id, Response, TextEdit, TextStyle, Ui};
 use reports_cells::Named;
 
@@ -52,6 +53,12 @@ pub(super) fn marked(ctx: &Context, field: Id, text: &str) -> (usize, usize) {
         let ends = ends.map(|end| end.min(count));
         (ends[0].min(ends[1]), ends[0].max(ends[1]))
     })
+}
+
+/// Forgets where the caret was in the fields of the window before, and what was typed there: it
+/// would count in the same field of the next one, and could be brought back with Undo.
+pub(super) fn begin_anew(ctx: &Context) {
+    ctx.data_mut(egui::util::IdTypeMap::remove_by_type::<TextEditState>);
 }
 
 /// Puts the caret of a field behind this many characters.

@@ -397,7 +397,7 @@ impl Window {
     }
 
     /// The names of all controls, for a message.
-    fn controls(&mut self) -> Vec<String> {
+    pub(crate) fn controls(&mut self) -> Vec<String> {
         let (tree, keys) = self.all();
         keys.into_iter()
             .filter_map(|key| name(&tree, key).map(str::to_owned))

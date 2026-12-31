@@ -179,6 +179,7 @@ impl InsertDialog {
                 Ok(Opened::new(source, report, &style))
             })
         };
+        field::begin_anew(ctx);
         // What the report knows by itself is there at once.
         let names = Names::new(&report, None, &style);
         let shown = work_out(&report, Err(Gone::Project), &style);
@@ -216,6 +217,14 @@ impl InsertDialog {
         }
         out.view.open_at(&out.names.parts(&out.typed), &out.lists);
         Some(out)
+    }
+
+    /// The cell and what it says that it shows.
+    #[cfg(test)]
+    pub(crate) fn says(&mut self) -> Option<(String, String)> {
+        self.work();
+        let (cell, shown) = self.made()?;
+        Some((cell.id.clone(), shown.text.clone()))
     }
 
     pub(crate) const fn is_reading(&self) -> bool {
@@ -338,8 +347,10 @@ impl InsertDialog {
     /// What is selected, behind the sign that a formula begins with.
     fn selected(&mut self, ctx: &egui::Context) -> Range<usize> {
         let (from, to) = marked(ctx, Self::field(), &self.typed);
-        if self.typed.starts_with('=') {
-            return from.max(1)..to.max(1);
+        if self.typed.trim_start().starts_with('=') {
+            let sign = self.typed.chars().position(|letter| letter == '=');
+            let first = sign.map_or(0, |at| at + 1);
+            return from.max(first)..to.max(first);
         }
         self.typed.insert(0, '=');
         from + 1..to + 1
