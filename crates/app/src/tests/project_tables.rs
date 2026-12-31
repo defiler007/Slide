@@ -1032,6 +1032,25 @@ fn closing_the_tab_waits_for_the_change_being_written(cx: &mut TestAppContext) {
     assert_eq!(writes(), before);
 }
 
+/// A formula that cannot be read is not in the file, so the list of operations says that it is lost.
+#[gpui::test]
+fn a_formula_that_cannot_be_read_is_told_when_its_tab_closes(cx: &mut TestAppContext) {
+    use crate::op_center::{JobState, OpCenter};
+    let sheet = Sheet::new();
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    write(cx, "=SUM(");
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(ws.active, window, cx));
+    cx.run_until_parked();
+    let told = cx.update(|_, cx| {
+        let job = OpCenter::jobs(cx).last()?;
+        Some((job.verb, matches!(job.state, JobState::Failed(_))))
+    });
+    assert_eq!(told, Some(("op.save_changes", true)));
+    assert_eq!(sheet.text("B2"), "");
+}
+
 /// The builder takes over the open cell with all that it writes, and leaves it as it was.
 #[gpui::test]
 fn the_builder_goes_on_with_the_open_cell(cx: &mut TestAppContext) {

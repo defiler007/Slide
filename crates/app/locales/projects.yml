@@ -103,6 +103,23 @@ project.role_pending:
   pl: Twoja rola czeka na zatwierdzenie przez administratora.
   uk: Ваша роль очікує схвалення адміністратора.
   el-GR: Ο ρόλος σας περιμένει έγκριση από διαχειριστή.
+project.closed_conflict:
+  en: "Someone else changed the same step, so what you typed there was not saved."
+  zh-TW: "其他人已變更同一個步驟，因此你在其中輸入的內容未儲存。"
+  zh-CN: "其他人已更改同一个步骤，因此你在其中输入的内容未保存。"
+  de: "Jemand anderes hat denselben Schritt geändert. Ihre Eingabe dort wurde deshalb nicht gespeichert."
+  es: "Otra persona cambió el mismo paso, así que lo que escribió ahí no se guardó."
+  pt-BR: "Outra pessoa alterou a mesma etapa, por isso o que você digitou ali não foi salvo."
+  ja: "別の人が同じ手順を変更したため、そこに入力した内容は保存されませんでした。"
+  ru: "Кто-то другой изменил тот же шаг, поэтому введённое вами там не сохранено."
+  fr: "Quelqu'un d'autre a modifié la même étape. Ce que vous y avez saisi n'a donc pas été enregistré."
+  ko: "다른 사람이 같은 단계를 변경하여, 거기에 입력한 내용이 저장되지 않았습니다."
+  th: "มีคนอื่นเปลี่ยนขั้นตอนเดียวกัน สิ่งที่คุณพิมพ์ไว้จึงไม่ได้ถูกบันทึก"
+  vi: "Người khác đã thay đổi cùng bước đó, nên nội dung bạn nhập ở đó chưa được lưu."
+  it: "Un'altra persona ha cambiato lo stesso passaggio, quindi ciò che hai scritto lì non è stato salvato."
+  pl: "Ktoś inny zmienił ten sam krok, więc to, co tam wpisano, nie zostało zapisane."
+  uk: "Хтось інший змінив той самий крок, тому введене вами там не збережено."
+  el-GR: "Κάποιος άλλος άλλαξε το ίδιο βήμα, οπότε όσα γράψατε εκεί δεν αποθηκεύτηκαν."
 project.pick_role:
   en: Ask for a role in this project
   zh-TW: 申請此專案中的角色

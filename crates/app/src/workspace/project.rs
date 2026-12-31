@@ -28,6 +28,7 @@ use gpui::{
 };
 
 mod alone;
+mod closing;
 mod codes;
 mod delete_tag;
 mod frame;
@@ -1719,7 +1720,9 @@ impl ProjectPane {
             tree_hbar: crate::scrollbar::ScrollbarDrag::default(),
             _closing: [
                 cx.on_release(|pane, cx| {
-                    pane.save_before_closing(cx);
+                    if let Some(left) = pane.save_before_closing(cx) {
+                        left.save_later(cx);
+                    }
                     if let Some(root) = pane.trial_held.take() {
                         arke_project::release_trial(&root);
                     }
@@ -2989,17 +2992,6 @@ impl ProjectPane {
             }
         })
         .detach();
-    }
-
-    /// The tab or the window is going away with the pane: what is unsaved is written now, as
-    /// nothing is left to wait for a save in the background.
-    fn save_before_closing(&mut self, cx: &App) {
-        if let Some(mut unsaved) = self.unsaved(cx)
-            && let Err(error) = unsaved.save()
-        {
-            log::warn!("saving a checklist while closing it: {error}");
-        }
-        self.checklist = None;
     }
 
     /// The checklist field that has the keyboard.

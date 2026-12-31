@@ -460,6 +460,11 @@ impl Tables {
         }
     }
 
+    /// Whether a cell is open to be typed in.
+    pub(super) const fn cell_is_open(&self) -> bool {
+        self.editor.is_some()
+    }
+
     /// Whether a change is still on its way to the file.
     pub(super) fn is_writing(&self) -> bool {
         self.writing.is_some() || !self.jobs.is_empty()

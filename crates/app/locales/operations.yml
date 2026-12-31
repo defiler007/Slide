@@ -3257,6 +3257,25 @@ op.delete_permanently:
   el-GR: Οριστική διαγραφή
   sk: Odstrániť natrvalo
   cs: Trvalé odstranění
+op.save_changes:
+  en: "Save changes"
+  zh-TW: "儲存變更"
+  zh-CN: "保存更改"
+  de: "Änderungen speichern"
+  es: "Guardar cambios"
+  pt-BR: "Salvar alterações"
+  ja: "変更を保存"
+  ru: "Сохранить изменения"
+  fr: "Enregistrer les modifications"
+  ko: "변경 내용 저장"
+  th: "บันทึกการเปลี่ยนแปลง"
+  vi: "Lưu thay đổi"
+  it: "Salva modifiche"
+  pl: "Zapisz zmiany"
+  uk: "Зберегти зміни"
+  el-GR: "Αποθήκευση αλλαγών"
+  sk: "Uložiť zmeny"
+  cs: "Uložit změny"
 op.rename:
   en: Rename
   zh-TW: 重新命名

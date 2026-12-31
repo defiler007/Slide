@@ -1822,6 +1822,61 @@ fn a_comment_being_typed_is_saved_when_the_tab_closes(cx: &mut TestAppContext) {
     assert_eq!(first_step(&list).answer.comment, "Typed last");
 }
 
+/// The tab is gone, so the list of operations says what became of what was typed in it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "a read-only file is still replaced")]
+fn what_cannot_be_saved_as_the_tab_closes_is_tried_again(cx: &mut TestAppContext) {
+    use crate::op_center::{JobState, OpCenter};
+    for comes_back in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ready_project(dir.path(), "Closing");
+        let list = planning_list(&project);
+        let step = first_step(&list);
+        let (ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+        cx.update(|window, _| window.activate_window());
+        open_planning(cx, &step.id);
+        type_comment(cx, &step.id, "Typed last");
+        let read_only = |on: bool| {
+            let mut rights = std::fs::metadata(&list).unwrap().permissions();
+            rights.set_readonly(on);
+            std::fs::set_permissions(&list, rights).unwrap();
+        };
+        read_only(true);
+        ws.update_in(cx, |ws, window, cx| ws.close_tab(1, window, cx));
+        cx.run_until_parked();
+        let state = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| {
+                let job = OpCenter::jobs(cx).last()?;
+                (job.verb == "op.save_changes").then_some(match &job.state {
+                    JobState::Running => "tries",
+                    JobState::Failed(_) => "lost",
+                    _ => "saved",
+                })
+            })
+        };
+        assert_eq!(state(cx), Some("tries"));
+        assert_eq!(first_step(&list).answer.comment, "");
+        if comes_back {
+            read_only(false);
+        }
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while state(cx) == Some("tries") {
+            assert!(Instant::now() < deadline, "it ends");
+            cx.executor().advance_clock(Duration::from_secs(2));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        read_only(false);
+        let (told, comment) = if comes_back {
+            ("saved", "Typed last")
+        } else {
+            ("lost", "")
+        };
+        assert_eq!(state(cx), Some(told));
+        assert_eq!(first_step(&list).answer.comment, comment);
+    }
+}
+
 #[gpui::test]
 fn a_group_title_being_typed_is_saved_when_the_checklist_closes(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
