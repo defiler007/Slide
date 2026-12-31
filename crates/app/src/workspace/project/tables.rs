@@ -43,6 +43,9 @@ use crate::workspace::sidebar_keys::{FocusNextStop, FocusPrevStop};
 /// How long a change that could not be written for now waits for its next try.
 pub(super) const RETRY: Duration = Duration::from_secs(2);
 
+/// How many lines of what is typed in a cell are shown at once.
+const MOST_LINES: usize = 8;
+
 actions!(
     project_tables,
     [
@@ -788,7 +791,7 @@ impl ProjectPane {
         let input = cx.new(|cx| {
             let mut input = TextInput::new("", cx);
             input.set_text(text, cx);
-            input.set_wrap_left(Some(8), cx);
+            input.set_wrap_left(Some(MOST_LINES), cx);
             input
         });
         let handle = input.focus_handle(cx);
@@ -808,7 +811,10 @@ impl ProjectPane {
                     window.focus(&pane.focus, cx);
                     cx.notify();
                 }
-                InputEvent::Changed => cx.notify(),
+                InputEvent::Changed => {
+                    pane.fit_field(cx);
+                    cx.notify();
+                }
             }),
             cx.on_blur(&handle, window, |pane, _, cx| {
                 pane.finish_cell(cx);
@@ -854,18 +860,33 @@ impl ProjectPane {
         }
         if let Some(editor) = &mut self.tables.editor {
             editor.in_bar = true;
-            // What is under the mouse is known once the field was drawn there.
+            // What is under the mouse is known once the field was drawn there, from the start of
+            // what is in it, as the bar showed it when it was clicked.
             let input = editor.input.downgrade();
-            window.on_next_frame(move |window, _| {
+            window.on_next_frame(move |window, cx| {
+                let _ = input.update(cx, |input, cx| input.select_range(0..0, cx));
                 window.on_next_frame(move |_, cx| {
                     let _ = input.update(cx, |input, cx| input.place_caret(clicked, cx));
                 });
                 window.refresh();
             });
         }
+        self.fit_field(cx);
         // Going to a cell far down would take the bar out of sight.
         self.tables.reveal.set(false);
         cx.notify();
+    }
+
+    /// Lays out the field of the open cell for where it is. A formula in the bar stays on one line:
+    /// with each other one, the cells under it would move while they are clicked for it.
+    fn fit_field(&self, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.tables.editor {
+            let is_formula = is_formula(editor.input.read(cx).text().trim_start());
+            let lines = (!editor.in_bar || !is_formula).then_some(MOST_LINES);
+            editor
+                .input
+                .update(cx, |input, cx| input.set_wrap_left(lines, cx));
+        }
     }
 
     /// Takes the keyboard from the field of a cell that is not written in any more, whatever it

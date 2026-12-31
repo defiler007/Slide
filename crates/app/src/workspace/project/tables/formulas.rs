@@ -12,7 +12,9 @@ use arke_project::{
     AnswerType, AnswerValue, BadFormula, Book, CellId, Checklist, Fault, Figure, FrozenCell, Grid,
     GridCell, Hidden, Leaf, NumberStyle, ProjectTag, Results, Shape, Step, Table, is_formula,
 };
-use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, App, ClickEvent, Context, Pixels, Point, SharedString, Window, div, prelude::*, px,
+};
 
 use super::super::ProjectPane;
 use super::{Access, Block, Editor, Picked};
@@ -175,6 +177,8 @@ pub(super) struct Pointed {
     pub(super) from: Picked,
     /// The mouse button is still down.
     pub(super) dragging: bool,
+    /// Where it went down, until the mouse was moved from there.
+    pub(super) pressed: Option<Point<Pixels>>,
 }
 
 /// Cells that were copied here: pasted in the same table, their formulas go along.
@@ -564,6 +568,7 @@ impl ProjectPane {
                 at,
                 from,
                 dragging: true,
+                pressed: None,
             });
         }
         cx.notify();
@@ -571,13 +576,26 @@ impl ProjectPane {
     }
 
     /// The mouse goes over a cell with the button down: the formula gets all from the first one.
-    pub(super) fn point_over(&mut self, over: &Picked, down: bool, cx: &mut Context<Self>) {
+    pub(super) fn point_over(
+        &mut self,
+        over: &Picked,
+        (at, down): (Point<Pixels>, bool),
+        cx: &mut Context<Self>,
+    ) {
         let editor = self.tables.editor.as_mut();
         let Some(pointed) = editor.and_then(|editor| editor.pointed.as_mut()) else {
             return;
         };
         pointed.dragging &= down;
         if !pointed.dragging || pointed.from.step != over.step {
+            return;
+        }
+        // A hand that only trembles means the one cell, also if another one came under the mouse.
+        let tremble = cx.drag_threshold();
+        let moved = pointed
+            .pressed
+            .map(|pressed| (at - pressed).map(|v| v.abs()));
+        if moved.is_some_and(|moved| moved.x < tremble.width && moved.y < tremble.height) {
             return;
         }
         let picked = Picked {

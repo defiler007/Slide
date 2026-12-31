@@ -1840,6 +1840,60 @@ fn a_cell_is_written_in_the_formula_bar(cx: &mut TestAppContext) {
 }
 
 /// The step's own menu has the setting too, only where there is a table and for its author.
+/// A formula that is longer than the bar stays on its line, and only a mouse that is moved picks
+/// more than the cell that was pressed.
+#[gpui::test]
+fn a_long_formula_in_the_bar_moves_no_cells(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let bar = drawn(format!("table-formula-{}", sheet.step));
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B4");
+    press_drawn(cx, bar.into());
+    let (upper, lower) = (sheet.at("A2"), sheet.at("A3"));
+    let top = |cx: &mut VisualTestContext| cx.debug_bounds(lower).unwrap().top();
+    let was = top(cx);
+    let long = format!("=1{}", "+1".repeat(300));
+    write(cx, &long);
+    assert_eq!(top(cx), was, "while it is typed");
+    write(cx, "+");
+    // Pressed at the top of a cell, by a hand that is not quite still.
+    let at = cx.debug_bounds(lower).unwrap();
+    let press = gpui::point(at.center().x, at.top() + gpui::px(0.5));
+    let above = gpui::point(press.x, press.y - gpui::px(1.));
+    let left = Some(MouseButton::Left);
+    cx.simulate_mouse_down(press, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(above, left, Modifiers::none());
+    assert_eq!(top(cx), was, "while cells are clicked");
+    cx.simulate_mouse_up(above, MouseButton::Left, Modifiers::none());
+    write(cx, "+");
+    // Moved on purpose, it takes all the cells it went over.
+    let far = cx.debug_bounds(upper).unwrap().center();
+    write(cx, "SUM(");
+    cx.simulate_mouse_down(at.center(), MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(far, left, Modifiers::none());
+    cx.simulate_mouse_up(far, MouseButton::Left, Modifiers::none());
+    write(cx, ")");
+    keys(cx, "enter");
+    let_refresh(cx);
+    assert_eq!(sheet.formula("B4"), format!("{long}+A3+SUM(A2:A3)"));
+    // The bar shows such a formula from its start: the caret goes where that was clicked.
+    let text = drawn(format!("table-formula-text-{}", sheet.step));
+    sheet.click(cx, "B4");
+    let start = cx.debug_bounds(text).unwrap();
+    let start = gpui::point(start.left() + gpui::px(1.), start.center().y);
+    cx.simulate_click(start, Modifiers::none());
+    for _ in 0..2 {
+        cx.update(gpui::Window::simulate_next_frame);
+        cx.run_until_parked();
+    }
+    keys(cx, "right");
+    write(cx, "2*");
+    keys(cx, "enter");
+    let same = &long[1..];
+    sheet.wait_formula(cx, "B4", &format!("=2*{same}+A3+SUM(A2:A3)"));
+}
+
 #[gpui::test]
 fn the_menu_of_a_table_step_shows_users_the_formula_bar(cx: &mut TestAppContext) {
     let sheet = Sheet::new();

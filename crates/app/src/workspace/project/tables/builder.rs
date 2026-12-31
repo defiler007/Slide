@@ -516,6 +516,7 @@ impl ProjectPane {
                 at,
                 from: picked,
                 dragging,
+                pressed: None,
             });
         }
         self.builder_changed(cx);

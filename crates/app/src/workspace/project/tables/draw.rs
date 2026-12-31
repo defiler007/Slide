@@ -531,6 +531,10 @@ impl ProjectPane {
             pointed.dragging = false;
         }
         if self.point_at(&picked, cx) {
+            let editor = self.tables.editor.as_mut();
+            if let Some(pointed) = editor.and_then(|editor| editor.pointed.as_mut()) {
+                pointed.pressed = Some(window.mouse_position());
+            }
             return;
         }
         if !self.finish_cell(cx) {
@@ -1109,6 +1113,7 @@ impl ProjectPane {
                         && std::mem::take(&mut editor.in_bar)
                     {
                         window.prevent_default();
+                        pane.fit_field(cx);
                         cx.notify();
                     }
                 }),
@@ -1140,7 +1145,7 @@ impl ProjectPane {
         .on_mouse_move(cx.listener(move |pane, event: &MouseMoveEvent, _, cx| {
             if pane.tables.editor.is_some() {
                 let down = event.pressed_button == Some(MouseButton::Left);
-                pane.point_over(&drag, down, cx);
+                pane.point_over(&drag, (event.position, down), cx);
                 return;
             }
             if !pane.tables.dragging {
