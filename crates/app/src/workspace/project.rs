@@ -227,6 +227,9 @@ pub(crate) struct ProjectPane {
     error: Option<String>,
     /// The error showing when the mouse was pressed: a click done with it takes it away.
     pressed_error: Option<String>,
+    /// The notice showing when the mouse was pressed: it goes when the button is let go, while one
+    /// that came with the press stays.
+    pressed_notice: Option<String>,
     /// The row that the first click of a double-click was on, and whether it is a folder.
     clicked_row: Option<(PathBuf, bool)>,
     /// Why the project, or its sign-offs, could not be read, until they can be.
@@ -1688,6 +1691,7 @@ impl ProjectPane {
             checks_lost: false,
             confirm_archive: false,
             pressed_error: None,
+            pressed_notice: None,
             clicked_row: None,
             load_error: None,
             watch_again: false,
@@ -3425,6 +3429,7 @@ impl ProjectPane {
                     pane.clicked_row = None;
                 }
                 pane.pressed_error.clone_from(&pane.error);
+                pane.pressed_notice = pane.notice.take();
                 pane.tables.pressed();
             }))
             .capture_any_mouse_up(cx.listener(|pane, _: &MouseUpEvent, _, cx| {
@@ -3432,6 +3437,9 @@ impl ProjectPane {
                 // error that came with this click, such as a save it caused, stays.
                 if pane.error.is_some() && pane.error == pane.pressed_error {
                     pane.error = None;
+                    cx.notify();
+                }
+                if pane.pressed_notice.take().is_some() {
                     cx.notify();
                 }
             }));
@@ -3466,6 +3474,7 @@ impl ProjectPane {
         }
         if self.setup_needed || self.setup_open {
             body = body.child(self.menu_bar(cx));
+            body = body.children(self.said_lines());
             body = body.child(self.setup_form(window, cx));
             body = body.children(self.render_confirm_archive(cx));
             body = body.children(self.render_library_box(window, cx));
@@ -3523,6 +3532,7 @@ impl ProjectPane {
                         .flex_col()
                         .min_w_0()
                         .min_h(theme::scaled_px(0.))
+                        .children(self.said_lines())
                         .child(
                             div()
                                 .id("project-body")
@@ -3576,18 +3586,6 @@ impl ProjectPane {
                                 })
                                 .children(self.project_warnings(cx))
                                 .children(self.trial_line(cx))
-                                .children(self.conflict.clone().map(|text| {
-                                    div()
-                                        .debug_selector(|| "project-conflict".to_owned())
-                                        .text_color(theme::danger())
-                                        .child(text)
-                                }))
-                                .children(self.notice.clone().map(|text| {
-                                    div()
-                                        .debug_selector(|| "project-notice".to_owned())
-                                        .text_color(theme::text_muted())
-                                        .child(text)
-                                }))
                                 .children(self.opens_apart_line(filling, cx))
                                 .child(content)
                                 .children(
@@ -3643,6 +3641,27 @@ impl ProjectPane {
             .children(tags)
             .children(library_box)
             .into_any_element()
+    }
+
+    /// What there is to say about the last action. It stands above the part that scrolls, to be
+    /// seen from anywhere in a long checklist.
+    fn said_lines(&self) -> Vec<gpui::Div> {
+        let line = |name: &'static str, color: gpui::Rgba, text: &String| {
+            div()
+                .debug_selector(move || name.to_owned())
+                .flex_none()
+                .px(theme::s_16())
+                .pt(theme::s_8())
+                .text_color(color)
+                .child(text.clone())
+        };
+        let conflict = self.conflict.as_ref();
+        let notice = self.notice.as_ref().or(self.pressed_notice.as_ref());
+        conflict
+            .map(|text| line("project-conflict", theme::danger(), text))
+            .into_iter()
+            .chain(notice.map(|text| line("project-notice", theme::text_muted(), text)))
+            .collect()
     }
 
     #[expect(

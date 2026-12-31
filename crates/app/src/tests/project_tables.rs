@@ -2595,6 +2595,79 @@ fn a_tag_is_deleted_from_the_dialog(cx: &mut TestAppContext) {
     assert_eq!(sheet.cell("B2").tags, [tags[1]]);
 }
 
+/// Enter adds the tag that is typed, and Apply does both at once.
+#[gpui::test]
+fn a_typed_tag_is_added_by_enter_and_by_apply(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let root = &sheet.project.root;
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let names = || {
+        let state = arke_project::load_project(root).unwrap().state;
+        let names = state.tags.into_iter().map(|tag| tag.name);
+        names.collect::<Vec<_>>()
+    };
+    let ask = |cx: &mut VisualTestContext| {
+        right_click(cx, sheet.at("B2"));
+        press_drawn(cx, "cell-menu-tags".into());
+        assert!(cx.debug_bounds("project-tag-dialog").is_some());
+    };
+    ask(cx);
+    write(cx, "Cash");
+    keys(cx, "enter");
+    wait_for(cx, "the tag is added", || names() == ["Cash"]);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("project-tag-dialog").is_some());
+    keys(cx, "escape");
+    assert!(sheet.cell("B2").tags.is_empty(), "it was not applied");
+
+    ask(cx);
+    write(cx, "Tax");
+    press_drawn(cx, "tag-save".into());
+    wait_for(cx, "the tag is on the cell", || {
+        sheet.cell("B2").tags.len() == 1
+    });
+    cx.run_until_parked();
+    assert_eq!(names(), ["Cash", "Tax"]);
+    assert!(cx.debug_bounds("project-tag-dialog").is_none());
+
+    // One that cannot be added leaves the dialog open, with what was typed.
+    ask(cx);
+    write(cx, "cash");
+    press_drawn(cx, "tag-save".into());
+    let_refresh(cx);
+    assert_eq!(names(), ["Cash", "Tax"]);
+    assert!(cx.debug_bounds("project-tag-dialog").is_some());
+}
+
+/// What is said about a cell is in sight however far the checklist is scrolled, until the next
+/// click.
+#[gpui::test]
+fn a_notice_is_in_sight_far_down_in_a_checklist(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let body = cx.debug_bounds("project-body").unwrap();
+    let top = |cx: &mut VisualTestContext| cx.debug_bounds(sheet.at("A2")).unwrap().top();
+    let before = top(cx);
+    super::projects::wheel(cx, body.center(), -60.);
+    cx.run_until_parked();
+    assert!(top(cx) < before, "the checklist is scrolled");
+    let seen = |cx: &mut VisualTestContext| {
+        let notice = cx.debug_bounds("project-notice")?;
+        let bar = cx.debug_bounds("bar-undo").unwrap();
+        assert!(notice.top() >= bar.bottom(), "{notice:?} is covered");
+        Some(notice)
+    };
+    for _ in 0..2 {
+        sheet.click(cx, "A2");
+        assert_eq!(seen(cx), None);
+        write(cx, "x");
+        assert!(seen(cx).is_some(), "the cell is locked");
+    }
+    sheet.click(cx, "B3");
+    assert_eq!(seen(cx), None);
+}
+
 /// Results are those of the checklist that is open, also right after another one was changed.
 #[gpui::test]
 fn a_checklist_opened_after_a_change_elsewhere_shows_its_results(cx: &mut TestAppContext) {
