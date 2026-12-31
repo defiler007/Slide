@@ -71,6 +71,18 @@ pub fn work_out(
     work_out_at(report, source, style, false)
 }
 
+/// As [`work_out`], for the cell `id` alone. What it is made of is only told for that one, which is
+/// quicker while somebody types in it.
+pub fn work_out_one(
+    report: &Report,
+    source: Result<&Snapshot, Gone>,
+    style: &NumberStyle,
+    id: &str,
+) -> Option<Shown> {
+    let shown = work_out_those(report, source, style, false, Some(id));
+    shown.into_iter().find(|shown| shown.id == id)
+}
+
 /// As [`work_out`]. If the report `is_elsewhere`, in another project than `source`, all that comes
 /// from there says so.
 pub(crate) fn work_out_at(
@@ -79,6 +91,18 @@ pub(crate) fn work_out_at(
     style: &NumberStyle,
     is_elsewhere: bool,
 ) -> Vec<Shown> {
+    work_out_those(report, source, style, is_elsewhere, None)
+}
+
+/// Works out all cells. If it is `only` for one, that one is right and the others lack something.
+fn work_out_those(
+    report: &Report,
+    source: Result<&Snapshot, Gone>,
+    style: &NumberStyle,
+    is_elsewhere: bool,
+    only: Option<&str>,
+) -> Vec<Shown> {
+    let is_wanted = |id: &str| only.is_none_or(|only| only == id);
     let found = look_up(report, source);
     let mut now = report.clone();
     now.places = found.iter().map(|found| found.place.clone()).collect();
@@ -103,13 +127,15 @@ pub(crate) fn work_out_at(
         } else {
             gone
         };
-        let label = source.ok().and_then(|source| source.label(&cell.kind));
+        let told = source.ok().filter(|_| is_wanted(&cell.id));
+        let label = told.and_then(|source| source.label(&cell.kind));
+        let lost = told.map_or_else(Vec::new, |source| lost(cell, &found, source, style));
         out.push(Shown {
             id: cell.id.clone(),
             text: String::new(),
             held: cell.last.clone(),
             label: label.unwrap_or_else(|| cell.label.clone()),
-            lost: lost(cell, &found, source, style),
+            lost,
             gone_at: gone.map(|_| cell.id.clone()),
             gone,
             hidden,
@@ -122,7 +148,8 @@ pub(crate) fn work_out_at(
         &now.tags,
     );
     let results = book.work_out(&[HOST], &Hidden::default());
-    for (cell, shown) in now.cells.iter().zip(&mut out) {
+    let both = now.cells.iter().zip(&mut out);
+    for (cell, shown) in both.filter(|(cell, _)| is_wanted(&cell.id)) {
         if let Kind::Formula { formula } = &cell.kind {
             shown.label = told(&now, formula, style);
             let figure = results.figure(HOST, &place(&cell.id));
@@ -151,7 +178,10 @@ pub(crate) fn work_out_at(
     let old: Vec<_> = now
         .cells
         .iter()
-        .map(|cell| reason(&now, &out, &cell.id))
+        .map(|cell| {
+            let is_wanted = is_wanted(&cell.id);
+            is_wanted.then(|| reason(&now, &out, &cell.id)).flatten()
+        })
         .collect();
     for (shown, old) in out.iter_mut().zip(old) {
         (shown.gone, shown.gone_at) = old.unzip();
@@ -178,15 +208,7 @@ fn out_of_date(cell: &Cell, found: &[Found], source: Result<&Snapshot, Gone>) ->
 
 /// What a cell names in checklists that is not there any more. While the project cannot be read,
 /// nobody knows that.
-fn lost(
-    cell: &Cell,
-    found: &[Found],
-    source: Result<&Snapshot, Gone>,
-    style: &NumberStyle,
-) -> Vec<Lost> {
-    let Ok(source) = source else {
-        return Vec::new();
-    };
+fn lost(cell: &Cell, found: &[Found], source: &Snapshot, style: &NumberStyle) -> Vec<Lost> {
     let is_sure = |why: &Gone| matches!(why, Gone::List | Gone::Step | Gone::Cell);
     let own = source.value(&cell.kind).and_then(Result::err);
     let own = own.and_then(|why| Some((place_of_link(cell)?, why)));

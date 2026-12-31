@@ -33,6 +33,9 @@ pub(crate) struct Found {
 
 /// All cells of checklists that the formulas of `report` name. What was never read is left out.
 pub(crate) fn look_up(report: &Report, source: Result<&Snapshot, Gone>) -> Vec<Found> {
+    if let Ok(source) = source {
+        source.work_out_for(report);
+    }
     let links = report.direct().into_iter();
     let found = links.map(|link| {
         let last = report.place(link);

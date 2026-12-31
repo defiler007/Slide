@@ -17,6 +17,8 @@ mod direct;
 mod elsewhere;
 #[path = "reports/network.rs"]
 mod network;
+#[path = "reports/together.rs"]
+mod together;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

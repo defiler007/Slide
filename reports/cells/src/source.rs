@@ -4,26 +4,32 @@
 
 //! Reading a Slide project, without changing anything in it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use arke_project::{
     AnswerType, AnswerValue, Book, CellId, Checklist, DATA_DIR, Error, FORMAT_VERSION, Fault,
-    Figure, Grid, GridCell, Group, NumberStyle, OpenProject, PROJECT_STATE, Placed, ProjectTag,
-    Shape, Step, TreeItem, Verdict, attach_signed, choice_word, column_name, docs_dir,
-    is_list_path, list_tree, load_project, read_list, slide_file, tags_over, was_checklist,
+    Figure, Grid, GridCell, Group, Hidden, NumberStyle, OpenProject, PROJECT_STATE, Placed,
+    ProjectTag, Results, Shape, Step, TreeItem, Verdict, attach_signed, choice_word, column_name,
+    docs_dir, is_formula, is_list_path, list_tree, load_project, read_list, slide_file, tags_over,
+    was_checklist,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::record::{Held, Kind, Tag, Value};
+use crate::links::link_to;
+use crate::record::{Held, Kind, Report, Tag, Value};
 use crate::work_out::text;
 
 /// How often a file is tried that is just being replaced, and how long is waited in between.
 const TRIES: usize = 10;
 const TRY_AGAIN: Duration = Duration::from_millis(40);
+
+/// The functions that go by the number and the order of the tables, or find one by a name that only
+/// the engine knows.
+const BY_SHEETS: [&str; 4] = ["SHEET", "INDIRECT", "CELL(", "INFO("];
 
 /// Why a link has no new value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,6 +171,8 @@ pub struct Snapshot {
     damaged: Vec<String>,
     /// The tables that were worked out, by step.
     grids: Mutex<HashMap<String, Arc<Grid>>>,
+    /// Whether one of [`BY_SHEETS`] is in a formula, once that was asked.
+    by_sheets: OnceLock<bool>,
 }
 
 impl Snapshot {
@@ -219,6 +227,7 @@ impl Snapshot {
             lists,
             folders,
             grids: Mutex::default(),
+            by_sheets: OnceLock::new(),
             verdict,
             book,
             tags,
@@ -294,17 +303,15 @@ impl Snapshot {
         let Kind::Link { list, step, cell } = kind else {
             return None;
         };
-        let (list, _) = self.lists.iter().find(|(held, _)| held.id == *list)?;
+        let (list, _) = self.list(list)?;
         let step = list.step(step)?;
         let mut label = format!("{} · {}", list.title, step.code);
         if let Some(cell) = cell {
-            let grid = step.grid(step.answer.value.as_ref())?;
-            let at = grid.rows.iter().enumerate().find_map(|(row, held)| {
-                let column = held.cells.iter().position(|held| held.id == *cell)?;
-                Some(cell_name(column, row))
-            })?;
+            // Where a cell is does not depend on what its formulas come to.
+            let held = self.held().get(&step.id).cloned();
+            let grid = held.or_else(|| step.grid(step.answer.value.as_ref()).map(Arc::new));
             label.push_str(" · ");
-            label.push_str(&at);
+            label.push_str(&grid?.name(cell)?);
         }
         Some(label)
     }
@@ -322,8 +329,12 @@ impl Snapshot {
         }
     }
 
+    fn list(&self, id: &str) -> Option<&(Checklist, bool)> {
+        self.lists.iter().find(|(list, _)| list.id == id)
+    }
+
     fn linked(&self, list: &str, step: &str, cell: Option<&CellId>) -> Result<Read, Gone> {
-        let found = self.lists.iter().find(|(held, _)| held.id == list);
+        let found = self.list(list);
         let gone = if self.is_whole() {
             Gone::List
         } else {
@@ -373,34 +384,112 @@ impl Snapshot {
 
     /// The table of a step with what its formulas come to. `None` for one without a table.
     pub(crate) fn grid(&self, step: &Step) -> Option<Arc<Grid>> {
-        let held = || self.grids.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(grid) = held().get(&step.id) {
+        if let Some(grid) = self.held().get(&step.id) {
             return Some(Arc::clone(grid));
         }
         self.work_out(&[step]);
-        held().get(&step.id).cloned()
+        self.held().get(&step.id).cloned()
     }
 
-    /// Works out all tables that were not yet: together that is much faster.
-    fn work_out_all(&self) {
+    fn held(&self) -> MutexGuard<'_, HashMap<String, Arc<Grid>>> {
+        self.grids.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Works out all tables that were not yet, so that whatever is asked for later is there at once.
+    pub fn work_out_all(&self) {
+        self.work_out(&self.steps().collect::<Vec<_>>());
+    }
+
+    /// Works out the tables that the cells of `report` take from, if they were not yet.
+    pub(crate) fn work_out_for(&self, report: &Report) {
+        let direct = report
+            .direct()
+            .into_iter()
+            .map(|link| (None, link.to_owned()));
+        let linked = report.cells.iter().filter_map(|cell| match &cell.kind {
+            Kind::Link { list, step, cell } => {
+                Some((Some(list.as_str()), link_to(step, cell.as_ref())))
+            }
+            Kind::Formula { .. } => None,
+        });
+        self.work_out_links(direct.chain(linked));
+    }
+
+    /// Works out the tables that `links` go to, each with its checklist if that is known.
+    pub(crate) fn work_out_links<'a>(
+        &self,
+        links: impl Iterator<Item = (Option<&'a str>, String)>,
+    ) {
+        let mut seen = HashSet::new();
+        let mut wanted = Vec::new();
+        for (list, link) in links {
+            let Some((id, _)) = link.split_once('!') else {
+                continue;
+            };
+            if link == link_to(id, None)
+                || self.held().contains_key(id)
+                || !seen.insert(id.to_owned())
+            {
+                continue;
+            }
+            wanted.extend(match list {
+                Some(list) => self.list(list).and_then(|(list, _)| list.step(id)),
+                None => self.step(id).map(|(_, step)| step),
+            });
+        }
+        self.work_out(&wanted);
+    }
+
+    fn steps(&self) -> impl Iterator<Item = &Step> {
         let groups = self.lists.iter().flat_map(|(list, _)| &list.groups);
-        let steps: Vec<&Step> = groups.flat_map(|group| &group.steps).collect();
-        self.work_out(&steps);
+        groups.flat_map(|group| &group.steps)
     }
 
+    /// Works out these tables in one go, as most of the time goes into those that they take from,
+    /// and these are often the same.
     fn work_out(&self, steps: &[&Step]) {
-        let mut held = self.grids.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = self.held();
         let new = steps.iter().filter(|step| !held.contains_key(&step.id));
         let mut grids: Vec<(&str, Grid)> = new
             .filter_map(|step| Some((&*step.id, step.grid(step.answer.value.as_ref())?)))
             .collect();
+        if grids.is_empty() {
+            return;
+        }
         let ids: Vec<&str> = grids.iter().map(|(id, _)| *id).collect();
-        let results = self.book.work_out(&ids, self.verdict.cells());
+        let hidden = self.verdict.cells();
+        let is_one = ids.len() == 1;
+        let together = (is_one || !self.goes_by_sheets())
+            .then(|| self.book.work_out(&ids, hidden))
+            .filter(|results| is_one || is_done(results, &grids, hidden));
         for (id, grid) in &mut grids {
-            results.put_in(id, grid);
+            match &together {
+                Some(results) => results.put_in(id, grid),
+                None => self.book.work_out(&[id], hidden).put_in(id, grid),
+            }
         }
         let grids = grids.into_iter();
         held.extend(grids.map(|(id, grid)| (id.to_owned(), Arc::new(grid))));
+    }
+
+    /// Whether a formula has one of the functions whose results depend on which tables are worked
+    /// out together. Each table is worked out alone then.
+    fn goes_by_sheets(&self) -> bool {
+        *self.by_sheets.get_or_init(|| {
+            let mut texts = self.steps().flat_map(|step| {
+                let rows = step.table.iter().flat_map(|table| &table.rows);
+                let own = rows.flat_map(|row| row.cells.values().map(|cell| &cell.text));
+                let entered = match &step.answer.value {
+                    Some(AnswerValue::Table(entries)) => Some(entries.cells.values()),
+                    _ => None,
+                };
+                own.chain(entered.into_iter().flatten())
+            });
+            texts.any(|text| {
+                let has = |text: &str| BY_SHEETS.iter().any(|name| text.contains(name));
+                is_formula(text) && has(&text.to_ascii_uppercase())
+            })
+        })
     }
 
     /// Whether a rule hides a step, or its group.
@@ -428,6 +517,21 @@ impl Snapshot {
             hidden: cell.hidden,
         })
     }
+}
+
+/// Whether there are results. If the engine fails for one table, no other that was worked out with
+/// it has any.
+fn is_done(results: &Results, grids: &[(&str, Grid)], hidden: &Hidden) -> bool {
+    let mut formulas = grids.iter().flat_map(|(id, grid)| {
+        let cells = grid.rows.iter().flat_map(|row| {
+            let like = row.like.as_deref();
+            row.cells.iter().map(move |cell| (cell, like))
+        });
+        cells
+            .filter(|(cell, like)| is_formula(&cell.text) && !hidden.hides(id, &cell.id, *like))
+            .map(|(cell, _)| results.figure(id, &cell.id))
+    });
+    formulas.next().is_none_or(|first| first.is_some())
 }
 
 fn tags_now(book: &Book, tags: &[ProjectTag], verdict: &Verdict) -> Vec<Tag> {

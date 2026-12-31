@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use arke_project::{DATA_DIR, find_project_root, is_formula};
 
-use crate::links::{Piece, with_each};
+use crate::links::{Piece, link_to, with_each};
 use crate::places::places_now;
 use crate::record::{ColorRule, Kind, ProjectRef, Report, Tag};
 use crate::source::{Snapshot, head};
@@ -82,6 +82,23 @@ impl<'a> Here<'a> {
         self.steps.get(id).copied().flatten()
     }
 
+    /// Works out the tables that the cells of `report` will take from here.
+    fn work_out_for(&self, report: &Report) {
+        let direct = report.direct().into_iter().filter_map(|link| {
+            let (step, cells) = link.split_once('!')?;
+            let (_, step) = self.step(step)?;
+            Some((None, format!("{step}!{cells}")))
+        });
+        let linked = report.cells.iter().filter_map(|cell| match &cell.kind {
+            Kind::Link { step, cell, .. } => {
+                let (list, step) = self.step(step)?;
+                Some((Some(list), link_to(step, cell.as_ref())))
+            }
+            Kind::Formula { .. } => None,
+        });
+        self.source.work_out_links(linked.chain(direct));
+    }
+
     fn kind(&self, kind: &Kind) -> Option<Kind> {
         let Kind::Link { step, cell, .. } = kind else {
             return None;
@@ -141,6 +158,7 @@ impl Report {
     #[must_use]
     pub fn moved_to(&self, project: ProjectRef, source: &Snapshot) -> (Self, Vec<String>) {
         let here = Here::new(self, source);
+        here.work_out_for(self);
         let mut report = self.clone();
         let mut moved = Vec::new();
         for cell in &mut report.cells {
