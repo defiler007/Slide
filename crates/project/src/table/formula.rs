@@ -740,6 +740,12 @@ fn answer_figure(value: &AnswerValue) -> Figure {
     }
 }
 
+/// Whether a result is what the engine calls TRUE or FALSE, which is shown as a text.
+#[must_use]
+pub fn is_truth(text: &str) -> bool {
+    matches!(text, "TRUE" | "FALSE")
+}
+
 /// What formulas call the choice that is stored as `choice`.
 #[must_use]
 pub fn choice_word(choice: &str) -> Option<&'static str> {
@@ -1241,6 +1247,12 @@ impl Book {
                     } else {
                         match figure {
                             Figure::Number(number, _) => Put::Number(*number),
+                            // Others go on with what the formula gave: TRUE is no text for them,
+                            // and a text without letters is not nothing.
+                            Figure::Text(text) if frozen.is_some() && is_truth(text) => {
+                                Put::Beside(format!("={text}"))
+                            }
+                            Figure::Empty if frozen.is_some() => Put::Text(String::new()),
                             Figure::Text(text) => Put::Text(text.clone()),
                             // One that cannot be read now has no sign that the engine knows.
                             Figure::Fault(Fault::Waiting) if frozen.is_some() => {
@@ -1332,17 +1344,42 @@ impl Book {
 
     /// The cells that the result of a cell depends on, with itself.
     pub(crate) fn needs(&self, step: &str, cell: &CellId) -> Vec<Look> {
+        let name = |(ix, row, column): (usize, usize, usize)| {
+            let sheet = &self.sheets[ix];
+            let line = &sheet.grid.rows[row];
+            Look {
+                step: sheet.step.clone(),
+                cell: line.cells[column].id.clone(),
+                like: line.like.clone(),
+            }
+        };
+        let needs = self.needs_until(step, &[cell], false).into_iter();
+        needs.map(name).collect()
+    }
+
+    /// As [`Self::needs`], by their places. With `signed`, a result that stays as it was signed
+    /// needs no others.
+    fn needs_until(
+        &self,
+        step: &str,
+        cells: &[&CellId],
+        signed: bool,
+    ) -> HashSet<(usize, usize, usize)> {
         let mut seen = HashSet::new();
-        let start = self.steps.get(step).and_then(|ix| {
-            let place = self.sheets[*ix].grid.place(cell)?;
-            Some((*ix, place.0, place.1))
+        let start = cells.iter().filter_map(|cell| {
+            let ix = *self.steps.get(step)?;
+            let place = self.sheets[ix].grid.place(cell)?;
+            Some((ix, place.0, place.1))
         });
-        let mut wait: Vec<(usize, usize, usize)> = start.into_iter().collect();
+        let mut wait: Vec<(usize, usize, usize)> = start.collect();
         while let Some(at) = wait.pop() {
             if !seen.insert(at) {
                 continue;
             }
             let line = &self.sheets[at.0].grid.rows[at.1];
+            if signed && self.sheets[at.0].frozen.contains_key(&line.cells[at.2].id) {
+                continue;
+            }
             for tag in tags_in(&line.cells[at.2].text) {
                 wait.extend(self.tags.places(tag));
             }
@@ -1366,16 +1403,27 @@ impl Book {
                 }
             }
         }
-        let name = |(ix, row, column): (usize, usize, usize)| {
-            let sheet = &self.sheets[ix];
-            let line = &sheet.grid.rows[row];
-            Look {
-                step: sheet.step.clone(),
-                cell: line.cells[column].id.clone(),
-                like: line.like.clone(),
-            }
-        };
-        seen.into_iter().map(name).collect()
+        seen
+    }
+
+    /// Whether what one of `cells` comes to can be something else once other checklists are there
+    /// too: it takes from a table that is not here, or goes by a tag. What it was signed with stays.
+    #[must_use]
+    pub fn may_lack(&self, step: &str, cells: &[&CellId]) -> bool {
+        self.needs_until(step, cells, true).into_iter().any(|at| {
+            let sheet = &self.sheets[at.0];
+            let held = &sheet.grid.rows[at.1].cells[at.2];
+            !sheet.frozen.contains_key(&held.id)
+                && (tags_in(&held.text).next().is_some()
+                    || links(&held.text).any(|link| self.target(at.0, &link).is_none()))
+        })
+    }
+
+    /// The steps whose tables that of `step` needs, itself with them.
+    #[must_use]
+    pub fn needed_by(&self, step: &str) -> BTreeSet<&str> {
+        let needed = self.needed(&[step]).into_iter();
+        needed.map(|ix| self.sheets[ix].step.as_str()).collect()
     }
 
     /// The part of a table that `text` names, such as `B3`, the row `3`, the column `B`, in another
@@ -1803,7 +1851,8 @@ static TOO_MUCH: Mutex<VecDeque<(Arc<Asked>, bool)>> = Mutex::new(VecDeque::new(
 /// Whether a formula can come to something else later with nothing changed: these are all the
 /// functions of the engine that ask for the time or for a random number. It may say so of one
 /// that only has such a word in a text.
-fn goes_by_time(formula: &str) -> bool {
+#[must_use]
+pub fn goes_by_time(formula: &str) -> bool {
     let text = formula.as_bytes();
     let has = |word: &[u8]| {
         let mut parts = text.windows(word.len());

@@ -35,7 +35,10 @@ pub use entries::{AddedRow, Pasted, TableEntries};
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};
 
 pub use formula::Moved;
-pub use formula::{ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word};
+pub use formula::{
+    ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word, goes_by_time,
+    is_truth,
+};
 pub(crate) use formula::{Look, aim_list, by_mother, reaches_out};
 pub use frozen::{FrozenCell, Lost, LostCell, Went};
 pub(crate) use frozen::{hide_results, lost_between};

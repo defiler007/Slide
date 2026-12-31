@@ -42,8 +42,8 @@ pub use store::{
     check_password, checklists_in, checklists_with_results, clear_list_open, clear_open_for_pid,
     copy_checklist, copy_item, copy_items, create_checklist, create_file, create_folder,
     create_project, delete_group, delete_item, delete_project_tag, delete_steps, docs_dir,
-    docs_fingerprint, find_project_root, hold_list, is_list_path, is_slide_path, item_is_busy,
-    landing_index, list_checklists, list_held, list_is_open, list_is_open_elsewhere,
+    docs_fingerprint, find_project_root, first_come, hold_list, is_list_path, is_slide_path,
+    item_is_busy, landing_index, list_checklists, list_held, list_is_open, list_is_open_elsewhere,
     list_libraries, list_tree, load_checklist, load_history, load_project, load_signoffs,
     mark_list_open, move_group, move_item, move_step, name_stem, note_deleted, note_project_open,
     open_project, place_arrived, place_group, place_item, place_step, project_steps, read_list,
@@ -87,7 +87,8 @@ pub use table::{
     Lost, LostCell, MAX_COLUMNS, MAX_ROWS, Moved, NumberStyle, OpenCell, Paint, Part, Pasted,
     Preset, Results, Setup, Shape, Spot, Table, TableCell, TableColumn, TableEdit, TableEntries,
     TableRow, TagFigures, Tagged, Token, Went, answer_cell, choice_word, clipboard_cells,
-    clipboard_text, column_name, is_before_tag, is_formula, outline, tags_in,
+    clipboard_text, column_name, goes_by_time, is_before_tag, is_formula, is_truth, outline,
+    tags_in,
 };
 pub use version::{NotVersion, Version};
 
