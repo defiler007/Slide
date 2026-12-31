@@ -1,8 +1,8 @@
 # Patched upstream crates
 
 Copies of crates.io packages with Arke's fixes on top. `[patch.crates-io]` in the workspace
-`Cargo.toml` uses them instead of the published version (`wordcraft-layout` is Slide Reports' and is
-not from crates.io, see its entry). They keep their own license
+`Cargo.toml` uses them instead of the published version (the `wordcraft-*` crates are Slide
+Reports' and are not from crates.io, see their entries). They keep their own license
 (`LICENSE-APACHE`) and are listed in `THIRD_PARTY_LICENSES.md` like any other dependency.
 
 The lists below describe each change. The changes themselves are also kept as patches against
@@ -1040,6 +1040,27 @@ Only `src` without its `tests` and the licenses are kept, and `Cargo.toml` names
 upstream takes from its workspace: when WordCraft is upgraded, they change with those in `reports/`.
 `patches/wordcraft-layout` has the change against upstream's `crates/layout`, with its tests; they
 are also in `reports/app/tests/long_cells.rs`. Not kept by `cargo xtask gpui-patches`.
+
+## wordcraft-docx 0.22.0 and wordcraft-ui-egui 0.22.0
+
+The crate for Word files and the window of WordCraft, at the same revision and for the same program.
+Unchanged except for the files of Slide Reports, `.slidereport`, which are `.docx` files by another
+name:
+
+- `wordcraft-docx`: `src/lib.rs` `Flavor` is a type of its own, whose `from_ext` takes
+  `slidereport` for a document. Saving and passwords go by it.
+- `wordcraft-ui-egui`: AutoSave covers them (`src/state.rs` `keeps_everything`), Open and Save As
+  offer them (`src/file_dialogs.rs`, `src/save_types.rs`), a new document is one
+  (`src/app/files.rs` `default_save_name`), and an export of one gets the extension of the export
+  (`src/print_page.rs` `is_document_ext`).
+- Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
+  that upstream has beside `crates/` in `assets` and `contributors`.
+
+What the engine lacks for them is in `reports/app/src/commands.rs` `save_with`. The rest is as for
+`wordcraft-layout`: only `src` without its tests is kept, the revisions in `Cargo.toml` change with
+those in `reports/`, `patches/` has the changes against upstream's `crates/docx` and
+`crates/ui-egui`, and `cargo xtask gpui-patches` does not keep them. The tests are in
+`reports/app/src/tests/file_type.rs`.
 
 ## gpui-pre 0.3.14
 

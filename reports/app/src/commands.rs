@@ -4,6 +4,7 @@
 
 //! The commands of Slide Reports, and their tab in the ribbon.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -21,6 +22,7 @@ const PROPERTIES: &str = "slide.properties";
 const PROJECT: &str = "slide.project";
 const ABOUT: &str = "slide.about";
 const SAVE: &str = "file.save";
+const SAVE_AS: &str = "file.saveAs";
 const TAB: &str = "Slide";
 /// The groups of the tab, with one command each: `WordCraft` stacks two or three as high as the whole
 /// ribbon, and then only the first is seen.
@@ -75,9 +77,7 @@ pub(crate) fn asked() -> Vec<Ask> {
 /// Saves the document as WordCraft does, but asks first if another program changed its file since
 /// it was opened or saved here. WordCraft only looks at that when it saves by itself.
 fn save(session: &mut Session, params: &Value) -> CmdResult {
-    type Save = fn(&mut Session, &Value) -> CmdResult;
-    static OWN: LazyLock<Option<Save>> =
-        LazyLock::new(|| Some(wordcraft_engine::cmd::registry().get(SAVE)?.run));
+    static OWN: LazyLock<Option<Save>> = LazyLock::new(|| own(SAVE));
     // Who names a file was asked about it when it was chosen.
     let is_own = params.get("path").is_none() && params["ifUnchanged"] != true;
     if let Some(path) = session.path.as_ref().filter(|_| is_own)
@@ -90,8 +90,42 @@ fn save(session: &mut Session, params: &Value) -> CmdResult {
         ask(Ask::Overwrite(session.document_id()))?;
         return Err(CmdError::Failed(why));
     }
-    let own = OWN.ok_or_else(|| CmdError::Failed("this program cannot save".into()))?;
-    own(session, params)
+    save_with(*OWN, session, params)
+}
+
+fn save_as(session: &mut Session, params: &Value) -> CmdResult {
+    static OWN: LazyLock<Option<Save>> = LazyLock::new(|| own(SAVE_AS));
+    save_with(*OWN, session, params)
+}
+
+type Save = fn(&mut Session, &Value) -> CmdResult;
+
+/// WordCraft's own command of this name.
+fn own(id: &str) -> Option<Save> {
+    Some(wordcraft_engine::cmd::registry().get(id)?.run)
+}
+
+/// Saves with WordCraft's own command. That takes a document for saved in the types it knows and
+/// in the file it has. A report's type is none of those, so it has the new file from the start.
+fn save_with(own: Option<Save>, session: &mut Session, params: &Value) -> CmdResult {
+    let own = own.ok_or_else(|| CmdError::Failed("this program cannot save".into()))?;
+    let is_new = |path: &PathBuf| {
+        path.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("slidereport"))
+            && session.path.as_ref() != Some(path)
+            && params["copy"] != true
+            && params["ifUnchanged"] != true
+    };
+    let named = params["path"].as_str().map(PathBuf::from);
+    let Some(path) = named.filter(is_new) else {
+        return own(session, params);
+    };
+    let before = session.path.replace(path);
+    let saved = own(session, params);
+    if saved.is_err() {
+        session.path = before;
+    }
+    saved
 }
 
 fn no_cell(session: &Session) -> Option<&'static str> {
@@ -150,8 +184,12 @@ fn label_of(name: &str) -> &'static str {
 pub(crate) fn add_to(session: &mut Session) {
     let place = "Slide › Cells";
     let mut all = session.registry.all().to_vec();
-    for command in all.iter_mut().filter(|command| command.id == SAVE) {
-        command.run = save;
+    for command in &mut all {
+        match command.id {
+            SAVE => command.run = save,
+            SAVE_AS => command.run = save_as,
+            _ => {}
+        }
     }
     all.extend([
         CommandSpec::new(PUT, "Slide Cell", place, doc_cells::put),

@@ -1,0 +1,48 @@
+diff --git a/crates/docx/src/lib.rs b/crates/docx/src/lib.rs
+index 0c59d0c..43befcd 100644
+--- a/crates/docx/src/lib.rs
++++ b/crates/docx/src/lib.rs
+@@ -8,11 +8,25 @@ mod fit;
+ mod model_bridge;
+ 
+ pub use craft_docx::{
+-    DEFAULT_SPIN_COUNT, DocxError, EmbeddedFont, Flavor, MAX_PASSWORD_CHARS, MAX_SOURCES, MAX_XML_FILE, PASSWORD_REQUIRED, PasswordCheck,
++    DEFAULT_SPIN_COUNT, DocxError, EmbeddedFont, MAX_PASSWORD_CHARS, MAX_SOURCES, MAX_XML_FILE, PASSWORD_REQUIRED, PasswordCheck,
+     WRONG_PASSWORD, XmlKind, check_password, check_protection_password, encrypt, encrypt_standard_for_tests, encrypt_with_spin_count, package_title,
+     protection_hash, sniff_xml,
+ };
+ 
++/// Which kind of package to write. A report of Slide Reports is a `.docx` by another name.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub struct Flavor(craft_docx::Flavor);
++
++impl Flavor {
++    /// The flavour a file extension (without the dot, any case) names.
++    pub fn from_ext(ext: &str) -> Option<Flavor> {
++        if ext.eq_ignore_ascii_case("slidereport") {
++            return Some(Flavor(craft_docx::Flavor::Document));
++        }
++        craft_docx::Flavor::from_ext(ext).map(Flavor)
++    }
++}
++
+ pub fn decrypt(bytes: &[u8], password: Option<&str>) -> Result<Vec<u8>, DocxError> {
+     wordcraft_doc::cfb_guard::check(bytes).map_err(DocxError::Xml)?;
+     craft_docx::decrypt(bytes, password)
+@@ -88,14 +102,14 @@ pub fn write(doc: &wordcraft_doc::Document) -> Result<Vec<u8>, DocxError> {
+ /// Write a document with a specific package flavor.
+ pub fn write_as(doc: &wordcraft_doc::Document, flavor: Flavor) -> Result<Vec<u8>, DocxError> {
+     let shared = to_shared_model(doc)?;
+-    craft_docx::write_as(&shared, flavor)
++    craft_docx::write_as(&shared, flavor.0)
+ }
+ 
+ /// Write a Word package with the already-confirmed loss of radio interactivity.
+ pub fn write_as_flattening_radios(doc: &wordcraft_doc::Document, flavor: Flavor) -> Result<Vec<u8>, DocxError> {
+     let shared = to_shared_model(doc)?;
+     let options = craft_docx::WriteOptions { flatten_radio_controls: true, ..Default::default() };
+-    craft_docx::write_as_with_options(&shared, flavor, options)
++    craft_docx::write_as_with_options(&shared, flavor.0, options)
+ }
+ 
+ /// Write a document as a Flat OPC XML file.

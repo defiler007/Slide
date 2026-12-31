@@ -58,7 +58,7 @@ jobs:
             echo gpui=true >> "$GITHUB_OUTPUT"
           fi
           # What Slide Reports is built from. crates/project has its versions from the root.
-          reports='^(reports/|crates/project/|third_party/wordcraft-layout/|Cargo\.toml$|rust-toolchain\.toml$|\.cargo/|\.github/workflows/ci\.yml$)'
+          reports='^(reports/|crates/project/|third_party/wordcraft-[a-z-]+/|Cargo\.toml$|rust-toolchain\.toml$|\.cargo/|\.github/workflows/ci\.yml$)'
           if [ "$EVENT" != pull_request ] || git diff --name-only "$BASE...$HEAD" | grep -qE "$reports"; then
             echo reports=true >> "$GITHUB_OUTPUT"
           fi

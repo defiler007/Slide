@@ -45,9 +45,12 @@ debug = "line-tables-only"
 debug = 0
 codegen-units = 64
 
-# WordCraft's layout with long cells that go on over lines (see third_party/README.md).
+# WordCraft's layout with long cells that go on over lines, and reports as a file type of their own
+# (see third_party/README.md).
 [patch."https://github.com/storytold/wordcraft"]
+wordcraft-docx = { path = "../third_party/wordcraft-docx" }
 wordcraft-layout = { path = "../third_party/wordcraft-layout" }
+wordcraft-ui-egui = { path = "../third_party/wordcraft-ui-egui" }
 
 # What WordCraft is built with: Cargo does not take that over from it.
 [patch.crates-io]

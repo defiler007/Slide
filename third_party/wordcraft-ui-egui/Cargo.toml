@@ -1,0 +1,72 @@
+# WordCraft's window with Slide's changes on top (see third_party/README.md). Upstream takes these from
+# its workspace; they are written out here, at the revisions reports/ uses.
+[package]
+name = "wordcraft-ui-egui"
+version = "0.22.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "WordCraft egui front end (Word-style ribbon UI); swappable: nothing below depends on it"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
+
+[dependencies]
+# The craft libraries through their one facade (`craft::ui`, `craft::i18n`, `craft::window`, `craft::update`, ...),
+# at the workspace's one craft-libs pin.
+craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", default-features = false, features = [
+    "ui", "automation", "automation-agents", "codepage", "keymap", "platform", "quit", "settings",
+    "color", "color-ui", "control", "draw", "font-manager", "gpu", "menu", "pages", "print", "review", "table", "text",
+    "text-find", "web-api", "web-host", "window",
+] }
+craft-html = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", features = ["flow"] }
+# Open With… checks that an embedded Office file is the kind its name says (`open_with.rs`).
+craft-xml = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-zip = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0" }
+craft-fonts-build = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+wordcraft-geom = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3", features = ["image"] }
+wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
+wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
+wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
+wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
+wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
+wordcraft-zotero = { git = "https://github.com/storytold/wordcraft", rev = "4967264abf55985c8cf942b0b7917266af9c06f3" }
+egui = { version = "0.37", features = ["default_fonts", "monochrome_emoji_fonts"] }
+egui_extras = { version = "0.37", default-features = false }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+log = "0.4"
+web-time = "1.1"
+# Pictures pasted from the system clipboard arrive as pixels and are inserted as PNG (#45).
+image = { version = "0.25", default-features = false }
+# The system's preferred interface languages (#8) and region (#838). Native: OS APIs; wasm:
+# the browser's languages (`js`).
+sys-locale = { version = "0.3", features = ["js"] }
+# `Prefs::merge_rule`'s key functions read the settings store's TOML values; the version is the one
+# `craft::settings` builds, so the types are the same.
+toml_edit = "0.25"
+# Comment dates are parsed with it (canvas/balloons.rs); the native clock is added below.
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+
+# Linux only, where winit reports no system theme: the desktop portal's light/dark answer (see
+# `desktop_theme.rs`). Already in the tree, with these features, through egui's own accessibility
+# bus; pinned to one version so nothing is built twice.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "=5.19.0"
+
+# Comment times in the user's own time zone (`local_time.rs`); the web app asks the browser.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+# The native file dialogs (rfd) and the self-updater (ureq, ring) do not build for wasm32.
+craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", default-features = false, features = ["dialogs", "update"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The browser clock (`SystemTime::now()`/`Instant::now()` panic on wasm32).
+js-sys = "0.3"
+
+
+[build-dependencies]
+craft-fonts-build = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", features = ["subset"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+toml = "1"
