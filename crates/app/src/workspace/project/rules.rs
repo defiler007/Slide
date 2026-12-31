@@ -26,12 +26,15 @@ use parking_lot::Mutex;
 pub(super) use self::cells::Offer;
 use self::cells::Tables;
 use super::frame::FrameOf;
+use super::menu_keys::MenuButton;
 use super::{
     ProjectPane, actor, choice_label, error_text, grown_project_field, item_key, list_label,
     project_tag,
 };
+use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, Checkbox, MenuRow};
+use crate::keynav::KeyStop as _;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -954,9 +957,22 @@ impl ProjectPane {
 
     /// The control in the bar that says whether hidden items are left out, and changes it.
     pub(super) fn visibility_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let label = format!(
+            "{}: {}",
+            t!("project.step_visibility"),
+            if self.show_all_steps {
+                t!("project.steps_all")
+            } else {
+                t!("project.steps_rules")
+            }
+        );
         div()
             .id("bar-step-visibility")
             .debug_selector(|| "bar-step-visibility".into())
+            .a11y_button(label.clone())
+            .key_stop()
+            .relative()
+            .child(self.measure_opener(&MenuButton::Visibility))
             .px(theme::s_8())
             .py(theme::s_4())
             .rounded(theme::r_8())
@@ -971,23 +987,20 @@ impl ProjectPane {
                     .size(theme::scaled_px(14.))
                     .text_color(theme::text_muted()),
             )
-            .child(format!(
-                "{}: {}",
-                t!("project.step_visibility"),
-                if self.show_all_steps {
-                    t!("project.steps_all")
-                } else {
-                    t!("project.steps_rules")
-                }
-            ))
+            .child(label)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|pane, event: &MouseDownEvent, _, cx| {
+                cx.listener(|pane, _: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
-                    pane.visibility_menu = Some(event.position);
-                    cx.notify();
+                    pane.press_menu_button(MenuButton::Visibility, false, cx);
                 }),
             )
+            .on_click(cx.listener(|pane, event: &ClickEvent, _, cx| {
+                // The mouse opened it when it was pressed.
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    pane.press_menu_button(MenuButton::Visibility, true, cx);
+                }
+            }))
     }
 
     /// Whether the rules hide a file, folder or checklist now.

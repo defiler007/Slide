@@ -21,7 +21,7 @@ use super::*;
 /// The project's planning checklist, with a table as its first step:
 /// locked titles `Item`, `Amount` and `Stock` around cells whose second column is for a number.
 pub(super) struct Sheet {
-    dir: tempfile::TempDir,
+    pub(super) dir: tempfile::TempDir,
     pub(super) project: arke_project::OpenProject,
     pub(super) list: PathBuf,
     pub(super) step: String,
@@ -64,7 +64,7 @@ impl Sheet {
     }
 
     /// The cell at `A1` as it is saved, with what was entered.
-    fn cell(&self, place: &str) -> GridCell {
+    pub(super) fn cell(&self, place: &str) -> GridCell {
         let step = self.now();
         let grid = step.grid(step.answer.value.as_ref()).unwrap();
         let column = usize::from(place.as_bytes()[0] - b'A');
@@ -76,7 +76,7 @@ impl Sheet {
         self.cell(place).id
     }
 
-    fn text(&self, place: &str) -> String {
+    pub(super) fn text(&self, place: &str) -> String {
         self.cell(place).text
     }
 

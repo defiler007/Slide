@@ -23,6 +23,7 @@ use super::super::{
 use super::{Access, Block, Picked, entries_of};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, MenuRow};
+use crate::keynav::KeyStop as _;
 use crate::theme;
 
 /// The most columns and rows that the squares offer. More are added in the table.
@@ -281,6 +282,7 @@ impl ProjectPane {
         if let Some(at) = place {
             self.close_menus(cx);
             self.tables.menu = Some(CellMenu { at, sub: None });
+            self.menu_keys.rows.open();
             cx.notify();
         }
     }
@@ -617,6 +619,7 @@ impl ProjectPane {
         cx: &Context<Self>,
     ) -> Button {
         Button::new(id.into(), label)
+            .key_stop()
             .size(ButtonSize::Small)
             .variant(if on {
                 ButtonVariant::Primary
@@ -672,11 +675,16 @@ impl ProjectPane {
             let buttons = buttons.into_iter();
             buttons.map(IntoElement::into_any_element).collect()
         };
+        let by_key = self.chosen_by_key();
         let scopes = Scope::ALL.map(|scope| {
             Button::new(
                 SharedString::from(format!("cell-style-for-{}", scope.id())),
                 scope.name(block),
             )
+            .key_stop()
+            .when(by_key && scope == Scope::Cells, |button| {
+                button.track_focus(&self.menu_keys.first)
+            })
             .size(ButtonSize::Small)
             .variant(if scope == styling.scope {
                 ButtonVariant::Primary
@@ -693,6 +701,7 @@ impl ProjectPane {
         let card = div()
             .id("project-cell-styles")
             .debug_selector(|| "project-cell-styles".to_owned())
+            .when(by_key, |card| card.track_focus(&self.menu_keys.card))
             .occlude()
             .w(theme::scaled_px(420.))
             .p(theme::s_12())
@@ -733,6 +742,7 @@ impl ProjectPane {
             .child(
                 div().flex().justify_end().child(
                     Button::new("cell-style-close", t!("project.close_setup").to_string())
+                        .key_stop()
                         .size(ButtonSize::Small)
                         .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
                             pane.tables.styling = None;
@@ -814,6 +824,7 @@ impl ProjectPane {
                 swatch(rgb, 18., now == Paint::Rgb(rgb))
                     .id(SharedString::from(id))
                     .debug_selector(move || selector)
+                    .key_stop()
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         pane.style_cells(change(Paint::Rgb(rgb)), cx);
                     }))
@@ -904,7 +915,7 @@ impl ProjectPane {
     }
 
     /// The arrows and Enter while the squares are open.
-    pub(super) fn size_key(
+    pub(in crate::workspace::project) fn size_key(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
@@ -1052,6 +1063,7 @@ impl ProjectPane {
         let answer_type = self.tables.convert?;
         let step_id = step_id.to_owned();
         let card = project_menu("project-table-convert")
+            .track_focus(&self.menu_keys.card)
             .w(theme::scaled_px(300.))
             .p(theme::s_12())
             .flex()
@@ -1064,16 +1076,18 @@ impl ProjectPane {
                     .justify_end()
                     .gap(px(8.))
                     .child(
-                        Button::new("table-convert-no", t!("project.cancel").to_string()).on_click(
-                            cx.listener(|pane, _: &ClickEvent, _, cx| {
+                        Button::new("table-convert-no", t!("project.cancel").to_string())
+                            .key_stop()
+                            .track_focus(&self.menu_keys.first)
+                            .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
                                 pane.tables.convert = None;
                                 pane.step_type_menu = None;
                                 cx.notify();
-                            }),
-                        ),
+                            })),
                     )
                     .child(
                         Button::new("table-convert-yes", t!("table.convert_yes").to_string())
+                            .key_stop()
                             .variant(ButtonVariant::Danger)
                             .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
                                 pane.choose_step_type(&step_id, answer_type, window, cx);

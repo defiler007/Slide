@@ -10,6 +10,7 @@
 
 mod builder;
 mod draw;
+mod enter;
 mod formulas;
 mod functions;
 mod menu;
@@ -659,13 +660,13 @@ impl ProjectPane {
     }
 
     pub(super) fn next_cell(&mut self, _: &NextCell, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.step_cell(true, window, cx) {
+        if !self.tab_in_question(true, window, cx) && !self.step_cell(true, window, cx) {
             window.dispatch_action(Box::new(FocusNextStop), cx);
         }
     }
 
     pub(super) fn prev_cell(&mut self, _: &PrevCell, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.step_cell(false, window, cx) {
+        if !self.tab_in_question(false, window, cx) && !self.step_cell(false, window, cx) {
             window.dispatch_action(Box::new(FocusPrevStop), cx);
         }
     }
@@ -678,7 +679,8 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> bool {
         let used = self.size_key(event, window, cx)
-            || (!self.steps_covered(cx) && self.cell_key(event, window, cx));
+            || (!self.steps_covered(cx)
+                && (self.cell_key(event, window, cx) || self.enter_table_key(event, window, cx)));
         if used {
             // Or the letter that begins an entry would be typed in it a second time.
             cx.stop_propagation();

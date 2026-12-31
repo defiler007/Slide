@@ -33,6 +33,7 @@ mod delete_tag;
 mod frame;
 pub(crate) mod history;
 pub(crate) mod library;
+mod menu_keys;
 mod menus;
 mod password;
 pub(crate) mod rules;
@@ -41,6 +42,7 @@ mod setup_edits;
 pub(crate) mod tables;
 mod undo;
 
+use self::menu_keys::MenuButton;
 use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
 use self::setup_edits::SetupEdits;
@@ -255,6 +257,7 @@ pub(crate) struct ProjectPane {
     menu_zones: Rc<RefCell<Vec<gpui::Bounds<Pixels>>>>,
     /// Closes them with the window; kept while one is open.
     menu_subs: Vec<Subscription>,
+    menu_keys: menu_keys::PageKeys,
     renaming: Option<(PathBuf, Entity<TextInput>)>,
     drag_from: Option<PathBuf>,
     drag_at: Option<Point<Pixels>>,
@@ -576,7 +579,7 @@ enum SetupTab {
     Library,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum BarMenu {
     New,
     Add,
@@ -1577,6 +1580,7 @@ impl ProjectPane {
             step_type_menu: None,
             menu_zones: Rc::default(),
             menu_subs: Vec::new(),
+            menu_keys: menu_keys::PageKeys::new(cx),
             author_mode: false,
             library_box: None,
             details_frame: frame::Frame::default(),
@@ -3378,6 +3382,7 @@ impl ProjectPane {
             .id("project-page")
             .debug_selector(|| "project-page".into())
             .key_context("ProjectPage")
+            .a11y_lazy(gpui::Role::Group, || item_name(&self.path))
             .relative()
             .size_full()
             .min_w_0()
@@ -4013,6 +4018,7 @@ impl ProjectPane {
                 .child(
                     div()
                         .debug_selector(|| "project-confirm-archive-card".to_owned())
+                        .track_focus(&self.menu_keys.card)
                         .occlude()
                         .w(theme::scaled_px(360.))
                         .max_w_full()
@@ -4038,6 +4044,7 @@ impl ProjectPane {
                                     .variant(ButtonVariant::Primary)
                                     .on_click(cx.listener(
                                         |pane, _: &ClickEvent, window, cx| {
+                                            pane.menu_keys.answered();
                                             pane.confirm_archive = false;
                                             pane.setup_open = false;
                                             if !pane.cell_is_done(window, cx) {
@@ -4062,6 +4069,7 @@ impl ProjectPane {
                                         t!("project.cancel").to_string(),
                                     )
                                     .key_stop()
+                                    .track_focus(&self.menu_keys.first)
                                     .on_click(cx.listener(
                                         |pane, _: &ClickEvent, _, cx| {
                                             pane.confirm_archive = false;
@@ -8228,6 +8236,16 @@ impl ProjectPane {
         if let Some(input) = renaming {
             row = row.child(crate::place_names::rename_box(input));
         } else {
+            if self.authoring(cx) {
+                let id = group.id.clone();
+                row = row
+                    .a11y_button(group.title.clone())
+                    .key_stop()
+                    .child(self.measure_group(&group.id))
+                    .on_key_down(cx.listener(move |pane, event: &KeyDownEvent, window, cx| {
+                        pane.group_menu_key(&id, event, window, cx);
+                    }));
+            }
             row = row.children(self.group_title(group, cx));
         }
         row.into_any_element()
@@ -8314,7 +8332,7 @@ impl ProjectPane {
             line.child(self.step_words(step, authoring))
         };
         if authoring {
-            line = line.child(Self::step_type_button(step, edit, cx));
+            line = line.child(self.step_type_button(step, edit, cx));
         }
         let done = self.step_done(step, draft.complete, cx);
         // The end goes under the words rather than leave them too little room.
@@ -8427,6 +8445,7 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let click_id = step.id.clone();
+        let key_id = step.id.clone();
         let menu_id = step.id.clone();
         let drag_id = step.id.clone();
         let over_id = step.id.clone();
@@ -8454,7 +8473,14 @@ impl ProjectPane {
                 d.border_b_2().border_color(theme::signal_line())
             })
             .cursor_pointer()
-            .on_click(cx.listener(move |pane, event: &ClickEvent, _, cx| {
+            .on_key_down(cx.listener(move |pane, event: &KeyDownEvent, window, cx| {
+                pane.step_menu_key(&key_id, event, window, cx);
+            }))
+            .on_click(cx.listener(move |pane, event: &ClickEvent, window, cx| {
+                let by_key = matches!(event, ClickEvent::Keyboard(_));
+                if by_key && pane.enter_table(&click_id, window, cx) {
+                    return;
+                }
                 pane.step_menu = None;
                 pane.select_step_click(
                     click_id.clone(),
@@ -8772,11 +8798,11 @@ impl ProjectPane {
 
     /// The step's answer type: a button that opens the types while it can be changed.
     fn step_type_button(
+        &self,
         step: &arke_project::Step,
         edit: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let step_id = step.id.clone();
         let this = cx.entity().downgrade();
         let label = type_label(step.answer_type);
         if !edit {
@@ -8788,9 +8814,12 @@ impl ProjectPane {
                 .child(label)
                 .into_any_element();
         }
+        let button = MenuButton::StepType(step.id.clone());
         step_control(format!("project-step-types-{}", step.id))
             .min_w_0()
             .max_w_full()
+            .relative()
+            .child(self.measure_opener(&button))
             .child(
                 Button::new(
                     SharedString::from(format!("step-type-{}", step.id)),
@@ -8800,10 +8829,9 @@ impl ProjectPane {
                 .key_stop()
                 .size(ButtonSize::Small)
                 .on_click(move |event, _, cx| {
-                    let at = event.position();
+                    let by_key = matches!(event, ClickEvent::Keyboard(_));
                     let _ = this.update(cx, |pane, cx| {
-                        pane.step_type_menu = Some((at, step_id.clone()));
-                        cx.notify();
+                        pane.press_menu_button(button.clone(), by_key, cx);
                     });
                 }),
             )
@@ -9433,6 +9461,7 @@ impl ProjectPane {
         if self.editing_text(window, cx) {
             return false;
         }
+        self.keys_to_page(window, cx);
         self.move_step_selection(down, mods.shift, cx);
         true
     }
@@ -9467,8 +9496,12 @@ impl ProjectPane {
         if self.tag_dialog.is_some() {
             self.close_tag_dialog(window, cx);
         } else {
+            let step = self.left_table(window);
             self.close_library_box(window, cx);
             self.dismiss_project_keys(cx);
+            if let Some(step) = step {
+                self.select_step_click(step, false, false);
+            }
         }
     }
 
@@ -9483,6 +9516,7 @@ impl ProjectPane {
         let steps_covered = self.steps_covered(cx);
         if self.page_covered()
             || self.table_key(event, window, cx)
+            || self.item_menu_key(event, window, cx)
             || (!steps_covered && self.step_arrow_key(event, window, cx))
             || self.editing_text(window, cx)
         {
@@ -9542,8 +9576,10 @@ impl ProjectPane {
         if self.item_facts_key(event, window, cx) {
             return;
         }
+        // On a button it presses that.
         if key == "enter"
             && !mods.modified()
+            && self.focus.is_focused(window)
             && let Some(path) = self.selected.clone()
         {
             let is_dir = self.path_is_dir(&path);
@@ -9552,6 +9588,7 @@ impl ProjectPane {
         }
         let in_tree = !mods.modified() && self.checklist.is_none();
         if in_tree && (key == "up" || key == "down") {
+            self.keys_to_page(window, cx);
             self.move_tree_selection(key == "down", cx);
             return;
         }
@@ -11147,7 +11184,7 @@ impl ProjectPane {
             }
             if authoring {
                 bar = bar
-                    .child(Self::bar_menu_button(
+                    .child(self.bar_menu_button(
                         "bar-add",
                         Icon::Plus,
                         t!("project.menu_add").to_string(),
@@ -11177,7 +11214,7 @@ impl ProjectPane {
                 .child(menu_bar_split());
             // Nothing is done to steps that nobody sees.
             let picked = !self.selected_steps.is_empty() && !self.steps_covered(cx);
-            bar = bar.child(Self::bar_menu_button(
+            bar = bar.child(self.bar_menu_button(
                 "bar-select",
                 Icon::Check,
                 t!("project.select_steps").to_string(),
@@ -11227,7 +11264,7 @@ impl ProjectPane {
         } else if !self.alone {
             let structure = self.may_edit(cx);
             bar = bar
-                .child(Self::bar_menu_button(
+                .child(self.bar_menu_button(
                     "bar-new",
                     Icon::Plus,
                     t!("project.menu_new").to_string(),
@@ -11309,6 +11346,7 @@ impl ProjectPane {
     }
 
     fn bar_menu_button(
+        &self,
         id: &'static str,
         icon: Icon,
         label: String,
@@ -11317,6 +11355,12 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
+        let press = move |by_key: bool, cx: &mut App| {
+            let _ = this.update(cx, |pane, cx| {
+                pane.press_menu_button(MenuButton::Bar(kind), by_key, cx);
+            });
+        };
+        let press_key = press.clone();
         Button::new(id, label)
             .key_stop()
             .icon(icon)
@@ -11325,13 +11369,18 @@ impl ProjectPane {
             .disabled(!enabled)
             .key_stop()
             .into_div()
+            .relative()
+            .child(self.measure_opener(&MenuButton::Bar(kind)))
             .when(enabled, |d| {
-                d.on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, _, cx| {
+                d.on_mouse_down(MouseButton::Left, move |_, _, cx| {
                     cx.stop_propagation();
-                    let _ = this.update(cx, |pane, cx| {
-                        pane.bar_menu = Some((event.position, kind));
-                        cx.notify();
-                    });
+                    press(false, cx);
+                })
+                .on_click(move |event, _, cx| {
+                    // The mouse opened it when it was pressed.
+                    if matches!(event, ClickEvent::Keyboard(_)) {
+                        press_key(true, cx);
+                    }
                 })
             })
             .into_any_element()
@@ -12674,6 +12723,7 @@ impl ProjectPane {
                 .child(
                     div()
                         .debug_selector(|| "project-confirm-delete-card".to_owned())
+                        .track_focus(&self.menu_keys.card)
                         .occlude()
                         .w(theme::scaled_px(360.))
                         .max_w_full()
@@ -12709,6 +12759,7 @@ impl ProjectPane {
                                     .on_click(
                                         move |_, window, cx| {
                                             let _ = confirm.update(cx, |pane, cx| {
+                                                pane.menu_keys.answered();
                                                 pane.confirm_no_bin = false;
                                                 if let Some(path) = pane.confirm_delete.take() {
                                                     pane.recycle_selected(path, window, cx);
@@ -12723,6 +12774,7 @@ impl ProjectPane {
                                         t!("project.cancel").to_string(),
                                     )
                                     .key_stop()
+                                    .track_focus(&self.menu_keys.first)
                                     .on_click(
                                         move |_, _, cx| {
                                             let _ = this.update(cx, |pane, cx| {

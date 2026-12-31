@@ -15,7 +15,7 @@ use super::ProjectPane;
 
 impl ProjectPane {
     /// Whether a menu, or a card that takes the place of one, is open.
-    fn menu_open(&self) -> bool {
+    pub(super) fn menu_open(&self) -> bool {
         self.menu.is_some()
             || self.step_menu.is_some()
             || self.step_type_menu.is_some()
@@ -42,6 +42,7 @@ impl ProjectPane {
         self.tree_sub = None;
         self.tree_sub_at = None;
         self.tables.close_menus();
+        self.menu_keys.closed();
     }
 
     /// Draws the panel of a menu over the page, and takes note of the room it has there.
@@ -59,7 +60,7 @@ impl ProjectPane {
         let panel = div()
             .relative()
             .child(zone.absolute().top_0().left_0().size_full())
-            .child(panel);
+            .child(self.menu_keys.rows.level(priority, panel));
         deferred(place.child(panel))
             .with_priority(priority)
             .into_any_element()
@@ -76,8 +77,10 @@ impl ProjectPane {
     ) -> impl IntoElement + use<> {
         // Each panel tells its place again when it is drawn.
         self.menu_zones.borrow_mut().clear();
+        self.menu_keys.rows.begin();
         if !self.menu_open() {
             self.menu_subs.clear();
+            self.menu_keys.closed();
         } else if self.menu_subs.is_empty() {
             self.menu_subs = arke_ui::popup::close_with_window(window, cx, |pane, _, cx| {
                 pane.close_menus(cx);
@@ -89,7 +92,13 @@ impl ProjectPane {
                 }
             });
             self.menu_subs.push(away);
+            self.menu_subs.push(Self::hold_menu_keys(window, cx));
+            // It was opened with the mouse while something beside the page had the keyboard.
+            if !self.focus.contains_focused(window, cx) {
+                window.focus(&self.focus, cx);
+            }
         }
+        self.sync_question(window, cx);
         let pane = cx.entity().downgrade();
         let zones = Rc::clone(&self.menu_zones);
         canvas(
@@ -101,11 +110,7 @@ impl ProjectPane {
                         zones.iter().any(|zone| zone.contains(&event.position))
                     };
                     if phase == DispatchPhase::Capture && !inside() {
-                        let _ = pane.update(cx, |pane, cx| {
-                            if pane.menu_open() {
-                                pane.close_menus(cx);
-                            }
-                        });
+                        let _ = pane.update(cx, Self::press_beside_menu);
                     }
                 });
             },
