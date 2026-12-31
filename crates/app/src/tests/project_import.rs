@@ -47,6 +47,33 @@ pub(super) fn opened<'a>(cx: &'a mut TestAppContext, folder: &Path, shelf: &Path
 }
 
 #[gpui::test]
+fn a_library_picked_for_a_new_project_can_be_left_out_again(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let shelf = shelf(dir.path());
+    let (ws, _view, _shell, cx) = opened(cx, dir.path(), &shelf);
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(1, window, cx));
+    cx.run_until_parked();
+    cx.dispatch_action(crate::workspace::NewSlideProject);
+    wait_for_row(cx, "project-create");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Fresh");
+    wait_for_row(cx, "project-lib-Audit");
+    super::projects::wheel(cx, gpui::point(gpui::px(600.), gpui::px(450.)), -2000.);
+    cx.run_until_parked();
+    press_drawn(cx, "project-lib-Audit".into());
+    press_drawn(cx, "project-no-lib".into());
+    press_drawn(cx, "project-create".into());
+    let root = dir.path().join("Fresh");
+    wait_for(cx, "the project is made", || {
+        arke_project::load_project(&root).is_ok()
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("project-ask-error").is_none());
+    let docs = arke_project::docs_dir(&root);
+    assert!(!docs.join("Scope.list").exists() && !docs.join("Letter.txt").exists());
+}
+
+#[gpui::test]
 fn a_rule_that_would_be_cut_is_shown_before_a_step_is_imported(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
     let shelf = shelf(dir.path());

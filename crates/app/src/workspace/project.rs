@@ -1372,6 +1372,33 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The libraries that a new project can begin with, and none of them. The picked one is marked.
+    fn library_choices(ask: &ProjectAsk, cx: &Context<Self>) -> Vec<AnyElement> {
+        let libraries = ask.libraries.as_deref().unwrap_or_default();
+        let none = (!libraries.is_empty()).then_some(None);
+        let choices = none.into_iter().chain(libraries.iter().map(Some));
+        let buttons = choices.map(|library| {
+            let picked = library.cloned();
+            let (id, label) = library.map_or_else(
+                || ("project-no-lib".into(), t!("project.library_none").into()),
+                |name| (format!("project-lib-{name}"), name.clone()),
+            );
+            Button::new(SharedString::from(id), label)
+                .key_stop()
+                .when(ask.import.as_ref() == library, |button| {
+                    button.variant(ButtonVariant::Primary)
+                })
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    if let Some(ask) = &mut this.project_ask {
+                        ask.import.clone_from(&picked);
+                        cx.notify();
+                    }
+                }))
+                .into_any_element()
+        });
+        buttons.collect()
+    }
+
     /// Draws the New project name box over the window.
     pub(super) fn render_project_ask(
         &self,
@@ -1426,19 +1453,7 @@ impl Workspace {
             Err(error) => library::failed(error),
             Ok(_) => labelled("slidelib", import_label),
         });
-        body.extend(ask.libraries.iter().flatten().map(|library| {
-            let picked = library.clone();
-            let id = SharedString::from(format!("project-lib-{library}"));
-            Button::new(id, library.clone())
-                .key_stop()
-                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    if let Some(ask) = &mut this.project_ask {
-                        ask.import = Some(picked.clone());
-                        cx.notify();
-                    }
-                }))
-                .into_any_element()
-        }));
+        body.extend(Self::library_choices(ask, cx));
         let create = Button::new("project-create", t!("project.create").to_string())
             .key_stop()
             .variant(ButtonVariant::Primary)
