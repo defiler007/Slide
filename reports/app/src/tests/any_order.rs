@@ -76,11 +76,15 @@ fn said(window: &mut Window) -> Option<(String, String)> {
     host.get_mut::<PropertiesDialog>()?.says()
 }
 
-/// Opens a window, if there is a cell for it.
+/// Opens a window, if there is a cell for it, and one that is not locked to edit it.
 fn open(window: &mut Window, command: &str) -> bool {
     let is_there = window.app.word.run(command, serde_json::json!({})).is_ok();
     window.settle();
-    is_there
+    let at = doc_cells::at_caret(&window.app.word.session);
+    let is_locked = at.is_some_and(|id| held(window).cell(&id).is_some_and(|cell| cell.locked));
+    let opens = is_there && !(is_locked && command == EDIT);
+    assert_eq!(window.has_dialog(), opens, "{command}, locked: {is_locked}");
+    opens
 }
 
 /// Does something in the window that is open, and says what.
