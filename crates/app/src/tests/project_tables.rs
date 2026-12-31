@@ -1457,7 +1457,7 @@ const PAGE: &str = "\
     project-list-signed project-menu-checklist project-menu-report bar-new-report project-menu-copy project-menu-cut \
     project-menu-delete project-menu-folder project-menu-open project-menu-paste \
     project-menu-rename project-menu-sign project-menu-sign-partner project-menu-sign-preparer \
-    project-menu-sign-reviewer project-menu-tags project-paste project-setup-close project-undo \
+    project-menu-sign-reviewer project-menu-tags project-paste project-setup-close bar-undo \
     project-unlock project-history tag-add tag-close tag-color-back tag-color-done \
     tag-custom tag-gallery-back tag-gallery-done tag-more tag-save";
 
@@ -2150,6 +2150,66 @@ fn undoing_a_deletion_puts_ranges_elsewhere_back(cx: &mut TestAppContext) {
     keys(cx, "ctrl-z");
     wait_for(cx, "the range as it was", || formula() == was);
     assert_eq!(sheet.rows(), 4);
+}
+
+/// Undo in the bar takes back what was done last, without a cell picked for Ctrl+Z.
+#[gpui::test]
+fn the_bar_takes_back_the_last_change_of_a_checklist(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let steps = || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        list.groups[0].steps.len()
+    };
+    let more = arke_project::load_checklist(&sheet.list).unwrap();
+    let group = &more.groups[0].id;
+    arke_project::add_step(&sheet.list, Some(group), &project_actor()).unwrap();
+    let was = steps();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    // There is nothing to take back yet.
+    press_drawn(cx, "bar-undo".into());
+    cx.run_until_parked();
+    assert_eq!((sheet.rows(), steps()), (4, was));
+
+    right_click(cx, sheet.at("B4"));
+    press_drawn(cx, "cell-menu-row".into());
+    press_drawn(cx, "cell-menu-row-delete".into());
+    wait_for(cx, "the row to go", || sheet.rows() == 3);
+    cx.run_until_parked();
+    let last = arke_project::load_checklist(&sheet.list).unwrap();
+    let last = last.groups[0].steps.last().unwrap().id.clone();
+    press_drawn(cx, format!("project-step-{last}"));
+    press_drawn(cx, "bar-delete-steps".into());
+    wait_for(cx, "the step to go", || steps() == was - 1);
+    cx.run_until_parked();
+
+    press_drawn(cx, "bar-undo".into());
+    wait_for(cx, "the step to come back", || steps() == was);
+    cx.run_until_parked();
+    assert_eq!(sheet.rows(), 3, "one change at a time");
+    press_drawn(cx, "bar-undo".into());
+    wait_for(cx, "the row to come back", || sheet.rows() == 4);
+}
+
+/// A cell shows the emoji of its tag, or the usual sign if the tag was given none.
+#[gpui::test]
+fn a_cell_shows_the_emoji_of_its_tag(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (root, me) = (&sheet.project.root, project_actor());
+    let mut tags = Vec::new();
+    for (name, emoji) in [("Cash", "🔥"), ("Tax", "")] {
+        let state = arke_project::save_project_tag(root, &me, None, name, emoji, 1).unwrap();
+        tags.push(state.tags.last().unwrap().id);
+    }
+    for (place, tag) in ["B2", "B3"].into_iter().zip(&tags) {
+        let cell = [sheet.id(place)];
+        arke_project::set_cell_tags(&sheet.list, &sheet.step, &cell, &[*tag], None, &me).unwrap();
+    }
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let mut shows = |tag: u64| cx.debug_bounds(drawn(format!("tag-mark-{tag}"))).is_some();
+    assert!(shows(tags[0]));
+    assert!(!shows(tags[1]));
 }
 
 #[gpui::test]

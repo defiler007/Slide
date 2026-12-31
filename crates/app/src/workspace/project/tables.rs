@@ -247,6 +247,17 @@ struct Undone {
     what: What,
 }
 
+/// What Undo takes back in tables.
+#[derive(Default)]
+struct Undos {
+    /// From the first change to the last.
+    made: Vec<Undone>,
+    /// Undo came before the change it is for was written.
+    waits: bool,
+    /// The last of them came after whatever else can be taken back.
+    is_last: bool,
+}
+
 enum What {
     /// What was entered before and after.
     Entries(TableEntries, TableEntries),
@@ -306,13 +317,12 @@ pub(super) struct Tables {
     sizing: Option<Sizing>,
     /// The answer type that a filled table is about to be given up for.
     convert: Option<arke_project::AnswerType>,
-    undo: Vec<Undone>,
+    undo: Undos,
     jobs: VecDeque<Job>,
     writing: Option<Writing>,
     /// Tries those in line again after a while.
     retry: Option<Task<()>>,
-    /// Ctrl+Z came before the change it is for was written.
-    undo_waits: bool,
+
     /// A library's tables are filled in, to try them out.
     trying: bool,
     resize: Option<Resize>,
@@ -345,11 +355,11 @@ impl Tables {
             styling: None,
             sizing: None,
             convert: None,
-            undo: Vec::new(),
+            undo: Undos::default(),
             jobs: VecDeque::new(),
             writing: None,
             retry: None,
-            undo_waits: false,
+
             trying: false,
             resize: None,
             grids: RefCell::default(),
@@ -421,7 +431,7 @@ impl Tables {
     pub(super) fn leave(&mut self) {
         self.dismiss();
         self.editor = None;
-        self.undo.clear();
+        self.undo.made.clear();
         self.trying = false;
         self.resize = None;
         self.scrolls.borrow_mut().clear();
@@ -468,10 +478,21 @@ impl Tables {
     }
 
     fn note(&mut self, undone: Undone) {
-        if self.undo.len() >= UNDO_LIMIT {
-            self.undo.remove(0);
+        if self.undo.made.len() >= UNDO_LIMIT {
+            self.undo.made.remove(0);
         }
-        self.undo.push(undone);
+        self.undo.made.push(undone);
+        self.undo.is_last = true;
+    }
+
+    /// Something else was changed that can be taken back, such as deleted steps.
+    pub(super) fn changed_elsewhere(&mut self) {
+        self.undo.is_last = false;
+    }
+
+    /// Whether a change of a table is what is taken back first.
+    pub(super) const fn undo_is_last(&self) -> bool {
+        self.undo.is_last
     }
 }
 
@@ -761,7 +782,7 @@ impl ProjectPane {
                 "c" => self.copy_cells(cx),
                 "x" => self.cut_cells(cx),
                 "v" => self.paste_cells(cx),
-                _ => self.undo_cells(cx),
+                _ => self.undo_in_list(window, cx),
             },
             _ => {
                 // With both Ctrl and Alt a key can still type: they are what AltGr is.
@@ -1070,7 +1091,7 @@ impl ProjectPane {
                 if !waits {
                     pane.write_next_job(cx);
                 }
-                if pane.tables.writing.is_none() && std::mem::take(&mut pane.tables.undo_waits) {
+                if pane.tables.writing.is_none() && std::mem::take(&mut pane.tables.undo.waits) {
                     pane.undo_cells(cx);
                 }
                 cx.notify();
@@ -1302,26 +1323,36 @@ impl ProjectPane {
         rows.collect::<Result<_, _>>().map(PastedCells::Block)
     }
 
-    /// Takes the last change of a table back.
-    fn undo_cells(&mut self, cx: &mut Context<Self>) {
+    /// Whether the last change of a table can be taken back now. What an author did waits until the
+    /// checklist is in author mode again, and what a user entered until it is not.
+    pub(super) fn can_undo_cells(&self, cx: &App) -> bool {
         if self.tables.writing.is_some() || !self.tables.jobs.is_empty() {
-            self.tables.undo_waits = true;
+            return true;
+        }
+        let open = self.checklist.as_ref().map(|list| &list.id);
+        self.tables.undo.made.last().is_some_and(|last| {
+            let access = self.open_step(&last.step);
+            let access = access.map(|step| self.table_access(step, cx));
+            let wanted = match last.what {
+                What::Entries(..) => Access::Fill,
+                What::Made(..) => Access::Define,
+            };
+            open == Some(&last.list) && access == Some(wanted)
+        })
+    }
+
+    /// Takes the last change of a table back.
+    pub(super) fn undo_cells(&mut self, cx: &mut Context<Self>) {
+        if self.tables.writing.is_some() || !self.tables.jobs.is_empty() {
+            self.tables.undo.waits = true;
             return;
         }
-        let open = self.checklist.as_ref().map(|list| list.id.clone());
-        let Some(last) = self.tables.undo.pop() else {
-            return;
-        };
-        let access = self.open_step(&last.step);
-        let access = access.map(|step| self.table_access(step, cx));
-        let fits = match last.what {
-            What::Entries(..) => access == Some(Access::Fill),
-            What::Made(..) => access == Some(Access::Define),
-        };
-        if open.as_ref() != Some(&last.list) || !fits {
-            self.tables.undo.push(last);
+        if !self.can_undo_cells(cx) {
             return;
         }
+        let Some(last) = self.tables.undo.made.pop() else {
+            return;
+        };
         match last.what {
             What::Entries(was, next) => {
                 if let Some(draft) = self.drafts.get_mut(&last.step) {

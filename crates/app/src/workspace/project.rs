@@ -624,8 +624,20 @@ struct TagDialog {
     _hex: Option<Subscription>,
 }
 
+/// What a tag has that got no other emoji.
+const PLAIN_TAG: &str = "🏷️";
+
+/// What can be taken back in a checklist.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InList {
+    /// The last change of a table.
+    Cells,
+    /// The steps deleted last.
+    Steps,
+}
+
 const TAG_EMOJIS: [&str; 12] = [
-    "🏷️", "⭐", "📌", "❤️", "✅", "⏳", "🔥", "💡", "💼", "🏠", "📚", "🎨",
+    PLAIN_TAG, "⭐", "📌", "❤️", "✅", "⏳", "🔥", "💡", "💼", "🏠", "📚", "🎨",
 ];
 
 fn tag_gallery() -> impl Iterator<Item = &'static str> {
@@ -6163,7 +6175,7 @@ impl ProjectPane {
             touched: HashSet::new(),
             adding: false,
             name,
-            emoji: "🏷️".into(),
+            emoji: PLAIN_TAG.into(),
             color: theme::ACCENT_PRESETS[0].1,
             page: TagPage::Form,
             gallery: ScrollHandle::new(),
@@ -6584,7 +6596,7 @@ impl ProjectPane {
             return;
         }
         let emoji = if dialog.emoji.trim().is_empty() {
-            "🏷️".to_owned()
+            PLAIN_TAG.to_owned()
         } else {
             dialog.emoji.clone()
         };
@@ -9355,20 +9367,19 @@ impl ProjectPane {
             return;
         }
         if ctrl && key.eq_ignore_ascii_case("z") {
-            // Steps only come back to their own checklist: with that closed, the file is next.
-            let open = self.checklist.as_ref().map(|list| &list.id);
-            let steps = self.last_steps_undo.as_ref();
-            let steps_here = steps.is_some_and(|(id, _)| Some(id) == open) && !steps_covered;
-            if self.undo_steps_last && steps_here {
-                self.undo_steps(window, cx);
-                return;
-            }
-            if self.last_undo.is_some() {
+            // What was done in a checklist only comes back there: with that closed, the file is next.
+            let in_list = self.next_in_list(cx);
+            let is_last = match in_list {
+                Some(InList::Cells) => self.tables.undo_is_last(),
+                Some(InList::Steps) => self.undo_steps_last,
+                None => false,
+            };
+            if !is_last && self.last_undo.is_some() {
                 self.undo_delete(window, cx);
                 return;
             }
-            if steps_here {
-                self.undo_steps(window, cx);
+            if in_list.is_some() {
+                self.undo_in_list(window, cx);
                 return;
             }
         }
@@ -11008,6 +11019,27 @@ impl ProjectPane {
                     ))
                     .child(menu_bar_split());
             }
+            bar = bar
+                .child(Self::bar_button(
+                    "bar-undo",
+                    Icon::Undo,
+                    t!("cmd.undo").to_string(),
+                    match self.next_in_list(cx) {
+                        Some(InList::Cells) => true,
+                        Some(InList::Steps) => self.may_author(ChecklistRight::RemoveSteps, cx),
+                        None => false,
+                    },
+                    cx,
+                    |pane, window, cx| {
+                        // What is being typed in a cell counts as the last change.
+                        if pane.finish_cell(cx) {
+                            pane.undo_in_list(window, cx);
+                        } else {
+                            pane.back_to_cell(window, cx);
+                        }
+                    },
+                ))
+                .child(menu_bar_split());
             // Nothing is done to steps that nobody sees.
             let picked = !self.selected_steps.is_empty() && !self.steps_covered(cx);
             bar = bar.child(Self::bar_menu_button(
@@ -11986,6 +12018,7 @@ impl ProjectPane {
                 Ok((list, deleted)) => {
                     pane.last_steps_undo = Some((list.id.clone(), deleted));
                     pane.undo_steps_last = true;
+                    pane.tables.changed_elsewhere();
                     pane.show_edited(path, list, window, cx);
                     cx.notify();
                 }
@@ -12417,6 +12450,7 @@ impl ProjectPane {
                     let undoable = undo.is_some();
                     pane.last_undo = undo;
                     pane.undo_steps_last = false;
+                    pane.tables.changed_elsewhere();
                     if pane.checklist_path.as_ref() == Some(&gone) {
                         pane.release_list_open(cx);
                         pane.checklist_path = None;
@@ -12446,6 +12480,30 @@ impl ProjectPane {
             });
         })
         .detach();
+    }
+
+    /// What Undo takes back next in the open checklist, if there is something.
+    fn next_in_list(&self, cx: &App) -> Option<InList> {
+        let open = &self.checklist.as_ref()?.id;
+        if self.steps_covered(cx) {
+            return None;
+        }
+        let steps = self.last_steps_undo.as_ref();
+        let steps = steps.is_some_and(|(list, _)| list == open);
+        let cells = self.can_undo_cells(cx);
+        if cells && (self.tables.undo_is_last() || !steps) {
+            Some(InList::Cells)
+        } else {
+            steps.then_some(InList::Steps)
+        }
+    }
+
+    fn undo_in_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.next_in_list(cx) {
+            Some(InList::Cells) => self.undo_cells(cx),
+            Some(InList::Steps) => self.undo_steps(window, cx),
+            None => {}
+        }
     }
 
     fn undo_steps(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -14270,6 +14328,25 @@ fn project_tag(tag: &ProjectTag) -> gpui::Div {
         .min_w_0()
         .text_color(tag_color(tag.color))
         .child(format!("{} {}", tag.emoji, tag.name))
+}
+
+/// A tag as a small sign: its emoji, or the usual one in its color if it was given none.
+fn tag_mark(tag: &ProjectTag, side: f32) -> AnyElement {
+    let emoji = tag.emoji.trim();
+    if emoji.is_empty() || emoji == PLAIN_TAG {
+        return gpui::svg()
+            .path(Icon::Tag.path())
+            .size(theme::scaled_px(side))
+            .text_color(tag_color(tag.color))
+            .into_any_element();
+    }
+    let selector = format!("tag-mark-{}", tag.id);
+    div()
+        .debug_selector(move || selector)
+        .text_size(theme::scaled_px(side))
+        .line_height(theme::scaled_px(side + 2.))
+        .child(emoji.to_owned())
+        .into_any_element()
 }
 
 fn tag_overlay(card: impl IntoElement) -> AnyElement {

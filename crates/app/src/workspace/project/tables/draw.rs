@@ -18,7 +18,7 @@ use gpui::{
 };
 
 use super::super::rules::MarkTip;
-use super::super::{ProjectPane, tag_color};
+use super::super::{ProjectPane, tag_color, tag_mark};
 use super::formulas::fault_text;
 use super::{Access, Block, Editor, Picked, Resize, Shown};
 use crate::a11y::A11yExt as _;
@@ -948,7 +948,7 @@ impl ProjectPane {
     fn tag_sign(&self, step: &str, cell: &GridCell) -> Option<AnyElement> {
         let tags = self.project_tags().iter();
         let tags: Vec<_> = tags.filter(|tag| cell.tags.contains(&tag.id)).collect();
-        let color = tag_color(tags.first()?.color);
+        let first = tags.first()?;
         let names: Vec<String> = tags
             .iter()
             .map(|tag| format!("{} {}", tag.emoji, tag.name))
@@ -961,12 +961,7 @@ impl ProjectPane {
                 .absolute()
                 .bottom_0()
                 .right_0()
-                .child(
-                    gpui::svg()
-                        .path(Icon::Tag.path())
-                        .size(theme::scaled_px(11.))
-                        .text_color(color),
-                )
+                .child(tag_mark(first, 11.))
                 .tooltip_below(names.join("\n"))
                 .into_any_element(),
         )
