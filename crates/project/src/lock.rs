@@ -54,9 +54,8 @@ impl FileLock {
                     refused = None;
                     let left = fs::read(path).ok();
                     if stale(path, tried % ASK_EVERY == 0) {
-                        // Another waiter may have cleared it away and hold a new one by now.
-                        if fs::read(path).ok() == left {
-                            let _ = fs::remove_file(path);
+                        if !left.is_some_and(|left| clear_away(path, &left)) {
+                            thread::sleep(WAIT);
                         }
                     } else {
                         thread::sleep(WAIT);
@@ -121,6 +120,49 @@ impl Drop for FileLock {
     }
 }
 
+/// Deletes the leftover at `path` if `left` is in it, and says whether it did. Another waiter may
+/// have cleared it away and hold a new one by now: what is deleted is the very file that was read,
+/// and not whatever has its name then.
+#[cfg(windows)]
+fn clear_away(path: &Path, left: &[u8]) -> bool {
+    use std::io::Read as _;
+    use std::os::windows::fs::OpenOptionsExt as _;
+    use std::os::windows::io::AsRawHandle as _;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        DELETE, FILE_DISPOSITION_INFO, FILE_GENERIC_READ, FileDispositionInfo,
+        SetFileInformationByHandle,
+    };
+
+    let rights = FILE_GENERIC_READ.0 | DELETE.0;
+    let Ok(mut file) = OpenOptions::new().access_mode(rights).open(path) else {
+        return false;
+    };
+    let mut held = Vec::new();
+    if file.read_to_end(&mut held).is_err() || held != left {
+        return false;
+    }
+    let gone = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: `file` is an open handle; `gone` is a FILE_DISPOSITION_INFO of the size passed.
+    let done = unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileDispositionInfo,
+            (&raw const gone).cast(),
+            size_of::<FILE_DISPOSITION_INFO>() as u32,
+        )
+    };
+    done.is_ok()
+}
+
+/// Deletes the leftover at `path` if `left` is in it, and says whether it did. Another waiter may
+/// have cleared it away and hold a new one by now. Here a file is deleted by its name alone, so
+/// that one made in this very moment can still be hit.
+#[cfg(not(windows))]
+fn clear_away(path: &Path, left: &[u8]) -> bool {
+    fs::read(path).is_ok_and(|held| held == left) && fs::remove_file(path).is_ok()
+}
+
 /// Whether the lock is a leftover. `asks` is whether to find out also where this computer cannot
 /// tell, because its clock is behind.
 fn stale(path: &Path, asks: bool) -> bool {
@@ -178,6 +220,32 @@ mod tests {
         let file = OpenOptions::new().write(true).open(&path).unwrap();
         file.set_modified(time).unwrap();
         assert!(stale(&path, false));
+    }
+
+    #[test]
+    fn only_the_leftover_that_was_looked_at_is_cleared_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.lock");
+        // Another waiter was faster and holds a new one.
+        let theirs = FileLock::acquire(&path).unwrap();
+        assert!(!clear_away(&path, b"a leftover"));
+        assert!(path.exists());
+        assert!(clear_away(&path, theirs.stamp.as_bytes()));
+        assert!(!path.exists());
+        assert!(!clear_away(&path, b""));
+    }
+
+    #[test]
+    fn a_leftover_is_taken_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("project.lock");
+        fs::write(&path, "from a crash").unwrap();
+        let time = SystemTime::now().checked_sub(STALE_AFTER * 2).unwrap();
+        let file = OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_modified(time).unwrap();
+        drop(file);
+        let held = FileLock::acquire(&path).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), held.stamp.as_bytes());
     }
 
     #[test]
