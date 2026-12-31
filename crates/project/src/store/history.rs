@@ -5,6 +5,7 @@
 //! The project's history: one file per event, written once and never changed.
 
 use std::ffi::OsString;
+use std::io::Read as _;
 
 use super::{BTreeMap, DATA_DIR, Error, HISTORY_DIR, HistoryEvent, Path, PathBuf, SystemTime, fs};
 
@@ -21,6 +22,75 @@ struct Held {
     size: u64,
     modified: Option<SystemTime>,
     event: HistoryEvent,
+}
+
+/// An event that is still to be read, with what the folder says about its file.
+struct New {
+    path: PathBuf,
+    name: OsString,
+    size: u64,
+    modified: Option<SystemTime>,
+}
+
+impl New {
+    /// `None` if there is no event in it.
+    fn read(&self) -> Option<(OsString, Held)> {
+        let event = self.read_once();
+        let held = Held {
+            size: self.size,
+            modified: self.modified,
+            event: event.or_else(|| super::read_json(&self.path).ok())?,
+        };
+        Some((self.name.clone(), held))
+    }
+
+    /// Reads the file in one go: there are thousands of them. `None` if it is not of the size that
+    /// the folder says, or not what it should be.
+    fn read_once(&self) -> Option<HistoryEvent> {
+        let size = usize::try_from(self.size).ok()?;
+        if size > LARGE {
+            return None;
+        }
+        // With room for one more, to see that nothing follows.
+        let mut bytes = vec![0; size + 1];
+        let read = fs::File::open(&self.path).ok()?.read(&mut bytes).ok()?;
+        if read != size || bytes.first() != Some(&b'{') {
+            return None;
+        }
+        serde_json::from_slice(&bytes[..size]).ok()
+    }
+}
+
+/// A file with more bytes than this is not read in one go.
+const LARGE: usize = 64 * 1024;
+
+/// How many files are read at a time. On a network drive that is waiting more than work.
+const AT_ONCE: usize = 8;
+
+/// So few files are read one after the other.
+const FEW: usize = 32;
+
+/// Reads the events in these files. One that has none is left out.
+fn read_all(new: &[New]) -> Vec<(OsString, Held)> {
+    let read = |some: &[New]| some.iter().filter_map(New::read).collect::<Vec<_>>();
+    if new.len() <= FEW {
+        return read(new);
+    }
+    std::thread::scope(|scope| {
+        let begin = |some| {
+            let thread = std::thread::Builder::new().spawn_scoped(scope, move || read(some));
+            (some, thread.ok())
+        };
+        let parts = new.chunks(new.len().div_ceil(AT_ONCE)).map(begin);
+        let parts: Vec<_> = parts.collect();
+        let mut events = Vec::with_capacity(new.len());
+        for (some, thread) in parts {
+            // Where no more threads can be had, it is done here.
+            let done = thread.and_then(|thread| thread.join().ok());
+            events.extend(done.unwrap_or_else(|| read(some)));
+        }
+        events
+    })
 }
 
 impl HistoryCache {
@@ -43,6 +113,7 @@ impl HistoryCache {
         }
         let entries = fs::read_dir(&dir).map_err(|e| Error::io(&dir, e))?;
         let mut events = BTreeMap::new();
+        let mut new = Vec::new();
         for entry in entries.flatten() {
             let path = entry.path();
             if path.extension().is_none_or(|ext| ext != "json") {
@@ -55,17 +126,18 @@ impl HistoryCache {
             let known = self.events.remove(&name).filter(|held| {
                 modified.is_some() && (held.size, held.modified) == (size, modified)
             });
-            let held = known.or_else(|| {
-                Some(Held {
+            if let Some(held) = known {
+                events.insert(name, held);
+            } else {
+                new.push(New {
+                    path,
+                    name,
                     size,
                     modified,
-                    event: super::read_json(&path).ok()?,
-                })
-            });
-            if let Some(held) = held {
-                events.insert(name, held);
+                });
             }
         }
+        events.extend(read_all(&new));
         self.events = events;
         Ok(self
             .events

@@ -51,6 +51,50 @@ fn a_history_read_again_is_the_history_on_disk() {
 }
 
 #[test]
+fn a_long_history_is_whole_and_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = create_project(dir.path(), "Held", &actor()).unwrap();
+    let folder = project.root.join(DATA_DIR).join(HISTORY_DIR);
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        std::fs::remove_file(entry.unwrap().path()).unwrap();
+    }
+    let event = |n: usize, detail: &str| {
+        let event = arke_project::HistoryEvent {
+            at: n as u64,
+            account: "PC\\ann".into(),
+            name: "Αννα".into(),
+            initials: "AN".into(),
+            action: "x".into(),
+            target: format!("{n}"),
+            detail: detail.into(),
+        };
+        (format!("{n:04}-x.json"), event)
+    };
+    let mut told = Vec::new();
+    for n in 0..200 {
+        // One of them is so long that it takes several reads.
+        let detail = "a".repeat(if n == 77 { 300_000 } else { n });
+        let (name, event) = event(n, &detail);
+        let text = serde_json::to_vec_pretty(&event).unwrap();
+        std::fs::write(folder.join(name), text).unwrap();
+        told.push(event);
+    }
+    for (name, text) in [
+        ("0003-broken.json", r#"{"at": 3,"#),
+        ("0050-empty.json", ""),
+        ("0060-list.json", r#"[1,"a","b","c","d","e","f"]"#),
+        ("0070-more.json", "{} {}"),
+        ("0080-note.txt", "{}"),
+    ] {
+        std::fs::write(folder.join(name), text).unwrap();
+    }
+    std::fs::create_dir(folder.join("0090-folder.json")).unwrap();
+    let mut cache = HistoryCache::default();
+    assert_eq!(cache.load(&project.root).unwrap(), told);
+    assert_eq!(cache.load(&project.root).unwrap(), told);
+}
+
+#[test]
 fn a_cache_used_for_another_project_forgets_the_first() {
     let dir = tempfile::tempdir().unwrap();
     let one = create_project(dir.path(), "One", &actor()).unwrap();
