@@ -51,10 +51,17 @@ impl Way {
     }
 }
 
+/// A change that is being taken back: which way, and its number, which what takes it back keeps.
+#[derive(Clone, Copy)]
+pub(super) struct Back {
+    way: Way,
+    at: u64,
+}
+
 /// A change that was made.
 pub(super) enum Done {
-    /// It is on its way to the file, by this number.
-    Saving(u64),
+    /// It is on its way to the file.
+    Saving,
     /// What was entered in the table of a step, before and after.
     Entries {
         step: String,
@@ -70,27 +77,27 @@ pub(super) enum Done {
     List(Box<ListChange>, ChecklistRight),
 }
 
-/// From the first change to the last.
+/// From the first change to the last, each with its number: a later change has a higher one.
 #[derive(Default)]
 struct Stacks {
-    undo: Vec<Done>,
-    redo: Vec<Done>,
+    undo: Vec<(u64, Done)>,
+    redo: Vec<(u64, Done)>,
 }
 
 impl Stacks {
-    const fn of(&mut self, way: Way) -> &mut Vec<Done> {
+    const fn of(&mut self, way: Way) -> &mut Vec<(u64, Done)> {
         match way {
             Way::Undo => &mut self.undo,
             Way::Redo => &mut self.redo,
         }
     }
 
-    fn put(&mut self, way: Way, done: Done) {
+    fn put(&mut self, way: Way, at: u64, done: Done) {
         let stack = self.of(way);
         if stack.len() >= LIMIT {
             stack.remove(0);
         }
-        stack.push(done);
+        stack.push((at, done));
     }
 }
 
@@ -104,34 +111,40 @@ pub(super) struct Saving {
 #[derive(Default)]
 pub(super) struct Undos {
     lists: HashMap<String, Stacks>,
+    /// The number of the last change.
     last_id: u64,
     /// The checklist in which something is being taken back now.
     busy: Option<String>,
     /// Those that were asked for before the last change was in the file. Each begins once told.
     waiting: VecDeque<flume::Sender<()>>,
-    /// The last change came after whatever else can be taken back, such as a deleted file.
-    is_last: bool,
+    /// The number of the last thing done elsewhere that can be taken back, such as a deleted file.
+    elsewhere: u64,
 }
 
 impl Undos {
+    const fn next_id(&mut self) -> u64 {
+        self.last_id += 1;
+        self.last_id
+    }
+
     /// Something was done in a checklist. With `after`, that took something else back.
-    pub(super) fn note(&mut self, list: &str, after: Option<Way>, done: Done) {
+    pub(super) fn note(&mut self, list: &str, after: Option<Back>, done: Done) {
+        let at = after.map_or_else(|| self.next_id(), |back| back.at);
         let stacks = self.lists.entry(list.to_owned()).or_default();
         if after.is_none() {
             stacks.redo.clear();
         }
-        stacks.put(after.map_or(Way::Undo, Way::other), done);
-        self.is_last = true;
+        stacks.put(after.map_or(Way::Undo, |back| back.way.other()), at, done);
     }
 
     /// Something is about to be saved in a checklist: [`Self::saved`] says what came of it.
     pub(super) fn begin(&mut self, list: &str) -> Saving {
-        self.last_id += 1;
+        let id = self.next_id();
         let stacks = self.lists.entry(list.to_owned()).or_default();
-        stacks.put(Way::Undo, Done::Saving(self.last_id));
+        stacks.put(Way::Undo, id, Done::Saving);
         Saving {
             list: list.to_owned(),
-            id: self.last_id,
+            id,
         }
     }
 
@@ -144,14 +157,13 @@ impl Undos {
         let Some(stacks) = self.lists.get_mut(&saving.list) else {
             return;
         };
-        let is_it = |done: &Done| matches!(done, Done::Saving(id) if *id == saving.id);
+        let is_it = |(id, done): &(u64, Done)| matches!(done, Done::Saving) && *id == saving.id;
         let Some(at) = stacks.undo.iter().position(is_it) else {
             return;
         };
         if let Some(change) = change {
-            stacks.undo[at] = Done::List(Box::new(change), right);
+            stacks.undo[at].1 = Done::List(Box::new(change), right);
             stacks.redo.clear();
-            self.is_last = true;
         } else {
             stacks.undo.remove(at);
         }
@@ -159,11 +171,7 @@ impl Undos {
 
     /// Something else was done that can be taken back, such as deleting a file.
     pub(super) const fn changed_elsewhere(&mut self) {
-        self.is_last = false;
-    }
-
-    pub(super) const fn is_last(&self) -> bool {
-        self.is_last
+        self.elsewhere = self.next_id();
     }
 
     /// Another checklist is shown.
@@ -172,7 +180,7 @@ impl Undos {
     }
 
     fn is_saving(&self, list: &str) -> bool {
-        let saves = |done: &Done| matches!(done, Done::Saving(_));
+        let saves = |(_, done): &(u64, Done)| matches!(done, Done::Saving);
         let stacks = self.lists.get(list);
         stacks.is_some_and(|stacks| stacks.undo.iter().any(saves))
             || self.busy.as_deref() == Some(list)
@@ -184,7 +192,7 @@ impl ProjectPane {
     /// author mode again, and what a user entered until it is not.
     fn applies(&self, done: &Done, cx: &App) -> bool {
         match done {
-            Done::Saving(_) => false,
+            Done::Saving => false,
             Done::Entries { step, .. } => self.may_fill(step, cx),
             Done::Table { step, .. } => self.may_define(step, cx),
             Done::List(change, right) => {
@@ -205,7 +213,19 @@ impl ProjectPane {
             Way::Undo => &stacks.undo,
             Way::Redo => &stacks.redo,
         };
-        stack.iter().rposition(|done| self.applies(done, cx))
+        stack.iter().rposition(|(_, done)| self.applies(done, cx))
+    }
+
+    /// Whether what Undo would take back in the open checklist was done after the last thing
+    /// elsewhere that can be taken back.
+    pub(super) fn undo_is_in_list(&self, cx: &App) -> bool {
+        let list = self.checklist.as_ref();
+        let Some(stacks) = list.and_then(|list| self.undos.lists.get(&list.id)) else {
+            return self.has_typed_answer();
+        };
+        let mut done = stacks.undo.iter().rev();
+        let next = done.find(|(_, done)| matches!(done, Done::Saving) || self.applies(done, cx));
+        next.is_some_and(|(at, _)| *at > self.undos.elsewhere) || self.has_typed_answer()
     }
 
     /// Whether something of the open checklist is still on its way to the file.
@@ -292,9 +312,10 @@ impl ProjectPane {
             self.tell_waiting();
             return;
         };
-        let done = stacks.of(way).remove(at);
+        let (at, done) = stacks.of(way).remove(at);
+        let back = Back { way, at };
         match done {
-            Done::Saving(_) => {}
+            Done::Saving => {}
             Done::Entries { step, both } => {
                 let (was, next) = *both;
                 if let Some(draft) = self.drafts.get_mut(&step) {
@@ -307,12 +328,12 @@ impl ProjectPane {
                     step: step.clone(),
                     both: Box::new((next, was)),
                 };
-                self.undos.note(&list, Some(way), done);
+                self.undos.note(&list, Some(back), done);
                 self.save_step(&step, cx);
                 self.tell_waiting();
             }
-            Done::Table { step, both, moved } => self.put_table_back(step, *both, moved, way, cx),
-            Done::List(change, right) => self.take_list_back(list, change, right, way, window, cx),
+            Done::Table { step, both, moved } => self.put_table_back(step, *both, moved, back, cx),
+            Done::List(change, right) => self.take_list_back(list, change, right, back, window, cx),
         }
         cx.notify();
     }
@@ -322,7 +343,7 @@ impl ProjectPane {
         list: String,
         change: Box<ListChange>,
         right: ChecklistRight,
-        way: Way,
+        back: Back,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -342,14 +363,14 @@ impl ProjectPane {
                 pane.undos.busy = None;
                 match done {
                     Ok(now) => {
-                        let back = Done::List(Box::new(change.reversed()), right);
-                        pane.undos.note(&list, Some(way), back);
+                        let done = Done::List(Box::new(change.reversed()), right);
+                        pane.undos.note(&list, Some(back), done);
                         pane.error = None;
                         pane.show_edited(path, now, window, cx);
                         pane.refresh_lists(cx);
                     }
                     Err(error) => {
-                        pane.not_taken_back(&list, Done::List(change, right), way, &error);
+                        pane.not_taken_back(&list, Done::List(change, right), back, &error);
                     }
                 }
                 pane.tell_waiting();
@@ -361,16 +382,15 @@ impl ProjectPane {
 
     /// Says why a change could not be taken back. It can be tried again, unless what it was about
     /// is another by now: then the ones before it are next.
-    pub(super) fn not_taken_back(&mut self, list: &str, done: Done, way: Way, error: &Error) {
+    pub(super) fn not_taken_back(&mut self, list: &str, done: Done, back: Back, error: &Error) {
         let is_lost = matches!(
             error,
             Error::ChangedSince | Error::StepGone(_) | Error::CellGone
         );
         if !is_lost {
             let stacks = self.undos.lists.entry(list.to_owned()).or_default();
-            stacks.put(way, done);
+            stacks.put(back.way, back.at, done);
         }
-        self.undos.is_last = true;
         self.error = Some(error_text(error));
     }
 

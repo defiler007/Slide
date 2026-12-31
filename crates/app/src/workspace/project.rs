@@ -9533,7 +9533,7 @@ impl ProjectPane {
         if let Some(way) = Way::of(event) {
             // What was done in a checklist only comes back there: with that closed, the file is next.
             let in_list = self.can_step_back(way, cx);
-            let is_last = in_list && self.undos.is_last();
+            let is_last = in_list && self.undo_is_in_list(cx);
             if way == Way::Undo && !is_last && self.last_undo.is_some() {
                 self.undo_delete(window, cx);
                 return;

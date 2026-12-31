@@ -357,6 +357,45 @@ fn undo_leaves_what_a_colleague_changed_since(cx: &mut TestAppContext) {
     assert_eq!(answer(0).comment, "Beside it");
 }
 
+/// Ctrl+Z takes back what was done last, first in the checklist and then a deleted file.
+#[gpui::test]
+fn a_deleted_file_and_changes_of_a_checklist_are_undone_in_turn(cx: &mut TestAppContext) {
+    let desk = Desk::new();
+    let file = desk.list.with_file_name("notes.txt");
+    std::fs::write(&file, b"notes").unwrap();
+    let ids = desk.ids.clone();
+    let (_ws, _view, shell, cx) = open_ready_project(cx, desk.dir.path(), &desk.project);
+    cx.update(|window, _| window.activate_window());
+    *shell.on_op.lock() = Some(Box::new(|op| {
+        if let FileOp::Delete { paths, .. } = op {
+            for path in paths {
+                std::fs::remove_file(path).unwrap();
+            }
+        }
+    }));
+    open_planning(cx, &ids[0]);
+    let none = desk.seen();
+    let yes = desk.after(cx, "yes", |cx| press_drawn(cx, format!("{}-yes", ids[0])));
+    right_click(cx, "project-row-notes.txt");
+    press_drawn(cx, "project-menu-delete".into());
+    if cx.debug_bounds("project-delete-yes").is_some() {
+        press_drawn(cx, "project-delete-yes".into());
+    }
+    wait_for(cx, "the file is deleted", || !file.exists());
+    let_refresh(cx);
+    desk.after(cx, "no", |cx| press_drawn(cx, format!("{}-no", ids[0])));
+    let undone = || shell.undone.lock().len();
+    keys(cx, "ctrl-z");
+    desk.wait(cx, "the later answer is undone", &yes);
+    assert_eq!(undone(), 0);
+    keys(cx, "ctrl-z");
+    wait_for(cx, "the file is put back", || undone() == 1);
+    let_refresh(cx);
+    assert_eq!(desk.seen(), yes, "the answer before it is still there");
+    keys(cx, "ctrl-z");
+    desk.wait(cx, "the first answer is undone", &none);
+}
+
 /// Each checklist keeps what can be undone in it while another one is open.
 #[gpui::test]
 fn undo_waits_in_its_checklist(cx: &mut TestAppContext) {

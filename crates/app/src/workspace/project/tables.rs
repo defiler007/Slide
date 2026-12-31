@@ -36,7 +36,7 @@ use self::builder::Builder;
 use self::formulas::{Copied, Pointed, Sums, bad_text};
 pub(super) use self::formulas::{table_of, table_steps};
 use self::menu::{CellMenu, Sizing, Styling};
-use super::undo::{Done, Way};
+use super::undo::{Back, Done, Way};
 use super::{ProjectPane, actor, error_text};
 use crate::text_input::{InputEvent, TextInput};
 use crate::workspace::sidebar_keys::{FocusNextStop, FocusPrevStop};
@@ -182,7 +182,7 @@ enum Work {
     Edit(Vec<TableEdit>),
     /// Puts the second one in place of the first, and the formulas elsewhere back as they were, for
     /// Undo or Redo.
-    Put(Box<(Table, Table)>, Vec<Moved>, Way),
+    Put(Box<(Table, Table)>, Vec<Moved>, Back),
 }
 
 /// What a table was before a change, with the formulas elsewhere that changed with it.
@@ -1439,10 +1439,10 @@ impl ProjectPane {
         step: String,
         (was, next): (Table, Table),
         moved: Vec<Moved>,
-        way: Way,
+        back: Back,
         cx: &mut Context<Self>,
     ) {
-        self.queue_job(step, Work::Put(Box::new((next, was)), moved, way));
+        self.queue_job(step, Work::Put(Box::new((next, was)), moved, back));
         self.write_next_job(cx);
     }
 
