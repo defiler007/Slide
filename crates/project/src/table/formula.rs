@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use parking_lot::Mutex;
 
@@ -28,6 +28,8 @@ use ironcalc_base::types::CellType;
 use serde::{Deserialize, Serialize};
 
 use super::copied::Place;
+use super::guarded::guard;
+use super::stoppable::{Failed, apart, room, try_apart};
 use super::tagged::{ByTag, Tags, page_name, tags_in};
 use super::{
     CellId, Figure, FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, NumberStyle,
@@ -41,9 +43,10 @@ pub(super) const CLOSE: char = '⟧';
 pub(super) const LONGEST: usize = 8_000;
 /// The longest formula as the engine gets it.
 pub(super) const LONGEST_PLAIN: usize = 4_000;
-/// The engine goes down into a formula with the stack: with a sum of a thousand numbers, further
-/// than the stack of a window's thread goes.
-const STACK: usize = 128 << 20;
+/// How long the formulas of a book can take. A large one is done in a part of a second.
+const LONGEST_WORK: Duration = Duration::from_secs(15);
+/// The same where these formulas took too much before, with other values.
+const LONGEST_AGAIN: Duration = Duration::from_secs(1);
 /// How deep brackets go in a formula.
 pub(super) const DEEPEST: usize = 40;
 /// A cell that is always empty: no table goes that far.
@@ -80,6 +83,8 @@ pub enum Fault {
     ManyTagged,
     /// It goes by a tag that the project does not have.
     TagGone,
+    /// It takes too long, too much memory or too many steps, or makes a text that is too long.
+    TooMuch,
     /// It cannot be read.
     Unreadable,
 }
@@ -94,7 +99,7 @@ impl Fault {
             Self::Circle => "#CIRC!",
             Self::CellGone | Self::NoTable | Self::TagGone => GONE,
             Self::Value | Self::ManyTagged => "#VALUE!",
-            Self::Number => "#NUM!",
+            Self::Number | Self::TooMuch => "#NUM!",
             Self::NotAvailable | Self::NoneTagged => "#N/A",
             Self::Unreadable => "#NAME?",
         }
@@ -109,6 +114,8 @@ impl Fault {
             GONE => Self::CellGone,
             "#NUM!" => Self::Number,
             "#N/A" => Self::NotAvailable,
+            // What `guarded` puts in formulas.
+            "#NULL!" => Self::TooMuch,
             "#NAME?" | "#ERROR!" | "#N/IMPL!" => Self::Unreadable,
             _ => Self::Value,
         }
@@ -1605,16 +1612,18 @@ impl Book {
     /// Has the engine read a formula, with all cells empty.
     fn try_out(&self, at: usize, cell: &CellId, formula: &str) -> Result<(), BadFormula> {
         let plain = self.plain(at, &cell.row, formula, &Hidden::default());
-        let tried = || -> Result<(Figure, bool, bool), String> {
+        let targets = self.taken_by(at, formula, &mut HashSet::new());
+        let targets = targets.into_iter().collect::<BTreeSet<_>>();
+        let mut names: Vec<String> = targets.iter().map(|ix| format!("T{ix}")).collect();
+        let tags = tags_in(formula).collect::<BTreeSet<_>>();
+        names.extend(tags.into_iter().map(page_name));
+        let tried = move || -> Result<(Figure, bool, bool), Failed> {
             let mut model = Model::new_empty("try", "en", "UTC", "en")?;
-            let targets = self.taken_by(at, formula, &mut HashSet::new());
-            for ix in targets.into_iter().collect::<BTreeSet<_>>() {
-                model.add_sheet(&format!("T{ix}"))?;
-            }
-            for tag in tags_in(formula).collect::<BTreeSet<_>>() {
-                model.add_sheet(&page_name(tag))?;
+            for name in names {
+                model.add_sheet(&name)?;
             }
             model.set_user_input(0, 1, 1, plain.text)?;
+            guard(&mut model, false);
             model.evaluate();
             let more = [(1, 2), (2, 1)].into_iter().any(|(row, column)| {
                 let value = model.get_cell_value_by_index(0, row, column);
@@ -1625,11 +1634,14 @@ impl Book {
             let broken = matches!(value, CellValue::String(sign) if sign == "#ERROR!");
             Ok((result(&model, 0, 1, 1)?, more, broken))
         };
-        match with_room(tried) {
+        match try_apart(tried) {
             Ok((_, true, _)) => Err(BadFormula::ManyValues),
-            Err(_) | Ok((Figure::Fault(Fault::Unreadable), _, true)) => Err(BadFormula::Unreadable),
+            Err(Failed::Broken) | Ok((Figure::Fault(Fault::Unreadable), _, true)) => {
+                Err(BadFormula::Unreadable)
+            }
             Ok((Figure::Fault(Fault::Unreadable), ..)) => Err(BadFormula::NoFunction),
-            Ok(_) => Ok(()),
+            // What takes too much is taken: its cell says so.
+            Err(Failed::TooMuch) | Ok(_) => Ok(()),
         }
     }
 
@@ -1736,22 +1748,6 @@ impl Book {
     }
 }
 
-/// Runs the engine with enough of a stack.
-pub(super) fn with_room<T: Send>(
-    work: impl FnOnce() -> Result<T, String> + Send,
-) -> Result<T, String> {
-    std::thread::scope(|scope| {
-        let thread = std::thread::Builder::new()
-            .name("formulas".to_owned())
-            .stack_size(STACK)
-            .spawn_scoped(scope, work);
-        let thread = thread.map_err(|error| error.to_string())?;
-        thread
-            .join()
-            .unwrap_or_else(|_| Err("the engine failed".to_owned()))
-    })
-}
-
 /// What the engine gets in a cell.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Put {
@@ -1778,22 +1774,26 @@ fn zone_here() -> String {
     iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".to_owned())
 }
 
-type Known = VecDeque<(Asked, Arc<Vec<Figure>>)>;
+type Known = VecDeque<(Arc<Asked>, Arc<Vec<Figure>>)>;
 
 /// What was worked out last. A window asks for the same with every frame it draws.
 static KNOWN: LazyLock<Mutex<Known>> = LazyLock::new(Mutex::default);
 /// How much of that is kept.
 const MOST_KNOWN: usize = 12;
 
+/// What was given up, and whether that is so without the formulas that can take much as well. It is
+/// not tried again each minute.
+static TOO_MUCH: Mutex<VecDeque<(Arc<Asked>, bool)>> = Mutex::new(VecDeque::new());
+
 /// What the formulas among `puts` come to, in their order. `None` if the engine fails.
 fn figures_of(sheets: Vec<String>, puts: Vec<((u32, i32, i32), Put)>) -> Option<Arc<Vec<Figure>>> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let asked = Asked {
+    let asked = Arc::new(Asked {
         sheets,
         puts,
         minute: now.map_or(0, |now| now.as_secs() / 60),
         zone: zone_here(),
-    };
+    });
     let known = |held: &Known| {
         let held = held.iter().find(|(was, _)| *was == asked)?;
         Some(Arc::clone(&held.1))
@@ -1802,7 +1802,7 @@ fn figures_of(sheets: Vec<String>, puts: Vec<((u32, i32, i32), Put)>) -> Option<
     if before.is_some() {
         return before;
     }
-    let figures = Arc::new(with_room(|| engine(&asked)).ok()?);
+    let figures = Arc::new(worked_out(&asked)?);
     let mut held = KNOWN.lock();
     held.truncate(MOST_KNOWN - 1);
     held.push_front((asked, Arc::clone(&figures)));
@@ -1810,7 +1810,71 @@ fn figures_of(sheets: Vec<String>, puts: Vec<((u32, i32, i32), Put)>) -> Option<
     Some(figures)
 }
 
-fn engine(asked: &Asked) -> Result<Vec<Figure>, String> {
+/// Which formulas are worked out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Run {
+    All,
+    /// Those that are done soon. The others come to an error.
+    Light,
+    /// The same after all took too much: it is no use if those are all.
+    LightOnly,
+}
+
+impl Asked {
+    /// Whether nothing but the time is another.
+    fn is_same(&self, other: &Self) -> bool {
+        self.sheets == other.sheets && self.puts == other.puts
+    }
+
+    fn formulas(&self) -> impl Iterator<Item = &((u32, i32, i32), Put)> {
+        let formulas = self.puts.iter();
+        formulas.filter(|(_, what)| matches!(what, Put::Formula(_)))
+    }
+}
+
+/// Has the engine work out all formulas, or what it can if they take too much.
+fn worked_out(asked: &Arc<Asked>) -> Option<Vec<Figure>> {
+    let (even_light, limit) = {
+        let held = TOO_MUCH.lock();
+        let same = held.iter().find(|(was, _)| was.is_same(asked));
+        let same = same.map(|(_, even_light)| *even_light);
+        let alike = held
+            .iter()
+            .any(|(was, _)| was.formulas().eq(asked.formulas()));
+        drop(held);
+        let limit = if alike { LONGEST_AGAIN } else { LONGEST_WORK };
+        (same, limit)
+    };
+    let run = |which| {
+        let memory = room(which != Run::All).ok_or(Failed::TooMuch)?;
+        let asked = Arc::clone(asked);
+        apart(limit, memory, move || engine(&asked, which))
+    };
+    let result = match even_light {
+        Some(true) => Err(Failed::TooMuch),
+        Some(false) => run(Run::LightOnly),
+        None if room(false).is_none() => run(Run::Light),
+        None => run(Run::All).or_else(|failed| {
+            if failed == Failed::Broken {
+                return Err(failed);
+            }
+            let light = run(Run::LightOnly);
+            let mut held = TOO_MUCH.lock();
+            held.truncate(MOST_KNOWN - 1);
+            held.push_front((Arc::clone(asked), light == Err(Failed::TooMuch)));
+            light
+        }),
+    };
+    match result {
+        Err(Failed::TooMuch) => {
+            let figures = asked.formulas().map(|_| Figure::Fault(Fault::TooMuch));
+            Some(figures.collect())
+        }
+        result => result.ok(),
+    }
+}
+
+fn engine(asked: &Asked, which: Run) -> Result<Vec<Figure>, Failed> {
     // Without a model no formula would have a result, just for a zone that the engine lacks.
     let mut model = Model::new_empty("book", "en", &asked.zone, "en")
         .or_else(|_| Model::new_empty("book", "en", "UTC", "en"))?;
@@ -1828,12 +1892,14 @@ fn engine(asked: &Asked) -> Result<Vec<Figure>, String> {
             Put::Text(text) => model.update_cell_with_text(*page, *row, *column, text)?,
         }
     }
+    let left_out = guard(&mut model, which != Run::All);
+    if which == Run::LightOnly && !left_out {
+        return Err(Failed::TooMuch);
+    }
     model.evaluate();
-    let formulas = asked.puts.iter();
-    let formulas = formulas.filter(|(_, what)| matches!(what, Put::Formula(_)));
-    formulas
-        .map(|((page, row, column), _)| result(&model, *page, *row, *column))
-        .collect()
+    let figures = asked.formulas();
+    let figures = figures.map(|((page, row, column), _)| result(&model, *page, *row, *column));
+    Ok(figures.collect::<Result<_, _>>()?)
 }
 
 /// The id as far from `id` as `to` is from `from`. One that means nothing if there is none.
@@ -2309,7 +2375,7 @@ mod tests {
             minute: 0,
             zone: zone.to_owned(),
         };
-        match engine(&asked).unwrap()[0] {
+        match engine(&asked, Run::All).unwrap()[0] {
             Figure::Number(number, _) => number,
             ref other => panic!("{formula} in {zone}: {other:?}"),
         }
@@ -2328,6 +2394,145 @@ mod tests {
     fn a_zone_that_the_engine_lacks_leaves_the_results() {
         let apart = told("=NOW()", "Atlantis/Capital") - told("=NOW()", "UTC");
         assert!(apart.abs() < 0.01, "{apart}");
+    }
+
+    /// What formulas come to beside the numbers 1E14, 5E13, 5, 2 and 3 and a text in column A.
+    fn come_to(formulas: &[&str]) -> Vec<Figure> {
+        let numbers = (1..).zip([1e14, 5e13, 5., 2., 3.]);
+        let numbers = numbers.map(|(row, number)| ((1, row, 1), Put::Number(number)));
+        let text = ((1, 6, 1), Put::Text("a-b-c".to_owned()));
+        let formulas = (1..).zip(formulas);
+        let formulas =
+            formulas.map(|(row, formula)| ((1, row, 3), Put::Formula((*formula).to_owned())));
+        let puts = numbers.chain([text]).chain(formulas).collect();
+        figures_of(vec!["T1".to_owned()], puts).unwrap().to_vec()
+    }
+
+    #[test]
+    fn a_number_that_is_too_large_for_a_function_is_a_fault() {
+        let formulas = [
+            "=FACT(A1)",
+            "=FACT(1E15)",
+            "=FACT(171)",
+            "=IF(A1>5,SUM(1,FACT(A1)),0)",
+            "=FACTDOUBLE(A1)",
+            "=COMBIN(A1,A2)",
+            "=COMBINA(A1,A2)",
+            "=PERMUT(A1,A2)",
+            "=MULTINOMIAL(A1,A2)",
+            "=HYPGEOM.DIST(A2/10,A2,A2,A1,TRUE)",
+            "=BASE(7,2,A1)",
+            "=T.INV.2T(0.05,A1)",
+            "=F.INV(0.05,A1,A1)",
+            "=BETA.INV(0.05,1,A1)",
+            "=GAMMA.INV(0.05,A1,1)",
+            "=CONFIDENCE.T(0.05,1,A1)",
+            "=BESSELJ(1,A1)",
+            "=DB(1000,1,A1,A2)",
+            "=DATE(2026,A1,1)",
+        ];
+        for (formula, figure) in formulas.iter().zip(come_to(&formulas)) {
+            assert_eq!(figure, Figure::Fault(Fault::Number), "{formula}");
+        }
+    }
+
+    #[test]
+    fn a_formula_without_an_end_is_a_fault() {
+        let formulas = [
+            "=LET(f,LAMBDA(g,n,g(g,n+1)),f(f,1))",
+            "=LET(f,LAMBDA(g,n,SUM(MAP(n,LAMBDA(x,g(g,x+1))))),f(f,1))",
+            "=SUBSTITUTE(REPT(\"a\",32000),\"a\",REPT(\"b\",32000))",
+            "=LEN(REDUCE(A6,SEQUENCE(100),LAMBDA(text,n,text&text)))",
+            "=ROWS(EXPAND(1,A1,A1))",
+            "=ROWS(WRAPROWS(1,A1))",
+        ];
+        for (formula, figure) in formulas.iter().zip(come_to(&formulas)) {
+            assert_eq!(figure, Figure::Fault(Fault::TooMuch), "{formula}");
+        }
+    }
+
+    #[test]
+    fn ordinary_formulas_with_limits_come_to_the_same() {
+        let all = [
+            ("=FACT(A3)", 120.),
+            ("=FACT(A3+0.9)", 120.),
+            ("=SUM(FACT(A3:A5))", 128.),
+            ("=FACTDOUBLE(7)", 105.),
+            ("=COMBIN(A3,A4)", 10.),
+            ("=COMBIN(A1,A1-1)", 1e14),
+            ("=PERMUT(A3,A4)", 20.),
+            ("=MULTINOMIAL(A3:A5)", 2520.),
+            ("=LEN(SUBSTITUTE(A6,\"-\",\", \"))", 7.),
+            ("=LEN(SUBSTITUTE(A6,\"-\",\", \",2))", 6.),
+            ("=LEN(REPT(\"a\",32000)&REPT(\"b\",32000))", 64000.),
+            ("=LEN(TEXTJOIN(\", \",TRUE,A3:A6))", 14.),
+            ("=SUM(MAP(A3:A5,LAMBDA(x,x*2)))", 20.),
+            ("=LET(twice,LAMBDA(x,x*2),SUM(MAP(A3:A5,twice)))", 20.),
+            ("=REDUCE(1,A3:A5,LAMBDA(all,x,all*x))", 30.),
+            ("=SUM(BYROW(A3:A5,LAMBDA(row,SUM(row)+1)))", 13.),
+            ("=SUM(SCAN(0,A3:A5,LAMBDA(all,x,all+x)))", 22.),
+            ("=SUM(MAKEARRAY(2,2,LAMBDA(row,column,row*column)))", 9.),
+            ("=LAMBDA(x,y,x-y)(A3,A4)", 3.),
+            (
+                "=LET(twice,LAMBDA(f,x,f(f(x))),twice(LAMBDA(y,y*3),A3))",
+                45.,
+            ),
+            ("=LET(f,LAMBDA(g,n,IF(n<2,1,n*g(g,n-1))),f(f,A3))", 120.),
+            ("=LET(f,LAMBDA(g,n,IF(n<1,0,1+g(g,n-1))),f(f,1500))", 1500.),
+            ("=IFERROR(LET(f,LAMBDA(g,n,g(g,n+1)),f(f,1)),7)", 7.),
+            ("=ROWS(EXPAND(A3:A5,4,2,0))", 4.),
+            ("=NETWORKDAYS(DATE(2026,1,1),DATE(2026,1,31),A3:A5)", 22.),
+        ];
+        let formulas = all.map(|(formula, _)| formula);
+        for ((formula, is), figure) in all.iter().zip(come_to(&formulas)) {
+            let right = matches!(figure, Figure::Number(number, _) if (number - is).abs() < 1e-6);
+            assert!(right, "{formula}: {figure:?}");
+        }
+    }
+
+    /// Each of the cells has the text above twice.
+    #[test]
+    fn a_text_that_doubles_from_cell_to_cell_gets_no_longer_than_allowed() {
+        let texts = (2..=40).map(|row| {
+            let above = row - 1;
+            ((1, row, 1), Put::Formula(format!("=A{above}&A{above}")))
+        });
+        let first = ((1, 1, 1), Put::Text("abc".to_owned()));
+        let last = ((1, 1, 2), Put::Formula("=LEN(A10)".to_owned()));
+        let puts = std::iter::once(first).chain(texts).chain([last]).collect();
+        let made = figures_of(vec!["T1".to_owned()], puts).unwrap();
+        assert_eq!(made[0], Figure::Text("abcabc".to_owned()));
+        assert_eq!(made[38], Figure::Fault(Fault::TooMuch));
+        assert!(matches!(made[39], Figure::Number(1536., _)), "{made:?}");
+    }
+
+    /// One of them takes more memory than there is for all.
+    #[test]
+    fn the_other_formulas_go_on_when_one_takes_too_much() {
+        let book = |first: f64| {
+            let large = "=SUM(SEQUENCE(1000000)+TRANSPOSE(SEQUENCE(1000000)))";
+            let puts = vec![
+                ((1, 1, 1), Put::Number(first)),
+                ((1, 1, 2), Put::Formula(large.to_owned())),
+                ((1, 1, 3), Put::Formula("=A1*2".to_owned())),
+                ((1, 1, 4), Put::Formula("=B1+1".to_owned())),
+            ];
+            figures_of(vec!["T1".to_owned()], puts).unwrap()
+        };
+        for first in [4., 5.] {
+            let made = book(first);
+            assert_eq!(made[0], Figure::Fault(Fault::TooMuch));
+            let twice = first * 2.;
+            assert!(
+                matches!(made[1], Figure::Number(is, _) if (is - twice).abs() < 1e-9),
+                "{made:?}"
+            );
+            assert_eq!(made[2], Figure::Fault(Fault::TooMuch));
+        }
+        // Nor does it take from the formulas of others.
+        let other = Put::Formula("=SUM(MAP(SEQUENCE(3),LAMBDA(x,x*2)))".to_owned());
+        let made = figures_of(vec!["T1".to_owned()], vec![((1, 1, 1), other)]).unwrap();
+        assert!(matches!(made[0], Figure::Number(12., _)), "{made:?}");
     }
 
     /// Where the PC is in the zone `UTC` this says nothing.

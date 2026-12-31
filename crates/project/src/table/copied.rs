@@ -19,7 +19,9 @@ use ironcalc_base::Model;
 use ironcalc_base::cell::CellValue;
 
 use super::figures::plain;
-use super::formula::{CLOSE, DEEPEST, Fault, LONGEST_PLAIN, OPEN, copied_link, result, with_room};
+use super::formula::{CLOSE, DEEPEST, Fault, LONGEST_PLAIN, OPEN, copied_link, result};
+use super::guarded::guard;
+use super::stoppable::{Failed, try_apart};
 use super::tagged::ByTag;
 use super::{CellId, Figure, Shape, column_name};
 
@@ -252,7 +254,8 @@ impl CopiedSheet {
             return out;
         }
         let plain: Vec<String> = read.iter().map(|one| one.1.for_engine()).collect();
-        let results = with_room(|| try_out(cells, &plain)).unwrap_or_default();
+        let own = cells.to_vec();
+        let results = try_apart(move || try_out(&own, &plain)).unwrap_or_default();
         let kept = read.into_iter().zip(results);
         out.formulas = kept
             .filter(|((_, _, wanted, shown), result)| {
@@ -334,7 +337,7 @@ fn is_same(result: &Figure, wanted: &Figure, shown: &Figure) -> bool {
 
 /// What each of the formulas comes to with the `cells` as they will be. `None` for one that cannot
 /// be read, or fills more cells than its own.
-fn try_out(cells: &[Vec<String>], formulas: &[String]) -> Result<Vec<Option<Figure>>, String> {
+fn try_out(cells: &[Vec<String>], formulas: &[String]) -> Result<Vec<Option<Figure>>, Failed> {
     let mut model = Model::new_empty("try", "en", "UTC", "en")?;
     model.add_sheet("T0")?;
     for (row, line) in (1..).zip(cells) {
@@ -353,6 +356,7 @@ fn try_out(cells: &[Vec<String>], formulas: &[String]) -> Result<Vec<Option<Figu
     for (row, formula) in (1..).step_by(2).zip(formulas) {
         put.push(model.set_user_input(0, row, 1, formula.clone()).is_ok());
     }
+    guard(&mut model, false);
     model.evaluate();
     let results = (1..).step_by(2).zip(put).map(|(row, put)| {
         let more = [(row, 2), (row + 1, 1)].into_iter().any(|(row, column)| {

@@ -879,3 +879,34 @@ fn a_formula_is_copied_with_what_is_left_of_its_range() {
         "=SUM('LOA'!A2:A4)"
     );
 }
+
+/// Someone types a zero too many, or a checklist comes from elsewhere with a formula that nobody
+/// could type here.
+#[test]
+fn a_formula_that_takes_too_much_is_a_fault_and_the_others_go_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let list = list(&root(dir.path()), "Large", &["LAR-001"]);
+    let cells = [
+        ("A1", "100000000000000"),
+        ("B1", "=FACT(A1)"),
+        ("B2", "=COMBIN(A1,A1/2)"),
+        ("B3", "=A1/2"),
+        (
+            "B4",
+            "=LEN(SUBSTITUTE(REPT(\"a\",32000),\"a\",REPT(\"b\",32000)))",
+        ),
+    ];
+    write(&[&list], "LAR-001", &cells);
+    let table = step(&load_checklist(&list).unwrap(), "LAR-001");
+    let endless = "=LET(f,LAMBDA(g,n,g(g,n+1)),f(f,1))".to_owned();
+    let edit = TableEdit::Write(vec![(id(&table, "B5"), endless)]);
+    edit_table(&list, &table.id, &[edit], &me()).unwrap();
+    let figure = |place| figure(&[&list], "LAR-001", place);
+    assert_eq!(figure("B1"), Figure::Fault(Fault::Number));
+    assert_eq!(figure("B2"), Figure::Fault(Fault::Number));
+    assert!(matches!(figure("B3"), Figure::Number(5e13, _)));
+    assert_eq!(figure("B4"), Figure::Fault(Fault::TooMuch));
+    assert_eq!(figure("B5"), Figure::Fault(Fault::TooMuch));
+    write(&[&list], "LAR-001", &[("A1", "10")]);
+    assert_eq!(shown(&[&list], "LAR-001", "B1"), "3628800");
+}

@@ -20,7 +20,9 @@ mod figures;
 mod formula;
 mod frozen;
 mod gone;
+mod guarded;
 mod outline;
+mod stoppable;
 mod tagged;
 
 use std::collections::{BTreeMap, BTreeSet};

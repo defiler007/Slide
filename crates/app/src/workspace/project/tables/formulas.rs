@@ -201,6 +201,7 @@ pub(super) fn fault_text(fault: Fault) -> String {
         Fault::NoTable => t!("table.fault_table"),
         Fault::Value => t!("table.fault_value"),
         Fault::Number => t!("table.fault_number"),
+        Fault::TooMuch => t!("table.fault_too_much"),
         Fault::NotAvailable => t!("table.fault_none"),
         Fault::NoneTagged => t!("table.fault_none_tagged"),
         Fault::ManyTagged => t!("table.fault_many_tagged"),

@@ -1333,6 +1333,24 @@ table.fault_number:
   uk: "Результат неможливий або завеликий"
   el-GR: "Το αποτέλεσμα δεν είναι δυνατό ή είναι πολύ μεγάλο"
 
+table.fault_too_much:
+  en: "The formula takes too long or too much memory. Make it simpler or use smaller numbers"
+  zh-TW: "公式耗時過長或佔用過多記憶體。請簡化公式或使用較小的數字"
+  zh-CN: "公式耗时过长或占用过多内存。请简化公式或使用较小的数字"
+  de: "Die Formel braucht zu lange oder zu viel Speicher. Vereinfachen Sie sie oder verwenden Sie kleinere Zahlen"
+  es: "La fórmula tarda demasiado o usa demasiada memoria. Simplifícala o usa números más pequeños"
+  pt-BR: "A fórmula demora demais ou usa memória demais. Simplifique-a ou use números menores"
+  ja: "数式の計算に時間またはメモリがかかりすぎます。数式を簡単にするか、小さい数値を使ってください"
+  ru: "Формула требует слишком много времени или памяти. Упростите её или используйте меньшие числа"
+  fr: "La formule prend trop de temps ou de mémoire. Simplifiez-la ou utilisez des nombres plus petits"
+  ko: "수식 계산에 시간이나 메모리가 너무 많이 듭니다. 수식을 간단하게 하거나 더 작은 숫자를 사용하세요"
+  th: "สูตรใช้เวลาหรือหน่วยความจำมากเกินไป ทำสูตรให้ง่ายขึ้นหรือใช้ตัวเลขที่เล็กลง"
+  vi: "Công thức mất quá nhiều thời gian hoặc bộ nhớ. Hãy đơn giản hóa công thức hoặc dùng số nhỏ hơn"
+  it: "La formula richiede troppo tempo o troppa memoria. Semplificala o usa numeri più piccoli"
+  pl: "Formuła zajmuje zbyt dużo czasu lub pamięci. Uprość ją lub użyj mniejszych liczb"
+  uk: "Формула потребує забагато часу або пам’яті. Спростіть її або використайте менші числа"
+  el-GR: "Ο τύπος χρειάζεται πολύ χρόνο ή πολλή μνήμη. Απλοποιήστε τον ή χρησιμοποιήστε μικρότερους αριθμούς"
+
 table.fault_none:
   en: "This formula found nothing"
   zh-TW: "這個公式找不到任何內容"
