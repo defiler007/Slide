@@ -11,6 +11,7 @@
 //! - Projects are only read: nothing here writes in one, or takes a lock in it.
 //! - What cannot be read keeps the value it had, with word of why.
 
+mod elsewhere;
 mod links;
 mod live;
 mod names;
@@ -20,6 +21,7 @@ mod source;
 mod tables;
 mod work_out;
 
+pub use elsewhere::Elsewhere;
 pub use links::link_to;
 pub use live::{Live, Update};
 pub use names::{BadEntry, Named, Names, Part};

@@ -16,6 +16,8 @@ use crate::doc_cells;
 
 /// Adds or changes a cell.
 pub(crate) const PUT: &str = "slide.putCell";
+/// Ties the report to its project in another place, or to another project.
+pub(crate) const TIE: &str = "slide.tie";
 const INSERT: &str = "slide.insert";
 const EDIT: &str = "slide.edit";
 const PROPERTIES: &str = "slide.properties";
@@ -208,6 +210,7 @@ pub(crate) fn add_to(session: &mut Session) {
     }
     all.extend([
         CommandSpec::new(PUT, "Slide Cell", place, doc_cells::put),
+        CommandSpec::new(TIE, "Project of the Slide Cells", place, doc_cells::tie),
         CommandSpec::new(INSERT, "Insert Slide Cell", place, |_, _| ask(Ask::Insert)).pure(),
         CommandSpec::new(EDIT, "Edit Cell", place, |_, _| ask(Ask::Edit))
             .pure()

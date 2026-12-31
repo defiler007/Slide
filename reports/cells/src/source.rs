@@ -10,11 +10,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use arke_project::{
-    AnswerType, AnswerValue, Book, CellId, Checklist, Error, Fault, Figure, Grid, GridCell, Group,
-    NumberStyle, OpenProject, Placed, ProjectTag, Shape, Step, TreeItem, Verdict, attach_signed,
-    choice_word, column_name, docs_dir, is_list_path, list_tree, load_project, read_list,
-    tags_over, was_checklist,
+    AnswerType, AnswerValue, Book, CellId, Checklist, DATA_DIR, Error, FORMAT_VERSION, Fault,
+    Figure, Grid, GridCell, Group, NumberStyle, OpenProject, PROJECT_STATE, Placed, ProjectTag,
+    Shape, Step, TreeItem, Verdict, attach_signed, choice_word, column_name, docs_dir,
+    is_list_path, list_tree, load_project, read_list, slide_file, tags_over, was_checklist,
 };
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 
 use crate::record::{Held, Kind, Tag, Value};
 use crate::work_out::text;
@@ -30,6 +32,10 @@ pub enum Gone {
     Project,
     /// The project cannot be read at the moment.
     Unreadable,
+    /// A newer version of Slide made the project, or changed it.
+    Newer,
+    /// It comes from another project than the one that the report is in.
+    Elsewhere,
     /// The project has no such checklist any more.
     List,
     /// The checklist has no such step any more.
@@ -86,6 +92,57 @@ pub fn find_project(id: &str, places: &[PathBuf]) -> Option<OpenProject> {
     })
 }
 
+/// What the entry file of a project says, also if this program knows no more of the project.
+#[derive(Deserialize)]
+pub(crate) struct Head {
+    format: u32,
+    pub(crate) id: String,
+    pub(crate) name: String,
+}
+
+pub(crate) fn head(root: &Path) -> Option<Head> {
+    read_json(&slide_file(root)?)
+}
+
+fn read_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+/// Whether `root` was written in a format from after this program.
+fn is_newer(root: &Path) -> bool {
+    #[derive(Deserialize)]
+    struct Format {
+        format: u32,
+    }
+    let state = root.join(DATA_DIR).join(PROJECT_STATE);
+    let state = read_json::<Format>(&state).map(|state| state.format);
+    let own = head(root).map(|head| head.format);
+    own.max(state) > Some(FORMAT_VERSION)
+}
+
+/// Why the project with this id cannot be read, if it is there: around one of `places`, or at
+/// `last`, where it was. Of one whose entry file is damaged only that place says which it is: a
+/// folder around a report may have nothing to do with it.
+pub(crate) fn unreadable(id: &str, places: &[PathBuf], last: Option<&Path>) -> Option<Gone> {
+    let around = places.iter().flat_map(|place| place.ancestors());
+    around.chain(last).find_map(|folder| {
+        if matches!(project_at(folder), Ok(_) | Err(Error::NotProject(_))) {
+            return None;
+        }
+        // An entry file may also lie alone among the documents of someone.
+        let is_last = last == Some(folder);
+        let is_there = is_last || folder.join(DATA_DIR).is_dir();
+        let is_it = is_there && head(folder).map_or(is_last, |head| head.id == id);
+        is_it.then(|| {
+            if is_newer(folder) {
+                Gone::Newer
+            } else {
+                Gone::Unreadable
+            }
+        })
+    })
+}
+
 /// The project whose folder is `root`, also if it is just being saved.
 pub(crate) fn project_at(root: &Path) -> Result<OpenProject, Error> {
     patient(|| load_project(root))
@@ -100,8 +157,9 @@ pub struct Snapshot {
     verdict: Verdict,
     book: Book,
     tags: Vec<Tag>,
-    /// All checklists were read. A damaged one may be what is missing where something is.
-    is_whole: bool,
+    /// The names of the checklists that could not be read. One may be what is missing where
+    /// something is.
+    damaged: Vec<String>,
     /// The tables that were worked out, by step.
     grids: Mutex<HashMap<String, Arc<Grid>>>,
 }
@@ -119,11 +177,16 @@ impl Snapshot {
         let project = project_at(root)?;
         let mut paths = Vec::new();
         list_paths(&list_tree(root)?, &mut paths);
-        let (mut read, mut is_whole) = (Vec::new(), true);
+        let (mut read, mut damaged) = (Vec::new(), Vec::new());
         for path in paths {
             match patient(|| read_list(&path)) {
                 Ok(list) => read.push((path, list)),
-                Err(Error::Format { .. }) => is_whole &= !was_checklist(&path),
+                Err(Error::Format { .. }) => {
+                    if was_checklist(&path) {
+                        let name = path.file_stem().unwrap_or_default();
+                        damaged.push(name.to_string_lossy().into_owned());
+                    }
+                }
                 Err(why) => return Err(why),
             }
         }
@@ -156,7 +219,7 @@ impl Snapshot {
             verdict,
             book,
             tags,
-            is_whole,
+            damaged,
         })
     }
 
@@ -168,7 +231,7 @@ impl Snapshot {
     /// The tags for a report that has had `last` until now.
     pub(crate) fn tags_after(&self, last: &[Tag]) -> Vec<Tag> {
         let tags = self.tags.iter().map(|tag| {
-            let was = last.iter().find(|was| !self.is_whole && was.id == tag.id);
+            let was = last.iter().find(|was| !self.is_whole() && was.id == tag.id);
             was.unwrap_or(tag).clone()
         });
         tags.collect()
@@ -258,7 +321,7 @@ impl Snapshot {
 
     fn linked(&self, list: &str, step: &str, cell: Option<&CellId>) -> Result<Read, Gone> {
         let found = self.lists.iter().find(|(held, _)| held.id == list);
-        let gone = if self.is_whole {
+        let gone = if self.is_whole() {
             Gone::List
         } else {
             Gone::Unreadable
@@ -297,7 +360,12 @@ impl Snapshot {
 
     /// Whether all checklists could be read. Then what is missing is gone.
     pub(crate) const fn is_whole(&self) -> bool {
-        self.is_whole
+        self.damaged.is_empty()
+    }
+
+    /// The names of the checklists that could not be read.
+    pub(crate) fn damaged(&self) -> &[String] {
+        &self.damaged
     }
 
     /// The table of a step with what its formulas come to. `None` for one without a table.
@@ -345,7 +413,8 @@ impl Snapshot {
         let grid = self.grid(step).ok_or(Gone::Cell)?;
         let cell = grid.cell(cell).ok_or(Gone::Cell)?;
         let gone = Fault::CellGone.sign();
-        if !self.is_whole && matches!(&cell.figure, Figure::Fault(fault) if fault.sign() == gone) {
+        if !self.is_whole() && matches!(&cell.figure, Figure::Fault(fault) if fault.sign() == gone)
+        {
             return Err(Gone::Unreadable);
         }
         Ok(Read {

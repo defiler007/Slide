@@ -117,6 +117,15 @@ pub(crate) fn keep_place(session: &mut Session, root: &Path) {
     }
 }
 
+/// The command that ties the report to its project in another place, or to another project. The
+/// document shows the same until that was read.
+pub(crate) fn tie(session: &mut Session, value: &Value) -> CmdResult {
+    let report: Report = serde_json::from_value(value["report"].clone())
+        .map_err(|why| CmdError::Params(why.to_string()))?;
+    keep(&mut session.doc, &report).map_err(CmdError::Failed)?;
+    Ok(Value::Null)
+}
+
 /// Forgets the cells that are no longer in the text, unless a formula works with them: nobody who
 /// gets the file should find their values. For a document that was just opened, as undo could bring
 /// them back.

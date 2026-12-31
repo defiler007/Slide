@@ -476,12 +476,12 @@ fn the_dialog_of_the_project_links_a_lost_cell_anew() {
     });
     window.ask("slide.project");
     window.click(RELINK);
-    assert!(!window.has_dialog());
     window.wait("the new value", |window| window.text().starts_with("7 "));
     window.wait("one to look at", |window| {
         window.overview().look_at.len() == 1
     });
-    window.ask("slide.project");
+    window.settle();
+    assert!(window.has_dialog(), "there may be more to link");
     assert!(window.shows("It works with ") && !window.has(RELINK));
     window.press(Key::Escape);
     window.run("edit.undo", serde_json::json!({}));

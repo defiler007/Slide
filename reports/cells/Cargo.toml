@@ -11,6 +11,7 @@ publish.workspace = true
 arke-project = { path = "../../crates/project" }
 notify = "8"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [dev-dependencies]
 # As the app has it: without `float_roundtrip` a number may come back as its neighbor.

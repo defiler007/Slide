@@ -7,7 +7,11 @@
 mod field;
 mod functions;
 mod insert;
+mod moved;
 mod source;
+
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 
 use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{
@@ -541,20 +545,50 @@ pub(crate) enum Chosen {
         lost: String,
         now: Standing,
     },
+    /// The project of the report is there now.
+    Moved(ProjectRef),
+    /// To link the report to this project, in which it lies.
+    Link(ProjectRef),
 }
 
 /// Says which project the report is tied to, and which cells need a look.
 pub(crate) struct ProjectDialog {
     overview: Overview,
     picked: Option<Chosen>,
+    /// The cells are being read again. What there was to say of them stays until then, so that a
+    /// list keeps its place.
+    is_waiting: bool,
+    /// Where the project is, once that was chosen.
+    folder: Option<Receiver<Option<PathBuf>>>,
+    trouble: Option<String>,
 }
 
 impl ProjectDialog {
     pub(crate) const fn new(overview: Overview) -> Self {
         Self {
+            is_waiting: !overview.is_read,
             overview,
             picked: None,
+            folder: None,
+            trouble: None,
         }
+    }
+
+    /// Takes how the report is now.
+    pub(crate) fn set(&mut self, overview: Overview) {
+        self.is_waiting = !overview.is_read;
+        if overview.is_read || !self.overview.is_read {
+            self.overview = overview;
+        }
+    }
+
+    /// What is to be done while it stays open.
+    pub(crate) fn take_picked(&mut self) -> Option<Chosen> {
+        self.picked.take()
+    }
+
+    pub(crate) fn say(&mut self, trouble: String) {
+        self.trouble = Some(trouble);
     }
 
     fn body(&mut self, ui: &mut Ui) {
@@ -562,9 +596,14 @@ impl ProjectDialog {
             ui.label(RichText::new(&project.name).strong());
             let path = project.path.display().to_string();
             ui.add(egui::Label::new(path).selectable(true).wrap());
+            self.find(ui);
+            self.link(ui);
         } else {
             ui.label("This report is not tied to a project yet.");
             ui.weak("The first cell that is linked to a checklist ties it to that project.");
+        }
+        if let Some(trouble) = &self.trouble {
+            ui.colored_label(ui.visuals().error_fg_color, trouble);
         }
         ui.separator();
         let count = match self.overview.cells {
@@ -573,11 +612,11 @@ impl ProjectDialog {
             count => format!("The report has {count} cells."),
         };
         ui.label(count);
-        if !self.overview.is_read {
+        if self.is_waiting {
             ui.weak("They are still being read.");
         }
         if self.overview.look_at.is_empty() {
-            if self.overview.cells > 0 && self.overview.is_read {
+            if self.overview.cells > 0 && !self.is_waiting {
                 ui.label("All of them are up to date.");
             }
             return;
@@ -594,6 +633,9 @@ impl ProjectDialog {
                         continue;
                     };
                     let is_taken = ui.horizontal_wrapped(|ui| {
+                        if self.is_waiting {
+                            ui.disable();
+                        }
                         if look.lost.len() > 1 {
                             ui.label(RichText::new(&lost.name).monospace());
                         }
@@ -622,11 +664,18 @@ impl StackDialog for ProjectDialog {
     fn show(&mut self, ui: &mut Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let close = FooterButton::new("Close".to_owned(), DialogRole::Cancel);
         let keys = Keys::new(ui.ctx());
+        // The list of the cells needs room below what there is to say of the project.
+        let has_more = self.overview.is_away || self.overview.around.is_some();
+        let size = if has_more { SIZE } else { LOW };
         let mut shown = Dialog::new("Project of This Report".to_owned())
             .buttons(vec![close])
-            .show(ui, |ui, _| body(ui, LOW, |ui| self.body(ui)));
+            .show(ui, |ui, _| body(ui, size, |ui| self.body(ui)));
         keys.close(ui.ctx(), &mut shown.output, stack.is_top(self.id()), false);
-        if let Some(picked) = self.picked.take() {
+        // All else is done while it stays open.
+        if let Some(picked) = self
+            .picked
+            .take_if(|picked| matches!(picked, Chosen::Go(_)))
+        {
             return Some(DialogResult::Ok(Some(picked)));
         }
         shown.output.result(|| None)

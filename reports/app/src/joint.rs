@@ -9,9 +9,12 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use egui::{Color32, PopupAnchor, Rangef, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId};
+use egui::{
+    Color32, PopupAnchor, Pos2, Rangef, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId,
+};
 use reports_cells::{
-    Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, Report, Shown, Tag, Update,
+    Cell, Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, Report, Shown,
+    Tag, Update, Value,
 };
 use wordcraft_doc::{CharProps, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
@@ -26,9 +29,13 @@ const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
 const OLD: Color32 = Color32::from_rgba_premultiplied(74, 48, 0, 80);
 
-/// The border of each cell, and of one that must be filled in.
+/// The border of each cell, of one that must be filled in or has no result, and of one with an old
+/// value. That one is dashed too, for who does not see the colors.
 const BORDER: Color32 = Color32::from_rgb(47, 111, 208);
 const MISSING: Color32 = Color32::from_rgb(200, 32, 32);
+const OLD_BORDER: Color32 = Color32::from_rgb(160, 84, 0);
+const DASH: f32 = 4.;
+const GAP: f32 = 3.;
 /// The least width of a cell on the page. One without a value has none of its own.
 const LEAST: f32 = 4.;
 const LEAST_MISSING: f32 = 24.;
@@ -50,6 +57,31 @@ fn is_long(cell: &Shown) -> bool {
     is_more && cell.text.contains(is_reversed)
 }
 
+/// What the sign means that a cell has in the place of a result.
+fn fault(cell: &Shown, is_formula: bool) -> Option<String> {
+    let Value::Fault(sign) = &cell.held.value else {
+        return None;
+    };
+    let why = match sign.as_str() {
+        "#DIV/0!" => "it divides by zero or by an empty cell",
+        "#CIRC!" => "it needs its own result",
+        "#REF!" => "a cell, a table or a tag that it works with is not there any more",
+        "#VALUE!" => {
+            "it works with something that is no number, or with a tag that several cells have"
+        }
+        "#NUM!" => "a number is too large, or there is no such number",
+        "#N/A" => "what it looks for was not found",
+        "#NAME?" => "its formula cannot be read",
+        _ => "it has no result",
+    };
+    let of = if is_formula {
+        ""
+    } else {
+        "The checklist itself has an error here. "
+    };
+    Some(format!("{of}{sign}: {why}."))
+}
+
 /// What is followed for a document: all but the values, which change by themselves.
 type Followed = (u64, Option<PathBuf>, Report);
 
@@ -61,6 +93,20 @@ pub(crate) struct Overview {
     pub(crate) is_read: bool,
     pub(crate) cells: usize,
     pub(crate) look_at: Vec<Look>,
+    /// The project was not found.
+    pub(crate) is_away: bool,
+    /// The project that the report lies in, if its cells come from another.
+    pub(crate) around: Option<Around>,
+}
+
+/// The project that a report lies in, but that its cells do not come from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Around {
+    pub(crate) project: ProjectRef,
+    /// How many of the cells in the text come from a project, and how many of those can be linked
+    /// to this one.
+    pub(crate) cells: usize,
+    pub(crate) known: usize,
 }
 
 /// A cell that needs a look.
@@ -80,6 +126,8 @@ pub(crate) const fn reason(gone: Gone) -> &'static str {
     match gone {
         Gone::Project => "The project was not found.",
         Gone::Unreadable => "The project cannot be read now.",
+        Gone::Newer => "The project was made by a newer version of Slide.",
+        Gone::Elsewhere => "It comes from another project than the one that the report is in.",
         Gone::List => "The checklist is no longer in the project.",
         Gone::Step => "The step is no longer in the checklist.",
         Gone::Cell => "The cell is no longer in the table.",
@@ -95,6 +143,7 @@ struct Mark {
     joins: [Option<Rangef>; 2],
     fill: Color32,
     border: Color32,
+    is_dashed: bool,
     /// What there is to say, if the mouse is over it.
     said: Option<(String, Option<String>)>,
 }
@@ -119,6 +168,13 @@ struct Tied {
     named: Option<Vec<Place>>,
     /// Where the project is that was read.
     root: Option<PathBuf>,
+    /// Why the project was not read, and the checklists in it that were not.
+    away: Option<Gone>,
+    damaged: Vec<String>,
+    /// The project that the report lies in, if that is another one.
+    elsewhere: Option<Elsewhere>,
+    /// It was said that some cells have an old value.
+    has_old: bool,
     /// Something in `now` is not in the document yet.
     is_fresh: bool,
     /// Which cells are formulas.
@@ -267,6 +323,7 @@ impl Joint {
             self.places = doc_cells::shown_places(&session.doc);
         }
         doc_cells::keep_plain(session, &mut tied.waiting);
+        said = said.or_else(|| tied.news(&self.places));
         self.seen = Some((here, session.rev()));
         // Another document may have the same trouble.
         if was != (Some(here), tied.trouble.clone()) && tied.trouble.is_some() {
@@ -361,18 +418,7 @@ impl Joint {
                 };
                 pages.iter().flat_map(on).collect()
             };
-            let shown = tied.shown(id);
-            let fill = match (shown.and_then(|cell| cell.gone), tied.formulas.get(id)) {
-                (Some(_), _) | (None, None) => OLD,
-                (None, Some(true)) => WORKED_OUT,
-                (None, Some(false)) => LINKED,
-            };
-            let is_missing = shown.is_some_and(|cell| cell.missing);
-            let (border, least) = if is_missing {
-                (MISSING, LEAST_MISSING)
-            } else {
-                (BORDER, LEAST)
-            };
+            let (fill, border, least) = tied.look_of(id);
             let mut previous: Option<usize> = None;
             for (page, rect) in rects {
                 let corners = [(rect.x, rect.y), (rect.x + rect.w, rect.y + rect.h)];
@@ -396,6 +442,7 @@ impl Joint {
                         joins: [above, None],
                         fill,
                         border,
+                        is_dashed: fill == OLD,
                         said: said.and_then(|_| tied.about(id)),
                     });
                 }
@@ -423,6 +470,10 @@ impl Tied {
             tags: None,
             named: None,
             root: None,
+            away: None,
+            damaged: Vec::new(),
+            elsewhere: None,
+            has_old: false,
             is_fresh: false,
             formulas: HashMap::new(),
             trouble: None,
@@ -438,15 +489,77 @@ impl Tied {
                 self.tags = Some(update.tags);
                 self.named = Some(update.places);
                 self.root = update.root;
+                self.away = update.away;
+                self.damaged = update.damaged;
+                self.elsewhere = update.elsewhere;
                 self.is_fresh = true;
             }
         }
         self.is_fresh
     }
 
+    /// The fill and the border of a cell, and its least width.
+    fn look_of(&self, id: &str) -> (Color32, Color32, f32) {
+        let shown = self.shown(id);
+        let fill = match (shown.and_then(|cell| cell.gone), self.formulas.get(id)) {
+            (Some(_), _) | (None, None) => OLD,
+            (None, Some(true)) => WORKED_OUT,
+            (None, Some(false)) => LINKED,
+        };
+        let is_missing = shown.is_some_and(|cell| cell.missing);
+        let has_fault = shown.is_some_and(|cell| matches!(cell.held.value, Value::Fault(_)));
+        let border = match (is_missing || has_fault, fill) {
+            (true, _) => MISSING,
+            (false, OLD) => OLD_BORDER,
+            _ => BORDER,
+        };
+        let least = if is_missing { LEAST_MISSING } else { LEAST };
+        (fill, border, least)
+    }
+
     fn project(&self) -> Option<&ProjectRef> {
         let (.., report) = self.followed.as_ref()?;
         report.project.as_ref()
+    }
+
+    /// What to say of the cells at `places` once some of them have an old value.
+    fn news(&mut self, places: &[(String, Pos)]) -> Option<String> {
+        if self.now.is_empty() {
+            return None;
+        }
+        let is_in = |cell: &&Shown| places.iter().any(|(id, _)| *id == cell.id);
+        let old = self.now.iter().filter(|cell| cell.gone.is_some());
+        let count = old.filter(is_in).count();
+        if std::mem::replace(&mut self.has_old, count > 0) || count == 0 {
+            return None;
+        }
+        let (cells, show) = if count == 1 {
+            ("cell", "shows")
+        } else {
+            ("cells", "show")
+        };
+        let what = match (&self.elsewhere, self.project()) {
+            (Some(around), Some(project)) => format!(
+                "what is in “{}”, not in “{}”, where this report is",
+                project.name, around.project.name
+            ),
+            _ => "the last value that was known".to_owned(),
+        };
+        Some(format!(
+            "{count} {cells} {show} {what}. On the Slide tab, click the project to see more."
+        ))
+    }
+
+    /// The project that the report lies in, if its cells at `ids` come from another.
+    fn around(&self, ids: &[&String]) -> Option<Around> {
+        let around = self.elsewhere.as_ref()?;
+        let (.., report) = self.followed.as_ref()?;
+        let is_of_project = |id: &&&String| report.cell(id).is_some_and(Cell::is_of_project);
+        Some(Around {
+            project: around.project.clone(),
+            cells: ids.iter().filter(is_of_project).count(),
+            known: ids.iter().filter(|id| around.cells.contains(id)).count(),
+        })
     }
 
     fn overview(&self, places: &[(String, Pos)]) -> Overview {
@@ -460,13 +573,18 @@ impl Tied {
         let look_at = ids.iter().filter_map(|id| {
             let shown = self.shown(id);
             // Of one that a rule hides nothing is wrong.
-            let is_right = |cell: &Shown| cell.gone.is_none() && !cell.missing && !is_long(cell);
+            let is_right = |cell: &Shown| {
+                let has_fault = matches!(cell.held.value, Value::Fault(_));
+                cell.gone.is_none() && !cell.missing && !has_fault && !is_long(cell)
+            };
             let is_wrong = match shown {
                 Some(cell) => !is_right(cell),
                 None => self.trouble.is_some() || !self.formulas.contains_key(*id),
             };
             let (what, why) = self.about(id).filter(|_| is_wrong)?;
-            let lost = shown.map_or_else(Vec::new, |shown| shown.lost.clone());
+            // In another project there is nothing to link to.
+            let own = shown.filter(|shown| shown.gone != Some(Gone::Elsewhere));
+            let lost = own.map_or_else(Vec::new, |shown| shown.lost.clone());
             Some(Look {
                 id: (*id).clone(),
                 what,
@@ -479,6 +597,8 @@ impl Tied {
             is_read: self.now.len() == self.formulas.len(),
             cells: ids.len(),
             look_at: look_at.collect(),
+            is_away: self.away == Some(Gone::Project) && self.project().is_some(),
+            around: self.around(&ids),
         }
     }
 
@@ -513,10 +633,15 @@ impl Tied {
             return Some((what.into(), Some(why.into())));
         }
         let shown = self.shown(id)?;
+        // One that must be filled in is so, but with something wrong.
+        let bad = fault(shown, self.formulas.get(id) == Some(&true));
+        let bad = bad.or_else(|| shown.missing.then(|| NOT_FILLED.to_owned()));
         let why = match shown.gone {
-            Some(gone) if shown.missing => Some(format!("{NOT_FILLED} {}", self.why(shown, gone))),
-            Some(gone) => Some(self.why(shown, gone)),
-            None if shown.missing => Some(NOT_FILLED.to_owned()),
+            Some(gone) => {
+                let why = self.why(shown, gone);
+                Some(bad.map_or_else(|| why.clone(), |bad| format!("{bad} {why}")))
+            }
+            None if bad.is_some() => bad,
             None if shown.hidden => Some(HIDDEN.to_owned()),
             None if is_long(shown) => Some(LONG.to_owned()),
             None => None,
@@ -531,12 +656,25 @@ impl Tied {
             Gone::Project => {
                 let path = project.map(|project| project.path.display().to_string());
                 let path = path.unwrap_or_default();
-                format!("The project “{name}” was not found. It was last in {path}.")
+                format!(
+                    "The project “{name}” was not found. It was last in {path}. If it is \
+                     somewhere else now, click it on the Slide tab, and then “Find the project…”."
+                )
             }
-            Gone::Unreadable => format!(
-                "The project “{name}” cannot be read now. It may be in use, or protected by a \
-                 password."
+            Gone::Unreadable if self.damaged.is_empty() => format!(
+                "The project “{name}” cannot be read now. One of its files may be damaged, in use \
+                 or out of reach. Slide Reports tries again by itself."
             ),
+            Gone::Unreadable => format!(
+                "In the project “{name}”, this cannot be read: {}. It may be damaged, or made by a \
+                 newer version of Slide.",
+                self.damaged.join(", ")
+            ),
+            Gone::Newer => format!(
+                "The project “{name}” was made or changed by a newer version of Slide. Update \
+                 Slide Reports, or start it again if you just did."
+            ),
+            Gone::Elsewhere => return self.why_elsewhere(name),
             Gone::List => format!("The checklist is no longer in the project “{name}”."),
             gone => reason(gone).to_owned(),
         };
@@ -559,6 +697,21 @@ impl Tied {
             ""
         };
         format!("{from}{why} This is the last value that was known.{then}")
+    }
+
+    /// Of a cell that comes from the project `name`, while the report is in another.
+    fn why_elsewhere(&self, name: &str) -> String {
+        let around = self.elsewhere.as_ref();
+        let around = around.map_or("", |around| around.project.name.as_str());
+        let away = if self.away.is_some() {
+            " That cannot be read now, so this is the last value that was known."
+        } else {
+            ""
+        };
+        format!(
+            "This comes from the project or library “{name}”, not from “{around}”, where this \
+             report is.{away} To link it here, click “{name}” on the Slide tab."
+        )
     }
 
     /// Shows the values in the document, which is the one in use for now.
@@ -606,6 +759,8 @@ impl Tied {
         self.formulas = formulas.collect();
         self.now.clear();
         (self.tags, self.named, self.root) = (None, None, None);
+        (self.away, self.elsewhere) = (None, None);
+        self.damaged.clear();
         // The project that the report is in, before the place where it was last.
         let places = session.path.iter().cloned().collect();
         self.number = self.live.follow(report, places);
@@ -632,23 +787,34 @@ fn without(edge: Rangef, join: Option<Rangef>) -> Vec<Rangef> {
     parts.into_iter().filter(|part| part.span() > 1.).collect()
 }
 
+/// Draws a line from one point to another.
+fn line(painter: &egui::Painter, ends: [Pos2; 2], stroke: Stroke, is_dashed: bool) {
+    if is_dashed {
+        painter.extend(egui::Shape::dashed_line(&ends, stroke, DASH, GAP));
+    } else {
+        painter.line_segment(ends, stroke);
+    }
+}
+
 impl Marks {
     fn paint(&self, ui: &egui::Ui) {
         let painter = ui.painter().with_clip_rect(self.view);
         for cell in &self.cells {
             let stroke = Stroke::new(1., cell.border);
-            if cell.joins == [None, None] {
+            if cell.joins == [None, None] && !cell.is_dashed {
                 painter.rect(cell.rect, 2., cell.fill, stroke, StrokeKind::Outside);
                 continue;
             }
             painter.rect_filled(cell.rect, 0., cell.fill);
             for x in [cell.rect.left() - 0.5, cell.rect.right() + 0.5] {
-                painter.vline(x, cell.rect.y_range(), stroke);
+                let ends = [cell.rect.top(), cell.rect.bottom()].map(|y| Pos2::new(x, y));
+                line(&painter, ends, stroke, cell.is_dashed);
             }
             let edges = [cell.rect.top() - 0.5, cell.rect.bottom() + 0.5];
             for (y, join) in edges.into_iter().zip(cell.joins) {
                 for part in without(cell.rect.x_range(), join) {
-                    painter.hline(part, y, stroke);
+                    let ends = [part.min, part.max].map(|x| Pos2::new(x, y));
+                    line(&painter, ends, stroke, cell.is_dashed);
                 }
             }
         }
@@ -818,6 +984,18 @@ mod tests {
         window.point_at(link.center());
         window.settle();
         assert!(window.shows("Receivables · "), "what it is linked to");
+        // A right click there offers what there is to do with a cell.
+        for pressed in [true, false] {
+            window.step(vec![egui::Event::PointerButton {
+                pos: link.center(),
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        window.settle();
+        assert!(window.has("Edit Cell…") && !window.has("Edit Field…"));
+        window.press(egui::Key::Escape);
         window.point_at(link.left_bottom() + Vec2::new(0., 200.));
         window.settle();
         assert!(!window.shows("Receivables · "));
@@ -842,6 +1020,59 @@ mod tests {
         assert_eq!(marks[0].border, MISSING);
         assert!(marks[0].rect.width() >= LEAST_MISSING);
         assert_eq!(window.overview().look_at[0].why, NOT_FILLED);
+    }
+
+    #[test]
+    fn a_cell_without_a_result_needs_a_look() {
+        let client = Client::new();
+        let mut window = report_of(&client);
+        window.link("2400");
+        window.ask("slide.insert");
+        window.write("100/R1");
+        window.click("Insert");
+        window.wait("the values", |window| window.overview().is_read);
+        assert!(window.overview().look_at.is_empty());
+        client.write("B1", "0");
+        window.wait("the fault", |window| window.text().contains("#DIV/0!"));
+        let mut overview = window.overview();
+        let look = overview.look_at.remove(0);
+        assert!(look.why.starts_with("#DIV/0!: it divides"), "{}", look.why);
+        assert_eq!(marked(&mut window)[1].border, MISSING);
+        window.ask("slide.project");
+        assert!(!window.shows("All of them are up to date."));
+        // It is filled in, but with that.
+        window.click("Close");
+        window.ask("slide.properties");
+        window.click_box("Must be filled in");
+        window.click("Change");
+        window.wait("the values", |window| window.overview().is_read);
+        assert_eq!(window.overview().look_at, [look]);
+    }
+
+    #[test]
+    fn old_values_are_seen_without_colors_and_said_once() {
+        let client = Client::new();
+        let mut window = report_of(&client);
+        window.link("2400");
+        window.write(" ");
+        window.link("5%");
+        window.wait("the values", |window| window.overview().is_read);
+        assert!(marked(&mut window).iter().all(|mark| !mark.is_dashed));
+        let table = std::slice::from_ref(&client.table);
+        arke_project::delete_steps(&client.path, table, &me()).unwrap();
+        window.wait("the cells to go", |window| {
+            window.overview().look_at.len() == 2
+        });
+        let marks = marked(&mut window);
+        assert!(marks.iter().all(|mark| mark.is_dashed));
+        assert!(marks.iter().all(|mark| mark.border == OLD_BORDER));
+        let said = "2 cells show the last value that was known.";
+        assert!(window.shows(said));
+        window.app.word.status_long("Something else");
+        window.run("text.insert", serde_json::json!({"text": "More"}));
+        window.link("PLA-101  Name of the client  →  Alpha");
+        window.wait("the values", |window| window.overview().is_read);
+        assert!(!window.shows(said) && !window.shows("cells show the last value"));
     }
 
     #[test]
@@ -968,6 +1199,16 @@ mod tests {
         joint.now[2].gone = Some(Gone::Project);
         let why = joint.about("c").unwrap().1.unwrap();
         assert!(why.contains("“Client” was not found") && why.contains("somewhere"));
+        assert!(why.contains("Find the project…"));
+        joint.now[2].gone = Some(Gone::Unreadable);
+        let why = joint.about("c").unwrap().1.unwrap();
+        assert!(why.contains("tries again") && !why.contains("password"));
+        joint.damaged = vec!["Loans".into()];
+        let why = joint.about("c").unwrap().1.unwrap();
+        assert!(why.contains("this cannot be read: Loans."), "{why}");
+        joint.now[2].gone = Some(Gone::Newer);
+        let why = joint.about("c").unwrap().1.unwrap();
+        assert!(why.contains("newer version of Slide"), "{why}");
         joint.now[2].hidden = false;
         joint.now[2].gone = None;
         let place = |id: &str| (id.to_owned(), Pos::body(0, 0));

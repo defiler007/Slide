@@ -68,6 +68,17 @@ pub fn work_out(
     source: Result<&Snapshot, Gone>,
     style: &NumberStyle,
 ) -> Vec<Shown> {
+    work_out_at(report, source, style, false)
+}
+
+/// As [`work_out`]. If the report `is_elsewhere`, in another project than `source`, all that comes
+/// from there says so.
+pub(crate) fn work_out_at(
+    report: &Report,
+    source: Result<&Snapshot, Gone>,
+    style: &NumberStyle,
+    is_elsewhere: bool,
+) -> Vec<Shown> {
     let found = look_up(report, source);
     let mut now = report.clone();
     now.places = found.iter().map(|found| found.place.clone()).collect();
@@ -87,6 +98,11 @@ pub fn work_out(
             None => {}
         }
         let gone = gone.or_else(|| out_of_date(cell, &found, source));
+        let gone = if is_elsewhere && cell.is_of_project() {
+            Some(Gone::Elsewhere)
+        } else {
+            gone
+        };
         let label = source.ok().and_then(|source| source.label(&cell.kind));
         out.push(Shown {
             id: cell.id.clone(),

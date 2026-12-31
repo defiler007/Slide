@@ -45,7 +45,7 @@ use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed;
 use craft::window::restore::{self, Store};
 use craft::window::system::SystemWindows;
-use reports_cells::NumberStyle;
+use reports_cells::{NumberStyle, Snapshot};
 use wordcraft_engine::Session;
 use wordcraft_engine::io::file_stamp;
 use wordcraft_ui_egui::prefs::Prefs;
@@ -133,6 +133,20 @@ impl App {
         {
             self.word.status_long(why);
         }
+        let open = self.word.dialog_host_mut().get_mut::<ProjectDialog>();
+        if let Some(chosen) = open.and_then(ProjectDialog::take_picked)
+            && let Err(why) = self.chosen(&chosen)
+            && let Some(dialog) = self.word.dialog_host_mut().get_mut::<ProjectDialog>()
+        {
+            dialog.say(why);
+        }
+    }
+
+    /// Has the open dialog of the project say how the report is now.
+    fn show_overview(&mut self) {
+        if let Some(dialog) = self.word.dialog_host_mut().get_mut::<ProjectDialog>() {
+            dialog.set(self.joint.overview());
+        }
     }
 
     /// Does what was chosen of a cell that needs a look.
@@ -152,6 +166,18 @@ impl App {
                 // What it shows then comes as each new value does.
                 let text = doc_cells::text_of(doc, cell);
                 (commands::PUT, doc_cells::to_put(held, None, text, false))
+            }
+            Chosen::Moved(project) => {
+                let mut report = doc_cells::report(doc)?;
+                report.project = Some(project.clone());
+                (commands::TIE, serde_json::json!({"report": report}))
+            }
+            Chosen::Link(project) => {
+                let source = Snapshot::read(&project.path).map_err(|why| {
+                    format!("The project “{}” cannot be read now: {why}", project.name)
+                })?;
+                let (report, _) = doc_cells::report(doc)?.moved_to(project.clone(), &source);
+                (commands::TIE, serde_json::json!({"report": report}))
             }
         };
         self.word.run(command, params).map(|_| ())
@@ -280,6 +306,7 @@ impl eframe::App for App {
         self.word.logic(ctx);
         self.cells();
         self.joint.step(&mut self.word);
+        self.show_overview();
         self.panels
             .pump_with(self.word.dialog_host_mut(), Some(&*frame));
         if self.word.quit_requested && !self.word.printing.busy() {

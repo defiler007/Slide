@@ -545,6 +545,11 @@ impl Client {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let root = create_project(dir.path(), "Client", &me()).unwrap().root;
+        Self::of(dir, root)
+    }
+
+    /// Of the project or library that is at `root`.
+    pub(crate) fn of(dir: tempfile::TempDir, root: PathBuf) -> Self {
         let path = create_checklist(&root, &docs_dir(&root), LIST, &me()).unwrap();
         let first = load_checklist(&path).unwrap();
         let group = first.groups[0].id.clone();

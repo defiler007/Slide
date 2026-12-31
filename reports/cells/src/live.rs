@@ -15,10 +15,11 @@ use arke_project::{
 };
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
+use crate::elsewhere::{Elsewhere, project_around};
 use crate::places::places_now;
-use crate::record::{Place, Report, Tag};
-use crate::source::{Gone, Snapshot, find_project, project_at};
-use crate::work_out::{Shown, work_out};
+use crate::record::{Place, ProjectRef, Report, Tag};
+use crate::source::{Gone, Snapshot, find_project, project_at, unreadable};
+use crate::work_out::{Shown, work_out_at};
 
 /// A save changes several files: how long it has to be quiet, and how long that is waited for at
 /// most.
@@ -40,6 +41,12 @@ pub struct Update {
     pub tags: Vec<Tag>,
     /// The cells of checklists that its formulas name, as they are now or were last.
     pub places: Vec<Place>,
+    /// Why nothing could be read of the project.
+    pub away: Option<Gone>,
+    /// The names of its checklists that could not be read.
+    pub damaged: Vec<String>,
+    /// The project that the report lies in, if that is another one.
+    pub elsewhere: Option<Elsewhere>,
 }
 
 enum Word {
@@ -52,9 +59,31 @@ struct Job {
     number: u64,
     report: Report,
     places: Vec<PathBuf>,
-    /// The project was found at one of `places`. A copy of it, such as last year's, has the same id:
-    /// so the one where the report was last no longer stands for it.
-    is_own: bool,
+}
+
+impl Job {
+    /// Its project, and the one that it lies in if that is another. The path in the report is then
+    /// where the project is: a copy of it, such as last year's, has the same id, so once it was
+    /// found at one of `places`, the one where it was last no longer stands for it.
+    fn find(&mut self) -> (Result<OpenProject, Gone>, Option<ProjectRef>) {
+        let Some(project) = &mut self.report.project else {
+            return (Err(Gone::Project), None);
+        };
+        let mut around = None;
+        let mut found = find_project(&project.id, &self.places);
+        if found.is_none() && unreadable(&project.id, &self.places, None).is_none() {
+            around = project_around(&self.places).filter(|around| around.id != project.id);
+            found = find_project(&project.id, std::slice::from_ref(&project.path));
+        }
+        let found = found.ok_or_else(|| {
+            let why = unreadable(&project.id, &self.places, Some(&project.path));
+            why.unwrap_or(Gone::Project)
+        });
+        if let Ok(found) = &found {
+            project.path.clone_from(&found.root);
+        }
+        (found, around)
+    }
 }
 
 /// Works out a report on a thread of its own, again after each change in its project. Ends when it
@@ -81,6 +110,7 @@ impl Live {
             style,
             job: None,
             watched: None,
+            around: None,
             told: None,
         };
         std::thread::Builder::new()
@@ -97,7 +127,6 @@ impl Live {
             number: self.last,
             report,
             places,
-            is_own: false,
         };
         // The thread only ends with this.
         let _ = self.words.send(Word::Follow(Box::new(job)));
@@ -125,6 +154,8 @@ struct Follower {
     style: NumberStyle,
     job: Option<Job>,
     watched: Option<Watched>,
+    /// The other project that the report lies in, and what sums up its files.
+    around: Option<(PathBuf, u64)>,
     /// The last update.
     told: Option<Update>,
 }
@@ -179,26 +210,23 @@ impl Follower {
     fn is_same(&self) -> bool {
         self.watched.as_ref().is_some_and(|held| {
             is_at(&held.root, &held.id) && files_print(&held.root) == held.print
-        })
+        }) && self
+            .around
+            .as_ref()
+            .is_none_or(|(root, print)| files_print(root) == *print)
     }
 
     /// Reads the project again. `None` if that comes to the same.
     fn look(&mut self) -> Option<Update> {
         let job = self.job.as_mut()?;
-        let project = job.report.project.as_ref();
-        let id = project.map(|project| project.id.clone());
-        let last = project.map(|project| project.path.clone());
-        let found = id.and_then(|id| {
-            let own = find_project(&id, &job.places);
-            job.is_own |= own.is_some();
-            own.or_else(|| find_project(&id, last.as_slice()).filter(|_| !job.is_own))
-        });
+        let (found, around) = job.find();
+        let away = found.as_ref().err().copied();
         let stays = |held: &Watched| {
             let same = |found: &OpenProject| found.root == held.root && found.file.id == held.id;
-            found.as_ref().is_some_and(same)
+            found.as_ref().is_ok_and(same)
         };
         if !self.watched.as_ref().is_some_and(stays) {
-            self.watched = found.map(|project| Watched {
+            self.watched = found.ok().map(|project| Watched {
                 _watcher: watch(&project.root, self.words.clone()),
                 root: project.root,
                 id: project.file.id,
@@ -214,12 +242,17 @@ impl Follower {
                     Gone::Unreadable
                 })
             }
-            None => Err(Gone::Project),
+            None => Err(away.unwrap_or(Gone::Project)),
         };
-        let cells = work_out(
+        // Before it is read, as above.
+        self.around = around
+            .as_ref()
+            .map(|around| (around.path.clone(), files_print(&around.path)));
+        let cells = work_out_at(
             &job.report,
             snapshot.as_ref().map_err(|why| *why),
             &self.style,
+            around.is_some(),
         );
         // If the project goes, these are the last values and names that were known.
         for (cell, shown) in job.report.cells.iter_mut().zip(&cells) {
@@ -243,12 +276,25 @@ impl Follower {
             cells,
             tags,
             places: job.report.places.clone(),
+            away: snapshot.as_ref().err().copied(),
+            damaged: snapshot.map_or_else(|_| Vec::new(), |source| source.damaged().to_vec()),
+            elsewhere: around.map(|around| elsewhere(&job.report, around)),
         };
         if self.told.as_ref() == Some(&update) {
             return None;
         }
         self.told = Some(update.clone());
         Some(update)
+    }
+}
+
+/// Which cells of `report` can be linked to the project that it lies in.
+fn elsewhere(report: &Report, project: ProjectRef) -> Elsewhere {
+    let source = Snapshot::read(&project.path).ok();
+    let moved = source.map(|source| report.moved_to(project.clone(), &source).1);
+    Elsewhere {
+        project,
+        cells: moved.unwrap_or_default(),
     }
 }
 

@@ -224,7 +224,7 @@ fn damaged_results_of_signed_checklists_leave_the_last_values() {
 fn a_damaged_checklist_leaves_the_last_values_of_all_that_works_with_it() {
     let client = Client::new(false);
     follow(&client, &client.loans, |update| {
-        why(&update.cells) == [UNREADABLE; 3]
+        why(&update.cells) == [UNREADABLE; 3] && update.damaged == ["Loans"]
     });
 }
 

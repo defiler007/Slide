@@ -100,6 +100,26 @@ pub(crate) fn pieces(formula: &str) -> Vec<Piece<'_>> {
     out
 }
 
+/// The formula with what `to` has in the place of each thing that it names. `None` leaves that as it
+/// is.
+pub(crate) fn with_each(formula: &str, mut to: impl FnMut(Piece<'_>) -> Option<String>) -> String {
+    let mut out = String::new();
+    let mut rest = formula;
+    while let Some((before, after)) = rest.split_once('⟦') {
+        let Some((piece, after)) = after.split_once('⟧') else {
+            break;
+        };
+        let new = to(Piece::parse(piece));
+        out.push_str(before);
+        out.push('⟦');
+        out.push_str(new.as_deref().unwrap_or(piece));
+        out.push('⟧');
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The tags that a formula goes by. One may be there more than once.
 pub(crate) fn tags(formula: &str) -> impl Iterator<Item = u64> {
     pieces(formula).into_iter().filter_map(|piece| match piece {
