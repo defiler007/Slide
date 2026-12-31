@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 
-use reports_cells::NumberStyle;
+use reports_cells::{NumberStyle, outline};
 
 /// What functions are for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,10 +50,9 @@ pub(super) struct Function {
 impl Function {
     /// How it is used, with what is between its values where numbers are written like this.
     pub(super) fn sample_in(&self, style: NumberStyle) -> Cow<'static, str> {
-        if style.decimal == ',' {
-            self.sample.replace(',', ";").into()
-        } else {
-            self.sample.into()
+        match between(&style) {
+            "," => self.sample.into(),
+            other => self.sample.replace(',', other).into(),
         }
     }
 
@@ -142,10 +141,42 @@ pub(super) const FUNCTIONS: &[Function] = &[
     function(Kind::Money, "IRR", "IRR(LOA!A1:A9)", "The return of a row of cash flows"),
 ];
 
+/// The function that the byte `at` of a formula is between the brackets of, if it is one of those
+/// that are listed. The formula need not be finished.
+pub(super) fn around(typed: &str, at: usize, style: &NumberStyle) -> Option<&'static Function> {
+    let mut open = Vec::new();
+    let mut before = "";
+    for token in outline(typed, style) {
+        if token.at.end > at {
+            break;
+        }
+        let word = &typed[token.at];
+        match word {
+            "(" | "{" => open.push(before),
+            ")" | "}" => {
+                open.pop();
+            }
+            _ => {}
+        }
+        before = word;
+    }
+    // Brackets of their own are part of what they are in.
+    let is_name = |word: &&str| word.starts_with(char::is_alphabetic);
+    let name = open.into_iter().rfind(is_name)?;
+    FUNCTIONS
+        .iter()
+        .find(|function| function.name.eq_ignore_ascii_case(name))
+}
+
 /// What a click puts in the formula between its values.
-pub(super) const SIGNS: [&str; 14] = [
-    "+", "-", "*", "/", "^", "%", "(", ")", "=", "<>", "<", ">", ">=", "&",
+pub(super) const SIGNS: [&str; 15] = [
+    "+", "-", "*", "/", "^", "%", "(", ")", "=", "<>", "<", ">", "<=", ">=", "&",
 ];
+
+/// What is between the values of a function.
+pub(super) const fn between(style: &NumberStyle) -> &'static str {
+    if style.decimal == ',' { ";" } else { "," }
+}
 
 #[cfg(test)]
 mod tests {
@@ -185,5 +216,28 @@ mod tests {
         let round = FUNCTIONS.iter().find(|function| function.name == "ROUND");
         let sample = round.map(|round| round.sample_in(greek));
         assert_eq!(sample.as_deref(), Some("ROUND(R1;2)"));
+    }
+
+    #[test]
+    fn the_function_around_the_caret_is_the_nearest() {
+        // The caret is at the `|`.
+        for (typed, name) in [
+            ("=ROUND(|)", Some("ROUND")),
+            ("=round(R1,|", Some("ROUND")),
+            ("=ROUND((R1+|", Some("ROUND")),
+            ("=IF(SUM(R1,|),1)", Some("SUM")),
+            ("=IF(SUM(R1)|,1)", Some("IF")),
+            ("=IF(R1=\"(\",|)", Some("IF")),
+            ("=ROUND(R1,2)|", None),
+            ("=|ROUND(R1,2)", None),
+            ("=(R1+|)", None),
+            // Of one that is not listed nothing is known, and it is not that around it.
+            ("=IF(LOG10(|))", None),
+            ("|", None),
+        ] {
+            let at = typed.find('|').unwrap_or_default();
+            let found = around(&typed.replace('|', ""), at, &NumberStyle::default());
+            assert_eq!(found.map(|found| found.name), name, "{typed}");
+        }
     }
 }

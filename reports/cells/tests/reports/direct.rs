@@ -334,7 +334,10 @@ fn a_report_from_before_opens_as_it_was_and_can_be_linked_anew() {
     );
     assert_eq!(shown[1].color, Some(RED));
     let names = Names::new(&report, Some(&source(&client)), &GREEK);
-    assert_eq!(names.typed_limit(&report.cells[1].colors[0].limit), "=R1");
+    assert_eq!(
+        names.typed_limit("b", &report.cells[1].colors[0].limit),
+        "=R1"
+    );
     // Seeing it changes none of its formulas.
     let after = seen(&client, &report);
     for (cell, was) in after.cells.iter().zip(&report.cells) {
@@ -367,7 +370,7 @@ fn cells_are_numbered_as_they_stand_in_the_text() {
     // It was typed when the text had them as the record has.
     formula(&mut report, "old", "=SUM(R1:R2)");
     let ids = |ids: &[&str]| ids.iter().map(ToString::to_string).collect::<Vec<_>>();
-    report.order = ids(&["c", "a", "b", "old"]);
+    report.order = Some(ids(&["c", "a", "b", "old"]));
     assert_eq!(report.name("c").as_deref(), Some("R1"));
     let show = |report: &Report| work_out(report, Err(Gone::Project), &GREEK);
     let old = &show(&report)[4];
@@ -383,12 +386,42 @@ fn cells_are_numbered_as_they_stand_in_the_text() {
     more.cells.push(cell_of("new", kind));
     assert_eq!(show(&more)[5].text, "111");
     // The first goes to the end: what is meant stays the same.
-    more.order = ids(&["a", "old", "b", "c"]);
+    more.order = Some(ids(&["a", "old", "b", "c"]));
     let new = &show(&more)[5];
     assert_eq!((&*new.text, &*new.label), ("111", "=SUM(R4;R1;R3)"));
     // What is not in the text has no name that can be typed.
     assert_eq!(names.read("=R5"), Err(BadEntry::NoCell("R5".into())));
     assert!(names.read("=R4").is_ok());
+    // Nor has any while no cell is in the text.
+    report.order = Some(Vec::new());
+    let names = Names::new(&report, None, &GREEK);
+    assert_eq!(names.read("=R1"), Err(BadEntry::NoCell("R1".into())));
+}
+
+/// People write amounts in the names of checklists and the codes of steps.
+#[test]
+fn a_step_with_a_dollar_in_its_name_has_that_in_formulas() {
+    let client = client();
+    let rename = |path: &Path, step: &str| {
+        update_step(path, step, "FX-US$", "Rates", AnswerType::Table, &me()).unwrap();
+    };
+    rename(&client.path, &client.table);
+    let mut report = client.report(Vec::new());
+    direct(&client, &mut report, "a", "='FX-US$'!B2");
+    direct(&client, &mut report, "b", "=SUM('FX-US$'!B1:B2)*2");
+    assert_eq!(texts(&client.shown(&report)), ["5%", "4800000,1"]);
+    // The checklist is in the name of a step with the code of another.
+    let docs = docs_dir(&client.root);
+    let other = create_checklist(&client.root, &docs, "Loans US$", &me()).unwrap();
+    let made = add_table_step(&other, None, 2, 2, &me()).unwrap();
+    rename(&other, &made.groups.last().unwrap().steps[0].id);
+    direct(
+        &client,
+        &mut report,
+        "c",
+        "=COUNTA('[Loans US$]FX-US$'!A1:B2)",
+    );
+    assert_eq!(client.shown(&report)[2].text, "0");
 }
 
 #[test]
@@ -401,7 +434,7 @@ fn a_range_over_cells_out_of_order_works_as_one() {
         number("b", 4., Shape::General),
     ]);
     formula(&mut report, "sum", "=R2+R3");
-    report.order = ["b", "sum", "empty", "a"].map(str::to_owned).to_vec();
+    report.order = Some(["b", "sum", "empty", "a"].map(str::to_owned).to_vec());
     for (id, typed, want) in [
         ("1", "=COUNT(R1:R4)", "3"),
         ("2", "=COUNTBLANK(R1:R4)", "1"),

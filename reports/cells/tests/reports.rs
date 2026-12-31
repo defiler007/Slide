@@ -28,8 +28,8 @@ use arke_project::{
     renumber_steps, save_answers, save_project_tag, set_cell_tags, set_step_rules, update_step,
 };
 use reports_cells::{
-    BadEntry, BadFormula, Cell, CellId, ColorRule, Gone, Kind, Live, Names, NumberStyle, Place,
-    ProjectRef, Report, Shape, Shown, Snapshot, Update, Value, When, find_project, link_to,
+    BadEntry, BadFormula, Cell, CellId, ColorRule, Figure, Gone, Kind, Live, Names, NumberStyle,
+    Place, ProjectRef, Report, Shape, Shown, Snapshot, Update, Value, When, find_project, link_to,
     places_now, work_out,
 };
 
@@ -579,8 +579,8 @@ fn a_color_goes_by_its_limit() {
     let typed: Vec<_> = report
         .cells
         .iter()
-        .flat_map(|cell| &cell.colors)
-        .map(|rule| names(&report).typed_limit(&rule.limit))
+        .flat_map(|cell| cell.colors.iter().map(move |rule| (&cell.id, rule)))
+        .map(|(id, rule)| names(&report).typed_limit(id, &rule.limit))
         .collect();
     assert_eq!(typed, ["0", "=R3", "9000,5", "=R2*1,5", "18001"]);
     let colors = |report: &Report| {
@@ -647,7 +647,7 @@ fn a_limit_is_typed_again_as_it_was_meant() {
     assert!(read("R9").is_err(), "there is no such cell");
     for typed in ["'R2", "'R9", "'Α2", "High", "'5", "A", "AB2", "9000,5"] {
         let kept = read(typed).unwrap();
-        assert_eq!(names(&report).typed_limit(&kept), typed);
+        assert_eq!(names(&report).typed_limit("a", &kept), typed);
         assert_eq!(read(typed).unwrap(), kept);
     }
 }
@@ -860,8 +860,23 @@ fn a_limit_for_a_percent_is_one_too() {
     };
     let limit = names(&report).read_limit("a", "5").unwrap();
     assert_eq!(limit, "5%");
-    assert_eq!(names(&report).typed_limit(&limit), "5%");
+    assert_eq!(names(&report).typed_limit("a", &limit), "5%");
     assert_eq!(names(&report).read_limit("a", "5%").unwrap(), "5%");
+    // One from before it was in hundredths is typed so that it is read as the same.
+    for (kept, typed) in [
+        ("0.1", "10%"),
+        ("0.07", "7%"),
+        ("0.125", "12,5%"),
+        ("-3000", "-300000%"),
+    ] {
+        assert_eq!(names(&report).typed_limit("a", kept), typed);
+        let again = names(&report).read_limit("a", typed).unwrap();
+        let number = |stored: &str| match Figure::read(stored) {
+            Figure::Number(number, _) => number,
+            other => panic!("{other:?}"),
+        };
+        assert!((number(&again) - number(kept)).abs() < 1e-12, "{again}");
+    }
     report.cells[0].colors = vec![ColorRule {
         when: When::Above,
         limit,

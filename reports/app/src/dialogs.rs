@@ -8,6 +8,7 @@ mod field;
 mod functions;
 mod insert;
 mod moved;
+mod near;
 mod source;
 
 use std::path::PathBuf;
@@ -21,11 +22,12 @@ use craft::ui::runtime::overlay::CloseReason;
 use craft::ui::sections::{DialogRole, FooterButton};
 use egui::{Color32, RichText, ScrollArea, Ui, Vec2};
 use reports_cells::{
-    BadEntry, BadFormula, Cell, ColorRule, Gone, Kind, Names, NumberStyle, Place, ProjectRef,
-    Report, Shape, Shown, Standing, Tag, When, places_now, work_out,
+    BadEntry, BadFormula, Cell, ColorRule, Figure, Gone, Kind, Names, NumberStyle, Place,
+    ProjectRef, Report, Shape, Shown, Standing, Tag, When, places_now, work_out,
 };
 
 pub(crate) use self::insert::InsertDialog;
+use self::near::open_near;
 pub(crate) use self::source::Source;
 use crate::doc_cells::COLORS;
 use crate::joint::Overview;
@@ -210,6 +212,10 @@ const CONDITIONS: [(&str, When); 5] = [
     ("is empty", When::Empty),
 ];
 
+/// What a condition needs that names something in a project, while the report has none.
+const NO_PROJECT: &str =
+    "This report has no project yet. Insert a cell of one of its checklists first.";
+
 /// The most decimals that a number can be written with here.
 const DECIMALS: u8 = 6;
 
@@ -219,6 +225,25 @@ struct Condition {
     when: When,
     limit: String,
     color: [u8; 3],
+    /// How the limit that is kept is typed, and that limit. It stays as it is until another one is
+    /// typed: read anew it could mean something else, as 0.1 does once the cell is in hundredths.
+    held: Option<(String, String)>,
+}
+
+impl Condition {
+    /// The limit as it is kept, for the cell `id`.
+    fn kept(&self, id: &str, names: &Names) -> Result<String, BadEntry> {
+        match &self.held {
+            Some((typed, kept)) if *typed == self.limit => Ok(kept.clone()),
+            _ => names.read_limit(id, &self.limit),
+        }
+    }
+
+    /// Shows a limit that is kept as it is typed for the cell `id`.
+    fn hold(&mut self, id: &str, names: &Names, kept: String) {
+        self.limit = names.typed_limit(id, &kept);
+        self.held = Some((self.limit.clone(), kept));
+    }
 }
 
 /// Changes how a cell looks and behaves.
@@ -233,6 +258,8 @@ pub(crate) struct PropertiesDialog {
     style: NumberStyle,
     /// The project, if it can be read: conditions may name cells of its checklists.
     source: Option<Source>,
+    /// Why there is no project, and what to do about it.
+    trouble: String,
     worked: Option<Judged>,
 }
 
@@ -247,16 +274,27 @@ impl PropertiesDialog {
     pub(crate) fn new(
         report: Report,
         id: &str,
-        source: Option<Source>,
+        tied: Option<&ProjectRef>,
+        near: &[PathBuf],
         style: NumberStyle,
     ) -> Option<Self> {
         let cell = report.cell(id)?.clone();
+        let how = "Choose its folder in Insert Slide Cell first.";
+        let (source, trouble) = match open_near(&report, Some(&cell), tied, near, how) {
+            Ok(source) => (Some(source), String::new()),
+            Err(why) => (None, why.unwrap_or_else(|| NO_PROJECT.to_owned())),
+        };
         let snapshot = source.as_ref().map(|source| &source.snapshot);
         let names = Names::new(&report, snapshot, &style);
-        let conditions = cell.colors.iter().map(|rule| Condition {
-            when: rule.when,
-            limit: names.typed_limit(&rule.limit),
-            color: rule.color,
+        let conditions = cell.colors.iter().map(|rule| {
+            let mut condition = Condition {
+                when: rule.when,
+                limit: String::new(),
+                color: rule.color,
+                held: None,
+            };
+            condition.hold(id, &names, rule.limit.clone());
+            condition
         });
         Some(Self {
             conditions: conditions.collect(),
@@ -266,8 +304,48 @@ impl PropertiesDialog {
             cell,
             style,
             source,
+            trouble,
             worked: None,
         })
+    }
+
+    /// Says what is wrong with a condition.
+    fn say(&self, why: &BadEntry) -> String {
+        let is_of_project = matches!(
+            why,
+            BadEntry::Lost(_)
+                | BadEntry::Formula(
+                    BadFormula::NoTag(_)
+                        | BadFormula::NoTable(_)
+                        | BadFormula::NoCell(_)
+                        | BadFormula::NoAnswer(_)
+                )
+        );
+        // Nobody knows what it has then, and a folder cannot be chosen here.
+        if is_of_project && self.source.is_none() {
+            return self.trouble.clone();
+        }
+        say(why, self.source.is_some())
+    }
+
+    /// Reads and writes limits, by the number format that is chosen now.
+    fn names(&self) -> Names {
+        let snapshot = self.source.as_ref().map(|source| &source.snapshot);
+        Names::new(&self.changed(), snapshot, &self.style)
+    }
+
+    /// Writes the limits as they are typed with the number format that is chosen now, where it was
+    /// `before`. They mean the same as they did.
+    fn write_limits(&mut self, before: Option<Shape>) {
+        let now = std::mem::replace(&mut self.cell.shape, before);
+        let old = self.names();
+        self.cell.shape = now;
+        let new = self.names();
+        for condition in &mut self.conditions {
+            if let Ok(kept) = condition.kept(&self.cell.id, &old) {
+                condition.hold(&self.cell.id, &new, kept);
+            }
+        }
     }
 
     /// The report with this cell as it is chosen now, but for its conditions.
@@ -288,25 +366,25 @@ impl PropertiesDialog {
         let mut cell = self.cell.clone();
         cell.colors.clear();
         let snapshot = self.source.as_ref().map(|source| &source.snapshot);
-        // How a limit is read goes by the number format that is chosen now.
-        let names = (!self.conditions.is_empty()).then(|| {
-            let mut report = report.clone();
-            // What they were before is still known by its name, also if it is gone.
-            report.places.clone_from(&self.report.places);
-            Names::new(&report, snapshot, &self.style)
-        });
+        let names = (!self.conditions.is_empty()).then(|| self.names());
         for (ix, condition) in self.conditions.iter().enumerate() {
             let limit = match &names {
-                Some(names) if condition.when != When::Empty => names
-                    .read_limit(&cell.id, &condition.limit)
-                    .map_err(|why| {
-                        let why = say(&why, self.source.is_some());
-                        format!("Condition {}: {why}", ix + 1)
-                    })?,
+                Some(names) if condition.when != When::Empty => condition
+                    .kept(&cell.id, names)
+                    .map_err(|why| format!("Condition {}: {}", ix + 1, self.say(&why)))?,
                 _ => String::new(),
             };
             if limit.is_empty() && condition.when != When::Empty {
                 return Err(format!("Condition {} has nothing to compare with.", ix + 1));
+            }
+            let is_text =
+                !limit.starts_with('=') && matches!(Figure::read(&limit), Figure::Text(_));
+            if is_text && matches!(condition.when, When::Below | When::Above) {
+                return Err(format!(
+                    "Condition {}: a cell can only be below or above a number or a date. Type = \
+                     before a cell of a checklist, such as =LOA!B1.",
+                    ix + 1
+                ));
             }
             cell.colors.push(ColorRule {
                 when: condition.when,
@@ -349,7 +427,7 @@ impl PropertiesDialog {
                 ui.label(RichText::new(cut(&self.typed, 40)).monospace());
             }
         });
-        ui.horizontal(|ui| match self.made() {
+        ui.horizontal_wrapped(|ui| match self.made() {
             Ok((_, shown)) => {
                 let text = if shown.text.is_empty() {
                     "empty".to_owned()
@@ -374,7 +452,11 @@ impl PropertiesDialog {
         });
         ui.separator();
         ui.label(RichText::new("Number format").strong());
+        let before = self.cell.shape;
         self.format(ui);
+        if self.cell.shape != before {
+            self.write_limits(before);
+        }
         ui.separator();
         ui.label(RichText::new("Behaviour").strong());
         ui.checkbox(
@@ -388,7 +470,8 @@ impl PropertiesDialog {
         ui.separator();
         ui.label(RichText::new("Color by condition").strong());
         ui.weak(
-            "The first that holds counts. Compare with a number, a text or a cell, such as R2 or =LOA!B1.",
+            "The first that holds counts. Compare with a number, a text or a cell: R2, or with = \
+             before a cell of a checklist, =LOA!B1.",
         );
         ScrollArea::vertical()
             .auto_shrink([false, true])
@@ -399,6 +482,7 @@ impl PropertiesDialog {
                 when: When::Below,
                 limit: "0".into(),
                 color: COLORS[0].1,
+                held: None,
             });
         }
     }

@@ -739,7 +739,7 @@ impl Tied {
         let read = doc_cells::report(&session.doc);
         self.trouble = read.as_ref().err().cloned();
         let mut report = read.unwrap_or_default();
-        report.order = doc_cells::order(&session.doc, &report);
+        report.order = Some(doc_cells::order(&session.doc, &report));
         let mut bare = report.clone();
         bare.tags.clear();
         bare.places.clear();

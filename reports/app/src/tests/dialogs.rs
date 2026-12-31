@@ -393,6 +393,125 @@ fn a_wrong_condition_is_said_and_stops_the_change() {
 }
 
 #[test]
+fn a_limit_means_the_same_after_the_number_format_changed() {
+    let client = Client::new();
+    client.write("B3", "0.12");
+    let mut window = report_of(&client);
+    window.link("0,12");
+    window.ask(PROPERTIES);
+    window.click("Add condition");
+    window.click_text("is below");
+    window.click_text("is above");
+    window.click_field(0);
+    window.write_over("0,1");
+    window.click("Change");
+    let limit = |window: &Window| held(window).cells[0].colors[0].limit.clone();
+    assert_eq!(limit(&window), "0.1");
+    window.ask(EDIT);
+    window.click("12%");
+    window.click("Change");
+    window.wait_for("12%");
+    // It is typed as it is meant now, and another choice leaves it alone.
+    window.ask(PROPERTIES);
+    assert_eq!(window.field(0), "10%");
+    window.click_box("Must be filled in");
+    window.click("Change");
+    let cell = held(&window).cells.remove(0);
+    assert!(cell.required);
+    assert_eq!(limit(&window), "0.1");
+    // One that is typed counts as before, also if the format is chosen after that.
+    window.ask(PROPERTIES);
+    window.click_field(0);
+    window.write_over("5");
+    window.click("Number");
+    assert_eq!(window.field(0), "5%");
+    window.click_field(0);
+    window.write_over("0,2");
+    window.click("Percent");
+    assert_eq!(window.field(0), "20%");
+    window.click("Change");
+    assert_eq!(limit(&window), "0.2");
+}
+
+/// What formulas call the cell A1 of the table of the client.
+fn first_of_table(client: &Client) -> String {
+    let list = client.list();
+    format!("'{}'!A1", list.step(&client.table).unwrap().code)
+}
+
+#[test]
+fn a_text_is_no_limit_to_be_above_or_below() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    window.ask(PROPERTIES);
+    window.click("Add condition");
+    window.click_field(0);
+    let there = first_of_table(&client);
+    window.write_over(&there);
+    assert!(window.shows("Condition 1: a cell can only be below or above a number or a date."));
+    assert!(!window.is_enabled("Change"));
+    for typed in ["31/12/2026", &format!("={there}"), "R1", "-5%"] {
+        window.write_over(typed);
+        assert!(window.is_enabled("Change"), "{typed}");
+    }
+    window.write_over("High");
+    assert!(!window.is_enabled("Change"));
+    window.click_text("is below");
+    window.click_text("is not");
+    assert!(window.is_enabled("Change"));
+}
+
+#[test]
+fn a_condition_names_a_checklist_before_any_cell_is_linked() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.ask(INSERT);
+    window.write("1200*2");
+    window.click("Insert");
+    assert_eq!(held(&window).project, None);
+    window.ask(PROPERTIES);
+    window.click("Add condition");
+    window.click_field(0);
+    window.write_over(&format!("={}+1", first_of_table(&client)));
+    window.click("Change");
+    assert!(!window.has_dialog());
+    assert_eq!(held(&window).project.unwrap().path, client.root);
+    assert!(held(&window).cells[0].is_of_project());
+
+    // One that lies in no project says what to do.
+    drop(window);
+    let mut window = Window::new();
+    window.ask(INSERT);
+    window.write("1200*2");
+    window.click("Insert");
+    window.ask(PROPERTIES);
+    window.click("Add condition");
+    window.click_field(0);
+    window.write_over("=LOA!B1");
+    assert!(window.shows("Condition 1: This report has no project yet."));
+    assert!(!window.is_enabled("Change"));
+}
+
+#[test]
+fn a_cell_that_was_deleted_has_no_name_even_if_it_was_the_only_one() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    window.run("text.backspace", json!({}));
+    assert_eq!(window.text(), "");
+    window.ask(INSERT);
+    window.click("This report");
+    assert!(window.shows("This report has no Slide cells yet."));
+    for typed in ["=R1*2", "=R2*2"] {
+        window.click_field(0);
+        window.write_over(typed);
+        assert!(window.shows("This report has no cell R"), "{typed}");
+        assert!(!window.is_enabled("Insert"), "{typed}");
+    }
+}
+
+#[test]
 fn a_locked_cell_is_not_given_another_link() {
     let client = Client::new();
     let mut window = report_of(&client);

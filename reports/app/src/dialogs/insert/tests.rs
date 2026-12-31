@@ -110,7 +110,8 @@ fn a_report_is_linked_to_one_project_only() {
     }
     window.ask(INSERT);
     choose(&mut window, Some(&other.root));
-    assert!(window.shows("The other cells are linked to another project."));
+    let why = "The other cells of this report are linked to the project “Client”, not to “Client”.";
+    assert!(window.shows(why));
     window.press(Key::Escape);
     // The only cell may go to another project.
     window.run("edit.undo", serde_json::json!({}));
@@ -120,6 +121,121 @@ fn a_report_is_linked_to_one_project_only() {
     window.click("Change");
     window.wait_for("5%");
     assert_eq!(held(&window).project.unwrap().path, other.root);
+}
+
+#[test]
+fn a_project_that_is_gone_is_named() {
+    let client = Client::new();
+    let mut window = Window::new();
+    let gone = ProjectRef {
+        id: "gone".into(),
+        name: "Old client".into(),
+        path: client.dir.path().join("Old client"),
+    };
+    let kind = Kind::Link {
+        list: "list".into(),
+        step: "step".into(),
+        cell: None,
+    };
+    let cell = Cell::new("a".into(), "Planning · LOA".into(), kind);
+    window.run(PUT, doc_cells::to_put(&cell, Some(&gone), "5", true));
+    let place = gone.path.display();
+    let why = format!("The project “Old client” was not found. It was last in {place}.");
+    // Also for a cell that could go to another project.
+    for command in [INSERT, EDIT] {
+        window.ask(command);
+        assert!(window.shows("No project"), "{command}");
+        assert!(window.shows(&format!("{why} Choose its folder.")));
+        window.press(Key::Escape);
+    }
+    window.ask(INSERT);
+    choose(&mut window, Some(&client.root));
+    let why_not = "are linked to the project “Old client”, not to “Client”.";
+    assert!(window.shows(why_not) && window.shows("No project"));
+    window.press(Key::Escape);
+    window.ask("slide.properties");
+    window.click("Add condition");
+    window.click_field(0);
+    // The report knows a step of the one name and none of the other.
+    for typed in ["=LOA!B1", "=MAT!B1"] {
+        window.write_over(typed);
+        assert!(window.shows("Condition 1: The project “Old client” was not found."));
+    }
+}
+
+#[test]
+fn a_report_in_the_folder_of_another_project_keeps_its_own() {
+    let (client, other) = (Client::new(), Client::new());
+    let mut window = report_of(&client);
+    window.link("2400");
+    window.save_as(&other.report());
+    let before = held(&window);
+    let shows = |window: &mut Window, format: &str, text: &str| {
+        window.click(format);
+        window.click("Change");
+        window.wait_for(text);
+        let after = held(window);
+        assert_eq!(after.project, before.project);
+        assert_eq!(after.cells[0].kind, before.cells[0].kind);
+        window.wait("the values", |window| window.overview().is_read);
+        assert!(window.overview().look_at.is_empty());
+    };
+    window.ask(EDIT);
+    assert_eq!(
+        dialog(&mut window).source.as_ref().unwrap().project.path,
+        client.root
+    );
+    assert!(window.is_on("B1 2400"));
+    shows(&mut window, "1.234,56", "2.400,00");
+    // Nor does it change over by the number format alone, if the other one is opened.
+    window.ask(EDIT);
+    choose(&mut window, Some(&other.root));
+    shows(&mut window, "1.234", "2.400");
+    // With a cell of the other one it does.
+    window.ask(EDIT);
+    choose(&mut window, Some(&other.root));
+    window.pick("5%");
+    window.click("Change");
+    assert_eq!(held(&window).project.unwrap().path, other.root);
+}
+
+#[test]
+fn enter_in_a_field_to_search_with_leaves_the_window_open() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    window.ask(EDIT);
+    window.click(LIST);
+    for field in [1, 2] {
+        window.click_field(field);
+        window.write("sum");
+        window.press(Key::Enter);
+        assert!(window.has_dialog());
+        // It goes on there.
+        window.write("if");
+        assert_eq!(window.field(field), "sumif");
+        window.write_over("");
+    }
+    window.click_field(0);
+    window.press(Key::Enter);
+    assert!(!window.has_dialog());
+}
+
+#[test]
+fn the_window_says_what_goes_between_the_brackets_at_the_caret() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.ask(INSERT);
+    window.write("ROUND(2,55");
+    assert!(window.shows("ROUND(R1;2)") && window.shows("Rounds to a number of decimals"));
+    window.click(";");
+    window.write("1)");
+    assert_eq!(window.field(0), "=ROUND(2,55;1)");
+    assert!(!window.shows("ROUND(R1;2)"), "the caret is behind it");
+    window.click("<=");
+    window.write("3");
+    window.click("Insert");
+    assert_eq!(window.text(), "TRUE");
 }
 
 #[test]
@@ -520,7 +636,7 @@ fn a_small_window_has_all_of_it() {
     window.open_table();
     window.click("B1 2400");
     let screen = window.ctx.content_rect();
-    for name in ["Insert", "Cancel", "B1 2400", "+", "Date"] {
+    for name in ["Insert", "Cancel", "B1 2400", "+", ";", "Date"] {
         assert!(screen.contains(window.at(name)), "{name}");
     }
     window.click("Insert");

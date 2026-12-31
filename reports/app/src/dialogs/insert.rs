@@ -21,13 +21,14 @@ use craft::ui::runtime::focus::Initial;
 use egui::{RichText, ScrollArea, Ui, Vec2};
 use reports_cells::{
     Cell, Gone, Kind, ListChoice, Lost, Named, Names, NumberStyle, ProjectRef, Report, Shape,
-    Shown, is_before_tag, link_to, places_now, work_out,
+    Shown, Tag, is_before_tag, link_to, places_now, work_out,
 };
 
 use self::grid::At;
 use self::pages::View;
 use super::field::{self, Stands, marked, put_over, set_caret};
-use super::functions::SIGNS;
+use super::functions::{SIGNS, around, between};
+use super::near::open_near;
 use super::source::{Source, choose_folder};
 use super::{Keys, Made, body, cut, footer, new_id, say, short};
 use crate::joint::reason;
@@ -88,7 +89,9 @@ pub(crate) struct InsertDialog {
     before: Option<Cell>,
     style: NumberStyle,
     /// The only project that the report can be linked to, once it is linked to one.
-    fixed: Option<String>,
+    fixed: Option<ProjectRef>,
+    /// The tags that the report had. Those in it are of the project that is open.
+    tags: Vec<Tag>,
     source: Option<Source>,
     lists: Vec<ListChoice>,
     trouble: Option<String>,
@@ -139,16 +142,22 @@ impl InsertDialog {
             id
         };
         let names = Names::new(&report, None, &style);
+        let found = open_near(&report, before.as_ref(), tied, near, "Choose its folder.");
+        let (source, trouble) = match found {
+            Ok(source) => (Some(source), None),
+            Err(why) => (None, why),
+        };
         let mut out = Self {
             shape: before.as_ref().and_then(|cell| cell.shape),
+            tags: report.tags.clone(),
             report,
             id,
             before,
             style,
-            fixed: tied.map(|project| project.id.clone()),
+            fixed: tied.cloned(),
             source: None,
             lists: Vec::new(),
-            trouble: None,
+            trouble,
             folder: None,
             names,
             typed: String::new(),
@@ -162,25 +171,31 @@ impl InsertDialog {
             below: 200.,
             goes_on: true,
         };
-        let found = Source::find(near, out.fixed.as_deref());
-        // Nobody asked for a project yet.
-        out.trouble = found
-            .as_ref()
-            .err()
-            .filter(|_| out.fixed.is_some())
-            .cloned();
-        out.set_source(found.ok());
+        out.set_source(source);
         out.view.open_at(&out.names.parts(&out.typed), &out.lists);
         Some(out)
     }
 
     fn open(&mut self, place: &Path) {
-        match Source::open(place, self.fixed.as_deref()) {
-            Ok(source) => {
-                self.trouble = None;
-                self.set_source(Some(source));
+        // Another one than the report is linked to is opened too, to say which it is.
+        let source = match Source::open(place, None) {
+            Ok(source) => source,
+            Err(why) => {
+                self.trouble = Some(why);
+                return;
             }
-            Err(why) => self.trouble = Some(why),
+        };
+        let fixed = self.fixed.as_ref();
+        self.trouble = fixed
+            .filter(|fixed| fixed.id != source.project.id)
+            .map(|fixed| {
+                format!(
+                    "The other cells of this report are linked to the project “{}”, not to “{}”.",
+                    fixed.name, source.project.name
+                )
+            });
+        if self.trouble.is_none() {
+            self.set_source(Some(source));
         }
     }
 
@@ -357,18 +372,39 @@ impl InsertDialog {
         self.goes_on = true;
     }
 
-    /// The cell with what is typed now, and what that shows.
-    fn make(&self) -> Result<(Cell, Shown), String> {
+    /// What is typed, as a formula begins.
+    fn whole(&self) -> String {
         let typed = self.typed.trim();
-        let typed = if typed.starts_with('=') {
+        if typed.starts_with('=') {
             typed.to_owned()
         } else {
             format!("={typed}")
-        };
+        }
+    }
+
+    /// The project that the cell goes by. As long as it shows what it did, that is no other than
+    /// its own: who opens another one and only changes the number format leaves the link alone.
+    fn source_of_cell(&self) -> Option<&Source> {
+        let is_kept = self.before.as_ref().is_some_and(Cell::is_of_project)
+            && self.whole() == self.held.trim();
+        let own = self.report.project.as_ref().filter(|_| is_kept);
+        let source = self.source.as_ref();
+        source.filter(|source| own.is_none_or(|own| own.id == source.project.id))
+    }
+
+    /// The tags that the cell goes by.
+    fn tags_of_cell(&self) -> &[Tag] {
+        let source = self.source_of_cell();
+        source.map_or(&*self.tags, |_| &*self.report.tags)
+    }
+
+    /// The cell with what is typed now, and what that shows.
+    fn make(&self) -> Result<(Cell, Shown), String> {
+        let typed = self.whole();
         if typed.trim_start_matches('=').trim().is_empty() {
             return Err(String::new());
         }
-        let snapshot = self.source.as_ref().map(|source| &source.snapshot);
+        let snapshot = self.source_of_cell().map(|source| &source.snapshot);
         let held = self.before.as_ref().filter(|_| typed == self.held);
         let kind = if let Some(cell) = held {
             // It stays as it is kept.
@@ -379,6 +415,7 @@ impl InsertDialog {
             self.names.kind(formula, snapshot)
         };
         let mut report = self.report.clone();
+        report.tags = self.tags_of_cell().to_vec();
         let cell = report.cells.iter_mut().find(|cell| cell.id == self.id);
         let cell = cell.ok_or("The cell is gone.")?;
         let was = self.before.as_ref().map(|cell| &cell.kind);
@@ -500,7 +537,7 @@ impl InsertDialog {
         let mut sign = None;
         ui.horizontal(|ui| {
             ui.label(RichText::new("Formula").strong());
-            for text in SIGNS {
+            for text in SIGNS.into_iter().chain([between(&self.style)]) {
                 let button = egui::Button::new(RichText::new(text).monospace());
                 if ui.add(button.min_size(Vec2::new(26., 0.))).clicked() {
                     sign = Some(text);
@@ -546,6 +583,17 @@ impl InsertDialog {
             .max_height(42.)
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
+                    // What goes between the brackets that the caret is in.
+                    let caret = marked(ui.ctx(), Self::field(), &self.typed).1;
+                    let at = self.typed.char_indices().nth(caret);
+                    let at = at.map_or(self.typed.len(), |(at, _)| at);
+                    let function = around(&self.typed, at, &self.style);
+                    if let Some(function) = function {
+                        let sample = function.sample_in(self.style);
+                        ui.label(RichText::new(sample).monospace().strong());
+                        ui.label(function.about);
+                        ui.add_space(10.);
+                    }
                     let mut said = Vec::new();
                     for part in &worked.told {
                         let Some(word) = worked.typed.get(part.at.clone()) else {
@@ -561,7 +609,7 @@ impl InsertDialog {
                         ui.label(&part.words);
                         ui.add_space(10.);
                     }
-                    if said.is_empty() {
+                    if said.is_empty() && function.is_none() {
                         ui.weak("Click an answer, a cell, a tag or a function, or type a formula.");
                     }
                 });
@@ -674,10 +722,12 @@ impl StackDialog for InsertDialog {
         self.work();
         let is_good = self.made().is_some();
         let keys = Keys::new(ui.ctx());
+        // In a field to search with, Enter has nothing to do with the formula.
+        let is_done = is_good && keys.field.is_none_or(|field| field == Self::field());
         let size = SIZE.min(ui.ctx().content_rect().size() - AROUND);
         let mut shown = Dialog::new(title.to_owned())
             .buttons(footer(ok, is_good))
-            .close_on_enter(is_good)
+            .close_on_enter(is_done)
             // The formula takes it.
             .initial_focus(Initial::Keep)
             .show(ui, |ui, _| body(ui, size, |ui| self.body(ui)));
@@ -685,21 +735,21 @@ impl StackDialog for InsertDialog {
             ui.ctx(),
             &mut shown.output,
             stack.is_top(self.id()),
-            is_good,
+            is_done,
         );
         shown.output.result(|| {
             let (cell, shown) = self.make().ok()?;
             let mut report = self.report.clone();
             let place = report.cells.iter().position(|held| held.id == cell.id)?;
             report.cells[place].clone_from(&cell);
-            let source = self.source.as_ref();
+            let source = self.source_of_cell();
             let places = source.map(|source| places_now(&report, &source.snapshot));
             Some(Made {
                 project: source
                     .filter(|_| cell.is_of_project())
                     .map(|source| source.project.clone()),
                 cell,
-                tags: report.tags,
+                tags: self.tags_of_cell().to_vec(),
                 places: places.unwrap_or(report.places),
                 text: shown.text,
                 before: self.before.clone(),

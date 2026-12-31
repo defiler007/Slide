@@ -14,8 +14,8 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use arke_project::{
-    ANSWER, BadFormula, Book, CellId, NumberStyle, Shape, Step, TableCell, column_name, is_formula,
-    outline,
+    ANSWER, BadFormula, Book, CellId, Figure, NumberStyle, Shape, Step, TableCell, column_name,
+    is_formula, outline,
 };
 
 use crate::links::{COLUMN, Piece, link_to, only, own_id, pieces};
@@ -109,16 +109,14 @@ impl Names {
         let lists = source.into_iter().flat_map(Snapshot::lists);
         let tags = source.map_or(&*report.tags, Snapshot::tags);
         let book = with_tags(Book::of_lists(lists.chain(&own)), tags);
-        let in_text = report.order.iter().filter(|id| rows.contains(id)).count();
+        let in_text = report.order.as_ref().map_or(rows.len(), |order| {
+            order.iter().filter(|id| rows.contains(id)).count()
+        });
         Self {
             report: report.clone(),
             style: *style,
             book,
-            in_text: if report.order.is_empty() {
-                rows.len()
-            } else {
-                in_text
-            },
+            in_text,
             rows,
             kept,
         }
@@ -157,7 +155,11 @@ impl Names {
             Some(format!("{}!{}", quoted(&kept.called), place.at))
         });
         kept.unwrap_or_else(|| {
-            let typed = self.by_book(link).replace('$', "");
+            let mut typed = self.by_book(link);
+            // The name of the step can have a `$` of its own.
+            if let Some((step, at)) = typed.rsplit_once('!') {
+                typed = format!("{step}!{}", at.replace('$', ""));
+            }
             // Slide always puts its code between quotation marks, needed or not.
             let bare = typed.strip_prefix('\'').and_then(|rest| {
                 let (code, at) = rest.rsplit_once("'!")?;
@@ -374,21 +376,32 @@ impl Names {
             return self.read(typed);
         }
         // As in a table, 5 is 5% for a cell in hundredths.
-        let is_percent = self.report.cell(id).is_some_and(|cell| {
+        let shape = self.is_percent(id).then_some(Shape::Percent(0));
+        Ok(self.style.stored(typed, shape))
+    }
+
+    /// Whether the cell `id` is shown in hundredths.
+    fn is_percent(&self, id: &str) -> bool {
+        self.report.cell(id).is_some_and(|cell| {
             let own = match cell.last.value {
                 Value::Number(_, shape) => Some(shape),
                 _ => None,
             };
             matches!(cell.shape.or(own), Some(Shape::Percent(_)))
-        });
-        let shape = is_percent.then_some(Shape::Percent(0));
-        Ok(self.style.stored(typed, shape))
+        })
     }
 
-    /// The limit of a color as it is typed.
-    pub fn typed_limit(&self, limit: &str) -> String {
+    /// The limit of a color of the cell `id` as it is typed.
+    pub fn typed_limit(&self, id: &str, limit: &str) -> String {
         if is_formula(limit) {
             return self.typed(limit);
+        }
+        // A limit of 0.1 is 10% there: typed as 0.1 it would be read as 0.1%.
+        if self.is_percent(id)
+            && let Figure::Number(number, Shape::General) = Figure::read(limit)
+        {
+            let hundredths = self.style.number(number * 100., Shape::General);
+            return format!("{hundredths}%");
         }
         let typed = self.style.typed(limit);
         if is_like_own(&typed) {

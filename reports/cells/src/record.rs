@@ -30,9 +30,10 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<Place>,
     /// The ids of the cells in the order in which they stand in the text: the first is R1, the
-    /// second R2. Whoever has the text says this. Without it they are as in `cells`.
+    /// second R2. Whoever has the text says this, also that none is in it. Without a text they are
+    /// as in `cells`.
     #[serde(skip)]
-    pub order: Vec<String>,
+    pub order: Option<Vec<String>>,
 }
 
 /// Cells of a checklist that a formula names, with what they had last.
@@ -101,8 +102,9 @@ impl Report {
 
     /// The ids of all cells in the order in which they are numbered.
     pub fn numbered(&self) -> Vec<&str> {
-        let stands = |cell: &&Cell| !self.order.contains(&cell.id);
-        let first = self.order.iter().map(String::as_str);
+        let order = self.order.as_deref().unwrap_or_default();
+        let stands = |cell: &&Cell| !order.contains(&cell.id);
+        let first = order.iter().map(String::as_str);
         let first = first.filter(|id| self.cell(id).is_some());
         let rest = self.cells.iter().filter(stands);
         first.chain(rest.map(|cell| cell.id.as_str())).collect()

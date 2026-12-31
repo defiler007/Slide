@@ -466,8 +466,8 @@ impl InsertDialog {
 
     /// The cells of the report.
     fn cells(&self, ui: &mut Ui) -> Option<Target> {
-        let order = &self.report.order;
-        let is_in_text = |id: &&str| order.is_empty() || order.iter().any(|held| held == id);
+        let order = self.report.order.as_deref();
+        let is_in_text = |id: &&str| order.is_none_or(|order| order.iter().any(|held| held == id));
         let others = |id: &&str| self.before.is_some() || *id != self.id;
         let ids = self.report.numbered().into_iter();
         let ids: Vec<&str> = ids.filter(is_in_text).filter(others).collect();

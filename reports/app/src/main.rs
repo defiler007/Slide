@@ -54,7 +54,7 @@ use wordcraft_ui_egui::{Services, WordApp};
 use brand::{About, NAME};
 use commands::Ask;
 use dialogs::{
-    Chosen, InsertDialog, Made, Overwrite, OverwriteDialog, ProjectDialog, PropertiesDialog, Source,
+    Chosen, InsertDialog, Made, Overwrite, OverwriteDialog, ProjectDialog, PropertiesDialog,
 };
 use joint::Joint;
 use running::Running;
@@ -198,7 +198,7 @@ impl App {
             return Ok(());
         }
         let mut report = doc_cells::report(&session.doc)?;
-        report.order = doc_cells::order(&session.doc, &report);
+        report.order = Some(doc_cells::order(&session.doc, &report));
         if let Some(tags) = self.joint.tags() {
             report.tags = tags.to_vec();
         }
@@ -224,9 +224,8 @@ impl App {
         let id = held.as_ref().map(|cell| cell.id.as_str());
         let tied = doc_cells::tied(&session.doc, &report, id).cloned();
         if let Some(id) = id.filter(|_| ask == Ask::Properties) {
-            let project = report.project.as_ref().map(|project| project.id.as_str());
-            let source = project.and_then(|id| Source::find(&near, Some(id)).ok());
-            let dialog = PropertiesDialog::new(report.clone(), id, source, self.style);
+            let dialog =
+                PropertiesDialog::new(report.clone(), id, tied.as_ref(), &near, self.style);
             let dialog = dialog.ok_or("This cell cannot be changed.")?;
             self.word.dialog_host_mut().open(dialog);
             return Ok(());
