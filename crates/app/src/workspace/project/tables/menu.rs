@@ -18,9 +18,11 @@ use gpui::{
 
 use super::super::rules::Offer;
 use super::super::{
-    ProjectPane, TagTarget, color_choices, menu_bounds_canvas, menu_split, project_menu, swatch,
+    ProjectPane, TagTarget, color_choices, menu_bounds_canvas, menu_split, project_menu, spoken,
+    swatch,
 };
 use super::{Access, Block, Picked, entries_of};
+use crate::a11y::{A11yExt as _, readable};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, MenuRow};
 use crate::keynav::KeyStop as _;
@@ -469,12 +471,20 @@ impl ProjectPane {
                 rows = rows.child(Self::cell_menu_row(entry, cx));
             }
         }
-        let mut out = vec![self.menu_panel(anchored().position(menu.at).snap_to_window(), rows, 0)];
+        let mut out = vec![self.menu_panel(
+            anchored().position(menu.at).snap_to_window(),
+            spoken::menu(rows),
+            0,
+        )];
         if let Some(scope) = menu.sub.filter(|_| author) {
             let row = *self.tables.sub_rows[scope.slot()].borrow();
             let at = row.map_or(menu.at, |row| row.top_right());
             let rows = self.cell_submenu(scope, setup, &grid, block, cx);
-            out.push(self.menu_panel(anchored().position(at).snap_to_window(), rows, 1));
+            out.push(self.menu_panel(
+                anchored().position(at).snap_to_window(),
+                spoken::menu(rows),
+                1,
+            ));
         }
         out
     }
@@ -541,7 +551,7 @@ impl ProjectPane {
         grid: &Grid,
         block: Block,
         cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
+    ) -> gpui::Stateful<gpui::Div> {
         let mut menu = project_menu("project-cell-submenu");
         let rules = self.may_author(ChecklistRight::RulesTags, cx);
         for entry in Self::set_rows(scope, setup, rules) {
@@ -626,6 +636,7 @@ impl ProjectPane {
             } else {
                 ButtonVariant::Standard
             })
+            .chosen(on)
             .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                 pane.style_cells(change, cx);
             }))
@@ -691,6 +702,7 @@ impl ProjectPane {
             } else {
                 ButtonVariant::Standard
             })
+            .chosen(scope == styling.scope)
             .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                 if let Some(styling) = &mut pane.tables.styling {
                     styling.scope = scope;
@@ -698,8 +710,8 @@ impl ProjectPane {
                 }
             }))
         });
-        let card = div()
-            .id("project-cell-styles")
+        let title = t!("table.style").trim_end_matches('…').to_owned();
+        let card = spoken::dialog(div().id("project-cell-styles"), title)
             .debug_selector(|| "project-cell-styles".to_owned())
             .when(by_key, |card| card.track_focus(&self.menu_keys.card))
             .occlude()
@@ -809,20 +821,28 @@ impl ProjectPane {
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let now = now.unwrap_or(Paint::Auto);
+        let kind_name = if kind == "fill" {
+            t!("table.fill")
+        } else {
+            t!("table.text_color")
+        };
         let auto = Self::style_button(
             format!("cell-style-{kind}-auto"),
             t!("table.automatic").into_owned(),
             now == Paint::Auto,
             change(Paint::Auto),
             cx,
-        );
+        )
+        .read_as(|| format!("{kind_name}: {}", t!("table.automatic")));
         let mut out = vec![auto.into_any_element()];
         for (ix, rgb) in color_choices(cx).into_iter().enumerate() {
             let id = format!("cell-style-{kind}-{ix}");
             let selector = id.clone();
+            let on = now == Paint::Rgb(rgb);
+            let one = swatch(rgb, 18., on).id(SharedString::from(id));
+            let name = || format!("{kind_name}: {}", spoken::color_name(rgb));
             out.push(
-                swatch(rgb, 18., now == Paint::Rgb(rgb))
-                    .id(SharedString::from(id))
+                spoken::choice(one, on, name)
                     .debug_selector(move || selector)
                     .key_stop()
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
@@ -965,6 +985,9 @@ impl ProjectPane {
                     div()
                         .id(SharedString::from(id))
                         .debug_selector(move || selector)
+                        .a11y_lazy(gpui::Role::Button, || {
+                            t!("table.size", columns = column, rows = row).into_owned()
+                        })
                         .size(theme::scaled_px(18.))
                         .border_1()
                         .border_color(if on {
@@ -993,12 +1016,14 @@ impl ProjectPane {
             squares = squares.child(line);
         }
         let size = t!("table.size", columns = sizing.columns, rows = sizing.rows);
-        let card = project_menu("project-table-size")
+        let card = spoken::dialog(project_menu("project-table-size"), t!("table.add_step"))
+            // The arrow keys choose, while the keyboard stays where it was.
+            .a11y_announce(|| Some(size.clone().into_owned()))
             .px(theme::s_12())
             .flex()
             .flex_col()
             .gap(theme::s_8())
-            .child(size.into_owned())
+            .child(readable("table-size-now", size.clone()))
             .child(squares)
             .child(
                 div()
@@ -1062,7 +1087,7 @@ impl ProjectPane {
     ) -> Option<AnyElement> {
         let answer_type = self.tables.convert?;
         let step_id = step_id.to_owned();
-        let card = project_menu("project-table-convert")
+        let card = spoken::dialog(project_menu("project-table-convert"), t!("table.convert"))
             .track_focus(&self.menu_keys.card)
             .w(theme::scaled_px(300.))
             .p(theme::s_12())

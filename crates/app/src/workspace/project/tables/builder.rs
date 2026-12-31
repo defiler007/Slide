@@ -22,11 +22,11 @@ use gpui::{
 
 use super::super::frame::FrameOf;
 use super::super::rules::look;
-use super::super::{ProjectPane, choice_label, list_label, project_field, project_tag};
+use super::super::{ProjectPane, choice_label, list_label, project_field, project_tag, spoken};
 use super::formulas::{Pointed, Worked, bad_text, fault_text, table_of};
 use super::functions::{FUNCTIONS, Function, Kind};
 use super::{Access, Block, Picked, draw};
-use crate::a11y::A11yExt as _;
+use crate::a11y::{self, A11yExt as _};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonVariant};
 use crate::text_input::{InputEvent, TextInput};
@@ -618,6 +618,7 @@ impl ProjectPane {
             Self::builder_foot(cx).into_any_element(),
         ];
         let dialog = Self::framed(FrameOf::Builder, frame, "formula-builder", parts, cx);
+        let dialog = spoken::dialog(dialog, t!("table.builder"));
         let dialog = dialog.on_key_down(cx.listener(|pane, event: &KeyDownEvent, window, cx| {
             if event.keystroke.key == "escape" {
                 cx.stop_propagation();
@@ -738,7 +739,7 @@ impl ProjectPane {
     }
 
     /// What the part under the mouse comes to, or else all of the formula.
-    fn builder_result(builder: &Builder, cx: &App) -> gpui::Div {
+    fn builder_result(builder: &Builder, cx: &App) -> AnyElement {
         let text = builder.input.read(cx).text();
         let (what, value, bad) = match (&builder.told, &builder.total) {
             (Some((part, value)), _) => (text.get(part.clone()).unwrap_or_default(), value, false),
@@ -753,23 +754,31 @@ impl ProjectPane {
             .items_center()
             .gap(theme::s_6());
         if value.is_empty() && builder.told.is_none() {
-            return line.child(muted(t!("table.builder_hover").into_owned()).min_w_0());
+            let line = line.child(muted(t!("table.builder_hover").into_owned()).min_w_0());
+            return line.into_any_element();
         }
-        line.children((!what.is_empty()).then(|| {
-            div()
-                .min_w_0()
-                .truncate()
-                .text_color(theme::text_muted())
-                .child(what)
-        }))
-        .children((!bad).then(|| div().flex_none().text_color(theme::text_muted()).child("=")))
-        .child(
-            div()
-                .min_w_0()
-                .when(bad, |d| d.text_color(theme::danger()))
-                .when(!bad, |d| d.font_weight(FontWeight::SEMIBOLD))
-                .child(value.clone()),
-        )
+        let said = if bad {
+            value.clone()
+        } else {
+            format!("{what} = {value}")
+        };
+        let line = line
+            .children((!what.is_empty()).then(|| {
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_color(theme::text_muted())
+                    .child(what)
+            }))
+            .children((!bad).then(|| div().flex_none().text_color(theme::text_muted()).child("=")))
+            .child(
+                div()
+                    .min_w_0()
+                    .when(bad, |d| d.text_color(theme::danger()))
+                    .when(!bad, |d| d.font_weight(FontWeight::SEMIBOLD))
+                    .child(value.clone()),
+            );
+        spoken::text_line("builder-result", line, said)
     }
 
     fn builder_foot(cx: &mut Context<Self>) -> gpui::Div {
@@ -1163,39 +1172,13 @@ impl ProjectPane {
             "builder-rows",
             grid.rows.len(),
             cx.processor(move |pane, range: Range<usize>, _, cx| {
-                let style = pane.tables.style;
                 let mut out = Vec::with_capacity(range.len());
                 for row in range {
                     let mut across = div()
                         .flex()
                         .child(head(NUMBERS).child((row + 1).to_string()));
-                    for (column, cell) in rows.rows[row].cells.iter().enumerate() {
-                        let id = format!("builder-cell-{}{}", column_name(column), row + 1);
-                        let selector = id.clone();
-                        let picks = pane.builder_picks(&rows, (row, column));
-                        let (from, over) = (cell.id.clone(), cell.id.clone());
-                        let shown = cell.figure.shown(cell.setup.shape, &style);
-                        let cell = part(wide[column])
-                            .id(SharedString::from(id))
-                            .debug_selector(move || selector)
-                            .cursor_pointer()
-                            .hover(|d| d.bg(theme::wash()))
-                            .when(picks, |d| d.bg(theme::signal_wash()))
-                            .child(div().min_w_0().truncate().child(shown))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |pane, _: &MouseDownEvent, window, cx| {
-                                    cx.stop_propagation();
-                                    window.prevent_default();
-                                    pane.press_builder_cell(&from, window, cx);
-                                }),
-                            )
-                            .on_mouse_move(cx.listener(
-                                move |pane, event: &MouseMoveEvent, _, cx| {
-                                    let down = event.pressed_button == Some(MouseButton::Left);
-                                    pane.drag_cells(&over, down, cx);
-                                },
-                            ));
+                    for (column, width) in wide.iter().enumerate() {
+                        let cell = pane.builder_cell(&rows, (row, column), part(*width), cx);
                         across = across.child(cell);
                     }
                     out.push(across);
@@ -1212,6 +1195,7 @@ impl ProjectPane {
             .child(
                 div()
                     .id("builder-values")
+                    .a11y(Role::Table, t!("table.builder_values"))
                     .debug_selector(|| "builder-values".to_owned())
                     .h(theme::scaled_px(height))
                     .overflow_x_scroll()
@@ -1232,6 +1216,53 @@ impl ProjectPane {
                     ),
             )
             .child(muted(t!("table.builder_drag").into_owned()))
+    }
+
+    /// A cell of that table. A click puts it in the formula.
+    fn builder_cell(
+        &self,
+        grid: &Grid,
+        (row, column): (usize, usize),
+        place: gpui::Div,
+        cx: &Context<Self>,
+    ) -> Stateful<gpui::Div> {
+        let cell = &grid.rows[row].cells[column];
+        let id = format!("builder-cell-{}{}", column_name(column), row + 1);
+        let selector = id.clone();
+        let picks = self.builder_picks(grid, (row, column));
+        let (from, over) = (cell.id.clone(), cell.id.clone());
+        let told = a11y::active().then(|| (cell.id.clone(), cx.entity().downgrade()));
+        let shown = cell.figure.shown(cell.setup.shape, &self.tables.style);
+        place
+            .id(SharedString::from(id))
+            .debug_selector(move || selector)
+            .a11y_lazy(Role::Cell, || {
+                format!("{}{} {shown}", column_name(column), row + 1)
+            })
+            .aria_selected(picks)
+            .when_some(told, |this, (cell, pane)| {
+                this.a11y_on_click(move |window, cx| {
+                    let _ = pane.update(cx, |pane, cx| {
+                        pane.press_builder_cell(&cell, window, cx);
+                    });
+                })
+            })
+            .cursor_pointer()
+            .hover(|d| d.bg(theme::wash()))
+            .when(picks, |d| d.bg(theme::signal_wash()))
+            .child(div().min_w_0().truncate().child(shown))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |pane, _: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    pane.press_builder_cell(&from, window, cx);
+                }),
+            )
+            .on_mouse_move(cx.listener(move |pane, event: &MouseMoveEvent, _, cx| {
+                let down = event.pressed_button == Some(MouseButton::Left);
+                pane.drag_cells(&over, down, cx);
+            }))
     }
 
     /// Whether the cell at this place is one of those picked last.

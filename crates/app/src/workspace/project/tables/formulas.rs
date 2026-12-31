@@ -14,12 +14,14 @@ use arke_project::{
     is_formula,
 };
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Pixels, Point, SharedString, Window, div, prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Pixels, Point, Role, SharedString, Window, div,
+    prelude::*, px,
 };
 
-use super::super::ProjectPane;
 use super::super::rules::this_minute;
+use super::super::{ProjectPane, spoken};
 use super::{Access, Block, Editor, Picked};
+use crate::a11y::A11yExt as _;
 use crate::components::{Button, ButtonSize};
 use crate::theme;
 
@@ -688,13 +690,19 @@ impl ProjectPane {
         let field = editor.filter(|editor| editor.in_bar);
         let field = field.map(|editor| editor.input.clone());
         let own = step.id.clone();
+        let shown = if empty {
+            t!("table.formula_hint").into_owned()
+        } else {
+            text.replace(['\r', '\n'], " ")
+        };
+        let can_write = writes || editor.is_some();
         let written = if let Some(field) = field {
-            div()
+            let place = div()
                 .debug_selector(|| "table-formula-field".into())
                 .flex_1()
-                .min_w(px(0.))
-                .child(field)
-                .into_any_element()
+                .min_w(px(0.));
+            let name = name.clone().unwrap_or_default();
+            spoken::field_in(place, || name, field).into_any_element()
         } else {
             div()
                 .id("formula-text")
@@ -706,12 +714,16 @@ impl ProjectPane {
                 .min_w(px(0.))
                 .truncate()
                 .when(empty, |d| d.text_color(theme::text_muted()))
-                .child(if empty {
-                    t!("table.formula_hint").into_owned()
-                } else {
-                    text.replace(['\r', '\n'], " ")
+                .map(|line| {
+                    let said = || format!("{} {shown}", name.as_deref().unwrap_or_default());
+                    if can_write {
+                        line.a11y_lazy(Role::Button, said)
+                    } else {
+                        line.a11y_text_only(said)
+                    }
                 })
-                .when(writes || editor.is_some(), |d| {
+                .child(shown)
+                .when(can_write, |d| {
                     d.cursor_text()
                         // An open cell keeps the keyboard, or it would be closed first.
                         .capture_any_mouse_down(|_, window, _| window.prevent_default())
@@ -746,11 +758,7 @@ impl ProjectPane {
                 div()
                     .flex_none()
                     .capture_any_mouse_down(|_, window, _| window.prevent_default())
-                    .child(Self::formula_button(
-                        &step.id,
-                        writes || editor.is_some(),
-                        cx,
-                    )),
+                    .child(Self::formula_button(&step.id, can_write, cx)),
             )
             .child(written)
             .into_any_element()
@@ -760,6 +768,7 @@ impl ProjectPane {
     fn formula_button(step: &str, on: bool, cx: &mut Context<Self>) -> Button {
         let id = step.to_owned();
         Button::new(SharedString::from(format!("table-fx-{step}")), "fx")
+            .read_as(|| t!("table.builder_open"))
             .key_stop()
             .size(ButtonSize::Small)
             .disabled(!on)

@@ -24,7 +24,7 @@ pub(super) struct Audit {
     pub(super) ask: String,
     /// "Stock": two steps.
     stock_group: String,
-    stock_steps: [String; 2],
+    pub(super) stock_steps: [String; 2],
     /// "Cash": two steps, the second about stock too.
     cash_group: String,
     pub(super) cash_steps: [String; 2],

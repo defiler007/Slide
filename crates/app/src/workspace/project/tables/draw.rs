@@ -19,10 +19,10 @@ use gpui::{
 };
 
 use super::super::rules::MarkTip;
-use super::super::{ProjectPane, tag_color, tag_mark};
+use super::super::{ProjectPane, spoken, tag_color, tag_mark, type_label};
 use super::formulas::fault_text;
 use super::{Access, Block, Editor, Picked, Resize, Shown};
-use crate::a11y::A11yExt as _;
+use crate::a11y::{self, A11yExt as _};
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant};
 use crate::splitter::{DragEnd, Look as SplitLook, Splitter};
@@ -348,6 +348,9 @@ impl ProjectPane {
                 )
                 // Beside the cells it is the step as anywhere else.
                 .id(SharedString::from(format!("table-around-{}", step.id)))
+                .a11y_lazy(Role::Group, || {
+                    format!("{}: {}", type_label(step.answer_type), step.code)
+                })
                 .on_click(Self::picks_step(&step.id, cx))
                 .children(bar_over)
                 .child(
@@ -409,6 +412,7 @@ impl ProjectPane {
                 } else {
                     ButtonVariant::Standard
                 })
+                .chosen(trying)
                 .tooltip(crate::workspace::tooltip(t!("table.try_hint").into_owned()))
                 .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
                     if !pane.finish_cell(cx) {
@@ -447,7 +451,11 @@ impl ProjectPane {
             let head = Self::head_cell(frame.widths[ix], on)
                 .children(frame.sign(None, Some(&column.id)))
                 .child(column_name(ix));
-            let mut head = Self::picks(id, head, picked, cx);
+            let mut head = Self::picks(id, head, picked, cx)
+                .a11y_lazy(Role::ColumnHeader, || {
+                    t!("table.column", name = column_name(ix)).into_owned()
+                })
+                .aria_selected(on);
             if frame.access == Access::Define {
                 head = head.child(self.cell_width_handle(
                     frame.step,
@@ -491,6 +499,7 @@ impl ProjectPane {
     ) -> gpui::Stateful<gpui::Div> {
         let selector = id.clone();
         let menu = picked.clone();
+        let told = a11y::active().then(|| picked.clone());
         let step = picked.step.clone();
         head.id(SharedString::from(id))
             .debug_selector(move || selector)
@@ -510,6 +519,22 @@ impl ProjectPane {
                 }),
             )
             .on_click(Self::picks_step(&step, cx))
+            .when_some(told, |this, told| {
+                this.a11y_on_click(Self::picked_by_reader(told, cx))
+            })
+    }
+
+    /// Picks these cells for an assistive program, which clicks without a press.
+    fn picked_by_reader(
+        picked: Picked,
+        cx: &Context<Self>,
+    ) -> impl Fn(&mut gpui::Window, &mut gpui::App) + 'static {
+        let pane = cx.entity().downgrade();
+        move |window, cx| {
+            let _ = pane.update(cx, |pane, cx| {
+                pane.press_cells(picked.clone(), false, window, cx);
+            });
+        }
     }
 
     /// Selects the step of a table that was clicked. Not on the press: the step opens under its
@@ -744,7 +769,13 @@ impl ProjectPane {
             let head = Self::head_cell(NUMBERS_WIDTH, on)
                 .children(frame.sign(Some(&row.id), None))
                 .child((ix + 1).to_string());
-            line = line.child(Self::picks(id, head, picked, cx));
+            line = line.child(
+                Self::picks(id, head, picked, cx)
+                    .a11y_lazy(Role::RowHeader, || {
+                        t!("table.row", name = ix + 1).into_owned()
+                    })
+                    .aria_selected(on),
+            );
         }
         for (column, cell) in row.cells.iter().enumerate() {
             line = line.child(self.table_cell(frame, (ix, column), cell, cx));
@@ -760,6 +791,7 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let look = Look::of(cell);
+        let name = format!("{}{}", column_name(place.1), place.0 + 1);
         let id = format!("cell-{}-{}.{}", frame.step, cell.id.row, cell.id.column);
         let editor = self.tables.editor.as_ref();
         let editor = editor.filter(|held| held.step == frame.step && held.cell == cell.id);
@@ -793,7 +825,7 @@ impl ProjectPane {
             out = out
                 .bg(theme::surface())
                 .text_color(theme::text())
-                .child(Self::cell_field(editor, frame.widths[place.1], cx));
+                .child(Self::cell_field(editor, frame.widths[place.1], &name, cx));
         } else {
             let text = cell.figure.shown(cell.setup.shape, &self.tables.style);
             out = out.child(
@@ -829,7 +861,6 @@ impl ProjectPane {
                 )
             })
             .when(last, |d| d.child(self.reveal_cell(frame.step)));
-        let name = format!("{}{}", column_name(place.1), place.0 + 1);
         let style = self.tables.style;
         let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
         let why = frozen.map(|(frozen, now)| self.frozen_text(frozen, &now.shown(shape, &style)));
@@ -839,6 +870,11 @@ impl ProjectPane {
             .a11y_lazy(Role::Cell, move || {
                 let text = format!("{name} {}", figure.shown(shape, &style));
                 said.map_or_else(|| text.clone(), |why| format!("{text}\n{why}"))
+            })
+            .aria_selected(within)
+            // The arrow keys go from cell to cell while the page has the keyboard.
+            .when(active && self.page_focused, |cell| {
+                cell.aria_active_descendant()
             });
         if let Some(why) = why {
             return out.tooltip_below(why).into_any_element();
@@ -1032,7 +1068,7 @@ impl ProjectPane {
 
     /// The field of the open cell. For a formula it goes over the cells beside it. While it is in
     /// the formula bar here is what is typed there.
-    fn cell_field(editor: &Editor, width: f32, cx: &gpui::App) -> AnyElement {
+    fn cell_field(editor: &Editor, width: f32, name: &str, cx: &gpui::App) -> AnyElement {
         let field = editor.input.clone();
         let text = field.read(cx).text();
         if editor.in_bar {
@@ -1047,7 +1083,8 @@ impl ProjectPane {
                 .into_any_element();
         }
         if !is_formula(text.trim_start()) {
-            return div().w_full().min_w_0().child(field).into_any_element();
+            let place = div().w_full().min_w_0();
+            return spoken::field_in(place, || name.to_owned(), field).into_any_element();
         }
         let width = (rough_width(text) + 32.).clamp(width, width.max(460.));
         let over = div()
@@ -1059,8 +1096,8 @@ impl ProjectPane {
             .border_1()
             .border_color(theme::signal())
             .bg(theme::surface())
-            .text_color(theme::text())
-            .child(field);
+            .text_color(theme::text());
+        let over = spoken::field_in(over, || name.to_owned(), field);
         div()
             .absolute()
             .top_0()
@@ -1094,6 +1131,7 @@ impl ProjectPane {
     ) -> gpui::Stateful<gpui::Div> {
         let picked = Picked::one(step, held.id.clone());
         let (drag, menu) = (picked.clone(), picked.clone());
+        let told = a11y::active().then(|| picked.clone());
         let selector = id.clone();
         let writing = self
             .tables
@@ -1165,6 +1203,9 @@ impl ProjectPane {
             }
         }))
         .on_click(Self::picks_step(step, cx))
+        .when_some(told, |this, told| {
+            this.a11y_on_click(Self::picked_by_reader(told, cx))
+        })
     }
 
     /// Notes where the picked cell is, and scrolls it into view if it was gone to.

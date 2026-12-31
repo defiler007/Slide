@@ -4795,7 +4795,11 @@ impl ProjectPane {
                 .gap(theme::s_4());
             if self.history.is_empty() && self.history_read != history::Read::Not {
                 let waits = t!("info.loading").into_owned();
-                lines = lines.child(div().text_size(theme::fs_12()).child(readable("project-history-waits", waits)));
+                lines = lines.child(
+                    div()
+                        .text_size(theme::fs_12())
+                        .child(readable("project-history-waits", waits)),
+                );
             }
             for (ix, event) in self.history.iter().rev().take(12).enumerate() {
                 let when = format_unix(&*self.shell, event.at);
