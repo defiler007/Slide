@@ -178,7 +178,8 @@ fn a_report_in_the_folder_of_another_project_keeps_its_own() {
         assert_eq!(after.project, before.project);
         assert_eq!(after.cells[0].kind, before.cells[0].kind);
         window.wait("the values", |window| window.overview().is_read);
-        assert!(window.overview().look_at.is_empty());
+        // It keeps following its own project, and says that this is not the one it lies in.
+        assert_eq!(window.overview().look_at.len(), 1);
     };
     window.ask(EDIT);
     assert_eq!(

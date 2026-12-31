@@ -180,9 +180,20 @@ fn one_runs_at_a_time_and_the_next_can_follow() {
         let path = std::path::absolute(name).unwrap();
         vec![path.to_str().unwrap().to_owned()]
     };
+    // Also on a computer that is busy.
+    let take = |running: &Running, count: usize| {
+        let mut taken = running.take();
+        for _ in 0..200 {
+            if taken.len() >= count {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            taken.extend(running.take());
+        }
+        taken
+    };
     let others = ["one.docx", "two.docx"].map(start);
-    std::thread::sleep(Duration::from_millis(500));
-    let mut taken = first.take();
+    let mut taken = take(&first, 2);
     taken.sort();
     assert_eq!(taken, [whole("one.docx"), whole("two.docx")]);
     assert!(
@@ -198,8 +209,7 @@ fn one_runs_at_a_time_and_the_next_can_follow() {
     assert!(!late.join().unwrap());
     let next = Running::new(dir, || {}).unwrap().unwrap();
     let last = start("last.docx");
-    std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(next.take(), [whole("last.docx")]);
+    assert_eq!(take(&next, 1), [whole("last.docx")]);
     assert!(last.join().unwrap());
 }
 

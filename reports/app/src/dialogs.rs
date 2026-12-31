@@ -279,7 +279,7 @@ impl PropertiesDialog {
         style: NumberStyle,
     ) -> Option<Self> {
         let cell = report.cell(id)?.clone();
-        let how = "Choose its folder in Insert Slide Cell first.";
+        let how = "Click it on the Slide tab, and then “Find the project…”.";
         let (source, trouble) = match open_near(&report, Some(&cell), tied, near, how) {
             Ok(source) => (Some(source), String::new()),
             Err(why) => (None, why.unwrap_or_else(|| NO_PROJECT.to_owned())),
