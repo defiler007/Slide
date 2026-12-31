@@ -459,7 +459,7 @@ fn kept(report: &Report, source: Option<&Snapshot>) -> Vec<Kept> {
         let why = match (source, gone) {
             // Nothing else is called that then.
             (None, _) => "",
-            (_, Gone::Project | Gone::Unreadable) => "not read",
+            (_, Gone::Project | Gone::Remote | Gone::Unreadable) => "not read",
             _ => "gone",
         };
         let mut number = 1;

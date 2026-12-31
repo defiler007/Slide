@@ -3,18 +3,20 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! What the dialog of the project offers when the report has lost it: to say where the project is
-//! now, or to link the report to the one that it lies in.
+//! now, to connect to it if it is on the network, or to link the report to the one that it lies in.
 
 use std::path::Path;
 
 use egui::{RichText, Ui};
 use reports_cells::{ProjectRef, find_project_root, load_project};
 
-use super::source::choose_folder;
+use super::source::{choose_folder, take_chosen};
 use super::{Chosen, ProjectDialog};
 use crate::joint::Around;
+use crate::network;
 
 pub(super) const FIND: &str = "Find the project…";
+pub(super) const CONNECT: &str = "Connect to";
 pub(super) const LINK: &str = "Link to this project";
 
 /// `project` as it is in the folder `place`, which has to be the same one.
@@ -58,29 +60,46 @@ fn how_many(around: &Around) -> String {
 impl ProjectDialog {
     /// Asks where the project is now, as it was not found.
     pub(super) fn find(&mut self, ui: &mut Ui) {
-        if let Some(folder) = &self.folder
-            && let Ok(chosen) = folder.try_recv()
+        if let Some(chosen) = take_chosen(&mut self.folder)
+            && let Some(project) = &self.overview.project
         {
-            self.folder = None;
-            if let (Some(chosen), Some(project)) = (chosen, &self.overview.project) {
-                match found(&chosen, project) {
-                    Ok(project) => {
-                        self.trouble = None;
-                        self.picked = Some(Chosen::Moved(project));
-                    }
-                    Err(why) => self.trouble = Some(why),
+            match found(&chosen, project) {
+                Ok(project) => {
+                    self.trouble = None;
+                    self.picked = Some(Chosen::Moved(project));
                 }
+                Err(why) => self.trouble = Some(why),
             }
         }
         if !self.overview.is_away {
             return;
         }
+        let share = self.overview.share.as_ref();
+        if let (Some(share), Some(project)) = (share, &self.overview.project) {
+            ui.label(format!(
+                "This project is on the network, in {share}. Slide Reports connects to it only if \
+                 you want that, as Windows may sign in there with your account. Until then, the \
+                 cells keep their last values."
+            ));
+            let button = egui::Button::new(format!("{CONNECT} {share}")).wrap();
+            if ui.add_enabled(!self.is_waiting, button).clicked() {
+                self.trouble = None;
+                network::allow(&project.path);
+            }
+        }
+        let why = if share.is_some() {
+            "If it is somewhere else now."
+        } else {
+            "It is not there now."
+        };
         ui.horizontal_wrapped(|ui| {
             let button = egui::Button::new(FIND);
             if ui.add_enabled(self.folder.is_none(), button).clicked() {
                 self.folder = Some(choose_folder(ui.ctx()));
             }
-            ui.label("It is not there now. All cells stay linked, also the locked ones.");
+            ui.label(format!(
+                "{why} All cells stay linked, also the locked ones."
+            ));
         });
     }
 

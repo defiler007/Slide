@@ -13,8 +13,8 @@ use egui::{
     Color32, PopupAnchor, Pos2, Rangef, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId,
 };
 use reports_cells::{
-    Cell, Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, Report, Shown,
-    Tag, Update, Value,
+    Cell, Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, ReadLast,
+    Report, Shown, Tag, Update, Value, may_read, read_last, share_of,
 };
 use wordcraft_doc::{CharProps, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
@@ -23,7 +23,7 @@ use wordcraft_engine::layout::hit::Caret;
 use wordcraft_geom::Rect as PageRect;
 use wordcraft_ui_egui::{WordApp, canvas};
 
-use crate::{commands, doc_cells};
+use crate::{commands, doc_cells, network};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
@@ -93,8 +93,10 @@ pub(crate) struct Overview {
     pub(crate) is_read: bool,
     pub(crate) cells: usize,
     pub(crate) look_at: Vec<Look>,
-    /// The project was not found.
+    /// The project was not found, or not looked for as it is on `share`.
     pub(crate) is_away: bool,
+    /// The share of a server that the project is on, if nobody here wanted to connect to it yet.
+    pub(crate) share: Option<String>,
     /// The project that the report lies in, if its cells come from another.
     pub(crate) around: Option<Around>,
 }
@@ -125,6 +127,7 @@ pub(crate) struct Look {
 pub(crate) const fn reason(gone: Gone) -> &'static str {
     match gone {
         Gone::Project => "The project was not found.",
+        Gone::Remote => "The project is on the network and is not connected yet.",
         Gone::Unreadable => "The project cannot be read now.",
         Gone::Newer => "The project was made by a newer version of Slide.",
         Gone::Elsewhere => "It comes from another project than the one that the report is in.",
@@ -159,6 +162,8 @@ struct Marks {
 struct Tied {
     live: Live,
     updates: Receiver<Update>,
+    /// It is not the document in use, so its project is only looked at when that changes.
+    rests: bool,
     followed: Option<Followed>,
     number: u64,
     now: Vec<Shown>,
@@ -199,6 +204,9 @@ pub(crate) struct Joint {
     seen: Option<(u64, u64)>,
     places: Vec<(String, Pos)>,
     further: Further,
+    /// The shares of servers that all of them may look at.
+    shares: Vec<String>,
+    read_last: ReadLast,
 }
 
 impl Joint {
@@ -223,7 +231,16 @@ impl Joint {
             seen: None,
             places: Vec::new(),
             further,
+            shares: Vec::new(),
+            read_last,
         }
+    }
+
+    /// Has projects read in this way where they were last, as tests have no server.
+    #[cfg(test)]
+    pub(crate) fn read_by(&mut self, read_last: ReadLast) {
+        self.read_last = read_last;
+        self.tied.clear();
     }
 
     /// That of the document in use.
@@ -246,11 +263,21 @@ impl Joint {
         let session = &mut app.session;
         let here = session.document_id();
         self.tied.retain(|id, _| session.is_open(*id));
+        let shares = network::shares();
+        if self.shares != shares {
+            self.shares = shares;
+            for tied in self.tied.values_mut() {
+                tied.allow(&self.shares);
+            }
+        }
         for id in session.documents().into_iter().map(|document| document.id) {
             let is_new = !self.tied.contains_key(&id);
             if is_new {
-                match Tied::new(&self.ctx, self.style) {
-                    Ok(tied) => self.tied.insert(id, tied),
+                match Tied::new(&self.ctx, self.style, self.read_last) {
+                    Ok(mut tied) => {
+                        tied.allow(&self.shares);
+                        self.tied.insert(id, tied)
+                    }
                     Err(why) => {
                         log::error!("cells: {why}");
                         continue;
@@ -260,6 +287,7 @@ impl Joint {
             let Some(tied) = self.tied.get_mut(&id) else {
                 continue;
             };
+            tied.rest(id != here);
             let is_fresh = tied.hear();
             if id == here || !(is_new || is_fresh) {
                 continue;
@@ -455,10 +483,10 @@ impl Joint {
 }
 
 impl Tied {
-    fn new(ctx: &egui::Context, style: NumberStyle) -> std::io::Result<Self> {
+    fn new(ctx: &egui::Context, style: NumberStyle, read_last: ReadLast) -> std::io::Result<Self> {
         let (tell, updates) = channel();
         let ctx = ctx.clone();
-        let live = Live::start(style, move |update| {
+        let live = Live::start_with(style, read_last, move |update| {
             // It is only gone once the document is.
             let _ = tell.send(update);
             ctx.request_repaint();
@@ -466,6 +494,7 @@ impl Tied {
         Ok(Self {
             live,
             updates,
+            rests: false,
             followed: None,
             number: 0,
             now: Vec::new(),
@@ -481,6 +510,31 @@ impl Tied {
             trouble: None,
             waiting: None,
         })
+    }
+
+    fn rest(&mut self, rests: bool) {
+        if std::mem::replace(&mut self.rests, rests) != rests {
+            self.live.rest(rests);
+        }
+    }
+
+    /// Looks for the project on these shares too.
+    fn allow(&mut self, shares: &[String]) {
+        self.live.allow(shares.to_vec());
+        let is_wanted = self.followed.as_ref().is_some_and(|(_, place, report)| {
+            let project = report.project.as_ref();
+            project.is_some_and(|project| may_read(&project.path, place.as_slice(), shares))
+        });
+        if self.away == Some(Gone::Remote) && is_wanted {
+            // A server can take a while. Until then there is more to come.
+            self.now.clear();
+        }
+    }
+
+    /// The share that the project is on, if it was not looked at for that.
+    fn share(&self) -> Option<String> {
+        let project = self.project().filter(|_| self.away == Some(Gone::Remote))?;
+        share_of(&project.path)
     }
 
     /// Takes what came in. Whether there is something to show.
@@ -547,8 +601,12 @@ impl Tied {
             ),
             _ => "the last value that was known".to_owned(),
         };
+        let network = self.share().map_or_else(String::new, |share| {
+            format!(" The project is on the network, in {share}, and is not connected yet.")
+        });
         Some(format!(
-            "{count} {cells} {show} {what}. On the Slide tab, click the project to see more."
+            "{count} {cells} {show} {what}.{network} On the Slide tab, click the project to see \
+             more."
         ))
     }
 
@@ -599,7 +657,9 @@ impl Tied {
             is_read: self.now.len() == self.formulas.len(),
             cells: ids.len(),
             look_at: look_at.collect(),
-            is_away: self.away == Some(Gone::Project) && self.project().is_some(),
+            is_away: matches!(self.away, Some(Gone::Project | Gone::Remote))
+                && self.project().is_some(),
+            share: self.share(),
             around: self.around(&ids),
         }
     }
@@ -663,6 +723,11 @@ impl Tied {
                      somewhere else now, click it on the Slide tab, and then “Find the project…”."
                 )
             }
+            Gone::Remote => format!(
+                "The project “{name}” is on the network, in {}, and is not connected yet. To \
+                 connect to it, click it on the Slide tab.",
+                self.share().unwrap_or_default()
+            ),
             Gone::Unreadable if self.damaged.is_empty() => format!(
                 "The project “{name}” cannot be read now. One of its files may be damaged, in use \
                  or out of reach. Slide Reports tries again by itself."
@@ -1166,7 +1231,8 @@ mod tests {
 
     #[test]
     fn a_cell_says_what_it_is_and_why_it_is_old() {
-        let mut joint = Tied::new(&egui::Context::default(), NumberStyle::default()).unwrap();
+        let mut joint =
+            Tied::new(&egui::Context::default(), NumberStyle::default(), read_last).unwrap();
         let project = ProjectRef {
             id: "p".into(),
             name: "Client".into(),

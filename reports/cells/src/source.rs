@@ -30,6 +30,9 @@ const TRY_AGAIN: Duration = Duration::from_millis(40);
 pub enum Gone {
     /// The project is not where it was.
     Project,
+    /// The project is on a server that nobody here wanted to be looked at: see
+    /// [`may_read`](crate::may_read).
+    Remote,
     /// The project cannot be read at the moment.
     Unreadable,
     /// A newer version of Slide made the project, or changed it.

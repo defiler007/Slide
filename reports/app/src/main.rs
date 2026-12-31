@@ -18,6 +18,7 @@ mod first_theme;
 mod gpu_limits;
 mod gpu_memory;
 mod joint;
+mod network;
 mod prefs;
 mod region;
 mod running;
@@ -45,7 +46,7 @@ use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed;
 use craft::window::restore::{self, Store};
 use craft::window::system::SystemWindows;
-use reports_cells::{NumberStyle, Snapshot};
+use reports_cells::{NumberStyle, Snapshot, may_read};
 use wordcraft_engine::Session;
 use wordcraft_engine::io::file_stamp;
 use wordcraft_ui_egui::prefs::Prefs;
@@ -219,8 +220,12 @@ impl App {
         if ask == Ask::Edit && is_locked {
             return Err(LOCKED.into());
         }
-        let last = report.project.as_ref().map(|project| project.path.clone());
-        let near: Vec<PathBuf> = session.path.iter().cloned().chain(last).collect();
+        let mut near: Vec<PathBuf> = session.path.iter().cloned().collect();
+        if let Some(project) = &report.project
+            && may_read(&project.path, &near, &network::shares())
+        {
+            near.push(project.path.clone());
+        }
         let id = held.as_ref().map(|cell| cell.id.as_str());
         let tied = doc_cells::tied(&session.doc, &report, id).cloned();
         if let Some(id) = id.filter(|_| ask == Ask::Properties) {
@@ -602,6 +607,7 @@ impl Start {
                 log::warn!("recovery: {why}");
             }
         }
+        network::load();
         let joint = Joint::new(&ctx, self.style);
         let mut app = App {
             word: app,

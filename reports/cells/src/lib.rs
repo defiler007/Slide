@@ -15,6 +15,7 @@ mod elsewhere;
 mod links;
 mod live;
 mod names;
+mod network;
 mod places;
 mod record;
 mod source;
@@ -23,8 +24,9 @@ mod work_out;
 
 pub use elsewhere::Elsewhere;
 pub use links::link_to;
-pub use live::{Live, Update};
+pub use live::{Live, ReadLast, Update, read_last};
 pub use names::{BadEntry, Named, Names, Part};
+pub use network::{may_read, share_of};
 pub use places::{Standing, places_now};
 pub use record::{Cell, ColorRule, Held, Kind, Place, ProjectRef, Report, Tag, Value, When};
 pub use source::{Gone, ListChoice, Read, Snapshot, StepChoice, cell_name, find_project};

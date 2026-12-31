@@ -9,6 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 
 use reports_cells::{ProjectRef, Snapshot, find_project_root, load_project};
 
+use crate::network;
+
 /// A project, and what is in its checklists.
 pub(crate) struct Source {
     pub(super) project: ProjectRef,
@@ -62,4 +64,57 @@ pub(super) fn choose_folder(ctx: &egui::Context) -> Receiver<Option<PathBuf>> {
         ctx.request_repaint();
     });
     chosen
+}
+
+/// The folder that was chosen, once that is known. Who chooses one on the network wants that place
+/// to be looked at, also later.
+pub(super) fn take_chosen(folder: &mut Option<Receiver<Option<PathBuf>>>) -> Option<PathBuf> {
+    let chosen = folder.as_ref()?.try_recv().ok()?;
+    *folder = None;
+    let chosen = chosen?;
+    network::allow(&chosen);
+    Some(chosen)
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "a test may stop at the first thing that is wrong"
+)]
+mod tests {
+    use super::*;
+    use crate::testing::Window;
+
+    #[test]
+    fn a_share_where_a_folder_was_chosen_is_remembered() {
+        let window = Window::new();
+        let choose = |chosen: Option<&str>| {
+            let (tell, folder) = channel();
+            let mut folder = Some(folder);
+            assert_eq!(take_chosen(&mut folder), None);
+            assert!(folder.is_some(), "it is still asked for");
+            tell.send(chosen.map(PathBuf::from)).unwrap();
+            let taken = take_chosen(&mut folder);
+            assert_eq!(taken.as_deref(), chosen.map(Path::new));
+            assert!(folder.is_none());
+        };
+        choose(None);
+        choose(Some(r"C:\Work\Client"));
+        assert!(network::shares().is_empty());
+        choose(Some(r"\\server.invalid\share\Client"));
+        choose(Some(r"\\SERVER.invalid\Share\Other"));
+        choose(Some(r"\\server.invalid\Πελάτες\Client"));
+        let shares = [r"\\server.invalid\share", r"\\server.invalid\Πελάτες"];
+        assert_eq!(network::shares(), shares);
+        let window = window.again(&[]);
+        assert_eq!(network::shares(), shares);
+        // A damaged file is as none, and the next share is kept all the same.
+        let window = window.again_after(&[], |settings| {
+            std::fs::write(settings.join("network.json"), "[\"\\\\").unwrap();
+        });
+        assert!(network::shares().is_empty());
+        choose(Some(r"\\server.invalid\share\Client"));
+        drop(window.again(&[]));
+        assert_eq!(network::shares(), [r"\\server.invalid\share"]);
+    }
 }

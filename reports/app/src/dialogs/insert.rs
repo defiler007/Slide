@@ -29,7 +29,7 @@ use self::pages::View;
 use super::field::{self, Stands, marked, put_over, set_caret};
 use super::functions::{SIGNS, around, between};
 use super::near::open_near;
-use super::source::{Source, choose_folder};
+use super::source::{Source, choose_folder, take_chosen};
 use super::{Keys, Made, body, cut, footer, new_id, say, short};
 use crate::joint::reason;
 
@@ -493,15 +493,10 @@ impl InsertDialog {
     }
 
     fn body(&mut self, ui: &mut Ui) {
-        if let Some(folder) = &self.folder
-            && let Ok(chosen) = folder.try_recv()
-        {
-            self.folder = None;
-            if let Some(chosen) = chosen {
-                self.open(&chosen);
-                set_caret(ui.ctx(), Self::field(), self.typed.chars().count());
-                self.goes_on = true;
-            }
+        if let Some(chosen) = take_chosen(&mut self.folder) {
+            self.open(&chosen);
+            set_caret(ui.ctx(), Self::field(), self.typed.chars().count());
+            self.goes_on = true;
         }
         let bottom = ui.max_rect().bottom();
         ui.horizontal(|ui| {

@@ -16,6 +16,7 @@ use arke_project::{
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 
 use crate::elsewhere::{Elsewhere, project_around};
+use crate::network::{may_read, share_of};
 use crate::places::places_now;
 use crate::record::{Place, ProjectRef, Report, Tag};
 use crate::source::{Gone, Snapshot, find_project, project_at, unreadable};
@@ -51,8 +52,25 @@ pub struct Update {
 
 enum Word {
     Follow(Box<Job>),
+    /// The shares of servers that may be looked at.
+    Allow(Vec<String>),
+    /// Whether the project is only looked at when it says that it changed.
+    Rest(bool),
     Changed,
     End,
+}
+
+/// Reads the project with this id at the place where it was last, or says why that cannot be done.
+pub type ReadLast = fn(&str, &Path) -> Result<OpenProject, Gone>;
+
+/// The [`ReadLast`] of all but tests.
+///
+/// # Errors
+///
+/// Says why the project cannot be read.
+pub fn read_last(id: &str, last: &Path) -> Result<OpenProject, Gone> {
+    find_project(id, &[last.to_path_buf()])
+        .ok_or_else(|| unreadable(id, &[], Some(last)).unwrap_or(Gone::Project))
 }
 
 struct Job {
@@ -64,21 +82,31 @@ struct Job {
 impl Job {
     /// Its project, and the one that it lies in if that is another. The path in the report is then
     /// where the project is: a copy of it, such as last year's, has the same id, so once it was
-    /// found at one of `places`, the one where it was last no longer stands for it.
-    fn find(&mut self) -> (Result<OpenProject, Gone>, Option<ProjectRef>) {
+    /// found at one of `places`, the one where it was last no longer stands for it. That one is left
+    /// alone unless it [may be read](may_read).
+    fn find(
+        &mut self,
+        shares: &[String],
+        read_last: ReadLast,
+    ) -> (Result<OpenProject, Gone>, Option<ProjectRef>) {
         let Some(project) = &mut self.report.project else {
             return (Err(Gone::Project), None);
         };
         let mut around = None;
-        let mut found = find_project(&project.id, &self.places);
-        if found.is_none() && unreadable(&project.id, &self.places, None).is_none() {
+        let found = if let Some(found) = find_project(&project.id, &self.places) {
+            Ok(found)
+        } else if let Some(why) = unreadable(&project.id, &self.places, None) {
+            Err(why)
+        } else {
             around = project_around(&self.places).filter(|around| around.id != project.id);
-            found = find_project(&project.id, std::slice::from_ref(&project.path));
-        }
-        let found = found.ok_or_else(|| {
-            let why = unreadable(&project.id, &self.places, Some(&project.path));
-            why.unwrap_or(Gone::Project)
-        });
+            if may_read(&project.path, &self.places, shares) {
+                read_last(&project.id, &project.path)
+            } else if share_of(&project.path).is_some() {
+                Err(Gone::Remote)
+            } else {
+                Err(Gone::Project)
+            }
+        };
         if let Ok(found) = &found {
             project.path.clone_from(&found.root);
         }
@@ -104,10 +132,26 @@ impl Live {
         style: NumberStyle,
         on_update: impl Fn(Update) + Send + 'static,
     ) -> std::io::Result<Self> {
+        Self::start_with(style, read_last, on_update)
+    }
+
+    /// As [`Self::start`], for tests, which must not look at a real server.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the system has no thread to give.
+    pub fn start_with(
+        style: NumberStyle,
+        read_last: ReadLast,
+        on_update: impl Fn(Update) + Send + 'static,
+    ) -> std::io::Result<Self> {
         let (words, heard) = channel();
         let mut follower = Follower {
             words: words.clone(),
             style,
+            read_last,
+            shares: Vec::new(),
+            rests: false,
             job: None,
             watched: None,
             around: None,
@@ -132,6 +176,17 @@ impl Live {
         let _ = self.words.send(Word::Follow(Box::new(job)));
         self.last
     }
+
+    /// Also looks for projects on these shares of servers from now on, as the person wants that.
+    pub fn allow(&self, shares: Vec<String>) {
+        let _ = self.words.send(Word::Allow(shares));
+    }
+
+    /// Whether the project is only looked at when it says that it changed, as for a report that is
+    /// not in use.
+    pub fn rest(&self, rests: bool) {
+        let _ = self.words.send(Word::Rest(rests));
+    }
 }
 
 impl Drop for Live {
@@ -152,6 +207,10 @@ struct Watched {
 struct Follower {
     words: Sender<Word>,
     style: NumberStyle,
+    read_last: ReadLast,
+    /// The shares of servers that may be looked at.
+    shares: Vec<String>,
+    rests: bool,
     job: Option<Job>,
     watched: Option<Watched>,
     /// The other project that the report lies in, and what sums up its files.
@@ -163,7 +222,7 @@ struct Follower {
 impl Follower {
     fn run(&mut self, heard: &Receiver<Word>, on_update: impl Fn(Update)) {
         loop {
-            let word = if self.job.is_some() {
+            let word = if self.job.is_some() && !self.rests {
                 heard.recv_timeout(LOOK)
             } else {
                 heard.recv().map_err(|_| RecvTimeoutError::Disconnected)
@@ -200,6 +259,8 @@ impl Follower {
     fn hear(&mut self, word: Word) -> bool {
         match word {
             Word::Follow(job) => self.job = Some(*job),
+            Word::Allow(shares) => self.shares = shares,
+            Word::Rest(rests) => self.rests = rests,
             Word::Changed => {}
             Word::End => return false,
         }
@@ -219,7 +280,7 @@ impl Follower {
     /// Reads the project again. `None` if that comes to the same.
     fn look(&mut self) -> Option<Update> {
         let job = self.job.as_mut()?;
-        let (found, around) = job.find();
+        let (found, around) = job.find(&self.shares, self.read_last);
         let away = found.as_ref().err().copied();
         let stays = |held: &Watched| {
             let same = |found: &OpenProject| found.root == held.root && found.file.id == held.id;

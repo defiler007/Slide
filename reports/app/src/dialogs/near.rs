@@ -6,13 +6,14 @@
 
 use std::path::PathBuf;
 
-use reports_cells::{Cell, ProjectRef, Report, find_project_root, load_project};
+use reports_cells::{Cell, ProjectRef, Report, find_project_root, load_project, share_of};
 
 use super::Source;
 
 /// The project that a cell of `report` is about: the one that other cells are linked to, which is
 /// `tied`, or that the `cell` is linked to itself. Only if neither is known it is any that is
-/// `near`, so that a report in the folder of another project does not change over to that.
+/// `near`, so that a report in the folder of another project does not change over to that. The place
+/// where the project was last is only looked at if it is among those.
 ///
 /// # Errors
 ///
@@ -30,11 +31,15 @@ pub(crate) fn open_near(
     let found = Source::find(near, wanted.map(|project| project.id.as_str()));
     found.map_err(|why| {
         let project = wanted?;
-        Some(if is_there(project) {
-            why
-        } else {
-            let (name, path) = (&project.name, project.path.display());
-            format!("The project “{name}” was not found. It was last in {path}. {how}")
+        let (name, path) = (&project.name, project.path.display());
+        let is_near = near.contains(&project.path);
+        Some(match share_of(&project.path).filter(|_| !is_near) {
+            Some(share) => format!(
+                "The project “{name}” is on the network, in {share}, and is not connected yet. To \
+                 connect to it, click it on the Slide tab."
+            ),
+            None if is_near && is_there(project) => why,
+            None => format!("The project “{name}” was not found. It was last in {path}. {how}"),
         })
     })
 }
