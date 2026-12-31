@@ -1,0 +1,18 @@
+diff --git a/crates/ui-egui/src/canvas/context_menu.rs b/crates/ui-egui/src/canvas/context_menu.rs
+index 62b1f9a..9b680ad 100644
+--- a/crates/ui-egui/src/canvas/context_menu.rs
++++ b/crates/ui-egui/src/canvas/context_menu.rs
+@@ -337,7 +337,12 @@ fn rows(app: &mut WordApp, ui: &mut Ui) {
+     item(app, ui, "Paragraph…", "ui.dialog", json!({"name": "paragraph"}));
+     item(app, ui, "Link…", "ui.dialog", json!({"name": "link"}));
+     item(app, ui, "New Comment", "review.newComment", json!({}));
+-    if !wordcraft_engine::cmd::fields::selected(&app.session).is_empty() {
++    if craft::ui::runtime::commands::resolve(ui.ctx(), CommandRef::new("slide.edit")).enabled {
++        // A cell of Slide Reports is a field, but its code is nothing for people.
++        rule(ui);
++        item(app, ui, "Edit Cell…", "slide.edit", json!({}));
++        item(app, ui, "Cell Properties…", "slide.properties", json!({}));
++    } else if !wordcraft_engine::cmd::fields::selected(&app.session).is_empty() {
+         rule(ui);
+         item(app, ui, "Update Field", "references.updateFields", json!({}));
+         item(app, ui, "Edit Field…", "fields.setCode", json!({}));

@@ -1044,8 +1044,8 @@ are also in `reports/app/tests/long_cells.rs`. Not kept by `cargo xtask gpui-pat
 ## wordcraft-docx 0.22.0 and wordcraft-ui-egui 0.22.0
 
 The crate for Word files and the window of WordCraft, at the same revision and for the same program.
-Unchanged except for the files of Slide Reports, `.slidereport`, which are `.docx` files by another
-name:
+Unchanged except for the menu of its cells, and its files, `.slidereport`, which are `.docx` files by
+another name:
 
 - `wordcraft-docx`: `src/lib.rs` `Flavor` is a type of its own, whose `from_ext` takes
   `slidereport` for a document. Saving and passwords go by it.
@@ -1053,6 +1053,8 @@ name:
   offer them (`src/file_dialogs.rs`, `src/save_types.rs`), a new document is one
   (`src/app/files.rs` `default_save_name`), and an export of one gets the extension of the export
   (`src/print_page.rs` `is_document_ext`).
+- `wordcraft-ui-egui`: beside a cell of a report, the menu of the page has Edit Cell and Cell
+  Properties in the place of the rows for fields (`src/canvas/context_menu.rs` `rows`).
 - Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
   that upstream has beside `crates/` in `assets` and `contributors`.
 
@@ -1060,7 +1062,7 @@ What the engine lacks for them is in `reports/app/src/commands.rs` `save_with`. 
 `wordcraft-layout`: only `src` without its tests is kept, the revisions in `Cargo.toml` change with
 those in `reports/`, `patches/` has the changes against upstream's `crates/docx` and
 `crates/ui-egui`, and `cargo xtask gpui-patches` does not keep them. The tests are in
-`reports/app/src/tests/file_type.rs`.
+`reports/app/src/tests/file_type.rs` and `reports/app/src/dialogs/moved/tests.rs`.
 
 ## gpui-pre 0.3.14
 

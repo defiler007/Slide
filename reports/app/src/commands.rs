@@ -21,6 +21,8 @@ const EDIT: &str = "slide.edit";
 const PROPERTIES: &str = "slide.properties";
 const PROJECT: &str = "slide.project";
 const ABOUT: &str = "slide.about";
+const SET_CODE: &str = "fields.setCode";
+const TOGGLE_CODE: &str = "fields.toggleCode";
 const SAVE: &str = "file.save";
 const SAVE_AS: &str = "file.saveAs";
 const TAB: &str = "Slide";
@@ -133,6 +135,17 @@ fn no_cell(session: &Session) -> Option<&'static str> {
     none.then_some("Put the caret beside a Slide cell first")
 }
 
+/// The code of a cell is how the report finds it: with another it would be a plain text for good.
+fn is_cell(session: &Session) -> Option<&'static str> {
+    let mut fields = wordcraft_engine::cmd::fields::selected(session).into_iter();
+    let is_cell = fields.any(|field| {
+        let para = session.doc.para_at(&field.at);
+        let object = para.and_then(|para| para.object_at(field.at.off));
+        object.is_some_and(|object| doc_cells::cell_of(object).is_some())
+    });
+    is_cell.then_some("This is a Slide cell: use Edit Cell on the Slide tab")
+}
+
 /// The document that the name on the command is of. All windows have the same commands.
 static NAMED: AtomicU64 = AtomicU64::new(0);
 
@@ -188,6 +201,8 @@ pub(crate) fn add_to(session: &mut Session) {
         match command.id {
             SAVE => command.run = save,
             SAVE_AS => command.run = save_as,
+            // They are always there otherwise.
+            SET_CODE | TOGGLE_CODE => command.enabled = is_cell,
             _ => {}
         }
     }
