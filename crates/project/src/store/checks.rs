@@ -8,8 +8,8 @@
 use super::{
     Actor, BTreeMap, CHECKSUM_LOCK, ChecksumFile, Error, MemberStatus, PROJECT_LOCK, Path, PathBuf,
     Records, Role, SealedChecksums, append_history, checksum_path, collect_files, docs_dir, fs,
-    hash_file, load_project, load_writable, lock_shared, new_stamp, open_checksums, read_checksums,
-    require_structure, signoff_key, write_checksums, write_project_state,
+    hash_file, load_project, load_writable, lock_shared, new_stamp, open_checksums, place_in,
+    read_checksums, require_structure, signoff_key, write_checksums, write_project_state,
 };
 
 /// Documents Slide knows that are no longer there, though nobody moved or deleted them in Slide.
@@ -26,7 +26,7 @@ pub fn missing_files(root: &Path) -> Vec<PathBuf> {
     file.items
         .keys()
         .filter(|key| !super::is_passing(key.rsplit('/').next().unwrap_or(key)))
-        .map(|key| root.join(key.replace('/', std::path::MAIN_SEPARATOR_STR)))
+        .filter_map(|key| place_in(root, key))
         .filter(|path| matches!(path.try_exists(), Ok(false)))
         .collect()
 }

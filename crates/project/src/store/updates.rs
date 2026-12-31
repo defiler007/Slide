@@ -20,10 +20,12 @@ use super::import::{
 use super::library::{
     LibrarySummary, Stable, hash_of, is_library, libraries, looks, published_items,
 };
+use super::links::{Way, is_link};
 use super::merge::{
     self, Field, FieldNews, Form, Names, Part, Skeleton, There, Value, are_opposed, arranged, form,
     meet, merged_set, own, part_news, part_rules,
 };
+use super::places::{document_in, place_in, stays_in};
 use super::signing::{holds_key, locked_lists};
 use super::{
     ADOPT_LOCK, Actor, Checklist, DATA_DIR, Error, LibraryStock, NEW_STEP_TEXT, PROJECT_LOCK, Path,
@@ -882,15 +884,18 @@ fn place_of(world: &World, depot: &Depot, dir: &Path) -> PathBuf {
     let top = &depot.stock.tree.path;
     if dir == top || !dir.starts_with(top) {
         let origin = origins.libraries.get(&depot.stock.id);
-        let place = origin.map(|origin| world.root.join(&origin.place));
+        let place = origin.and_then(|origin| place_in(&world.root, &origin.place));
         return place
-            .filter(|place| *place != world.root && place.is_dir())
+            .filter(|place| place.starts_with(docs_dir(&world.root)) && place.is_dir())
             .unwrap_or_else(|| docs_dir(&world.root));
     }
     let id = depot.stable.iter().find(|(_, item)| item.path == dir);
-    let held = id.and_then(|(id, _)| origins.items.iter().find(|(_, item)| item.id == *id));
-    if let Some((key, _)) = held {
-        return world.root.join(key);
+    let mut items = origins.items.iter();
+    let held = id.and_then(|(id, _)| {
+        items.find_map(|(key, item)| document_in(&world.root, key).filter(|_| item.id == *id))
+    });
+    if let Some(held) = held {
+        return held;
     }
     let above = dir.parent().unwrap_or(top);
     place_of(world, depot, above).join(dir.file_name().unwrap_or_default())
@@ -924,7 +929,7 @@ fn item_news(world: &World, depot: &Depot, going: BTreeSet<String>) -> Vec<ItemN
     out.retain(|news| {
         news.change != ChangeKind::Removed
             || news.kind != ItemKind::Folder
-            || inside(&world.root.join(&news.key))
+            || inside_of(&world.root, &news.key)
                 .iter()
                 .all(|path| gone.contains(&signoff_key(&world.root, path)))
     });
@@ -958,10 +963,10 @@ fn held_news(world: &World, depot: &Depot) -> Vec<ItemNews> {
     let origins = origins.iter().filter(|(_, from)| from.library == library);
     let mut out: Vec<ItemNews> = Vec::new();
     for (key, from) in origins.clone() {
-        let path = world.root.join(key);
-        if !path.exists() {
+        // One that says it is somewhere else is none of the project's.
+        let Some(path) = document_in(&world.root, key).filter(|path| path.exists()) else {
             continue;
-        }
+        };
         let is_dir = path.is_dir();
         let mut news = ItemNews {
             key: key.clone(),
@@ -1026,15 +1031,20 @@ fn held_news(world: &World, depot: &Depot) -> Vec<ItemNews> {
     out
 }
 
-/// Everything under the folder at `path`.
-fn inside(path: &Path) -> Vec<PathBuf> {
-    let mut out = Vec::new();
-    for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            out.extend(inside(&path));
+/// Everything under the folder of the project that has this `key`.
+fn inside_of(root: &Path, key: &str) -> Vec<PathBuf> {
+    fn look(path: &Path, way: &Way<'_>, out: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                way.go(&path, is_link(&entry), |way| look(&path, way, out));
+            }
+            out.push(path);
         }
-        out.push(path);
+    }
+    let mut out = Vec::new();
+    if let Some(path) = document_in(root, key) {
+        look(&path, &Way::from(&path), &mut out);
     }
     out
 }
@@ -1145,6 +1155,25 @@ struct Plan {
     done: Updated,
 }
 
+impl Plan {
+    /// Checks that all it writes and deletes is in the project, also where a folder there is a link:
+    /// what lies behind that is not the project's to change.
+    fn check_places(&self) -> Result<(), Error> {
+        let new = self.new_lists.iter().map(|(_, ix)| ix);
+        let lists = self.changed.iter().chain(new);
+        let lists = lists.map(|ix| &self.world.lists[*ix].0);
+        let files = self.files.iter().map(|(op, _)| match op {
+            FileOp::New { to, .. } | FileOp::Replace { to, .. } | FileOp::Beside { to, .. } => to,
+        });
+        let mut all = lists.chain(files).chain(&self.done.to_delete);
+        let mut seen = HashSet::new();
+        match all.find(|path| !stays_in(&self.world.root, path, &mut seen)) {
+            Some(path) => Err(Error::LeadsOutside(path.clone())),
+            None => Ok(()),
+        }
+    }
+}
+
 struct Work<'a> {
     depot: &'a Depot,
     picks: &'a Picks,
@@ -1202,7 +1231,9 @@ impl Work<'_> {
         match (news.kind, news.change) {
             (_, ChangeKind::Removed) if !picked || self.keeps_some(before, news) => {}
             (_, ChangeKind::Removed) => {
-                let path = before.root.join(&news.key);
+                let Some(path) = document_in(&before.root, &news.key) else {
+                    return;
+                };
                 self.plan.done.to_delete.push(path);
                 // Where it is from is forgotten once it is deleted, which can be undone.
                 self.plan.world.state.origins.items.remove(&news.key);
@@ -1254,7 +1285,7 @@ impl Work<'_> {
     fn keeps_some(&self, before: &World, news: &ItemNews) -> bool {
         let key = |path: &PathBuf| signoff_key(&before.root, path);
         news.kind == ItemKind::Folder
-            && inside(&before.root.join(&news.key))
+            && inside_of(&before.root, &news.key)
                 .iter()
                 .any(|path| !self.picks.contains_key(&key(path)))
     }
@@ -1280,7 +1311,9 @@ impl Work<'_> {
 
     /// Gives the item at `key` the tags that the library put on it since `had`.
     fn tag_file(&mut self, key: &str, had: &BTreeSet<String>, theirs: &BTreeSet<String>) {
-        let path = self.plan.world.root.join(key);
+        let Some(path) = document_in(&self.plan.world.root, key) else {
+            return;
+        };
         let mine = tags_here(&self.plan.world, &self.depot.stock.id, &path);
         let next = merged_set(had, &mine, theirs);
         let held = self.plan.world.state.file_tags.get(key);
@@ -1335,9 +1368,12 @@ impl Work<'_> {
         let Some(item) = self.depot.stable.get(&from.id) else {
             return;
         };
+        let Some(to) = document_in(&before.root, &news.key) else {
+            return;
+        };
         let content = news.fields.iter().find(|news| news.field == Field::Content);
         if let Some(content) = content {
-            let (source, to) = (item.path.clone(), before.root.join(&news.key));
+            let source = item.path.clone();
             let op = match (content.conflict, self.picks.get(&news.key)) {
                 (false, _) => Some(FileOp::Replace {
                     from: source,
@@ -2211,6 +2247,7 @@ pub fn preview_update(
     let mut world = read_world(root)?;
     name_early(&mut world, &depot);
     let plan = work_out(world, &depot, picks);
+    plan.check_places()?;
     Ok(UpdatePreview {
         agreed: agreed_on(&plan, &depot, picks),
         issues: plan.issues,
@@ -2248,7 +2285,7 @@ pub fn apply_update(
     let _adopt = lock_shared(root, ADOPT_LOCK)?.kept();
     let mut paths: Vec<(String, PathBuf)> = Vec::new();
     for key in picks.keys() {
-        let path = list_key(key).map(|key| root.join(key));
+        let path = list_key(key).and_then(|key| document_in(root, key));
         if let Some(path) = path.filter(|path| path.is_file()) {
             paths.push((load_checklist(&path)?.id, path));
         }
@@ -2267,6 +2304,7 @@ pub fn apply_update(
     if agreed_on(&plan, &depot, picks) != agreed {
         return Err(Error::UpdateChanged);
     }
+    plan.check_places()?;
     {
         // The tags first: a checklist that is written says what the tags in it are called.
         let _lock = lock_shared(root, PROJECT_LOCK)?;
@@ -2461,7 +2499,7 @@ impl Writer<'_> {
             // One that was to be replaced and was not is still what it was.
             let waits = plan.files.iter().any(|(_, held)| held == key);
             let done = all || !waits || self.moved.contains_key(key);
-            if !done || !self.root.join(to).exists() {
+            if !done || !document_in(self.root, to).is_some_and(|path| path.exists()) {
                 continue;
             }
             state.origins.items.insert(to.clone(), origin.clone());

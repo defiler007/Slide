@@ -1362,6 +1362,9 @@ pub(in crate::workspace::project) fn update_error(error: &Error) -> Option<Strin
     match error {
         Error::UpdateLocked => Some(t!("library.update_locked").into_owned()),
         Error::UpdateChanged => Some(t!("library.update_changed").into_owned()),
+        Error::LeadsOutside(path) => {
+            Some(t!("library.update_outside", path = path.display()).into_owned())
+        }
         _ => None,
     }
 }

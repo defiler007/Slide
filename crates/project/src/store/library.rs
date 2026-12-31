@@ -9,6 +9,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use super::links::{Way, is_link};
+use super::places::place_in;
 use super::{
     Actor, BTreeMap, Checklist, DATA_DIR, Deserialize, Error, FORMAT_VERSION, HISTORY_DIR,
     LIBRARY_EXT, LOCKS_DIR, Member, MemberStatus, OpenProject, PROJECT_LOCK, Path, PathBuf,
@@ -521,6 +523,10 @@ pub fn rename_library(root: &Path, name: &str, actor: &Actor) -> Result<PathBuf,
 }
 
 fn copy_tree(from: &Path, to: &Path) -> Result<(), Error> {
+    copy_on_way(from, to, &Way::from(from))
+}
+
+fn copy_on_way(from: &Path, to: &Path, way: &Way<'_>) -> Result<(), Error> {
     fs::create_dir_all(to).map_err(|e| Error::io(to, e))?;
     for entry in fs::read_dir(from).map_err(|e| Error::io(from, e))? {
         let entry = entry.map_err(|e| Error::io(from, e))?;
@@ -529,7 +535,8 @@ fn copy_tree(from: &Path, to: &Path) -> Result<(), Error> {
             continue;
         }
         if path.is_dir() {
-            copy_tree(&path, &to.join(name))?;
+            let copy = |way: &Way<'_>| copy_on_way(&path, &to.join(name), way);
+            super::go_copying(way, &entry, to, copy).transpose()?;
         } else {
             fs::copy(&path, to.join(name)).map_err(|e| Error::io(&path, e))?;
         }
@@ -621,18 +628,19 @@ fn json(value: &impl Serialize) -> String {
 }
 
 /// Every folder and file under `dir`, each after the folder it is in.
-fn walk(dir: &Path, out: &mut Vec<(PathBuf, ItemKind)>) -> Result<(), Error> {
+fn walk(dir: &Path, way: &Way<'_>, out: &mut Vec<(PathBuf, ItemKind)>) -> Result<(), Error> {
     let entries = fs::read_dir(dir).map_err(|e| Error::io(dir, e))?;
-    let mut paths: Vec<PathBuf> = entries
+    let mut paths: Vec<(PathBuf, bool)> = entries
         .flatten()
         .filter(|entry| !is_passing(&entry.file_name().to_string_lossy()))
-        .map(|entry| entry.path())
+        .map(|entry| (entry.path(), is_link(&entry)))
         .collect();
     paths.sort();
-    for path in paths {
+    for (path, is_link) in paths {
         if path.is_dir() {
             out.push((path.clone(), ItemKind::Folder));
-            walk(&path, out)?;
+            way.go(&path, is_link, |way| walk(&path, way, out))
+                .transpose()?;
         } else if is_list_path(&path) {
             out.push((path, ItemKind::Checklist));
         } else {
@@ -703,11 +711,7 @@ pub(super) fn published_items(root: &Path) -> Result<PublishedItems, Error> {
     for item in seen {
         match (&item.was, item.change()) {
             (Some(was), None) => {
-                let first = if was.first.is_empty() {
-                    item.path.clone()
-                } else {
-                    root.join(&was.first)
-                };
+                let first = place_in(root, &was.first).unwrap_or_else(|| item.path.clone());
                 let is = Stable {
                     path: item.path,
                     first,
@@ -741,7 +745,8 @@ fn survey(
 ) -> Result<(Vec<Seen>, Gone), Error> {
     let mut held = read_record(root)?.items;
     let mut paths = Vec::new();
-    walk(&docs_dir(root), &mut paths)?;
+    let docs = docs_dir(root);
+    walk(&docs, &Way::from(&docs), &mut paths)?;
     let here: HashSet<String> = paths
         .iter()
         .map(|(path, _)| signoff_key(root, path))

@@ -1856,6 +1856,24 @@ library.update_changed:
   uk: "Проєкт або бібліотека тим часом змінилися. Перегляньте оновлення ще раз."
   el-GR: "Το έργο ή η βιβλιοθήκη άλλαξε στο μεταξύ. Δείτε ξανά τις ενημερώσεις."
 
+library.update_outside:
+  en: "“%{path}” is behind a link that leads out of the project, so nothing was updated. Leave it out of the update, or put a real folder in place of the link."
+  zh-TW: "「%{path}」位於通往專案之外的連結後面，因此未更新任何內容。請在更新中略過它，或以真正的資料夾取代該連結。"
+  zh-CN: "“%{path}”位于通往项目之外的链接后面，因此未更新任何内容。请在更新中略过它，或用真正的文件夹替换该链接。"
+  de: "„%{path}“ liegt hinter einer Verknüpfung, die aus dem Projekt hinausführt, daher wurde nichts aktualisiert. Lassen Sie das Element bei der Aktualisierung aus, oder ersetzen Sie die Verknüpfung durch einen echten Ordner."
+  es: "«%{path}» está detrás de un enlace que lleva fuera del proyecto, así que no se actualizó nada. Déjelo fuera de la actualización o ponga una carpeta real en lugar del enlace."
+  pt-BR: "“%{path}” está atrás de um link que leva para fora do projeto, então nada foi atualizado. Deixe-o fora da atualização ou coloque uma pasta real no lugar do link."
+  ja: "「%{path}」はプロジェクトの外へつながるリンクの先にあるため、何も更新されませんでした。更新の対象から外すか、リンクを実際のフォルダーに置き換えてください。"
+  ru: "«%{path}» находится за ссылкой, ведущей за пределы проекта, поэтому ничего не обновлено. Исключите этот элемент из обновления или замените ссылку настоящей папкой."
+  fr: "« %{path} » se trouve derrière un lien qui mène hors du projet, donc rien n'a été mis à jour. Laissez-le hors de la mise à jour ou remplacez le lien par un vrai dossier."
+  ko: "“%{path}”은(는) 프로젝트 밖으로 이어지는 링크 뒤에 있어 아무것도 업데이트하지 않았습니다. 업데이트에서 제외하거나 링크를 실제 폴더로 바꾸세요."
+  th: "“%{path}” อยู่หลังลิงก์ที่นำออกไปนอกโปรเจ็กต์ จึงไม่มีการอัปเดตใดๆ โปรดไม่รวมรายการนี้ในการอัปเดต หรือใช้โฟลเดอร์จริงแทนลิงก์"
+  vi: "“%{path}” nằm sau một liên kết dẫn ra ngoài dự án nên không có gì được cập nhật. Hãy bỏ mục này khỏi bản cập nhật hoặc thay liên kết bằng một thư mục thật."
+  it: "“%{path}” si trova dietro un collegamento che porta fuori dal progetto, quindi non è stato aggiornato nulla. Escludilo dall'aggiornamento o sostituisci il collegamento con una cartella vera."
+  pl: "„%{path}” znajduje się za łączem prowadzącym poza projekt, więc niczego nie zaktualizowano. Pomiń ten element w aktualizacji lub zastąp łącze prawdziwym folderem."
+  uk: "«%{path}» міститься за посиланням, що веде за межі проєкту, тому нічого не оновлено. Вилучіть цей елемент з оновлення або замініть посилання справжньою папкою."
+  el-GR: "Το «%{path}» βρίσκεται πίσω από σύνδεσμο που οδηγεί έξω από το έργο, οπότε δεν ενημερώθηκε τίποτα. Αφήστε το εκτός της ενημέρωσης ή βάλτε έναν κανονικό φάκελο στη θέση του συνδέσμου."
+
 library.update_locked:
   en: "Your role cannot update from a library."
   zh-TW: "您的角色無法從資料庫更新。"

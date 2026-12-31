@@ -41,9 +41,11 @@ mod groups;
 mod history;
 mod import;
 mod library;
+mod links;
 mod members;
 mod merge;
 mod password;
+mod places;
 mod signing;
 mod tables;
 mod tags;
@@ -70,6 +72,8 @@ pub use library::{
     Published, check_library_name, create_library, duplicate_library, item_version, join_library,
     libraries, library_changes, publish_library, rename_library, save_library_info, set_up_library,
 };
+use links::{Way, is_link};
+use places::{id_name, place_in};
 use signing::{
     Unlock, check_sign_policies, folder_digest, is_archived, read_folder_digest, sign_role_of,
 };
@@ -938,6 +942,16 @@ fn read_tree(
     docs: &Path,
     order: &TreeOrder,
 ) -> Result<TreeItem, Error> {
+    read_item(path, is_root, docs, order, &Way::from(path))
+}
+
+fn read_item(
+    path: &Path,
+    is_root: bool,
+    docs: &Path,
+    order: &TreeOrder,
+    way: &Way<'_>,
+) -> Result<TreeItem, Error> {
     let name = path.file_name().map_or_else(
         || path.to_string_lossy().into_owned(),
         |n| n.to_string_lossy().into_owned(),
@@ -961,7 +975,20 @@ fn read_tree(
             if is_root && is_slide_path(&child) {
                 continue;
             }
-            children.push(read_tree(&child, false, docs, order)?);
+            let item = way.go(&child, is_link(&entry), |way| {
+                read_item(&child, false, docs, order, way)
+            });
+            children.push(item.unwrap_or_else(|| {
+                // It leads back to a folder that it is in.
+                Ok(TreeItem {
+                    name: child_name,
+                    path: child,
+                    is_dir: true,
+                    size: 0,
+                    modified: None,
+                    children: Vec::new(),
+                })
+            })?);
         }
         let key = folder_order_key(docs, path);
         let held = order.folders.get(&key).map_or(&[][..], Vec::as_slice);
@@ -1294,7 +1321,7 @@ fn lock_checklist(path: &Path, root: &Path) -> Result<FileLock, Error> {
 }
 
 fn lock_list_id(root: &Path, id: &str) -> Result<FileLock, Error> {
-    lock_shared(root, &format!("{id}.lock"))
+    lock_shared(root, &format!("{}.lock", id_name(id)))
 }
 
 /// Holds one of the files every checklist shares, such as the sign-offs, for a read and a write.
@@ -2051,6 +2078,26 @@ fn folder_holds(folder: &Path, inner: &Path) -> bool {
 }
 
 fn copy_tree(source: &Path, dest: &Path) -> Result<(), Error> {
+    copy_on_way(source, dest, &Way::from(source))
+}
+
+/// As [`links::Way::go`], for a copy to `dest`: a link to a folder that this is in would find the copy
+/// there and copy that too.
+fn go_copying<T>(
+    way: &Way<'_>,
+    entry: &fs::DirEntry,
+    dest: &Path,
+    go: impl FnOnce(&Way<'_>) -> T,
+) -> Option<T> {
+    let path = entry.path();
+    let is_link = is_link(entry);
+    if is_link && path.is_dir() && folder_holds(&path, dest) {
+        return None;
+    }
+    way.go(&path, is_link, go)
+}
+
+fn copy_on_way(source: &Path, dest: &Path, way: &Way<'_>) -> Result<(), Error> {
     if source.is_dir() {
         fs::create_dir_all(dest).map_err(|e| Error::io(dest, e))?;
         let entries = fs::read_dir(source).map_err(|e| Error::io(source, e))?;
@@ -2062,7 +2109,10 @@ fn copy_tree(source: &Path, dest: &Path) -> Result<(), Error> {
             if name == DATA_DIR || shown.starts_with('.') && shown.ends_with(".tmp") {
                 continue;
             }
-            copy_tree(&entry.path(), &dest.join(&name))?;
+            go_copying(way, &entry, dest, |way| {
+                copy_on_way(&entry.path(), &dest.join(&name), way)
+            })
+            .transpose()?;
         }
         return Ok(());
     }
@@ -2674,8 +2724,7 @@ fn mark_folders(
     out: &mut BTreeMap<String, ItemIntegrity>,
 ) {
     for (key, marks) in signoffs {
-        let path = root.join(key.replace('/', std::path::MAIN_SEPARATOR_STR));
-        if marks.is_empty() || !path.is_dir() {
+        if marks.is_empty() || !place_in(root, key).is_some_and(|path| path.is_dir()) {
             continue;
         }
         let prefix = format!("{key}/");
@@ -2908,13 +2957,17 @@ fn stamp_path(root: &Path, path: &Path, actor: &Actor) {
 
 /// The files in `path`, or `path` itself, with those that are no documents ([`is_passing`]).
 fn every_file(path: &Path, out: &mut Vec<PathBuf>) {
-    if path.is_dir() {
-        for entry in fs::read_dir(path).into_iter().flatten().flatten() {
-            every_file(&entry.path(), out);
+    fn look(path: &Path, way: &Way<'_>, out: &mut Vec<PathBuf>) {
+        if path.is_dir() {
+            for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+                let path = entry.path();
+                way.go(&path, is_link(&entry), |way| look(&path, way, out));
+            }
+        } else if path.is_file() {
+            out.push(path.to_path_buf());
         }
-    } else if path.is_file() {
-        out.push(path.to_path_buf());
     }
+    look(path, &Way::from(path), out);
 }
 
 /// How many files are recorded at once. The whole record is written each time, so one file at a
@@ -3062,10 +3115,7 @@ impl<'a> Records<'a> {
     /// as it was.
     fn relocate(mut self, from: &Path, to: Option<&Path>) -> Result<DeletedMarks, Error> {
         let root = self.root;
-        let held = |key: &String| {
-            let place = root.join(key);
-            place == from || place.starts_with(from)
-        };
+        let held = |key: &String| place_in(root, key).is_some_and(|place| place.starts_with(from));
         let signed = self.signoffs.items.keys().any(held);
         let signed = signed || self.signoffs.unlocked.keys().any(held);
         let before = if signed {
@@ -3229,8 +3279,12 @@ fn write_scanned_signs(root: &Path, scanned: &[(String, ItemSignOff, String)]) {
 }
 
 fn collect_files(path: &Path, out: &mut Vec<PathBuf>) {
+    collect_on_way(path, &Way::from(path), out);
+}
+
+fn collect_on_way(path: &Path, way: &Way<'_>, out: &mut Vec<PathBuf>) {
     if path.is_dir() {
-        collect_folder(path, out);
+        collect_folder(path, way, out);
     } else if path.is_file() {
         out.push(path.to_path_buf());
     }
@@ -3238,7 +3292,7 @@ fn collect_files(path: &Path, out: &mut Vec<PathBuf>) {
 
 /// [`collect_files`] of a folder. Reading a folder already says which entries are folders; only a
 /// link has to be asked where it leads.
-fn collect_folder(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect_folder(dir: &Path, way: &Way<'_>, out: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -3248,9 +3302,13 @@ fn collect_folder(dir: &Path, out: &mut Vec<PathBuf>) {
         }
         let path = entry.path();
         match entry.file_type() {
-            Ok(kind) if kind.is_dir() => collect_folder(&path, out),
+            Ok(kind) if kind.is_dir() => collect_folder(&path, way, out),
             Ok(kind) if kind.is_file() => out.push(path),
-            _ => collect_files(&path, out),
+            _ => {
+                way.go(&path, is_link(&entry), |way| {
+                    collect_on_way(&path, way, out);
+                });
+            }
         }
     }
 }
@@ -4373,9 +4431,8 @@ fn relocate_file_tags(
     // Where what is new in a library goes follows its folder. A deleted one can come back.
     if let Some(to) = to {
         for library in state.origins.libraries.values_mut() {
-            let place = root.join(&library.place);
-            if let Ok(inner) = place.strip_prefix(from)
-                && !library.place.is_empty()
+            if let Some(place) = place_in(root, &library.place)
+                && let Ok(inner) = place.strip_prefix(from)
             {
                 let next = to.components().chain(inner.components());
                 library.place = signoff_key(root, &next.collect::<PathBuf>());
@@ -4623,11 +4680,19 @@ pub fn item_is_busy(path: &Path) -> bool {
 }
 
 fn file_locked(path: &Path) -> bool {
+    some_file_locked(path, &Way::from(path))
+}
+
+fn some_file_locked(path: &Path, way: &Way<'_>) -> bool {
     if path.is_dir() {
         let Ok(entries) = fs::read_dir(path) else {
             return false;
         };
-        return entries.flatten().any(|entry| file_locked(&entry.path()));
+        return entries.flatten().any(|entry| {
+            let path = entry.path();
+            let look = |way: &Way<'_>| some_file_locked(&path, way);
+            way.go(&path, is_link(&entry), look).unwrap_or(false)
+        });
     }
     if !path.is_file() {
         return false;
@@ -4758,7 +4823,9 @@ fn reseal_opens(root: &Path, only: Option<&str>, actor: &Actor) {
     let (held, _) = read_checksums(root);
     let mut closed = Vec::new();
     for key in mine(&read_open_log(root)) {
-        let path = root.join(key.replace('/', std::path::MAIN_SEPARATOR_STR));
+        let Some(path) = places::document_in(root, &key) else {
+            continue;
+        };
         if !file_locked(&path) {
             closed.push(key.clone());
         }
@@ -4912,7 +4979,7 @@ fn open_marker_name(id: &str, actor: &Actor) -> String {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect();
-    format!("{id}-{}-{account}.json", std::process::id())
+    format!("{}-{}-{account}.json", id_name(id), std::process::id())
 }
 
 fn item_has_open_list(root: &Path, path: &Path) -> bool {
@@ -4947,8 +5014,10 @@ fn relocate_open_marks(root: &Path, from: &Path, to: &Path) {
         if mark.path == from_text {
             mark.path = to.to_string_lossy().into_owned();
             let _ = write_json(&marker, &mark);
-        } else if let Some(rest) = mark.path.strip_prefix(&prefix) {
-            mark.path = to.join(rest).to_string_lossy().into_owned();
+        } else if let Some(rest) = mark.path.strip_prefix(&prefix)
+            && let Some(place) = place_in(to, rest)
+        {
+            mark.path = place.to_string_lossy().into_owned();
             let _ = write_json(&marker, &mark);
         }
     }
@@ -4987,6 +5056,10 @@ fn list_marker_live(root: &Path, path: &Path, but: Option<&Actor>) -> bool {
 }
 
 fn collect_list_paths(path: &Path, out: &mut Vec<PathBuf>) {
+    lists_on_way(path, &Way::from(path), out);
+}
+
+fn lists_on_way(path: &Path, way: &Way<'_>, out: &mut Vec<PathBuf>) {
     if path.is_dir() {
         let Ok(entries) = fs::read_dir(path) else {
             return;
@@ -4997,7 +5070,9 @@ fn collect_list_paths(path: &Path, out: &mut Vec<PathBuf>) {
             if name == DATA_DIR || name.to_string_lossy().starts_with('.') {
                 continue;
             }
-            collect_list_paths(&child, out);
+            way.go(&child, is_link(&entry), |way| {
+                lists_on_way(&child, way, out);
+            });
         }
         return;
     }

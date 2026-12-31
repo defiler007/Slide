@@ -100,6 +100,9 @@ pub enum Error {
     /// The project or the library is no longer what the update was worked out for.
     #[error("the project or the library changed meanwhile")]
     UpdateChanged,
+    /// What an update would change is reached through a link that leads out of the project.
+    #[error("{0} is in a folder that is a link to outside the project, so no update changes it")]
+    LeadsOutside(PathBuf),
     /// A user still has this checklist open.
     #[error("this checklist is open; close it before renaming")]
     ChecklistOpen,

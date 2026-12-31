@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::copies::{NewIds, retag, take_tags};
 use super::library::{clear_answers, is_library, load_library, read_record};
+use super::places::{is_id, place_in};
 use super::{
     ADOPT_LOCK, Actor, Checklist, ChecklistRight, DATA_DIR, Error, OpenProject, PROJECT_LOCK, Path,
     PathBuf, ProjectState, ProjectTag, StepRule, TreeItem, append_history, clean_name, docs_dir,
@@ -142,9 +143,8 @@ pub(super) struct ListBase {
 
 /// Where the base called `name` is. `None` if that is no name Slide gives one.
 fn base_path(root: &Path, name: &str) -> Option<PathBuf> {
-    let fits = |c: char| c.is_ascii_alphanumeric() || c == '-';
     let folder = root.join(DATA_DIR).join("origins");
-    (!name.is_empty() && name.chars().all(fits)).then(|| folder.join(format!("{name}.json")))
+    is_id(name).then(|| folder.join(format!("{name}.json")))
 }
 
 pub(super) fn read_base(root: &Path, name: &str) -> Option<ListBase> {
@@ -253,11 +253,11 @@ pub fn read_library(root: &Path) -> Result<LibraryStock, Error> {
         }
     }
     if let Some((OpenProject { state, .. }, info)) = state {
-        let place = |key: &String| root.join(key);
         for (id, item) in read_record(root)?.items {
             if !item.gone {
                 let was = (id.clone(), item.version, item.at);
-                stock.published.insert(place(&item.path), was);
+                let place = place_in(root, &item.path);
+                stock.published.extend(place.map(|place| (place, was)));
             }
             stock.known.insert(id);
         }
@@ -266,7 +266,8 @@ pub fn read_library(root: &Path) -> Result<LibraryStock, Error> {
         stock.version = info.version;
         stock.tags = state.tags;
         let tags = state.file_tags.into_iter();
-        stock.file_tags = tags.map(|(key, tags)| (place(&key), tags)).collect();
+        let tags = tags.filter_map(|(key, tags)| Some((place_in(root, &key)?, tags)));
+        stock.file_tags = tags.collect();
     }
     Ok(stock)
 }
