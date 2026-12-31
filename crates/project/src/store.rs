@@ -47,6 +47,7 @@ mod members;
 mod merge;
 mod password;
 mod places;
+mod settled;
 mod signing;
 mod tables;
 mod tags;
@@ -4900,6 +4901,9 @@ pub fn stamp_new_files(root: &Path, actor: &Actor) {
 ///
 /// Fails when a checklist cannot be read or written.
 pub fn adopt_dropped_lists(root: &Path) -> Result<(), Error> {
+    if settled::is_settled(root) {
+        return Ok(());
+    }
     match adopt_all_lists(root) {
         // Someone else is at it, or still copying: what they write is looked at after.
         Err(Error::Busy) => Ok(()),
@@ -5096,6 +5100,13 @@ fn lists_on_way(path: &Path, way: &Way<'_>, out: &mut Vec<PathBuf>) {
             let child = entry.path();
             let name = entry.file_name();
             if name == DATA_DIR || name.to_string_lossy().starts_with('.') {
+                continue;
+            }
+            // The folder said already that this is a file: most of them are no checklists.
+            if entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                if is_list_path(&child) {
+                    out.push(child);
+                }
                 continue;
             }
             way.go(&child, is_link(&entry), |way| {

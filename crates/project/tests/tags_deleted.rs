@@ -16,7 +16,7 @@ use arke_project::{
     create_checklist, create_project, delete_project_tag, docs_dir, edit_table, list_checklists,
     load_checklist, load_project, note_deleted, replace_table, restore_deleted, save_project_tag,
     set_cell_tags, set_file_tags, set_group_tags, set_sign_mark, set_step_rules, set_step_tags,
-    tag_uses, unlock_checklist,
+    stamp_new_files, tag_uses, unlock_checklist,
 };
 
 fn me() -> Actor {
@@ -285,6 +285,40 @@ fn a_copied_project_folder_does_not_mix_up_tags() {
     assert_eq!(names(&new), ["Loans"]);
     assert!(step(&third, 0).tags.is_empty());
     assert_eq!(shown(&new, &third, 1), "15");
+}
+
+/// An older Slide, or a colleague with another program, writes over a checklist that this one knows.
+#[test]
+fn a_known_checklist_that_is_written_over_is_looked_into_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let from = create_project(dir.path(), "From", &me()).unwrap().root;
+    let to = create_project(dir.path(), "To", &me()).unwrap().root;
+    let (other, cash) = (tag(&to, "Other", "", 1), tag(&from, "Cash", "", 1));
+    assert_eq!(other, cash, "the ids say nothing");
+    let (theirs, ours) = (list(&from, "Work", cash), list(&to, "Work", other));
+    for _ in 0..2 {
+        adopt_dropped_lists(&to).unwrap();
+        stamp_new_files(&to, &me());
+    }
+    let was = fs::metadata(&ours).unwrap().modified().unwrap();
+    // As many bytes and the same time as before, so that only its last change tells.
+    let mut bytes = fs::read(&theirs).unwrap();
+    let size = usize::try_from(fs::metadata(&ours).unwrap().len()).unwrap();
+    assert!(bytes.len() <= size, "Other is the longer name");
+    bytes.resize(size, b' ');
+    fs::write(&ours, bytes).unwrap();
+    let file = fs::File::options().write(true).open(&ours).unwrap();
+    file.set_modified(was).unwrap();
+    drop(file);
+    adopt_dropped_lists(&to).unwrap();
+    let tags: Vec<String> = state(&to).tags.into_iter().map(|tag| tag.name).collect();
+    assert_eq!(tags, ["Other", "Cash"]);
+    let brought = state(&to).tags[1].id;
+    let cell = cell(&ours, 0, 1);
+    let table = step(&ours, 1).table.unwrap();
+    let row = table.rows.iter().find(|row| row.id == cell.row).unwrap();
+    assert_eq!(row.cells[&cell.column].tags, [brought]);
+    assert_eq!(shown(&to, &ours, 1), "5");
 }
 
 #[test]

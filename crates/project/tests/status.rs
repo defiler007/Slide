@@ -490,6 +490,48 @@ fn rules_in_a_copy_act_on_the_copy() {
     );
 }
 
+/// Each time only what is new is looked into, and still every checklist gets ids of its own.
+#[test]
+fn a_checklist_dropped_in_later_gets_an_id_of_its_own() {
+    let held = held();
+    let id = |list: &Path| load_checklist(list).unwrap().id;
+    let look = || {
+        adopt_dropped_lists(&held.root).unwrap();
+        arke_project::stamp_new_files(&held.root, &held.me);
+    };
+    look();
+    let first = id(&held.list);
+    let mut ids = vec![first.clone()];
+    // The last one sorts before the first. One of them is a copy of a copy.
+    let names = ["Copy.list", "Folder/Copy.list", "A.list"];
+    let mut from = held.list.clone();
+    for name in names {
+        look();
+        let dropped = held.docs.join(name);
+        fs::create_dir_all(dropped.parent().unwrap()).unwrap();
+        fs::copy(&from, &dropped).unwrap();
+        assert_eq!(id(&dropped), id(&from));
+        look();
+        ids.push(id(&dropped));
+        from = dropped;
+    }
+    // One that is known already and is written over with another.
+    let known = held.docs.join("Copy.list");
+    fs::copy(&held.list, &known).unwrap();
+    look();
+    ids[1] = id(&known);
+    // Renamed with another program, it stays the one it is.
+    let renamed = held.docs.join("Renamed.list");
+    fs::rename(held.docs.join("A.list"), &renamed).unwrap();
+    look();
+    assert_eq!(id(&renamed), ids[3]);
+    assert_eq!(id(&held.list), first, "the first one stays what it is");
+    let count = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert_eq!(ids.len(), count, "{ids:?}");
+}
+
 /// "One.list", whose first step hides the first of "Two.list" in the same folder.
 fn pair(held: &Held, folder: &Path) -> [PathBuf; 2] {
     let new = |name: &str| create_checklist(&held.root, folder, name, &held.me).unwrap();

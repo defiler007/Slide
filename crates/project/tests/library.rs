@@ -439,6 +439,16 @@ fn checklists_of_a_client_leave_their_answers_behind_in_a_library() {
     fs::copy(&list, &dropped).unwrap();
     arke_project::adopt_dropped_lists(&held.root).unwrap();
     assert!(!answered(&dropped));
+    // Or put in the place of one that is there and was looked into.
+    arke_project::stamp_new_files(&held.root, &me());
+    arke_project::adopt_dropped_lists(&held.root).unwrap();
+    let id = load_checklist(&dropped).unwrap().id;
+    let text = fs::read_to_string(&list).unwrap();
+    let own = load_checklist(&list).unwrap().id;
+    fs::write(&dropped, text.replace(&own, &id)).unwrap();
+    assert!(answered(&dropped));
+    arke_project::adopt_dropped_lists(&held.root).unwrap();
+    assert!(!answered(&dropped));
     // A client's project is no library to take anything from.
     let names = arke_project::list_libraries(held.dir.path()).unwrap();
     assert_eq!(names, ["Audit", "Old"]);
