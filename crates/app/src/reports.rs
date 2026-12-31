@@ -3,13 +3,13 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Slide Reports, the program beside Slide that writes documents fed by the checklists of a
-//! project. A report is a document that other programs open too, so its name says what it is.
+//! project. Inside, a report is a Word document.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 /// What the name of a new report ends in.
-pub(crate) const EXTENSION: &str = ".report.docx";
+pub(crate) const EXTENSION: &str = ".slidereport";
 
 /// An empty report, as Slide Reports itself writes one.
 pub(crate) const BLANK: &[u8] = include_bytes!("../assets/blank.report.docx");
@@ -55,6 +55,7 @@ mod tests {
 
     #[test]
     fn reports_are_told_by_their_names() {
+        assert!(is_report(Path::new("a/Memo.SlideReport")));
         assert!(is_report(Path::new("a/Memo.report.docx")));
         assert!(is_report(Path::new("Memo.Report.odt")));
         assert!(!is_report(Path::new("Memo.docx")));

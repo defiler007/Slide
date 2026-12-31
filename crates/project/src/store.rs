@@ -1371,10 +1371,10 @@ fn protected_item(root: &Path, path: &Path) -> bool {
     path == root || path == docs_dir(root) || is_slide_path(path) || !inside_project(root, path)
 }
 
-/// What the names of the reports that Slide Reports writes end in.
+/// What the names of the reports that Slide Reports writes ended in before `.slidereport`.
 const REPORT_EXTS: [&str; 2] = ["report.docx", "report.odt"];
 
-/// A file name without its extension, and the extension: both of them for a report.
+/// A file name without its extension, and the extension: both of them for an older report.
 fn split_name(name: &str) -> (&str, &str) {
     let of_report = REPORT_EXTS.iter().find_map(|ext| {
         let dot = name.len().checked_sub(ext.len() + 1).filter(|at| *at > 0)?;
@@ -1565,7 +1565,7 @@ pub fn create_file(
     Ok(path)
 }
 
-/// The name of a file without its extension: without both if it is a report.
+/// The name of a file without its extension: without both if it is an older report.
 #[must_use]
 pub fn name_stem(path: &Path) -> String {
     let name = path.file_name().map_or_default(OsStr::to_string_lossy);

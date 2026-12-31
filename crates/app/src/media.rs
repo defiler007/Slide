@@ -70,7 +70,13 @@ use arke_core::thumb_cache::{ThumbCache, ThumbKey};
 pub(crate) fn keeps_slide_icon(ext: &str) -> bool {
     matches!(
         ext,
-        "slide" | "list" | "slidelib" | "slidetemplate" | "slidetpl" | "slidearchive"
+        "slide"
+            | "list"
+            | "slidelib"
+            | "slidereport"
+            | "slidetemplate"
+            | "slidetpl"
+            | "slidearchive"
     )
 }
 use arke_core::thumbs::{

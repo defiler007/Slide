@@ -93,6 +93,7 @@ pub fn is_markable_office(extension: &str) -> bool {
             | "docm"
             | "dotx"
             | "dotm"
+            | "slidereport"
             | "xlsx"
             | "xlsm"
             | "xltx"

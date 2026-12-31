@@ -648,22 +648,22 @@ settings.project_checklist_open_window:
   uk: "У новому вікні"
   el-GR: "Σε νέο παράθυρο"
 settings.project_file_type:
-  en: Open .slide and .slidelib files with Slide
-  zh-TW: 用 Slide 開啟 .slide 與 .slidelib 檔案
-  zh-CN: 用 Slide 打开 .slide 和 .slidelib 文件
-  de: .slide- und .slidelib-Dateien mit Slide öffnen
-  es: Abrir los archivos .slide y .slidelib con Slide
-  pt-BR: Abrir arquivos .slide e .slidelib com o Slide
-  ja: .slide と .slidelib ファイルを Slide で開く
-  ru: Открывать файлы .slide и .slidelib в Slide
-  fr: Ouvrir les fichiers .slide et .slidelib avec Slide
-  ko: .slide 및 .slidelib 파일을 Slide로 열기
-  th: เปิดไฟล์ .slide และ .slidelib ด้วย Slide
-  vi: Mở tệp .slide và .slidelib bằng Slide
-  it: Apri i file .slide e .slidelib con Slide
-  pl: Otwieraj pliki .slide i .slidelib w Slide
-  uk: Відкривати файли .slide та .slidelib у Slide
-  el-GR: Άνοιγμα αρχείων .slide και .slidelib με το Slide
+  en: Open .slide, .slidelib and .slidereport files with Slide
+  zh-TW: 用 Slide 開啟 .slide、.slidelib 與 .slidereport 檔案
+  zh-CN: 用 Slide 打开 .slide、.slidelib 和 .slidereport 文件
+  de: .slide-, .slidelib- und .slidereport-Dateien mit Slide öffnen
+  es: Abrir los archivos .slide, .slidelib y .slidereport con Slide
+  pt-BR: Abrir arquivos .slide, .slidelib e .slidereport com o Slide
+  ja: .slide、.slidelib と .slidereport ファイルを Slide で開く
+  ru: Открывать файлы .slide, .slidelib и .slidereport в Slide
+  fr: Ouvrir les fichiers .slide, .slidelib et .slidereport avec Slide
+  ko: .slide, .slidelib 및 .slidereport 파일을 Slide로 열기
+  th: เปิดไฟล์ .slide, .slidelib และ .slidereport ด้วย Slide
+  vi: Mở tệp .slide, .slidelib và .slidereport bằng Slide
+  it: Apri i file .slide, .slidelib e .slidereport con Slide
+  pl: Otwieraj pliki .slide, .slidelib i .slidereport w Slide
+  uk: Відкривати файли .slide, .slidelib та .slidereport у Slide
+  el-GR: Άνοιγμα αρχείων .slide, .slidelib και .slidereport με το Slide
 settings.project_file_type_desc:
   en: Double-clicking the file of a project or a library in File Explorer opens it here, and the file shows its own icon
   zh-TW: 在檔案總管中按兩下專案或資料庫的檔案，就會在這裡開啟，檔案也會顯示自己的圖示

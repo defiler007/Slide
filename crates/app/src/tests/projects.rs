@@ -4119,7 +4119,7 @@ fn a_project_gets_a_new_report(cx: &mut TestAppContext) {
         .reports
         .store(true, std::sync::atomic::Ordering::Relaxed);
 
-    let made = folder.join(format!("{}.report.docx", t!("menu.new_slide_report")));
+    let made = folder.join(format!("{}.slidereport", t!("menu.new_slide_report")));
     press_drawn(cx, "bar-new".into());
     press_drawn(cx, "bar-new-report".into());
     wait_for(cx, "the report is made", || made.exists());
@@ -4129,7 +4129,7 @@ fn a_project_gets_a_new_report(cx: &mut TestAppContext) {
     cx.simulate_input("Memo");
     cx.simulate_keystrokes("enter");
     let_refresh(cx);
-    let named = folder.join("Memo.report.docx");
+    let named = folder.join("Memo.slidereport");
     wait_for(cx, "it is renamed", || named.exists());
     assert!(!made.exists());
 

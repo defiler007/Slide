@@ -3,13 +3,13 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Keeps the file types of projects and libraries (`arke_core::file_type`) in step with "Open
-//! .slide and .slidelib files with Slide".
+//! .slide, .slidelib and .slidereport files with Slide".
 //!
 //! Only an installed copy (the installer's, winget's, Scoop's) registers. It stays where it is; an
 //! exe run from where it was downloaded may be gone tomorrow, or run beside the installed copy
 //! and take the type from it. Settings dims the switch there.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::file_type;
@@ -33,13 +33,14 @@ struct FileType {
 
 impl FileType {
     fn sync(&self, wanted: bool) {
-        match file_type::sync(&*self.user, &*self.machine, &self.exe, wanted) {
+        let is_there = |program: &Path| program.is_file();
+        match file_type::sync(&*self.user, &*self.machine, &self.exe, wanted, is_there) {
             Ok(0) => {}
             Ok(values) => {
-                log::info!("file type: .slide and .slidelib on: {wanted}, {values} values changed");
+                log::info!("file types on: {wanted}, {values} values changed");
                 (self.changed)();
             }
-            Err(err) => log::warn!("file type: cannot register .slide and .slidelib: {err}"),
+            Err(err) => log::warn!("file types: cannot register: {err}"),
         }
     }
 }

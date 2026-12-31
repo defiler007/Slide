@@ -131,7 +131,7 @@ pub fn kind_for_extension(ext: &str) -> FileKind {
         ext if is_program_code(ext) => FileKind::Code,
         "txt" | "log" | "md" | "markdown" | "rst" | "csv" | "tsv" | "rtf" | "nfo" => FileKind::Text,
         "pdf" => FileKind::Pdf,
-        "doc" | "docx" | "odt" | "pages" => FileKind::Document,
+        "doc" | "docx" | "odt" | "pages" | "slidereport" => FileKind::Document,
         "xls" | "xlsx" | "xlsm" | "ods" | "numbers" => FileKind::Spreadsheet,
         "ppt" | "pptx" | "odp" | "key" => FileKind::Presentation,
         "exe" | "msi" | "dll" | "sys" | "com" | "appx" | "msix" => FileKind::Executable,

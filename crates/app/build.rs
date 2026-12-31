@@ -370,6 +370,7 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/brand/slide.ico");
     println!("cargo:rerun-if-changed=assets/brand/slide-project.ico");
     println!("cargo:rerun-if-changed=assets/brand/slide-library.ico");
+    println!("cargo:rerun-if-changed=assets/brand/slide-report.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
@@ -398,6 +399,7 @@ fn main() {
         .replace("@ICON@", &icon("slide.ico"))
         .replace("@PROJECT_ICON@", &icon("slide-project.ico"))
         .replace("@LIBRARY_ICON@", &icon("slide-library.ico"))
+        .replace("@REPORT_ICON@", &icon("slide-report.ico"))
         .replace("@FILEVERSION@", &file_version)
         .replace("@VERSION@", &version);
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default()).join("slide.rc");

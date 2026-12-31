@@ -728,9 +728,9 @@ pub fn unique_file_name(stem: &str, ext: &str, exists: impl Fn(&str) -> bool) ->
         .unwrap_or(first)
 }
 
-/// What the names of the reports that Slide Reports writes end in. They are documents that other
-/// programs open too.
-const REPORT_ENDINGS: [&str; 2] = [".report.docx", ".report.odt"];
+/// What the names of the reports that Slide Reports writes end in. The longer ones are what they
+/// were called before they had a type of their own.
+const REPORT_ENDINGS: [&str; 3] = [".slidereport", ".report.docx", ".report.odt"];
 
 /// The ending of `name` if it is that of a report, with its first dot.
 #[must_use]
@@ -743,7 +743,7 @@ pub fn report_ending(name: &str) -> Option<&str> {
     })
 }
 
-/// Where the extension of `name` begins, with its dot: both of them for a report.
+/// Where the extension of `name` begins, with its dot: both of them for an older report.
 fn extension_at(name: &str) -> Option<usize> {
     report_ending(name)
         .map(|ending| name.len() - ending.len())

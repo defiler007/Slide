@@ -60,7 +60,8 @@ pub const OLE_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 /// Kind of Office file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OfficeKind {
-    /// Word document (`.docx`, `.docm`, `.dotx`, `.dotm`)
+    /// Word document (`.docx`, `.docm`, `.dotx`, `.dotm`), or a report, which is one inside
+    /// (`.slidereport`)
     Document,
     /// Excel workbook (`.xlsx`, `.xlsm`, `.xltx`, `.xltm`)
     Workbook,
@@ -73,7 +74,7 @@ pub enum OfficeKind {
 pub fn office_kind(name: &str) -> Option<OfficeKind> {
     let (_, ext) = name.rsplit_once('.')?;
     match ext.to_ascii_lowercase().as_str() {
-        "docx" | "docm" | "dotx" | "dotm" => Some(OfficeKind::Document),
+        "docx" | "docm" | "dotx" | "dotm" | "slidereport" => Some(OfficeKind::Document),
         "xlsx" | "xlsm" | "xltx" | "xltm" => Some(OfficeKind::Workbook),
         "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm" => Some(OfficeKind::Presentation),
         _ => None,

@@ -284,7 +284,7 @@ fn new_lists_the_file_types_windows_registers(cx: &mut TestAppContext) {
 }
 
 /// "New Slide report" is there with Slide Reports, and makes an empty report whose name is asked
-/// without what tells it from other documents.
+/// without its extension.
 #[gpui::test]
 fn new_makes_a_report_where_slide_reports_is(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -305,7 +305,7 @@ fn new_makes_a_report_where_slide_reports_is(cx: &mut TestAppContext) {
     right_click(&view, cx, None);
     assert_eq!(view.update(cx, |v, _| new_labels(v))[2], label);
     run_command(&view, cx, MenuCommand::NewSlideReport);
-    let name = format!("{label}.report.docx");
+    let name = format!("{label}.slidereport");
     wait_until(cx, &view, "the new report is renamed", |v| {
         v.renaming.as_ref().is_some_and(|r| *r.name == *name)
     });

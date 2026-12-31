@@ -13941,7 +13941,7 @@ fn last_saved_by(path: &Path) -> Option<String> {
     }
     if !matches!(
         ext.as_str(),
-        "docx" | "docm" | "xlsx" | "xlsm" | "xlsb" | "pptx" | "pptm"
+        "docx" | "docm" | "slidereport" | "xlsx" | "xlsm" | "xlsb" | "pptx" | "pptm"
     ) {
         return None;
     }

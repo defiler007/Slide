@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! The `.slide` and `.slidelib` file types: a double click on the file of a project or a library in
-//! File Explorer opens it in Slide, and the file shows its own icon.
+//! The `.slide`, `.slidelib` and `.slidereport` file types: a double click on the file of a project
+//! or a library in File Explorer opens it in Slide, and one on a report in Slide Reports, the
+//! program beside Slide. Each file shows its own icon.
 //!
 //! What is written for each [`FileType`], all under `HKCU\Software\Classes`:
-//! - The class [`FileType::class`]: its name, `DefaultIcon` (resource [`FileType::icon`] of the exe)
-//!   and the `open` command, `"<slide.exe>" "%1"`.
+//! - The class [`FileType::class`]: its name, `DefaultIcon` (resource [`FileType::icon`] of
+//!   `slide.exe`) and the `open` command, `"<slide.exe>" "%1"`.
 //! - `.slide\OpenWithProgids`, so Slide is always listed under "Open with".
 //! - The default value of `.slide`, only while no other program has the type. One that does keeps
 //!   it: Slide never replaces it, so there is nothing to put back. What the user picks under "Open
@@ -16,8 +17,9 @@
 //! The installer writes the class and the default itself (`installer/slide.iss`), for all users
 //! in `HKLM`. An account needs nothing of its own then. A user can't remove the machine-wide
 //! default, so turning the type off writes an empty default for the account, which hides it.
+//! Reports are not the installer's: Slide registers them where Slide Reports is beside it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::folder_handler::{CLASSES, Error, RegValue, Registry, registered_exe, same_exe};
 
@@ -31,6 +33,8 @@ pub struct FileType {
     pub icon: u32,
     /// The type's name in File Explorer's "Type" column.
     name: &'static str,
+    /// The program that opens it, in the folder of Slide's own; Slide itself without one.
+    program: Option<&'static str>,
 }
 
 /// The file of a project.
@@ -39,6 +43,7 @@ pub const PROJECT: FileType = FileType {
     ext: ".slide",
     icon: 2,
     name: "Slide project",
+    program: None,
 };
 
 /// The file of a library.
@@ -47,14 +52,25 @@ pub const LIBRARY: FileType = FileType {
     ext: ".slidelib",
     icon: 3,
     name: "Slide library",
+    program: None,
+};
+
+/// A report of Slide Reports.
+pub const REPORT: FileType = FileType {
+    class: "Slide.Report",
+    ext: ".slidereport",
+    icon: 4,
+    name: "Slide report",
+    program: Some("slide-reports.exe"),
 };
 
 /// Every type Slide registers.
-pub const TYPES: [&FileType; 2] = [&PROJECT, &LIBRARY];
+pub const TYPES: [&FileType; 3] = [&PROJECT, &LIBRARY, &REPORT];
 
 /// Makes the account's registration match `wanted` for the exe at `exe`. `machine` is only read.
-/// Safe to repeat: only what differs is written, which also repairs a moved exe. Returns how many
-/// values changed.
+/// `is_there` says whether a program is there: a type whose program is not is not registered. Safe
+/// to repeat: only what differs is written, which also repairs a moved exe. Returns how many values
+/// changed.
 ///
 /// # Errors
 /// A registry call failed.
@@ -63,11 +79,13 @@ pub fn sync(
     machine: &dyn Registry,
     exe: &Path,
     wanted: bool,
+    is_there: impl Fn(&Path) -> bool,
 ) -> Result<usize, Error> {
-    TYPES
-        .iter()
-        .map(|kind| kind.sync(user, machine, exe, wanted))
-        .sum()
+    let changed = |kind: &&FileType| {
+        let wanted = wanted && (kind.program.is_none() || is_there(&kind.opener(exe)));
+        kind.sync(user, machine, exe, wanted)
+    };
+    TYPES.iter().map(changed).sum()
 }
 
 /// Removes the account's registration, for the uninstaller. Another program's values stay.
@@ -97,9 +115,16 @@ impl FileType {
         format!(r"{CLASSES}\{}\OpenWithProgids", self.ext)
     }
 
+    /// The program that opens the type, for Slide's exe at `exe`.
+    fn opener(&self, exe: &Path) -> PathBuf {
+        self.program
+            .map_or_else(|| exe.to_path_buf(), |name| exe.with_file_name(name))
+    }
+
     /// The class's keys with their default values, for the exe at `exe`.
     fn class_values(&self, exe: &Path) -> [(String, String); 3] {
-        let exe = exe.display();
+        let opener = self.opener(exe);
+        let (exe, opener) = (exe.display(), opener.display());
         [
             (self.class_key(""), self.name.to_owned()),
             (
@@ -108,7 +133,7 @@ impl FileType {
             ),
             (
                 self.class_key(r"\shell\open\command"),
-                format!(r#""{exe}" "%1""#),
+                format!(r#""{opener}" "%1""#),
             ),
         ]
     }
@@ -151,7 +176,7 @@ impl FileType {
             .flatten()
             .and_then(|value| value.as_sz())
             .and_then(|command| registered_exe(&command))
-            .is_some_and(|path| same_exe(&path, exe))
+            .is_some_and(|path| same_exe(&path, &self.opener(exe)))
     }
 
     /// Removes what [`sync`] writes. With `hide`, the account's default stays empty, over the
@@ -382,7 +407,7 @@ mod tests {
     #[test]
     fn libraries_are_registered_beside_projects() {
         let (user, machine) = (MemoryRegistry::default(), MemoryRegistry::default());
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 10);
+        assert_eq!(sync(&user, &machine, exe(), true, |_| false).unwrap(), 10);
         let text = |key: &str| user.text(key, "");
         assert_eq!(text(EXT).as_deref(), Some("Slide.Project"));
         assert_eq!(
@@ -406,7 +431,8 @@ mod tests {
     #[test]
     fn an_older_install_for_all_users_lacks_only_the_library_type() {
         let (user, machine) = (MemoryRegistry::default(), installed_for_all(EXE));
-        assert_eq!(sync(&user, &machine, exe(), true).unwrap(), 5);
+        let changed = sync(&user, &machine, exe(), true, |_| false);
+        assert_eq!(changed.unwrap(), 5);
         assert_eq!(user.text(EXT, ""), None);
         assert_eq!(
             user.text(r"Software\Classes\.slidelib", "").as_deref(),
@@ -414,17 +440,52 @@ mod tests {
         );
     }
 
+    /// Reports open in the program beside Slide, and are only registered while it is there.
+    #[test]
+    fn reports_are_registered_for_their_own_program() {
+        let (user, machine) = (MemoryRegistry::default(), MemoryRegistry::default());
+        let reports = Path::new(r"C:\Users\me\AppData\Local\Programs\Slide\slide-reports.exe");
+        let sync = |there: bool| {
+            let is_there = |path: &Path| there && path == reports;
+            super::sync(&user, &machine, exe(), true, is_there).unwrap()
+        };
+        assert_eq!(sync(true), 15);
+        assert_eq!(sync(true), 0);
+        let text = |key: &str| user.text(key, "");
+        assert_eq!(
+            text(r"Software\Classes\.slidereport").as_deref(),
+            Some("Slide.Report")
+        );
+        assert_eq!(
+            text(r"Software\Classes\Slide.Report\shell\open\command"),
+            Some(format!(r#""{}" "%1""#, reports.display()))
+        );
+        assert_eq!(
+            text(r"Software\Classes\Slide.Report\DefaultIcon"),
+            Some(format!(r#""{EXE}",-4"#))
+        );
+        assert!(REPORT.starts(&user, exe()));
+        assert_eq!(sync(false), 5, "the program is gone");
+        assert_eq!(text(r"Software\Classes\.slidereport"), None);
+        assert_eq!(text(EXT).as_deref(), Some("Slide.Project"));
+        assert_eq!(sync(true), 5);
+        assert_eq!(unregister(&user).unwrap(), 15);
+        assert!(user.snapshot().is_empty(), "{:?}", user.snapshot());
+    }
+
     /// The installer and the exe's resources spell out the same names.
     #[test]
     fn the_installer_and_the_icon_agree() {
         let script = include_str!("../../../installer/slide.iss");
         let resources = include_str!("../../app/slide.rc");
+        assert!(resources.contains("\n4 ICON "));
         for (kind, define) in TYPES.iter().zip(["ProjectClass", "LibraryClass"]) {
             let FileType {
                 class,
                 ext,
                 icon,
                 name,
+                ..
             } = kind;
             for line in [
                 format!(r#"#define {define} "{class}""#),

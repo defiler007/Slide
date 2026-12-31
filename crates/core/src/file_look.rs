@@ -76,7 +76,7 @@ pub enum Art {
     SlideSettings,
     /// A Slide project archive (`.slidearchive`).
     SlideArchive,
-    /// A report of Slide Reports (`.report.docx`).
+    /// A report of Slide Reports (`.slidereport`, before that `.report.docx`).
     SlideReport,
 }
 
@@ -170,7 +170,7 @@ impl Look {
     }
 
     /// The look of a file named `name`, including Slide settings files whose names are fixed, and
-    /// reports, whose names end in two extensions.
+    /// reports, whose names could end in two extensions.
     #[must_use]
     pub fn of_name(kind: FileKind, name: &str) -> Self {
         let lower = name.to_ascii_lowercase();
@@ -391,6 +391,7 @@ mod tests {
         assert_eq!(look("list").art, Art::Checklist);
         let named = |name| Look::of_name(FileKind::Document, name).art;
         assert_eq!(named("Memo.report.docx"), Art::SlideReport);
+        assert_eq!(named("Memo.slidereport"), Art::SlideReport);
         assert_eq!(named("Memo.docx"), Art::Doc);
         assert_eq!(look("slidelib").art, Art::SlideLib);
         assert_eq!(look("slidetemplate").art, Art::SlideTemplate);
