@@ -67,6 +67,9 @@ pub enum Error {
     /// Only an administrator can do this.
     #[error("only an administrator can do this")]
     NotAdmin,
+    /// An administrator can't change or remove themselves.
+    #[error("another administrator has to change your role")]
+    OwnRole,
     /// The project's folder structure is locked for this role.
     #[error("the project structure is locked for your role")]
     StructureLocked,

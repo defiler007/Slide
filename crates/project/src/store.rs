@@ -37,9 +37,11 @@ mod checks;
 mod codes;
 mod copies;
 mod frozen;
+mod groups;
 mod history;
 mod import;
 mod library;
+mod members;
 mod merge;
 mod password;
 mod signing;
@@ -57,6 +59,7 @@ pub use codes::{
 use codes::{first_code, next_new_code};
 use copies::renew_alone;
 pub use frozen::{attach_signed, keep_before_delete};
+pub use groups::delete_group;
 pub use history::{HistoryCache, load_history};
 pub use import::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
@@ -75,6 +78,7 @@ pub use signing::{
     unlock_checklist,
 };
 
+pub use members::set_member_role;
 pub use merge::{Field, FieldNews, Value};
 pub use password::{check_password, set_password};
 pub use tables::{Edited, edit_table, replace_table, set_cell_tags, set_table};
@@ -181,7 +185,7 @@ pub struct HistoryEvent {
     pub initials: String,
     /// What kind of change it was.
     pub action: String,
-    /// Id, name or path of what was changed.
+    /// Id, name, account or path of what was changed.
     pub target: String,
     /// The change in words. For saved answers, the ids of the steps.
     pub detail: String,
@@ -539,10 +543,7 @@ pub fn request_role(root: &Path, actor: &Actor, role: Role) -> Result<ProjectSta
     let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
     let _lock = FileLock::acquire(&lock_path)?;
     let mut project = load_project(root)?;
-    if !project
-        .state
-        .initials_free(&actor.initials, Some(&actor.account))
-    {
+    if !members::may_take_initials(root, &project.state, actor) {
         return Err(Error::InitialsTaken);
     }
     if let Some(member) = project
@@ -568,7 +569,8 @@ pub fn request_role(root: &Path, actor: &Actor, role: Role) -> Result<ProjectSta
         });
     }
     write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
-    append_history(root, actor, "request_role", &actor.account, "asked to join")?;
+    let detail = format!("asked to join as {}", members::role_name(role));
+    append_history(root, actor, "request_role", &actor.account, &detail)?;
     Ok(project.state)
 }
 

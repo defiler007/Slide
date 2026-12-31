@@ -15,10 +15,11 @@ use std::path::{Path, PathBuf};
 use arke_project::{
     Actor, AnswerType, AnswerValue, CellId, Checklist, ChecklistRight, Error, ListChange, Renumber,
     Role, RuleWhen, StepPatch, StepRule, TableEdit, TableEntries, add_group, add_step,
-    add_table_step, approve_member, create_checklist, create_project, delete_project_tag,
-    delete_steps, docs_dir, edit_table, load_checklist, place_group, place_step, recorded,
-    rename_group, renumber_steps, request_role, save_answers, save_project_tag, set_cell_tags,
-    set_checklist_title, set_group_tags, set_step_rules, set_step_tags, take_back, update_step,
+    add_table_step, approve_member, create_checklist, create_project, delete_group,
+    delete_project_tag, delete_steps, docs_dir, edit_table, load_checklist, place_group,
+    place_step, recorded, rename_group, renumber_steps, request_role, save_answers,
+    save_project_tag, set_cell_tags, set_checklist_title, set_group_tags, set_step_rules,
+    set_step_tags, take_back, update_step,
 };
 
 fn person(name: &str) -> Actor {
@@ -210,6 +211,34 @@ fn what_others_did_meanwhile_stays() {
 }
 
 #[test]
+fn a_deleted_group_comes_back_with_its_steps() {
+    let world = world();
+    let was = world.now();
+    let group = |ix: usize| {
+        let group = &was.groups[ix];
+        let steps: Vec<_> = group.steps.iter().map(|step| step.id.clone()).collect();
+        (group.id.clone(), steps)
+    };
+    let (first, steps) = group(0);
+    let deleted = world.edit(|path, me| delete_group(path, &first, &steps, me));
+    assert_eq!(world.now().groups, was.groups[1..]);
+    world.back(&deleted).unwrap();
+    assert_eq!(world.now(), was);
+
+    // What someone else added meanwhile stays.
+    add_step(&world.path, Some(&first), &world.other).unwrap();
+    delete_group(&world.path, &first, &steps, &world.me).unwrap();
+    let left = &world.now().groups[0];
+    assert_eq!((&left.id, left.steps.len()), (&first, 1));
+
+    // No step that is complete goes with its group.
+    let (last, steps) = group(1);
+    world.answer(&world.other, &steps[0], "Yes", true);
+    let refused = delete_group(&world.path, &last, &steps, &world.me);
+    assert!(matches!(refused, Err(Error::StepComplete)), "{refused:?}");
+}
+
+#[test]
 fn an_added_step_that_was_used_does_not_go() {
     let world = world();
     let added = world.edit(|path, me| add_step(path, None, me));
@@ -273,15 +302,13 @@ fn anything(world: &World, dice: &mut Dice, n: usize) -> Option<ListChange> {
     let (path, me, tags) = (&world.path, &world.me, &world.tags);
     let some = (dice.below(3) > 0).then(|| dice.of(&steps));
     let group = dice.of(&groups);
-    let what = dice.below(13);
-    if steps.is_empty() && what > 3 {
+    let what = dice.below(14);
+    // One group stays, for the changes after this one.
+    if steps.is_empty() && what > 3 || groups.len() < 2 && what == 12 {
         return None;
     }
-    let step = if steps.is_empty() {
-        String::new()
-    } else {
-        dice.of(&steps)
-    };
+    let step = (!steps.is_empty()).then(|| dice.of(&steps));
+    let step = step.unwrap_or_default();
     let held = list.step(&step);
     let picked: Vec<u64> = tags.iter().copied().filter(|_| dice.below(2) > 0).collect();
     let kinds = [AnswerType::Text, AnswerType::YesNo, AnswerType::Table];
@@ -349,6 +376,7 @@ fn anything(world: &World, dice: &mut Dice, n: usize) -> Option<ListChange> {
             };
             save_answers(path, &[answer_now], me).map(drop)
         }
+        12 => delete_group(path, &group, &steps, me).map(drop),
         _ => {
             let table = held.unwrap().table.clone();
             let Some(table) = table else {
