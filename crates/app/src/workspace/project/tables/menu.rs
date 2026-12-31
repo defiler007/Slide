@@ -1073,8 +1073,15 @@ impl ProjectPane {
             .child(
                 div()
                     .flex()
-                    .justify_end()
                     .gap(px(8.))
+                    .child(
+                        Button::new("table-convert-yes", t!("table.convert_yes").to_string())
+                            .key_stop()
+                            .variant(ButtonVariant::Danger)
+                            .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                                pane.choose_step_type(&step_id, answer_type, window, cx);
+                            })),
+                    )
                     .child(
                         Button::new("table-convert-no", t!("project.cancel").to_string())
                             .key_stop()
@@ -1083,14 +1090,6 @@ impl ProjectPane {
                                 pane.tables.convert = None;
                                 pane.step_type_menu = None;
                                 cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("table-convert-yes", t!("table.convert_yes").to_string())
-                            .key_stop()
-                            .variant(ButtonVariant::Danger)
-                            .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
-                                pane.choose_step_type(&step_id, answer_type, window, cx);
                             })),
                     ),
             );

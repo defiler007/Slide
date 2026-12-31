@@ -50,6 +50,8 @@ fn look_at(
         }
         for (theme, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
             change(cx, |settings| settings.theme = mode);
+            // The mouse may have just left what is behind it.
+            cx.update(|window, _| window.refresh());
             settle(cx);
             let name = format!("{name}{window}-{theme}");
             let at = eye.find(cx, &name, card);
