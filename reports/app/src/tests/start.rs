@@ -322,3 +322,30 @@ fn a_formula_is_worked_out_without_any_project() {
     assert!(matches!(report.cells[0].kind, Kind::Formula { .. }));
     assert!(commands::asked().is_empty());
 }
+
+#[test]
+fn a_report_from_slide_has_the_paper_that_is_used_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = ["One", "Two"].map(|name| dir.path().join(format!("{name}.slidereport")));
+    for file in &files {
+        std::fs::write(file, BLANK).unwrap();
+    }
+    let paper = |window: &Window| {
+        let section = &window.app.word.session.doc.last_section;
+        (section.page_w, section.page_h)
+    };
+    let a4 = paper(&Window::new());
+    let mut window = Window::open(&[&files[0], &files[1]]);
+    assert_eq!(paper(&window), a4);
+    assert!(!is_unsaved(&window));
+
+    // What someone chose stays, also with nothing in the report yet.
+    let letter = (612., 792.);
+    let size = json!({"width": letter.0, "height": letter.1});
+    window.run("layout.size", size);
+    window.run("file.save", json!({}));
+    let window = window.again(&[&files[1]]);
+    assert_eq!(paper(&window), letter);
+    let window = window.again(&[&files[0]]);
+    assert_eq!(paper(&window), a4);
+}

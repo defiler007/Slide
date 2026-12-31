@@ -24,9 +24,9 @@ use wordcraft_geom::Rect as PageRect;
 use wordcraft_ui_egui::{WordApp, canvas};
 
 use crate::known::Known;
-use crate::{commands, doc_cells, network};
+use crate::{commands, doc_cells, network, opened};
 
-pub(crate) const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
+const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
 const OLD: Color32 = Color32::from_rgba_premultiplied(74, 48, 0, 80);
 
@@ -320,7 +320,7 @@ impl Joint {
             // One in another window, or that was opened behind this one.
             let done = session.with_document(id, |session| {
                 if is_new {
-                    doc_cells::drop_deleted(session);
+                    opened::prepare(session);
                     tied.look(session);
                 }
                 tied.show(session);
@@ -360,7 +360,7 @@ impl Joint {
             tied.show(session);
         } else {
             if is_first {
-                doc_cells::drop_deleted(session);
+                opened::prepare(session);
             }
             let from = tied.followed.as_ref().and_then(|held| held.1.clone());
             tied.look(session);

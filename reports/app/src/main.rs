@@ -20,6 +20,7 @@ mod gpu_memory;
 mod joint;
 mod known;
 mod network;
+mod opened;
 mod prefs;
 mod region;
 mod running;
