@@ -1318,6 +1318,56 @@ mod tests {
     }
 
     #[test]
+    fn a_deleted_cell_comes_back_with_its_value_while_the_project_is_away() {
+        let client = Client::new();
+        let place = tempfile::tempdir().unwrap();
+        let mut window = report_of(&client);
+        window.link("2400");
+        window.write(" ");
+        window.save_as(&place.path().join("elsewhere.slidereport"));
+        window.wait("the project", |window| window.overview().is_read);
+        std::fs::remove_dir_all(&client.root).unwrap();
+        window.wait("the project to go", |window| {
+            !window.overview().look_at.is_empty()
+        });
+        for back in ["edit.undo", "edit.paste"] {
+            window
+                .app
+                .word
+                .session
+                .run("select.all", &serde_json::json!({}))
+                .unwrap();
+            window
+                .app
+                .word
+                .session
+                .run("edit.cut", &serde_json::json!({}))
+                .unwrap();
+            window.wait("no cell", |window| {
+                window.overview().is_read && window.overview().cells == 0
+            });
+            // The cells are read anew for another place, now without this one's value.
+            let name = format!("{back}.slidereport");
+            window.save_as(&place.path().join(name));
+            window.wait("no cell", |window| window.overview().is_read);
+            for _ in 0..20 {
+                window.step(Vec::new());
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            window
+                .app
+                .word
+                .session
+                .run(back, &serde_json::json!({}))
+                .unwrap();
+            window.step(Vec::new());
+            assert_eq!(window.text(), "2400 ", "{back}");
+            window.wait("the last value", |window| window.overview().is_read);
+            assert_eq!(window.text(), "2400 ", "{back}");
+        }
+    }
+
+    #[test]
     fn the_marks_do_not_blink_while_someone_types() {
         let client = Client::new();
         let mut window = report_of(&client);

@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use reports_cells::{Cell, Place, ProjectRef, Report, Shown, Tag};
+use reports_cells::{Cell, Held, Place, ProjectRef, Report, Shown, Tag};
 use serde_json::{Value, json};
 use wordcraft_doc::{
     Block, Blocks, CharProps, ContentControl, ControlLock, Document, InlineObject, Paragraph, Pos,
@@ -206,8 +206,18 @@ pub(crate) fn show(
     let was_right = !fix_locks(session, &report).unwrap_or(true);
     let places = places(&session.doc);
     let mut news = false;
+    // One that was deleted can be pasted again, but nobody who gets the file should find its value.
+    // An undo brings back its own.
+    let wanted = needed(&session.doc, &report, None);
     let mut painted = Vec::new();
     for cell in &mut report.cells {
+        if !wanted.contains(&cell.id) {
+            news |= std::mem::take(&mut cell.last) != Held::default();
+            session
+                .doc
+                .remove_custom_prop(&format!("{BEGIN}{}", cell.id));
+            continue;
+        }
         let shown = by_id.get(cell.id.as_str());
         if let Some(shown) = shown.filter(|shown| shown.color.is_some() || !cell.plain.is_empty()) {
             let here: Vec<&Pos> = places
@@ -224,20 +234,27 @@ pub(crate) fn show(
             news = true;
         }
     }
+    let before = (report.tags.clone(), report.places.clone());
     if let Some(tags) = tags {
-        let before = std::mem::take(&mut report.tags);
         report.set_tags(tags);
-        news |= report.tags != before;
     }
     if let Some(named) = named {
-        news |= add_places(&mut report, named);
+        add_places(&mut report, named);
     }
+    if report.cells.iter().any(|cell| !wanted.contains(&cell.id)) {
+        let mut left = report.clone();
+        left.cells.retain(|cell| wanted.contains(&cell.id));
+        left.set_tags(&report.tags);
+        left.set_places(&report.places);
+        (report.tags, report.places) = (left.tags, left.places);
+    }
+    news |= before != (report.tags.clone(), report.places.clone());
     if news && keep(&mut session.doc, &report).is_err() {
         return false;
     }
     for cell in cells {
         let name = format!("{BEGIN}{}", cell.id);
-        if report.cell(&cell.id).is_some() && session.doc.custom_prop(&name) != Some(&cell.text) {
+        if wanted.contains(&cell.id) && session.doc.custom_prop(&name) != Some(&cell.text) {
             session.doc.set_custom_prop(&name, &cell.text);
         }
     }
@@ -1712,6 +1729,54 @@ mod tests {
         drop_deleted(&mut session);
         assert!(report(&session.doc).unwrap().cell("a").is_some());
         assert_eq!(session.doc.custom_prop("Slide.a"), Some("1"));
+    }
+
+    #[test]
+    fn the_value_of_a_deleted_cell_is_not_in_the_file() {
+        let mut session = session();
+        add(&mut session, &cell("a", 512.), "512");
+        let now = shown(&session, 512.);
+        show(&mut session, &now, None, None);
+        let has_value = |session: &Session| {
+            let mut props = session.doc.custom_props.iter();
+            props.any(|prop| prop.value.contains("512"))
+        };
+        assert!(has_value(&session));
+        run(&mut session, "select.all");
+        assert!(run(&mut session, "edit.cut"));
+        show(&mut session, &now, None, None);
+        assert!(!has_value(&session), "{:?}", session.doc.custom_props);
+
+        // It is there again once the cell is.
+        assert!(run(&mut session, "edit.paste"));
+        show(&mut session, &now, None, None);
+        assert_eq!(text(&session), "Materiality is 512");
+        assert_eq!(report(&session.doc).unwrap().cells[0].last, now[0].held);
+        assert!(run(&mut session, "edit.undo") && run(&mut session, "edit.undo"));
+        assert_eq!(text(&session), "Materiality is 512");
+        assert_eq!(report(&session.doc).unwrap().cells[0].last, now[0].held);
+
+        // Nor is what only its formula names in a table.
+        let mut session = self::session();
+        let mut sum = cell("sum", 1.);
+        sum.kind = Kind::Formula {
+            formula: "=⟦step!r.c⟧*0+1".into(),
+        };
+        let named = [Place {
+            link: "step!r.c".into(),
+            list: "list".into(),
+            code: "PLA-001".into(),
+            called: "PLA-001".into(),
+            at: "B1".into(),
+            rows: vec![vec![Figure::Text("5123".into())]],
+        }];
+        let params = with_named(to_put(&sum, None, "1", true), &[], &named);
+        session.run(commands::PUT, &params).unwrap();
+        show(&mut session, &[], None, Some(&named));
+        assert!(has_value(&session));
+        assert!(run(&mut session, "text.backspace"));
+        show(&mut session, &[], None, Some(&named));
+        assert!(!has_value(&session));
     }
 
     #[test]
