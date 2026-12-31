@@ -214,8 +214,8 @@ pub(super) fn tree_sort(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElem
             move |st, v| {
                 if let Some(id) = ids.get(v) {
                     // What was modified last comes first, until it is turned round.
-                    if id == "modified" && st.project_tree_sort != *id {
-                        st.project_tree_sort_desc = true;
+                    if st.project_tree_sort != *id {
+                        st.project_tree_sort_desc = id == "modified";
                     }
                     st.project_tree_sort.clone_from(id);
                 }

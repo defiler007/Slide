@@ -1001,6 +1001,33 @@ fn browse_buttons_apply_the_chosen_file(cx: &mut TestAppContext) {
     assert_eq!(request.patterns, "*.exe");
 }
 
+/// The tree of a project sorted by another column goes from A to Z, and by the date from the newest.
+#[gpui::test]
+fn another_order_of_a_projects_tree_is_not_upside_down(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.page_projects"));
+    let sort = |cx: &mut VisualTestContext, keys: &str| {
+        press_as(cx, "ComboBox", &t!("settings.project_tree_sort"));
+        cx.simulate_keystrokes(keys);
+        cx.simulate_keystrokes("enter");
+        super::dialog_keys::release(cx, "enter");
+        cx.run_until_parked();
+        let now = settings(cx);
+        (now.project_tree_sort, now.project_tree_sort_desc)
+    };
+    let mut seen = Vec::new();
+    for keys in ["down"; 6].into_iter().chain(["up"; 6]) {
+        let (by, down) = sort(cx, keys);
+        assert_eq!(down, by == "modified", "{by}");
+        seen.push(by);
+    }
+    assert!(seen.contains(&"modified".into()) && seen.contains(&"name".into()));
+}
+
 /// "A folder you choose" for new windows (#1841) and new tabs (#781): picking it asks for the
 /// folder, and nothing changes when none is chosen; the folder stays for the next time.
 #[gpui::test]
