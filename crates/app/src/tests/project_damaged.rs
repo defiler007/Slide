@@ -167,6 +167,24 @@ fn a_damaged_checklist_is_named_and_the_others_go_on(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_checklist_with_a_table_that_is_too_large_says_so_and_stays_as_it_is(cx: &mut TestAppContext) {
+    let client = client();
+    let me = project_actor();
+    arke_project::add_table_step(&client.other, None, 1, 500, &me).unwrap();
+    let text = std::fs::read_to_string(&client.other).unwrap();
+    let mut list: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let steps = list["groups"][0]["steps"].as_array_mut().unwrap();
+    let rows = steps.last_mut().unwrap()["table"]["rows"].as_array_mut();
+    rows.unwrap().push(serde_json::json!({"id": "one-more"}));
+    let made = list.to_string();
+    std::fs::write(&client.other, &made).unwrap();
+    let (ws, _view, _shell, cx) = client.open(cx);
+    double_click(cx, "project-row-Other.list");
+    wait_for_word(&ws, cx, "Other.list has a table with more than", true);
+    assert_eq!(std::fs::read_to_string(&client.other).unwrap(), made);
+}
+
+#[gpui::test]
 fn damaged_sign_offs_lock_all_until_they_are_back(cx: &mut TestAppContext) {
     let client = client();
     let me = project_actor();

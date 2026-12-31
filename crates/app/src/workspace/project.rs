@@ -13361,6 +13361,9 @@ fn error_text(error: &arke_project::Error) -> String {
         return text;
     }
     match error {
+        Error::Format { path, message } if message == arke_project::TABLE_TOO_LARGE => {
+            t!("project.table_too_large", name = item_name(path)).into_owned()
+        }
         Error::ProjectExists(_) => t!("project.exists").to_string(),
         Error::SignedLocked => t!("project.list_signed").to_string(),
         Error::UnlockRefused => t!("project.unlock_refused").to_string(),

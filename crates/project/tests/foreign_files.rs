@@ -12,12 +12,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use arke_project::{
-    Actor, ChangeKind, DATA_DIR, Error, LibraryNews, OPEN_DIR, PROJECT_STATE, Picks, SIGNOFFS_FILE,
-    Take, TreeItem, Updated, Version, add_file, add_step, apply_update, clear_list_open, copy_item,
-    create_checklist, create_folder, create_library, create_project, delete_item, docs_dir,
-    duplicate_library, import_library, library_news, list_checklists, list_tree, load_checklist,
-    mark_list_open, missing_files, open_project, preview_update, publish_library, scan_integrity,
-    stamp_new_files, update_step,
+    Actor, ChangeKind, Checklist, DATA_DIR, Error, LibraryNews, OPEN_DIR, PROJECT_STATE, Picks,
+    SIGNOFFS_FILE, TABLE_TOO_LARGE, Take, TreeItem, Updated, Version, add_file, add_step,
+    add_table_step, apply_update, clear_list_open, copy_item, create_checklist, create_folder,
+    create_library, create_project, delete_item, docs_dir, duplicate_library, import_library,
+    library_news, list_checklists, list_tree, load_checklist, mark_list_open, missing_files,
+    open_project, preview_update, publish_library, scan_integrity, stamp_new_files, update_step,
 };
 use serde_json::{Value, json};
 
@@ -454,4 +454,63 @@ fn a_library_with_a_link_that_leads_back_is_published_and_copied() {
         let copy = duplicate_library(&world.library, "Next", &me()).unwrap();
         assert!(!docs_dir(&copy).join("all").exists());
     });
+}
+
+/// The last step of the first group.
+fn last_step(list: &mut Value) -> &mut Value {
+    let steps = list["groups"][0]["steps"].as_array_mut().unwrap();
+    steps.last_mut().unwrap()
+}
+
+#[test]
+fn a_checklist_with_a_table_that_is_too_large_is_not_opened() {
+    let (_dir, root) = empty();
+    let list = create_checklist(&root, &docs_dir(&root), "Bank", &me()).unwrap();
+    add_table_step(&list, None, 26, 500, &me()).unwrap();
+    let largest: Value = serde_json::from_slice(&fs::read(&list).unwrap()).unwrap();
+    assert!(load_checklist(&list).is_ok(), "one as large as they get is");
+    let more = |name: &str, many: usize| {
+        let mut value = largest.clone();
+        let lines = last_step(&mut value)["table"][name].as_array_mut().unwrap();
+        for ix in 0..many {
+            lines.push(json!({"id": format!("more{ix}")}));
+        }
+        value
+    };
+    let with = |name: &str, many: usize| {
+        let mut value = largest.clone();
+        let lines: Vec<_> = (0..many)
+            .map(|ix| json!({"id": format!("m{ix}")}))
+            .collect();
+        let step = last_step(&mut value);
+        if name == "added" {
+            step["answer"]["value"] = json!({"table": {"added": lines}});
+        } else {
+            step["table"][name] = json!(lines);
+        }
+        value
+    };
+    let read = |value: &Value| -> Result<Checklist, Error> {
+        fs::write(&list, serde_json::to_vec(value).unwrap()).unwrap();
+        load_checklist(&list)
+    };
+    assert!(read(&with("gone_rows", 500)).is_ok());
+    let added = read(&with("added", 500));
+    assert!(added.is_ok(), "{added:?}");
+    let too_large = [
+        more("rows", 1),
+        more("rows", 100_000),
+        more("columns", 1),
+        with("gone_rows", 501),
+        with("added", 501),
+    ];
+    for value in &too_large {
+        let why = read(value).unwrap_err();
+        assert!(matches!(&why, Error::Format { path, message }
+            if *path == list && message == TABLE_TOO_LARGE));
+        let before = fs::read(&list).unwrap();
+        assert!(add_step(&list, None, &me()).is_err());
+        assert_eq!(fs::read(&list).unwrap(), before, "it stays as it is");
+        assert_eq!(count(&list_tree(&root).unwrap()), 2, "it is still shown");
+    }
 }

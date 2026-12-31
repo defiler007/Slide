@@ -34,6 +34,7 @@ pub use rules::{
 };
 pub use store::ItemSignOff;
 pub use store::StepRef;
+pub use store::TABLE_TOO_LARGE;
 pub use store::{
     Actor, LIBRARY_EXT, OpenProject, SaveOutcome, StepPatch, TagUses, account_name, add_file,
     add_group, add_step, add_table_step, adopt_dropped_lists, approve_member, attach_signed,

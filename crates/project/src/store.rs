@@ -41,6 +41,7 @@ mod groups;
 mod history;
 mod import;
 mod library;
+mod limits;
 mod links;
 mod members;
 mod merge;
@@ -72,6 +73,7 @@ pub use library::{
     Published, check_library_name, create_library, duplicate_library, item_version, join_library,
     libraries, library_changes, publish_library, rename_library, save_library_info, set_up_library,
 };
+pub use limits::TABLE_TOO_LARGE;
 use links::{Way, is_link};
 use places::{id_name, place_in};
 use signing::{
@@ -657,6 +659,7 @@ pub fn read_list(path: &Path) -> Result<Checklist, Error> {
             message: format!("format {} is newer than this Slide", list.format),
         });
     }
+    limits::check_tables(path, &list)?;
     Ok(list)
 }
 

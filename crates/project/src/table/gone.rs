@@ -44,6 +44,11 @@ impl Gone {
         self.0.is_empty()
     }
 
+    /// Whether these are no more than are kept.
+    pub(crate) fn fits(&self) -> bool {
+        self.0.len() <= MAX_ROWS
+    }
+
     /// Before those of `ids` go for which `goes` holds. `ids` are all, in order.
     pub(super) fn note(&mut self, ids: &[&str], goes: impl Fn(&str) -> bool) {
         for (ix, id) in ids.iter().enumerate().filter(|(_, id)| goes(id)) {

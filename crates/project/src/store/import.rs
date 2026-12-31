@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::copies::{NewIds, retag, take_tags};
 use super::library::{clear_answers, is_library, load_library, read_record};
+use super::limits::tables_fit;
 use super::places::{is_id, place_in};
 use super::{
     ADOPT_LOCK, Actor, Checklist, ChecklistRight, DATA_DIR, Error, OpenProject, PROJECT_LOCK, Path,
@@ -148,7 +149,8 @@ fn base_path(root: &Path, name: &str) -> Option<PathBuf> {
 }
 
 pub(super) fn read_base(root: &Path, name: &str) -> Option<ListBase> {
-    super::read_json(&base_path(root, name)?).ok()
+    let base: ListBase = super::read_json(&base_path(root, name)?).ok()?;
+    tables_fit(&base.list).then_some(base)
 }
 
 pub(super) fn remove_base(root: &Path, name: &str) {
