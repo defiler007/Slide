@@ -136,7 +136,7 @@ project.role_preparer:
   it: Preparatore
   pl: Przygotowujący
   uk: Виконавець
-  el-GR: Συντάκτης
+  el-GR: Προετοιμαστής
 project.role_reviewer:
   en: Reviewer
   zh-TW: 覆核者
@@ -170,7 +170,7 @@ project.role_author:
   it: Autore
   pl: Autor
   uk: Автор
-  el-GR: Συντάκτης περιεχομένου
+  el-GR: Συντάκτης
 project.role_viewer:
   en: Viewer
   zh-TW: 檢視者
@@ -1904,7 +1904,7 @@ project.setup_library_reviewer_desc:
   it: "I revisori possono aggiungere checklist dalla libreria."
   pl: "Recenzenci mogą dodawać listy z biblioteki."
   uk: "Рецензенти можуть додавати чеклісти з бібліотеки."
-  el-GR: "Οι κριτές μπορούν να προσθέτουν λίστες βιβλιοθήκης."
+  el-GR: "Οι ελεγκτές μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.menu_copy:
   en: "Copy"
   zh-TW: "複製"
@@ -4551,7 +4551,7 @@ project.preparer_first:
   it: Chi prepara deve firmare questo elemento, così com'è ora, prima del revisore
   pl: Przygotowujący musi podpisać ten element w obecnej postaci przed sprawdzającym
   uk: Той, хто підготував, має підписати елемент у теперішньому вигляді раніше за перевіряльника
-  el-GR: Ο συντάκτης πρέπει να υπογράψει αυτό το στοιχείο, όπως είναι τώρα, πριν από τον ελεγκτή
+  el-GR: Ο προετοιμαστής πρέπει να υπογράψει αυτό το στοιχείο, όπως είναι τώρα, πριν από τον ελεγκτή
 project.library_empty:
   en: "%{name} has no checklists"
   zh-TW: "%{name} 沒有檢查清單"
