@@ -5593,8 +5593,13 @@ impl ProjectPane {
         let over_col = column.to_owned();
         let drop_col = column.to_owned();
         let width = self.column_width(column);
+        // About as wide as its letters are: where they don't fit, the name is told on hover.
+        #[expect(clippy::cast_precision_loss, reason = "a name has a few letters")]
+        let is_cut = label.chars().count() as f32 * 8. > width;
+        let name = label.clone();
         div()
             .id(SharedString::from(format!("project-col-{column}")))
+            .when(is_cut, |d| d.tooltip_below(name))
             .debug_selector({
                 let column = column.to_owned();
                 move || format!("project-col-{column}")
