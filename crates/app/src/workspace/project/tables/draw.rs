@@ -64,6 +64,17 @@ fn ink_on(rgb: u32) -> Rgba {
     tag_color(if light > 0.55 { 0x00_0000 } else { 0xff_ffff })
 }
 
+/// The star of a cell that has to be filled in.
+fn wanted_sign() -> impl IntoElement {
+    div()
+        .absolute()
+        .top_0()
+        .right(theme::s_2())
+        .text_size(theme::fs_12())
+        .text_color(theme::danger())
+        .child("*")
+}
+
 impl Look {
     fn of(cell: &GridCell) -> Self {
         if cell.hidden {
@@ -807,17 +818,7 @@ impl ProjectPane {
             && cell.is_open()
             && (frame.access == Access::Define || cell.figure == Figure::Empty);
         out = out
-            .when(wanted, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .right(theme::s_2())
-                        .text_size(theme::fs_12())
-                        .text_color(theme::danger())
-                        .child("*"),
-                )
-            })
+            .when(wanted, |d| d.child(wanted_sign()))
             .when(within && editor.is_none_or(|editor| editor.in_bar), |d| {
                 d.child(
                     div()
