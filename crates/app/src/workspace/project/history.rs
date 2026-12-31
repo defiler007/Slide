@@ -7,7 +7,9 @@
 
 use std::borrow::Cow;
 
-use arke_project::{HistoryEvent, StepRef};
+use arke_project::{HistoryEvent, Role, StepRef};
+
+use super::role_label;
 
 /// How many of the codes that changed are listed with a change.
 const CODES_TOLD: usize = 4;
@@ -50,6 +52,13 @@ fn done_to(event: &HistoryEvent, steps: &[StepRef]) -> String {
             };
             format!("{}{more}", codes[..codes.len().min(CODES_TOLD)].join(", "))
         }
+        "request_role" => {
+            let role = event.detail.strip_prefix("asked to join as ");
+            role.map_or_else(named, role_said)
+        }
+        "approve_member" | "member_role" | "decline_member" | "remove_member" => {
+            member_said(&event.detail).unwrap_or_else(named)
+        }
         // The reason that was given.
         "unlock" => told().map_or_else(named, |reason| format!("{} ({reason})", named())),
         // What is new in the version.
@@ -67,6 +76,34 @@ fn done_to(event: &HistoryEvent, steps: &[StepRef]) -> String {
     }
 }
 
+/// A role that the file names in English.
+fn role_said(name: &str) -> String {
+    let roles = [
+        ("Administrator", Role::Admin),
+        ("Author", Role::Author),
+        ("Preparer", Role::Preparer),
+        ("Reviewer", Role::Reviewer),
+        ("Viewer", Role::Viewer),
+    ];
+    let role = roles.into_iter().find(|(known, _)| *known == name);
+    role.map_or_else(|| name.to_owned(), |(_, role)| role_label(role))
+}
+
+/// Who a decision was about, and what they are since: `Eleni P. (EP), Reviewer`.
+fn member_said(detail: &str) -> Option<String> {
+    if let Some(rest) = detail.strip_prefix("changed the role of ") {
+        let (rest, now) = rest.rsplit_once(" to ")?;
+        let (who, before) = rest.rsplit_once(" from ")?;
+        return Some(format!("{who}, {} → {}", role_said(before), role_said(now)));
+    }
+    let gone = ["declined ", "removed "];
+    if let Some(who) = gone.iter().find_map(|start| detail.strip_prefix(start)) {
+        return Some(who.to_owned());
+    }
+    let (who, role) = detail.strip_prefix("approved ")?.rsplit_once(" as ")?;
+    Some(format!("{who}, {}", role_said(role)))
+}
+
 /// What kind of change `action` is; `None` for one that a newer Slide made.
 fn done(action: &str) -> Option<Cow<'static, str>> {
     Some(match action {
@@ -75,6 +112,9 @@ fn done(action: &str) -> Option<Cow<'static, str>> {
         "details" => t!("history.details"),
         "request_role" => t!("history.request_role"),
         "approve_member" => t!("history.approve_member"),
+        "decline_member" => t!("history.decline_member"),
+        "member_role" => t!("history.member_role"),
+        "remove_member" => t!("history.remove_member"),
         "save_answers" => t!("history.save_answers"),
         "copy_checklist" => t!("history.copy_checklist"),
         "create_folder" => t!("history.create_folder"),
@@ -89,6 +129,7 @@ fn done(action: &str) -> Option<Cow<'static, str>> {
         "add_step" => t!("history.add_step"),
         "add_group" => t!("history.add_group"),
         "rename_group" => t!("history.rename_group"),
+        "delete_group" => t!("history.delete_group"),
         "sign_rules" => t!("history.sign_rules"),
         "sign_off" => t!("history.sign_off"),
         "unsign" => t!("history.unsign"),

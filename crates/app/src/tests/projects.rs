@@ -2440,6 +2440,21 @@ fn history_lines_can_be_read() {
         said("renumber_steps", "id", codes),
         "Now  TU  renumbered steps: A to B, C to D, E to F, G to H, …"
     );
+    let role = "changed the role of Eleni P. (EP) from Author to Reviewer";
+    assert_eq!(
+        said("member_role", "PC\\eleni", role),
+        "Now  TU  changed the role of a member: Eleni P. (EP), Author → Reviewer"
+    );
+    let gone = said("remove_member", "PC\\eleni", "removed Eleni P. (EP)");
+    assert_eq!(gone, "Now  TU  removed a member: Eleni P. (EP)");
+    let joined = said(
+        "approve_member",
+        "PC\\eleni",
+        "approved Eleni P. (EP) as Viewer",
+    );
+    assert_eq!(joined, "Now  TU  approved a member: Eleni P. (EP), Viewer");
+    let before = said("approve_member", "PC\\eleni", "approved a member");
+    assert_eq!(before, "Now  TU  approved a member: PC\\eleni");
     // One that only a newer Slide knows is said as that wrote it.
     assert_eq!(
         said("later", "Loans", "did more"),
@@ -2455,6 +2470,7 @@ fn every_change_in_the_history_has_words() {
         include_str!("../../../project/src/store/checks.rs"),
         include_str!("../../../project/src/store/codes.rs"),
         include_str!("../../../project/src/store/frozen.rs"),
+        include_str!("../../../project/src/store/groups.rs"),
         include_str!("../../../project/src/store/import.rs"),
         include_str!("../../../project/src/store/library.rs"),
         include_str!("../../../project/src/store/signing.rs"),
@@ -2464,6 +2480,16 @@ fn every_change_in_the_history_has_words() {
         include_str!("../../../project/src/store/updates.rs"),
     ];
     let words = include_str!("../workspace/project/history.rs");
+    for action in [
+        "approve_member",
+        "decline_member",
+        "member_role",
+        "remove_member",
+    ] {
+        let given = include_str!("../../../project/src/store/members.rs");
+        assert!(given.contains(&format!("(\"{action}\", ")), "{action}");
+        assert!(words.contains(&format!("t!(\"history.{action}\")")));
+    }
     let mut seen = 0;
     for source in sources {
         let code = source.split("#[cfg(test)]\nmod tests").next().unwrap();
