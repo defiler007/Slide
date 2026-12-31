@@ -6793,9 +6793,7 @@ impl ProjectPane {
             } else {
                 mark.name.clone()
             };
-            let role = rules
-                .role(sign_id(mark))
-                .map_or_else(|| sign_id(mark).to_owned(), |role| role.name.clone());
+            let role = sign_name(&rules, mark);
             let key = if mark.account.trim().is_empty() {
                 name.clone()
             } else {
@@ -7302,9 +7300,7 @@ impl ProjectPane {
         let mut who = Vec::new();
         for mark in marks {
             colors.push(sign_color(&rules, mark));
-            let role = rules
-                .role(sign_id(mark))
-                .map_or_else(|| sign_id(mark).to_owned(), |role| role.name.clone());
+            let role = sign_name(&rules, mark);
             who.push(format!("{} ({role})", mark.name));
         }
         let color = blend_sign_colors(&colors).map_or_else(theme::text, tag_color);
@@ -7331,6 +7327,18 @@ impl ProjectPane {
             return false;
         }
         project.state.sign_rules.allows(sign_role, member.role)
+    }
+
+    /// The roles of the project that this person may sign as, in the order of the settings.
+    fn may_sign_roles(&self, cx: &App) -> Vec<SignRole> {
+        let roles = self
+            .project
+            .iter()
+            .flat_map(|project| &project.state.sign_rules.roles);
+        roles
+            .filter(|role| self.may_sign_as(&role.id, cx))
+            .cloned()
+            .collect()
     }
 
     /// Whether `account` signed `path` in this role and what they signed is still what is there.
@@ -10515,10 +10523,7 @@ impl ProjectPane {
                 Icon::Info,
                 TreeAct::Properties,
             ));
-            let can_sign = ["preparer", "reviewer", "partner"]
-                .into_iter()
-                .any(|id| self.may_sign_as(id, cx));
-            if can_sign {
+            if !self.may_sign_roles(cx).is_empty() {
                 rows.push(Self::tree_submenu_host(
                     MenuRow::new("project-menu-sign", t!("project.menu_sign").to_string())
                         .icon(Icon::Signature)
@@ -10677,39 +10682,19 @@ impl ProjectPane {
     }
 
     fn render_sign_submenu(&self, target: Option<PathBuf>, cx: &mut Context<Self>) -> AnyElement {
-        let rules = self
-            .project
-            .as_ref()
-            .map_or_default(|project| project.state.sign_rules.clone());
         let who = actor(cx);
         let mut rows = Vec::new();
-        for (id, act, menu_id) in [
-            (
-                "preparer",
-                TreeAct::SignPreparer,
-                "project-menu-sign-preparer",
-            ),
-            (
-                "reviewer",
-                TreeAct::SignReviewer,
-                "project-menu-sign-reviewer",
-            ),
-            ("partner", TreeAct::SignPartner, "project-menu-sign-partner"),
-        ] {
-            if !self.may_sign_as(id, cx) {
-                continue;
-            }
-            let name = rules
-                .role(id)
-                .map_or_else(|| id.to_owned(), |role| role.name.clone());
+        for role in self.may_sign_roles(cx) {
+            let SignRole {
+                id, name, color, ..
+            } = role;
             let signed = target
                 .as_ref()
-                .is_some_and(|path| self.signed_now(path, &who.account, id));
-            let color = rules.role(id).map_or(0x546E7A, |role| role.color);
+                .is_some_and(|path| self.signed_now(path, &who.account, &id));
             let target_click = target.clone();
             rows.push(
                 MenuRow::new(
-                    menu_id,
+                    SharedString::from(format!("project-menu-sign-{id}")),
                     if signed {
                         t!("project.menu_unsign_as", role = name).into_owned()
                     } else {
@@ -10723,7 +10708,10 @@ impl ProjectPane {
                         .text_color(tag_color(color)),
                 )
                 .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
-                    pane.run_menu(act, target_click.clone(), window, cx);
+                    if let Some(path) = target_click.clone() {
+                        pane.selected = Some(path.clone());
+                        pane.toggle_sign_role(path, id.clone(), window, cx);
+                    }
                 })),
             );
         }
@@ -11047,21 +11035,6 @@ impl ProjectPane {
             TreeAct::Copy => self.copy_selected(false, cx),
             TreeAct::Cut => self.copy_selected(true, cx),
             TreeAct::Paste => self.paste_clip(window, cx),
-            TreeAct::SignPreparer => {
-                if let Some(path) = target {
-                    self.toggle_sign_role(path, "preparer".into(), window, cx);
-                }
-            }
-            TreeAct::SignReviewer => {
-                if let Some(path) = target {
-                    self.toggle_sign_role(path, "reviewer".into(), window, cx);
-                }
-            }
-            TreeAct::SignPartner => {
-                if let Some(path) = target {
-                    self.toggle_sign_role(path, "partner".into(), window, cx);
-                }
-            }
             TreeAct::Tags => {
                 if let Some(path) = target {
                     self.open_tag_dialog(TagTarget::File(path), window, cx);
@@ -11096,9 +11069,6 @@ enum TreeAct {
     Copy,
     Cut,
     Paste,
-    SignPreparer,
-    SignReviewer,
-    SignPartner,
     Tags,
 }
 
@@ -14267,6 +14237,14 @@ fn sign_id(mark: &arke_project::ItemSignOff) -> &str {
     } else {
         mark.sign_role.as_str()
     }
+}
+
+/// The name of the role that this sign-off was made in. One that the project no longer has is only
+/// known by an id that says nothing: then it is what the person is in the project.
+fn sign_name(rules: &SignRules, mark: &arke_project::ItemSignOff) -> String {
+    rules
+        .role(sign_id(mark))
+        .map_or_else(|| role_label(mark.role), |role| role.name.clone())
 }
 
 fn sign_color(rules: &SignRules, mark: &arke_project::ItemSignOff) -> u32 {

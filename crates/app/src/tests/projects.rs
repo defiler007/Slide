@@ -182,7 +182,7 @@ fn project_tree_opens_files_and_closes_the_checklist() {
     assert!(src.contains("project_opens_inside"));
     assert!(src.contains("list_label"));
     assert!(src.contains("remember_project_opener"));
-    assert!(src.contains("SignPartner"));
+    assert!(src.contains("may_sign_roles"));
     assert!(src.contains("may_sign_as"));
     assert!(src.contains("rule_frame"));
     assert!(src.contains("grown_project_field"));
