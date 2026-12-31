@@ -1284,13 +1284,76 @@ fn notes_asset(version: &str, lang: &str) -> String {
     }
 }
 
-/// Builds the installer around `exe` with Inno Setup; returns its path.
-fn build_setup(iscc: &Path, version: &str, arch: Arch, exe: &Path, dist: &Path) -> Result<PathBuf> {
+/// Slide Reports, which the installer puts beside slide.exe.
+struct Reports {
+    exe: PathBuf,
+    /// The license texts of what is in it.
+    licenses: PathBuf,
+}
+
+/// Builds Slide Reports for each of `arches`, in its own workspace (`reports/`) and target
+/// directory, as `version`. `fast`: the profile for trying it out, much larger.
+fn build_reports(arches: &[Arch], version: &str, fast: bool) -> Result<Vec<Reports>> {
+    let dir = root().join("reports");
+    let target_dir = dir.join("target");
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let profile = if fast { "release" } else { "dist" };
+    let mut command = Command::new(&cargo);
+    command.args(["build", "--locked", "-p", "slide-reports"]);
+    command.args(["--profile", profile]);
+    for arch in arches {
+        command.args(["--target", arch.target]);
+    }
+    let status = command
+        .env("CARGO_TARGET_DIR", &target_dir)
+        .env("SLIDE_VERSION", version)
+        .current_dir(&dir)
+        .status()
+        .with_context(|| format!("running {cargo} build in reports"))?;
+    ensure!(status.success(), "building Slide Reports failed");
+    // As for Slide's own (`cmd_licenses`): cargo-about wants the crates of every platform.
+    let fetched = Command::new(&cargo)
+        .args(["fetch", "--locked"])
+        .current_dir(&dir)
+        .status()
+        .with_context(|| format!("running {cargo} fetch in reports"))?;
+    ensure!(fetched.success(), "cargo fetch failed in reports");
+    let licenses = target_dir.join("slide-reports-licenses.md");
+    let status = Command::new(&cargo)
+        .args(["about", "generate", "--locked", "--offline", "--fail"])
+        .args(["-c", "about.toml", "-m", "app/Cargo.toml", "-o"])
+        .arg(&licenses)
+        .arg("about.hbs")
+        .current_dir(&dir)
+        .status()
+        .with_context(|| format!("running {cargo} about in reports"))?;
+    ensure!(status.success(), "cargo about failed for Slide Reports");
+    let built = |arch: &Arch| {
+        let folder = target_dir.join(arch.target).join(profile);
+        Reports {
+            exe: folder.join("slide-reports.exe"),
+            licenses: licenses.clone(),
+        }
+    };
+    Ok(arches.iter().map(built).collect())
+}
+
+/// Builds the installer around `exe` and `reports` with Inno Setup; returns its path.
+fn build_setup(
+    iscc: &Path,
+    version: &str,
+    arch: Arch,
+    exe: &Path,
+    reports: &Reports,
+    dist: &Path,
+) -> Result<PathBuf> {
     let status = Command::new(iscc)
         .arg("/Q")
         .arg(format!("/DAppVersion={version}"))
         .arg(format!("/DArch={}", arch.name))
         .arg(format!("/DSourceExe={}", exe.display()))
+        .arg(format!("/DReportsExe={}", reports.exe.display()))
+        .arg(format!("/DReportsLicenses={}", reports.licenses.display()))
         .arg(format!("/O{}", dist.display()))
         .arg(root().join("installer").join("slide.iss"))
         .status()
@@ -1355,6 +1418,13 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     ensure!(status.success(), "build failed");
     let dist = root().join(if fast { "dist-fast" } else { "dist" });
     std::fs::create_dir_all(&dist).with_context(|| format!("creating {}", dist.display()))?;
+    // Only the installer has Slide Reports.
+    let iscc = if linux { None } else { iscc() };
+    let mut reports = match iscc {
+        Some(_) => build_reports(&arches, &version, fast)?,
+        None => Vec::new(),
+    }
+    .into_iter();
     let mut packaged = Vec::new();
     for arch in arches {
         if linux {
@@ -1379,9 +1449,9 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         let built_pdb = built.with_extension("pdb");
         std::fs::copy(&built_pdb, &pdb)
             .with_context(|| format!("copying {} to {}", built_pdb.display(), pdb.display()))?;
-        match iscc() {
-            Some(iscc) => {
-                let setup = build_setup(&iscc, &version, arch, &exe, &dist)?;
+        match iscc.as_deref().zip(reports.next()) {
+            Some((iscc, reports)) => {
+                let setup = build_setup(iscc, &version, arch, &exe, &reports, &dist)?;
                 let (hash, len) = write_sha256(&setup)?;
                 println!(
                     "done: {} ({:.1} MB, SHA-256 {hash})",

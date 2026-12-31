@@ -186,7 +186,8 @@ x64 and `slide-<version>-arm64.exe`, each with a `.sha256` used by the updater, 
 of everything in the exe, with [cargo-about](https://github.com/EmbarkStudios/cargo-about)
 (`cargo install cargo-about --locked --features cli`; `about.toml` mirrors the `deny.toml`
 allowlist); the exe embeds it for Settings › About › Licenses. `cargo xtask licenses` does only
-that step; commit the file when dependencies change.
+that step; commit the file when dependencies change. With Inno Setup installed it also builds Slide
+Reports (`reports/`) and the installers, which have both programs.
 ARM64 needs the MSVC ARM64 build tools; `--arch x64` builds only x64. `cargo xtask publish <channel>` uploads to the repo in
 `release.toml` and needs `GITHUB_TOKEN`; with `--prebuilt` it uploads what is already in `dist/`
 instead of building. Each published file has a `.sha256` and a minisign `.minisig` (signed with

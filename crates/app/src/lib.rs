@@ -273,6 +273,10 @@ pub fn run() -> std::process::ExitCode {
         return uninstall::run_cli(&args[2..]);
     }
     #[cfg(windows)]
+    if args.get(1).map(String::as_str) == Some(global_search::ADD_SERVICE_ARG) {
+        return global_search::add_service_cli();
+    }
+    #[cfg(windows)]
     if args.get(1).map(String::as_str) == Some(check_listing::ARG) {
         return check_listing::run(std::env::args_os().skip(2));
     }

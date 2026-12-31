@@ -14,6 +14,13 @@ pub(crate) const EXTENSION: &str = ".slidereport";
 /// An empty report, as Slide Reports itself writes one.
 pub(crate) const BLANK: &[u8] = include_bytes!("../assets/blank.report.docx");
 
+/// What the program's file is called.
+pub(crate) const PROGRAM_NAME: &str = if cfg!(windows) {
+    "slide-reports.exe"
+} else {
+    "slide-reports"
+};
+
 /// Where the program is, if it came with this Slide.
 static PROGRAM: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
     let slide = std::env::current_exe().ok()?;
@@ -21,8 +28,7 @@ static PROGRAM: LazyLock<Option<PathBuf>> = LazyLock::new(|| {
 });
 
 fn program_beside(dir: &Path) -> Option<PathBuf> {
-    let name = format!("slide-reports{}", std::env::consts::EXE_SUFFIX);
-    Some(dir.join(name)).filter(|path| path.is_file())
+    Some(dir.join(PROGRAM_NAME)).filter(|path| path.is_file())
 }
 
 /// Whether the program is there.
@@ -69,8 +75,10 @@ mod tests {
     fn the_program_is_the_one_beside_slide() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(program_beside(dir.path()), None);
-        let name = format!("slide-reports{}", std::env::consts::EXE_SUFFIX);
-        std::fs::write(dir.path().join(&name), "").unwrap();
-        assert_eq!(program_beside(dir.path()), Some(dir.path().join(name)));
+        std::fs::write(dir.path().join(PROGRAM_NAME), "").unwrap();
+        assert_eq!(
+            program_beside(dir.path()),
+            Some(dir.path().join(PROGRAM_NAME))
+        );
     }
 }

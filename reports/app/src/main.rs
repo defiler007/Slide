@@ -417,7 +417,7 @@ fn main() -> eframe::Result {
     {
         log::warn!("no log file: {why}");
     }
-    crash::install(NAME, env!("CARGO_PKG_VERSION"), logs_dir);
+    crash::install(NAME, brand::VERSION, logs_dir);
     let files = files(std::env::args_os());
     let window = Arc::new(OnceLock::new());
     let running = wordcraft_control_key::settings_dir().and_then(|dir| {

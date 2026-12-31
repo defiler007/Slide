@@ -16,6 +16,12 @@ use egui::{ViewportCommand, ViewportId};
 use wordcraft_ui_egui::{WordApp, credits};
 
 pub(crate) const NAME: &str = "Slide Reports";
+
+/// The version of the Slide it was built with for release (`cargo xtask build`).
+pub(crate) const VERSION: &str = match option_env!("SLIDE_VERSION") {
+    Some(version) => version,
+    None => "development build",
+};
 /// WordCraft's name of the tab about its dictionaries.
 const LANGUAGE_DATA: &str = "languageData";
 
@@ -102,8 +108,7 @@ fn ours(tab: AboutTab) -> HostedAbout {
 fn info() -> AboutInfo {
     let what = "Documents that show what is in Slide's checklists.\n\
                 Built on WordCraft, the word processor of the ArtCraft team.";
-    let version = concat!(env!("CARGO_PKG_VERSION"), " (experiment)");
-    AboutInfo::new(NAME, what, version)
+    AboutInfo::new(NAME, what, VERSION)
         .links([
             AboutLink::new(
                 "Slide: github.com/defiler007/Slide",

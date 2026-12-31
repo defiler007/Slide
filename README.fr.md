@@ -161,7 +161,8 @@ La colonne Slide a été mesurée avec Arke 0.14. Cette distribution est basée 
 Les deux téléchargements sont le même Slide, avec les mêmes fonctionnalités et mises à jour :
 
 - **Installateur** : ajoute Slide au menu Démarrer et à Paramètres › Applications, pour votre compte
-  sans approbation d'administrateur, ou pour tous les utilisateurs.
+  sans approbation d'administrateur, ou pour tous les utilisateurs. Il contient aussi Slide Reports,
+  pour des documents qui montrent ce que contiennent les listes de contrôle de Slide.
 - **Portable** : un seul exe qui s'exécute depuis n'importe quel dossier. Paramètres › À propos et
   mises à jour › **Supprimer Slide de ce PC** le supprime.
 

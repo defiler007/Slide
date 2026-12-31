@@ -1,11 +1,17 @@
 ; Arke's installer (Inno Setup 6.7.4 or later; 6.6 brought dark mode).
 ;
-;   iscc /DAppVersion=0.4.0 /DArch=x64 /DSourceExe=..\dist\slide-0.4.0.exe /O..\dist installer\slide.iss
+;   iscc /DAppVersion=0.4.0 /DArch=x64 /DSourceExe=..\dist\slide-0.4.0.exe
+;     /DReportsExe=<slide-reports.exe> /DReportsLicenses=<its license texts> /O..\dist installer\slide.iss
 ;
 ; `cargo xtask build` runs this when Inno Setup is installed. It installs for the current user by
 ; default (%LOCALAPPDATA%\Programs\Slide, no administrator approval); the first dialog also offers
 ; "all users" (Program Files). Besides the files it only writes the uninstall entry Windows lists
-; under Settings > Apps, the .slide file type, and for all users Arke's COM class (see [Registry]).
+; under Settings > Apps, the file types, and for all users Arke's COM class (see [Registry]). The
+; search service is a task, off unless it is ticked: `slide.exe --add-search-service` asks Windows for
+; approval and installs it, as the button in Settings > Search does.
+;
+; Slide Reports (reports/) goes in beside slide.exe, where Slide looks for it. One that is open keeps
+; the file it started from, as Slide does, and is never closed: it may hold work that isn't saved.
 ;
 ; Arke's own updater runs a newer setup with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ; /NOREDIRECTIONGUARD, and /LAUNCH to start Arke again when it is done (with /BACKGROUND: in the
@@ -54,6 +60,12 @@
 #ifndef SourceExe
   #error Pass /DSourceExe=<path to slide.exe>
 #endif
+#ifndef ReportsExe
+  #error Pass /DReportsExe=<path to slide-reports.exe>
+#endif
+#ifndef ReportsLicenses
+  #error Pass /DReportsLicenses=<path to the license texts of slide-reports.exe>
+#endif
 #if Arch == "arm64"
   #define ArchSuffix "-arm64"
   #define ArchAllowed "arm64"
@@ -62,10 +74,11 @@
   #define ArchAllowed "x64compatible"
 #endif
 
-; Slide's classes for the files of projects (.slide) and libraries (.slidelib): the types in
-; crates/core/src/file_type.rs.
+; Slide's classes for the files of projects (.slide) and libraries (.slidelib) and for reports
+; (.slidereport): the types in crates/core/src/file_type.rs.
 #define ProjectClass "Slide.Project"
 #define LibraryClass "Slide.Library"
+#define ReportClass "Slide.Report"
 
 ; Slide up to 0.20.0 was installed under Arke's id, and with an Arke on the PC the two took each
 ; other's place. Setup knows an older Slide by that id and takes its place (`OldFolder`): it stays in
@@ -87,7 +100,7 @@ VersionInfoDescription=Slide setup
 DefaultDirName={code:DefaultFolder}
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
-; Setup tells File Explorer about the .slide and .slidelib file types when it is done.
+; Setup tells File Explorer about the file types when it is done.
 ChangesAssociations=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
@@ -351,18 +364,93 @@ sk.KeepSettings=Ponechať nastavenia Slide, pripnuté priečinky a pracovné pri
 cs.KeepSettings=Ponechat nastavení Slide, připnuté složky a pracovní prostory pro příště?
 #endif
 
+; The task that installs the search service and turns on the search it is for.
+en.SearchTask=Index file names to find files anywhere on this PC in an instant (asks for administrator approval)
+en.AddingSearch=Setting up the search of this PC...
+#if ZhTw
+zhtw.SearchTask=為檔名建立索引，立即找到這台電腦上任何位置的檔案（會要求系統管理員同意）
+zhtw.AddingSearch=正在設定這台電腦的搜尋...
+#endif
+#if ZhCn
+zhcn.SearchTask=为文件名建立索引，立即找到这台电脑上任何位置的文件（会请求管理员批准）
+zhcn.AddingSearch=正在设置这台电脑的搜索...
+#endif
+#if LangJa
+ja.SearchTask=ファイル名のインデックスを作成し、この PC のどこにあるファイルもすぐに検索する (管理者の承認が必要です)
+ja.AddingSearch=この PC の検索を設定しています...
+#endif
+#if LangDe
+de.SearchTask=Dateinamen indizieren, um Dateien überall auf diesem PC sofort zu finden (erfordert Administratorgenehmigung)
+de.AddingSearch=Die Suche auf diesem PC wird eingerichtet...
+#endif
+#if LangEs
+es.SearchTask=Indexar los nombres de archivo para encontrar al instante archivos en cualquier lugar de este equipo (requiere aprobación de administrador)
+es.AddingSearch=Configurando la búsqueda en este equipo...
+#endif
+#if LangPtBr
+ptbr.SearchTask=Indexar os nomes de arquivos para encontrar arquivos em qualquer lugar deste computador na hora (requer aprovação de administrador)
+ptbr.AddingSearch=Configurando a pesquisa neste computador...
+#endif
+#if LangRu
+ru.SearchTask=Индексировать имена файлов, чтобы мгновенно находить файлы в любом месте этого компьютера (требуется разрешение администратора)
+ru.AddingSearch=Настройка поиска на этом компьютере...
+#endif
+#if LangFr
+fr.SearchTask=Indexer les noms de fichiers pour trouver instantanément des fichiers partout sur ce PC (nécessite l'approbation d'un administrateur)
+fr.AddingSearch=Configuration de la recherche sur ce PC...
+#endif
+#if LangKo
+ko.SearchTask=파일 이름을 색인하여 이 PC 어디에 있는 파일이든 바로 찾기(관리자 승인 필요)
+ko.AddingSearch=이 PC의 검색을 설정하는 중...
+#endif
+#if LangTh
+th.SearchTask=ทำดัชนีชื่อไฟล์เพื่อค้นหาไฟล์ได้ทันทีไม่ว่าอยู่ที่ใดในพีซีเครื่องนี้ (ต้องได้รับอนุมัติจากผู้ดูแลระบบ)
+th.AddingSearch=กำลังตั้งค่าการค้นหาในพีซีเครื่องนี้...
+#endif
+#if LangVi
+vi.SearchTask=Lập chỉ mục tên tệp để tìm ngay tệp ở bất kỳ đâu trên PC này (cần quản trị viên phê duyệt)
+vi.AddingSearch=Đang thiết lập tìm kiếm trên PC này...
+#endif
+#if LangIt
+it.SearchTask=Indicizza i nomi dei file per trovare subito i file ovunque in questo PC (richiede l'approvazione di un amministratore)
+it.AddingSearch=Configurazione della ricerca in questo PC...
+#endif
+#if LangPl
+pl.SearchTask=Indeksuj nazwy plików, aby od razu znajdować pliki w dowolnym miejscu na tym komputerze (wymaga zgody administratora)
+pl.AddingSearch=Konfigurowanie wyszukiwania na tym komputerze...
+#endif
+#if LangUk
+uk.SearchTask=Індексувати імена файлів, щоб миттєво знаходити файли будь-де на цьому комп'ютері (потрібне підтвердження адміністратора)
+uk.AddingSearch=Налаштування пошуку на цьому комп'ютері...
+#endif
+#if LangSk
+sk.SearchTask=Indexovať názvy súborov a okamžite nájsť súbory kdekoľvek v tomto počítači (vyžaduje schválenie správcom)
+sk.AddingSearch=Nastavuje sa vyhľadávanie v tomto počítači...
+#endif
+#if LangCs
+cs.SearchTask=Indexovat názvy souborů a okamžitě najít soubory kdekoli v tomto počítači (vyžaduje schválení správce)
+cs.AddingSearch=Nastavuje se hledání v tomto počítači...
+#endif
+
 [Tasks]
+; On a first install only, as the shortcuts: later it is turned on and off under Settings > Search.
+Name: "searchservice"; Description: "{cm:SearchTask}"; Flags: unchecked
 ; Shortcuts are made on a first install only (`Updating`, #1712): Setup would otherwise tick this
 ; again as the last install left it and bring back a shortcut the user deleted or moved.
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "slide.exe.new"; Flags: ignoreversion; AfterInstall: PutNewIn
+; After Slide: it stays the old one where Slide does.
+Source: "{#ReportsExe}"; DestDir: "{app}"; DestName: "slide-reports.exe.new"; Flags: ignoreversion; AfterInstall: PutReportsIn
+Source: "{#ReportsLicenses}"; DestDir: "{app}"; DestName: "slide-reports-licenses.md"; Flags: ignoreversion
 
 [UninstallDelete]
-; Setup only knows slide.exe.new.
+; Setup only knows slide.exe.new and slide-reports.exe.new.
 Type: files; Name: "{app}\slide.exe"
 Type: files; Name: "{app}\slide.exe.kept*"
+Type: files; Name: "{app}\slide-reports.exe"
+Type: files; Name: "{app}\slide-reports.exe.kept*"
 ; Made by the setup of an older Slide, whose uninstall log is gone.
 Type: files; Name: "{autoprograms}\Slide.lnk"
 Type: files; Name: "{autodesktop}\Slide.lnk"
@@ -375,6 +463,9 @@ Type: dirifempty; Name: "{app}"
 ; it is, and one that is there isn't touched (it points at the same slide.exe).
 Name: "{autoprograms}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defiler007.Slide"; Check: IsFirstInstall
 Name: "{autodesktop}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defiler007.Slide"; Tasks: desktopicon; Check: IsFirstInstall
+; Also on the update that brings Slide Reports to a Slide without it. Its id is `APP_ID` in
+; reports/app/src/main.rs.
+Name: "{autoprograms}\Slide Reports"; Filename: "{app}\slide-reports.exe"; AppUserModelID: "slide.reports"; Check: BringsReports
 
 [Registry]
 ; All users only (#451): "Open folders in Arke" points folders at Arke's COM class from HKCU, but a
@@ -387,8 +478,8 @@ Root: HKLM; Subkey: "Software\Classes\CLSID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}"; ValueType: string; ValueName: "AppID"; ValueData: "{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}"; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\CLSID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}\LocalServer32"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"""; Check: IsAdminInstallMode
 Root: HKLM; Subkey: "Software\Classes\AppID\{{B5D0C3A1-6E54-4F0B-9B7A-2C1E8D7F4A63}"; ValueType: string; ValueName: "RunAs"; ValueData: "Interactive User"; Check: IsAdminInstallMode
-; The .slide and .slidelib file types (crates/core/src/file_type.rs), for this user or for all users:
-; the files show their icon and open with Slide. Not on an update that has the type: one, which runs
+; The .slide, .slidelib and .slidereport file types (crates/core/src/file_type.rs), for this user or for
+; all users: the files show their icon and open with Slide, a report with Slide Reports. Not on an update that has the type: one, which runs
 ; unseen, must not bring back what the user turned off under Settings > Slide projects. Slide
 ; itself keeps the type right after that, at each start: it repairs it, adds it after an update
 ; from a version without it, and takes it away again when settings kept from an earlier install
@@ -403,8 +494,14 @@ Root: HKA; Subkey: "Software\Classes\{#LibraryClass}"; ValueType: string; ValueN
 Root: HKA; Subkey: "Software\Classes\{#LibraryClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"",-3"; Check: RegistersLibraryType
 Root: HKA; Subkey: "Software\Classes\{#LibraryClass}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"" ""%1"""; Check: RegistersLibraryType
 Root: HKA; Subkey: "Software\Classes\.slidelib"; ValueType: string; ValueName: ""; ValueData: "{#LibraryClass}"; Check: RegistersLibraryType and TypeIsFree('.slidelib', '{#LibraryClass}')
+Root: HKA; Subkey: "Software\Classes\{#ReportClass}"; ValueType: string; ValueName: ""; ValueData: "Slide report"; Check: RegistersReportType
+Root: HKA; Subkey: "Software\Classes\{#ReportClass}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\slide.exe"",-4"; Check: RegistersReportType
+Root: HKA; Subkey: "Software\Classes\{#ReportClass}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\slide-reports.exe"" ""%1"""; Check: RegistersReportType
+Root: HKA; Subkey: "Software\Classes\.slidereport"; ValueType: string; ValueName: ""; ValueData: "{#ReportClass}"; Check: RegistersReportType and TypeIsFree('.slidereport', '{#ReportClass}')
 
 [Run]
+; Before Slide starts, which looks for the service. As the user: it is installed for them.
+Filename: "{app}\slide.exe"; Parameters: "--add-search-service"; StatusMsg: "{cm:AddingSearch}"; Tasks: searchservice; Check: AddsSearch; Flags: runasoriginaluser
 ; Each Arke started here says so (`--from-setup`, and 0 in `--after-update 0`): it starts itself
 ; again through the desktop shell, or the programs it opens stay tied to Setup (#414).
 Filename: "{app}\slide.exe"; Parameters: "--from-setup"; Description: "{cm:LaunchProgram,Slide}"; Flags: nowait postinstall skipifsilent runasoriginaluser
@@ -441,10 +538,12 @@ var
   { Setup registered the COM class for all users under its own id before: each account's Slide had
     the time since to let go of the old one. }
   HadComClass: Boolean;
-  { Setup registers the .slide file type, and .slidelib: on a first install, and for all users also
-    on an update from a version without it, or each account would register its own, which no
+  { Setup registers the .slide file type, .slidelib and .slidereport: on a first install, and for all
+    users also on an update from a version without it, or each account would register its own, which no
     uninstaller of another account finds. }
-  NewProjectType, NewLibraryType: Boolean;
+  NewProjectType, NewLibraryType, NewReportType: Boolean;
+  { There was no Slide Reports beside this Slide. }
+  NewReports: Boolean;
 
 function HasParam(Name: String): Boolean;
 begin
@@ -463,6 +562,12 @@ begin
   Result := RemoveBackslashUnlessRoot(Result);
   if not FileExists(Result + '\slide.exe') and not FileExists(Result + '\slide.exe.kept') then
     Result := '';
+end;
+
+{ Slide Reports, beside `Exe`. }
+function Reports: String;
+begin
+  Result := ExtractFilePath(Exe) + 'slide-reports.exe';
 end;
 
 { For DefaultDirName. }
@@ -519,6 +624,24 @@ begin
   Result := NewLibraryType and Installed;
 end;
 
+{ For [Registry]. }
+function RegistersReportType: Boolean;
+begin
+  Result := NewReportType and Installed and FileExists(Reports);
+end;
+
+{ For [Icons]. }
+function BringsReports: Boolean;
+begin
+  Result := NewReports and FileExists(Reports);
+end;
+
+{ For [Run]: the tasks of the first install come back on an update. }
+function AddsSearch: Boolean;
+begin
+  Result := Installed and not Updating;
+end;
+
 { For [Registry]: no other program opens files with the extension Ext, Slide's class for which is
   Ours. For all users only what is there for all of them counts, which this account's own choice
   would hide in HKCR. }
@@ -535,8 +658,8 @@ begin
     or not RegKeyExists(HKCR, Owner);
 end;
 
-{ An update has nothing to ask on the tasks page: its only task is a shortcut, and an update makes
-  none. The page would offer the box ticked as the last install left it (#1712). Nor does it ask for
+{ An update has nothing to ask on the tasks page: its tasks are for a first install only. The page
+  would offer the boxes ticked as the last install left them (#1712). Nor does it ask for
   the folder: Setup itself leaves that page out only when the id is the same. }
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
@@ -588,39 +711,39 @@ begin
     Log(Format('  refused with error %d, %s', [Error, SysErrorMessage(Error)]));
 end;
 
-{ Gives `From` the name slide.exe, which is free. What keeps a file from being renamed may still let
+{ Gives `From` the name `Target`, which is free. What keeps a file from being renamed may still let
   it be read: then a copy gets the name. }
-function BecomeExe(From: String): Boolean;
+function Become(From, Target: String): Boolean;
 begin
-  Result := RenamePatiently(From, Exe);
+  Result := RenamePatiently(From, Target);
   if Result then
     Exit;
-  Result := FileCopy(From, Exe, True);
-  Log(Format('%s copied to slide.exe: %d', [ExtractFileName(From), Ord(Result)]));
+  Result := FileCopy(From, Target, True);
+  Log(Format('%s copied to %s: %d', [ExtractFileName(From), ExtractFileName(Target), Ord(Result)]));
   if Result then
     DeleteFile(From);
 end;
 
-{ Frees the name slide.exe.kept. What an update before left there is deleted, or moved aside while
-  something still runs from it; the next Arke that starts deletes those too
+{ Frees the name `Name` (slide.exe.kept). What an update before left there is deleted, or moved aside
+  while something still runs from it; the next Arke that starts deletes those too
   (crates/app/src/update.rs, `clean_up_old`). }
-procedure FreeKept;
+procedure FreeKept(Name: String);
 var
   I: Integer;
 begin
   for I := 1 to 99 do
-    DeleteFile(Kept + IntToStr(I));
-  if not FileExists(Kept) or DeleteFile(Kept) then
+    DeleteFile(Name + IntToStr(I));
+  if not FileExists(Name) or DeleteFile(Name) then
     Exit;
   for I := 1 to 99 do
-    if not FileExists(Kept + IntToStr(I)) and RenameFile(Kept, Kept + IntToStr(I)) then
+    if not FileExists(Name + IntToStr(I)) and RenameFile(Name, Name + IntToStr(I)) then
       Break;
 end;
 
 { Puts the old program file back when there is none. Returns whether there is one now. }
 function PutOldBack: Boolean;
 begin
-  Result := FileExists(Exe) or (FileExists(Kept) and BecomeExe(Kept));
+  Result := FileExists(Exe) or (FileExists(Kept) and Become(Kept, Exe));
 end;
 
 { Deletes `Key`\command when it starts this program file, and the keys above it once they are
@@ -697,16 +820,17 @@ begin
   HandBackHome('{20D04FE0-3AEA-1069-A2D8-08002B30309D}');
 end;
 
-{ Removes a file type Setup registered, while it still starts this program file. The account's own
-  was removed by `slide.exe --uninstall`; this is for all users', and for when there is no program
-  to run. }
+{ Removes a file type Setup registered, while it still starts this program file or the Slide Reports
+  beside it. The account's own was removed by `slide.exe --uninstall`; this is for all users', and for
+  when there is no program to run. }
 procedure ForgetFileType(Ours, Ext: String);
 var
   Command, Owner: String;
 begin
   if not RegQueryStringValue(HKA, 'Software\Classes\' + Ours + '\shell\open\command', '', Command) then
     Exit;
-  if Pos(Lowercase('"' + Exe + '"'), Lowercase(Command)) <> 1 then
+  if (Pos(Lowercase('"' + Exe + '"'), Lowercase(Command)) <> 1)
+    and (Pos(Lowercase('"' + Reports + '"'), Lowercase(Command)) <> 1) then
     Exit;
   RegDeleteKeyIncludingSubkeys(HKA, 'Software\Classes\' + Ours);
   RegDeleteValue(HKA, 'Software\Classes\' + Ext + '\OpenWithProgids', Ours);
@@ -775,6 +899,9 @@ begin
     and not RegKeyExists(HKLM, 'Software\Classes\{#ProjectClass}'));
   NewLibraryType := not Updating or (IsAdminInstallMode
     and not RegKeyExists(HKLM, 'Software\Classes\{#LibraryClass}'));
+  NewReportType := not Updating or (IsAdminInstallMode
+    and not RegKeyExists(HKLM, 'Software\Classes\{#ReportClass}'));
+  NewReports := not FileExists(Reports);
   if not RegQueryStringValue(HKA, UninstallKey, 'DisplayVersion', KeptVersion)
     and not (TakesOver and RegQueryStringValue(HKA, OldKey, 'DisplayVersion', KeptVersion)) then
     KeptVersion := '';
@@ -801,11 +928,11 @@ begin
     or not FileExists(Exe) and not FileExists(Kept) then
   begin
     if not FileExists(Exe) then
-      Installed := BecomeExe(New)
+      Installed := Become(New, Exe)
     else
     begin
-      FreeKept;
-      Installed := RenamePatiently(Exe, Kept) and BecomeExe(New);
+      FreeKept(Kept);
+      Installed := RenamePatiently(Exe, Kept) and Become(New, Exe);
     end;
   end
   else
@@ -817,6 +944,34 @@ begin
   { By hand: the last page says Arke was installed. }
   if not WizardSilent then
     MsgBox(SetupMessage(msgSetupAborted), mbError, MB_OK);
+end;
+
+{ Slide Reports is there as slide-reports.exe.new: it takes the place of the old one, which goes on
+  running when it is open. Slide works without it, so nothing here fails the install. }
+procedure PutReportsIn;
+var
+  New, Old: String;
+begin
+  New := Reports + '.new';
+  Old := Reports + '.kept';
+  if Installed then
+  begin
+    if FileExists(Reports) then
+    begin
+      FreeKept(Old);
+      RenamePatiently(Reports, Old);
+    end;
+    if not FileExists(Reports) and not Become(New, Reports) and FileExists(Old) then
+      Become(Old, Reports);
+    { Stays while it is open. }
+    if FileExists(Reports) then
+      DeleteFile(Old);
+  end;
+  if FileExists(New) then
+  begin
+    Log('The new Slide Reports did not go in');
+    DeleteFile(New);
+  end;
 end;
 
 { What is done after a failure, with the old version back or not. }
@@ -848,6 +1003,7 @@ begin
     ForgetComClass(OldComClass);
     ForgetFileType('{#ProjectClass}', '.slide');
     ForgetFileType('{#LibraryClass}', '.slidelib');
+    ForgetFileType('{#ReportClass}', '.slidereport');
   end;
   if KeptRuns or (not StartedByRun and Back and WizardSilent and HasParam('/LAUNCH')) then
   begin
@@ -901,6 +1057,31 @@ begin
     Result := ExitPutBack;
 end;
 
+{ Whether Slide Reports is open: a file a program runs from can't be opened for writing. }
+function ReportsRuns: Boolean;
+var
+  Name: String;
+begin
+  Name := ExpandConstant('{app}\slide-reports.exe');
+  Result := False;
+  if FileExists(Name) then
+    try
+      TFileStream.Create(Name, fmOpenReadWrite or fmShareDenyNone).Free;
+    except
+      Result := True;
+    end;
+end;
+
+{ Slide Reports may hold work that isn't saved: the user closes it. }
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  if not HasParam('/SUPPRESSMSGBOXES') then
+    while Result and ReportsRuns do
+      Result := MsgBox(FmtMessage(SetupMessage(msgUninstallAppRunningError), ['Slide Reports']),
+        mbError, MB_OKCANCEL) = IDOK;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Params: String;
@@ -941,6 +1122,7 @@ begin
       ForgetComClass(OldComClass);
       ForgetFileType('{#ProjectClass}', '.slide');
       ForgetFileType('{#LibraryClass}', '.slidelib');
+      ForgetFileType('{#ReportClass}', '.slidereport');
     end;
   end;
 end;

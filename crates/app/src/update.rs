@@ -944,6 +944,8 @@ fn delete_old(exe: &Path) {
 pub(crate) fn clean_up_old() -> Option<PathBuf> {
     if let Ok(me) = crate::paths::own_exe() {
         delete_old(&me);
+        // The installer puts Slide Reports beside this one in the same way.
+        delete_old(&me.with_file_name(crate::reports::PROGRAM_NAME));
     }
     let current = Version::parse(build_info::VERSION)?;
     let (dir, suffix) = (updates_dir()?, asset_suffix());

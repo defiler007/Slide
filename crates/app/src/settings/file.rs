@@ -65,6 +65,15 @@ pub(super) fn read_files_at_start(path: &Path, long: bool) -> std::io::Result<Lo
     })
 }
 
+/// `files` with what was chosen in the installer: on a first start "Search this PC" is on where the
+/// search service is installed (`service`), as only the installer can have added it.
+pub(super) fn as_set_up(mut files: LoadedFiles, service: impl FnOnce() -> bool) -> LoadedFiles {
+    if files.first_run && service() {
+        files.settings.global_search = true;
+    }
+    files
+}
+
 /// Writes the settings as of change number `change`, unless a newer change is already written
 /// (`written`): a write of an older one that finishes later is skipped, so the write at quit is
 /// never overwritten by one that started before it. One that fails is written with the next change,
@@ -94,6 +103,24 @@ pub(crate) fn default_path() -> Option<PathBuf> {
 /// Turns "Open folders in Arke" off in the settings file (for `--restore-explorer`, which runs
 /// without the UI). A missing file counts as off; an unreadable one is left untouched.
 pub(crate) fn turn_off_takeover(path: &Path) -> bool {
+    change_file(path, |settings| {
+        std::mem::take(&mut settings.open_folders_in_arke)
+    })
+}
+
+/// Turns "Search this PC" on in the settings file, for the installer (`--add-search-service`). A
+/// missing file stays missing, or the first start would not be one: that one turns it on where the
+/// search service is installed.
+#[cfg(windows)]
+pub(crate) fn turn_on_pc_search(path: &Path) -> bool {
+    change_file(path, |settings| {
+        !std::mem::replace(&mut settings.global_search, true)
+    })
+}
+
+/// Changes the settings file without the UI. `change` returns whether it changed something; only
+/// then the file is written. `false`: it can't be read or written.
+fn change_file(path: &Path, change: impl FnOnce(&mut Settings) -> bool) -> bool {
     let bytes = match json_store::bytes(path) {
         Ok(Some(bytes)) => bytes,
         Ok(None) => return true,
@@ -102,10 +129,9 @@ pub(crate) fn turn_off_takeover(path: &Path) -> bool {
     let Some((mut settings, unread)) = parse_noting(&bytes, path) else {
         return false;
     };
-    if !settings.open_folders_in_arke {
+    if !change(&mut settings) {
         return true;
     }
-    settings.open_folders_in_arke = false;
     // What can't be read of it isn't in what is written.
     if !unread.is_empty() && json_store::keep_aside(path).is_err() {
         return false;

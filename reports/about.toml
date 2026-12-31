@@ -1,0 +1,33 @@
+# cargo-about: full license texts of everything in slide-reports.exe, which the setup puts beside it
+# as slide-reports-licenses.md (`cargo xtask build`). As about.toml in the root, with what is said
+# there about the entries; the fonts' and WordCraft's own texts are also in the program (LICENSES).
+accepted = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "bzip2-1.0.6",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+private = { ignore = true }
+
+# The fonts in egui: the font files' own licenses.
+[epaint_default_fonts]
+accepted = ["OFL-1.1", "Ubuntu-font-1.0"]
+
+# Pictures in exported files: the license of the Independent JPEG Group.
+[jpeg-encoder]
+accepted = ["IJG"]

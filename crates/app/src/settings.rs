@@ -35,7 +35,9 @@ mod read;
 
 pub(crate) use backup::BackupError;
 use backup::EXPORT_MARK;
-use file::{LoadedFiles, Written, read_files_at_start, save_change};
+#[cfg(windows)]
+pub(crate) use file::turn_on_pc_search;
+use file::{LoadedFiles, Written, as_set_up, read_files_at_start, save_change};
 pub(crate) use file::{
     default_path, home_opens_arke, load, redirection_guard_by_policy, turn_off_takeover,
 };
@@ -2073,7 +2075,11 @@ impl SettingsStore {
             // No file (first run) still has to report "loaded" with defaults, otherwise nothing is
             // saved until the next launch.
             let reading = json_store::read_on_thread("settings-load", move |long| {
-                read_files_at_start(&path, long)
+                let service = || {
+                    cfg!(all(windows, not(test)))
+                        && crate::platform::sys::search_service_installed()
+                };
+                read_files_at_start(&path, long).map(|files| as_set_up(files, service))
             });
             let again = reading.again();
             store.update(cx, |store, _| store.again = Some(again));
@@ -3652,6 +3658,14 @@ mod tests {
         let off = load(&path).unwrap();
         assert!(!off.open_folders_in_arke);
         assert_eq!(off.pinned, [PathBuf::from(r"D:\x")], "other settings stay");
+        // The installer does the same with another switch.
+        #[cfg(windows)]
+        {
+            assert!(!off.global_search && turn_on_pc_search(&path));
+            let on = load(&path).unwrap();
+            assert!(on.global_search && !on.open_folders_in_arke);
+            assert_eq!(on.pinned, off.pinned);
+        }
         // An older version's file: its recent folders go to the session file, not away.
         std::fs::write(
             &path,
@@ -3942,6 +3956,8 @@ mod tests {
         let dir = tmp_dir.path().to_path_buf();
         let path = dir.join("settings.json");
         assert!(turn_off_takeover(&path), "no file, nothing to do");
+        #[cfg(windows)]
+        assert!(turn_on_pc_search(&path) && !path.exists());
         let settings = Settings {
             open_folders_in_arke: true,
             show_hidden: true,
@@ -4415,6 +4431,12 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         let (settings, first_run) = read_at_start(&path);
         assert!(first_run, "no file: a first run");
+        // Only then a search service, which the installer added, turns its search on.
+        let searches = |service: bool| {
+            let files = read_files_at_start(&path, false).unwrap();
+            as_set_up(files, || service).settings.global_search
+        };
+        assert_eq!([false, true].map(searches), [false, true]);
         let fresh = Settings {
             own_sign_ins: true,
             ..Settings::default()
@@ -4423,6 +4445,8 @@ mod tests {
         std::fs::write(&path, br#"{"show_hidden": true, "material": "glass"}"#).unwrap();
         let (settings, first_run) = read_at_start(&path);
         assert!(settings.show_hidden && !first_run);
+        let files = read_files_at_start(&path, false).unwrap();
+        assert!(!as_set_up(files, || true).settings.global_search);
         assert!(!settings.own_sign_ins, "0.20.0's are to be copied");
         assert!(
             copies().is_empty(),

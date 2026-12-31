@@ -50,7 +50,9 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: release-${{ matrix.arch }}
-          workspaces: ". -> target/dist"
+          workspaces: |
+            . -> target/dist
+            reports
           lookup-only: true
           save-if: false
       - id: cache
@@ -58,7 +60,9 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: release-${{ matrix.arch }}
-          workspaces: ". -> target/dist"
+          workspaces: |
+            . -> target/dist
+            reports
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The build `cargo xtask build` runs, without the version settings, which only Arke's own
       # crate reads.
@@ -68,6 +72,12 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/dist
         run: cargo build --locked --release -p arke-app --bin slide --target ${{ matrix.target }}
+      # Slide Reports, for the installer: its own workspace and target directory, its version left
+      # out as well.
+      - name: build Slide Reports
+        if: steps.lookup.outputs.cache-hit != 'true'
+        working-directory: reports
+        run: cargo build --locked --profile dist -p slide-reports --target ${{ matrix.target }}
 
   # The same for release.yml's build-linux: its container, key and target directory.
   cache-linux:

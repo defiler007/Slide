@@ -15,8 +15,19 @@ fn main() -> Result<(), Box<dyn Error>> {
     let out = std::env::var("OUT_DIR")?;
     let icon = std::fs::read(ICON)?;
     std::fs::write(Path::new(&out).join("icon.png"), largest(&icon)?)?;
+    // Slide's, whose setup it comes with (`cargo xtask build`).
+    println!("cargo:rerun-if-env-changed=SLIDE_VERSION");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        winresource::WindowsResource::new()
+        let mut resource = winresource::WindowsResource::new();
+        if let Ok(version) = std::env::var("SLIDE_VERSION") {
+            let number = packed(&version);
+            resource
+                .set("ProductVersion", &version)
+                .set("FileVersion", &version)
+                .set_version_info(winresource::VersionInfo::PRODUCTVERSION, number)
+                .set_version_info(winresource::VersionInfo::FILEVERSION, number);
+        }
+        resource
             .set_icon(ICON)
             .set("ProductName", "Slide Reports")
             .set("FileDescription", "Slide Reports")
@@ -30,6 +41,18 @@ fn main() -> Result<(), Box<dyn Error>> {
             .compile()?;
     }
     Ok(())
+}
+
+/// The numbers of a version like `0.21.0-rc.1`, as Windows packs them: sixteen bits each, the
+/// fourth zero.
+fn packed(version: &str) -> u64 {
+    let numbers = version.split(['-', '+']).next().unwrap_or_default();
+    let part = |at| {
+        let part = numbers.split('.').nth(at);
+        part.and_then(|part| part.parse::<u16>().ok())
+            .map_or(0, u64::from)
+    };
+    part(0) << 48 | part(1) << 32 | part(2) << 16
 }
 
 /// The picture of 256 pixels in an icon file, which is a PNG.

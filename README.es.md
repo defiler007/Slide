@@ -156,7 +156,8 @@ La columna de Slide se midió con Arke 0.14. Esta distribución se basa en Arke 
 Ambas descargas son el mismo Slide, con las mismas funciones y actualizaciones:
 
 - **Instalador**: agrega Slide al menú Inicio y a Configuración › Aplicaciones, para su cuenta sin
-  aprobación de administrador o para todos los usuarios.
+  aprobación de administrador o para todos los usuarios. Incluye también Slide Reports, para documentos
+  que muestran lo que hay en las listas de comprobación de Slide.
 - **Portable**: un único exe que funciona desde cualquier carpeta. Configuración › Acerca de y
   actualizaciones › **Quitar Slide de este equipo** lo elimina.
 

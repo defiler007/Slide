@@ -16,7 +16,8 @@
 //!    `Arke:...`, their names up to 0.20.0).
 //! 7. Clear the taskbar jump list.
 //! 8. Delete `%LOCALAPPDATA%\Slide` (index, log, downloaded updates) and, unless settings are
-//!    kept, `%APPDATA%\Slide` (settings, workspaces, trusted host keys).
+//!    kept, `%APPDATA%\Slide` (settings, workspaces, trusted host keys) and `%APPDATA%\Slide Reports`,
+//!    those of Slide Reports.
 //! 9. Delete the exe once this process has exited (a hidden `cmd` that retries until the file is
 //!    free), unless Scoop or winget installed it: then the package manager owns it. A copy the
 //!    installer put in place is left to its uninstaller, which runs this with `--quiet` first and
@@ -29,8 +30,8 @@
 //!   handler, saved passwords, the jump list and both data folders. While one is left, only this
 //!   copy's exe (and what points at it: the folder handler, the `.slide` file type, the "Start with
 //!   Windows" shortcut) goes, and only a resident process running this exe is asked to quit.
-//! - Only Arke's own folders are deleted: a folder must be exactly `<base>\Arke` under the
-//!   expected base and never a drive root or a profile folder, otherwise it is refused.
+//! - Only Slide's own folders are deleted: a folder must be exactly `<base>\Slide` or
+//!   `<base>\Slide Reports` under the expected base and never a drive root or a profile folder, otherwise it is refused.
 //! - The app doesn't remove itself in-process: it starts `slide --uninstall --wait-pid <pid>` and
 //!   quits, so nothing of its own is open while the files go. That process shows the summary.
 //! - Without `--quiet`, the command line asks first in a message box (a GUI program can't read
@@ -82,12 +83,18 @@ impl Options {
     }
 }
 
+/// Where Slide Reports keeps its settings, in `%APPDATA%` (`settings_dir` in
+/// `reports/app/src/main.rs`).
+const REPORTS_FOLDER: &str = "Slide Reports";
+
 /// What the plan depends on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Machine {
     pub(crate) exe: PathBuf,
     pub(crate) appdata: Option<PathBuf>,
     pub(crate) local_appdata: Option<PathBuf>,
+    /// The folder of Slide Reports in `appdata` ([`REPORTS_FOLDER`]), if there is one.
+    pub(crate) reports: Option<PathBuf>,
     /// The package manager that owns the exe.
     pub(crate) manager: Option<PackageManager>,
     /// The installer put the exe here (`installer/slide.iss`); its uninstaller removes it.
@@ -147,6 +154,10 @@ impl Machine {
             .as_ref()
             .is_none_or(|a| ours(crate::platform::windows::autostart_shortcut(a)));
         Some(Self {
+            reports: appdata
+                .as_ref()
+                .map(|a| a.join(REPORTS_FOLDER))
+                .filter(|folder| folder.is_dir()),
             others: SLIDE.copies(&exe),
             arke: ARKE.copies(&exe).into_iter().next(),
             ours: Ours {
@@ -325,7 +336,7 @@ pub(crate) enum Step {
     ClearJumpList,
     /// `%LOCALAPPDATA%\Slide`: rebuilt by Arke, nothing of the user's.
     DeleteData(PathBuf),
-    /// `%APPDATA%\Slide`: settings, workspaces, trusted host keys.
+    /// `%APPDATA%\Slide`: settings, workspaces, trusted host keys. Or the folder of Slide Reports.
     DeleteSettings(PathBuf),
     KeepSettings(PathBuf),
     /// `%APPDATA%\Slide` kept although it was to be deleted: handing folders back failed, and the
@@ -385,6 +396,8 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
         } else {
             Step::DeleteSettings(slide(appdata))
         });
+        let reports = m.reports.as_ref().filter(|_| !keep_settings);
+        steps.extend(reports.cloned().map(Step::DeleteSettings));
     }
     steps.push(match m.manager {
         Some(manager) => Step::KeepExe(manager),
@@ -441,14 +454,14 @@ pub(crate) enum Refused {
     NotArke(PathBuf),
 }
 
-/// Checks that `folder` is Arke's own: `<base>\Arke`, where `base` is an absolute folder below a
-/// drive root and not the folder holding user profiles (`C:\Users`).
+/// Checks that `folder` is Slide's own: `<base>\Slide` or `<base>\Slide Reports`, where `base` is an
+/// absolute folder below a drive root and not the folder holding user profiles (`C:\Users`).
 pub(crate) fn check_folder(folder: &Path) -> Result<(), Refused> {
     let refuse = || Refused::NotArke(folder.to_path_buf());
     let named_arke = folder
         .file_name()
         .and_then(|n| n.to_str())
-        .is_some_and(|n| n.eq_ignore_ascii_case("Slide"));
+        .is_some_and(|n| n.eq_ignore_ascii_case("Slide") || n == REPORTS_FOLDER);
     let base = folder.parent().ok_or_else(refuse)?;
     let base_is_root = base.parent().is_none();
     let base_holds_profiles = base
@@ -607,7 +620,9 @@ pub(crate) fn label(step: &Step) -> String {
 /// instead of being deleted (#360).
 fn after_restore(step: Step, restore_failed: bool) -> Step {
     match step {
-        Step::DeleteSettings(folder) if restore_failed => Step::KeepForRetry(folder),
+        Step::DeleteSettings(folder) if restore_failed && !folder.ends_with(REPORTS_FOLDER) => {
+            Step::KeepForRetry(folder)
+        }
         other => other,
     }
 }
@@ -891,6 +906,7 @@ mod tests {
             exe: root.join("Tools").join("slide.exe"),
             appdata: Some(root.join("Roaming")),
             local_appdata: Some(root.join("Local")),
+            reports: None,
             manager: None,
             setup: false,
             service: false,
@@ -1163,6 +1179,14 @@ mod tests {
             "the installer's shortcut goes with its uninstaller"
         );
         assert!(steps.contains(&Step::DeleteSettings(root.join("Roaming").join("Slide"))));
+        // The settings of Slide Reports go and stay with Slide's.
+        let reports = root.join("Roaming").join(REPORTS_FOLDER);
+        let delete = Step::DeleteSettings(reports.clone());
+        assert!(!steps.contains(&delete));
+        m.reports = Some(reports);
+        assert!(plan(&m, false).contains(&delete));
+        assert!(!plan(&m, true).contains(&delete));
+        assert_eq!(after_restore(delete.clone(), true), delete);
         assert!(
             steps
                 .iter()
@@ -1239,6 +1263,7 @@ mod tests {
     fn refuses_folders_that_are_not_arkes_own() {
         assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Slide")).is_ok());
         assert!(check_folder(Path::new(r"C:\Users\me\AppData\Local\slide")).is_ok());
+        assert!(check_folder(Path::new(r"C:\Users\me\AppData\Roaming\Slide Reports")).is_ok());
         for bad in [
             r"C:\Slide",
             r"C:\",

@@ -27,11 +27,18 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
 
 The installer, if you use it, adds the uninstall entry Windows lists in Settings › Apps, for your
 account, or for all users when you install it there. Only an all-users install asks for administrator
-approval; it also writes the COM class described below.
+approval; it also writes the COM class described below. It registers the file types of projects
+(`.slide`), libraries (`.slidelib`) and reports (`.slidereport`), and puts Slide Reports beside Slide, with an
+entry in the Start menu. Slide Reports keeps its settings in `%APPDATA%\Slide Reports`; they go when Slide
+is removed without keeping its settings.
+
+If you tick the search of this PC, off by default, the installer adds the search service described
+next and turns on "Search this PC", which indexes the names of files on local drives.
 
 ## The search service
 
-Settings › Search › Live updates installs a small Windows service, with administrator approval. It
+Settings › Search › Live updates, or the installer if you tick it there, installs a small Windows
+service, with administrator approval. It
 reads only the file system's change journal and master file table, never file contents, and never
 reports names inside other users' profile folders. Windows keeps it under
 `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SlideIndex`. One that Slide 0.20.0 or older

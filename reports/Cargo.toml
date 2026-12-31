@@ -45,6 +45,14 @@ debug = "line-tables-only"
 debug = 0
 codegen-units = 64
 
+# What ships (`cargo xtask build`): slow to build and smaller. Not fat LTO as Slide has: that takes
+# 14 GB of memory and most of an hour here.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
+strip = "symbols"
+
 # WordCraft's layout with long cells that go on over lines, and reports as a file type of their own
 # (see third_party/README.md).
 [patch."https://github.com/storytold/wordcraft"]

@@ -51,9 +51,10 @@ jobs:
   # slide-<version>[-arm64]-setup.exe, each with a .sha256 and a .minisig, each exe's symbols
   # slide-<version>[-arm64].pdb (for reading crash logs), and THIRD_PARTY_LICENSES.md; a stable release also has the four under names without the version
   # (slide.exe, slide-arm64.exe, slide-setup.exe, slide-arm64-setup.exe), which the README's
-  # /releases/latest/download/ links use, each with its own .sha256 and .minisig. Each
-  # architecture builds in its own job, at the same time (fat LTO makes each one long); ARM64 is
-  # cross-compiled (the runner image has the MSVC ARM64 build tools). Tests run on x64 only.
+  # /releases/latest/download/ links use, each with its own .sha256 and .minisig. The installers also
+  # have Slide Reports (reports/), which `cargo xtask build` builds as well. Each architecture builds
+  # in its own job, at the same time (fat LTO makes each one long); ARM64 is cross-compiled (the
+  # runner image has the MSVC ARM64 build tools). Tests run on x64 only.
   build:
     runs-on: windows-latest
     strategy:
@@ -69,7 +70,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: release-${{ matrix.arch }}
-          workspaces: ". -> target/dist"
+          workspaces: |
+            . -> target/dist
+            reports
           save-if: false # zizmor: ignore[cache-poisoning] restore only; caches are saved from main only
       - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
         with:

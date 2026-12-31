@@ -156,7 +156,8 @@ Die Slide-Spalte wurde mit Arke 0.14 gemessen. Diese Ausgabe basiert auf Arke 0.
 Beide Downloads sind dasselbe Slide, mit denselben Funktionen und Updates:
 
 - **Installer**: fügt Slide dem Startmenü und Einstellungen › Apps hinzu, für Ihr Konto ohne
-  Administratorgenehmigung oder für alle Benutzer.
+  Administratorgenehmigung oder für alle Benutzer. Er enthält auch Slide Reports, für Dokumente, die
+  zeigen, was in den Checklisten von Slide steht.
 - **Portabel**: eine einzelne exe, die aus jedem Ordner läuft. Einstellungen › Info und Updates ›
   **Slide von diesem PC entfernen** entfernt sie.
 

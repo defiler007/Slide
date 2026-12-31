@@ -730,34 +730,8 @@ impl GlobalSearch {
         };
         self.service_busy = true;
         cx.notify();
-        let set_up = crate::ask::on_thread("index-service-setup", move || {
-            let args = if install {
-                let Some(user) = crate::platform::sys::search_service_user() else {
-                    return false;
-                };
-                format!("--indexd install --user {user}")
-            } else {
-                "--indexd uninstall".to_string()
-            };
-            match crate::platform::sys::run_elevated(&exe, &args) {
-                Ok(0) => true,
-                Ok(code) => {
-                    log::warn!(
-                        "background service {} failed (exit code {code})",
-                        if install { "install" } else { "removal" }
-                    );
-                    false
-                }
-                // e.g. the user declined UAC's or pkexec's prompt
-                Err(err) => {
-                    log::info!(
-                        "background service {} not done: {err}",
-                        if install { "install" } else { "removal" }
-                    );
-                    false
-                }
-            }
-        });
+        let set_up =
+            crate::ask::on_thread("index-service-setup", move || change_service(&exe, install));
         cx.spawn(async move |this, cx| {
             let ok = set_up.await.unwrap_or(false);
             let _ = this.update(cx, |this, cx| {
@@ -789,6 +763,53 @@ impl GlobalSearch {
         if let Some(service) = &self.service {
             service.drives_changed();
         }
+    }
+}
+
+/// Installs or removes the background service by an elevated run of `exe`. Blocking: the system
+/// asks for approval. Whether it was done.
+fn change_service(exe: &std::path::Path, install: bool) -> bool {
+    let what = if install { "install" } else { "removal" };
+    let args = if install {
+        let Some(user) = crate::platform::sys::search_service_user() else {
+            return false;
+        };
+        format!("--indexd install --user {user}")
+    } else {
+        "--indexd uninstall".to_string()
+    };
+    match crate::platform::sys::run_elevated(exe, &args) {
+        Ok(0) => true,
+        Ok(code) => {
+            log::warn!("background service {what} failed (exit code {code})");
+            false
+        }
+        // e.g. the user declined UAC's or pkexec's prompt
+        Err(err) => {
+            log::info!("background service {what} not done: {err}");
+            false
+        }
+    }
+}
+
+/// `slide --add-search-service`: what the installer runs when its task for the search is ticked
+/// (`installer/slide.iss`).
+#[cfg(windows)]
+pub(crate) const ADD_SERVICE_ARG: &str = "--add-search-service";
+
+/// [`ADD_SERVICE_ARG`]: installs the service, with approval, and turns "Search this PC" on, which it
+/// is for.
+#[cfg(windows)]
+pub(crate) fn add_service_cli() -> std::process::ExitCode {
+    let added = !crate::paths::is_portable()
+        && crate::paths::own_exe().is_ok_and(|exe| change_service(&exe, true));
+    let on = added
+        && crate::settings::default_path()
+            .is_some_and(|path| crate::settings::turn_on_pc_search(&path));
+    if on {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
     }
 }
 

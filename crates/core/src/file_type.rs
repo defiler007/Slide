@@ -17,7 +17,7 @@
 //! The installer writes the class and the default itself (`installer/slide.iss`), for all users
 //! in `HKLM`. An account needs nothing of its own then. A user can't remove the machine-wide
 //! default, so turning the type off writes an empty default for the account, which hides it.
-//! Reports are not the installer's: Slide registers them where Slide Reports is beside it.
+//! Reports are registered only where Slide Reports is beside Slide.
 
 use std::path::{Path, PathBuf};
 
@@ -478,18 +478,24 @@ mod tests {
     fn the_installer_and_the_icon_agree() {
         let script = include_str!("../../../installer/slide.iss");
         let resources = include_str!("../../app/slide.rc");
-        assert!(resources.contains("\n4 ICON "));
-        for (kind, define) in TYPES.iter().zip(["ProjectClass", "LibraryClass"]) {
+        for (kind, define) in TYPES
+            .iter()
+            .zip(["ProjectClass", "LibraryClass", "ReportClass"])
+        {
             let FileType {
                 class,
                 ext,
                 icon,
                 name,
-                ..
+                program,
             } = kind;
+            let program = program.unwrap_or("slide.exe");
             for line in [
                 format!(r#"#define {define} "{class}""#),
                 format!("slide.exe\"\",-{icon}\""),
+                format!(
+                    r#"{{#{define}}}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{{app}}\{program}"" ""%1""""#
+                ),
                 format!(r#"ValueData: "{name}""#),
                 format!(r#"Subkey: "Software\Classes\{ext}";"#),
                 format!("ForgetFileType('{{#{define}}}', '{ext}')"),
