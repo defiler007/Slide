@@ -108,7 +108,7 @@ impl App {
     }
 
     /// Opens the dialogs that were asked for, and does what they were answered.
-    fn cells(&mut self) {
+    fn cells(&mut self, ctx: &egui::Context) {
         // Its settings can put the ribbon back as WordCraft has it, which knows no such tab.
         if self.word.session.ribbon.ribbon_is_default()
             && let Err(why) = commands::add_tab(&mut self.word.session)
@@ -116,7 +116,7 @@ impl App {
             log::warn!("ribbon: {why}");
         }
         for ask in commands::asked() {
-            if let Err(why) = self.ask(ask) {
+            if let Err(why) = self.ask(ctx, ask) {
                 self.word.status_long(why);
             }
         }
@@ -184,7 +184,7 @@ impl App {
         self.word.run(command, params).map(|_| ())
     }
 
-    fn ask(&mut self, ask: Ask) -> Result<(), String> {
+    fn ask(&mut self, ctx: &egui::Context, ask: Ask) -> Result<(), String> {
         if ask == Ask::About {
             let which = serde_json::json!({"name": "about"});
             return self.word.run("ui.dialog", which).map(|_| ());
@@ -230,12 +230,12 @@ impl App {
         let tied = doc_cells::tied(&session.doc, &report, id).cloned();
         if let Some(id) = id.filter(|_| ask == Ask::Properties) {
             let dialog =
-                PropertiesDialog::new(report.clone(), id, tied.as_ref(), &near, self.style);
+                PropertiesDialog::new(ctx, report.clone(), id, tied.as_ref(), &near, self.style);
             let dialog = dialog.ok_or("This cell cannot be changed.")?;
             self.word.dialog_host_mut().open(dialog);
             return Ok(());
         }
-        let dialog = InsertDialog::new(report, id, tied.as_ref(), &near, self.style);
+        let dialog = InsertDialog::new(ctx, report, id, tied.as_ref(), &near, self.style);
         let dialog = dialog.ok_or("This cell cannot be edited.")?;
         self.word.dialog_host_mut().open(dialog);
         Ok(())
@@ -308,7 +308,7 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.word.logic(ctx);
-        self.cells();
+        self.cells(ctx);
         self.joint.step(&mut self.word);
         self.show_overview();
         self.panels

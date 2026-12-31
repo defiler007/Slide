@@ -298,6 +298,29 @@ impl Names {
         parts.collect()
     }
 
+    /// What was typed while the names were still `old` ones, so that it means the same with these.
+    /// What the names mean may have changed: in `LOA!B1` another cell can stand now.
+    pub fn renamed(&self, typed: &str, old: &Self) -> String {
+        let mut out = typed.to_owned();
+        // From the back, so that the places of the others stay right.
+        for part in old.parts(typed).into_iter().rev() {
+            let link = match &part.names {
+                Named::Checklist(link) => link.clone(),
+                Named::Tag(tag, _) => format!("#{tag}"),
+                Named::Report(_) => continue,
+            };
+            let formula = format!("=⟦{link}⟧");
+            let (was, now) = (old.typed(&formula), self.typed(&formula));
+            let name = now.trim_start_matches('=');
+            // A tag that is gone has no name any more. The one that it had says best what is wrong.
+            let is_gone = matches!(part.names, Named::Tag(..)) && !name.starts_with('"');
+            if was != now && !is_gone {
+                out.replace_range(part.at, name);
+            }
+        }
+        out
+    }
+
     fn named(&self, typed: &str, at: &Range<usize>) -> Option<Named> {
         let (before, word) = (&typed[..at.start], &typed[at.clone()]);
         if arke_project::is_before_tag(before) {

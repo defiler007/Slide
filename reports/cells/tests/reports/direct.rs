@@ -589,6 +589,32 @@ fn the_parts_of_a_formula_say_what_they_stand_for() {
 }
 
 #[test]
+fn what_was_typed_with_the_last_known_names_means_the_same_with_those_of_now() {
+    let client = client();
+    let tag = |id, name: &str| save_project_tag(&client.root, &me(), id, name, "", 0).unwrap();
+    let cash = tag(None, "Cash").tags.last().unwrap().id;
+    let mut report = client.report(Vec::new());
+    direct(&client, &mut report, "a", "=LOA!B1+LOA!B2+SUMTAG(\"Cash\")");
+    let report = seen(&client, &report);
+    let old = Names::new(&report, None, &GREEK);
+    let gone = TableEdit::DeleteRows(vec![client.at("B1").row]);
+    edit_table(&client.path, &client.table, &[gone], &me()).unwrap();
+    tag(Some(cash), "Money");
+    let now = Names::new(&report, Some(&source(&client)), &GREEK);
+    for (typed, wanted) in [
+        ("=LOA!B1*2", "='LOA (gone)'!B1*2"),
+        ("=R1+loa!b2+", "=R1+LOA!B1+"),
+        ("=SUMTAG(\"Cash\")", "=SUMTAG(\"Money\")"),
+        ("=\"LOA!B1\"&", "=\"LOA!B1\"&"),
+        ("=LOA!B9", "=LOA!B9"),
+    ] {
+        assert_eq!(now.renamed(typed, &old), wanted);
+    }
+    // Nothing is written anew that is called the same.
+    assert_eq!(now.renamed("=loa!b1", &now), "=loa!b1");
+}
+
+#[test]
 fn what_a_rule_hides_is_empty_in_formulas_too() {
     let client = client();
     client.say("12");

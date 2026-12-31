@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 
-use reports_cells::{ProjectRef, Snapshot, find_project_root, load_project};
+use reports_cells::{ProjectRef, Report, Snapshot, find_project_root, load_project};
 
 use crate::network;
 
@@ -37,6 +37,13 @@ impl Source {
             },
             snapshot,
         })
+    }
+
+    /// Whether this is the project of `report`. In another one, a tag or a cell that is kept in the
+    /// same way is something else.
+    pub(super) fn is_of(&self, report: &Report) -> bool {
+        let own = report.project.as_ref();
+        own.is_some_and(|own| own.id == self.project.id)
     }
 
     /// The first project that one of `places` is in, or what is wrong with the last of them.

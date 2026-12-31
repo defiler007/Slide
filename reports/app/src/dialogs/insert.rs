@@ -13,7 +13,7 @@ mod pages;
 mod walk;
 
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
 use craft::ui::contract::ShowContainer as _;
@@ -22,7 +22,7 @@ use craft::ui::runtime::focus::Initial;
 use egui::{Id, Key, Rect, RichText, Role, ScrollArea, Ui, Vec2};
 use reports_cells::{
     Cell, Gone, Kind, ListChoice, Lost, Named, Names, NumberStyle, ProjectRef, Report, Shape,
-    Shown, Tag, is_before_tag, link_to, places_now, work_out,
+    Shown, Tag, is_before_tag, link_to, places_now, work_out, work_out_one,
 };
 
 use self::grid::At;
@@ -31,6 +31,7 @@ use self::walk::{Walk, pressed};
 use super::field::{self, Stands, marked, put_over, set_caret};
 use super::functions::{SIGNS, around, between};
 use super::near::open_near;
+use super::reading::{READING, Read, Reading};
 use super::source::{Source, choose_folder, take_chosen};
 use super::{Keys, Made, body, call, cut, footer, new_id, say, short};
 use crate::joint::reason;
@@ -82,6 +83,29 @@ struct Worked {
     told: Vec<Told>,
 }
 
+/// A project with all that the window shows of it.
+struct Opened {
+    source: Source,
+    lists: Vec<ListChoice>,
+    names: Names,
+    shown: Vec<Shown>,
+}
+
+impl Opened {
+    /// What the project comes to for `report`. All that takes long is done here.
+    fn new(source: Source, mut report: Report, style: &NumberStyle) -> Self {
+        let read = &source.snapshot;
+        report.tags = read.tags().to_vec();
+        let lists = read.choices(style);
+        Self {
+            lists,
+            names: Names::new(&report, Some(read), style),
+            shown: work_out(&report, Ok(read), style),
+            source,
+        }
+    }
+}
+
 /// Makes a cell, or changes what it shows.
 pub(crate) struct InsertDialog {
     /// The report with this cell in it.
@@ -95,6 +119,8 @@ pub(crate) struct InsertDialog {
     /// The tags that the report had. Those in it are of the project that is open.
     tags: Vec<Tag>,
     source: Option<Source>,
+    /// The project that is still being read.
+    reading: Option<Reading<Opened>>,
     lists: Vec<ListChoice>,
     trouble: Option<String>,
     folder: Option<Receiver<Option<PathBuf>>>,
@@ -123,6 +149,7 @@ impl InsertDialog {
     /// `near` is where the report is, or where the project was last. `None` if the system gives no
     /// random numbers for the id of a new one, or the cell is not there.
     pub(crate) fn new(
+        ctx: &egui::Context,
         mut report: Report,
         id: Option<&str>,
         tied: Option<&ProjectRef>,
@@ -143,11 +170,21 @@ impl InsertDialog {
             report.cells.push(cell);
             id
         };
+        let reading = {
+            let (report, cell, tied) = (report.clone(), before.clone(), tied.cloned());
+            let near = near.to_vec();
+            Reading::start(ctx, move || {
+                let how = "Choose its folder.";
+                let source = open_near(&report, cell.as_ref(), tied.as_ref(), &near, how)?;
+                Ok(Opened::new(source, report, &style))
+            })
+        };
+        // What the report knows by itself is there at once.
         let names = Names::new(&report, None, &style);
-        let found = open_near(&report, before.as_ref(), tied, near, "Choose its folder.");
-        let (source, trouble) = match found {
-            Ok(source) => (Some(source), None),
-            Err(why) => (None, why),
+        let shown = work_out(&report, Err(Gone::Project), &style);
+        let held = match &before {
+            Some(cell) => names.typed_kind(&cell.kind),
+            None => "=".to_owned(),
         };
         let mut out = Self {
             shape: before.as_ref().and_then(|cell| cell.shape),
@@ -158,70 +195,96 @@ impl InsertDialog {
             style,
             fixed: tied.cloned(),
             source: None,
+            reading: Some(reading),
             lists: Vec::new(),
-            trouble,
+            trouble: None,
             folder: None,
             names,
-            typed: String::new(),
-            held: String::new(),
+            typed: held.clone(),
+            held,
             keeps_shape: false,
             picked: None,
             worked: None,
-            shown: Vec::new(),
+            shown,
             lost: Vec::new(),
             view: View::default(),
             below: 200.,
             goes_on: true,
         };
-        out.set_source(source);
+        if let Some(found) = Reading::wait(&mut out.reading) {
+            out.arrived(ctx, found);
+        }
         out.view.open_at(&out.names.parts(&out.typed), &out.lists);
         Some(out)
     }
 
-    fn open(&mut self, place: &Path) {
-        // Another one than the report is linked to is opened too, to say which it is.
-        let source = match Source::open(place, None) {
-            Ok(source) => source,
-            Err(why) => {
-                self.trouble = Some(why);
-                return;
-            }
-        };
-        let fixed = self.fixed.as_ref();
-        self.trouble = fixed
-            .filter(|fixed| fixed.id != source.project.id)
-            .map(|fixed| {
-                format!(
+    pub(crate) const fn is_reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
+    fn open(&mut self, ctx: &egui::Context, place: PathBuf) {
+        let (report, style, fixed) = (self.report.clone(), self.style, self.fixed.clone());
+        self.trouble = None;
+        self.reading = Some(Reading::start(ctx, move || {
+            // Another one than the report is linked to is opened too, to say which it is.
+            let source = Source::open(&place, None).map_err(Some)?;
+            if let Some(fixed) = fixed.filter(|fixed| fixed.id != source.project.id) {
+                return Err(Some(format!(
                     "The other cells of this report are linked to the project “{}”, not to “{}”.",
                     fixed.name, source.project.name
-                )
-            });
-        if self.trouble.is_none() {
-            self.set_source(Some(source));
+                )));
+            }
+            Ok(Opened::new(source, report, &style))
+        }));
+        self.worked = None;
+    }
+
+    /// Takes the project once it was read. If it cannot be, the one from before stays.
+    fn arrived(&mut self, ctx: &egui::Context, found: Read<Opened>) {
+        self.worked = None;
+        match found {
+            Ok(opened) => self.set_source(ctx, opened),
+            Err(why) => self.trouble = why,
         }
     }
 
-    fn set_source(&mut self, source: Option<Source>) {
+    /// What was typed meanwhile stays, and means the same.
+    fn set_source(&mut self, ctx: &egui::Context, opened: Opened) {
         let is_new = self.typed == self.held;
-        self.source = source;
-        let snapshot = self.source.as_ref().map(|source| &source.snapshot);
-        self.lists = snapshot.map_or_else(Vec::new, |read| read.choices(&self.style));
-        if let Some(read) = snapshot {
-            self.report.tags = read.tags().to_vec();
-        }
-        self.names = Names::new(&self.report, snapshot, &self.style);
-        let found = snapshot.ok_or(Gone::Project);
-        self.shown = work_out(&self.report, found, &self.style);
+        let is_first = self.source.is_none();
+        let is_own = opened.source.is_of(&self.report);
+        self.report.tags = opened.source.snapshot.tags().to_vec();
+        self.source = Some(opened.source);
+        (self.lists, self.shown) = (opened.lists, opened.shown);
+        let old = std::mem::replace(&mut self.names, opened.names);
         self.held = match &self.before {
             Some(cell) => self.names.typed_kind(&cell.kind),
             None => "=".to_owned(),
         };
         self.view.forget();
         (self.worked, self.picked) = (None, None);
+        let caret = marked(ctx, Self::field(), &self.typed).1;
+        let was = self.typed.chars().count();
+        let typed = if is_new {
+            self.held.clone()
+        } else if is_own {
+            self.names.renamed(&self.typed, &old)
+        } else {
+            self.typed.clone()
+        };
+        if self.typed != typed {
+            self.typed = typed;
+            let behind = if is_new { 0 } else { was - caret.min(was) };
+            let now = self.typed.chars().count();
+            set_caret(ctx, Self::field(), now.saturating_sub(behind));
+        }
         if is_new {
-            self.typed.clone_from(&self.held);
             // Another click links it elsewhere.
             self.picked = self.linked();
+            if is_first {
+                let parts = self.names.parts(&self.typed);
+                self.view.open_later(&parts, &self.lists);
+            }
         }
     }
 
@@ -403,7 +466,7 @@ impl InsertDialog {
     /// The cell with what is typed now, and what that shows.
     fn make(&self) -> Result<(Cell, Shown), String> {
         let typed = self.whole();
-        if typed.trim_start_matches('=').trim().is_empty() {
+        if self.is_reading() || typed.trim_start_matches('=').trim().is_empty() {
             return Err(String::new());
         }
         let snapshot = self.source_of_cell().map(|source| &source.snapshot);
@@ -428,8 +491,12 @@ impl InsertDialog {
         cell.shape = self.shape.filter(|_| keeps_shape);
         cell.kind = kind;
         let mut cell = cell.clone();
-        let shown = work_out(&report, snapshot.ok_or(Gone::Project), &self.style);
-        let shown = shown.into_iter().find(|shown| shown.id == self.id);
+        let shown = work_out_one(
+            &report,
+            snapshot.ok_or(Gone::Project),
+            &self.style,
+            &self.id,
+        );
         let shown = shown.ok_or("The cell is gone.")?;
         cell.last.clone_from(&shown.held);
         cell.label.clone_from(&shown.label);
@@ -496,7 +563,7 @@ impl InsertDialog {
 
     fn body(&mut self, ui: &mut Ui) {
         if let Some(chosen) = take_chosen(&mut self.folder) {
-            self.open(&chosen);
+            self.open(ui.ctx(), chosen);
             set_caret(ui.ctx(), Self::field(), self.typed.chars().count());
             self.goes_on = true;
         }
@@ -512,6 +579,9 @@ impl InsertDialog {
         ui.horizontal(|ui| {
             let project = self.source.as_ref().map(|source| &source.project.name);
             match project {
+                _ if self.is_reading() => {
+                    ui.weak(READING);
+                }
                 Some(name) => {
                     ui.label("Project:");
                     ui.label(RichText::new(cut(name, 60)).strong());
@@ -521,7 +591,8 @@ impl InsertDialog {
                 }
             }
             let button = egui::Button::new("Choose project folder…");
-            if ui.add_enabled(self.folder.is_none(), button).clicked() {
+            let is_free = self.folder.is_none() && !self.is_reading();
+            if ui.add_enabled(is_free, button).clicked() {
                 self.folder = Some(choose_folder(ui.ctx()));
             }
         });
@@ -752,6 +823,9 @@ impl StackDialog for InsertDialog {
         } else {
             ("Edit Slide Cell", "Change")
         };
+        if let Some(found) = Reading::take(&mut self.reading) {
+            self.arrived(ui.ctx(), found);
+        }
         self.work();
         let is_good = self.made().is_some();
         let keys = Keys::new(ui.ctx());

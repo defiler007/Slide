@@ -37,6 +37,7 @@ use wordcraft_doc::{Document, StoryRef};
 use wordcraft_engine::Session;
 use wordcraft_ui_egui::{Services, WordApp};
 
+use crate::dialogs::{InsertDialog, PropertiesDialog, reading::hold};
 use crate::{App, Start, first_theme, joint::Overview, prefs, running::Running};
 
 /// How long something that another thread does is waited for.
@@ -230,6 +231,20 @@ impl Window {
         for _ in 0..4 {
             self.step(Vec::new());
         }
+        if self.is_reading() && !hold::is_held() {
+            self.wait("the project of a dialog", |window| !window.is_reading());
+            self.settle();
+        }
+    }
+
+    /// Whether a dialog is open whose project is still being read.
+    pub(crate) fn is_reading(&mut self) -> bool {
+        let host = self.app.word.dialog_host_mut();
+        host.get_mut::<InsertDialog>()
+            .is_some_and(|dialog| dialog.is_reading())
+            || host
+                .get_mut::<PropertiesDialog>()
+                .is_some_and(|dialog| dialog.is_reading())
     }
 
     /// Goes on until `is_done`.

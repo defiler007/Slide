@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
+use std::path::Path;
 use std::sync::mpsc::channel;
 
 use arke_project::{TableEdit, edit_table};
@@ -10,6 +11,7 @@ use reports_cells::{ColorRule, When, link_to};
 
 use super::*;
 use crate::commands::PUT;
+use crate::dialogs::reading::hold;
 use crate::doc_cells;
 use crate::testing::{Client, LIST, Window, me};
 
@@ -671,4 +673,101 @@ fn the_keys_do_what_they_do_in_every_dialog() {
     window.press(Key::Enter);
     assert!(!window.has_dialog());
     assert_eq!(window.text(), "3");
+}
+
+#[test]
+fn a_dialog_is_there_before_its_project_and_keeps_what_is_typed() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    let code = code(&client);
+    let held_back = hold::all();
+    window.ask(INSERT);
+    assert!(window.shows(READING) && !window.shows("No project"));
+    assert!(!window.shows("Choose the folder of a Slide project"));
+    assert!(!window.is_enabled("Insert") && !window.is_enabled("Choose project folder…"));
+    // It can be closed.
+    window.press(Key::Escape);
+    assert!(!window.has_dialog());
+    window.ask(INSERT);
+    window.write(&format!("{code}!B1*2"));
+    window.press(Key::Enter);
+    assert!(window.has_dialog(), "there is no result yet");
+    window.click("Tags");
+    assert!(window.shows(READING));
+    window.click_field(0);
+    drop(held_back);
+    window.settle();
+    assert!(!window.shows(READING) && window.shows("Client"));
+    assert!(
+        window.shows("This project has no tags yet."),
+        "the page stays"
+    );
+    assert_eq!(window.field(0), format!("={code}!B1*2"));
+    window.write("+1");
+    window.click("Insert");
+    assert!(!window.has_dialog());
+    assert!(window.text().contains("4801"), "{}", window.text());
+}
+
+/// In the place of a cell that is gone another one can stand by the time that the project is read.
+#[test]
+fn what_is_typed_before_the_project_is_read_means_the_same_after() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    replace_column(&client, "B1");
+    client.write("B1", "3000");
+    window.wait("the cell to go", |window| {
+        !window.overview().look_at.is_empty()
+    });
+    let gone = format!("='{} (gone)'!B1", code(&client).trim_matches('\''));
+    for typed in ["", "*2"] {
+        let held_back = hold::all();
+        window.ask(EDIT);
+        assert!(window.field(0).ends_with("!B1"), "{}", window.field(0));
+        assert!(!window.has(RELINK));
+        if !typed.is_empty() {
+            window.write(typed);
+        }
+        drop(held_back);
+        window.settle();
+        assert_eq!(window.field(0), format!("{gone}{typed}"));
+        assert_eq!(window.has(RELINK), typed.is_empty());
+        // The caret is still behind it.
+        window.write("+1");
+        assert_eq!(window.field(0), format!("{gone}{typed}+1"));
+        window.press(Key::Escape);
+    }
+}
+
+/// A dialog that was closed before its project was read leaves nothing to the next one.
+#[test]
+fn a_dialog_only_takes_the_project_that_it_asked_for() {
+    let (client, other) = (Client::new(), Client::new());
+    let mut window = report_of(&client);
+    let held_back = hold::all();
+    window.ask(INSERT);
+    window.press(Key::Escape);
+    window.save_as(&other.report());
+    window.ask(INSERT);
+    drop(held_back);
+    window.settle();
+    let source = dialog(&mut window).source.as_ref().unwrap();
+    assert_eq!(source.project.path, other.root);
+}
+
+/// The first tag of each project has the same number.
+#[test]
+fn what_is_typed_stays_as_it_is_for_another_project() {
+    let (client, other) = (Client::new(), Client::new());
+    for (client, name) in [(&client, "Cash"), (&other, "Loans")] {
+        arke_project::save_project_tag(&client.root, &me(), None, name, "", 0).unwrap();
+    }
+    let mut window = report_of(&client);
+    window.ask(INSERT);
+    window.write("SUMTAG(\"Cash\")");
+    choose(&mut window, Some(&other.root));
+    assert_eq!(window.field(0), "=SUMTAG(\"Cash\")");
+    assert!(window.shows("The project has no tag “Cash”."));
 }

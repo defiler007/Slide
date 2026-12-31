@@ -4,11 +4,13 @@
 
 //! The dialogs that make and change cells, from the button on the ribbon to the text of the report.
 
+use arke_project::{TableEdit, edit_table};
 use egui::Key;
-use reports_cells::{DateOrder, Kind, NumberStyle, Report, Shape, When};
+use reports_cells::{DateOrder, Kind, NumberStyle, Report, Shape, When, link_to};
 use serde_json::json;
 
 use crate::commands::PUT;
+use crate::dialogs::reading::hold;
 use crate::doc_cells;
 use crate::testing::{Client, LIST, Window, me};
 
@@ -351,6 +353,60 @@ fn properties_change_how_a_cell_looks_and_behaves() {
     assert!(cell.colors.is_empty());
     assert_eq!(cell.shape, Some(Shape::Percent(2)));
     window.wait_for("240.000,00%");
+}
+
+#[test]
+fn properties_can_be_chosen_before_the_project_is_read() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    let code = client.list().step(&client.table).unwrap().code.clone();
+    window.link("2400");
+    window.ask(PROPERTIES);
+    window.click("Add condition");
+    window.click_field(0);
+    window.write_over(&format!("='{code}'!B1"));
+    window.click("Change");
+    assert_eq!(held(&window).cells[0].colors.len(), 1);
+    // The cell of the condition goes, and another one is there now.
+    let row = client.at("B1").row;
+    let edits = [
+        TableEdit::InsertRow {
+            beside: row.clone(),
+            after: true,
+        },
+        TableEdit::DeleteRows(vec![row]),
+    ];
+    edit_table(&client.path, &client.table, &edits, &me()).unwrap();
+    window.wait("the cell to go", |window| {
+        !window.overview().look_at.is_empty()
+    });
+
+    let held_back = hold::all();
+    window.ask(PROPERTIES);
+    assert!(window.shows("The project is still being read."));
+    assert!(!window.is_enabled("Change"));
+    window.press(Key::Escape);
+    assert!(!window.has_dialog());
+    window.ask(PROPERTIES);
+    window.click_box("Locked");
+    window.click("Add condition");
+    window.click_field(0);
+    window.write_over(&format!("='{code}'!B2"));
+    drop(held_back);
+    window.settle();
+    assert!(!window.shows("The project is still being read."));
+    assert_eq!(window.field(1), format!("='{code} (gone)'!B1"));
+    assert_eq!(window.field(0), format!("='{code}'!B2"));
+    window.click("Change");
+    let cell = held(&window).cells.remove(0);
+    assert!(cell.locked);
+    let limits: Vec<&str> = cell.colors.iter().map(|rule| rule.limit.as_str()).collect();
+    let link = |place: &str| format!("=⟦{}⟧", link_to(&client.table, Some(&client.at(place))));
+    assert_eq!(limits.len(), 2);
+    assert!(
+        limits[0] != link("B1") && limits[1] == link("B2"),
+        "{limits:?}"
+    );
 }
 
 #[test]

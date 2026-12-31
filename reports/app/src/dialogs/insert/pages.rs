@@ -13,6 +13,7 @@ use reports_cells::{Figure, ListChoice, Named, Part, StepChoice};
 
 use super::super::field::Stands;
 use super::super::functions::{FUNCTIONS, Function, Kind};
+use super::super::reading::READING;
 use super::super::{call, cut, fold, short};
 use super::grid::{self, At, Hit};
 use super::walk::{Walk, go_to, pressed};
@@ -96,6 +97,14 @@ impl View {
                 }
             }
         }
+    }
+
+    /// As [`Self::open_at`], once the project was read. The page stays, as another one may have been
+    /// chosen meanwhile.
+    pub(super) fn open_later(&mut self, parts: &[Part], lists: &[ListChoice]) {
+        let page = self.page;
+        self.open_at(parts, lists);
+        self.page = page;
     }
 }
 
@@ -296,6 +305,10 @@ impl InsertDialog {
         });
         let mut at = std::mem::take(&mut self.view.at);
         let picked = match self.view.page {
+            Page::Checklists | Page::Tags if self.is_reading() => {
+                ui.weak(READING);
+                None
+            }
             Page::Checklists => {
                 let lists = std::mem::take(&mut self.lists);
                 let picked = self.checklists(ui, &lists, &mut at);

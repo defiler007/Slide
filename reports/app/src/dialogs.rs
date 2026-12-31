@@ -9,6 +9,7 @@ mod functions;
 mod insert;
 mod moved;
 mod near;
+pub(crate) mod reading;
 mod source;
 
 use std::path::PathBuf;
@@ -27,11 +28,12 @@ use egui::{
 };
 use reports_cells::{
     BadEntry, BadFormula, Cell, ColorRule, Figure, Gone, Kind, Names, NumberStyle, Place,
-    ProjectRef, Report, Shape, Shown, Standing, Tag, When, places_now, work_out,
+    ProjectRef, Report, Shape, Shown, Standing, Tag, When, places_now, work_out_one,
 };
 
 pub(crate) use self::insert::InsertDialog;
 use self::near::open_near;
+use self::reading::{READING, Read, Reading};
 pub(crate) use self::source::Source;
 use crate::doc_cells::COLORS;
 use crate::joint::Overview;
@@ -300,8 +302,12 @@ pub(crate) struct PropertiesDialog {
     typed: String,
     conditions: Vec<Condition>,
     style: NumberStyle,
+    /// By the number format that is chosen now, for what is typed in a condition.
+    names: Names,
     /// The project, if it can be read: conditions may name cells of its checklists.
     source: Option<Source>,
+    /// The project that is still being read.
+    reading: Option<Reading<Source>>,
     /// Why there is no project, and what to do about it.
     trouble: String,
     worked: Option<Judged>,
@@ -316,6 +322,7 @@ struct Judged {
 
 impl PropertiesDialog {
     pub(crate) fn new(
+        ctx: &egui::Context,
         report: Report,
         id: &str,
         tied: Option<&ProjectRef>,
@@ -323,13 +330,19 @@ impl PropertiesDialog {
         style: NumberStyle,
     ) -> Option<Self> {
         let cell = report.cell(id)?.clone();
-        let how = "Click it on the Slide tab, and then “Find the project…”.";
-        let (source, trouble) = match open_near(&report, Some(&cell), tied, near, how) {
-            Ok(source) => (Some(source), String::new()),
-            Err(why) => (None, why.unwrap_or_else(|| NO_PROJECT.to_owned())),
+        let reading = {
+            let (report, cell, tied) = (report.clone(), cell.clone(), tied.cloned());
+            let near = near.to_vec();
+            Reading::start(ctx, move || {
+                let how = "Click it on the Slide tab, and then “Find the project…”.";
+                let source = open_near(&report, Some(&cell), tied.as_ref(), &near, how)?;
+                // Conditions may name any of them, and each would be waited for.
+                source.snapshot.work_out_all();
+                Ok(source)
+            })
         };
-        let snapshot = source.as_ref().map(|source| &source.snapshot);
-        let names = Names::new(&report, snapshot, &style);
+        // What the report knows by itself is there at once.
+        let names = Names::new(&report, None, &style);
         let conditions = cell.colors.iter().map(|rule| {
             let mut condition = Condition {
                 when: rule.when,
@@ -340,17 +353,53 @@ impl PropertiesDialog {
             condition.hold(id, &names, rule.limit.clone());
             condition
         });
-        Some(Self {
+        let mut out = Self {
             conditions: conditions.collect(),
             name: report.name(id)?,
             typed: names.typed_kind(&cell.kind),
             report,
             cell,
             style,
-            source,
-            trouble,
+            names,
+            source: None,
+            reading: Some(reading),
+            trouble: String::new(),
             worked: None,
-        })
+        };
+        if let Some(found) = Reading::wait(&mut out.reading) {
+            out.set_source(found);
+        }
+        Some(out)
+    }
+
+    #[cfg(test)]
+    pub(crate) const fn is_reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
+    /// Takes the project once it was read. What was typed meanwhile stays, and means the same.
+    fn set_source(&mut self, found: Read<Source>) {
+        (self.source, self.trouble) = match found {
+            Ok(source) => (Some(source), String::new()),
+            Err(why) => (None, why.unwrap_or_else(|| NO_PROJECT.to_owned())),
+        };
+        let source = self.source.as_ref();
+        let is_own = source.is_some_and(|source| source.is_of(&self.report));
+        let old = self.name_anew();
+        self.typed = self.names.typed_kind(&self.cell.kind);
+        for condition in &mut self.conditions {
+            match &condition.held {
+                Some((typed, kept)) if *typed == condition.limit => {
+                    let kept = kept.clone();
+                    condition.hold(&self.cell.id, &self.names, kept);
+                }
+                _ if is_own && condition.limit.starts_with('=') => {
+                    condition.limit = self.names.renamed(&condition.limit, &old);
+                }
+                _ => {}
+            }
+        }
+        self.worked = None;
     }
 
     /// Says what is wrong with a condition.
@@ -372,22 +421,21 @@ impl PropertiesDialog {
         say(why, self.source.is_some())
     }
 
-    /// Reads and writes limits, by the number format that is chosen now.
-    fn names(&self) -> Names {
+    /// Reads and writes limits by the project and the number format that are there now. Returns how
+    /// it was done until now.
+    fn name_anew(&mut self) -> Names {
         let snapshot = self.source.as_ref().map(|source| &source.snapshot);
-        Names::new(&self.changed(), snapshot, &self.style)
+        let new = Names::new(&self.changed(), snapshot, &self.style);
+        std::mem::replace(&mut self.names, new)
     }
 
-    /// Writes the limits as they are typed with the number format that is chosen now, where it was
-    /// `before`. They mean the same as they did.
-    fn write_limits(&mut self, before: Option<Shape>) {
-        let now = std::mem::replace(&mut self.cell.shape, before);
-        let old = self.names();
-        self.cell.shape = now;
-        let new = self.names();
+    /// Writes the limits as they are typed with the number format that was just chosen. They mean
+    /// the same as they did.
+    fn write_limits(&mut self) {
+        let old = self.name_anew();
         for condition in &mut self.conditions {
             if let Ok(kept) = condition.kept(&self.cell.id, &old) {
-                condition.hold(&self.cell.id, &new, kept);
+                condition.hold(&self.cell.id, &self.names, kept);
             }
         }
     }
@@ -410,13 +458,12 @@ impl PropertiesDialog {
         let mut cell = self.cell.clone();
         cell.colors.clear();
         let snapshot = self.source.as_ref().map(|source| &source.snapshot);
-        let names = (!self.conditions.is_empty()).then(|| self.names());
         for (ix, condition) in self.conditions.iter().enumerate() {
-            let limit = match &names {
-                Some(names) if condition.when != When::Empty => condition
-                    .kept(&cell.id, names)
-                    .map_err(|why| format!("Condition {}: {}", ix + 1, self.say(&why)))?,
-                _ => String::new(),
+            let limit = if condition.when == When::Empty {
+                String::new()
+            } else {
+                let kept = condition.kept(&cell.id, &self.names);
+                kept.map_err(|why| format!("Condition {}: {}", ix + 1, self.say(&why)))?
             };
             if limit.is_empty() && condition.when != When::Empty {
                 return Err(format!("Condition {} has nothing to compare with.", ix + 1));
@@ -438,12 +485,19 @@ impl PropertiesDialog {
         }
         let place = report.cells.iter_mut().find(|held| held.id == cell.id);
         place.ok_or("The cell is gone.")?.clone_from(&cell);
-        let shown = work_out(&report, snapshot.ok_or(Gone::Project), &self.style);
-        let shown = shown.into_iter().find(|shown| shown.id == cell.id);
+        let shown = work_out_one(
+            &report,
+            snapshot.ok_or(Gone::Project),
+            &self.style,
+            &cell.id,
+        );
         Ok((cell, shown.ok_or("The cell is gone.")?))
     }
 
     fn made(&mut self) -> Result<&(Cell, Shown), &str> {
+        if self.reading.is_some() {
+            return Err(READING);
+        }
         let is_same = |held: &Judged| held.cell == self.cell && held.conditions == self.conditions;
         let held = self.worked.take().filter(is_same);
         let held = held.unwrap_or_else(|| Judged {
@@ -471,7 +525,11 @@ impl PropertiesDialog {
                 ui.label(RichText::new(cut(&self.typed, 40)).monospace());
             }
         });
+        let is_reading = self.reading.is_some();
         ui.horizontal_wrapped(|ui| match self.made() {
+            _ if is_reading => {
+                ui.weak(READING);
+            }
             Ok((_, shown)) => {
                 let text = if shown.text.is_empty() {
                     "empty".to_owned()
@@ -499,7 +557,7 @@ impl PropertiesDialog {
         let before = self.cell.shape;
         self.format(ui);
         if self.cell.shape != before {
-            self.write_limits(before);
+            self.write_limits();
         }
         ui.separator();
         ui.label(RichText::new("Behaviour").strong());
@@ -643,6 +701,9 @@ impl StackDialog for PropertiesDialog {
     }
 
     fn show(&mut self, ui: &mut Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
+        if let Some(found) = Reading::take(&mut self.reading) {
+            self.set_source(found);
+        }
         let is_good = self.made().is_ok();
         let keys = Keys::new(ui.ctx());
         let mut shown = Dialog::new("Cell Properties".to_owned())
