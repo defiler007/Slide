@@ -15,6 +15,7 @@
 //!   library's formulas need no change in a project, whichever of its checklists come first.
 //! - A [`Book`] has the tables of a project as they are at the moment, and works out the formulas.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock};
@@ -2364,8 +2365,38 @@ struct Named {
     stays_column: bool,
 }
 
+/// The name of a cell with Latin letters in place of the Greek and Cyrillic ones that look the same
+/// as capitals: `Β1` cannot be told from `B1` where it was typed.
+#[must_use]
+pub fn in_latin(name: &str) -> Cow<'_, str> {
+    if name.is_ascii() {
+        return name.into();
+    }
+    let capitals = name.chars().flat_map(char::to_uppercase);
+    let latin = capitals.map(|letter| match letter {
+        'Α' | 'А' => 'A',
+        'Β' | 'В' => 'B',
+        'С' => 'C',
+        'Ε' | 'Е' => 'E',
+        'Η' | 'Н' => 'H',
+        'Ι' | 'І' => 'I',
+        'Κ' | 'К' => 'K',
+        'Μ' | 'М' => 'M',
+        'Ν' => 'N',
+        'Ο' | 'О' => 'O',
+        'Ρ' | 'Р' => 'P',
+        'Τ' | 'Т' => 'T',
+        'Χ' | 'Х' => 'X',
+        'Υ' => 'Y',
+        'Ζ' => 'Z',
+        other => other,
+    });
+    latin.collect()
+}
+
 /// Reads `B3` or `$B$3`.
 fn cell_name(word: &str) -> Option<Named> {
+    let word = &*in_latin(word);
     let (stays_column, rest) = word
         .strip_prefix('$')
         .map_or((false, word), |rest| (true, rest));

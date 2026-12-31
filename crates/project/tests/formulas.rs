@@ -416,6 +416,33 @@ fn faults_say_what_is_wrong() {
     assert_eq!(shown(&on, "T", "B3"), "TRUE");
 }
 
+/// With the keyboard in Greek or Russian, the same keys give letters that look the same.
+#[test]
+fn cells_can_be_typed_with_letters_that_look_the_same() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let held = load_checklist(&list(&root, "Greek", &["T"])).unwrap();
+    let book = Book::of_lists([&held]);
+    let step = step(&held, "T");
+    let read = |typed: &str| book.read(&step.id, &id(&step, "D6"), typed, &PLAIN);
+    for typed in [
+        "=\u{391}1+\u{392}2",
+        "=\u{3b1}1+$\u{392}$2",
+        "=\u{410}1+\u{412}2",
+    ] {
+        let plain = read(if typed.contains('$') {
+            "=A1+$B$2"
+        } else {
+            "=A1+B2"
+        });
+        assert_eq!(read(typed), Ok(plain.unwrap()), "{typed}");
+    }
+    let sum = read("=SUM(\u{391}1:\u{392}2)");
+    assert_eq!(sum, read("=SUM(A1:B2)"));
+    let word = "\u{394}1".to_owned();
+    assert_eq!(read(&format!("={word}")), Err(BadFormula::NoWord(word)));
+}
+
 /// The engine would work out what is first, and say nothing of the rest.
 #[test]
 fn a_formula_with_something_left_behind_it_is_refused() {

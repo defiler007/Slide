@@ -87,7 +87,7 @@ pub use table::{
     Lost, LostCell, MAX_COLUMNS, MAX_ROWS, Moved, NumberStyle, OpenCell, Paint, Part, Pasted,
     Preset, Results, Setup, Shape, Spot, Table, TableCell, TableColumn, TableEdit, TableEntries,
     TableRow, TagFigures, Tagged, Token, Went, answer_cell, choice_word, clipboard_cells,
-    clipboard_text, column_name, is_before_tag, is_formula, outline, tags_in,
+    clipboard_text, column_name, in_latin, is_before_tag, is_formula, outline, tags_in,
 };
 pub use version::{NotVersion, Version};
 

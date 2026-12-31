@@ -15,7 +15,7 @@ use std::ops::Range;
 
 use arke_project::{
     ANSWER, BadFormula, Book, CellId, Figure, NumberStyle, Shape, Step, TableCell, column_name,
-    is_formula, outline,
+    in_latin, is_formula, outline,
 };
 
 use crate::links::{COLUMN, Piece, link_to, only, own_id, pieces};
@@ -598,8 +598,7 @@ fn quoted(name: &str) -> String {
 
 /// The column and the row of `B3` or `$B$3`. A Greek alpha looks like an A, so it counts as one.
 fn like_cell(typed: &str) -> Option<(usize, usize)> {
-    let plain = typed.replace('$', "").replace(['Α', 'α'], "A");
-    crate::places::corner(&plain)
+    crate::places::corner(&in_latin(&typed.replace('$', "")))
 }
 
 /// Whether `typed` is the name of a cell of the report. A is what they were called once: who types
