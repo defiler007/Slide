@@ -366,6 +366,8 @@ impl Joint {
         }
         let view = app.canvas.view_rect()?;
         let mouse = ctx.input_for(window, |input| input.pointer.hover_pos());
+        // The menu opens next to the mouse, and what is said of the cell would cover it.
+        let mouse = mouse.filter(|_| !app.canvas.context_menu_open);
         // With the white space hidden, headers are not on the page, though they have a place there.
         let look = &app.session.view;
         let parts = &app.session.doc.parts;
@@ -995,6 +997,8 @@ mod tests {
         }
         window.settle();
         assert!(window.has("Edit Cell…") && !window.has("Edit Field…"));
+        // What was said of the cell does not cover the menu.
+        assert!(!window.shows("Receivables · "));
         window.press(egui::Key::Escape);
         window.point_at(link.left_bottom() + Vec2::new(0., 200.));
         window.settle();
