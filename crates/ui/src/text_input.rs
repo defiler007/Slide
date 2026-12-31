@@ -579,6 +579,14 @@ impl TextInput {
         }
     }
 
+    /// Puts the caret where the mouse is, as a click there does. The box has to be drawn already.
+    pub fn place_caret(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let (at, side) = self.index_for_mouse_position(position);
+        self.select_range(at..at, cx);
+        self.set_clicked_side(at, side);
+        self.set_clicked_row(at, position);
+    }
+
     /// Selects all the text.
     pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
         self.selected_range = 0..self.content.len();

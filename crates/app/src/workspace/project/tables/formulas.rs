@@ -611,6 +611,42 @@ impl ProjectPane {
         let empty = is_formula(text.trim()) && text.trim() == "=";
         let selector = format!("table-formula-{}", step.id);
         let part = || div().flex_none().text_color(theme::text_subtle());
+        let field = editor.filter(|editor| editor.in_bar);
+        let field = field.map(|editor| editor.input.clone());
+        let own = step.id.clone();
+        let written = if let Some(field) = field {
+            div()
+                .debug_selector(|| "table-formula-field".into())
+                .flex_1()
+                .min_w(px(0.))
+                .child(field)
+                .into_any_element()
+        } else {
+            div()
+                .id("formula-text")
+                .debug_selector({
+                    let selector = format!("table-formula-text-{}", step.id);
+                    move || selector
+                })
+                .flex_1()
+                .min_w(px(0.))
+                .truncate()
+                .when(empty, |d| d.text_color(theme::text_muted()))
+                .child(if empty {
+                    t!("table.formula_hint").into_owned()
+                } else {
+                    text.replace(['\r', '\n'], " ")
+                })
+                .when(writes || editor.is_some(), |d| {
+                    d.cursor_text()
+                        // An open cell keeps the keyboard, or it would be closed first.
+                        .capture_any_mouse_down(|_, window, _| window.prevent_default())
+                        .on_click(cx.listener(move |pane, event: &ClickEvent, window, cx| {
+                            pane.write_in_bar(&own, event.position(), window, cx);
+                        }))
+                })
+                .into_any_element()
+        };
         div()
             .id(SharedString::from(selector.clone()))
             .debug_selector(move || selector)
@@ -642,25 +678,7 @@ impl ProjectPane {
                         cx,
                     )),
             )
-            .child(
-                div()
-                    .id("formula-text")
-                    .flex_1()
-                    .min_w(px(0.))
-                    .truncate()
-                    .when(empty, |d| d.text_color(theme::text_muted()))
-                    .child(if empty {
-                        t!("table.formula_hint").into_owned()
-                    } else {
-                        text.replace(['\r', '\n'], " ")
-                    })
-                    .when(writes && editor.is_none(), |d| {
-                        d.cursor_text()
-                            .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
-                                pane.write_cell(None, window, cx);
-                            }))
-                    }),
-            )
+            .child(written)
             .into_any_element()
     }
 

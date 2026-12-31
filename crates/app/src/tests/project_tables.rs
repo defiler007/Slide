@@ -1756,6 +1756,85 @@ fn users_see_the_formula_bar_once_its_author_shows_it(cx: &mut TestAppContext) {
     assert_eq!(sheet.shown(cx, "B2"), "12.00");
 }
 
+/// What is typed after a click in the bar stays in the bar, and the cell shows it.
+#[gpui::test]
+fn a_cell_is_written_in_the_formula_bar(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let bar = drawn(format!("table-formula-{}", sheet.step));
+    let field = "table-formula-field";
+    let shown = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.debug_bounds(field).is_some()
+    };
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "A3");
+    write(cx, "10");
+    keys(cx, "enter");
+    sheet.wait(cx, "A3", "10");
+    // An empty cell, a formula, and a cell that is clicked for it.
+    sheet.click(cx, "B3");
+    assert!(!shown(cx));
+    press_drawn(cx, bar.into());
+    assert!(shown(cx), "the field is in the bar");
+    let below = sheet.at("B4");
+    let below = |cx: &mut VisualTestContext| cx.debug_bounds(below).unwrap().top();
+    let was = below(cx);
+    write(cx, "=");
+    assert!(shown(cx));
+    sheet.click(cx, "A3");
+    assert!(shown(cx), "it stays there");
+    write(cx, "*2");
+    cx.run_until_parked();
+    assert_eq!(below(cx), was, "no cell moves under the mouse");
+    // A click in the field itself does not close it.
+    press_drawn(cx, field.into());
+    keys(cx, "end");
+    write(cx, "+1");
+    assert!(shown(cx));
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "B3", "=A3*2+1");
+    assert!(!shown(cx));
+    // One that is begun in the cell goes on in the bar with what was typed, and back again.
+    sheet.click(cx, "B4");
+    write(cx, "=A3");
+    assert!(!shown(cx), "it is typed in the cell");
+    // Far to the right of the text, and so after it.
+    press_drawn(cx, bar.into());
+    assert!(shown(cx));
+    write(cx, "*3");
+    sheet.click(cx, "B4");
+    assert!(!shown(cx));
+    write(cx, "+4");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "B4", "=A3*3+4");
+    // The caret goes where the bar is clicked: here before all of it.
+    let text = drawn(format!("table-formula-text-{}", sheet.step));
+    let start = cx.debug_bounds(text).unwrap();
+    let start = gpui::point(start.left() + gpui::px(1.), start.center().y);
+    sheet.click(cx, "B4");
+    cx.simulate_click(start, Modifiers::none());
+    assert!(shown(cx));
+    // The one that draws the field, and the next.
+    for _ in 0..2 {
+        cx.update(gpui::Window::simulate_next_frame);
+        cx.run_until_parked();
+    }
+    keys(cx, "right");
+    write(cx, "2*");
+    keys(cx, "enter");
+    sheet.wait_formula(cx, "B4", "=2*A3*3+4");
+    // Escape leaves the cell as it was, and one that cannot be read stays in the bar.
+    sheet.click(cx, "B4");
+    press_drawn(cx, bar.into());
+    write(cx, "+(");
+    keys(cx, "enter");
+    assert!(shown(cx), "it is to be put right there");
+    keys(cx, "escape");
+    assert!(!shown(cx));
+    assert_eq!(sheet.formula("B4"), "=2*A3*3+4");
+}
+
 /// The step's own menu has the setting too, only where there is a table and for its author.
 #[gpui::test]
 fn the_menu_of_a_table_step_shows_users_the_formula_bar(cx: &mut TestAppContext) {

@@ -27,7 +27,7 @@ use arke_project::{
 };
 use gpui::{
     App, Bounds, ClipboardItem, Context, Entity, Focusable as _, KeyBinding, KeyDownEvent, Pixels,
-    ScrollHandle, Subscription, Task, Window, actions, prelude::*,
+    Point, ScrollHandle, Subscription, Task, Window, actions, prelude::*,
 };
 use parking_lot::Mutex;
 
@@ -141,6 +141,8 @@ struct Editor {
     /// What was in the cell, as it would be typed.
     was: String,
     input: Entity<TextInput>,
+    /// It is written in the formula bar, and the cell only shows it.
+    in_bar: bool,
     /// The other cells that get the formula too.
     fill: Vec<CellId>,
     /// Enter was pressed: they get it even if it is as it was.
@@ -821,12 +823,48 @@ impl ProjectPane {
             defines: access == Access::Define,
             was,
             input,
+            in_bar: false,
             fill: Vec::new(),
             confirmed: false,
             pointed: None,
             _events: events,
         });
         window.focus(&handle, cx);
+        cx.notify();
+    }
+
+    /// Goes on in the formula bar with the open cell, or opens the picked one there. The caret
+    /// goes where the bar was clicked.
+    fn write_in_bar(
+        &mut self,
+        step: &str,
+        clicked: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = |pane: &Self| {
+            let editor = pane.tables.editor.as_ref();
+            editor.is_some_and(|editor| editor.step == step)
+        };
+        if !open(self) {
+            self.write_cell(None, window, cx);
+        }
+        if !open(self) {
+            return;
+        }
+        if let Some(editor) = &mut self.tables.editor {
+            editor.in_bar = true;
+            // What is under the mouse is known once the field was drawn there.
+            let input = editor.input.downgrade();
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |_, cx| {
+                    let _ = input.update(cx, |input, cx| input.place_caret(clicked, cx));
+                });
+                window.refresh();
+            });
+        }
+        // Going to a cell far down would take the bar out of sight.
+        self.tables.reveal.set(false);
         cx.notify();
     }
 
@@ -908,7 +946,7 @@ impl ProjectPane {
     pub(super) fn back_to_cell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(editor) = &self.tables.editor {
             self.tables.picked = Some(Picked::one(&editor.step, editor.cell.clone()));
-            self.tables.reveal.set(true);
+            self.tables.reveal.set(!editor.in_bar);
             window.focus(&editor.input.focus_handle(cx), cx);
         }
     }

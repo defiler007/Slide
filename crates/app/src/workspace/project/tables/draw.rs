@@ -809,7 +809,7 @@ impl ProjectPane {
                         .child("*"),
                 )
             })
-            .when(within && editor.is_none(), |d| {
+            .when(within && editor.is_none_or(|editor| editor.in_bar), |d| {
                 d.child(
                     div()
                         .absolute()
@@ -981,10 +981,22 @@ impl ProjectPane {
         })
     }
 
-    /// The field of the open cell. For a formula it goes over the cells beside it.
+    /// The field of the open cell. For a formula it goes over the cells beside it. While it is in
+    /// the formula bar here is what is typed there.
     fn cell_field(editor: &Editor, width: f32, cx: &gpui::App) -> AnyElement {
         let field = editor.input.clone();
         let text = field.read(cx).text();
+        if editor.in_bar {
+            // A formula stays on one line, or the cells below move while they are clicked for it.
+            let is_long = is_formula(text.trim_start());
+            let typed = text.to_owned();
+            return div()
+                .w_full()
+                .min_w_0()
+                .when(is_long, gpui::Styled::truncate)
+                .child(typed)
+                .into_any_element();
+        }
         if !is_formula(text.trim_start()) {
             return div().w_full().min_w_0().child(field).into_any_element();
         }
@@ -1043,12 +1055,18 @@ impl ProjectPane {
             .id(SharedString::from(id))
             .debug_selector(move || selector);
         if writing {
-            // The field takes the mouse itself.
+            // The field takes the mouse itself. From the formula bar it comes here.
             return cell.on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |pane, _: &MouseDownEvent, _, cx| {
+                cx.listener(move |pane, _: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     pane.tables.picked = Some(picked.clone());
+                    if let Some(editor) = &mut pane.tables.editor
+                        && std::mem::take(&mut editor.in_bar)
+                    {
+                        window.prevent_default();
+                        cx.notify();
+                    }
                 }),
             );
         }
