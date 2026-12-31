@@ -6905,6 +6905,7 @@ dependencies = [
  "egui",
  "getrandom 0.3.4",
  "log",
+ "notify 8.2.2",
  "reports-cells",
  "rfd",
  "serde_json",

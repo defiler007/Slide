@@ -4,8 +4,6 @@
 
 //! Starting the program while it runs.
 
-use std::io::Write as _;
-use std::net::TcpListener;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -92,49 +90,79 @@ fn a_file_is_named_as_seen_from_the_other_folder() {
     assert!(window.shows(whole.parent().unwrap().to_str().unwrap()));
 }
 
+/// What is left in the folder for notes.
+fn notes(dir: &Path) -> Vec<String> {
+    let held = std::fs::read_dir(dir.join("further-starts")).unwrap();
+    held.map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+fn make_old(path: &Path) {
+    let hour = std::time::SystemTime::now() - Duration::from_hours(1);
+    let file = std::fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(hour).unwrap();
+}
+
 #[test]
 fn it_starts_by_itself_if_none_takes_the_files() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let place = dir.join("running.json");
     let files = ["one.docx".to_owned()];
     let is_soon = |begin: Instant| begin.elapsed() < Duration::from_secs(10);
 
-    // None runs, or it left something behind.
+    // None runs. What was not taken does not open with the next one either. That it was taken back
+    // stays to be seen, until it is old.
     let begin = Instant::now();
     assert!(!hand_over(dir, &files));
-    std::fs::write(&place, "{\"port\": 1").unwrap();
-    assert!(!hand_over(dir, &files));
-    // Another program is there: silent, or with something else to say.
-    let other = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = other.local_addr().unwrap().port();
-    let told = json!({"port": port, "token": "00"}).to_string();
-    std::fs::write(&place, &told).unwrap();
-    assert!(!hand_over(dir, &files));
-    std::thread::spawn(move || {
-        for stream in other.incoming() {
-            let _ = stream.unwrap().write_all(b"HTTP/1.1 400 Bad Request\r\n");
-        }
-    });
-    assert!(!hand_over(dir, &files));
     assert!(is_soon(begin), "{:?}", begin.elapsed());
+    let left = notes(dir);
+    assert!(left.len() == 1 && left[0].ends_with(".decided"), "{left:?}");
+    make_old(&dir.join("further-starts").join(&left[0]));
 
-    // One that does not know it.
+    // One that crashed left notes behind, and another one holds nothing that can be read.
+    let old = dir.join("further-starts/old.new");
+    std::fs::write(&old, json!({"files": ["old.docx"]}).to_string()).unwrap();
+    make_old(&old);
     let running = Running::new(dir, || {}).unwrap().unwrap();
-    assert!(running.take().is_empty());
-    let right = std::fs::read_to_string(&place).unwrap();
-    let mut wrong: serde_json::Value = serde_json::from_str(&right).unwrap();
-    wrong["token"] = json!("00");
-    std::fs::write(&place, wrong.to_string()).unwrap();
-    assert!(!hand_over(dir, &files));
+    std::fs::write(dir.join("further-starts/odd.new"), "{\"files\"").unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while notes(dir) != ["odd.refused"] && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(notes(dir), ["odd.refused"]);
+    std::fs::remove_file(dir.join("further-starts/odd.refused")).unwrap();
     assert!(running.take().is_empty());
 
     // Its window is busy for too long, and does not open them later as well.
-    std::fs::write(&place, right).unwrap();
     let begin = Instant::now();
     assert!(!hand_over(dir, &files));
     assert!(is_soon(begin), "{:?}", begin.elapsed());
     assert!(running.take().is_empty());
+    assert_eq!(notes(dir), [""; 0]);
+}
+
+/// The window takes a file at the same moment as the further start gives up waiting: one of them
+/// opens it, and only one.
+#[test]
+fn a_file_is_opened_once_when_both_give_up_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let running = Running::new(dir, || {}).unwrap().unwrap();
+    assert!(running.take().is_empty());
+    for early in [0, 4, 8, 12, 16, 20] {
+        let begin = Instant::now();
+        let other = {
+            let (dir, files) = (dir.to_owned(), ["one.docx".to_owned()]);
+            std::thread::spawn(move || hand_over(&dir, &files))
+        };
+        std::thread::sleep(Duration::from_millis(1900));
+        let around = Duration::from_millis(2000 + early);
+        std::thread::sleep(around.saturating_sub(begin.elapsed()));
+        let here = running.take().len();
+        let there = usize::from(!other.join().unwrap());
+        assert_eq!(here + there, 1, "{early} ms");
+    }
+    assert_eq!(notes(dir), [""; 0]);
 }
 
 #[test]
