@@ -5,7 +5,7 @@
 //! What a report keeps about its cells.
 
 use std::cmp::Ordering;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use arke_project::{CellId, Fault, Figure, Shape, is_formula};
@@ -103,10 +103,12 @@ impl Report {
     /// The ids of all cells in the order in which they are numbered.
     pub fn numbered(&self) -> Vec<&str> {
         let order = self.order.as_deref().unwrap_or_default();
-        let stands = |cell: &&Cell| !order.contains(&cell.id);
+        let held: HashSet<&str> = self.cells.iter().map(|cell| cell.id.as_str()).collect();
+        let in_text: HashSet<&str> = order.iter().map(String::as_str).collect();
         let first = order.iter().map(String::as_str);
-        let first = first.filter(|id| self.cell(id).is_some());
-        let rest = self.cells.iter().filter(stands);
+        let first = first.filter(|id| held.contains(id));
+        let rest = self.cells.iter();
+        let rest = rest.filter(|cell| !in_text.contains(cell.id.as_str()));
         first.chain(rest.map(|cell| cell.id.as_str())).collect()
     }
 
@@ -114,6 +116,16 @@ impl Report {
     pub fn name(&self, id: &str) -> Option<String> {
         let at = self.numbered().iter().position(|held| *held == id)?;
         Some(own_name(at))
+    }
+
+    /// What all cells are called in formulas, by their ids. For many of them this is much faster
+    /// than [`Self::name`], which numbers all of them each time.
+    pub fn names(&self) -> HashMap<&str, String> {
+        let mut out = HashMap::new();
+        for (at, id) in self.numbered().into_iter().enumerate() {
+            out.entry(id).or_insert_with(|| own_name(at));
+        }
+        out
     }
 
     /// The cells of checklists that formulas name, each of them once.

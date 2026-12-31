@@ -4,7 +4,7 @@
 
 //! Keeps the cells of the open document up to date.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,8 +13,8 @@ use egui::{
     Color32, PopupAnchor, Pos2, Rangef, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId,
 };
 use reports_cells::{
-    Cell, Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, ReadLast,
-    Report, Shown, Tag, Update, Value, may_read, read_last, share_of,
+    Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, ReadLast, Report,
+    Shown, Tag, Update, Value, may_read, read_last, share_of,
 };
 use wordcraft_doc::{CharProps, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
@@ -167,6 +167,8 @@ struct Tied {
     followed: Option<Followed>,
     number: u64,
     now: Vec<Shown>,
+    /// Where each cell is in `now`.
+    at: HashMap<String, usize>,
     /// The tags of the project, once it was looked at.
     tags: Option<Vec<Tag>>,
     /// The cells of checklists that formulas name, once they were looked at.
@@ -498,6 +500,7 @@ impl Tied {
             followed: None,
             number: 0,
             now: Vec::new(),
+            at: HashMap::new(),
             tags: None,
             named: None,
             root: None,
@@ -542,6 +545,7 @@ impl Tied {
         for update in self.updates.try_iter() {
             if update.report == self.number {
                 self.now = update.cells;
+                self.at = places_in(&self.now);
                 self.tags = Some(update.tags);
                 self.named = Some(update.places);
                 self.root = update.root;
@@ -614,22 +618,25 @@ impl Tied {
     fn around(&self, ids: &[&String]) -> Option<Around> {
         let around = self.elsewhere.as_ref()?;
         let (.., report) = self.followed.as_ref()?;
-        let is_of_project = |id: &&&String| report.cell(id).is_some_and(Cell::is_of_project);
+        let of_project = report.cells.iter().filter(|cell| cell.is_of_project());
+        let of_project: HashSet<&String> = of_project.map(|cell| &cell.id).collect();
+        let known: HashSet<&String> = around.cells.iter().collect();
         Some(Around {
             project: around.project.clone(),
-            cells: ids.iter().filter(is_of_project).count(),
-            known: ids.iter().filter(|id| around.cells.contains(id)).count(),
+            cells: ids.iter().filter(|id| of_project.contains(*id)).count(),
+            known: ids.iter().filter(|id| known.contains(*id)).count(),
         })
     }
 
     fn overview(&self, places: &[(String, Pos)]) -> Overview {
         // One that was deleted is still in the record, as undo may bring it back.
-        let mut ids: Vec<&String> = Vec::new();
-        for (id, _) in places {
-            if !ids.contains(&id) {
-                ids.push(id);
-            }
-        }
+        let mut seen = HashSet::new();
+        let ids = places.iter().map(|(id, _)| id);
+        let ids: Vec<&String> = ids.filter(|id| seen.insert(*id)).collect();
+        // This is asked for each frame while the dialog is open, so they are only numbered once.
+        let report = self.followed.as_ref().map(|(.., report)| report);
+        let names = report.map_or_default(Report::names);
+        let name_of = |id: &str| names.get(id).cloned();
         let look_at = ids.iter().filter_map(|id| {
             let shown = self.shown(id);
             // Of one that a rule hides nothing is wrong.
@@ -641,7 +648,10 @@ impl Tied {
                 Some(cell) => !is_right(cell),
                 None => self.trouble.is_some() || !self.formulas.contains_key(*id),
             };
-            let (what, why) = self.about(id).filter(|_| is_wrong)?;
+            if !is_wrong {
+                return None;
+            }
+            let (what, why) = self.about_by(id, &name_of)?;
             // In another project there is nothing to link to.
             let own = shown.filter(|shown| shown.gone != Some(Gone::Elsewhere));
             let lost = own.map_or_else(Vec::new, |shown| shown.lost.clone());
@@ -671,21 +681,24 @@ impl Tied {
             .is_some_and(|cell| cell.locked)
     }
 
-    /// What a cell is, after what formulas call it: `R1: Planning · PLA-103`.
-    fn named(&self, shown: &Shown) -> String {
-        let report = self.followed.as_ref().map(|(.., report)| report);
-        match report.and_then(|report| report.name(&shown.id)) {
-            Some(name) => format!("{name}: {}", shown.label),
-            None => shown.label.clone(),
-        }
-    }
-
     fn shown(&self, id: &str) -> Option<&Shown> {
-        self.now.iter().find(|cell| cell.id == id)
+        self.now.get(*self.at.get(id)?)
     }
 
     /// What there is to say about a cell: what it is made of, and why its value is old.
     fn about(&self, id: &str) -> Option<(String, Option<String>)> {
+        self.about_by(id, &|id| {
+            let (.., report) = self.followed.as_ref()?;
+            report.name(id)
+        })
+    }
+
+    /// As [`Self::about`], where `name_of` tells what formulas call a cell.
+    fn about_by(
+        &self,
+        id: &str,
+        name_of: &dyn Fn(&str) -> Option<String>,
+    ) -> Option<(String, Option<String>)> {
         if let Some(trouble) = &self.trouble {
             return Some((trouble.clone(), None));
         }
@@ -700,7 +713,7 @@ impl Tied {
         let bad = bad.or_else(|| shown.missing.then(|| NOT_FILLED.to_owned()));
         let why = match shown.gone {
             Some(gone) => {
-                let why = self.why(shown, gone);
+                let why = self.why(shown, gone, name_of);
                 Some(bad.map_or_else(|| why.clone(), |bad| format!("{bad} {why}")))
             }
             None if bad.is_some() => bad,
@@ -708,10 +721,10 @@ impl Tied {
             None if is_long(shown) => Some(LONG.to_owned()),
             None => None,
         };
-        Some((self.named(shown), why))
+        Some((named(shown, name_of), why))
     }
 
-    fn why(&self, shown: &Shown, gone: Gone) -> String {
+    fn why(&self, shown: &Shown, gone: Gone, name_of: &dyn Fn(&str) -> Option<String>) -> String {
         let project = self.project();
         let name = project.map_or("", |project| project.name.as_str());
         let why = match gone {
@@ -750,7 +763,7 @@ impl Tied {
         let is_formula = self.formulas.get(&shown.id) == Some(&true);
         let lost = shown.lost.iter().filter(|_| is_formula);
         let mut with: Vec<String> = lost.map(|lost| lost.name.clone()).collect();
-        with.extend(other.map(|other| self.named(other)));
+        with.extend(other.map(|other| named(other, name_of)));
         let from = if with.is_empty() {
             String::new()
         } else {
@@ -832,6 +845,23 @@ impl Tied {
         let places = session.path.iter().cloned().collect();
         self.number = self.live.follow(report, places);
         self.followed = Some(followed);
+    }
+}
+
+/// Where each cell is among those that are shown.
+fn places_in(shown: &[Shown]) -> HashMap<String, usize> {
+    let mut out = HashMap::new();
+    for (at, cell) in shown.iter().enumerate() {
+        out.entry(cell.id.clone()).or_insert(at);
+    }
+    out
+}
+
+/// What a cell is, after what formulas call it: `R1: Planning · PLA-103`.
+fn named(shown: &Shown, name_of: &dyn Fn(&str) -> Option<String>) -> String {
+    match name_of(&shown.id) {
+        Some(name) => format!("{name}: {}", shown.label),
+        None => shown.label.clone(),
     }
 }
 
@@ -1251,6 +1281,7 @@ mod tests {
             shown("b", "=A1*2", Some(Gone::Step), Some("a")),
             shown("c", "Planning · PLA-102", None, None),
         ];
+        joint.at = places_in(&joint.now);
         let last = "This is the last value that was known.";
         let step = "The step is no longer in the checklist.";
         let (what, why) = joint.about("a").unwrap();
@@ -1305,5 +1336,45 @@ mod tests {
         assert!(joint.about("other").unwrap().0.contains("not linked"));
         joint.trouble = Some("It cannot be read".into());
         assert_eq!(joint.about("a").unwrap().0, "It cannot be read");
+    }
+
+    /// The dialog of the project asks for this each frame.
+    #[test]
+    fn many_cells_that_need_a_look_are_told_soon() {
+        let mut joint =
+            Tied::new(&egui::Context::default(), NumberStyle::default(), read_last).unwrap();
+        let kind = Kind::Link {
+            list: "list".into(),
+            step: "step".into(),
+            cell: None,
+        };
+        let ids: Vec<String> = (0..3000).map(|ix| format!("cell {ix}")).collect();
+        let cells = ids.iter().map(|id| {
+            let mut cell = shown(id, "Planning", Some(Gone::Step), Some(id));
+            cell.missing = true;
+            cell
+        });
+        joint.now = cells.collect();
+        joint.at = places_in(&joint.now);
+        let of_record =
+            |id: &String| reports_cells::Cell::new(id.clone(), String::new(), kind.clone());
+        let report = Report {
+            cells: ids.iter().map(of_record).collect(),
+            order: Some(ids.iter().rev().cloned().collect()),
+            ..Report::default()
+        };
+        joint.followed = Some((1, None, report));
+        joint.formulas = ids.iter().map(|id| (id.clone(), false)).collect();
+        let places = ids.iter().map(|id| (id.clone(), Pos::body(0, 0)));
+        let places: Vec<_> = places.collect();
+        let from = std::time::Instant::now();
+        let overview = joint.overview(&places);
+        assert!(from.elapsed().as_secs() < 5, "{:?}", from.elapsed());
+        assert_eq!(overview.look_at.len(), ids.len());
+        for (at, look) in overview.look_at.iter().enumerate().step_by(700) {
+            let (what, why) = joint.about(&look.id).unwrap();
+            assert_eq!((&look.what, &look.why), (&what, &why.unwrap()));
+            assert_eq!(what, format!("R{}: Planning", ids.len() - at));
+        }
     }
 }
