@@ -55,11 +55,11 @@ fn both_changed(path: &Path) -> Window {
 #[test]
 fn saving_over_what_another_program_wrote_asks_first() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("Letter.report.docx");
+    let path = dir.path().join("Letter.slidereport");
     let mut window = both_changed(&path);
     assert!(save(&mut window).is_err());
     assert_eq!(text_in(&path), "Written by another");
-    assert!(window.shows(QUESTION) && window.shows("Letter.report.docx"));
+    assert!(window.shows(QUESTION) && window.shows("Letter.slidereport"));
     window.click("Cancel");
     assert!(!window.has_dialog());
     assert_eq!(text_in(&path), "Written by another");
@@ -85,7 +85,7 @@ fn saving_over_what_another_program_wrote_asks_first() {
 #[test]
 fn a_report_that_was_opened_is_asked_about_too() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("Letter.report.docx");
+    let path = dir.path().join("Letter.slidereport");
     write_behind(&path, "First");
     let mut window = Window::open(&[&path]);
     window.write("Mine ");
@@ -102,7 +102,7 @@ fn a_report_that_was_opened_is_asked_about_too() {
 #[test]
 fn closing_with_save_asks_as_well() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("Letter.report.docx");
+    let path = dir.path().join("Letter.slidereport");
     let mut window = both_changed(&path);
     assert!(!window.may_close());
     window.settle();
@@ -122,8 +122,8 @@ fn closing_with_save_asks_as_well() {
 #[test]
 fn saving_as_another_file_leaves_it_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("Letter.report.docx");
-    let copy = dir.path().join("Copy.report.docx");
+    let path = dir.path().join("Letter.slidereport");
+    let copy = dir.path().join("Copy.slidereport");
     for is_closing in [false, true] {
         let _ = std::fs::remove_file(&copy);
         let mut window = both_changed(&path);

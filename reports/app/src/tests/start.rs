@@ -77,7 +77,7 @@ fn a_file_named_at_the_start_is_opened() {
 fn many_files_are_all_opened_and_one_twice_is_one() {
     let dir = tempfile::tempdir().unwrap();
     let [one, two] = ["one", "two"].map(|name| {
-        let path = dir.path().join(format!("{name}.report.docx"));
+        let path = dir.path().join(format!("{name}.slidereport"));
         written(&path, name);
         path
     });
@@ -91,23 +91,23 @@ fn many_files_are_all_opened_and_one_twice_is_one() {
 #[test]
 fn a_file_that_is_not_there_is_said_and_does_not_stop_the_others() {
     let dir = tempfile::tempdir().unwrap();
-    let good = dir.path().join("good.report.docx");
+    let good = dir.path().join("good.slidereport");
     written(&good, "Good");
-    let missing = dir.path().join("missing.report.docx");
+    let missing = dir.path().join("missing.slidereport");
     let window = Window::open(&[&missing, &good]);
     assert_eq!(window.text(), "Good");
     assert!(!missing.exists());
 
     let mut window = window.again(&[&missing]);
     assert_eq!((window.text().as_str(), count(&window)), ("", 1));
-    assert!(window.shows("missing.report.docx"));
+    assert!(window.shows("missing.slidereport"));
     assert!(!missing.exists(), "nothing is made in its place");
 }
 
 #[test]
 fn a_damaged_file_is_said_and_left_as_it_is() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("damaged.report.docx");
+    let path = dir.path().join("damaged.slidereport");
     written(&path, "All of it");
     let whole = std::fs::read(&path).unwrap();
     // Cut off, as after a copy that broke, and things that are no document at all.
@@ -117,7 +117,7 @@ fn a_damaged_file_is_said_and_left_as_it_is() {
         let mut window = Window::open(&[&path]);
         let length = bytes.len();
         assert!(window.app.word.session.path.is_none(), "{length} bytes");
-        assert!(window.shows("damaged.report.docx"), "{length} bytes");
+        assert!(window.shows("damaged.slidereport"), "{length} bytes");
         assert_eq!(window.text(), "");
         drop(window);
         assert_eq!(std::fs::read(&path).unwrap(), bytes, "{length} bytes");
@@ -242,7 +242,7 @@ fn a_dropped_report_is_opened() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("dropped.report.docx");
+    let path = dir.path().join("dropped.slidereport");
     written(&path, "Dropped");
     let mut window = Window::new();
     let mut raw = egui::RawInput {

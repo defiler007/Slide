@@ -802,11 +802,11 @@ fn a_report_shows_its_own_copy_of_a_project_and_no_other() {
     };
     client.say("2027");
     let (mut live, heard) = live();
-    live.follow(report.clone(), vec![old.join("a.report.docx")]);
+    live.follow(report.clone(), vec![old.join("a.slidereport")]);
     let update = next(&heard, |_| true);
     assert_eq!(update.cells[0].text, "2026");
     assert_eq!(update.root.as_ref(), Some(&old));
-    let second = live.follow(report.clone(), vec![next_year.join("a.report.docx")]);
+    let second = live.follow(report.clone(), vec![next_year.join("a.slidereport")]);
     let update = next(&heard, |update| update.report == second);
     assert_eq!(update.cells[0].text, "2027");
     assert_eq!(update.root.as_ref(), Some(&next_year));

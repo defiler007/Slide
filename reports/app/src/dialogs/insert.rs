@@ -344,8 +344,12 @@ impl InsertDialog {
         let Some(now) = &lost.now else {
             return;
         };
-        let (was, new) = (self.name_of(&lost.link), self.name_of(&now.link));
-        self.typed = self.typed.replace(&was, &new);
+        let new = self.name_of(&now.link);
+        let parts = self.names.parts(&self.typed).into_iter().rev();
+        // `B1` is also in what `B12` is called.
+        for part in parts.filter(|part| part.names == Named::Checklist(lost.link.clone())) {
+            self.typed.replace_range(part.at, &new);
+        }
         // Also in the conditions of its colors.
         self.report.relink(&self.id, &lost.link, now);
         self.keeps_shape = true;
@@ -567,10 +571,11 @@ impl InsertDialog {
     /// Says which cells are gone, and offers what stands there now. Returns the one to link to that.
     fn gone(&self, ui: &mut Ui) -> Option<Lost> {
         let mut relinked = None;
-        let typed = self.typed.to_lowercase();
+        let parts = self.names.parts(&self.typed);
         for lost in &self.lost {
             // It may be out of the formula by now, unless a condition of a color has it.
-            let is_there = typed.contains(&self.name_of(&lost.link).to_lowercase())
+            let named = Named::Checklist(lost.link.clone());
+            let is_there = parts.iter().any(|part| part.names == named)
                 || self.report.cell(&self.id).is_some_and(|cell| {
                     let mut limits = cell.colors.iter().map(|rule| &rule.limit);
                     limits.any(|limit| limit.contains(&lost.link))

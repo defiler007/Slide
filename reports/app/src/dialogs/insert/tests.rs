@@ -426,6 +426,35 @@ fn each_lost_cell_of_a_formula_is_linked_anew() {
     window.wait_for("30");
 }
 
+/// The name of the one is also the beginning of the other.
+#[test]
+fn a_lost_cell_is_not_taken_for_a_range_from_it() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    let code = code(&client);
+    window.ask(INSERT);
+    window.write_over(&format!("=SUM({code}!B1:B3)+{code}!B1"));
+    window.click("Insert");
+    replace_column(&client, "B1");
+    client.write("B1", "10");
+    window.wait("the cells to go", |window| {
+        !window.overview().look_at.is_empty()
+    });
+    window.ask(EDIT);
+    let gone = format!("'{} (gone)'", code.trim_matches('\''));
+    assert_eq!(window.field(0), format!("=SUM({gone}!B1:B3)+{gone}!B1"));
+    window.click(RELINK);
+    let half = [
+        format!("=SUM({code}!B1:B3)+{gone}!B1"),
+        format!("=SUM({gone}!B1:B3)+{code}!B1"),
+    ];
+    assert!(half.contains(&window.field(0)), "{}", window.field(0));
+    window.click(RELINK);
+    assert_eq!(window.field(0), format!("=SUM({code}!B1:B3)+{code}!B1"));
+    window.press(Key::Enter);
+    window.wait_for("20");
+}
+
 #[test]
 fn the_dialog_of_the_project_links_a_lost_cell_anew() {
     let client = Client::new();

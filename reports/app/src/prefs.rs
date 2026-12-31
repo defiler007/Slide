@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(*settings.lock().get(), Prefs::default());
         settings.lock().update(|prefs| {
             prefs.author = Some("Μαρία".into());
-            prefs.recent = vec![r"C:\Clients\Letter.report.docx".into()];
+            prefs.recent = vec![r"C:\Clients\Letter.slidereport".into()];
             prefs.show_discord = false;
         });
         settings.lock().flush().unwrap();
@@ -261,7 +261,7 @@ mod tests {
         let settings = settings.lock();
         let prefs = settings.get();
         assert_eq!(prefs.author.as_deref(), Some("Μαρία"));
-        assert_eq!(prefs.recent, [r"C:\Clients\Letter.report.docx"]);
+        assert_eq!(prefs.recent, [r"C:\Clients\Letter.slidereport"]);
         assert!(!prefs.show_discord);
     }
 

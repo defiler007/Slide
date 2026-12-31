@@ -885,7 +885,7 @@ mod tests {
         window.save_as(&client.report());
         window.link("2400");
         // The report goes elsewhere, and finds its project where it was.
-        window.save_as(&place.path().join("elsewhere.report.docx"));
+        window.save_as(&place.path().join("elsewhere.slidereport"));
         client.write("B1", "2500");
         window.wait("the value", |window| window.text() == "2500");
         let away = client.dir.path().join("Away");

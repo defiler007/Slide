@@ -1036,7 +1036,7 @@ mod tests {
     #[test]
     fn cells_come_back_from_a_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.report.docx");
+        let path = dir.path().join("a.slidereport");
         let mut session = session();
         add(&mut session, &cell("a", 1. / 3.), "0");
         let before = report(&session.doc).unwrap();
@@ -1146,7 +1146,7 @@ mod tests {
         assert!(text(&session).contains("2!"), "{}", text(&session));
 
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.report.docx");
+        let path = dir.path().join("a.slidereport");
         session.run("file.saveAs", &json!({"path": path})).unwrap();
         session.run("file.open", &json!({"path": path})).unwrap();
         assert!(go_to(&mut session, "a"));
@@ -1408,7 +1408,7 @@ mod tests {
 
     #[test]
     fn a_long_record_is_whole_in_each_format() {
-        for name in ["a.report.docx", "a.report.odt"] {
+        for name in ["a.slidereport", "a.report.odt"] {
             let mut session = session();
             for ix in 0..60 {
                 let mut cell = cell(&format!("{ix:032x}"), f64::from(ix));
@@ -1435,7 +1435,7 @@ mod tests {
     fn a_long_cell_takes_all_its_lines_in_each_format() {
         let long = "The entity recognises revenue when control passes to the customer. ".repeat(8);
         let text = format!("First line\nSecond line\n\n{}", long.trim_end());
-        for name in ["a.report.docx", "a.report.odt"] {
+        for name in ["a.slidereport", "a.report.odt"] {
             let mut session = session();
             add(&mut session, &cell("long", 1.), &text);
             let lines = |session: &mut Session| {
@@ -1496,7 +1496,7 @@ mod tests {
             ids.collect::<Vec<_>>().join(" ")
         };
         assert_eq!(ids(&session), "secret used sum", "undo may want them");
-        save_and_open(&mut session, "a.report.docx");
+        save_and_open(&mut session, "a.slidereport");
         drop_deleted(&mut session);
         assert_eq!(ids(&session), "used sum");
         assert!(!session.dirty);
@@ -1508,7 +1508,7 @@ mod tests {
     #[test]
     fn a_report_that_slide_made_is_an_empty_one() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("New.report.docx");
+        let path = dir.path().join("New.slidereport");
         let blank = include_bytes!("../../../crates/app/assets/blank.report.docx");
         std::fs::write(&path, blank).unwrap();
         let mut held = session();
@@ -1516,7 +1516,7 @@ mod tests {
         assert_eq!(held.doc.end_of(StoryRef::Body).off, 0);
         assert_eq!(report(&held.doc).unwrap(), Report::default());
         add(&mut held, &cell("a", 1.), "1");
-        save_and_open(&mut held, "a.report.docx");
+        save_and_open(&mut held, "a.slidereport");
         assert_eq!(places(&held.doc).len(), 1);
     }
 
@@ -1650,7 +1650,7 @@ mod tests {
         para.insert_object(at.off, start, &look).unwrap();
         para.insert_object(at.off + MARK, InlineObject::FieldEnd, &look)
             .unwrap();
-        save_and_open(&mut session, "a.report.docx");
+        save_and_open(&mut session, "a.slidereport");
         drop_deleted(&mut session);
         assert!(report(&session.doc).unwrap().cell("a").is_some());
         assert_eq!(session.doc.custom_prop("Slide.a"), Some("1"));

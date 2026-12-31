@@ -38,7 +38,7 @@ fn start_again(window: &mut Window, files: &[&str]) -> bool {
 #[test]
 fn one_program_has_all_reports() {
     let dir = tempfile::tempdir().unwrap();
-    let [one, two] = ["Επιστολή.report.docx", "two.report.docx"].map(|name| dir.path().join(name));
+    let [one, two] = ["Επιστολή.report.docx", "two.slidereport"].map(|name| dir.path().join(name));
     written(&one, "One");
     written(&two, "Two");
     let [one, two] = [&one, &two].map(|path| path.to_str().unwrap());
@@ -57,9 +57,9 @@ fn one_program_has_all_reports() {
         assert_eq!((window.text().as_str(), count(&window)), ("", 3));
     }
     // What cannot be opened is said here, as there is no other window for that.
-    let gone = dir.path().join("gone.report.docx");
+    let gone = dir.path().join("gone.slidereport");
     assert!(start_again(&mut window, &[gone.to_str().unwrap()]));
-    assert!(window.shows("gone.report.docx"));
+    assert!(window.shows("gone.slidereport"));
 }
 
 #[test]

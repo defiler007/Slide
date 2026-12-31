@@ -609,6 +609,6 @@ impl Client {
 
     /// Where a report of the project would be.
     pub(crate) fn report(&self) -> PathBuf {
-        docs_dir(&self.root).join("Letter.report.docx")
+        docs_dir(&self.root).join("Letter.slidereport")
     }
 }
