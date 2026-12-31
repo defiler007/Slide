@@ -133,7 +133,8 @@ pub(crate) fn drop_deleted(session: &mut Session) {
     let Ok(mut report) = report(&session.doc) else {
         return;
     };
-    if session.can_undo() {
+    // Properties with such names are of someone else where there never were cells.
+    if session.can_undo() || session.doc.custom_prop(RECORD).is_none() {
         return;
     }
     let wanted = needed(&session.doc, &report, None);
@@ -272,7 +273,7 @@ pub(crate) fn show(
 
 /// Takes what is in cells of checklists now. What is not said of others stays, as long as a formula
 /// names them. Whether anything is new.
-fn add_places(report: &mut Report, now: &[Place]) -> bool {
+pub(crate) fn add_places(report: &mut Report, now: &[Place]) -> bool {
     let before = std::mem::take(&mut report.places);
     let is_other = |held: &&Place| now.iter().all(|place| place.link != held.link);
     let mut all = now.to_vec();
@@ -1711,6 +1712,15 @@ mod tests {
         drop_deleted(&mut session);
         assert!(report(&session.doc).unwrap().cell("a").is_some());
         assert_eq!(session.doc.custom_prop("Slide.a"), Some("1"));
+    }
+
+    #[test]
+    fn properties_of_others_stay() {
+        let mut session = session();
+        session.doc.set_custom_prop("Slide.Master", "Blue");
+        save_and_open(&mut session, "plain.docx");
+        drop_deleted(&mut session);
+        assert_eq!(session.doc.custom_prop("Slide.Master"), Some("Blue"));
     }
 
     #[test]

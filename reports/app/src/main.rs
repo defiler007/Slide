@@ -18,6 +18,7 @@ mod first_theme;
 mod gpu_limits;
 mod gpu_memory;
 mod joint;
+mod known;
 mod network;
 mod prefs;
 mod region;
