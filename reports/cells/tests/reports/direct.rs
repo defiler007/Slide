@@ -10,7 +10,7 @@ use reports_cells::{Named, Standing};
 use super::*;
 
 /// The table as in Slide: `LOA`, with 2400000, 5% and what they come to in B.
-fn client() -> Client {
+pub(super) fn client() -> Client {
     let client = Client::new();
     let kind = AnswerType::Table;
     update_step(&client.path, &client.table, "LOA", "Loans", kind, &me()).unwrap();
@@ -22,7 +22,7 @@ fn source(client: &Client) -> Snapshot {
 }
 
 /// Adds a cell with a formula that may name checklists.
-fn direct(client: &Client, report: &mut Report, id: &str, typed: &str) {
+pub(super) fn direct(client: &Client, report: &mut Report, id: &str, typed: &str) {
     let source = source(client);
     let names = Names::new(report, Some(&source), &GREEK);
     let formula = names.read(typed).unwrap();
@@ -32,7 +32,7 @@ fn direct(client: &Client, report: &mut Report, id: &str, typed: &str) {
 }
 
 /// The report after it showed what is in the project, as the program keeps it.
-fn seen(client: &Client, report: &Report) -> Report {
+pub(super) fn seen(client: &Client, report: &Report) -> Report {
     let (source, mut out) = (source(client), report.clone());
     for (cell, shown) in out
         .cells

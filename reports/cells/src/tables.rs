@@ -10,7 +10,7 @@ use arke_project::{
     Answer, AnswerType, Checklist, Setup, Step, Table, TableCell, TableColumn, TableRow,
 };
 
-use crate::record::Value;
+use crate::record::{Value, truth};
 
 /// A step with a table. The rows are given with their ids.
 pub(crate) fn table(id: &str, columns: &[String], rows: Vec<(String, Vec<TableCell>)>) -> Step {
@@ -83,6 +83,7 @@ pub(crate) fn literal(value: &Value) -> TableCell {
     let text = match value {
         Value::Empty => String::new(),
         Value::Text(text) => format!("'{text}"),
+        Value::Truth(is) => format!("={}", truth(*is)),
         // As a formula it keeps all its digits: a number that is typed has fifteen.
         Value::Number(number, _) => format!("={number}"),
         // What goes on with it has the same fault.

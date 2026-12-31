@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
-use arke_project::{CellId, Fault, Figure, Shape, is_formula};
+use arke_project::{CellId, Fault, Figure, Shape, goes_by_time, is_formula};
 use serde::{Deserialize, Serialize};
 
 use crate::links::{self, Piece};
@@ -112,6 +112,22 @@ impl Report {
         first.chain(rest.map(|cell| cell.id.as_str())).collect()
     }
 
+    /// These cells from top to bottom, if they stand below each other in the text and in another
+    /// order here. A formula calls them `R1:R3` then, so that has to be what it works with: the
+    /// first one is not the same for all functions.
+    pub(crate) fn as_in_text<'a>(&self, ids: &[&'a str]) -> Option<Vec<&'a str>> {
+        let numbered = self.numbered();
+        let at = |id: &str| numbered.iter().position(|held| *held == id);
+        let places: Vec<(usize, &str)> = ids
+            .iter()
+            .map(|id| Some((at(id)?, *id)))
+            .collect::<Option<_>>()?;
+        let mut sorted = places.clone();
+        sorted.sort_unstable();
+        let is_whole = sorted.windows(2).all(|two| two[1].0 == two[0].0 + 1);
+        (is_whole && sorted != places).then(|| sorted.into_iter().map(|(_, id)| id).collect())
+    }
+
     /// What the cell is called in formulas, such as `R2`.
     pub fn name(&self, id: &str) -> Option<String> {
         let at = self.numbered().iter().position(|held| *held == id)?;
@@ -131,6 +147,12 @@ impl Report {
     /// The cells of checklists that formulas name, each of them once.
     pub(crate) fn direct(&self) -> BTreeSet<&str> {
         self.cells.iter().flat_map(Cell::direct).collect()
+    }
+
+    /// Whether one of its own formulas can come to something else with nothing changed but the time.
+    pub(crate) fn goes_by_time(&self) -> bool {
+        let mut formulas = self.cells.iter().flat_map(Cell::formulas);
+        formulas.any(goes_by_time)
     }
 
     /// What was in cells of a checklist last.
@@ -284,6 +306,9 @@ impl When {
     /// Whether `value` is so to `limit`. What has no sense, such as a text below a number, does not
     /// hold.
     pub fn holds(self, value: &Value, limit: &Value) -> bool {
+        if let Value::Truth(is) = value {
+            return self.holds(&Value::Text(truth(*is).to_owned()), limit);
+        }
         let order = match (value, limit) {
             (Value::Number(value, _), Value::Number(limit, _)) => {
                 // What was worked out has traces of rounding, which nobody sees.
@@ -359,6 +384,8 @@ pub enum Value {
     Empty,
     /// A text.
     Text(String),
+    /// What a formula says is so or not. It is shown as a text, but formulas tell them apart.
+    Truth(bool),
     /// A number, and how it is written.
     Number(f64, Shape),
     /// No result, with the sign for it that spreadsheets have.
@@ -371,9 +398,14 @@ impl Value {
         match self {
             Self::Empty => true,
             Self::Text(text) => text.trim().is_empty(),
-            Self::Number(..) | Self::Fault(_) => false,
+            Self::Truth(_) | Self::Number(..) | Self::Fault(_) => false,
         }
     }
+}
+
+/// What the engine calls something that is so or not.
+pub(crate) const fn truth(is: bool) -> &'static str {
+    if is { "TRUE" } else { "FALSE" }
 }
 
 impl From<&Value> for Figure {
@@ -381,6 +413,7 @@ impl From<&Value> for Figure {
         match value {
             Value::Empty => Self::Empty,
             Value::Text(text) => Self::Text(text.clone()),
+            Value::Truth(is) => Self::Text(truth(*is).to_owned()),
             Value::Number(number, shape) => Self::Number(*number, *shape),
             Value::Fault(sign) => Self::Fault(Fault::of(sign)),
         }
