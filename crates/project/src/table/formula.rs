@@ -1769,6 +1769,13 @@ struct Asked {
     puts: Vec<((u32, i32, i32), Put)>,
     /// The minute it was asked in: some functions are about the time.
     minute: u64,
+    /// The time zone that they tell it in.
+    zone: String,
+}
+
+/// The time zone of this PC, by the name that the engine knows it by. Without one it is `UTC`.
+fn zone_here() -> String {
+    iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".to_owned())
 }
 
 type Known = VecDeque<(Asked, Arc<Vec<Figure>>)>;
@@ -1785,6 +1792,7 @@ fn figures_of(sheets: Vec<String>, puts: Vec<((u32, i32, i32), Put)>) -> Option<
         sheets,
         puts,
         minute: now.map_or(0, |now| now.as_secs() / 60),
+        zone: zone_here(),
     };
     let known = |held: &Known| {
         let held = held.iter().find(|(was, _)| *was == asked)?;
@@ -1803,7 +1811,9 @@ fn figures_of(sheets: Vec<String>, puts: Vec<((u32, i32, i32), Put)>) -> Option<
 }
 
 fn engine(asked: &Asked) -> Result<Vec<Figure>, String> {
-    let mut model = Model::new_empty("book", "en", "UTC", "en")?;
+    // Without a model no formula would have a result, just for a zone that the engine lacks.
+    let mut model = Model::new_empty("book", "en", &asked.zone, "en")
+        .or_else(|_| Model::new_empty("book", "en", "UTC", "en"))?;
     for name in &asked.sheets {
         model.add_sheet(name)?;
     }
@@ -1901,6 +1911,11 @@ impl Local {
                 _ => {}
             }
             let next_digit = chars.peek().is_some_and(char::is_ascii_digit);
+            // Without a digit before it, the comma would be read as the one between two values.
+            let begins = c == '.' && next_digit && self.before == Before::Other;
+            if begins && self.comma && !self.quoted && self.depth == 0 {
+                out.push('0');
+            }
             let shown = match c {
                 ',' if self.comma && !self.quoted && self.depth == 0 => ';',
                 '.' if self.comma
@@ -2274,4 +2289,56 @@ pub(crate) fn by_mother<'a>(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::panic,
+        reason = "a test may stop at the first thing that is not as it should be"
+    )]
+
+    use super::*;
+
+    /// What a formula comes to in a time zone.
+    fn told(formula: &str, zone: &str) -> f64 {
+        let asked = Asked {
+            sheets: vec!["T1".to_owned()],
+            puts: vec![((1, 1, 1), Put::Formula(formula.to_owned()))],
+            minute: 0,
+            zone: zone.to_owned(),
+        };
+        match engine(&asked).unwrap()[0] {
+            Figure::Number(number, _) => number,
+            ref other => panic!("{formula} in {zone}: {other:?}"),
+        }
+    }
+
+    /// The day begins 26 hours apart in these two, so it is never the same day in both.
+    #[test]
+    fn a_formula_tells_the_day_of_its_time_zone() {
+        let (first, last) = ("Pacific/Kiritimati", "Etc/GMT+12");
+        assert!(told("=TODAY()", first) > told("=TODAY()", last));
+        let apart = told("=NOW()", first) - told("=NOW()", last);
+        assert!((apart * 24. - 26.).abs() < 0.1, "{apart}");
+    }
+
+    #[test]
+    fn a_zone_that_the_engine_lacks_leaves_the_results() {
+        let apart = told("=NOW()", "Atlantis/Capital") - told("=NOW()", "UTC");
+        assert!(apart.abs() < 0.01, "{apart}");
+    }
+
+    /// Where the PC is in the zone `UTC` this says nothing.
+    #[test]
+    fn formulas_go_by_the_zone_of_the_pc() {
+        let puts = vec![((1, 1, 1), Put::Formula("=NOW()".to_owned()))];
+        let made = figures_of(vec!["T1".to_owned()], puts).unwrap();
+        let Figure::Number(now, _) = made[0] else {
+            panic!("{made:?}");
+        };
+        let here = told("=NOW()", &iana_time_zone::get_timezone().unwrap());
+        assert!((now - here).abs() < 0.01, "{now} and {here}");
+    }
 }

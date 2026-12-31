@@ -495,6 +495,19 @@ fn what_cannot_be_read_is_refused() {
         let again = book.read(&step.id, &cell, &shown, &GREEK);
         assert_eq!(again, Ok(kept), "{typed} is shown as {shown}");
     }
+    // A number that begins with its point gets a digit before the comma, which would be the one
+    // between two values.
+    for (typed, shown, again) in [
+        ("=MAX(A1,.5)", "=MAX(A1;0,5)", "=MAX(A1,0.5)"),
+        ("=A1*.5+.25", "=A1*0,5+0,25", "=A1*0.5+0.25"),
+        ("=.5", "=0,5", "=0.5"),
+        ("=A1&\".5\"", "=A1&\".5\"", "=A1&\".5\""),
+        ("=SUM({.5,2})", "=SUM({.5,2})", "=SUM({.5,2})"),
+    ] {
+        let kept = read(typed).unwrap_or_else(|bad| panic!("{typed}: {bad:?}"));
+        assert_eq!(book.typed(&step.id, &cell, &kept, &GREEK), shown);
+        assert_eq!(greek(shown), read(again).unwrap(), "{typed}");
+    }
 }
 
 #[test]

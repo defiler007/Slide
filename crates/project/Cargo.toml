@@ -9,6 +9,8 @@ publish.workspace = true
 [dependencies]
 argon2.workspace = true
 crc32fast.workspace = true
+# In which time zone formulas tell the day and the time
+iana-time-zone.workspace = true
 ironcalc_base.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
