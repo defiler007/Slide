@@ -8,10 +8,12 @@
 use egui::scroll_area::{DragScroll, ScrollSource};
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
-    Align2, Color32, Event, PointerButton, Pos2, Rect, Role, ScrollArea, Sense, Ui, Vec2,
-    WidgetInfo,
+    Align2, Color32, Event, Key, PointerButton, Pos2, Rect, Role, ScrollArea, Ui, Vec2, WidgetInfo,
 };
 use reports_cells::{StepChoice, cell_name};
+
+use super::super::ring;
+use super::walk::{PAGE, Walk};
 
 /// A row and a column, from 0.
 pub(super) type At = (usize, usize);
@@ -56,6 +58,56 @@ pub(super) fn widths(ui: &Ui, step: &StepChoice) -> Vec<f32> {
     (0..columns).map(widest).collect()
 }
 
+/// Where the keys are in a table: from a cell to another one.
+#[derive(Clone, Copy)]
+pub(super) struct Keys {
+    pub(super) walk: Walk,
+    pub(super) at: [At; 2],
+    /// They came to the last one now.
+    pub(super) came: bool,
+}
+
+/// Goes through the cells of a table by key, as in a spreadsheet: with Shift the cells from where it
+/// began are meant.
+pub(super) fn go(ui: &Ui, step: &StepChoice, at: &mut [At; 2]) {
+    let key = ui.input(|input| {
+        input.events.iter().find_map(|event| match event {
+            Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => Some((*key, *modifiers)),
+            _ => None,
+        })
+    });
+    let Some((key, held)) = key else {
+        return;
+    };
+    let (row, column) = at[1];
+    let end = |row: usize| {
+        step.rows
+            .get(row)
+            .map_or(0, |row| row.len().saturating_sub(1))
+    };
+    let last = step.rows.len().saturating_sub(1);
+    let to = match key {
+        Key::ArrowUp => (row.saturating_sub(1), column),
+        Key::ArrowDown => (row + 1, column),
+        Key::ArrowLeft => (row, column.saturating_sub(1)),
+        Key::ArrowRight => (row, column + 1),
+        Key::PageUp => (row.saturating_sub(PAGE), column),
+        Key::PageDown => (row + PAGE, column),
+        Key::Home if held.command => (0, 0),
+        Key::Home => (row, 0),
+        Key::End if held.command => (last, end(last)),
+        Key::End => (row, end(row)),
+        _ => return,
+    };
+    let to = (to.0.min(last), to.1.min(end(to.0.min(last))));
+    *at = [if held.shift { at[0] } else { to }, to];
+}
+
 /// Shows the table with the cells from one to the other of `picked` marked, and goes there first if
 /// it `reveals` them.
 pub(super) fn show(
@@ -64,6 +116,7 @@ pub(super) fn show(
     widths: &[f32],
     picked: Option<[At; 2]>,
     reveals: bool,
+    keys: Keys,
 ) -> Option<Hit> {
     let size = Vec2::new(
         NUMBERS + widths.iter().sum::<f32>() + 1.,
@@ -84,6 +137,7 @@ pub(super) fn show(
                 step,
                 widths,
                 picked,
+                keys,
                 corner: ui.min_rect().min,
                 view: view.translate(ui.min_rect().min.to_vec2()),
             };
@@ -91,6 +145,11 @@ pub(super) fn show(
             table.heads(ui);
             if reveals && let Some([at, _]) = picked {
                 ui.scroll_to_rect(table.rect(at), Some(egui::Align::Center));
+            } else if keys.came {
+                // What is under the letters and the numbers is not seen.
+                let at = table.rect(keys.at[1]);
+                let under = Vec2::new(NUMBERS, ROW);
+                ui.scroll_to_rect(Rect::from_min_max(at.min - under, at.max), None);
             }
             hit
         })
@@ -141,6 +200,7 @@ struct Table<'a> {
     step: &'a StepChoice,
     widths: &'a [f32],
     picked: Option<[At; 2]>,
+    keys: Keys,
     corner: Pos2,
     /// What is seen, on the screen.
     view: Rect,
@@ -213,7 +273,7 @@ impl Table<'_> {
                 }
                 let name = cell_name(column, row);
                 let id = ui.scope_id().with(at);
-                let cell = ui.interact(seen, id, Sense::click());
+                let cell = ui.interact(seen, id, Walk::SENSE);
                 let is_picked = self.is_picked(at);
                 cell.widget_info(|| {
                     let value = if text.is_empty() { "empty" } else { text };
@@ -224,14 +284,22 @@ impl Table<'_> {
                 if let Some(shift) = press.filter(|_| cell.is_pointer_button_down_on()) {
                     hit = Some(if shift { Hit::UpTo(at) } else { Hit::One(at) });
                 } else if cell.clicked() && !ui.input(|input| input.pointer.any_released()) {
-                    // With a key.
+                    // By what reads the screen aloud.
                     hit = Some(Hit::One(at));
                 }
                 let is_cut = draw(ui, rect, text, is_picked, cell.hovered(), body);
+                if self.keys.walk.has_keys && self.keys.at[1] == at {
+                    self.keys.walk.tell(&cell);
+                }
                 if is_cut {
                     cell.on_hover_text(text);
                 }
             }
+        }
+        if self.keys.walk.has_keys {
+            let [from, to] = self.keys.at.map(|at| self.rect(at));
+            let painter = ui.painter().with_clip_rect(ui.clip_rect().intersect(body));
+            ring(&painter, ui.visuals(), from.union(to));
         }
         // It goes on where it began, also outside of the table, which moves along.
         let began = ui.scope_id().with("began");

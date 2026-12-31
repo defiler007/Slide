@@ -367,6 +367,20 @@ impl Window {
         fields.swap_remove(at).1
     }
 
+    /// The control that has the keys, by its name, or by its role if it has none.
+    pub(crate) fn focused(&mut self) -> String {
+        let tree = self.tree();
+        let key = focused(&tree);
+        let called = name(&tree, key).filter(|name| !name.is_empty());
+        called.map_or_else(|| format!("{:?}", tree.role_of(key)), str::to_owned)
+    }
+
+    /// Where the control that has the keys is.
+    pub(crate) fn focused_at(&mut self) -> Pos2 {
+        let tree = self.tree();
+        tree.bounds_of(focused(&tree)).unwrap().center()
+    }
+
     /// The names of all controls, for a message.
     fn controls(&mut self) -> Vec<String> {
         let (tree, keys) = self.all();
@@ -616,4 +630,13 @@ impl Client {
     pub(crate) fn report(&self) -> PathBuf {
         docs_dir(&self.root).join("Letter.slidereport")
     }
+}
+
+/// What has the keys. Of a list it is the line that they are at, as for who hears the screen.
+fn focused(tree: &AccessTree) -> NodeKey {
+    let key = tree.focused_key();
+    let mut nodes = tree.update().nodes.iter();
+    let list = nodes.find(|(id, _)| id.0 == key.raw());
+    let line = list.and_then(|(_, node)| node.active_descendant());
+    line.map_or(key, |line| NodeKey::from_raw(line.0))
 }

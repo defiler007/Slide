@@ -6,13 +6,16 @@
 //! project, its tags, and the cells that are in the report already.
 
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Align, Button, Layout, Response, RichText, ScrollArea, TextStyle, Ui, Vec2};
+use egui::{
+    Align, Button, Id, Key, Layout, Rect, Response, RichText, Role, ScrollArea, TextStyle, Ui, Vec2,
+};
 use reports_cells::{Figure, ListChoice, Named, Part, StepChoice};
 
 use super::super::field::Stands;
 use super::super::functions::{FUNCTIONS, Function, Kind};
-use super::super::{cut, fold, short};
-use super::grid::{self, Hit};
+use super::super::{call, cut, fold, short};
+use super::grid::{self, At, Hit};
+use super::walk::{Walk, go_to, pressed};
 use super::{InsertDialog, Target};
 
 /// What the functions take of the width.
@@ -25,6 +28,18 @@ pub(super) enum Page {
     Checklists,
     Tags,
     Report,
+}
+
+/// The arrows of a list.
+const UP_AND_DOWN: [Key; 2] = [Key::ArrowUp, Key::ArrowDown];
+
+fn functions_id() -> Id {
+    Id::unique("slide-functions")
+}
+
+/// One for all that is shown on the right, so that the keys stay there when something else is.
+fn values_id() -> Id {
+    Id::unique("slide-values")
 }
 
 const PAGES: [(&str, Page); 3] = [
@@ -48,6 +63,12 @@ pub(super) struct View {
     widths: Option<(String, Vec<f32>)>,
     /// The cells that were picked before the window opened are to be seen.
     reveals: bool,
+    /// Where the keys are: at which function, sign, and line on the right.
+    function_at: String,
+    pub(super) sign_at: String,
+    at: String,
+    /// The cells of a step that they go through.
+    cells: (String, [At; 2]),
 }
 
 impl View {
@@ -55,6 +76,7 @@ impl View {
     pub(super) fn forget(&mut self) {
         (self.list, self.step) = (None, None);
         (self.found, self.widths) = (None, None);
+        self.cells = Default::default();
     }
 
     /// Opens what the first part of a formula is from.
@@ -117,7 +139,8 @@ fn line(ui: &mut Ui, is_on: bool, (word, stands): (&str, Option<Stands>), rest: 
         job.append("  ", 0., of(TextStyle::Body, plain));
     }
     job.append(rest, 0., of(TextStyle::Body, plain));
-    ui.add(Button::selectable(is_on, job).truncate())
+    let line = Button::selectable(is_on, job).truncate();
+    ui.add(line.sense(Walk::SENSE))
 }
 
 fn heading(ui: &mut Ui, text: &str) {
@@ -126,20 +149,31 @@ fn heading(ui: &mut Ui, text: &str) {
 }
 
 /// Shows a list that takes all the room that is left.
-fn list<R>(ui: &mut Ui, id: &str, show: impl FnOnce(&mut Ui) -> R) -> R {
-    let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
+fn list<R>(ui: &mut Ui, id: Id, name: &str, show: impl FnOnce(&mut Ui, Walk) -> R) -> R {
+    let walk = Walk::new(
+        ui,
+        id,
+        ui.available_rect_before_wrap(),
+        (Role::ListBox, name),
+    );
+    let area = ScrollArea::vertical().id_salt(name).auto_shrink(false);
     let shown = area.show(ui, |ui| {
-        ui.with_layout(Layout::top_down_justified(Align::Min), show)
-            .inner
+        let lines = Layout::top_down_justified(Align::Min);
+        ui.with_layout(lines, |ui| show(ui, walk)).inner
     });
     shown.inner
 }
 
-fn search(ui: &mut Ui, text: &mut String, hint: &str) {
+/// Shows a field to search `list` with. The arrow down goes on there.
+fn search(ui: &mut Ui, text: &mut String, hint: &str, list: Id) {
     let field = egui::TextEdit::singleline(text)
         .hint_text(hint)
         .background_color(ui.visuals().widgets.inactive.bg_fill);
-    ui.add(field.desired_width(f32::INFINITY));
+    let field = ui.add(field.desired_width(f32::INFINITY));
+    call(&field, hint);
+    if field.has_focus() && pressed(ui, Key::ArrowDown) {
+        go_to(ui, list);
+    }
 }
 
 /// What a line in a list of steps is about.
@@ -147,6 +181,30 @@ enum Line<'a> {
     Heading(String),
     List(&'a ListChoice),
     Step(&'a StepChoice),
+}
+
+impl Line<'_> {
+    /// What it is told by, if anything can be done with it.
+    fn id(&self) -> Option<&str> {
+        match self {
+            Self::Heading(_) => None,
+            Self::List(list) => Some(&list.id),
+            Self::Step(step) => Some(&step.id),
+        }
+    }
+}
+
+/// Moves the keys to what is on the right, or to the functions if there is no list.
+pub(super) fn go_to_lists(ui: &Ui) {
+    let is_there = ui.ctx().read_response(values_id()).is_some();
+    go_to(
+        ui,
+        if is_there {
+            values_id()
+        } else {
+            functions_id()
+        },
+    );
 }
 
 impl InsertDialog {
@@ -172,14 +230,23 @@ impl InsertDialog {
 
     fn functions(&mut self, ui: &mut Ui) {
         ui.label(RichText::new("Functions").strong());
-        search(ui, &mut self.view.function, "Find a function");
+        search(
+            ui,
+            &mut self.view.function,
+            "Find a function",
+            functions_id(),
+        );
         let wanted = fold(self.view.function.trim());
         let holds = |function: &&Function| {
             let told = [function.name, function.about, function.kind.label()];
             told.iter().any(|text| fold(text).contains(&wanted))
         };
-        let clicked = list(ui, "functions", |ui| {
+        let clicked = list(ui, functions_id(), "List of functions", |ui, walk| {
             let (mut kind, mut clicked) = (None, None);
+            let names = FUNCTIONS.iter().filter(holds).map(|function| function.name);
+            let at = &mut self.view.function_at;
+            let came = walk.among(ui, names, at, UP_AND_DOWN);
+            let takes = walk.takes(ui);
             for function in FUNCTIONS.iter().filter(holds) {
                 if kind != Some(function.kind) {
                     kind = Some(function.kind);
@@ -187,7 +254,9 @@ impl InsertDialog {
                 }
                 let line = line(ui, false, (function.name, None), function.about);
                 let told = format!("{}\n{}", function.sample_in(self.style), function.about);
-                if line.on_hover_text(told).clicked() {
+                let is_at = walk.has_keys && *at == function.name;
+                mark(ui, walk, &line, is_at, came);
+                if line.on_hover_text(told).clicked() || is_at && takes {
                     clicked = Some(function);
                 }
             }
@@ -225,16 +294,18 @@ impl InsertDialog {
                 ui.selectable_value(&mut self.view.page, page, name);
             }
         });
+        let mut at = std::mem::take(&mut self.view.at);
         let picked = match self.view.page {
             Page::Checklists => {
                 let lists = std::mem::take(&mut self.lists);
-                let picked = self.checklists(ui, &lists);
+                let picked = self.checklists(ui, &lists, &mut at);
                 self.lists = lists;
                 picked
             }
-            Page::Tags => self.tags(ui),
-            Page::Report => self.cells(ui),
+            Page::Tags => self.tags(ui, &mut at),
+            Page::Report => self.cells(ui, &mut at),
         };
+        self.view.at = at;
         if let Some(picked) = picked {
             self.pick(ui.ctx(), picked);
         }
@@ -247,7 +318,7 @@ impl InsertDialog {
             .map(|last| &last.what)
     }
 
-    fn checklists(&mut self, ui: &mut Ui, lists: &[ListChoice]) -> Option<Target> {
+    fn checklists(&mut self, ui: &mut Ui, lists: &[ListChoice], at: &mut String) -> Option<Target> {
         if self.source.is_none() {
             ui.weak("Choose the folder of a Slide project to see its checklists.");
             return None;
@@ -259,12 +330,13 @@ impl InsertDialog {
         if let Some((list, step)) = self.view.step.as_ref().and_then(|id| step(lists, id)) {
             self.way(ui, lists, list, Some(step));
             ui.weak("Click a cell to use it, or drag over several.");
-            return self.table(ui, step);
+            return self.table(ui, step, at);
         }
         let hint = "Search codes, texts and answers";
-        search(ui, &mut self.view.search, hint);
+        search(ui, &mut self.view.search, hint, values_id());
         let wanted = fold(self.view.search.trim());
         let mut lines = Vec::new();
+        let mut is_inside = false;
         let mut open = self.view.list.as_ref();
         if lists.len() == 1 {
             open = Some(&lists[0].id);
@@ -286,6 +358,7 @@ impl InsertDialog {
             }
         } else if let Some(open) = open {
             self.way(ui, lists, open, None);
+            is_inside = lists.len() > 1;
             lines.extend(open.steps.iter().map(Line::Step));
         } else {
             let mut folder = "";
@@ -302,7 +375,18 @@ impl InsertDialog {
                 lines.push(Line::List(list));
             }
         }
-        self.lines(ui, &lines)
+        let room = ui.available_rect_before_wrap();
+        let walk = Walk::new(
+            ui,
+            values_id(),
+            room,
+            (Role::ListBox, "Checklists and steps"),
+        );
+        if is_inside && walk.goes_back(ui) {
+            *at = self.view.list.take().unwrap_or_default();
+            return None;
+        }
+        self.lines(ui, &lines, walk, at)
     }
 
     /// Looks for the steps with what is searched, once.
@@ -354,7 +438,15 @@ impl InsertDialog {
         });
     }
 
-    fn lines(&mut self, ui: &mut Ui, lines: &[Line]) -> Option<Target> {
+    fn lines(
+        &mut self,
+        ui: &mut Ui,
+        lines: &[Line],
+        walk: Walk,
+        at: &mut String,
+    ) -> Option<Target> {
+        let came = walk.among(ui, lines.iter().filter_map(Line::id), at, UP_AND_DOWN);
+        let takes = walk.takes(ui);
         let picked = self.picked().cloned();
         let mut clicked = None;
         // What is in the step is seen too, however much it asks for.
@@ -363,8 +455,16 @@ impl InsertDialog {
         let area = ScrollArea::vertical().id_salt("steps").auto_shrink(false);
         // There may be thousands.
         area.show_rows(ui, height, lines.len(), |ui, seen| {
+            if came && let Some(row) = lines.iter().position(|line| line.id() == Some(at)) {
+                ui.scroll_to_rect(rect_of(ui, height, row, seen.start), None);
+            }
             ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
                 for shown in &lines[seen] {
+                    let is_at = walk.has_keys && shown.id() == Some(at);
+                    let done = |ui: &Ui, line: &Response| {
+                        mark(ui, walk, line, is_at, false);
+                        line.clicked() || is_at && takes
+                    };
                     let size = Vec2::new(ui.available_width(), height);
                     ui.allocate_ui(size, |ui| match shown {
                         Line::Heading(text) => {
@@ -373,7 +473,8 @@ impl InsertDialog {
                             );
                         }
                         Line::List(list) => {
-                            if line(ui, false, ("", None), &list.title).clicked() {
+                            let line = line(ui, false, ("", None), &list.title);
+                            if done(ui, &line) {
                                 self.view.list = Some(list.id.clone());
                             }
                         }
@@ -386,7 +487,8 @@ impl InsertDialog {
                             };
                             let is_on = picked.as_ref() == Some(&what);
                             let text = format!("{}  →  {}", told(step, letters), short(answer));
-                            if line(ui, is_on, ("", None), &text).clicked() {
+                            let line = line(ui, is_on, ("", None), &text);
+                            if done(ui, &line) {
                                 clicked = Some(what);
                             }
                         }
@@ -394,7 +496,8 @@ impl InsertDialog {
                             let columns = step.rows.iter().map(Vec::len).max().unwrap_or(0);
                             let size = format!("table of {columns} × {}  ›", step.rows.len());
                             let text = format!("{}  {size}", told(step, letters));
-                            if line(ui, false, ("", None), &text).clicked() {
+                            let line = line(ui, false, ("", None), &text);
+                            if done(ui, &line) {
                                 self.view.step = Some(step.id.clone());
                             }
                         }
@@ -406,7 +509,14 @@ impl InsertDialog {
     }
 
     /// The table of a step.
-    fn table(&mut self, ui: &mut Ui, step: &StepChoice) -> Option<Target> {
+    fn table(&mut self, ui: &mut Ui, step: &StepChoice, at: &mut String) -> Option<Target> {
+        let room = ui.available_rect_before_wrap();
+        let walk = Walk::new(ui, values_id(), room, (Role::Grid, "Table"));
+        if walk.goes_back(ui) {
+            step.id.clone_into(at);
+            self.view.step = None;
+            return None;
+        }
         let held = self.view.widths.as_ref();
         if held.is_none_or(|(id, _)| *id != step.id) {
             self.view.widths = Some((step.id.clone(), grid::widths(ui, step)));
@@ -415,18 +525,35 @@ impl InsertDialog {
             Target::Cells { step: id, from, to } if *id == step.id => Some([*from, *to]),
             _ => None,
         });
+        if self.view.cells.0 != step.id {
+            self.view.cells = (step.id.clone(), picked.unwrap_or_default());
+        }
+        let cells = &mut self.view.cells.1;
+        if walk.has_keys {
+            grid::go(ui, step, cells);
+        }
+        let keys = grid::Keys {
+            walk,
+            at: *cells,
+            came: walk.came(ui, &format!("{} {:?}", step.id, cells[1])),
+        };
+        let takes = walk.takes(ui);
         let reveals = std::mem::take(&mut self.view.reveals);
         let widths = self.view.widths.as_ref().map(|(_, widths)| widths);
-        let hit = grid::show(ui, step, widths?, picked, reveals)?;
+        let hit = grid::show(ui, step, widths?, picked, reveals, keys);
         let (from, to) = match hit {
-            Hit::One(at) => (at, at),
-            Hit::UpTo(at) => (picked.map_or(at, |[from, _]| from), at),
-            Hit::Done => {
+            None if takes => (keys.at[0], keys.at[1]),
+            None => return None,
+            Some(Hit::One(at)) => (at, at),
+            Some(Hit::UpTo(at)) => (picked.map_or(at, |[from, _]| from), at),
+            Some(Hit::Done) => {
                 // The formula had to give up the caret for the click.
                 self.goes_on = true;
                 return None;
             }
         };
+        // The keys go on where the mouse was.
+        self.view.cells.1 = [from, to];
         Some(Target::Cells {
             step: step.id.clone(),
             from,
@@ -434,7 +561,7 @@ impl InsertDialog {
         })
     }
 
-    fn tags(&self, ui: &mut Ui) -> Option<Target> {
+    fn tags(&self, ui: &mut Ui, at: &mut String) -> Option<Target> {
         let mut tags: Vec<_> = self.report.tags.iter().collect();
         if tags.is_empty() {
             ui.label(if self.source.is_some() {
@@ -447,8 +574,11 @@ impl InsertDialog {
         }
         tags.sort_by_key(|tag| tag.name.to_lowercase());
         let picked = self.picked();
-        list(ui, "tags", |ui| {
+        list(ui, values_id(), "List of tags", |ui, walk| {
             let mut clicked = None;
+            let names = tags.iter().map(|tag| tag.name.as_str());
+            let came = walk.among(ui, names, at, UP_AND_DOWN);
+            let takes = walk.takes(ui);
             for tag in tags {
                 let [sum, count] =
                     [&tag.sum, &tag.count].map(|of| Figure::from(of).shown(None, &self.style));
@@ -456,7 +586,10 @@ impl InsertDialog {
                 let told = format!("{count} {cells}, sum {sum}");
                 let is_on = matches!(picked, Some(Target::Tag(name)) if *name == tag.name);
                 let name = (tag.name.as_str(), Some(Stands::Tag));
-                if line(ui, is_on, name, &told).clicked() {
+                let line = line(ui, is_on, name, &told);
+                let is_at = walk.has_keys && *at == tag.name;
+                mark(ui, walk, &line, is_at, came);
+                if line.clicked() || is_at && takes {
                     clicked = Some(Target::Tag(tag.name.clone()));
                 }
             }
@@ -465,7 +598,7 @@ impl InsertDialog {
     }
 
     /// The cells of the report.
-    fn cells(&self, ui: &mut Ui) -> Option<Target> {
+    fn cells(&self, ui: &mut Ui, at: &mut String) -> Option<Target> {
         let order = self.report.order.as_deref();
         let is_in_text = |id: &&str| order.is_none_or(|order| order.iter().any(|held| held == id));
         let others = |id: &&str| self.before.is_some() || *id != self.id;
@@ -476,13 +609,16 @@ impl InsertDialog {
             return None;
         }
         let picked = self.picked();
-        list(ui, "cells", |ui| {
+        list(ui, values_id(), "Cells of this report", |ui, walk| {
             let mut clicked = None;
-            for (at, id) in ids.into_iter().enumerate() {
+            let others = ids.iter().copied().filter(|id| *id != self.id);
+            let came = walk.among(ui, others, at, UP_AND_DOWN);
+            let takes = walk.takes(ui);
+            for (place, id) in ids.into_iter().enumerate() {
                 let Some(shown) = self.shown.iter().find(|shown| shown.id == id) else {
                     continue;
                 };
-                let name = format!("R{}", at + 1);
+                let name = format!("R{}", place + 1);
                 let name = (name.as_str(), Some(Stands::Report));
                 if id == self.id {
                     ui.add_enabled_ui(false, |ui| {
@@ -497,13 +633,34 @@ impl InsertDialog {
                 };
                 let told = format!("{}  →  {value}", short(&shown.label));
                 let is_on = matches!(picked, Some(Target::Report(held)) if held == id);
-                if line(ui, is_on, name, &told).clicked() {
+                let line = line(ui, is_on, name, &told);
+                let is_at = walk.has_keys && *at == id;
+                mark(ui, walk, &line, is_at, came);
+                if line.clicked() || is_at && takes {
                     clicked = Some(Target::Report(id.to_owned()));
                 }
             }
             clicked
         })
     }
+}
+
+/// Marks a line of a list if the keys are at it, and scrolls to it if they `came` there now.
+fn mark(ui: &Ui, walk: Walk, line: &Response, is_at: bool, came: bool) {
+    if is_at {
+        walk.mark(ui, line);
+        if came {
+            line.scroll_to_me(None);
+        }
+    }
+}
+
+/// Where a line is among lines of one height, of which `first` is the first that is seen.
+#[expect(clippy::cast_precision_loss, reason = "no list is that long")]
+fn rect_of(ui: &Ui, height: f32, line: usize, first: usize) -> Rect {
+    let each = height + ui.spacing().item_spacing.y;
+    let at = ui.max_rect().min + Vec2::new(0., (line as f32 - first as f32) * each);
+    Rect::from_min_size(at, Vec2::new(ui.available_width(), height))
 }
 
 /// The code of a step, and so many letters of its text.

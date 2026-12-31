@@ -18,9 +18,13 @@ use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{
     Dialog, DialogId, DialogOutput, DialogResult, DialogStack, Prompt, StackDialog, dialog_id,
 };
+use craft::ui::runtime::focus::Initial;
 use craft::ui::runtime::overlay::CloseReason;
 use craft::ui::sections::{DialogRole, FooterButton};
-use egui::{Color32, RichText, ScrollArea, Ui, Vec2};
+use egui::{
+    Color32, Id, Painter, Rect, Response, RichText, ScrollArea, Stroke, StrokeKind, Ui, Vec2,
+    Visuals,
+};
 use reports_cells::{
     BadEntry, BadFormula, Cell, ColorRule, Figure, Gone, Kind, Names, NumberStyle, Place,
     ProjectRef, Report, Shape, Shown, Standing, Tag, When, places_now, work_out,
@@ -76,7 +80,47 @@ fn body(ui: &mut Ui, size: Vec2, show: impl FnOnce(&mut Ui)) {
     ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
         ui.set_min_size(size);
         show(ui);
+        // The look of egui for it can hardly be told from that of what is chosen.
+        if let Some(at) = focused(ui)
+            && at.interact_rect.is_positive()
+            && !ui.ctx().text_edit_focused()
+        {
+            ring(ui.painter(), ui.visuals(), at.interact_rect.expand(3.));
+        }
     });
+}
+
+/// Gives a control without a text of its own a name for who hears the screen.
+fn call(control: &Response, name: &str) {
+    let ctx = &control.ctx;
+    ctx.accesskit_node_builder(control.id, |node| node.set_label(name));
+}
+
+/// Marks where the keys are.
+fn ring(painter: &Painter, look: &Visuals, at: Rect) {
+    let line = Stroke::new(2., look.strong_text_color());
+    painter.rect_stroke(at, 2., line, StrokeKind::Inside);
+}
+
+/// The control in this part of the dialog that has the keys, if a click does something there.
+fn focused(ui: &Ui) -> Option<Response> {
+    let id = ui.memory(egui::Memory::focused)?;
+    let at = ui.ctx().read_response(id)?;
+    let is_here = at.layer_id == ui.layer_id() && ui.min_rect().contains_rect(at.rect);
+    (is_here && at.sense.senses_click()).then_some(at)
+}
+
+/// Scrolls to the control that the keys came to, at the end of what can be scrolled.
+fn follow(ui: &Ui) {
+    let now = focused(ui);
+    let id = now.as_ref().map(|now| now.id);
+    let last = ui.data_mut(|data| {
+        let last = data.get_temp_mut_or_default::<Option<Id>>(ui.scope_id().with("focused"));
+        std::mem::replace(last, id)
+    });
+    if let Some(now) = now.filter(|_| last != id) {
+        ui.scroll_to_rect(now.rect.expand(4.), None);
+    }
 }
 
 /// What the keys are about before a dialog is shown.
@@ -476,7 +520,10 @@ impl PropertiesDialog {
         ScrollArea::vertical()
             .auto_shrink([false, true])
             .max_height(110.)
-            .show(ui, |ui| self.colors(ui));
+            .show(ui, |ui| {
+                self.colors(ui);
+                follow(ui);
+            });
         if ui.button("Add condition").clicked() {
             self.conditions.push(Condition {
                 when: When::Below,
@@ -521,7 +568,8 @@ impl PropertiesDialog {
                 }
             }
             if let Some(decimals) = &mut decimals {
-                ui.add(egui::DragValue::new(decimals).range(0..=DECIMALS));
+                let field = ui.add(egui::DragValue::new(decimals).range(0..=DECIMALS));
+                call(&field, "Decimals");
                 ui.label("decimals");
             }
         });
@@ -536,18 +584,29 @@ impl PropertiesDialog {
         for (ix, condition) in self.conditions.iter_mut().enumerate() {
             ui.horizontal_wrapped(|ui| {
                 let name_of = |when| CONDITIONS.iter().find(|(_, held)| *held == when);
-                egui::ComboBox::from_id_salt(("condition", ix))
+                let mut is_chosen = false;
+                let list = egui::ComboBox::from_id_salt(("condition", ix))
                     .width(90.)
                     .selected_text(name_of(condition.when).map_or("", |(name, _)| name))
                     .show_ui(ui, |ui| {
                         for (name, when) in CONDITIONS {
-                            ui.selectable_value(&mut condition.when, when, name);
+                            let line = ui.selectable_value(&mut condition.when, when, name);
+                            is_chosen |= line.clicked();
+                        }
+                        if is_chosen {
+                            // A click closes it, but a key does not.
+                            ui.close();
                         }
                     });
+                call(&list.response, "Condition");
+                if is_chosen {
+                    list.response.request_focus();
+                }
                 let limit = egui::TextEdit::singleline(&mut condition.limit)
                     .background_color(ui.visuals().widgets.inactive.bg_fill)
                     .desired_width(120.);
-                ui.add_enabled(condition.when != When::Empty, limit);
+                let limit = ui.add_enabled(condition.when != When::Empty, limit);
+                call(&limit, "Compare with");
                 for (name, color) in COLORS {
                     let [r, g, b] = color;
                     // White on the color is read in a light and in a dark window.
@@ -589,6 +648,7 @@ impl StackDialog for PropertiesDialog {
         let mut shown = Dialog::new("Cell Properties".to_owned())
             .buttons(footer("Change", is_good))
             .close_on_enter(is_good)
+            .initial_focus(Initial::First)
             .show(ui, |ui, _| body(ui, SIZE, |ui| self.body(ui)));
         keys.close(
             ui.ctx(),
@@ -734,6 +794,7 @@ impl ProjectDialog {
                     }
                 }
             }
+            follow(ui);
         });
     }
 }
@@ -753,6 +814,7 @@ impl StackDialog for ProjectDialog {
         let size = if has_more { SIZE } else { LOW };
         let mut shown = Dialog::new("Project of This Report".to_owned())
             .buttons(vec![close])
+            .initial_focus(Initial::First)
             .show(ui, |ui, _| body(ui, size, |ui| self.body(ui)));
         keys.close(ui.ctx(), &mut shown.output, stack.is_top(self.id()), false);
         // All else is done while it stays open.

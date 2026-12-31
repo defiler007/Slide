@@ -10,6 +10,7 @@
 
 mod grid;
 mod pages;
+mod walk;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -18,19 +19,20 @@ use std::sync::mpsc::Receiver;
 use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{Dialog, DialogId, DialogResult, DialogStack, StackDialog, dialog_id};
 use craft::ui::runtime::focus::Initial;
-use egui::{RichText, ScrollArea, Ui, Vec2};
+use egui::{Id, Key, Rect, RichText, Role, ScrollArea, Ui, Vec2};
 use reports_cells::{
     Cell, Gone, Kind, ListChoice, Lost, Named, Names, NumberStyle, ProjectRef, Report, Shape,
     Shown, Tag, is_before_tag, link_to, places_now, work_out,
 };
 
 use self::grid::At;
-use self::pages::View;
+use self::pages::{View, go_to_lists};
+use self::walk::{Walk, pressed};
 use super::field::{self, Stands, marked, put_over, set_caret};
 use super::functions::{SIGNS, around, between};
 use super::near::open_near;
 use super::source::{Source, choose_folder, take_chosen};
-use super::{Keys, Made, body, cut, footer, new_id, say, short};
+use super::{Keys, Made, body, call, cut, footer, new_id, say, short};
 use crate::joint::reason;
 
 /// The most room it takes.
@@ -498,6 +500,14 @@ impl InsertDialog {
             set_caret(ui.ctx(), Self::field(), self.typed.chars().count());
             self.goes_on = true;
         }
+        // As in a spreadsheet: from the formula to the cells, and back.
+        if pressed(ui, Key::F2) {
+            if ui.memory(|memory| memory.has_focus(Self::field())) {
+                go_to_lists(ui);
+            } else {
+                self.goes_on = true;
+            }
+        }
         let bottom = ui.max_rect().bottom();
         ui.horizontal(|ui| {
             let project = self.source.as_ref().map(|source| &source.project.name);
@@ -529,19 +539,12 @@ impl InsertDialog {
     /// The formula with all that belongs to it.
     fn formula(&mut self, ui: &mut Ui) {
         ui.separator();
-        let mut sign = None;
         ui.horizontal(|ui| {
             ui.label(RichText::new("Formula").strong());
-            for text in SIGNS.into_iter().chain([between(&self.style)]) {
-                let button = egui::Button::new(RichText::new(text).monospace());
-                if ui.add(button.min_size(Vec2::new(26., 0.))).clicked() {
-                    sign = Some(text);
-                }
+            if let Some(sign) = self.signs(ui) {
+                self.put(ui.ctx(), sign, "");
             }
         });
-        if let Some(sign) = sign {
-            self.put(ui.ctx(), sign, "");
-        }
         self.work();
         let mut typed = std::mem::take(&mut self.typed);
         let parts = self.worked.as_ref().map(|worked| {
@@ -551,6 +554,7 @@ impl InsertDialog {
         });
         let (was, parts) = parts.unwrap_or_default();
         let edit = field::show(ui, Self::field(), &mut typed, (was, &parts));
+        call(&edit, "Formula");
         self.typed = typed;
         if std::mem::take(&mut self.goes_on) {
             // Not before the field was there, which gives up the caret with a click beside it.
@@ -564,6 +568,37 @@ impl InsertDialog {
             self.relink(&lost);
         }
         self.result(ui);
+    }
+
+    /// The signs that go in the formula. The one that was clicked.
+    fn signs(&mut self, ui: &mut Ui) -> Option<&'static str> {
+        let signs = SIGNS.into_iter().chain([between(&self.style)]);
+        let height = ui.spacing().interact_size.y;
+        let room = Vec2::new(ui.available_width(), height);
+        let room = Rect::from_min_size(ui.cursor().min, room);
+        let walk = Walk::new(
+            ui,
+            Id::unique("slide-signs"),
+            room,
+            (Role::Toolbar, "Signs"),
+        );
+        let at = &mut self.view.sign_at;
+        walk.among(ui, signs.clone(), at, [Key::ArrowLeft, Key::ArrowRight]);
+        let takes = walk.takes(ui);
+        let mut clicked = None;
+        for text in signs {
+            let button = egui::Button::new(RichText::new(text).monospace());
+            let button = button.min_size(Vec2::new(26., 0.)).sense(Walk::SENSE);
+            let button = ui.add(button);
+            let is_at = walk.has_keys && at == text;
+            if is_at {
+                walk.mark(ui, &button);
+            }
+            if button.clicked() || is_at && takes {
+                clicked = Some(text);
+            }
+        }
+        clicked
     }
 
     /// Says what each part of the formula stands for.
@@ -605,7 +640,10 @@ impl InsertDialog {
                         ui.add_space(10.);
                     }
                     if said.is_empty() && function.is_none() {
-                        ui.weak("Click an answer, a cell, a tag or a function, or type a formula.");
+                        ui.weak(
+                            "Click an answer, a cell, a tag or a function, or type a formula. F2 \
+                             goes to the lists and back.",
+                        );
                     }
                 });
             });
