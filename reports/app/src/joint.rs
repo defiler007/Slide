@@ -69,7 +69,9 @@ fn fault(cell: &Shown, is_formula: bool) -> Option<String> {
         "#VALUE!" => {
             "it works with something that is no number, or with a tag that several cells have"
         }
-        "#NUM!" => "a number is too large, or there is no such number",
+        "#NUM!" => {
+            "a number is too large, there is no such number, or it takes too much to work out"
+        }
         "#N/A" => "what it looks for was not found",
         "#NAME?" => "its formula cannot be read",
         _ => "it has no result",
