@@ -17,6 +17,8 @@ mod direct;
 mod elsewhere;
 #[path = "reports/network.rs"]
 mod network;
+#[path = "reports/same.rs"]
+mod same;
 #[path = "reports/together.rs"]
 mod together;
 

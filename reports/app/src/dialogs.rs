@@ -212,6 +212,12 @@ fn say(why: &BadEntry, has_project: bool) -> String {
         BadEntry::Lost(name) => {
             return format!("{name} is gone, and this report never had its value.");
         }
+        BadEntry::ByPlace(name) => {
+            return format!(
+                "{name} goes by where a cell stands in a table, so it does not work in a report. \
+                 Use it in the checklist, and link to that cell."
+            );
+        }
     };
     match why {
         BadFormula::NoTag(_) | BadFormula::NoTable(_) if !has_project => {

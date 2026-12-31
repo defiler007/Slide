@@ -4911,6 +4911,20 @@ pub fn adopt_dropped_lists(root: &Path) -> Result<(), Error> {
     }
 }
 
+/// Sorts checklists of the project at `root` that may be copies of each other: the one Slide already
+/// knows is the original, or else the one that was here first. A name says nothing:
+/// "Planning - Copy.list" sorts before "Planning.list".
+pub fn first_come(root: &Path, lists: &mut [PathBuf]) {
+    let (stamps, _) = read_checksums(root);
+    let known = |path: &Path| stamps.items.contains_key(&signoff_key(root, path));
+    lists.sort_by_cached_key(|path| {
+        let created = fs::metadata(path)
+            .and_then(|meta| meta.created())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        (!known(path), created, path.clone())
+    });
+}
+
 /// As [`adopt_dropped_lists`], for work that cannot begin before it is done.
 fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     let mut seen = std::collections::HashMap::<String, PathBuf>::new();
@@ -4921,16 +4935,9 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     ensure_docs(root)?;
     let _lock = lock_shared(root, ADOPT_LOCK)?.kept();
     collect_list_paths(&docs_dir(root), &mut lists);
-    // The one Slide already knows is the original, or else the one that was here first. A name says
-    // nothing: "Planning - Copy.list" sorts before "Planning.list".
+    first_come(root, &mut lists);
     let (stamps, _) = read_checksums(root);
     let known = |path: &Path| stamps.items.contains_key(&signoff_key(root, path));
-    lists.sort_by_cached_key(|path| {
-        let created = fs::metadata(path)
-            .and_then(|meta| meta.created())
-            .unwrap_or(SystemTime::UNIX_EPOCH);
-        (!known(path), created, path.clone())
-    });
     // One that cannot be written, such as a read-only file, does not keep the others back.
     let mut failed = None;
     let mut state = load_project(root).map(|project| project.state);

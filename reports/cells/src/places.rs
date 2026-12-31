@@ -4,7 +4,7 @@
 
 //! The cells of checklists that formulas name: what is in them, and what stands where one was.
 
-use arke_project::{ANSWER, AnswerType, CellId, Checklist, Fault, NumberStyle, Spot, Step};
+use arke_project::{ANSWER, AnswerType, CellId, Checklist, NumberStyle, Spot, Step};
 
 use crate::links::{is_range, link_to};
 use crate::record::{Cell, Held, Kind, Place, Report, Value};
@@ -177,14 +177,12 @@ impl Snapshot {
         let [(left, top), (right, bottom)] = area(&at).ok_or(Gone::Cell)?;
         let rows = grid.rows.get(top..=bottom).ok_or(Gone::Cell)?.iter();
         let rows = rows.map(|row| row.cells.get(left..=right).unwrap_or_default());
+        if self.may_be_wrong(step, rows.clone().flatten()) {
+            return Err(Gone::Unreadable);
+        }
         let rows: Vec<Vec<Value>> = rows
             .map(|cells| cells.iter().map(cell_value).collect())
             .collect();
-        let lacks =
-            |value: &Value| matches!(value, Value::Fault(sign) if sign == Fault::CellGone.sign());
-        if !self.is_whole() && rows.iter().flatten().any(lacks) {
-            return Err(Gone::Unreadable);
-        }
         Ok((at, rows))
     }
 

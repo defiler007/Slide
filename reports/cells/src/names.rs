@@ -28,6 +28,21 @@ use crate::work_out::{HOST, Shown, with_tags};
 /// The columns of the table that stands for the report: its cells are in the one called R.
 const COLUMNS: usize = 18;
 
+/// The functions that go by where a cell stands, or by the formula in it. Cells of a report stand
+/// nowhere, and it has only values of checklists and none of what is around them: these would come
+/// to 0 or something else that is wrong.
+const BY_PLACE: [&str; 9] = [
+    "CELL",
+    "COLUMN",
+    "FORMULATEXT",
+    "INDIRECT",
+    "ISFORMULA",
+    "OFFSET",
+    "ROW",
+    "SHEET",
+    "SHEETS",
+];
+
 /// Why something cannot be entered as it was typed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BadEntry {
@@ -39,6 +54,8 @@ pub enum BadEntry {
     NoCell(String),
     /// A step or cell that is gone has nothing but what the report took from it.
     Lost(String),
+    /// A function that goes by where a cell stands, which has no sense in a report: `ROW`.
+    ByPlace(String),
 }
 
 /// Something that a formula names, as it is typed.
@@ -206,6 +223,10 @@ impl Names {
         for token in outline(typed, &self.style) {
             let word = &typed[token.at.clone()];
             let is_function = typed[token.at.end..].trim_start().starts_with('(');
+            let called = word.to_uppercase();
+            if is_function && BY_PLACE.contains(&called.as_str()) {
+                return Err(BadEntry::ByPlace(called));
+            }
             let is_other = word.starts_with(['"', '\'']) || word.contains('!');
             if is_function || is_other || arke_project::is_before_tag(&typed[..token.at.start]) {
                 continue;
@@ -472,11 +493,18 @@ fn kept(report: &Report, source: Option<&Snapshot>) -> Vec<Kept> {
         if !has_answer && area(&place.at).is_none() {
             continue;
         }
-        let same = |kept: &&mut Kept| kept.step == step && kept.has_answer == has_answer;
+        let mut held = out.iter().flat_map(|kept| &kept.places);
+        if held.any(|held| held.link == place.link) {
+            continue;
+        }
+        // After a row was deleted, the one below it can have had the same name later.
+        let same = |kept: &&mut Kept| {
+            kept.step == step
+                && kept.has_answer == has_answer
+                && kept.places.iter().all(|held| held.at != place.at)
+        };
         if let Some(kept) = out.iter_mut().find(same) {
-            if kept.places.iter().all(|held| held.link != place.link) {
-                kept.places.push(place);
-            }
+            kept.places.push(place);
             continue;
         }
         let why = match (source, gone) {

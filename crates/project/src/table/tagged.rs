@@ -17,6 +17,7 @@ use std::fmt::Write as _;
 use super::formula::{Piece, Put, Sheet, pieces};
 use super::{
     Book, CellId, Fault, Figure, Hidden, Shape, Table, TableEntries, column_name, is_formula,
+    is_truth,
 };
 use crate::Error;
 use crate::format::{AnswerValue, ProjectTag, Step};
@@ -334,6 +335,8 @@ impl Book {
                 let what = match figure {
                     Figure::Empty => continue,
                     Figure::Number(number, _) => Put::Number(*number),
+                    // Mostly a formula made it, and then it is no text.
+                    Figure::Text(text) if is_truth(text) => Put::Beside(format!("={text}")),
                     Figure::Text(text) => Put::Text(text.clone()),
                     // The engine has no sign for a circle.
                     Figure::Fault(Fault::Circle | Fault::Waiting) => {

@@ -332,6 +332,43 @@ fn signing_keeps_all_results() {
     assert_eq!(shows(), now);
 }
 
+/// `TRUE` is shown as a text, but is none, and a text without letters is not nothing.
+#[test]
+fn signing_changes_no_result_of_another_checklist() {
+    let place = Place::new();
+    let made = [
+        "=LOA!A1>5",
+        "=LOA!A1<5",
+        "=\"\"",
+        "=LOA!A1/0",
+        "=\"a\"&1",
+        "=LOA!A2/3",
+    ];
+    for (row, typed) in made.iter().enumerate() {
+        place.write(&place.sums, &format!("A{}", row + 1), typed);
+    }
+    let more = list(&place.root, "More", "EXT1");
+    let uses = [
+        ("A1", "=IF(SUM!A1=FALSE,1,0)"),
+        ("A2", "=AND(SUM!A1,TRUE)"),
+        ("A3", "=SUM!A2*1"),
+        ("A4", "=COUNTA(SUM!A1:A6)"),
+        ("A5", "=ISBLANK(SUM!A3)"),
+        ("A6", "=IFERROR(SUM!A4,7)&SUM!A5"),
+        ("B1", "=SUM!A2"),
+        ("B2", "=SUM!A3"),
+        ("B3", "=ROUND(SUM!A6,2)"),
+    ];
+    for (cell, typed) in uses {
+        place.write(&more, cell, typed);
+    }
+    let shows = || uses.map(|(cell, _)| place.shown(&more, cell));
+    let before = shows();
+    assert_eq!(before[..4], ["1", "FALSE", "1", "6"]);
+    place.sign(true);
+    assert_eq!(shows(), before);
+}
+
 /// An older Slide unlocks a checklist and signs it again without a look at the results kept.
 #[test]
 fn results_of_another_revision_do_not_count() {

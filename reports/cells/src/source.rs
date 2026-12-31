@@ -4,7 +4,7 @@
 
 //! Reading a Slide project, without changing anything in it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
@@ -13,14 +13,14 @@ use arke_project::{
     AnswerType, AnswerValue, Book, CellId, Checklist, DATA_DIR, Error, FORMAT_VERSION, Fault,
     Figure, Grid, GridCell, Group, Hidden, NumberStyle, OpenProject, PROJECT_STATE, Placed,
     ProjectTag, Results, Shape, Step, TreeItem, Verdict, attach_signed, choice_word, column_name,
-    docs_dir, is_formula, is_list_path, list_tree, load_project, read_list, slide_file, tags_over,
-    was_checklist,
+    docs_dir, first_come, is_formula, is_list_path, is_truth, list_tree, load_project, read_list,
+    slide_file, tags_over, was_checklist,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::links::link_to;
-use crate::record::{Held, Kind, Report, Tag, Value};
+use crate::record::{Held, Kind, Report, Tag, Value, truth};
 use crate::work_out::text;
 
 /// How often a file is tried that is just being replaced, and how long is waited in between.
@@ -187,8 +187,8 @@ impl Snapshot {
     pub fn read(root: &Path) -> Result<Self, Error> {
         let project = project_at(root)?;
         let mut paths = Vec::new();
-        list_paths(&list_tree(root)?, &mut paths);
         let (mut read, mut damaged) = (Vec::new(), Vec::new());
+        list_paths(&list_tree(root)?, &mut paths, &mut damaged);
         for path in paths {
             match patient(|| read_list(&path)) {
                 Ok(list) => read.push((path, list)),
@@ -201,6 +201,7 @@ impl Snapshot {
                 Err(why) => return Err(why),
             }
         }
+        leave_out_copies(root, &mut read);
         attach_signed(root, &mut read)?;
         let (mut lists, mut tags, mut folders) = (Vec::new(), Vec::new(), Vec::new());
         for (path, list) in read {
@@ -468,8 +469,48 @@ impl Snapshot {
                 None => self.book.work_out(&[id], hidden).put_in(id, grid),
             }
         }
+        if !is_one && together.is_some() {
+            self.work_out_apart(&mut grids);
+        }
         let grids = grids.into_iter();
         held.extend(grids.map(|(id, grid)| (id.to_owned(), Arc::new(grid))));
+    }
+
+    /// If one table takes too much, the others that were worked out with it have no results for all
+    /// but simple formulas. These are done again by themselves, but for those that need a table
+    /// that took too much alone.
+    fn work_out_apart(&self, grids: &mut [(&str, Grid)]) {
+        let is_too_much = |grid: &Grid| {
+            let mut cells = grid.rows.iter().flat_map(|row| &row.cells);
+            cells.any(|cell| cell.figure == Figure::Fault(Fault::TooMuch))
+        };
+        let mut again: Vec<_> = grids
+            .iter_mut()
+            .filter(|(_, grid)| is_too_much(grid))
+            .map(|(id, grid)| (self.book.needed_by(id), *id, grid))
+            .collect();
+        again.sort_by_key(|(needed, ..)| needed.len());
+        let mut heavy = Vec::new();
+        for (needed, id, grid) in again {
+            if heavy
+                .iter()
+                .any(|one: &BTreeSet<&str>| one.is_subset(&needed))
+            {
+                continue;
+            }
+            self.book
+                .work_out(&[id], self.verdict.cells())
+                .put_in(id, grid);
+            if is_too_much(grid) {
+                heavy.push(needed);
+            }
+        }
+    }
+
+    /// Whether a value can become another one with nothing changed but the time.
+    pub(crate) fn goes_by_time(&self) -> bool {
+        let ids: Vec<&str> = self.steps().map(|step| &*step.id).collect();
+        self.book.goes_by_time(&ids)
     }
 
     /// Whether a formula has one of the functions whose results depend on which tables are worked
@@ -501,12 +542,27 @@ impl Snapshot {
             || !shown.steps.contains(&step.id)
     }
 
+    /// Whether what cells come to lacks something from a checklist that could not be read. That
+    /// need not show: `IFERROR` makes a 0 of it, and a sum of all with a tag is only smaller.
+    pub(crate) fn may_be_wrong<'a>(
+        &self,
+        step: &Step,
+        cells: impl Iterator<Item = &'a GridCell>,
+    ) -> bool {
+        if self.is_whole() {
+            return false;
+        }
+        let shown: Vec<&CellId> = cells
+            .filter(|cell| !cell.hidden)
+            .map(|cell| &cell.id)
+            .collect();
+        self.book.may_lack(&step.id, &shown)
+    }
+
     fn table_cell(&self, step: &Step, cell: &CellId) -> Result<Read, Gone> {
         let grid = self.grid(step).ok_or(Gone::Cell)?;
         let cell = grid.cell(cell).ok_or(Gone::Cell)?;
-        let gone = Fault::CellGone.sign();
-        if !self.is_whole() && matches!(&cell.figure, Figure::Fault(fault) if fault.sign() == gone)
-        {
+        if self.may_be_wrong(step, std::iter::once(cell)) {
             return Err(Gone::Unreadable);
         }
         Ok(Read {
@@ -574,7 +630,11 @@ pub(crate) fn answer(step: &Step) -> Held {
 
 /// What a cell of a table has, written as its author wants it.
 pub(crate) fn cell_value(cell: &GridCell) -> Value {
+    let is_made = is_formula(&cell.text);
     match (&cell.figure, cell.setup.shape) {
+        // A text without letters is something for formulas.
+        (Figure::Empty, _) if is_made => Value::Text(String::new()),
+        (Figure::Text(text), _) if is_made && is_truth(text) => Value::Truth(text == truth(true)),
         (Figure::Number(number, _), Some(shape)) if shape.is_number() => {
             Value::Number(*number, shape)
         }
@@ -595,17 +655,41 @@ fn folder_of(docs: &Path, path: &Path) -> String {
     names.collect::<Vec<_>>().join(" › ")
 }
 
+/// Leaves out all but the original of checklists with the same id. One that was copied outside of
+/// Slide has that until Slide gives the copy an id of its own.
+fn leave_out_copies(root: &Path, read: &mut Vec<(PathBuf, Checklist)>) {
+    let mut ids = HashSet::new();
+    if read.iter().all(|(_, list)| ids.insert(list.id.clone())) {
+        return;
+    }
+    let mut paths: Vec<PathBuf> = read.iter().map(|(path, _)| path.clone()).collect();
+    first_come(root, &mut paths);
+    let mut first: HashMap<String, PathBuf> = HashMap::new();
+    for path in paths {
+        if let Some((_, list)) = read.iter().find(|(held, _)| *held == path) {
+            first.entry(list.id.clone()).or_insert(path);
+        }
+    }
+    read.retain(|(path, list)| first.get(&list.id) == Some(path));
+}
+
 /// The name of a cell of a table, such as `B3`, by its place from 0.
 pub fn cell_name(column: usize, row: usize) -> String {
     format!("{}{}", column_name(column), row + 1)
 }
 
-fn list_paths(item: &TreeItem, out: &mut Vec<PathBuf>) {
+/// The checklists in `item`, and in `closed` the names of folders that cannot be looked into now, or
+/// that are elsewhere, where nothing answers: nobody knows what is in them.
+fn list_paths(item: &TreeItem, out: &mut Vec<PathBuf>, closed: &mut Vec<String>) {
     if !item.is_dir && is_list_path(&item.path) {
         out.push(item.path.clone());
+    } else if (item.is_dir && item.children.is_empty() && std::fs::read_dir(&item.path).is_err())
+        || (!item.is_dir && item.modified.is_none() && std::fs::metadata(&item.path).is_err())
+    {
+        closed.push(item.name.clone());
     }
     for child in &item.children {
-        list_paths(child, out);
+        list_paths(child, out, closed);
     }
 }
 

@@ -15,7 +15,7 @@ use arke_project::{
 use crate::links::{COLUMN, Piece, is_range, link_to, pieces, relinked, tags};
 use crate::names::{name_of, told};
 use crate::places::{Found, Standing, look_up, place_of_link};
-use crate::record::{Cell, ColorRule, Held, Kind, Report, Tag, Value};
+use crate::record::{Cell, ColorRule, Held, Kind, Report, Tag, Value, truth};
 use crate::source::{Gone, Snapshot};
 use crate::tables::{list, literal, table};
 
@@ -277,6 +277,7 @@ pub(crate) fn text(held: &Held, shape: Option<Shape>, style: &NumberStyle) -> St
         (Value::Number(..), Some(words)) if shape.is_none() => words.clone(),
         (Value::Number(number, own), _) => Figure::Number(*number, *own).shown(shape, style),
         (Value::Text(text) | Value::Fault(text), _) => text.clone(),
+        (Value::Truth(is), _) => truth(*is).to_owned(),
         (Value::Empty, _) => String::new(),
     }
 }
@@ -366,8 +367,18 @@ impl Tables<'_> {
                 }
                 Piece::Tag(tag) => Some(format!("#{tag}")),
                 Piece::One(id) => Some(id.to_owned()),
-                Piece::Range(from, to) => Some(format!("{from}.{COLUMN}:{to}.{COLUMN}")),
-                Piece::List(ids) => self.stack(&ids),
+                Piece::Range(from, to) => {
+                    let range = format!("{from}.{COLUMN}:{to}.{COLUMN}");
+                    let ids = self.report.used(&format!("⟦{range}⟧"));
+                    match self.report.as_in_text(&ids) {
+                        Some(ids) => self.stack(&ids),
+                        None => Some(range),
+                    }
+                }
+                Piece::List(ids) => {
+                    let ids = self.report.as_in_text(&ids).unwrap_or(ids);
+                    self.stack(&ids)
+                }
                 Piece::Direct(link) => self.place(link),
                 Piece::Unknown => None,
             };

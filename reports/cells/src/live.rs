@@ -4,6 +4,7 @@
 
 //! Follows a project, so that a report shows what is saved in Slide at once.
 
+use std::collections::HashSet;
 use std::fs::{DirEntry, Metadata};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
@@ -29,6 +30,9 @@ const QUIET: Duration = Duration::from_millis(40);
 const QUIET_WAIT: Duration = Duration::from_millis(400);
 /// How often the project is looked at in case nothing was said, as on some network drives.
 const LOOK: Duration = Duration::from_secs(5);
+/// How often the files themselves are asked then, as their folder can be wrong about them, and how
+/// often is worked out again what goes by the time.
+const LOOK_WELL: Duration = Duration::from_mins(1);
 
 /// The cells of a report as they are now.
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +160,8 @@ impl Live {
             job: None,
             watched: None,
             around: None,
+            by_time: false,
+            looked_well: Instant::now(),
             told: None,
         };
         std::thread::Builder::new()
@@ -200,8 +206,10 @@ impl Drop for Live {
 struct Watched {
     root: PathBuf,
     id: String,
-    /// Sums up its files when they were last read.
+    /// Sums up its files when they were last read, as their folders tell of them.
     print: u64,
+    /// The same as they tell themselves.
+    own_print: u64,
     _watcher: Option<RecommendedWatcher>,
 }
 
@@ -216,6 +224,10 @@ struct Follower {
     watched: Option<Watched>,
     /// The other project that the report lies in, and what sums up its files.
     around: Option<(PathBuf, u64)>,
+    /// Whether something in the report or the project goes by the time.
+    by_time: bool,
+    /// When the files themselves were last asked.
+    looked_well: Instant,
     /// The last update.
     told: Option<Update>,
 }
@@ -269,13 +281,19 @@ impl Follower {
     }
 
     /// Whether nothing changed since the project was read.
-    fn is_same(&self) -> bool {
-        self.watched.as_ref().is_some_and(|held| {
-            is_at(&held.root, &held.id) && files_print(&held.root) == held.print
-        }) && self
-            .around
-            .as_ref()
-            .is_none_or(|(root, print)| files_print(root) == *print)
+    fn is_same(&mut self) -> bool {
+        let well = self.looked_well.elapsed() >= LOOK_WELL;
+        if well {
+            self.looked_well = Instant::now();
+        }
+        let is_read = |held: &Watched| {
+            let print = if well { held.own_print } else { held.print };
+            is_at(&held.root, &held.id) && files_print(&held.root, well) == print
+        };
+        let is_same = |(root, print): &(PathBuf, u64)| files_print(root, false) == *print;
+        !(well && self.by_time)
+            && self.watched.as_ref().is_some_and(is_read)
+            && self.around.as_ref().is_none_or(is_same)
     }
 
     /// Reads the project again. `None` if that comes to the same.
@@ -293,14 +311,17 @@ impl Follower {
                 root: project.root,
                 id: project.file.id,
                 print: 0,
+                own_print: 0,
             });
         }
         let snapshot = match &mut self.watched {
             Some(held) => {
                 // Before it is read: what changes meanwhile is looked at again.
-                held.print = files_print(&held.root);
+                held.print = files_print(&held.root, false);
+                held.own_print = files_print(&held.root, true);
+                self.looked_well = Instant::now();
                 Snapshot::read(&held.root).map_err(|_| {
-                    held.print = 0;
+                    (held.print, held.own_print) = (0, 0);
                     Gone::Unreadable
                 })
             }
@@ -309,7 +330,9 @@ impl Follower {
         // Before it is read, as above.
         self.around = around
             .as_ref()
-            .map(|around| (around.path.clone(), files_print(&around.path)));
+            .map(|around| (around.path.clone(), files_print(&around.path, false)));
+        self.by_time =
+            job.report.goes_by_time() || snapshot.as_ref().is_ok_and(Snapshot::goes_by_time);
         let cells = work_out_at(
             &job.report,
             snapshot.as_ref().map_err(|why| *why),
@@ -373,8 +396,8 @@ fn data_files(root: &Path) -> Vec<PathBuf> {
 }
 
 /// Sums up the files that values come from: checklists, the project file and [`data_files`]. Other
-/// documents may be many and change nothing.
-fn files_print(root: &Path) -> u64 {
+/// documents may be many and change nothing. With `asked`, each file is asked itself.
+fn files_print(root: &Path, asked: bool) -> u64 {
     let of_data = |path: PathBuf| {
         let about = std::fs::metadata(&path).ok();
         (path, about)
@@ -382,15 +405,22 @@ fn files_print(root: &Path) -> u64 {
     let mut files: Vec<_> = data_files(root).into_iter().map(of_data).collect();
     let here = std::fs::read_dir(root).into_iter().flatten().flatten();
     let here = here.filter(|entry| is_slide_path(&entry.path()));
-    files.extend(here.map(|entry| (entry.path(), about(&entry))));
+    files.extend(here.map(|entry| (entry.path(), about(&entry, asked))));
     let mut folders = vec![docs_dir(root)];
+    // Folders that are elsewhere, which may lead back here.
+    let mut linked = HashSet::new();
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
             let path = entry.path();
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let kind = entry.file_type().ok();
+            if kind.is_some_and(|kind| kind.is_dir()) {
                 folders.push(path);
+            } else if kind.is_some_and(|kind| kind.is_symlink()) && path.is_dir() {
+                if std::fs::canonicalize(&path).is_ok_and(|at| linked.insert(at)) {
+                    folders.push(path);
+                }
             } else if is_list_path(&path) {
-                files.push((path, about(&entry)));
+                files.push((path, about(&entry, asked)));
             }
         }
     }
@@ -406,10 +436,12 @@ fn files_print(root: &Path) -> u64 {
 }
 
 /// What there is to know of a file in a folder. Windows tells that with the names in the folder, so
-/// that no file has to be asked, but of a link it does not tell what the link leads to.
-fn about(entry: &DirEntry) -> Option<Metadata> {
+/// that no file has to be asked, but of a link it does not tell what the link leads to. It can also
+/// be old: of a file that is still open, or that was written by another name that it has. So now
+/// and then the file is `asked`.
+fn about(entry: &DirEntry, asked: bool) -> Option<Metadata> {
     let is_link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
-    if cfg!(windows) && !is_link {
+    if cfg!(windows) && !is_link && !asked {
         entry.metadata().ok()
     } else {
         std::fs::metadata(entry.path()).ok()
@@ -445,6 +477,7 @@ fn watch(root: &Path, words: Sender<Word>) -> Option<RecommendedWatcher> {
 )]
 mod tests {
     use super::*;
+    use crate::record::{Cell, Kind};
 
     #[test]
     fn a_look_at_the_files_sees_each_change() {
@@ -453,10 +486,14 @@ mod tests {
         std::fs::create_dir_all(&docs).unwrap();
         std::fs::create_dir_all(dir.path().join(DATA_DIR)).unwrap();
         let list = docs.join("Loans.list");
-        let mut seen = vec![files_print(dir.path())];
+        let mut seen = vec![files_print(dir.path(), false)];
         let mut look = |what: &str| {
-            let print = files_print(dir.path());
-            assert_eq!(print, files_print(dir.path()), "{what}: twice the same");
+            let print = files_print(dir.path(), false);
+            assert_eq!(
+                print,
+                files_print(dir.path(), false),
+                "{what}: twice the same"
+            );
             assert!(!seen.contains(&print), "{what}");
             seen.push(print);
         };
@@ -474,8 +511,75 @@ mod tests {
         std::fs::remove_file(&list).unwrap();
         look("a checklist that is gone");
         // Other documents change nothing.
-        let print = files_print(dir.path());
+        let print = files_print(dir.path(), false);
         std::fs::write(docs.join("Letter.docx"), "letter").unwrap();
-        assert_eq!(files_print(dir.path()), print);
+        assert_eq!(files_print(dir.path(), false), print);
+    }
+
+    /// The folder does not hear of what is written to a file by another name.
+    #[test]
+    fn a_file_that_is_asked_itself_tells_of_each_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let docs = docs_dir(dir.path());
+        std::fs::create_dir_all(&docs).unwrap();
+        std::fs::write(docs.join("Loans.list"), "one").unwrap();
+        let other = dir.path().join("Other name");
+        std::fs::hard_link(docs.join("Loans.list"), &other).unwrap();
+        let print = files_print(dir.path(), true);
+        std::fs::write(&other, "longer").unwrap();
+        assert_ne!(files_print(dir.path(), true), print);
+    }
+
+    fn follower(formula: &str) -> Follower {
+        let formula = formula.to_owned();
+        let cell = Cell::new("a".into(), String::new(), Kind::Formula { formula });
+        let mut follower = Follower {
+            words: channel().0,
+            style: NumberStyle::default(),
+            read_last,
+            shares: Vec::new(),
+            rests: false,
+            job: None,
+            watched: None,
+            around: None,
+            by_time: false,
+            looked_well: Instant::now(),
+            told: None,
+        };
+        let me = arke_project::Actor {
+            account: "maria".into(),
+            name: "Maria".into(),
+            initials: "MA".into(),
+        };
+        let dir = tempfile::tempdir().unwrap().keep();
+        let project = arke_project::create_project(&dir, "Client", &me).unwrap();
+        follower.job = Some(Job {
+            number: 1,
+            report: Report {
+                project: Some(ProjectRef {
+                    id: project.file.id,
+                    name: project.file.name,
+                    path: project.root,
+                }),
+                cells: vec![cell],
+                ..Report::default()
+            },
+            places: Vec::new(),
+        });
+        follower
+    }
+
+    /// A report can stay open over midnight, and nobody saves anything then.
+    #[test]
+    fn what_goes_by_the_time_is_worked_out_again_though_no_file_changed() {
+        for (formula, by_time) in [("=TODAY()", true), ("=1+1", false)] {
+            let mut follower = follower(formula);
+            assert!(follower.look().is_some());
+            assert!(follower.is_same(), "{formula}: not every few seconds");
+            follower.looked_well = Instant::now().checked_sub(LOOK_WELL).unwrap();
+            assert_eq!(follower.is_same(), !by_time, "{formula}");
+            let root = follower.watched.take().unwrap().root;
+            std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
+        }
     }
 }
