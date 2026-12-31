@@ -1482,7 +1482,7 @@ const MENUS: &str = "\
     builder-fn-SUMTAG builder-tags builder-tag-1 tag-pick-1 tag-save \
     builder-formula builder-list builder-lists builder-part-0 builder-part-1 builder-save \
     builder-sign-plus builder-sign-open formula-builder-resize-bottom formula-builder-resize-top-left \
-    cell-style-bold cell-style-close cell-style-italic group-menu-down group-menu-rename \
+    cell-style-bold cell-style-close cell-style-italic group-menu-delete group-menu-down group-menu-rename \
     group-menu-rules group-menu-tags group-menu-up rule-add rule-cell rule-cell-picked \
     rule-change rule-change-0 rule-circle rule-circles rule-circles-close rule-circles-list \
     rule-close rule-delete-0 project-rule-edit-body rule-find rule-problem rule-remove rule-remove-0 \

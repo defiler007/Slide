@@ -218,6 +218,10 @@ fn what_an_author_does_is_undone_and_redone(cx: &mut TestAppContext) {
         right_click(cx, drawn(step("")));
         press_drawn(cx, "step-menu-delete".into());
     });
+    act(cx, "a deleted group", &|cx| {
+        right_click(cx, drawn(format!("project-group-{group}")));
+        press_drawn(cx, "group-menu-delete".into());
+    });
     there_and_back(&desk, cx, &stages);
 }
 

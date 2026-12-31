@@ -7008,7 +7008,40 @@ impl ProjectPane {
                 ChecklistRight::RulesTags,
                 |pane, id, window, cx| pane.open_tag_dialog(TagTarget::Group(id), window, cx),
             ));
+        let list = self.checklist.as_ref()?;
+        let group = list.groups.iter().find(|group| group.id == menu.group_id)?;
+        let label = match group.steps.len() {
+            0 => t!("project.group_delete").into_owned(),
+            steps => t!("project.group_delete_steps", count = steps).into_owned(),
+        };
+        // No step that is complete is deleted, so its group isn't either.
+        let mut steps = group.steps.iter();
+        let kept = steps.any(|step| self.step_draft(step).complete);
+        let delete = row(
+            "group-menu-delete",
+            label,
+            Icon::Trash,
+            ChecklistRight::RemoveSteps,
+            Self::delete_group,
+        );
+        let rows = rows
+            .child(menu_split())
+            .child(delete.when(kept, |row| row.disabled(true)));
         Some(self.menu_panel(anchored().position(at), rows, 0))
+    }
+
+    /// Deletes a group with the steps that it has here. Undo brings them back.
+    fn delete_group(&mut self, group_id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let list = self.checklist.as_ref();
+        let group = list.and_then(|list| list.groups.iter().find(|group| group.id == group_id));
+        let Some(group) = group else {
+            return;
+        };
+        let steps: Vec<String> = group.steps.iter().map(|step| step.id.clone()).collect();
+        self.selected_steps.retain(|id| !steps.contains(id));
+        self.edit_checklist(ChecklistRight::RemoveSteps, window, cx, move |path, who| {
+            arke_project::delete_group(path, &group_id, &steps, who)
+        });
     }
 
     /// Moves the group past the next one that is listed, and any hidden ones between them.
