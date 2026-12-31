@@ -3674,6 +3674,8 @@ impl ProjectPane {
         };
         let save = this.clone();
         let tab = self.setup_tab;
+        let state = self.project.as_ref().map(|project| &project.state);
+        let is_new = state.is_some_and(|state| !state.setup_done);
         let mut tabs = div()
             .id("setup-tabs")
             .a11y_lazy(gpui::Role::TabList, || t!("project.setup_title").into())
@@ -3743,16 +3745,14 @@ impl ProjectPane {
             .flex_col()
             .gap(theme::s_8())
             .child(t!("project.setup_title").to_string())
-            .child(
-                div()
-                    .text_color(theme::text_muted())
-                    .child(t!("project.setup_desc").to_string()),
-            )
-            .child(
-                div()
-                    .text_color(theme::text_muted())
-                    .child(t!("project.setup_intro").to_string()),
-            )
+            // What a new project begins with, and that nothing here is for good. Not for one that
+            // is long at work, where it would stand above every part.
+            .when(is_new, |form| {
+                let line = |text: String| div().text_color(theme::text_muted()).child(text);
+                let first = line(t!("project.setup_desc").to_string());
+                form.child(first.debug_selector(|| "setup-welcome".to_owned()))
+                    .child(line(t!("project.setup_intro").to_string()))
+            })
             .when(tab == SetupTab::Details, |form| {
                 form.children(self.setup_detail_rows(window, cx))
             })

@@ -223,9 +223,14 @@ impl ProjectPane {
         if self.judged().hides_item(path) {
             parts.push(mark_name(Icon::EyeOff));
         }
+        let status = self.columns.iter().any(|column| column == "status");
+        let status = status.then(|| self.status_of(path)).flatten();
+        // The check mark says who signed it, which is all that is in that column.
+        let says_who = status.as_ref().is_some_and(|(sign, ..)| sign == "✓");
         for column in &self.columns {
             parts.push(match column.as_str() {
-                "status" => self.status_of(path).map_or_default(|(_, _, tip)| tip),
+                "status" => status.as_ref().map_or_default(|(_, _, tip)| tip.clone()),
+                "signed" if says_who => String::new(),
                 "tags" => self.file_tag_label(path),
                 "signed" => {
                     let signed = self.signed_label(path);

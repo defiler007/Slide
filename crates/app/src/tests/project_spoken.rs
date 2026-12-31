@@ -136,6 +136,20 @@ fn the_tree_is_read_as_a_tree(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_row_says_once_who_signed_it(cx: &mut TestAppContext) {
+    let audit = audit();
+    let file = arke_project::docs_dir(&audit.project.root).join("stock.txt");
+    let me = super::projects::project_actor();
+    arke_project::set_sign_mark(&audit.project.root, &file, &me, "preparer", true).unwrap();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, audit.dir.path(), &audit.project);
+    screen::connect(cx);
+    wait_for_row(cx, "project-row-stock.txt");
+    let screen = read(cx, "the tree");
+    let said = row(&screen, "stock.txt").label().to_owned();
+    assert_eq!(said.matches(&me.name).count(), 1, "{said}");
+}
+
+#[gpui::test]
 fn the_headers_of_the_tree_sort_it(cx: &mut TestAppContext) {
     let audit = audit();
     let (_ws, _view, _shell, cx) = open_ready_project(cx, audit.dir.path(), &audit.project);

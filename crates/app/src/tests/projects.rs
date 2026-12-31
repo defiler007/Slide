@@ -362,6 +362,7 @@ fn closed_setup_does_not_come_back(cx: &mut TestAppContext) {
         ws.open_project_tab(0, slide, window, cx);
     });
     wait_for_row(cx, "project-setup-close");
+    assert!(cx.debug_bounds("setup-welcome").is_some());
     press_drawn(cx, "project-setup-close".into());
     wait_for_row(cx, "project-row-Planning");
     // Its folders are watched by then.

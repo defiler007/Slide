@@ -43,7 +43,7 @@ pub(crate) fn check_box(state: Check, visible: bool) -> gpui::Div {
         .when(on, |d| d.bg(theme::signal()).border_color(theme::signal()))
         // The check box's edge; the paper's fill keeps it readable over a selected row.
         .when(!on, |d| {
-            d.bg(theme::surface()).border_color(theme::line_strong())
+            d.bg(theme::surface()).border_color(theme::line_box())
         })
         .when(!visible && !on, gpui::Styled::invisible)
         .children(match state {

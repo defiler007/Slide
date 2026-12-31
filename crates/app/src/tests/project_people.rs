@@ -72,6 +72,7 @@ fn an_administrator_changes_the_role_of_a_member_and_removes_them(cx: &mut TestA
     let me = project_actor();
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     press_drawn(cx, "bar-setup".into());
+    assert!(cx.debug_bounds("setup-welcome").is_none());
     press_drawn(cx, "setup-tab-sign".into());
     for who in [&eleni, &me] {
         let row = drawn(format!("member-{}", who.account));

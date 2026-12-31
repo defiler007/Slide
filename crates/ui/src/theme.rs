@@ -2019,11 +2019,17 @@ pub(crate) fn placeholder() -> Hsla {
 pub fn line() -> Rgba {
     alpha(p().ink, p().a_line)
 }
-/// Lines that must be seen: an outlined button's edge, an unchecked check box. A text box's edge
-/// is the hairline [`line`] at rest and [`signal_line`] while it has the focus.
+/// Lines that must be seen: an outlined button's edge. A text box's edge is the hairline [`line`]
+/// at rest and [`signal_line`] while it has the focus.
 pub fn line_strong() -> Rgba {
     alpha(p().ink, p().a_line_strong)
 }
+/// The edge of an unchecked check box (>= 3:1): there is nothing else to see of it.
+pub fn line_box() -> Rgba {
+    alpha(p().ink, A_BOX)
+}
+/// Ink over the paper for [`line_box`], in all themes.
+const A_BOX: f32 = 0.5;
 /// Under the pointer: outlined and quiet buttons, quiet icon buttons, menu and list rows, a toggle
 /// that is off. Also a text box's fill at rest.
 pub fn wash() -> Rgba {
@@ -2887,6 +2893,7 @@ mod tests {
                     "subtle dark={dark}"
                 );
                 assert!(contrast(p.signal, bg) >= 4.5, "signal dark={dark}");
+                assert!(contrast(alpha(p.ink, A_BOX), bg) >= 3.0, "box dark={dark}");
             }
             assert!(contrast(p.ink, mix(p.surface, p.signal, p.a_signal_wash)) >= 9.5);
             // Selected rows: above AAA (7:1) with the dark theme's softer text too, and in the dark
