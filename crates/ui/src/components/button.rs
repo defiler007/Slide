@@ -88,6 +88,8 @@ pub struct Button {
     key_stop: bool,
     focus: Option<FocusHandle>,
     in_row: bool,
+    chosen: Option<bool>,
+    read_as: Option<SharedString>,
     selector: Option<String>,
     on_click: Option<ClickHandler>,
     tooltip: Option<TooltipBuilder>,
@@ -107,6 +109,8 @@ impl Button {
             key_stop: false,
             focus: None,
             in_row: false,
+            chosen: None,
+            read_as: None,
             selector: None,
             on_click: None,
             tooltip: None,
@@ -168,6 +172,20 @@ impl Button {
         self
     }
 
+    /// One of several to choose from, or something to switch on and off, whose look alone shows
+    /// that it is `on`: screen readers read that too.
+    pub fn chosen(mut self, on: bool) -> Self {
+        self.chosen = Some(on);
+        self
+    }
+
+    /// What screen readers read in place of the text, where that says too little by itself. It is
+    /// only worked out while one is there.
+    pub fn read_as<S: Into<SharedString>>(mut self, name: impl FnOnce() -> S) -> Self {
+        self.read_as = a11y::active().then(|| name().into());
+        self
+    }
+
     /// The debug selector tests find it by, when it isn't the id.
     pub fn selector(mut self, selector: impl Into<String>) -> Self {
         self.selector = Some(selector.into());
@@ -208,6 +226,8 @@ impl Button {
             key_stop,
             focus,
             in_row,
+            chosen,
+            read_as,
             selector,
             on_click,
             tooltip,
@@ -224,18 +244,9 @@ impl Button {
         let uac = lead == Some(Lead::UacShield);
         let group = icon.map(|_| SharedString::from(format!("button-{selector}")));
         let mut el = div().id(id).debug_selector(move || selector);
-        el = if in_row {
-            // One node edit per element (see `a11y`): the row's name and the disabled state in one.
-            let text = label.clone();
-            el.a11y_button(label.clone()).a11y_node(move |node| {
-                a11y::name_row_button(node, &text);
-                if disabled {
-                    node.set_disabled();
-                }
-            })
-        } else {
-            el.a11y_button(label.clone()).a11y_disabled(disabled)
-        };
+        let spoken = read_as.unwrap_or_else(|| label.clone());
+        el = read_out(el, spoken, in_row, disabled)
+            .when_some(chosen, |el, on| el.aria_toggled(a11y::toggled(on)));
         // A little less room before an icon, so the icon and the text look centered; a subtle
         // button's padding is small already.
         let pad = if lead.is_some() && style != ButtonVariant::Subtle {
@@ -309,6 +320,21 @@ impl Button {
         el.style().refine(&refine);
         el
     }
+}
+
+/// Tells what a button called `name` is. With `in_row` the row's name goes before it.
+fn read_out(el: Stateful<Div>, name: SharedString, in_row: bool, disabled: bool) -> Stateful<Div> {
+    if !in_row {
+        return el.a11y_button(name).a11y_disabled(disabled);
+    }
+    // One node edit per element (see `a11y`): the row's name and the disabled state in one.
+    let text = name.clone();
+    el.a11y_button(name).a11y_node(move |node| {
+        a11y::name_row_button(node, &text);
+        if disabled {
+            node.set_disabled();
+        }
+    })
 }
 
 /// The UAC shield, `size` square: its blue and gold quarters on a light edge, so it stays
@@ -501,6 +527,21 @@ mod tests {
                 .into_any_element()
         });
         assert!(aria(cx, "What's new, View").contains("\"role\": \"Button\""));
+    }
+
+    /// A button whose look alone says that it is chosen, and one whose text is only a sign.
+    #[gpui::test]
+    fn a_choice_and_a_sign_are_read_out(cx: &mut TestAppContext) {
+        let cx = open(cx, || {
+            gpui::div()
+                .child(Button::new("on", "Yes").chosen(true))
+                .child(Button::new("off", "No").chosen(false))
+                .child(Button::new("sign", "fx").read_as(|| "Build the formula"))
+                .into_any_element()
+        });
+        assert!(aria(cx, "Yes").contains("\"toggled\": \"True\""));
+        assert!(aria(cx, "No").contains("\"toggled\": \"False\""));
+        assert!(aria(cx, "Build the formula").contains("\"role\": \"Button\""));
     }
 
     fn near(a: Pixels, b: Pixels) -> bool {
