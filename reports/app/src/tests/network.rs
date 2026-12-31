@@ -82,7 +82,7 @@ fn a_project_on_a_server_is_left_alone_until_it_is_connected_to() {
     window.click(CONNECT);
     window.wait("the value", |window| window.text() == "2400");
     window.settle();
-    assert!(window.shows("All of them are up to date."));
+    assert!(window.shows("up to date."));
     assert!(!window.has(CONNECT) && !window.has(FIND));
     assert_eq!(network::shares(), [r"\\server.invalid\other", SHARE]);
 }

@@ -47,6 +47,9 @@ SEGMEN = "SEGMEN"
 # The 8.3 short name a change notification may name a folder by (PROJEC~1)
 PROJEC = "PROJEC"
 
+# Functions of the formula engine
+PERMUT = "PERMUT"
+AVERAGEIFS = "AVERAGEIFS"
 # Stylus source files (a file type)
 styl = "styl"
 

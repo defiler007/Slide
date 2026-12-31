@@ -818,15 +818,28 @@ impl ProjectDialog {
         };
         ui.label(count);
         if self.is_waiting {
-            ui.weak("They are still being read.");
+            let is_one = self.overview.cells == 1;
+            ui.weak(if is_one {
+                "It is still being read."
+            } else {
+                "They are still being read."
+            });
         }
         if self.overview.look_at.is_empty() {
             if self.overview.cells > 0 && !self.is_waiting {
-                ui.label("All of them are up to date.");
+                ui.label(if self.overview.cells == 1 {
+                    "It is up to date."
+                } else {
+                    "All of them are up to date."
+                });
             }
             return;
         }
-        ui.label("These need a look. Click one to go there:");
+        ui.label(if self.overview.look_at.len() == 1 {
+            "This one needs a look. Click it to go there:"
+        } else {
+            "These need a look. Click one to go there:"
+        });
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for look in &self.overview.look_at {
                 if ui.selectable_label(false, short(&look.what)).clicked() {

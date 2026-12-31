@@ -615,7 +615,7 @@ fn the_dialog_of_the_project_goes_to_a_cell_that_needs_a_look() {
     window.wait("the values", |window| window.overview().is_read);
     window.ask(PROJECT);
     assert!(window.shows("The report has 1 cell."));
-    assert!(window.shows("All of them are up to date."));
+    assert!(window.shows("It is up to date."));
     let place = client.root.file_name().unwrap().to_str().unwrap();
     assert!(window.shows(place));
     window.press(Key::Escape);

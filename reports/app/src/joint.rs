@@ -1140,7 +1140,7 @@ mod tests {
         assert!(look.why.starts_with("#DIV/0!: it divides"), "{}", look.why);
         assert_eq!(marked(&mut window)[1].border, MISSING);
         window.ask("slide.project");
-        assert!(!window.shows("All of them are up to date."));
+        assert!(!window.shows("up to date."));
         // It is filled in, but with that.
         window.click("Close");
         window.ask("slide.properties");

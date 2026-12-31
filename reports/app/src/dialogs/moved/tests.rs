@@ -16,7 +16,7 @@ use crate::testing::{Client, Window, me};
 const PROJECT: &str = "slide.project";
 const EDIT: &str = "slide.edit";
 const RELINK: &str = "Link to the cell that is there now";
-const RIGHT: &str = "All of them are up to date.";
+const RIGHT: &str = "up to date.";
 
 fn held(window: &Window) -> Report {
     doc_cells::report(&window.app.word.session.doc).unwrap()
@@ -107,7 +107,7 @@ fn the_open_dialog_goes_on_with_the_report() {
     }
     window.wait("both to go", |window| window.overview().look_at.len() == 2);
     window.settle();
-    assert!(window.shows("These need a look.") && !window.shows(RIGHT));
+    assert!(window.shows("a look.") && !window.shows(RIGHT));
     // Each stays gone until it is linked, and the dialog stays open for the next.
     for left in [1, 0] {
         window.click(RELINK);
