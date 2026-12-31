@@ -7,19 +7,20 @@
 //! The formulas are those of Slide's tables, which only stand in tables. So the cells of the report
 //! become the rows of one: what is linked is put in as it was read, and what is worked out beside it.
 
-use std::collections::BTreeMap;
-
 use arke_project::{
-    Answer, AnswerType, BadFormula, Book, CellId, Checklist, Figure, Hidden, NumberStyle, Setup,
-    Shape, Step, Table, TableCell, TableColumn, TableRow, TagFigures, is_formula, tags_in,
+    Book, CellId, Figure, Hidden, NumberStyle, Setup, Shape, Step, TableCell, TagFigures,
+    is_formula,
 };
 
-use crate::record::{ColorRule, Held, Kind, Report, Tag, Value};
+use crate::links::{COLUMN, Piece, is_range, link_to, pieces, relinked, tags};
+use crate::names::{name_of, told};
+use crate::places::{Found, Standing, look_up, place_of_link};
+use crate::record::{Cell, ColorRule, Held, Kind, Report, Tag, Value};
 use crate::source::{Gone, Snapshot};
+use crate::tables::{list, literal, table};
 
-/// The ids of the table that stands for the report.
-const HOST: &str = "report";
-const COLUMN: &str = "value";
+/// The id of the table that stands for the report.
+pub(crate) const HOST: &str = "report";
 
 /// What a cell shows, and why if that may be old.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,6 +35,9 @@ pub struct Shown {
     pub label: String,
     /// Why this is the last value that was known. For a formula: that of a cell it works with.
     pub gone: Option<Gone>,
+    /// The cells of checklists that it names itself and that are gone for good, and what stands
+    /// there now.
+    pub lost: Vec<Lost>,
     /// The cell that `gone` is about: this one, or one that its formula works with.
     pub gone_at: Option<String>,
     /// A rule of the project hides it.
@@ -44,6 +48,19 @@ pub struct Shown {
     pub color: Option<[u8; 3]>,
 }
 
+/// A cell of a checklist, or a few together, that is not there any more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lost {
+    /// The cells as formulas keep them: see [`link_to`].
+    pub link: String,
+    /// What they were called, such as `LOA!B1`.
+    pub name: String,
+    /// Whether the checklist, the step or the cell is gone.
+    pub why: Gone,
+    /// What stands there now.
+    pub now: Option<Standing>,
+}
+
 /// Works out all cells of `report`. Without a `source` links keep their last values, for the reason
 /// that is given in its place.
 pub fn work_out(
@@ -51,57 +68,47 @@ pub fn work_out(
     source: Result<&Snapshot, Gone>,
     style: &NumberStyle,
 ) -> Vec<Shown> {
+    let found = look_up(report, source);
     let mut now = report.clone();
-    let mut out: Vec<Shown> = now
-        .cells
-        .iter_mut()
-        .map(|cell| {
-            let (mut gone, mut hidden) = (None, false);
-            let read = match source {
-                Ok(source) => source.value(&cell.kind),
-                Err(why) => matches!(cell.kind, Kind::Link { .. }).then_some(Err(why)),
-            };
-            let read = read.or_else(|| {
-                let Kind::Formula { formula } = &cell.kind else {
-                    return None;
-                };
-                let why = match source {
-                    Ok(source) if source.knows_tags() => return None,
-                    Ok(_) => Gone::Unreadable,
-                    Err(why) => why,
-                };
-                tags_in(formula).next().map(|_| Err(why))
-            });
-            match read {
-                Some(Ok(read)) => (cell.last, hidden) = (read.held, read.hidden),
-                Some(Err(why)) => gone = Some(why),
-                None => {}
-            }
-            let label = source.ok().and_then(|source| source.label(&cell.kind));
-            Shown {
-                id: cell.id.clone(),
-                text: String::new(),
-                held: cell.last.clone(),
-                label: label.unwrap_or_else(|| cell.label.clone()),
-                gone_at: gone.map(|_| cell.id.clone()),
-                gone,
-                hidden,
-                missing: false,
-                color: None,
-            }
-        })
-        .collect();
-    let mut host = host(&now);
-    add_limits(&mut host, &now);
-    let tags = source.map_or_else(
-        |_| report.tags.clone(),
-        |source| source.tags_after(&report.tags),
+    now.places = found.iter().map(|found| found.place.clone()).collect();
+    if let Ok(source) = source {
+        now.tags = source.tags_after(&report.tags);
+    }
+    let mut out = Vec::new();
+    for cell in &mut now.cells {
+        let read = match source {
+            Ok(source) => source.value(&cell.kind),
+            Err(why) => matches!(cell.kind, Kind::Link { .. }).then_some(Err(why)),
+        };
+        let (mut gone, mut hidden) = (None, false);
+        match read {
+            Some(Ok(read)) => (cell.last, hidden) = (read.held, read.hidden),
+            Some(Err(why)) => gone = Some(why),
+            None => {}
+        }
+        let gone = gone.or_else(|| out_of_date(cell, &found, source));
+        let label = source.ok().and_then(|source| source.label(&cell.kind));
+        out.push(Shown {
+            id: cell.id.clone(),
+            text: String::new(),
+            held: cell.last.clone(),
+            label: label.unwrap_or_else(|| cell.label.clone()),
+            lost: lost(cell, &found, source, style),
+            gone_at: gone.map(|_| cell.id.clone()),
+            gone,
+            hidden,
+            missing: false,
+            color: None,
+        });
+    }
+    let book = with_tags(
+        Book::of_lists([&list(HOST, steps(&now, &found))]),
+        &now.tags,
     );
-    let book = with_tags(Book::of_lists([&host]), &tags);
     let results = book.work_out(&[HOST], &Hidden::default());
     for (cell, shown) in now.cells.iter().zip(&mut out) {
         if let Kind::Formula { formula } = &cell.kind {
-            shown.label = book.typed(HOST, &place(&cell.id), formula, style);
+            shown.label = told(&now, formula, style);
             let figure = results.figure(HOST, &place(&cell.id));
             shown.held = Held {
                 value: figure.map_or_else(Value::default, Into::into),
@@ -136,8 +143,58 @@ pub fn work_out(
     out
 }
 
+/// Why what the formulas of a cell take from the project themselves may be old.
+fn out_of_date(cell: &Cell, found: &[Found], source: Result<&Snapshot, Gone>) -> Option<Gone> {
+    let mut links = cell.direct();
+    let direct = links.find_map(|link| found.iter().find(|held| held.place.link == link)?.gone);
+    direct.or_else(|| {
+        let Kind::Formula { formula } = &cell.kind else {
+            return None;
+        };
+        let why = match source {
+            Ok(source) if source.is_whole() => return None,
+            Ok(_) => Gone::Unreadable,
+            Err(why) => why,
+        };
+        tags(formula).next().map(|_| why)
+    })
+}
+
+/// What a cell names in checklists that is not there any more. While the project cannot be read,
+/// nobody knows that.
+fn lost(
+    cell: &Cell,
+    found: &[Found],
+    source: Result<&Snapshot, Gone>,
+    style: &NumberStyle,
+) -> Vec<Lost> {
+    let Ok(source) = source else {
+        return Vec::new();
+    };
+    let is_sure = |why: &Gone| matches!(why, Gone::List | Gone::Step | Gone::Cell);
+    let own = source.value(&cell.kind).and_then(Result::err);
+    let own = own.and_then(|why| Some((place_of_link(cell)?, why)));
+    let mut out: Vec<Lost> = Vec::new();
+    let named = cell.direct().filter_map(|link| {
+        let held = found.iter().find(|held| held.place.link == link)?;
+        Some((held.place.clone(), held.gone?))
+    });
+    for (place, why) in own.into_iter().chain(named) {
+        if !is_sure(&why) || out.iter().any(|lost| lost.link == place.link) {
+            continue;
+        }
+        out.push(Lost {
+            name: name_of(&place),
+            now: source.standing(&place, style),
+            link: place.link,
+            why,
+        });
+    }
+    out
+}
+
 /// Lets formulas go by these tags of the project.
-fn with_tags(book: Book, tags: &[Tag]) -> Book {
+pub(crate) fn with_tags(book: Book, tags: &[Tag]) -> Book {
     let figures = tags.iter().map(|tag| {
         let figures = TagFigures {
             value: (&tag.value).into(),
@@ -167,34 +224,13 @@ fn reason(report: &Report, shown: &[Shown], id: &str) -> Option<(Gone, String)> 
         let Some(Kind::Formula { formula }) = report.cell(id).map(|cell| &cell.kind) else {
             continue;
         };
-        for used in used(report, formula) {
+        for used in report.used(formula) {
             if !seen.contains(&used) {
                 seen.push(used);
             }
         }
     }
     None
-}
-
-/// The cells that a formula works with. An area such as `A1:A3` has all between its ends.
-pub(crate) fn used<'a>(report: &'a Report, formula: &str) -> Vec<&'a str> {
-    let at = |end: &str| {
-        let row = end.trim_start_matches('$').split('.').next()?;
-        report.cells.iter().position(|cell| cell.id == row)
-    };
-    let links = formula
-        .split('⟦')
-        .skip(1)
-        .filter_map(|rest| rest.split('⟧').next());
-    links
-        .filter_map(|link| {
-            let (from, to) = link.split_once(':').unwrap_or((link, link));
-            let (from, to) = (at(from)?, at(to)?);
-            Some(&report.cells[from.min(to)..=from.max(to)])
-        })
-        .flatten()
-        .map(|cell| cell.id.as_str())
-        .collect()
 }
 
 /// The words of a value in the report.
@@ -207,183 +243,171 @@ pub(crate) fn text(held: &Held, shape: Option<Shape>, style: &NumberStyle) -> St
     }
 }
 
-/// A formula that was typed in the cell `id`, as it is kept. The cells of the report are A1, A2 and
-/// so on.
-///
-/// # Errors
-///
-/// Says what cannot be read.
-pub fn read_formula(
-    report: &Report,
-    id: &str,
-    typed: &str,
-    style: &NumberStyle,
-) -> Result<String, BadFormula> {
-    let book = with_tags(Book::of_lists([&host(report)]), &report.tags);
-    book.read(HOST, &place(id), typed, style)
-}
-
-/// A formula of the cell `id` as it is typed.
-pub fn typed_formula(report: &Report, id: &str, formula: &str, style: &NumberStyle) -> String {
-    let book = with_tags(Book::of_lists([&host(report)]), &report.tags);
-    book.typed(HOST, &place(id), formula, style)
-}
-
-/// The name of a cell such as `A2` or `$A$2`, if `typed` has that form. A Greek alpha looks the same,
-/// so it counts too.
-fn cell_name(typed: &str) -> Option<String> {
-    let rest = typed.strip_prefix('$').unwrap_or(typed);
-    let row = rest.strip_prefix(['A', 'a', 'Α', 'α'])?;
-    let row = row.strip_prefix('$').unwrap_or(row);
-    let is_row = !row.is_empty() && row.bytes().all(|byte| byte.is_ascii_digit());
-    is_row.then(|| format!("A{row}"))
-}
-
-/// The limit of a color that was typed for the cell `id`, as it is kept: a number, a date, a text or
-/// a formula. A cell of the report needs no `=` in front. A text that looks like one needs a `'`.
-///
-/// # Errors
-///
-/// Says what cannot be read of a formula.
-pub fn read_limit(
-    report: &Report,
-    id: &str,
-    typed: &str,
-    style: &NumberStyle,
-) -> Result<String, BadFormula> {
-    let typed = typed.trim();
-    if let Some(name) = cell_name(typed) {
-        read_formula(report, id, &format!("={name}"), style)
-    } else if typed.starts_with('=') {
-        read_formula(report, id, typed, style)
-    } else {
-        // As in a table, 5 is 5% for a cell in hundredths.
-        let is_percent = report.cell(id).is_some_and(|cell| {
-            let own = match cell.last.value {
-                Value::Number(_, shape) => Some(shape),
-                _ => None,
-            };
-            matches!(cell.shape.or(own), Some(Shape::Percent(_)))
-        });
-        Ok(style.stored(typed, is_percent.then_some(Shape::Percent(0))))
-    }
-}
-
-/// The limit of a color of the cell `id` as it is typed.
-pub fn typed_limit(report: &Report, id: &str, limit: &str, style: &NumberStyle) -> String {
-    if is_formula(limit) {
-        typed_formula(report, id, limit, style)
-    } else {
-        let typed = style.typed(limit);
-        if cell_name(&typed).is_some() {
-            format!("'{typed}")
-        } else {
-            typed
-        }
-    }
-}
-
 /// The id of the row that works out the limit of a color.
 fn limit_id(id: &str, number: usize) -> String {
     format!("{id}-limit-{number}")
-}
-
-/// Adds the limits of the colors below the cells. A formula that is typed must not find them there,
-/// so this is only for working out.
-fn add_limits(host: &mut Checklist, report: &Report) {
-    let mut steps = host.groups.iter_mut().flat_map(|group| &mut group.steps);
-    let Some(table) = steps.find_map(|step| step.table.as_mut()) else {
-        return;
-    };
-    for cell in &report.cells {
-        for (number, rule) in cell.colors.iter().enumerate() {
-            let limit = TableCell {
-                text: rule.limit.clone(),
-                ..TableCell::default()
-            };
-            table.rows.push(TableRow {
-                id: limit_id(&cell.id, number),
-                cells: BTreeMap::from([(COLUMN.to_owned(), limit)]),
-                ..TableRow::default()
-            });
-        }
-    }
 }
 
 fn place(id: &str) -> CellId {
     CellId::new(id, COLUMN)
 }
 
-/// The report as a checklist with one table, of one column and a row for each cell.
-fn host(report: &Report) -> Checklist {
-    let rows = report.cells.iter().map(|cell| {
-        let text = match &cell.kind {
-            Kind::Formula { formula } => formula.clone(),
-            Kind::Link { .. } => match &cell.last.value {
-                Value::Empty => String::new(),
-                Value::Text(text) => format!("'{text}"),
-                // As a formula it keeps all its digits: a number that is typed has fifteen.
-                Value::Number(number, _) => format!("={number}"),
-                // What goes on with it has the same fault.
-                Value::Fault(sign) if sign.starts_with('#') => format!("={sign}"),
-                Value::Fault(_) => "=NA()".to_owned(),
+/// The report as tables: one with a row for each cell, and below those the limits of their colors,
+/// one for each place in a checklist that a formula names, with what is there, and those of
+/// [`Tables::beside`].
+fn steps(report: &Report, found: &[Found]) -> Vec<Step> {
+    let mut tables = Tables {
+        report,
+        found,
+        beside: Vec::new(),
+    };
+    let mut rows: Vec<(String, Vec<TableCell>)> = Vec::new();
+    for cell in &report.cells {
+        let held = match &cell.kind {
+            Kind::Formula { formula } => TableCell {
+                text: tables.formula(formula),
+                setup: Setup {
+                    shape: cell.shape,
+                    ..Setup::default()
+                },
+                ..TableCell::default()
             },
+            Kind::Link { .. } => linked(cell),
         };
-        let own = match cell.last.value {
-            Value::Number(_, shape) if matches!(cell.kind, Kind::Link { .. }) => Some(shape),
-            _ => None,
-        };
-        let setup = Setup {
-            shape: cell.shape.or(own),
-            ..Setup::default()
-        };
-        let held = TableCell {
-            text,
-            setup,
-            ..TableCell::default()
-        };
-        TableRow {
-            id: cell.id.clone(),
-            cells: BTreeMap::from([(COLUMN.to_owned(), held)]),
-            ..TableRow::default()
+        rows.push((cell.id.clone(), vec![held]));
+    }
+    for cell in &report.cells {
+        for (number, rule) in cell.colors.iter().enumerate() {
+            let text = if is_formula(&rule.limit) {
+                tables.formula(&rule.limit)
+            } else {
+                rule.limit.clone()
+            };
+            let limit = TableCell {
+                text,
+                ..TableCell::default()
+            };
+            rows.push((limit_id(&cell.id, number), vec![limit]));
         }
-    });
-    let table = Table {
-        columns: vec![TableColumn {
-            id: COLUMN.to_owned(),
-            ..TableColumn::default()
-        }],
-        rows: rows.collect(),
-        ..Table::default()
-    };
-    let step = Step {
-        id: HOST.to_owned(),
-        code: HOST.to_owned(),
-        text: String::new(),
-        answer_type: AnswerType::Table,
-        table: Some(table),
-        required: false,
-        answer: Answer::default(),
-        rules: Vec::new(),
-        tags: Vec::new(),
-    };
-    Checklist {
-        format: arke_project::FORMAT_VERSION,
-        id: HOST.to_owned(),
-        title: String::new(),
-        revision: 0,
-        groups: vec![arke_project::Group {
-            id: "cells".to_owned(),
-            title: String::new(),
-            steps: vec![step],
-            rules: Vec::new(),
-            tags: Vec::new(),
-        }],
-        sign_off: None,
-        tag_source: None,
-        library: None,
-        taken: Vec::new(),
-        code_begin: String::new(),
-        frozen: Vec::new(),
+    }
+    let mut out = tables.beside;
+    out.push(table(HOST, &[COLUMN.to_owned()], rows));
+    for (ix, found) in found.iter().enumerate() {
+        let wide = found.place.rows.iter().map(Vec::len).max().unwrap_or(0);
+        let columns: Vec<String> = (0..wide).map(|ix| ix.to_string()).collect();
+        let rows = found.place.rows.iter().enumerate();
+        let rows = rows.map(|(ix, row)| (ix.to_string(), row.iter().map(literal).collect()));
+        out.push(table(&format!("place-{ix}"), &columns, rows.collect()));
+    }
+    out
+}
+
+/// What a cell has that is linked to a checklist.
+fn linked(cell: &Cell) -> TableCell {
+    let mut out = literal(&cell.last.value);
+    out.setup.shape = cell.shape.or(out.setup.shape);
+    out
+}
+
+struct Tables<'a> {
+    report: &'a Report,
+    found: &'a [Found],
+    /// Those with cells of the report below each other that are not so in the record.
+    beside: Vec<Step>,
+}
+
+impl Tables<'_> {
+    /// A stored formula as it stands in the table of the report.
+    fn formula(&mut self, formula: &str) -> String {
+        let mut out = String::new();
+        for piece in pieces(formula) {
+            let link = match piece {
+                Piece::Text(text) => {
+                    out.push_str(text);
+                    continue;
+                }
+                Piece::Tag(tag) => Some(format!("#{tag}")),
+                Piece::One(id) => Some(id.to_owned()),
+                Piece::Range(from, to) => Some(format!("{from}.{COLUMN}:{to}.{COLUMN}")),
+                Piece::List(ids) => self.stack(&ids),
+                Piece::Direct(link) => self.place(link),
+                Piece::Unknown => None,
+            };
+            match link {
+                Some(link) => {
+                    out.push('⟦');
+                    out.push_str(&link);
+                    out.push('⟧');
+                }
+                None => out.push_str("#REF!"),
+            }
+        }
+        out
+    }
+
+    fn place(&self, link: &str) -> Option<String> {
+        let ix = self.found.iter().position(|held| held.place.link == link)?;
+        let rows = &self.found[ix].place.rows;
+        let (row, column) = (
+            rows.len().checked_sub(1)?,
+            rows.last()?.len().checked_sub(1)?,
+        );
+        Some(if is_range(link) {
+            format!("place-{ix}!0.0:{row}.{column}")
+        } else {
+            format!("place-{ix}!0.0")
+        })
+    }
+
+    /// Puts cells of the report below each other. An empty one has to stay empty, which it would
+    /// not as a formula.
+    fn stack(&mut self, ids: &[&str]) -> Option<String> {
+        let cells: Option<Vec<&Cell>> = ids.iter().map(|id| self.report.cell(id)).collect();
+        let rows = cells?.into_iter().enumerate().map(|(ix, cell)| {
+            let held = match &cell.kind {
+                Kind::Link { .. } => linked(cell),
+                Kind::Formula { .. } => TableCell {
+                    text: format!("=⟦{HOST}!{}.{COLUMN}⟧", cell.id),
+                    ..TableCell::default()
+                },
+            };
+            (ix.to_string(), vec![held])
+        });
+        let rows: Vec<_> = rows.collect();
+        let last = rows.len().checked_sub(1)?;
+        let id = format!("list-{}", self.beside.len());
+        self.beside.push(table(&id, &[COLUMN.to_owned()], rows));
+        Some(format!("{id}!0.{COLUMN}:{last}.{COLUMN}"))
+    }
+}
+
+impl Report {
+    /// Links the cell `id` to what stands now where something was that is gone: see
+    /// [`Shown::lost`]. Its formula and the limits of its colors follow, and all else stays.
+    pub fn relink(&mut self, id: &str, lost: &str, to: &Standing) {
+        let Some(cell) = self.cells.iter_mut().find(|cell| cell.id == id) else {
+            return;
+        };
+        match &mut cell.kind {
+            Kind::Formula { formula } => *formula = relinked(formula, lost, &to.link),
+            Kind::Link { list, step, cell } if link_to(step, cell.as_ref()) == lost => {
+                let Some((new, at)) = to.link.split_once('!') else {
+                    return;
+                };
+                list.clone_from(&to.list);
+                new.clone_into(step);
+                if cell.is_some() {
+                    *cell = at
+                        .split_once('.')
+                        .map(|(row, column)| CellId::new(row, column));
+                }
+            }
+            Kind::Link { .. } => {}
+        }
+        for rule in &mut cell.colors {
+            if is_formula(&rule.limit) {
+                rule.limit = relinked(&rule.limit, lost, &to.link);
+            }
+        }
     }
 }

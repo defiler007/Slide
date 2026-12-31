@@ -45,7 +45,7 @@ use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed;
 use craft::window::restore::{self, Store};
 use craft::window::system::SystemWindows;
-use reports_cells::{Kind, NumberStyle};
+use reports_cells::NumberStyle;
 use wordcraft_engine::Session;
 use wordcraft_engine::io::file_stamp;
 use wordcraft_ui_egui::prefs::Prefs;
@@ -54,12 +54,14 @@ use wordcraft_ui_egui::{Services, WordApp};
 use brand::{About, NAME};
 use commands::Ask;
 use dialogs::{
-    FormulaDialog, LinkDialog, Made, Overwrite, OverwriteDialog, ProjectDialog, PropertiesDialog,
+    Chosen, InsertDialog, Made, Overwrite, OverwriteDialog, ProjectDialog, PropertiesDialog, Source,
 };
 use joint::Joint;
 use running::Running;
 
 const APP_ID: &str = "slide.reports";
+/// What is said of a cell that must stay as it is.
+const LOCKED: &str = "This cell is locked. Unlock it in Cell Properties first.";
 
 struct App {
     word: WordApp,
@@ -119,22 +121,40 @@ impl App {
         }
         // Before it is drawn.
         self.about.step(&mut self.word);
-        self.answered::<LinkDialog>();
-        self.answered::<FormulaDialog>();
+        self.answered::<InsertDialog>();
         self.answered::<PropertiesDialog>();
         let how = self.word.dialog_host_mut().take::<OverwriteDialog>();
         if let Some(DialogResult::Ok(how)) = how {
             self.save(how);
         }
         let chosen = self.word.dialog_host_mut().take::<ProjectDialog>();
-        if let Some(DialogResult::Ok(id)) = chosen {
-            let gone = || "This cell is no longer in the text.".to_owned();
-            let at = doc_cells::to_go(&self.word.session.doc, &id).ok_or_else(gone);
-            // The command also scrolls there.
-            if let Err(why) = at.and_then(|at| self.word.run("caret.set", at)) {
-                self.word.status_long(why);
-            }
+        if let Some(DialogResult::Ok(Some(chosen))) = chosen
+            && let Err(why) = self.chosen(&chosen)
+        {
+            self.word.status_long(why);
         }
+    }
+
+    /// Does what was chosen of a cell that needs a look.
+    fn chosen(&mut self, chosen: &Chosen) -> Result<(), String> {
+        let gone = || "This cell is no longer in the text.".to_owned();
+        let doc = &self.word.session.doc;
+        let (command, params) = match chosen {
+            // The command also scrolls there.
+            Chosen::Go(id) => ("caret.set", doc_cells::to_go(doc, id).ok_or_else(gone)?),
+            Chosen::Relink { cell, lost, now } => {
+                let mut report = doc_cells::report(doc)?;
+                report.relink(cell, lost, now);
+                let held = report.cell(cell).ok_or_else(gone)?;
+                if held.locked {
+                    return Err(LOCKED.into());
+                }
+                // What it shows then comes as each new value does.
+                let text = doc_cells::text_of(doc, cell);
+                (commands::PUT, doc_cells::to_put(held, None, text, false))
+            }
+        };
+        self.word.run(command, params).map(|_| ())
     }
 
     fn ask(&mut self, ask: Ask) -> Result<(), String> {
@@ -152,6 +172,7 @@ impl App {
             return Ok(());
         }
         let mut report = doc_cells::report(&session.doc)?;
+        report.order = doc_cells::order(&session.doc, &report);
         if let Some(tags) = self.joint.tags() {
             report.tags = tags.to_vec();
         }
@@ -165,33 +186,28 @@ impl App {
             .then(|| doc_cells::at_caret(session))
             .flatten()
             .and_then(|id| report.cell(&id).cloned());
-        let is_formula = match &held {
-            Some(cell) if ask == Ask::Properties => {
-                let dialog = PropertiesDialog::new(report.clone(), &cell.id, self.style);
-                let dialog = dialog.ok_or("This cell cannot be changed.")?;
-                self.word.dialog_host_mut().open(dialog);
-                return Ok(());
-            }
-            Some(cell) if cell.locked => {
-                return Err("This cell is locked. Unlock it in Cell Properties first.".into());
-            }
-            Some(cell) => matches!(cell.kind, Kind::Formula { .. }),
-            None if is_at => return Err("This cell has no source.".into()),
-            None => ask == Ask::Formula,
-        };
-        if is_formula {
-            let id = held.map(|cell| cell.id);
-            let dialog = FormulaDialog::new(report, id.as_deref(), self.style);
-            let dialog = dialog.ok_or("This cell cannot be edited.")?;
-            self.word.dialog_host_mut().open(dialog);
-        } else {
-            let last = report.project.as_ref().map(|project| project.path.clone());
-            let near: Vec<PathBuf> = session.path.iter().cloned().chain(last).collect();
-            let except = held.as_ref().map(|cell| cell.id.as_str());
-            let tied = doc_cells::tied(&session.doc, &report, except);
-            let dialog = LinkDialog::new(held, tied, &near, self.style);
-            self.word.dialog_host_mut().open(dialog);
+        let is_locked = held.as_ref().is_some_and(|cell| cell.locked);
+        if is_at && held.is_none() {
+            return Err("This cell has no source.".into());
         }
+        if ask == Ask::Edit && is_locked {
+            return Err(LOCKED.into());
+        }
+        let last = report.project.as_ref().map(|project| project.path.clone());
+        let near: Vec<PathBuf> = session.path.iter().cloned().chain(last).collect();
+        let id = held.as_ref().map(|cell| cell.id.as_str());
+        let tied = doc_cells::tied(&session.doc, &report, id).cloned();
+        if let Some(id) = id.filter(|_| ask == Ask::Properties) {
+            let project = report.project.as_ref().map(|project| project.id.as_str());
+            let source = project.and_then(|id| Source::find(&near, Some(id)).ok());
+            let dialog = PropertiesDialog::new(report.clone(), id, source, self.style);
+            let dialog = dialog.ok_or("This cell cannot be changed.")?;
+            self.word.dialog_host_mut().open(dialog);
+            return Ok(());
+        }
+        let dialog = InsertDialog::new(report, id, tied.as_ref(), &near, self.style);
+        let dialog = dialog.ok_or("This cell cannot be edited.")?;
+        self.word.dialog_host_mut().open(dialog);
         Ok(())
     }
 
@@ -234,7 +250,7 @@ impl App {
         }
         let project = made.project.as_ref();
         let params = doc_cells::to_put(&made.cell, project, &made.text, made.is_new);
-        let params = doc_cells::with_tags(params, &made.tags);
+        let params = doc_cells::with_named(params, &made.tags, &made.places);
         if let Err(why) = self.word.run(commands::PUT, params) {
             self.word.status_long(why);
         }

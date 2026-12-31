@@ -48,10 +48,10 @@ fn it_starts_with_an_empty_report_and_its_own_tab() {
     assert!(!is_unsaved(&window), "there is nothing to save yet");
     assert!(window.has("Slide") && !window.has("Help"));
     window.click("Slide");
-    for button in ["No project yet", "Link to Slide", "Formula Cell"] {
+    for button in ["No project yet", "Insert Slide Cell"] {
         assert!(window.has(button), "{button}");
     }
-    window.click("Link to Slide");
+    window.click("Insert Slide Cell");
     assert!(window.has_dialog(), "the button does what it says");
     assert!(window.shows("No project"));
     window.press(Key::Escape);
@@ -140,7 +140,7 @@ fn a_report_from_slide_is_linked_to_the_project_that_it_is_in() {
     assert_eq!(window.text(), "");
     assert_eq!(held(&window), Report::default());
     // The project is found without asking where it is.
-    window.ask("slide.link");
+    window.ask("slide.insert");
     window.pick("2400");
     window.click("Insert");
     assert_eq!(window.text(), "2400");
@@ -162,7 +162,7 @@ fn cells_that_cannot_be_read_are_said_and_kept_as_they_are() {
     let client = Client::new();
     let mut window = Window::new();
     window.save_as(&client.report());
-    window.ask("slide.link");
+    window.ask("slide.insert");
     window.pick("2400");
     window.click("Insert");
     let doc = &mut window.app.word.session.doc;
@@ -173,7 +173,7 @@ fn cells_that_cannot_be_read_are_said_and_kept_as_they_are() {
     let mut window = window.again(&[&client.report()]);
     assert_eq!(window.text(), "2400.", "what was shown last");
     assert!(window.shows("The Slide cells of this report cannot be read"));
-    let done = window.app.word.run("slide.link", json!({}));
+    let done = window.app.word.run("slide.insert", json!({}));
     assert!(done.is_ok());
     window.settle();
     assert!(!window.has_dialog(), "a new cell would write over them");
@@ -312,7 +312,7 @@ fn a_name_that_is_no_text_does_not_stop_the_start() {
 #[test]
 fn a_formula_is_worked_out_without_any_project() {
     let mut window = Window::new();
-    window.ask("slide.formula");
+    window.ask("slide.insert");
     window.click_field(0);
     window.write_over("1,5*2");
     window.click("Insert");

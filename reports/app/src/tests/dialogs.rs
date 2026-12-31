@@ -12,8 +12,7 @@ use crate::commands::PUT;
 use crate::doc_cells;
 use crate::testing::{Client, LIST, Window, me};
 
-const LINK: &str = "slide.link";
-const FORMULA: &str = "slide.formula";
+const INSERT: &str = "slide.insert";
 const EDIT: &str = "slide.edit";
 const PROPERTIES: &str = "slide.properties";
 const PROJECT: &str = "slide.project";
@@ -37,17 +36,20 @@ const UNANSWERED: &str = "PLA-103  Is it listed?  →  —";
 fn an_answer_is_linked_from_the_list_of_the_project() {
     let client = Client::new();
     let mut window = report_of(&client);
-    window.ask(LINK);
-    assert!(window.shows("Client") && window.shows(LIST));
+    window.ask(INSERT);
+    assert!(window.shows("Project:") && window.shows("Client") && window.shows(LIST));
     // Nothing is chosen, so there is nothing to insert.
     assert!(!window.is_enabled("Insert"));
     window.press(Key::Enter);
     assert!(window.has_dialog());
     window.pick(UNANSWERED);
-    assert!(window.shows("Receivables · PLA-103: empty"));
-    assert!(window.has(ALPHA) && window.has(RIGHT) && window.has("2400"));
+    assert_eq!(window.field(0), "='PLA-103'!ANSWER");
+    assert!(window.shows("answer in a checklist: empty"));
+    assert!(window.has(ALPHA) && window.has(RIGHT));
+    // Another click takes the place of the one before.
     window.click(ALPHA);
-    assert!(window.shows("Receivables · PLA-101: Alpha"));
+    assert_eq!(window.field(0), "='PLA-101'!ANSWER");
+    assert!(window.shows("answer in a checklist: Alpha"));
     window.click("Insert");
     assert!(!window.has_dialog());
     assert_eq!(window.text(), "Alpha");
@@ -76,9 +78,10 @@ fn an_answer_is_linked_from_the_list_of_the_project() {
 fn a_cell_of_a_table_is_linked_with_enter() {
     let client = Client::new();
     let mut window = report_of(&client);
-    window.ask(LINK);
+    window.ask(INSERT);
     window.pick("2400");
-    assert!(window.shows(" · B1: 2400"));
+    assert!(window.field(0).ends_with("!B1"));
+    assert!(window.shows("checklist cell: 2400"));
     window.press(Key::Enter);
     assert!(!window.has_dialog());
     assert_eq!(window.text(), "2400");
@@ -96,16 +99,13 @@ fn escape_and_cancel_leave_the_report_as_it_was() {
     window.link(ALPHA);
     window.save_as(&client.report());
     let before = held(&window);
-    for command in [LINK, FORMULA, PROPERTIES, EDIT, PROJECT] {
+    for command in [INSERT, PROPERTIES, EDIT, PROJECT] {
         for by_key in [true, false] {
             window.ask(command);
             assert!(window.has_dialog(), "{command}");
             match command {
-                LINK | EDIT => window.pick(RIGHT),
-                FORMULA => {
-                    window.click_field(0);
-                    window.write("1+1");
-                }
+                EDIT => window.pick(RIGHT),
+                INSERT => window.write("1+1"),
                 PROPERTIES => window.click("Percent"),
                 _ => {}
             }
@@ -128,8 +128,9 @@ fn escape_and_cancel_leave_the_report_as_it_was() {
 fn a_search_shows_only_the_steps_with_what_is_searched() {
     let client = Client::new();
     let mut window = report_of(&client);
-    window.ask(LINK);
-    window.click_field(0);
+    window.ask(INSERT);
+    window.click(LIST);
+    window.click_field(1);
     // A code, a text without its accents, an answer, and a cell of a table.
     for (typed, alpha, right, table) in [
         ("pla-101", true, false, false),
@@ -141,7 +142,7 @@ fn a_search_shows_only_the_steps_with_what_is_searched() {
         ("", true, true, true),
     ] {
         window.write_over(typed);
-        let seen = (window.has(ALPHA), window.has(RIGHT), window.has("2400"));
+        let seen = (window.has(ALPHA), window.has(RIGHT), window.has_table());
         assert_eq!(seen, (alpha, right, table), "{typed:?}");
     }
     window.write_over("102");
@@ -187,31 +188,31 @@ fn a_formula_works_with_the_cells_of_the_report() {
     window.write(" ");
     window.link("5%");
     window.write(" ");
-    window.ask(FORMULA);
+    window.ask(INSERT);
     assert_eq!(window.field(0), "=");
     assert!(!window.is_enabled("Insert"), "there is no formula yet");
-    window.click_field(0);
-    window.press(Key::End);
-    window.click("A1");
+    window.click("This report");
+    window.click_box("R1  ");
     window.write("*");
-    window.click("A2");
-    assert_eq!(window.field(0), "=A1*A2");
-    assert!(window.shows("= 120"));
+    window.click_box("R2  ");
+    assert_eq!(window.field(0), "=R1*R2");
+    assert!(window.shows("cell of this report: 2400"));
+    assert!(window.shows("120"));
     window.write("+0,5");
-    assert!(window.shows("= 120,5"));
+    assert!(window.shows("120,5"));
     window.press(Key::Enter);
     assert!(!window.has_dialog());
     assert_eq!(window.text().trim_end(), "2400 5% 120,5");
     let report = held(&window);
-    assert_eq!(report.cells[2].label, "=A1*A2+0,5");
+    assert_eq!(report.cells[2].label, "=R1*R2+0,5");
 
     // The next time it is there as it was typed.
     window.ask(EDIT);
-    assert_eq!(window.field(0), "=A1*A2+0,5");
+    assert_eq!(window.field(0), "=R1*R2+0,5");
     window.click_field(0);
-    window.write_over("A1/2");
+    window.write_over("R1/2");
     window.click("1.234,56");
-    assert!(window.shows("= 1.200,00"));
+    assert!(window.shows("1.200,00"));
     window.click("Change");
     window.wait_for("2400 5% 1.200,00");
     let after = held(&window);
@@ -226,14 +227,14 @@ fn numbers_are_shown_as_the_region_writes_them() {
         order: DateOrder::MonthDayYear,
         ..NumberStyle::default()
     });
-    window.ask("slide.formula");
+    window.ask(INSERT);
     for shown in ["1,234", "1,234.56", "12%", "12.34%"] {
         assert!(window.has(shown), "{shown}");
     }
     window.click_field(0);
     window.write_over("46386.5+0.5");
     window.click("1,234.56");
-    assert!(window.shows("= 46,387.00"));
+    assert!(window.shows("46,387.00"));
     window.click("Date");
     window.click("Insert");
     assert_eq!(window.text().trim_end(), "12/31/2026");
@@ -245,13 +246,28 @@ fn what_is_wrong_with_a_formula_is_said_and_not_inserted() {
     let mut window = report_of(&client);
     window.link("2400");
     window.write(" ");
-    window.ask(FORMULA);
+    window.ask(INSERT);
     window.click_field(0);
     for (typed, said) in [
-        ("=A1*", "This is no complete formula."),
-        ("=A9", "There is no cell A9."),
-        ("=NOSUCH(A1)", "There is no such function."),
-        ("=blue", "“blue” means nothing here."),
+        (
+            "=R1*",
+            "This formula cannot be read. Check its brackets and signs.",
+        ),
+        ("=R9", "This report has no cell R9."),
+        (
+            "=A1",
+            "“A1” alone is no cell here. Cells of this report are called R1",
+        ),
+        ("=PLA-101!B7", "The step has no table with a cell “B7”"),
+        ("=NONE!A1", "The project has no step “NONE”."),
+        (
+            "=NOSUCH(R1)",
+            "The formula has a function that is not known.",
+        ),
+        (
+            "=blue",
+            "“blue” means nothing in a formula. Put texts in quotation marks.",
+        ),
         ("=SUMTAG(\"Cash\")", "The project has no tag “Cash”."),
     ] {
         window.write_over(typed);
@@ -260,11 +276,9 @@ fn what_is_wrong_with_a_formula_is_said_and_not_inserted() {
         window.press(Key::Enter);
         assert!(window.has_dialog(), "{typed}");
     }
-    window.write_over("=A1/0");
-    assert!(window.shows("= #DIV/0!"), "a result all the same");
-    window.write_over("=A2+1");
-    assert!(window.shows("= #CIRC!"), "it is this cell itself");
-    window.write_over("=A1");
+    window.write_over("=R1/0");
+    assert!(window.shows("#DIV/0!"), "a result all the same");
+    window.write_over("=R1");
     window.press(Key::Enter);
     assert_eq!(window.text().trim_end(), "2400 2400");
 }
@@ -281,24 +295,16 @@ fn tags_are_put_in_a_formula_with_a_click() {
     let (path, table) = (&client.path, &client.table);
     arke_project::set_cell_tags(path, table, &cells, &[bank], None, &me()).unwrap();
     let mut window = report_of(&client);
-    // A report without a project knows none.
-    window.ask(FORMULA);
-    window.click_field(0);
-    window.write_over("=SUMTAG(\"Bank\")");
-    assert!(window.shows("This report knows no tags yet. Link a cell to the project first."));
-    window.press(Key::Escape);
     window.link(ALPHA);
     window.write(" ");
-    window.wait("the tags", |window| window.app.joint.tags().is_some());
-    window.ask(FORMULA);
-    window.click_field(0);
-    window.press(Key::End);
-    window.click("Bank \"A\"");
+    window.ask(INSERT);
+    window.click("Tags");
+    window.click_box("Bank \"A\"");
     assert_eq!(window.field(0), "=SUMTAG(\"Bank \"\"A\"\"\")");
-    assert!(window.shows("= 2400"));
+    assert!(window.shows("sum of the tag: 2400"));
     // Where a tag is wanted only its name comes.
     window.write_over("=COUNTTAG(");
-    window.click("Bank \"A\"");
+    window.click_box("Bank \"A\"");
     window.write(")");
     assert_eq!(window.field(0), "=COUNTTAG(\"Bank \"\"A\"\"\")");
     window.click("Insert");
@@ -356,7 +362,7 @@ fn a_wrong_condition_is_said_and_stops_the_change() {
     window.click_field(0);
     for (typed, said) in [
         ("", "Condition 2 has nothing to compare with."),
-        ("=A7", "Condition 2: There is no cell A7."),
+        ("=R7", "Condition 2: This report has no cell R7."),
     ] {
         window.write_over(typed);
         assert!(window.shows(said), "{typed}: {said}");
@@ -447,7 +453,7 @@ fn the_dialog_of_the_project_goes_to_a_cell_that_needs_a_look() {
     window.ask(PROJECT);
     assert!(window.shows("The report has 2 cells."));
     assert!(window.shows("The step is no longer in the checklist."));
-    window.click("Receivables · PLA-101");
+    window.click("R1: Receivables · PLA-101");
     assert!(!window.has_dialog());
     let first = &held(&window).cells[0];
     let at = doc_cells::at_caret(&window.app.word.session);

@@ -350,7 +350,7 @@ impl Window {
             Some((tree.bounds_of(key)?, text))
         });
         let mut held: Vec<_> = held.collect();
-        held.sort_by(|(a, _), (b, _)| a.top().total_cmp(&b.top()));
+        held.sort_by_key(|(at, _)| (at.top().round() as i32, at.left().round() as i32));
         held
     }
 
@@ -384,22 +384,60 @@ impl Window {
         self.click_at(at);
     }
 
-    /// Clicks on something in the list of the project, whose checklists are closed at first.
+    /// The name of a control for an answer, or for a cell with this value: `B1 2400`.
+    fn value(&mut self, called: &str) -> Option<String> {
+        let end = format!(" {called}");
+        let names = self.controls().into_iter();
+        let mut fitting = names.filter(|name| name == called || name.ends_with(&end));
+        fitting.next_back()
+    }
+
+    /// Where the control with this name is.
+    pub(crate) fn at(&mut self, called: &str) -> Pos2 {
+        let Some((tree, key)) = self.control(called) else {
+            panic!("there is no {called:?} in {:?}", self.controls());
+        };
+        tree.bounds_of(key).unwrap().center()
+    }
+
+    /// Makes the window of another size.
+    pub(crate) fn resize(&mut self, size: egui::Vec2) {
+        self.frames.window(size);
+        self.settle();
+    }
+
+    /// Clicks on an answer in the checklist of the client, or on a cell of its table, whichever of
+    /// the two is open.
     pub(crate) fn pick(&mut self, called: &str) {
-        if !self.has(called) {
+        if self.value(called).is_none() && self.has(LIST) {
+            // Into the checklist, or back from the table.
             self.click(LIST);
-            // It opens by and by.
-            self.wait("the list", |window| window.has(called));
-            for _ in 0..30 {
-                self.step(Vec::new());
-            }
         }
-        self.click(called);
+        if self.value(called).is_none() {
+            self.open_table();
+        }
+        let name = self.value(called);
+        self.click(&name.unwrap_or_else(|| panic!("there is no {called:?}")));
+    }
+
+    /// Opens the table in the checklist of the client.
+    pub(crate) fn open_table(&mut self) {
+        if !self.has_table() {
+            self.click(LIST);
+        }
+        let mut names = self.controls().into_iter();
+        let table = names.find(|name| name.contains("table of"));
+        self.click(&table.unwrap());
+    }
+
+    /// Whether the table is among the steps that are listed.
+    pub(crate) fn has_table(&mut self) -> bool {
+        self.controls().iter().any(|name| name.contains("table of"))
     }
 
     /// Links a cell to something in that list.
     pub(crate) fn link(&mut self, called: &str) {
-        self.ask("slide.link");
+        self.ask("slide.insert");
         self.pick(called);
         self.click("Insert");
         assert!(!self.has_dialog(), "{called} was inserted");

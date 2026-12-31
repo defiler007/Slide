@@ -11,6 +11,9 @@
     reason = "a test may stop at the first thing that is not as it should be"
 )]
 
+#[path = "reports/direct.rs"]
+mod direct;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
@@ -23,9 +26,9 @@ use arke_project::{
     renumber_steps, save_answers, save_project_tag, set_cell_tags, set_step_rules, update_step,
 };
 use reports_cells::{
-    BadFormula, Cell, CellId, ColorRule, Gone, Kind, Live, NumberStyle, ProjectRef, Report, Shape,
-    Shown, Snapshot, Update, Value, When, find_project, read_formula, read_limit, typed_formula,
-    typed_limit, work_out,
+    BadEntry, BadFormula, Cell, CellId, ColorRule, Gone, Kind, Live, Names, NumberStyle, Place,
+    ProjectRef, Report, Shape, Shown, Snapshot, Update, Value, When, find_project, link_to,
+    places_now, work_out,
 };
 
 const GREEK: NumberStyle = NumberStyle {
@@ -147,7 +150,7 @@ impl Client {
                 path: self.root.clone(),
             }),
             cells,
-            tags: Vec::new(),
+            ..Report::default()
         }
     }
 
@@ -161,14 +164,19 @@ fn cell_of(id: &str, kind: Kind) -> Cell {
     Cell::new(id.into(), String::new(), kind)
 }
 
+/// For formulas over the cells of the report alone.
+fn names(report: &Report) -> Names {
+    Names::new(report, None, &GREEK)
+}
+
 /// Adds a cell with a formula, typed as in Greece.
 fn formula(report: &mut Report, id: &str, typed: &str) {
     let empty = Kind::Formula {
         formula: String::new(),
     };
     report.cells.push(cell_of(id, empty));
-    let formula = read_formula(report, id, typed, &GREEK).unwrap();
-    assert_eq!(typed_formula(report, id, &formula, &GREEK), typed);
+    let formula = names(report).read(typed).unwrap();
+    assert_eq!(names(report).typed(&formula), typed);
     report.cells.last_mut().unwrap().kind = Kind::Formula { formula };
 }
 
@@ -200,9 +208,9 @@ fn links_show_answers_and_cells_of_tables() {
         client.link("d", &client.table, Some(client.at("B3"))),
         client.link("e", &client.table, Some(client.at("A1"))),
     ]);
-    formula(&mut report, "f", "=A1*2");
-    formula(&mut report, "g", "=A4*0,05");
-    formula(&mut report, "h", "=IF(A2=\"Yes\";A6;0)");
+    formula(&mut report, "f", "=R1*2");
+    formula(&mut report, "g", "=R4*0,05");
+    formula(&mut report, "h", "=IF(R2=\"Yes\";R6;0)");
     let shown = client.shown(&report);
     let want = [
         "€ 1.500,50",
@@ -255,9 +263,9 @@ fn what_is_gone_keeps_its_last_value_and_says_why() {
         client.link("a", &client.text, None),
         client.link("b", &client.table, Some(client.at("B2"))),
     ]);
-    formula(&mut report, "c", "=A1*2");
-    formula(&mut report, "d", "=SUM(A2:A3)");
-    formula(&mut report, "e", "=A2*2");
+    formula(&mut report, "c", "=R1*2");
+    formula(&mut report, "d", "=SUM(R2:R3)");
+    formula(&mut report, "e", "=R2*2");
     for (cell, shown) in report.cells.clone().iter().zip(client.shown(&report)) {
         let ix = report
             .cells
@@ -278,7 +286,7 @@ fn what_is_gone_keeps_its_last_value_and_says_why() {
     );
     let at: Vec<_> = shown.iter().map(|cell| cell.gone_at.as_deref()).collect();
     assert_eq!(at, [Some("a"), None, Some("a"), Some("a"), None]);
-    assert_eq!(shown[2].label, "=A1*2");
+    assert_eq!(shown[2].label, "=R1*2");
     let shown = work_out(&report, Err(Gone::Project), &GREEK);
     assert_eq!(texts(&shown), ["12", "5%", "24", "24,05", "0,1"]);
     assert!(shown.iter().all(|cell| cell.gone == Some(Gone::Project)));
@@ -308,20 +316,20 @@ fn what_a_rule_hides_counts_as_empty() {
 fn formulas_keep_all_digits_and_the_look_of_their_numbers() {
     let mut report = Report {
         project: None,
-        tags: Vec::new(),
         cells: vec![
             number("a", 1. / 3., Shape::General),
             number("b", 0.05, Shape::Percent(0)),
             number("c", 46387., Shape::Date),
             number("d", -1234.5, Shape::Number(2)),
         ],
+        ..Report::default()
     };
-    formula(&mut report, "e", "=A1*3");
-    formula(&mut report, "f", "=A2");
-    formula(&mut report, "g", "=A3+1");
-    formula(&mut report, "h", "=A4*2");
-    formula(&mut report, "i", "=A1/0");
-    formula(&mut report, "j", "=SUM(A1;A2)*0");
+    formula(&mut report, "e", "=R1*3");
+    formula(&mut report, "f", "=R2");
+    formula(&mut report, "g", "=R3+1");
+    formula(&mut report, "h", "=R4*2");
+    formula(&mut report, "i", "=R1/0");
+    formula(&mut report, "j", "=SUM(R1;R2)*0");
     let shown = work_out(&report, Err(Gone::Project), &GREEK);
     assert_eq!(shown[4].held.value, Value::Number(1., Shape::General));
     let want = ["5%", "31/12/2026", "-1.234,50", "1", "5%"];
@@ -335,7 +343,7 @@ fn texts_that_look_like_formulas_and_circles_do_no_harm() {
     let client = Client::new();
     client.say("=1+1");
     let mut report = client.report(vec![client.link("a", &client.text, None)]);
-    formula(&mut report, "b", "=A1");
+    formula(&mut report, "b", "=R1");
     let shown = client.shown(&report);
     assert_eq!(texts(&shown), ["=1+1", "=1+1"]);
     let own = Kind::Formula {
@@ -343,8 +351,8 @@ fn texts_that_look_like_formulas_and_circles_do_no_harm() {
     };
     report.cells.push(cell_of("c", own));
     assert_eq!(client.shown(&report)[2].text, "#CIRC!");
-    assert!(read_formula(&report, "b", "=A9", &GREEK).is_err());
-    assert!(read_formula(&report, "b", "=SUM(A1", &GREEK).is_err());
+    assert!(names(&report).read("=R9").is_err());
+    assert!(names(&report).read("=SUM(R1").is_err());
 }
 
 #[test]
@@ -354,7 +362,7 @@ fn a_report_comes_back_from_its_text() {
         number("a", 1. / 3., Shape::Number(2)),
         client.link("b", &client.table, Some(client.at("B3"))),
     ]);
-    formula(&mut report, "c", "=A1*0,1");
+    formula(&mut report, "c", "=R1*0,1");
     let text = serde_json::to_string(&report).unwrap();
     assert_eq!(serde_json::from_str::<Report>(&text).unwrap(), report);
 }
@@ -411,7 +419,7 @@ fn what_is_saved_shows_at_once() {
     let client = Client::new();
     client.say("100");
     let mut report = client.report(vec![client.link("a", &client.text, None)]);
-    formula(&mut report, "b", "=A1*0,05");
+    formula(&mut report, "b", "=R1*0,05");
     let (mut live, heard) = live();
     let number = live.follow(report, Vec::new());
     let first = next(&heard, |_| true);
@@ -538,7 +546,7 @@ const GREEN: [u8; 3] = [0, 128, 0];
 
 fn color(report: &mut Report, ix: usize, when: When, limit: &str, color: [u8; 3]) {
     let id = report.cells[ix].id.clone();
-    let limit = read_limit(report, &id, limit, &GREEK).unwrap();
+    let limit = names(report).read_limit(&id, limit).unwrap();
     let rule = ColorRule { when, limit, color };
     report.cells[ix].colors.push(rule);
 }
@@ -548,26 +556,26 @@ fn a_color_goes_by_its_limit() {
     let general = Shape::General;
     let mut report = Report {
         project: None,
-        tags: Vec::new(),
         cells: vec![
             number("a", -5., general),
             number("b", 6000., general),
             number("c", 9000.5, general),
         ],
+        ..Report::default()
     };
-    formula(&mut report, "d", "=A3*2");
+    formula(&mut report, "d", "=R3*2");
     color(&mut report, 0, When::Below, "0", RED);
-    color(&mut report, 1, When::Above, "A3", RED);
+    color(&mut report, 1, When::Above, "R3", RED);
     color(&mut report, 1, When::Below, "9.000,5", GREEN);
-    color(&mut report, 2, When::Above, "=A2*1,5", RED);
+    color(&mut report, 2, When::Above, "=R2*1,5", RED);
     color(&mut report, 3, When::Equal, "18001", GREEN);
     let typed: Vec<_> = report
         .cells
         .iter()
-        .flat_map(|cell| cell.colors.iter().map(move |rule| (cell, rule)))
-        .map(|(cell, rule)| typed_limit(&report, &cell.id, &rule.limit, &GREEK))
+        .flat_map(|cell| &cell.colors)
+        .map(|rule| names(&report).typed_limit(&rule.limit))
         .collect();
-    assert_eq!(typed, ["0", "=A3", "9000,5", "=A2*1,5", "18001"]);
+    assert_eq!(typed, ["0", "=R3", "9000,5", "=R2*1,5", "18001"]);
     let colors = |report: &Report| {
         let shown = work_out(report, Err(Gone::Project), &GREEK);
         shown.iter().map(|cell| cell.color).collect::<Vec<_>>()
@@ -580,7 +588,7 @@ fn a_color_goes_by_its_limit() {
     report.cells[0].last.value = Value::Text("none".into());
     assert_eq!(colors(&report), [None, Some(RED), None, Some(GREEN)]);
     // The limits are no cells: a formula does not find them.
-    assert!(read_formula(&report, "d", "=A5", &GREEK).is_err());
+    assert!(names(&report).read("=R5").is_err());
     let text = serde_json::to_string(&report).unwrap();
     assert_eq!(serde_json::from_str::<Report>(&text).unwrap(), report);
 }
@@ -618,18 +626,21 @@ fn a_limit_is_typed_again_as_it_was_meant() {
     let report = Report {
         project: None,
         cells,
-        tags: Vec::new(),
+        ..Report::default()
     };
-    let read = |typed: &str| read_limit(&report, "a", typed, &GREEK);
-    let cell = read("A2").unwrap();
-    // The second has a Greek alpha.
-    for same in ["a2", "Α2", "$A$2", "=A2"] {
+    let read = |typed: &str| names(&report).read_limit("a", typed);
+    let cell = read("R2").unwrap();
+    for same in ["r2", "$R$2", "=R2"] {
         assert_eq!(read(same).as_ref(), Ok(&cell), "{same}");
     }
-    assert!(read("A9").is_err(), "there is no such cell");
-    for typed in ["'A2", "'A9", "'Α2", "High", "'5", "A", "AB2", "9000,5"] {
+    // So they were called once. The second has a Greek alpha.
+    for once in ["a2", "Α2", "$A$2", "=A2"] {
+        assert!(matches!(read(once), Err(BadEntry::Bare(_))), "{once}");
+    }
+    assert!(read("R9").is_err(), "there is no such cell");
+    for typed in ["'R2", "'R9", "'Α2", "High", "'5", "A", "AB2", "9000,5"] {
         let kept = read(typed).unwrap();
-        assert_eq!(typed_limit(&report, "a", &kept, &GREEK), typed);
+        assert_eq!(names(&report).typed_limit(&kept), typed);
         assert_eq!(read(typed).unwrap(), kept);
     }
 }
@@ -669,16 +680,16 @@ fn formulas_go_by_the_tags_of_the_project() {
         project: client.report(Vec::new()).project,
         ..Report::default()
     };
-    let without = read_formula(&report, "a", "=SUMTAG(\"Cash\")", &GREEK);
-    assert!(matches!(without, Err(BadFormula::NoTag(name)) if name == "Cash"));
+    let without = names(&report).read("=SUMTAG(\"Cash\")");
+    assert!(matches!(without, Err(BadEntry::Formula(BadFormula::NoTag(name))) if name == "Cash"));
     report.tags = source.tags().to_vec();
-    let read = |typed: &str| read_formula(&report, "a", typed, &GREEK).unwrap();
+    let read = |typed: &str| names(&report).read(typed).unwrap();
     assert_eq!(read("=sumtag( cash )"), read("=SUMTAG(\"Cash\")"));
     formula(&mut report, "sum", "=SUMTAG(\"Cash\")");
     formula(
         &mut report,
         "both",
-        "=A1+COUNTTAG(\"Cash\")+TAGVALUE(\"Materiality\")",
+        "=R1+COUNTTAG(\"Cash\")+TAGVALUE(\"Materiality\")",
     );
     formula(&mut report, "many", "=TAGVALUE(\"Cash\")");
     color(
@@ -837,13 +848,13 @@ fn a_step_that_got_a_table_no_longer_has_the_answer() {
 fn a_limit_for_a_percent_is_one_too() {
     let mut report = Report {
         project: None,
-        tags: Vec::new(),
         cells: vec![number("a", 0.07, Shape::Percent(0))],
+        ..Report::default()
     };
-    let limit = read_limit(&report, "a", "5", &GREEK).unwrap();
+    let limit = names(&report).read_limit("a", "5").unwrap();
     assert_eq!(limit, "5%");
-    assert_eq!(typed_limit(&report, "a", &limit, &GREEK), "5%");
-    assert_eq!(read_limit(&report, "a", "5%", &GREEK).unwrap(), "5%");
+    assert_eq!(names(&report).typed_limit(&limit), "5%");
+    assert_eq!(names(&report).read_limit("a", "5%").unwrap(), "5%");
     report.cells[0].colors = vec![ColorRule {
         when: When::Above,
         limit,
@@ -852,7 +863,7 @@ fn a_limit_for_a_percent_is_one_too() {
     let shown = work_out(&report, Err(Gone::Project), &GREEK);
     assert_eq!(shown[0].color, Some([1, 2, 3]));
     report.cells[0].shape = Some(Shape::Number(0));
-    assert_eq!(read_limit(&report, "a", "5", &GREEK).unwrap(), "5");
+    assert_eq!(names(&report).read_limit("a", "5").unwrap(), "5");
 }
 
 /// A signed checklist keeps a result when what it takes from is deleted. A report has that too,

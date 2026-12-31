@@ -23,8 +23,8 @@ use arke_project::{
     save_project_tag, set_cell_tags, set_sign_mark,
 };
 use reports_cells::{
-    Cell, CellId, Gone, Kind, Live, NumberStyle, ProjectRef, Report, Shown, Snapshot, Update,
-    read_formula, work_out,
+    Cell, CellId, Gone, Kind, Live, Names, NumberStyle, ProjectRef, Report, Shown, Snapshot,
+    Update, work_out,
 };
 
 fn me() -> Actor {
@@ -122,6 +122,7 @@ impl Client {
             }),
             cells: vec![link("loan", &self.loans), link("sum", &self.sums)],
             tags: Snapshot::read(&self.root).unwrap().tags().to_vec(),
+            ..Report::default()
         };
         let empty = Kind::Formula {
             formula: String::new(),
@@ -129,7 +130,9 @@ impl Client {
         let cash = Cell::new("cash".into(), String::new(), empty);
         report.cells.push(cash);
         let style = NumberStyle::default();
-        let formula = read_formula(&report, "cash", "=SUMTAG(\"Cash\")", &style).unwrap();
+        let formula = Names::new(&report, None, &style)
+            .read("=SUMTAG(\"Cash\")")
+            .unwrap();
         report.cells[2].kind = Kind::Formula { formula };
         report
     }

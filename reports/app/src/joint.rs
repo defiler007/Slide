@@ -10,7 +10,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::{Color32, PopupAnchor, Rangef, Rect, Stroke, StrokeKind, Tooltip, Vec2, ViewportId};
-use reports_cells::{Gone, Held, Kind, Live, NumberStyle, ProjectRef, Report, Shown, Tag, Update};
+use reports_cells::{
+    Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, Report, Shown, Tag, Update,
+};
 use wordcraft_doc::{CharProps, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
 use wordcraft_engine::layout::ViewMode;
@@ -58,8 +60,30 @@ pub(crate) struct Overview {
     /// All cells are worked out, so there is nothing more to come.
     pub(crate) is_read: bool,
     pub(crate) cells: usize,
-    /// The id of each cell, what it is, and what is wrong with it.
-    pub(crate) look_at: Vec<(String, String, String)>,
+    pub(crate) look_at: Vec<Look>,
+}
+
+/// A cell that needs a look.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Look {
+    pub(crate) id: String,
+    /// What it is.
+    pub(crate) what: String,
+    /// What is wrong with it.
+    pub(crate) why: String,
+    /// The cells of checklists that it is about and that are gone, unless it is locked.
+    pub(crate) lost: Vec<Lost>,
+}
+
+/// Why a cell of a checklist is no longer there.
+pub(crate) const fn reason(gone: Gone) -> &'static str {
+    match gone {
+        Gone::Project => "The project was not found.",
+        Gone::Unreadable => "The project cannot be read now.",
+        Gone::List => "The checklist is no longer in the project.",
+        Gone::Step => "The step is no longer in the checklist.",
+        Gone::Cell => "The cell is no longer in the table.",
+    }
 }
 
 /// A cell on the screen.
@@ -91,6 +115,8 @@ struct Tied {
     now: Vec<Shown>,
     /// The tags of the project, once it was looked at.
     tags: Option<Vec<Tag>>,
+    /// The cells of checklists that formulas name, once they were looked at.
+    named: Option<Vec<Place>>,
     /// Where the project is that was read.
     root: Option<PathBuf>,
     /// Something in `now` is not in the document yet.
@@ -395,6 +421,7 @@ impl Tied {
             number: 0,
             now: Vec::new(),
             tags: None,
+            named: None,
             root: None,
             is_fresh: false,
             formulas: HashMap::new(),
@@ -409,6 +436,7 @@ impl Tied {
             if update.report == self.number {
                 self.now = update.cells;
                 self.tags = Some(update.tags);
+                self.named = Some(update.places);
                 self.root = update.root;
                 self.is_fresh = true;
             }
@@ -438,13 +466,35 @@ impl Tied {
                 None => self.trouble.is_some() || !self.formulas.contains_key(*id),
             };
             let (what, why) = self.about(id).filter(|_| is_wrong)?;
-            Some(((*id).clone(), what, why.unwrap_or_default()))
+            let lost = shown.map_or_else(Vec::new, |shown| shown.lost.clone());
+            Some(Look {
+                id: (*id).clone(),
+                what,
+                why: why.unwrap_or_default(),
+                lost: if self.is_locked(id) { Vec::new() } else { lost },
+            })
         });
         Overview {
             project: self.project().cloned(),
             is_read: self.now.len() == self.formulas.len(),
             cells: ids.len(),
             look_at: look_at.collect(),
+        }
+    }
+
+    fn is_locked(&self, id: &str) -> bool {
+        let report = self.followed.as_ref().map(|(.., report)| report);
+        report
+            .and_then(|report| report.cell(id))
+            .is_some_and(|cell| cell.locked)
+    }
+
+    /// What a cell is, after what formulas call it: `R1: Planning · PLA-103`.
+    fn named(&self, shown: &Shown) -> String {
+        let report = self.followed.as_ref().map(|(.., report)| report);
+        match report.and_then(|report| report.name(&shown.id)) {
+            Some(name) => format!("{name}: {}", shown.label),
+            None => shown.label.clone(),
         }
     }
 
@@ -471,7 +521,7 @@ impl Tied {
             None if is_long(shown) => Some(LONG.to_owned()),
             None => None,
         };
-        Some((shown.label.clone(), why))
+        Some((self.named(shown), why))
     }
 
     fn why(&self, shown: &Shown, gone: Gone) -> String {
@@ -488,20 +538,37 @@ impl Tied {
                  password."
             ),
             Gone::List => format!("The checklist is no longer in the project “{name}”."),
-            Gone::Step => "The step is no longer in the checklist.".to_owned(),
-            Gone::Cell => "The cell is no longer in the table.".to_owned(),
+            gone => reason(gone).to_owned(),
         };
         let other = shown.gone_at.as_ref().filter(|at| **at != shown.id);
         let other = other.and_then(|at| self.shown(at));
-        let from = other.map_or_else(String::new, |other| {
-            format!("It works with {}. ", other.label)
-        });
-        format!("{from}{why} This is the last value that was known.")
+        let is_formula = self.formulas.get(&shown.id) == Some(&true);
+        let lost = shown.lost.iter().filter(|_| is_formula);
+        let mut with: Vec<String> = lost.map(|lost| lost.name.clone()).collect();
+        with.extend(other.map(|other| self.named(other)));
+        let from = if with.is_empty() {
+            String::new()
+        } else {
+            format!("It works with {}. ", with.join(", "))
+        };
+        // Nothing is linked elsewhere unless someone wants that.
+        let stands = shown.lost.iter().any(|lost| lost.now.is_some()) && !self.is_locked(&shown.id);
+        let then = if stands {
+            " Another cell stands there now: Edit Cell can link to it."
+        } else {
+            ""
+        };
+        format!("{from}{why} This is the last value that was known.{then}")
     }
 
     /// Shows the values in the document, which is the one in use for now.
     fn show(&mut self, session: &mut Session) {
-        doc_cells::show(session, &self.now, self.tags.as_deref());
+        doc_cells::show(
+            session,
+            &self.now,
+            self.tags.as_deref(),
+            self.named.as_deref(),
+        );
         let Some(root) = &self.root else {
             return;
         };
@@ -518,9 +585,11 @@ impl Tied {
     fn look(&mut self, session: &Session) {
         let read = doc_cells::report(&session.doc);
         self.trouble = read.as_ref().err().cloned();
-        let report = read.unwrap_or_default();
+        let mut report = read.unwrap_or_default();
+        report.order = doc_cells::order(&session.doc, &report);
         let mut bare = report.clone();
         bare.tags.clear();
+        bare.places.clear();
         for cell in &mut bare.cells {
             cell.last = Held::default();
             cell.plain.clear();
@@ -536,8 +605,7 @@ impl Tied {
         });
         self.formulas = formulas.collect();
         self.now.clear();
-        self.tags = None;
-        self.root = None;
+        (self.tags, self.named, self.root) = (None, None, None);
         // The project that the report is in, before the place where it was last.
         let places = session.path.iter().cloned().collect();
         self.number = self.live.follow(report, places);
@@ -629,6 +697,7 @@ mod tests {
             held: Held::default(),
             label: label.into(),
             gone,
+            lost: Vec::new(),
             gone_at: at.map(str::to_owned),
             hidden: false,
             missing: false,
@@ -736,9 +805,8 @@ mod tests {
         assert!(link.rect.width() > 10. && link.said.is_none(), "{link:?}");
         let link = link.rect;
 
-        window.ask("slide.formula");
-        window.click_field(0);
-        window.write_over("A1*2");
+        window.ask("slide.insert");
+        window.write("R1*2");
         window.click("Insert");
         window.wait("the result", |window| window.overview().is_read);
         let marks = marked(&mut window);
@@ -773,7 +841,7 @@ mod tests {
         let marks = marked(&mut window);
         assert_eq!(marks[0].border, MISSING);
         assert!(marks[0].rect.width() >= LEAST_MISSING);
-        assert_eq!(window.overview().look_at[0].2, NOT_FILLED);
+        assert_eq!(window.overview().look_at[0].why, NOT_FILLED);
     }
 
     #[test]
@@ -801,7 +869,11 @@ mod tests {
         assert_eq!(window.text(), "Beta / 2500");
         let overview = window.overview();
         assert_eq!((overview.cells, overview.look_at.len()), (2, 1));
-        assert!(overview.look_at[0].2.contains("no longer in the checklist"));
+        assert!(
+            overview.look_at[0]
+                .why
+                .contains("no longer in the checklist")
+        );
         assert_eq!(marked(&mut window)[0].fill, OLD);
     }
 
@@ -830,7 +902,7 @@ mod tests {
             !window.overview().look_at.is_empty()
         });
         assert_eq!(window.text(), "2500");
-        let why = window.overview().look_at.remove(0).2;
+        let why = window.overview().look_at.remove(0).why;
         assert!(why.contains("“Client” was not found"), "{why}");
         moved(&away, &client.root);
         client.write("B1", "2600");

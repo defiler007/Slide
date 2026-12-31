@@ -8,10 +8,10 @@ use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use arke_project::{CellId, Fault, Figure, Shape, is_formula, tags_in};
+use arke_project::{CellId, Fault, Figure, Shape, is_formula};
 use serde::{Deserialize, Serialize};
 
-use crate::work_out::used;
+use crate::links::{self, Piece};
 
 /// All cells of a report, and the project they are linked to.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -19,12 +19,37 @@ pub struct Report {
     /// The project, once a cell is linked to one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectRef>,
-    /// In the order in which formulas number them: the first is A1, the second A2.
+    /// In the order in which they were made. What formulas keep as all from one cell to another is
+    /// so in this order.
     #[serde(default)]
     pub cells: Vec<Cell>,
     /// The tags of the project that its formulas go by, as they were last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<Tag>,
+    /// The cells of checklists that its formulas name, as they were last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<Place>,
+    /// The ids of the cells in the order in which they stand in the text: the first is R1, the
+    /// second R2. Whoever has the text says this. Without it they are as in `cells`.
+    #[serde(skip)]
+    pub order: Vec<String>,
+}
+
+/// Cells of a checklist that a formula names, with what they had last.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    /// Which ones, as formulas keep them: see [`link_to`](crate::link_to).
+    pub link: String,
+    /// The id of their checklist.
+    pub list: String,
+    /// The code of their step.
+    pub code: String,
+    /// What formulas call the step. That is its code, unless more than one has that.
+    pub called: String,
+    /// What they are called in its table, such as `B1` or `A1:A3`, or `ANSWER`.
+    pub at: String,
+    /// What is in them, row by row.
+    pub rows: Vec<Vec<Value>>,
 }
 
 /// A tag of the project, with what the functions about it came to last.
@@ -50,7 +75,62 @@ impl Report {
 
     /// The ids of the cells that the formulas of `cell` work with, also those of its colors.
     pub fn used_by<'a>(&'a self, cell: &'a Cell) -> impl Iterator<Item = &'a str> {
-        cell.formulas().flat_map(|formula| used(self, formula))
+        cell.formulas().flat_map(|formula| self.used(formula))
+    }
+
+    /// The cells that a formula works with.
+    pub(crate) fn used<'a>(&'a self, formula: &str) -> Vec<&'a str> {
+        let at = |id: &str| self.cells.iter().position(|cell| cell.id == id);
+        let mut out = Vec::new();
+        for piece in links::pieces(formula) {
+            match piece {
+                Piece::One(id) => out.extend(links::own_id(id).and_then(at)),
+                Piece::List(ids) => out.extend(ids.into_iter().filter_map(at)),
+                Piece::Range(from, to) => {
+                    if let (Some(from), Some(to)) = (at(from), at(to)) {
+                        out.extend(from.min(to)..=from.max(to));
+                    }
+                }
+                Piece::Text(_) | Piece::Tag(_) | Piece::Direct(_) | Piece::Unknown => {}
+            }
+        }
+        out.into_iter()
+            .map(|ix| self.cells[ix].id.as_str())
+            .collect()
+    }
+
+    /// The ids of all cells in the order in which they are numbered.
+    pub fn numbered(&self) -> Vec<&str> {
+        let stands = |cell: &&Cell| !self.order.contains(&cell.id);
+        let first = self.order.iter().map(String::as_str);
+        let first = first.filter(|id| self.cell(id).is_some());
+        let rest = self.cells.iter().filter(stands);
+        first.chain(rest.map(|cell| cell.id.as_str())).collect()
+    }
+
+    /// What the cell is called in formulas, such as `R2`.
+    pub fn name(&self, id: &str) -> Option<String> {
+        let at = self.numbered().iter().position(|held| *held == id)?;
+        Some(own_name(at))
+    }
+
+    /// The cells of checklists that formulas name, each of them once.
+    pub(crate) fn direct(&self) -> BTreeSet<&str> {
+        self.cells.iter().flat_map(Cell::direct).collect()
+    }
+
+    /// What was in cells of a checklist last.
+    pub fn place(&self, link: &str) -> Option<&Place> {
+        self.places.iter().find(|place| place.link == link)
+    }
+
+    /// Keeps only those of `places` that a formula names.
+    pub fn set_places(&mut self, places: &[Place]) {
+        let used = self.direct();
+        let used = places
+            .iter()
+            .filter(|place| used.contains(place.link.as_str()));
+        self.places = used.cloned().collect();
     }
 
     /// Keeps only those of `tags` that a formula goes by.
@@ -132,13 +212,25 @@ impl Cell {
 
     /// The tags that its formulas go by. One may be there more than once.
     pub fn tags(&self) -> impl Iterator<Item = u64> {
-        self.formulas().flat_map(tags_in)
+        self.formulas().flat_map(links::tags)
+    }
+
+    /// The cells of checklists that its formulas name. Some may be there more than once.
+    pub(crate) fn direct(&self) -> impl Iterator<Item = &str> {
+        self.formulas().flat_map(links::direct)
     }
 
     /// Whether something in it comes from the project.
     pub fn is_of_project(&self) -> bool {
-        matches!(self.kind, Kind::Link { .. }) || self.tags().next().is_some()
+        matches!(self.kind, Kind::Link { .. })
+            || self.tags().next().is_some()
+            || self.direct().next().is_some()
     }
+}
+
+/// The name of the cell of the report at a place from 0.
+pub(crate) fn own_name(at: usize) -> String {
+    format!("R{}", at + 1)
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde calls it")]

@@ -4,13 +4,16 @@
 
 //! Reading a Slide project, without changing anything in it.
 
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use arke_project::{
-    AnswerType, AnswerValue, Book, CellId, Checklist, Error, Fault, Figure, Group, NumberStyle,
-    OpenProject, Placed, ProjectTag, Shape, Step, TreeItem, Verdict, attach_signed, choice_word,
-    column_name, is_list_path, list_tree, load_project, read_list, tags_over, was_checklist,
+    AnswerType, AnswerValue, Book, CellId, Checklist, Error, Fault, Figure, Grid, GridCell, Group,
+    NumberStyle, OpenProject, Placed, ProjectTag, Shape, Step, TreeItem, Verdict, attach_signed,
+    choice_word, column_name, docs_dir, is_list_path, list_tree, load_project, read_list,
+    tags_over, was_checklist,
 };
 
 use crate::record::{Held, Kind, Tag, Value};
@@ -49,6 +52,8 @@ pub struct Read {
 pub struct ListChoice {
     /// Its id.
     pub id: String,
+    /// The folder it is in, such as `Planning › Loans`. Empty for one that is in none.
+    pub folder: String,
     /// Its title.
     pub title: String,
     /// Its steps, from top to bottom.
@@ -90,11 +95,15 @@ pub(crate) fn project_at(root: &Path) -> Result<OpenProject, Error> {
 #[derive(Debug)]
 pub struct Snapshot {
     lists: Vec<(Checklist, bool)>,
+    /// The folder of each of them, as people read it.
+    folders: Vec<String>,
     verdict: Verdict,
     book: Book,
     tags: Vec<Tag>,
     /// All checklists were read. A damaged one may be what is missing where something is.
     is_whole: bool,
+    /// The tables that were worked out, by step.
+    grids: Mutex<HashMap<String, Arc<Grid>>>,
 }
 
 impl Snapshot {
@@ -119,8 +128,9 @@ impl Snapshot {
             }
         }
         attach_signed(root, &mut read)?;
-        let (mut lists, mut tags) = (Vec::new(), Vec::new());
+        let (mut lists, mut tags, mut folders) = (Vec::new(), Vec::new(), Vec::new());
         for (path, list) in read {
+            folders.push(folder_of(&docs_dir(root), &path));
             tags.push(tags_over(root, &project.state.file_tags, &path));
             lists.push(list);
         }
@@ -141,6 +151,8 @@ impl Snapshot {
             .collect();
         Ok(Self {
             lists,
+            folders,
+            grids: Mutex::default(),
             verdict,
             book,
             tags,
@@ -151,11 +163,6 @@ impl Snapshot {
     /// The tags of the project, with what the functions about them come to.
     pub fn tags(&self) -> &[Tag] {
         &self.tags
-    }
-
-    /// Whether what goes by tags is what it comes to now.
-    pub(crate) fn knows_tags(&self) -> bool {
-        self.is_whole
     }
 
     /// The tags for a report that has had `last` until now.
@@ -169,12 +176,15 @@ impl Snapshot {
 
     /// All that a cell can be linked to, without what rules hide.
     pub fn choices(&self, style: &NumberStyle) -> Vec<ListChoice> {
-        let shows = |(list, hidden): &&(Checklist, bool)| !hidden && !list.groups.is_empty();
-        let lists = self.lists.iter().filter(shows).map(|(list, _)| {
+        self.work_out_all();
+        let lists = self.lists.iter().zip(&self.folders);
+        let shown = lists.filter(|((list, hidden), _)| !hidden && !list.groups.is_empty());
+        let lists = shown.map(|((list, _), folder)| {
             let steps = list.groups.iter().flat_map(|group| &group.steps);
             let steps = steps.filter_map(|step| self.step_choice(list, step, style));
             ListChoice {
                 id: list.id.clone(),
+                folder: folder.clone(),
                 title: list.title.clone(),
                 steps: steps.collect(),
             }
@@ -195,10 +205,7 @@ impl Snapshot {
             Err(_) => return None,
         };
         let mut rows = Vec::new();
-        if let Some(mut grid) = step.grid(step.answer.value.as_ref()) {
-            self.book
-                .work_out(&[&step.id], self.verdict.cells())
-                .put_in(&step.id, &mut grid);
+        if let Some(grid) = self.grid(step) {
             for row in &grid.rows {
                 let cells = row.cells.iter().map(|cell| {
                     let text = cell.figure.shown(cell.setup.shape, style);
@@ -277,6 +284,54 @@ impl Snapshot {
         Ok(read)
     }
 
+    /// Whether a rule hides a step, or its group or checklist.
+    pub(crate) fn hides(&self, list: &Checklist, step: &Step) -> bool {
+        let mut lists = self.lists.iter();
+        let hidden = lists.any(|(held, hidden)| *hidden && held.id == list.id);
+        hidden || self.is_hidden(list, step)
+    }
+
+    pub(crate) const fn book(&self) -> &Book {
+        &self.book
+    }
+
+    /// Whether all checklists could be read. Then what is missing is gone.
+    pub(crate) const fn is_whole(&self) -> bool {
+        self.is_whole
+    }
+
+    /// The table of a step with what its formulas come to. `None` for one without a table.
+    pub(crate) fn grid(&self, step: &Step) -> Option<Arc<Grid>> {
+        let held = || self.grids.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(grid) = held().get(&step.id) {
+            return Some(Arc::clone(grid));
+        }
+        self.work_out(&[step]);
+        held().get(&step.id).cloned()
+    }
+
+    /// Works out all tables that were not yet: together that is much faster.
+    fn work_out_all(&self) {
+        let groups = self.lists.iter().flat_map(|(list, _)| &list.groups);
+        let steps: Vec<&Step> = groups.flat_map(|group| &group.steps).collect();
+        self.work_out(&steps);
+    }
+
+    fn work_out(&self, steps: &[&Step]) {
+        let mut held = self.grids.lock().unwrap_or_else(PoisonError::into_inner);
+        let new = steps.iter().filter(|step| !held.contains_key(&step.id));
+        let mut grids: Vec<(&str, Grid)> = new
+            .filter_map(|step| Some((&*step.id, step.grid(step.answer.value.as_ref())?)))
+            .collect();
+        let ids: Vec<&str> = grids.iter().map(|(id, _)| *id).collect();
+        let results = self.book.work_out(&ids, self.verdict.cells());
+        for (id, grid) in &mut grids {
+            results.put_in(id, grid);
+        }
+        let grids = grids.into_iter();
+        held.extend(grids.map(|(id, grid)| (id.to_owned(), Arc::new(grid))));
+    }
+
     /// Whether a rule hides a step, or its group.
     fn is_hidden(&self, list: &Checklist, step: &Step) -> bool {
         let shown = self.verdict.shown(list);
@@ -287,23 +342,17 @@ impl Snapshot {
     }
 
     fn table_cell(&self, step: &Step, cell: &CellId) -> Result<Read, Gone> {
-        let mut grid = step.grid(step.answer.value.as_ref()).ok_or(Gone::Cell)?;
-        self.book
-            .work_out(&[&step.id], self.verdict.cells())
-            .put_in(&step.id, &mut grid);
+        let grid = self.grid(step).ok_or(Gone::Cell)?;
         let cell = grid.cell(cell).ok_or(Gone::Cell)?;
         let gone = Fault::CellGone.sign();
         if !self.is_whole && matches!(&cell.figure, Figure::Fault(fault) if fault.sign() == gone) {
             return Err(Gone::Unreadable);
         }
-        let value = match (&cell.figure, cell.setup.shape) {
-            (Figure::Number(number, _), Some(shape)) if shape.is_number() => {
-                Value::Number(*number, shape)
-            }
-            (figure, _) => figure.into(),
-        };
         Ok(Read {
-            held: Held { value, words: None },
+            held: Held {
+                value: cell_value(cell),
+                words: None,
+            },
             hidden: cell.hidden,
         })
     }
@@ -327,7 +376,7 @@ fn tags_now(book: &Book, tags: &[ProjectTag], verdict: &Verdict) -> Vec<Tag> {
 
 /// The answer of a step without a table. One that reads as a number is one for formulas, and keeps
 /// its words, such as `€ 1.500`.
-fn answer(step: &Step) -> Held {
+pub(crate) fn answer(step: &Step) -> Held {
     let text = match &step.answer.value {
         None | Some(AnswerValue::Table(_)) => return Held::default(),
         Some(AnswerValue::Choice(choice)) => {
@@ -345,6 +394,29 @@ fn answer(step: &Step) -> Held {
             .then(|| text.trim().to_owned()),
         value: (&figure).into(),
     }
+}
+
+/// What a cell of a table has, written as its author wants it.
+pub(crate) fn cell_value(cell: &GridCell) -> Value {
+    match (&cell.figure, cell.setup.shape) {
+        (Figure::Number(number, _), Some(shape)) if shape.is_number() => {
+            Value::Number(*number, shape)
+        }
+        (figure, _) => figure.into(),
+    }
+}
+
+/// The folders between `docs` and the file `path`.
+fn folder_of(docs: &Path, path: &Path) -> String {
+    let inside = path
+        .parent()
+        .and_then(|folder| folder.strip_prefix(docs).ok());
+    let parts = inside.into_iter().flat_map(Path::components);
+    let names = parts.filter_map(|part| match part {
+        Component::Normal(name) => Some(name.to_string_lossy()),
+        _ => None,
+    });
+    names.collect::<Vec<_>>().join(" › ")
 }
 
 /// The name of a cell of a table, such as `B3`, by its place from 0.

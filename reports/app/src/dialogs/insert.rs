@@ -1,0 +1,713 @@
+// Copyright (C) 2026 Slide contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
+//! The window that makes a cell, or changes what it shows.
+//!
+//! All that it shows is typed in one formula. A formula that is nothing but one cell of a checklist
+//! is a link to it, so that a click on it and Insert are enough. Functions, cells and tags are put
+//! where the caret is.
+
+mod grid;
+mod pages;
+
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Receiver;
+
+use craft::ui::contract::ShowContainer as _;
+use craft::ui::dialog::{Dialog, DialogId, DialogResult, DialogStack, StackDialog, dialog_id};
+use craft::ui::runtime::focus::Initial;
+use egui::{RichText, ScrollArea, Ui, Vec2};
+use reports_cells::{
+    Cell, Gone, Kind, ListChoice, Lost, Named, Names, NumberStyle, ProjectRef, Report, Shape,
+    Shown, is_before_tag, link_to, places_now, work_out,
+};
+
+use self::grid::At;
+use self::pages::View;
+use super::field::{self, Stands, marked, put_over, set_caret};
+use super::functions::SIGNS;
+use super::source::{Source, choose_folder};
+use super::{Keys, Made, body, cut, footer, new_id, say, short};
+use crate::joint::reason;
+
+/// The most room it takes.
+const SIZE: Vec2 = Vec2::new(880., 580.);
+/// What is left free of the window around it, for its title, its buttons and an edge.
+const AROUND: Vec2 = Vec2::new(60., 150.);
+/// The least height of the lists.
+const LISTS: f32 = 90.;
+
+/// What a click in one of the lists puts in the formula.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Target {
+    /// The answer of a step.
+    Answer(String),
+    /// The cells of its table from one to another.
+    Cells { step: String, from: At, to: At },
+    /// A cell of the report.
+    Report(String),
+    /// A tag, by its name.
+    Tag(String),
+}
+
+/// What such a click put there last. While nothing else is typed the next one takes its place.
+struct Picked {
+    what: Target,
+    /// Where it is, in characters.
+    at: Range<usize>,
+    /// The formula with it.
+    typed: String,
+}
+
+/// What a part of the formula stands for, in words.
+struct Told {
+    at: Range<usize>,
+    stands: Stands,
+    /// What it is and what is in it.
+    words: String,
+}
+
+/// What comes of the formula. It is only worked out again once something is different.
+struct Worked {
+    typed: String,
+    shape: Option<Shape>,
+    keeps_shape: bool,
+    /// The cell and what it shows, or what is wrong. That is empty as long as nothing is typed.
+    made: Result<(Cell, Shown), String>,
+    told: Vec<Told>,
+}
+
+/// Makes a cell, or changes what it shows.
+pub(crate) struct InsertDialog {
+    /// The report with this cell in it.
+    report: Report,
+    id: String,
+    /// What it was, unless it is a new one.
+    before: Option<Cell>,
+    style: NumberStyle,
+    /// The only project that the report can be linked to, once it is linked to one.
+    fixed: Option<String>,
+    source: Option<Source>,
+    lists: Vec<ListChoice>,
+    trouble: Option<String>,
+    folder: Option<Receiver<Option<PathBuf>>>,
+    names: Names,
+    typed: String,
+    /// How the cell as it was is typed.
+    held: String,
+    shape: Option<Shape>,
+    /// The number format stays also if the cell shows something else.
+    keeps_shape: bool,
+    picked: Option<Picked>,
+    worked: Option<Worked>,
+    /// What each cell of the report shows.
+    shown: Vec<Shown>,
+    /// The cells of checklists that it is about and that are gone.
+    lost: Vec<Lost>,
+    view: View,
+    /// How high all below the lists was.
+    below: f32,
+    /// The formula gets the caret.
+    goes_on: bool,
+}
+
+impl InsertDialog {
+    /// Without `id` it is a new cell. `tied` is the project that other cells are linked to, and
+    /// `near` is where the report is, or where the project was last. `None` if the system gives no
+    /// random numbers for the id of a new one, or the cell is not there.
+    pub(crate) fn new(
+        mut report: Report,
+        id: Option<&str>,
+        tied: Option<&ProjectRef>,
+        near: &[PathBuf],
+        style: NumberStyle,
+    ) -> Option<Self> {
+        let before = match id {
+            Some(id) => Some(report.cell(id)?.clone()),
+            None => None,
+        };
+        let id = if let Some(cell) = &before {
+            cell.id.clone()
+        } else {
+            let id = new_id()?;
+            let formula = String::new();
+            let kind = Kind::Formula { formula };
+            let cell = Cell::new(id.clone(), String::new(), kind);
+            report.cells.push(cell);
+            id
+        };
+        let names = Names::new(&report, None, &style);
+        let mut out = Self {
+            shape: before.as_ref().and_then(|cell| cell.shape),
+            report,
+            id,
+            before,
+            style,
+            fixed: tied.map(|project| project.id.clone()),
+            source: None,
+            lists: Vec::new(),
+            trouble: None,
+            folder: None,
+            names,
+            typed: String::new(),
+            held: String::new(),
+            keeps_shape: false,
+            picked: None,
+            worked: None,
+            shown: Vec::new(),
+            lost: Vec::new(),
+            view: View::default(),
+            below: 200.,
+            goes_on: true,
+        };
+        let found = Source::find(near, out.fixed.as_deref());
+        // Nobody asked for a project yet.
+        out.trouble = found
+            .as_ref()
+            .err()
+            .filter(|_| out.fixed.is_some())
+            .cloned();
+        out.set_source(found.ok());
+        out.view.open_at(&out.names.parts(&out.typed), &out.lists);
+        Some(out)
+    }
+
+    fn open(&mut self, place: &Path) {
+        match Source::open(place, self.fixed.as_deref()) {
+            Ok(source) => {
+                self.trouble = None;
+                self.set_source(Some(source));
+            }
+            Err(why) => self.trouble = Some(why),
+        }
+    }
+
+    fn set_source(&mut self, source: Option<Source>) {
+        let is_new = self.typed == self.held;
+        self.source = source;
+        let snapshot = self.source.as_ref().map(|source| &source.snapshot);
+        self.lists = snapshot.map_or_else(Vec::new, |read| read.choices(&self.style));
+        if let Some(read) = snapshot {
+            self.report.tags = read.tags().to_vec();
+        }
+        self.names = Names::new(&self.report, snapshot, &self.style);
+        let found = snapshot.ok_or(Gone::Project);
+        self.shown = work_out(&self.report, found, &self.style);
+        self.held = match &self.before {
+            Some(cell) => self.names.typed_kind(&cell.kind),
+            None => "=".to_owned(),
+        };
+        self.view.forget();
+        (self.worked, self.picked) = (None, None);
+        if is_new {
+            self.typed.clone_from(&self.held);
+            // Another click links it elsewhere.
+            self.picked = self.linked();
+        }
+    }
+
+    /// What the cell is linked to, as if it was just clicked.
+    fn linked(&self) -> Option<Picked> {
+        let Kind::Link { step, cell, .. } = &self.before.as_ref()?.kind else {
+            return None;
+        };
+        // Where the cell is, if it is still there.
+        let at = cell.as_ref().and_then(|cell| {
+            let rows = &pages::step(&self.lists, step)?.1.rows;
+            rows.iter().enumerate().find_map(|(row, cells)| {
+                let column = cells.iter().position(|(id, _)| id == cell)?;
+                Some((row, column))
+            })
+        });
+        let step = step.clone();
+        let what = match at {
+            None => Target::Answer(step),
+            Some(at) => Target::Cells {
+                step,
+                from: at,
+                to: at,
+            },
+        };
+        Some(Picked {
+            what,
+            at: 1..self.typed.chars().count(),
+            typed: self.typed.clone(),
+        })
+    }
+
+    /// What a link is called in a formula.
+    fn name_of(&self, link: &str) -> String {
+        let typed = self.names.typed(&format!("=⟦{link}⟧"));
+        typed.trim_start_matches('=').to_owned()
+    }
+
+    fn field() -> egui::Id {
+        egui::Id::unique("slide-formula")
+    }
+
+    /// The last click, if nothing was typed after it.
+    fn last(&self, ctx: &egui::Context) -> Option<&Picked> {
+        let caret = marked(ctx, Self::field(), &self.typed);
+        self.picked
+            .as_ref()
+            .filter(|last| last.typed == self.typed && caret == (last.at.end, last.at.end))
+    }
+
+    /// What is selected, behind the sign that a formula begins with.
+    fn selected(&mut self, ctx: &egui::Context) -> Range<usize> {
+        let (from, to) = marked(ctx, Self::field(), &self.typed);
+        if self.typed.starts_with('=') {
+            return from.max(1)..to.max(1);
+        }
+        self.typed.insert(0, '=');
+        from + 1..to + 1
+    }
+
+    /// Puts something around what is selected, or was just picked. The caret goes between the two
+    /// if there was nothing.
+    fn put(&mut self, ctx: &egui::Context, before: &str, after: &str) {
+        let last = self.last(ctx).filter(|_| !after.is_empty());
+        let last = last.map(|last| (last.what.clone(), last.at.clone()));
+        let at = match &last {
+            Some((_, at)) => at.clone(),
+            None => self.selected(ctx),
+        };
+        let held: String = self.typed.chars().skip(at.start).take(at.len()).collect();
+        self.typed = put_over(&self.typed, at.clone(), &format!("{before}{held}{after}"));
+        let begin = at.start + before.chars().count();
+        let end = begin + at.len();
+        self.picked = last.map(|(what, _)| Picked {
+            what,
+            at: begin..end,
+            typed: self.typed.clone(),
+        });
+        // Behind what was picked, more of it can still be.
+        let is_done = !held.is_empty() && self.picked.is_none();
+        let behind = if is_done { after.chars().count() } else { 0 };
+        set_caret(ctx, Self::field(), end + behind);
+        self.goes_on = true;
+    }
+
+    /// Puts what was clicked in a list where the caret is, or in place of the click before.
+    fn pick(&mut self, ctx: &egui::Context, what: Target) {
+        let last = self.last(ctx).map(|last| last.at.clone());
+        let at = match last {
+            Some(at) => at,
+            None => self.selected(ctx),
+        };
+        let before: String = self.typed.chars().take(at.start).collect();
+        let Some(name) = self.called(&what, &before) else {
+            return;
+        };
+        self.typed = put_over(&self.typed, at.clone(), &name);
+        let end = at.start + name.chars().count();
+        self.picked = Some(Picked {
+            what,
+            at: at.start..end,
+            typed: self.typed.clone(),
+        });
+        set_caret(ctx, Self::field(), end);
+        self.goes_on = true;
+    }
+
+    /// What was clicked, as it is typed behind `before`.
+    fn called(&self, what: &Target, before: &str) -> Option<String> {
+        Some(match what {
+            Target::Answer(step) => self.name_of(&link_to(step, None)),
+            Target::Cells { step, from, to } => {
+                let rows = &pages::step(&self.lists, step)?.1.rows;
+                let ends = |of: fn(usize, usize) -> usize| (of(from.0, to.0), of(from.1, to.1));
+                let id = |(row, column): At| Some(&rows.get(row)?.get(column)?.0);
+                let (first, last) = (id(ends(usize::min))?, id(ends(usize::max))?);
+                let mut link = link_to(step, Some(first));
+                if first != last {
+                    link = format!("{link}:{}.{}", last.row, last.column);
+                }
+                self.name_of(&link)
+            }
+            Target::Report(id) => self.report.name(id)?,
+            Target::Tag(name) => {
+                let name = format!("\"{}\"", name.replace('"', "\"\""));
+                if is_before_tag(before) {
+                    name
+                } else {
+                    format!("SUMTAG({name})")
+                }
+            }
+        })
+    }
+
+    /// Takes what stands now where something was that is gone.
+    fn relink(&mut self, lost: &Lost) {
+        let Some(now) = &lost.now else {
+            return;
+        };
+        let (was, new) = (self.name_of(&lost.link), self.name_of(&now.link));
+        self.typed = self.typed.replace(&was, &new);
+        // Also in the conditions of its colors.
+        self.report.relink(&self.id, &lost.link, now);
+        self.keeps_shape = true;
+        (self.worked, self.picked) = (None, None);
+        self.goes_on = true;
+    }
+
+    /// The cell with what is typed now, and what that shows.
+    fn make(&self) -> Result<(Cell, Shown), String> {
+        let typed = self.typed.trim();
+        let typed = if typed.starts_with('=') {
+            typed.to_owned()
+        } else {
+            format!("={typed}")
+        };
+        if typed.trim_start_matches('=').trim().is_empty() {
+            return Err(String::new());
+        }
+        let snapshot = self.source.as_ref().map(|source| &source.snapshot);
+        let held = self.before.as_ref().filter(|_| typed == self.held);
+        let kind = if let Some(cell) = held {
+            // It stays as it is kept.
+            cell.kind.clone()
+        } else {
+            let formula = self.names.read(&typed);
+            let formula = formula.map_err(|why| say(&why, self.source.is_some()))?;
+            self.names.kind(formula, snapshot)
+        };
+        let mut report = self.report.clone();
+        let cell = report.cells.iter_mut().find(|cell| cell.id == self.id);
+        let cell = cell.ok_or("The cell is gone.")?;
+        let was = self.before.as_ref().map(|cell| &cell.kind);
+        let is_other_link =
+            kind_is_link(&kind) && was.is_some_and(|was| kind_is_link(was) && *was != kind);
+        // The number format was for what it showed before.
+        let keeps_shape = self.keeps_shape || !is_other_link;
+        cell.shape = self.shape.filter(|_| keeps_shape);
+        cell.kind = kind;
+        let mut cell = cell.clone();
+        let shown = work_out(&report, snapshot.ok_or(Gone::Project), &self.style);
+        let shown = shown.into_iter().find(|shown| shown.id == self.id);
+        let shown = shown.ok_or("The cell is gone.")?;
+        cell.last.clone_from(&shown.held);
+        cell.label.clone_from(&shown.label);
+        Ok((cell, shown))
+    }
+
+    fn work(&mut self) {
+        let is_same = self.worked.as_ref().is_some_and(|worked| {
+            worked.typed == self.typed
+                && worked.shape == self.shape
+                && worked.keeps_shape == self.keeps_shape
+        });
+        if is_same {
+            return;
+        }
+        let made = self.make();
+        if let Ok((_, shown)) = &made {
+            self.lost.clone_from(&shown.lost);
+        }
+        self.worked = Some(Worked {
+            typed: self.typed.clone(),
+            shape: self.shape,
+            keeps_shape: self.keeps_shape,
+            told: self.told(),
+            made,
+        });
+    }
+
+    /// The cell and what it shows, if nothing is wrong.
+    fn made(&self) -> Option<&(Cell, Shown)> {
+        self.worked.as_ref()?.made.as_ref().ok()
+    }
+
+    fn told(&self) -> Vec<Told> {
+        let snapshot = self.source.as_ref().map(|source| &source.snapshot);
+        let parts = self.names.parts(&self.typed).into_iter();
+        let told = parts.map(|part| {
+            let worth = self.names.worth(&part.names, snapshot, &self.shown);
+            let worth = if worth.is_empty() { "empty" } else { &worth };
+            let word = &self.typed[part.at.clone()];
+            let many = word.contains(':');
+            let what = match &part.names {
+                Named::Checklist(_) if word.to_uppercase().ends_with("!ANSWER") => {
+                    "answer in a checklist"
+                }
+                Named::Checklist(_) if many => "checklist cells",
+                Named::Checklist(_) => "checklist cell",
+                Named::Report(_) if many => "cells of this report",
+                Named::Report(_) => "cell of this report",
+                Named::Tag(_, function) => match function.as_str() {
+                    "SUMTAG" => "sum of the tag",
+                    "COUNTTAG" => "cells with the tag",
+                    _ => "value of the tag",
+                },
+            };
+            Told {
+                stands: Stands::from(&part.names),
+                words: format!("{what}: {}", cut(worth, 60)),
+                at: part.at,
+            }
+        });
+        told.collect()
+    }
+
+    fn body(&mut self, ui: &mut Ui) {
+        if let Some(folder) = &self.folder
+            && let Ok(chosen) = folder.try_recv()
+        {
+            self.folder = None;
+            if let Some(chosen) = chosen {
+                self.open(&chosen);
+                set_caret(ui.ctx(), Self::field(), self.typed.chars().count());
+                self.goes_on = true;
+            }
+        }
+        let bottom = ui.max_rect().bottom();
+        ui.horizontal(|ui| {
+            let project = self.source.as_ref().map(|source| &source.project.name);
+            match project {
+                Some(name) => {
+                    ui.label("Project:");
+                    ui.label(RichText::new(cut(name, 60)).strong());
+                }
+                None => {
+                    ui.label(RichText::new("No project").strong());
+                }
+            }
+            let button = egui::Button::new("Choose project folder…");
+            if ui.add_enabled(self.folder.is_none(), button).clicked() {
+                self.folder = Some(choose_folder(ui.ctx()));
+            }
+        });
+        if let Some(trouble) = &self.trouble {
+            ui.colored_label(ui.visuals().error_fg_color, trouble);
+        }
+        ui.separator();
+        let height = bottom - ui.cursor().top() - self.below - ui.spacing().item_spacing.y;
+        self.pages(ui, height.max(LISTS));
+        let top = ui.cursor().top();
+        self.formula(ui);
+        self.below = ui.cursor().top() - top;
+    }
+
+    /// The formula with all that belongs to it.
+    fn formula(&mut self, ui: &mut Ui) {
+        ui.separator();
+        let mut sign = None;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Formula").strong());
+            for text in SIGNS {
+                let button = egui::Button::new(RichText::new(text).monospace());
+                if ui.add(button.min_size(Vec2::new(26., 0.))).clicked() {
+                    sign = Some(text);
+                }
+            }
+        });
+        if let Some(sign) = sign {
+            self.put(ui.ctx(), sign, "");
+        }
+        self.work();
+        let mut typed = std::mem::take(&mut self.typed);
+        let parts = self.worked.as_ref().map(|worked| {
+            let told = worked.told.iter();
+            let parts = told.map(|told| (told.at.clone(), told.stands));
+            (worked.typed.as_str(), parts.collect::<Vec<_>>())
+        });
+        let (was, parts) = parts.unwrap_or_default();
+        let edit = field::show(ui, Self::field(), &mut typed, (was, &parts));
+        self.typed = typed;
+        if std::mem::take(&mut self.goes_on) {
+            // Not before the field was there, which gives up the caret with a click beside it.
+            edit.request_focus();
+        }
+        self.work();
+        self.legend(ui);
+        let relinked = self.gone(ui);
+        self.format(ui);
+        if let Some(lost) = relinked {
+            self.relink(&lost);
+        }
+        self.result(ui);
+    }
+
+    /// Says what each part of the formula stands for.
+    fn legend(&self, ui: &mut Ui) {
+        let Some(worked) = &self.worked else {
+            return;
+        };
+        let is_dark = ui.visuals().dark_mode;
+        ScrollArea::vertical()
+            .id_salt("parts")
+            .auto_shrink([false, true])
+            .max_height(42.)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let mut said = Vec::new();
+                    for part in &worked.told {
+                        let Some(word) = worked.typed.get(part.at.clone()) else {
+                            continue;
+                        };
+                        let line = (word, &part.words);
+                        if said.contains(&line) {
+                            continue;
+                        }
+                        said.push(line);
+                        let name = RichText::new(short(word)).monospace();
+                        ui.label(name.color(part.stands.color(is_dark)));
+                        ui.label(&part.words);
+                        ui.add_space(10.);
+                    }
+                    if said.is_empty() {
+                        ui.weak("Click an answer, a cell, a tag or a function, or type a formula.");
+                    }
+                });
+            });
+    }
+
+    /// Says which cells are gone, and offers what stands there now. Returns the one to link to that.
+    fn gone(&self, ui: &mut Ui) -> Option<Lost> {
+        let mut relinked = None;
+        let typed = self.typed.to_lowercase();
+        for lost in &self.lost {
+            // It may be out of the formula by now, unless a condition of a color has it.
+            let is_there = typed.contains(&self.name_of(&lost.link).to_lowercase())
+                || self.report.cell(&self.id).is_some_and(|cell| {
+                    let mut limits = cell.colors.iter().map(|rule| &rule.limit);
+                    limits.any(|limit| limit.contains(&lost.link))
+                });
+            if is_there {
+                ui.horizontal_wrapped(|ui| {
+                    let why = format!("{}: {}", lost.name, reason(lost.why));
+                    ui.colored_label(ui.visuals().warn_fg_color, why);
+                    if let Some(now) = &lost.now
+                        && super::offer(ui, now)
+                    {
+                        relinked = Some(lost.clone());
+                    }
+                });
+            }
+        }
+        relinked
+    }
+
+    fn format(&mut self, ui: &mut Ui) {
+        let own = self.made().map(|(cell, _)| cell);
+        let is_link = own.is_some_and(|cell| kind_is_link(&cell.kind));
+        let mut shape = own.map_or(self.shape, |cell| cell.shape);
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Number format:");
+            for (name, wanted) in shapes(&self.style, is_link) {
+                if ui.selectable_value(&mut shape, wanted, name).clicked() {
+                    self.shape = shape;
+                    self.keeps_shape = true;
+                }
+            }
+        });
+    }
+
+    fn result(&mut self, ui: &mut Ui) {
+        self.work();
+        let Some(worked) = &self.worked else {
+            return;
+        };
+        ui.horizontal(|ui| match &worked.made {
+            Ok((_, shown)) => {
+                let text = if shown.text.is_empty() {
+                    "empty".to_owned()
+                } else {
+                    short(&shown.text)
+                };
+                ui.label("Result:");
+                ui.label(RichText::new(text).strong());
+            }
+            Err(why) if why.is_empty() => {
+                ui.weak("There is no result yet.");
+            }
+            Err(why) => {
+                ui.colored_label(ui.visuals().error_fg_color, why);
+            }
+        });
+    }
+}
+
+const fn kind_is_link(kind: &Kind) -> bool {
+    matches!(kind, Kind::Link { .. })
+}
+
+/// The ways to write a number that the window offers, each as it would look here.
+fn shapes(style: &NumberStyle, is_link: bool) -> [(String, Option<Shape>); 6] {
+    let shown = |number, shape| (style.number(number, shape), Some(shape));
+    let own = if is_link {
+        "As in the checklist"
+    } else {
+        "As it comes"
+    };
+    [
+        (own.to_owned(), None),
+        shown(1234., Shape::Number(0)),
+        shown(1234.56, Shape::Number(2)),
+        shown(0.12, Shape::Percent(0)),
+        shown(0.1234, Shape::Percent(2)),
+        ("Date".to_owned(), Some(Shape::Date)),
+    ]
+}
+
+impl StackDialog for InsertDialog {
+    type Result = Option<Made>;
+
+    fn id(&self) -> DialogId {
+        dialog_id("slide.insert")
+    }
+
+    fn show(&mut self, ui: &mut Ui, stack: &DialogStack) -> Option<DialogResult<Self::Result>> {
+        let is_new = self.before.is_none();
+        let (title, ok) = if is_new {
+            ("Insert Slide Cell", "Insert")
+        } else {
+            ("Edit Slide Cell", "Change")
+        };
+        self.work();
+        let is_good = self.made().is_some();
+        let keys = Keys::new(ui.ctx());
+        let size = SIZE.min(ui.ctx().content_rect().size() - AROUND);
+        let mut shown = Dialog::new(title.to_owned())
+            .buttons(footer(ok, is_good))
+            .close_on_enter(is_good)
+            // The formula takes it.
+            .initial_focus(Initial::Keep)
+            .show(ui, |ui, _| body(ui, size, |ui| self.body(ui)));
+        keys.close(
+            ui.ctx(),
+            &mut shown.output,
+            stack.is_top(self.id()),
+            is_good,
+        );
+        shown.output.result(|| {
+            let (cell, shown) = self.make().ok()?;
+            let mut report = self.report.clone();
+            let place = report.cells.iter().position(|held| held.id == cell.id)?;
+            report.cells[place].clone_from(&cell);
+            let source = self.source.as_ref();
+            let places = source.map(|source| places_now(&report, &source.snapshot));
+            Some(Made {
+                project: source
+                    .filter(|_| cell.is_of_project())
+                    .map(|source| source.project.clone()),
+                cell,
+                tags: report.tags,
+                places: places.unwrap_or(report.places),
+                text: shown.text,
+                before: self.before.clone(),
+                is_new,
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a test may stop at the first thing that is wrong"
+)]
+mod tests;

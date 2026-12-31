@@ -15,8 +15,7 @@ use crate::doc_cells;
 
 /// Adds or changes a cell.
 pub(crate) const PUT: &str = "slide.putCell";
-const LINK: &str = "slide.link";
-const FORMULA: &str = "slide.formula";
+const INSERT: &str = "slide.insert";
 const EDIT: &str = "slide.edit";
 const PROPERTIES: &str = "slide.properties";
 const PROJECT: &str = "slide.project";
@@ -25,15 +24,16 @@ const SAVE: &str = "file.save";
 const TAB: &str = "Slide";
 /// The groups of the tab, with one command each: `WordCraft` stacks two or three as high as the whole
 /// ribbon, and then only the first is seen.
-const GROUPS: [(&str, &str); 6] = [
+const GROUPS: [(&str, &str); 5] = [
     ("Project", PROJECT),
-    ("Link", LINK),
-    ("Formula", FORMULA),
+    ("Insert", INSERT),
     ("Cell", EDIT),
     ("Properties", PROPERTIES),
     (HELP, ABOUT),
 ];
 const HELP: &str = "Help";
+/// The groups that a tab from an earlier version has in the place of the one with the insert button.
+const OLD_GROUPS: [&str; 2] = ["Link", "Formula"];
 /// What the command says without a project.
 const NO_PROJECT: &str = "No project yet";
 /// The longest name of a project that fits in the ribbon.
@@ -42,10 +42,8 @@ const NAME_LENGTH: usize = 28;
 /// What was asked for that needs a dialog. Commands are plain functions, so it waits here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ask {
-    /// A new link.
-    Link,
-    /// A new formula.
-    Formula,
+    /// A new cell.
+    Insert,
     /// The cell at the caret.
     Edit,
     /// How the cell at the caret looks and behaves.
@@ -157,8 +155,7 @@ pub(crate) fn add_to(session: &mut Session) {
     }
     all.extend([
         CommandSpec::new(PUT, "Slide Cell", place, doc_cells::put),
-        CommandSpec::new(LINK, "Link to Slide", place, |_, _| ask(Ask::Link)).pure(),
-        CommandSpec::new(FORMULA, "Formula Cell", place, |_, _| ask(Ask::Formula)).pure(),
+        CommandSpec::new(INSERT, "Insert Slide Cell", place, |_, _| ask(Ask::Insert)).pure(),
         CommandSpec::new(EDIT, "Edit Cell", place, |_, _| ask(Ask::Edit))
             .pure()
             .when(no_cell),
@@ -191,6 +188,14 @@ pub(crate) fn add_tab(session: &mut Session) -> Result<bool, String> {
         Some(tab) => tab.name.clone(),
         None => ribbon.new_tab(Some(TAB), Some("Home"))?,
     };
+    let is_known = |id: &String| registry.get(id).is_some();
+    let groups = tabs.iter().find(|held| held.name == tab).into_iter();
+    for group in groups.flat_map(|held| &held.groups) {
+        // One that someone put another command in stays.
+        if OLD_GROUPS.contains(&group.name.as_str()) && !group.commands.iter().any(is_known) {
+            ribbon.remove(&tab, Some(&group.name), None)?;
+        }
+    }
     for (wanted, (group, id)) in GROUPS.into_iter().enumerate() {
         let tabs = ribbon.tabs().into_owned();
         let Some(entry) = tabs.iter().find(|held| held.name == tab) else {
@@ -257,8 +262,19 @@ mod tests {
         assert!(!add_tab(&mut session).unwrap());
         assert!(!hidden(&session));
         assert_eq!(session.ribbon.tabs().into_owned(), once);
-        session.run(LINK, &serde_json::json!({})).unwrap();
-        assert_eq!(asked(), [Ask::Link]);
+        // One with the two buttons that the insert button came for gets that one in their place.
+        let specs = ["slide.link", "slide.formula"];
+        let old = specs.map(|id| CommandSpec::new(id, "Old", "Slide", |_, _| ask(Ask::Edit)));
+        let old = Registry::new(old.to_vec());
+        session.ribbon.remove(TAB, Some("Insert"), None).unwrap();
+        for (group, id) in OLD_GROUPS.into_iter().zip(specs) {
+            session.ribbon.new_group(TAB, Some(group)).unwrap();
+            session.ribbon.add(&old, TAB, group, id, None).unwrap();
+        }
+        assert!(!add_tab(&mut session).unwrap());
+        assert_eq!(session.ribbon.tabs().into_owned(), once);
+        session.run(INSERT, &serde_json::json!({})).unwrap();
+        assert_eq!(asked(), [Ask::Insert]);
         assert!(session.run(EDIT, &serde_json::json!({})).is_err());
         assert!(session.run(PROPERTIES, &serde_json::json!({})).is_err());
     }

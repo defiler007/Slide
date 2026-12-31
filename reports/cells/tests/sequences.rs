@@ -29,8 +29,8 @@ use arke_project::{
     unlock_checklist, update_step,
 };
 use reports_cells::{
-    Cell, CellId, Gone, Kind, Live, NumberStyle, ProjectRef, Report, Shown, Snapshot, Value,
-    read_formula, work_out,
+    Cell, CellId, Gone, Kind, Live, Names, NumberStyle, ProjectRef, Report, Shown, Snapshot, Value,
+    places_now, work_out,
 };
 
 const STYLE: NumberStyle = NumberStyle {
@@ -118,6 +118,7 @@ fn after(report: &Report, source: &Snapshot) -> Report {
         cell.label = shown.label;
     }
     report.set_tags(source.tags());
+    report.set_places(&places_now(&report, source));
     report
 }
 
@@ -178,7 +179,7 @@ impl World {
                     path: root.clone(),
                 }),
                 cells: Vec::new(),
-                tags: Vec::new(),
+                ..Report::default()
             },
             root,
             loans,
@@ -231,21 +232,26 @@ impl World {
             let kind = Kind::Link { list, step, cell };
             self.report.cells.push(Cell::new(id, String::new(), kind));
         }
-        let tags = Snapshot::read(&self.root).unwrap();
-        self.report.tags = tags.tags().to_vec();
+        let source = Snapshot::read(&self.root).unwrap();
+        self.report.tags = source.tags().to_vec();
         for (id, typed) in [
-            ("first two", "=A1+A2"),
-            ("all rows", "=SUM(A1:A5)"),
-            ("twice", "=A6*2"),
+            ("first two", "=R1+R2"),
+            ("all rows", "=SUM(R1:R5)"),
+            ("twice", "=R6*2"),
             ("tagged", "=SUMTAG(\"Cash\")"),
-            ("text and one", "=A7+1"),
+            ("text and one", "=R7+1"),
+            ("direct two", "=LOA!A1+LOA!A2"),
+            ("direct all", "=SUM(LOA!A1:A5)"),
+            ("direct mixed", "=LOA!A1+SUMTAG(\"Cash\")-R2"),
         ] {
             let kind = Kind::Formula {
                 formula: String::new(),
             };
             let cell = Cell::new(id.into(), String::new(), kind);
             self.report.cells.push(cell);
-            let formula = read_formula(&self.report, id, typed, &STYLE).unwrap();
+            let formula = Names::new(&self.report, Some(&source), &STYLE)
+                .read(typed)
+                .unwrap();
             self.report.cells.last_mut().unwrap().kind = Kind::Formula { formula };
         }
     }
@@ -319,6 +325,11 @@ impl World {
         if let Some(signed) = self.signed {
             return signed;
         }
+        self.sum_now()
+    }
+
+    /// What the rows add up to from the first to the last that the total is about.
+    fn sum_now(&self) -> Sum {
         let (first, last) = self.plain.total.as_ref()?;
         let rows = self.plain.rows.iter().filter(|_| self.plain.has_table);
         let mut rows = rows.skip_while(|(row, _)| row != first).peekable();
@@ -357,6 +368,24 @@ impl World {
             rows.map(|(_, number)| number).sum()
         });
         let said = if self.hides { "" } else { &self.said };
+        let mixed = tagged.map(|sum: i64| number("row0") + sum - number("row1"));
+        out.insert("direct two".into(), two.to_string());
+        // A cell of the report keeps what it had last, where one in Slide has no result.
+        let direct = self.sum_now();
+        if direct.is_none() {
+            old.push("direct all".into());
+        }
+        let direct = direct.map_or_else(|| self.last["direct all"].clone(), |sum| sum.to_string());
+        out.insert("direct all".into(), direct);
+        out.insert("direct mixed".into(), shown(mixed));
+        for (id, rows) in [
+            ("direct two", &["row0", "row1"][..]),
+            ("direct mixed", &["row0", "row1"]),
+        ] {
+            if rows.iter().any(|row| old.iter().any(|held| held == row)) {
+                old.push(id.into());
+            }
+        }
         out.insert("first two".into(), two.to_string());
         out.insert("all rows".into(), all.to_string());
         out.insert("tagged".into(), shown(tagged));
@@ -400,7 +429,8 @@ impl World {
         // Only that it follows is of interest there.
         want.insert("choice".into(), is["choice"].clone());
         assert_eq!(is, want, "after:\n{}", self.done);
-        for cell in shown.iter().filter(|cell| cell.id.starts_with("row")) {
+        let own = |cell: &&Shown| cell.id.starts_with("row") || cell.id.starts_with("direct");
+        for cell in shown.iter().filter(own) {
             let is_old = old.contains(&cell.id);
             assert_eq!(cell.gone.is_some(), is_old, "after:\n{}", self.done);
         }
@@ -628,8 +658,8 @@ fn a_formula_over_a_cell_without_a_result_says_the_same() {
             cells: vec![cell],
             ..Report::default()
         };
-        for (id, typed) in [("b", "=A1*2"), ("c", "=SUM(A1:A1)"), ("d", "=A1")] {
-            let formula = read_formula(&report, id, typed, &STYLE).unwrap();
+        for (id, typed) in [("b", "=R1*2"), ("c", "=SUM(R1:R1)"), ("d", "=R1")] {
+            let formula = Names::new(&report, None, &STYLE).read(typed).unwrap();
             let kind = Kind::Formula { formula };
             report.cells.push(Cell::new(id.into(), String::new(), kind));
         }
