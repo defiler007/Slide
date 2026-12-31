@@ -2393,3 +2393,25 @@ fn formulas_of_excel_are_pasted_in_author_mode(cx: &mut TestAppContext) {
     keys(cx, "ctrl-v");
     sheet.wait(cx, "B2", "12");
 }
+
+/// The author sees what is written in the cells for users to start from: where they filled in
+/// something else, a sign says what.
+#[gpui::test]
+fn the_author_sees_which_cells_users_filled_in(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    sheet.click(cx, "B2");
+    write(cx, "1200");
+    keys(cx, "enter");
+    sheet.wait(cx, "B2", "1200");
+    let sign = |place: &str| {
+        let id = sheet.id(place);
+        let sign = format!("table-filled-{}-{}.{}", sheet.step, id.row, id.column);
+        drawn(sign)
+    };
+    let_refresh(cx);
+    assert!(cx.debug_bounds(sign("B2")).is_none(), "users see it itself");
+    press_drawn(cx, "bar-author-mode".into());
+    wait_for_row(cx, sign("B2"));
+    assert!(cx.debug_bounds(sign("B3")).is_none());
+}

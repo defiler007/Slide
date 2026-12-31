@@ -9,7 +9,8 @@ use std::rc::Rc;
 
 use arke_project::{
     Align, CellKind, ChecklistRight, Fault, Figure, FrozenCell, Grid, GridCell, GridRow, Lost,
-    NumberStyle, Paint, Preset, Spot, Step, TableEdit, Went, column_name, is_formula, tags_in,
+    NumberStyle, Paint, Preset, Spot, Step, TableEdit, TableEntries, Went, column_name, is_formula,
+    tags_in,
 };
 use gpui::accesskit::Role;
 use gpui::{
@@ -191,6 +192,8 @@ struct Frame<'a> {
     picked: Option<(Block, (usize, usize))>,
     /// The parts of it that rules can hide, with these rules. For its author.
     marks: &'a Marks<'a>,
+    /// What users filled in. For its author, who sees the cells without that.
+    filled: Option<&'a TableEntries>,
 }
 
 impl Frame<'_> {
@@ -272,6 +275,7 @@ impl ProjectPane {
             widths: &widths,
             picked,
             marks: &marks,
+            filled: super::entries_of(step.answer.value.as_ref()).filter(|_| defines),
         };
         let (scroll, bar) = self
             .tables
@@ -794,6 +798,7 @@ impl ProjectPane {
         if frame.access == Access::Define {
             out = out.children(self.tag_sign(frame.step, cell));
         }
+        out = out.children(self.filled_sign(frame, cell));
         let wanted = cell.setup.required == Some(true)
             && cell.is_open()
             && (frame.access == Access::Define || cell.figure == Figure::Empty);
@@ -963,6 +968,41 @@ impl ProjectPane {
                 .right_0()
                 .child(tag_mark(first, 11.))
                 .tooltip_below(names.join("\n"))
+                .into_any_element(),
+        )
+    }
+
+    /// The sign that users filled in something else than what the author wrote, with what that is:
+    /// it is what counts for them.
+    fn filled_sign(&self, frame: &Frame<'_>, cell: &GridCell) -> Option<AnyElement> {
+        let text = frame.filled?.cells.get(&cell.id)?;
+        if !cell.is_open() || *text == cell.text {
+            return None;
+        }
+        let shown = Figure::read(text).shown(cell.setup.shape, &self.tables.style);
+        let tip = if shown.is_empty() {
+            t!("table.filled_empty").into_owned()
+        } else {
+            t!("table.filled", text = shown).into_owned()
+        };
+        let id = format!(
+            "table-filled-{}-{}.{}",
+            frame.step, cell.id.row, cell.id.column
+        );
+        Some(
+            div()
+                .id(SharedString::from(id.clone()))
+                .debug_selector(move || id)
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .child(
+                    gpui::svg()
+                        .path(Icon::KfUser.path())
+                        .size(theme::scaled_px(11.))
+                        .text_color(theme::signal()),
+                )
+                .tooltip_below(tip)
                 .into_any_element(),
         )
     }
