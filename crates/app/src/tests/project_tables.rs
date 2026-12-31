@@ -2201,6 +2201,39 @@ fn a_signed_result_has_a_snowflake_with_its_reason(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds(sign).is_none());
 }
 
+/// Results of now are not shown for signed ones that cannot be read, and the page says why.
+#[gpui::test]
+fn signed_results_that_cannot_be_read_are_told(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (root, me) = (sheet.project.root.clone(), project_actor());
+    let (list, step, rows) = loans(&sheet);
+    write_formula(&sheet, &sheet.list, &sheet.id("B2"), "=SUM(LOA!A1:A3)");
+    arke_project::set_sign_mark(&root, &sheet.list, &me, "preparer", true).unwrap();
+    let table = first_step(&list).table.unwrap();
+    let cell = CellId::new(&rows[0], &table.columns[0].id);
+    let write = TableEdit::Write(vec![(cell, "10".into())]);
+    arke_project::edit_table(&list, &step, &[write], &me).unwrap();
+    let kept = root.join(arke_project::DATA_DIR).join("frozen.json");
+    let whole = std::fs::read(&kept).unwrap();
+    std::fs::write(&kept, &whole[..whole.len() / 2]).unwrap();
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    let errors = |cx: &mut VisualTestContext| ws.read_with(cx, Workspace::project_errors_for_test);
+    let said = errors(cx).join(" ");
+    assert!(said.contains("frozen.json"), "{said}");
+    assert_eq!(sheet.shown(cx, "B2"), "…");
+    // It is said for as long as it is so.
+    let_refresh(cx);
+    assert!(!errors(cx).is_empty());
+    std::fs::write(&kept, whole).unwrap();
+    let_refresh(cx);
+    cx.deactivate_window();
+    cx.run_until_parked();
+    cx.update(|window, _| window.activate_window());
+    let_refresh(cx);
+    assert_eq!(errors(cx), Vec::<String>::new());
+    assert_eq!(sheet.shown(cx, "B2"), "7.00");
+}
+
 /// A row that is deleted here shortens ranges elsewhere; Undo gives them their end back.
 #[gpui::test]
 fn undoing_a_deletion_puts_ranges_elsewhere_back(cx: &mut TestAppContext) {

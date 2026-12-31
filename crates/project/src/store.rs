@@ -3945,14 +3945,17 @@ pub fn list_checklists(root: &Path) -> Vec<(PathBuf, Checklist)> {
 /// The checklists among the items of `tree`, as [`list_checklists`] reads them.
 #[must_use]
 pub fn checklists_in(tree: &TreeItem) -> Vec<(PathBuf, Checklist)> {
+    checklists_with_results(tree).0
+}
+
+/// As [`checklists_in`], with why the results that the signed ones keep cannot be read, if they
+/// cannot: their formulas have none then.
+pub fn checklists_with_results(tree: &TreeItem) -> (Vec<(PathBuf, Checklist)>, Result<(), Error>) {
     let mut out = Vec::new();
     collect_checklists(tree, &mut out);
-    if !out.is_empty()
-        && let Some(root) = find_project_root(&tree.path)
-    {
-        let _ = frozen::attach_signed(&root, &mut out);
-    }
-    out
+    let root = find_project_root(&tree.path).filter(|_| !out.is_empty());
+    let read = root.map_or(Ok(()), |root| frozen::attach_signed(&root, &mut out));
+    (out, read)
 }
 
 /// As [`list_checklists`], without the results that signed ones keep.

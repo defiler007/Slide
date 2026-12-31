@@ -3025,6 +3025,24 @@ table.frozen_signed_empty:
   uk: "Заморожений результат: це те, що було підписано. Зараз формула не дала б нічого."
   el-GR: "Παγωμένο αποτέλεσμα: αυτό υπογράφηκε. Ο τύπος δεν θα έδινε τώρα τίποτα."
 
+table.frozen_unread:
+  en: "The result that was signed can't be read now"
+  zh-TW: "目前無法讀取簽核時的結果"
+  zh-CN: "目前无法读取签核时的结果"
+  de: "Das abgezeichnete Ergebnis kann gerade nicht gelesen werden"
+  es: "Ahora no se puede leer el resultado que se firmó"
+  pt-BR: "Não é possível ler agora o resultado que foi assinado"
+  ja: "承認時の結果を現在読み取れません"
+  ru: "Подписанный результат сейчас не удаётся прочитать"
+  fr: "Le résultat signé est illisible pour le moment"
+  ko: "서명된 결과를 지금 읽을 수 없습니다"
+  th: "ขณะนี้อ่านผลลัพธ์ที่ลงนามไว้ไม่ได้"
+  vi: "Hiện không đọc được kết quả đã ký"
+  it: "Il risultato firmato non è leggibile al momento"
+  pl: "Podpisanego wyniku nie można teraz odczytać"
+  uk: "Підписаний результат зараз не вдається прочитати"
+  el-GR: "Το αποτέλεσμα που υπογράφηκε δεν διαβάζεται αυτή τη στιγμή"
+
 table.frozen_rows:
   en: "%{from}: deleted rows: %{which}"
   zh-TW: "%{from}：已刪除的列：%{which}"

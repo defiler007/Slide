@@ -723,6 +723,8 @@ struct Loaded {
     locked: Result<std::collections::BTreeSet<String>, arke_project::Error>,
     signoffs: std::collections::BTreeMap<String, Vec<arke_project::ItemSignOff>>,
     lists: Vec<(PathBuf, Checklist)>,
+    /// Why the results that signed checklists keep could not be read.
+    results_error: Option<arke_project::Error>,
     steps: Vec<StepRef>,
 }
 
@@ -1969,6 +1971,7 @@ impl ProjectPane {
                         None
                     }
                 };
+                self.say_results_unread(loaded.results_error.as_ref());
                 self.lists = loaded.lists;
                 self.project_steps = loaded.steps;
                 self.apply_saved_tree_layout(cx);
@@ -2036,6 +2039,17 @@ impl ProjectPane {
             workspace.update(cx, |_, cx| cx.notify());
         }
         cx.notify();
+    }
+
+    /// Says why the results that signed checklists keep cannot be read, for as long as it is so.
+    fn say_results_unread(&mut self, error: Option<&arke_project::Error>) {
+        let Some(error) = error else {
+            return;
+        };
+        let said = t!("project.results_unread", why = error_text(error));
+        let before = self.load_error.take();
+        let before = before.map(|before| format!("{before}\n"));
+        self.load_error = Some(before.unwrap_or_default() + &said);
     }
 
     /// Presents the selected file again after a load. A checklist is read again if the project was
@@ -12952,7 +12966,8 @@ fn load_pane(
     let tree = arke_project::list_tree(&project.root).ok();
     let history = history.lock().load(&project.root).unwrap_or_default();
     let signoffs = arke_project::load_signoffs(&project.root);
-    let lists = tree.as_ref().map_or_default(arke_project::checklists_in);
+    let read = tree.as_ref().map(arke_project::checklists_with_results);
+    let (lists, results) = read.unwrap_or_else(|| (Vec::new(), Ok(())));
     let lists = library::with_trials(lists);
     let steps = arke_project::steps_in(&lists);
     let mut list_gone = false;
@@ -12986,6 +13001,7 @@ fn load_pane(
         locked: arke_project::locked_lists(&project_root),
         signoffs,
         lists,
+        results_error: results.err(),
         steps,
     })
 }

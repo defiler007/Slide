@@ -43,8 +43,17 @@ impl Worked {
     /// what that is.
     pub(super) fn frozen(&self, step: &str, cell: &CellId) -> Option<(&FrozenCell, &Figure)> {
         let held = self.book.frozen(step, cell)?;
+        if held.is_unread() {
+            return None;
+        }
         let now = self.live.as_ref()?.figure(step, cell)?;
         (!held.signed || !held.is_as(now)).then_some((held, now))
+    }
+
+    /// Whether a cell shows no result because the one that was signed cannot be read now.
+    pub(super) fn is_unread(&self, step: &str, cell: &CellId) -> bool {
+        let held = self.book.frozen(step, cell);
+        held.is_some_and(FrozenCell::is_unread)
     }
 
     /// What a part of a formula that is being written comes to.

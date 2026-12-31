@@ -1220,6 +1220,10 @@ impl Book {
                         match figure {
                             Figure::Number(number, _) => Put::Number(*number),
                             Figure::Text(text) => Put::Text(text.clone()),
+                            // One that cannot be read now has no sign that the engine knows.
+                            Figure::Fault(Fault::Waiting) if frozen.is_some() => {
+                                Put::Beside(format!("={}", Fault::NotAvailable.sign()))
+                            }
                             Figure::Fault(fault) if frozen.is_some() => {
                                 Put::Beside(format!("={}", fault.sign()))
                             }

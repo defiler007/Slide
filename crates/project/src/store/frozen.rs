@@ -13,7 +13,7 @@ use super::{
     unix_now, write_json, write_list,
 };
 use crate::table::{
-    Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, lost_between, reaches_out,
+    Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, hide_results, lost_between, reaches_out,
 };
 use std::collections::{BTreeSet, HashSet};
 
@@ -115,9 +115,21 @@ fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
 ///
 /// # Errors
 ///
-/// Fails when nobody can tell now which results these are.
+/// Fails when nobody can tell now which results these are. The formulas in the signed ones then
+/// have none: see [`FrozenCell::is_unread`].
 pub fn attach_signed(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(), Error> {
-    let file = read_frozen(root)?;
+    let file = match read_frozen(root) {
+        Ok(file) => file,
+        Err(error) => {
+            let signed = Signed::read(root).ok();
+            let is_signed =
+                |path: &Path| (signed.as_ref()).is_none_or(|held| held.of(root, path).is_some());
+            for (_, list) in lists.iter_mut().filter(|(path, _)| is_signed(path)) {
+                hide_results(list);
+            }
+            return Err(error);
+        }
+    };
     if file.lists.is_empty() {
         return Ok(());
     }
@@ -444,6 +456,7 @@ pub(super) fn keep_results(
         .iter()
         .filter(|(path, _)| lists.iter().all(|(held, _)| held != path));
     next.extend(new.filter_map(|(path, list)| Some((path.clone(), list.clone()?))));
+    leave_unread_out(lists.iter_mut().chain(&mut next));
 
     let is_there = |step: &str| next.iter().any(|(_, list)| list.step(step).is_some());
     let who = (actor.name.as_str(), unix_now());
@@ -531,6 +544,13 @@ pub(super) fn keep_results(
         append_history(root, actor, "freeze_results", &key, "kept signed results")?;
     }
     Ok(())
+}
+
+/// What stands for results that cannot be read is not what they were before a deletion.
+fn leave_unread_out<'a>(lists: impl Iterator<Item = &'a mut (PathBuf, Checklist)>) {
+    for (_, list) in lists {
+        list.frozen.retain(|held| !held.is_unread());
+    }
 }
 
 /// The steps in which something is deleted when the checklist that `was` becomes `now`.
@@ -630,10 +650,11 @@ fn rewrite<T>(
 
 /// The checklist at `path` with the results that it keeps.
 pub(super) fn attach_one(path: &Path, list: Checklist) -> Checklist {
-    let Some(root) = find_project_root(path).filter(|root| frozen_path(root).is_file()) else {
+    let Some(root) = find_project_root(path).filter(|root| frozen_path(root).exists()) else {
         return list;
     };
     let mut lists = [(path.to_path_buf(), list)];
+    // Without them it says so itself: its formulas have no results.
     let _ = attach_signed(&root, &mut lists);
     let [(_, list)] = lists;
     list

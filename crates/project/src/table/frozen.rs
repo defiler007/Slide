@@ -160,6 +160,24 @@ impl FrozenCell {
         })
     }
 
+    /// Stands for the result that was signed, while that cannot be read. It is never written down.
+    fn unread(step: &str, cell: &CellId, formula: &str) -> Self {
+        Self {
+            step: step.to_owned(),
+            cell: cell.clone(),
+            formula: formula.to_owned(),
+            result: Kept::Fault(Fault::Waiting),
+            lost: Vec::new(),
+            signed: true,
+        }
+    }
+
+    /// Whether the result that was signed cannot be read now, so that there is none to show.
+    #[must_use]
+    pub fn is_unread(&self) -> bool {
+        self.result == Kept::Fault(Fault::Waiting)
+    }
+
     /// The result it keeps.
     #[must_use]
     pub fn figure(&self) -> Figure {
@@ -416,6 +434,15 @@ fn tags_off(was: &Grid, now: &Grid) -> BTreeMap<u64, Vec<LostCell>> {
         }
     }
     out
+}
+
+/// Has the formulas in `list`, which is signed, show no results: those that it was signed with
+/// cannot be read now, and what they come to now is something else.
+pub(crate) fn hide_results(list: &mut Checklist) {
+    let book = Book::of_lists([&*list]);
+    let cells = book.formulas_of(list);
+    let unread = cells.map(|(step, cell, formula)| FrozenCell::unread(step, cell, formula));
+    list.frozen = unread.collect();
 }
 
 /// `lost`, known by the first cell of what it was.

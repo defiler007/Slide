@@ -35,8 +35,8 @@ pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipbo
 pub use formula::Moved;
 pub use formula::{ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word};
 pub(crate) use formula::{Look, aim_list, by_mother, reaches_out};
-pub(crate) use frozen::lost_between;
 pub use frozen::{FrozenCell, Lost, LostCell, Went};
+pub(crate) use frozen::{hide_results, lost_between};
 pub use gone::Gone;
 pub use outline::{Token, outline};
 pub use tagged::{TagFigures, Tagged, is_before_tag, tags_in};

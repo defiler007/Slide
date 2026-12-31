@@ -838,6 +838,10 @@ impl ProjectPane {
         if let Some(why) = why {
             return out.tooltip_below(why).into_any_element();
         }
+        if !cell.hidden && worked.is_unread(frame.step, &cell.id) {
+            let why = t!("table.frozen_unread").into_owned();
+            return out.tooltip_below(why).into_any_element();
+        }
         let like = frame.grid.rows[place.0].like.as_deref();
         self.with_cell_tips(out, frame, cell, like, cx)
             .into_any_element()

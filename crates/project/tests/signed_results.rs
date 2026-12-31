@@ -564,7 +564,7 @@ fn an_unreadable_file_of_kept_results_stops_a_deletion_that_needs_it() {
     let edit = TableEdit::DeleteRows(rows);
     assert!(edit_table(&place.loans, &step, &[edit], &me()).is_err());
     assert_eq!(Place::step(&place.loans).table.unwrap().rows.len(), 6);
-    assert_eq!(place.shown(&place.sums, "A1"), "30");
+    assert_eq!(place.would_show("A1"), "30");
 }
 
 /// Whoever deletes something while another is about to leaves what the other has written down.
@@ -782,6 +782,43 @@ impl Place {
     fn unlock(path: &Path) {
         unlock_checklist(path, "again", &me()).unwrap();
     }
+}
+
+/// What they come to now was signed by nobody.
+#[test]
+fn results_that_cannot_be_read_are_not_replaced_by_those_of_now() {
+    let place = Place::new();
+    place.write(&place.sums, "A1", "=SUM(LOA!A2:A5)");
+    place.write(&place.sums, "B1", "7");
+    place.sign(true);
+    place.write(&place.loans, "A2", "102");
+    // What takes from a signed result is not signed itself.
+    let more = list(&place.root, "More", "ADD");
+    place.write(&more, "A1", "=SUM(SUM!A1:B1)");
+    place.write(&more, "A2", "=SUM(LOA!A2:A5)");
+    assert_eq!(place.shown(&more, "A1"), "37");
+    let kept = fs::read(place.frozen_file()).unwrap();
+    fs::write(place.frozen_file(), &kept[..kept.len() / 2]).unwrap();
+    let tree = arke_project::list_tree(&place.root).unwrap();
+    let (lists, read) = arke_project::checklists_with_results(&tree);
+    assert_eq!(lists.len(), place.lists().len());
+    assert!(read.unwrap_err().to_string().contains("frozen.json"));
+    assert!(place.frozen("A1").unwrap().is_unread());
+    let alone = load_checklist(&place.sums).unwrap();
+    assert!(alone.frozen.iter().all(FrozenCell::is_unread) && !alone.frozen.is_empty());
+    assert_eq!(place.shown(&place.sums, "A1"), "…");
+    assert_eq!(place.shown(&place.sums, "B1"), "7");
+    assert_eq!(place.shown(&more, "A1"), "#N/A");
+    assert_eq!(place.shown(&more, "A2"), "130");
+    // Nor is the file replaced by one that lacks them.
+    let half = fs::read(place.frozen_file()).unwrap();
+    assert!(set_sign_mark(&place.root, &more, &me(), "preparer", true).is_err());
+    let row = TableEdit::DeleteRows(vec![Place::cell(&place.loans, "A3").row]);
+    let _ = edit_table(&place.loans, &Place::step(&place.loans).id, &[row], &me());
+    assert_eq!(fs::read(place.frozen_file()).unwrap(), half);
+    fs::write(place.frozen_file(), &kept).unwrap();
+    assert_eq!(place.shown(&place.sums, "A1"), "30");
+    assert_eq!(place.shown(&more, "A1"), "37");
 }
 
 /// An older Slide does not know of the results that were kept, and leaves them where they are.
