@@ -66,7 +66,7 @@ pub(super) fn read_files_at_start(path: &Path, long: bool) -> std::io::Result<Lo
 }
 
 /// `files` with what was chosen in the installer: on a first start "Search this PC" is on where the
-/// search service is installed (`service`), as only the installer can have added it.
+/// search service is installed for this account (`service`), as only the installer can have added it.
 pub(super) fn as_set_up(mut files: LoadedFiles, service: impl FnOnce() -> bool) -> LoadedFiles {
     if files.first_run && service() {
         files.settings.global_search = true;

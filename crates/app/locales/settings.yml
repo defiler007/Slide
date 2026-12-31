@@ -8070,6 +8070,44 @@ uninstall.step_settings:
   el-GR: Ρυθμίσεις, αγαπημένα, χώροι εργασίας και αξιόπιστοι κεντρικοί υπολογιστές (%{path})
   sk: Nastavenia, obľúbené, pracovné priestory a dôveryhodné hostiteľské servery (%{path})
   cs: Nastavení, oblíbené, pracovní prostory a důvěryhodné hostitele (%{path})
+uninstall.step_reports:
+  en: "Settings of Slide Reports (%{path})"
+  zh-TW: "Slide Reports 的設定（%{path}）"
+  zh-CN: "Slide Reports 的设置（%{path}）"
+  de: Einstellungen von Slide Reports (%{path})
+  es: Configuración de Slide Reports (%{path})
+  pt-BR: Configurações do Slide Reports (%{path})
+  ja: Slide Reports の設定 (%{path})
+  ru: "Параметры Slide Reports (%{path})"
+  fr: "Paramètres de Slide Reports (%{path})"
+  ko: "Slide Reports 설정(%{path})"
+  th: "การตั้งค่าของ Slide Reports (%{path})"
+  vi: Cài đặt của Slide Reports (%{path})
+  it: Impostazioni di Slide Reports (%{path})
+  pl: Ustawienia Slide Reports (%{path})
+  uk: Налаштування Slide Reports (%{path})
+  el-GR: Ρυθμίσεις του Slide Reports (%{path})
+  sk: Nastavenia Slide Reports (%{path})
+  cs: Nastavení Slide Reports (%{path})
+uninstall.reports_kept:
+  en: "your templates and recovered reports stay there"
+  zh-TW: "您的範本和復原的報告會留在該處"
+  zh-CN: "您的模板和恢复的报告会留在那里"
+  de: "Ihre Vorlagen und wiederhergestellten Berichte bleiben dort"
+  es: "sus plantillas y los informes recuperados se quedan ahí"
+  pt-BR: "seus modelos e os relatórios recuperados ficam lá"
+  ja: "テンプレートと回復されたレポートはそこに残ります"
+  ru: "ваши шаблоны и восстановленные отчеты остаются там"
+  fr: "vos modèles et les rapports récupérés y restent"
+  ko: "사용자의 서식 파일과 복구된 보고서는 그대로 남습니다"
+  th: "เทมเพลตและรายงานที่กู้คืนของคุณจะยังอยู่ที่นั่น"
+  vi: các mẫu và báo cáo được khôi phục của bạn vẫn ở đó
+  it: i tuoi modelli e i report recuperati restano lì
+  pl: Twoje szablony i odzyskane raporty tam pozostają
+  uk: ваші шаблони та відновлені звіти залишаються там
+  el-GR: τα πρότυπά σας και οι αναφορές που ανακτήθηκαν μένουν εκεί
+  sk: vaše šablóny a obnovené správy tam zostanú
+  cs: vaše šablony a obnovené sestavy tam zůstanou
 uninstall.step_keep_settings:
   en: "Your settings stay in %{path}"
   zh-TW: "你的設定會留在 %{path}"

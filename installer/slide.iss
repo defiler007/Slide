@@ -1057,19 +1057,28 @@ begin
     Result := ExitPutBack;
 end;
 
-{ Whether Slide Reports is open: a file a program runs from can't be opened for writing. }
+{ Whether Slide Reports is open: a file a program runs from can't be opened for writing. One that was
+  open during an update runs from slide-reports.exe.kept, or .kept1 and so on. }
 function ReportsRuns: Boolean;
 var
-  Name: String;
+  Folder: String;
+  Found: TFindRec;
 begin
-  Name := ExpandConstant('{app}\slide-reports.exe');
+  Folder := ExpandConstant('{app}\');
   Result := False;
-  if FileExists(Name) then
-    try
-      TFileStream.Create(Name, fmOpenReadWrite or fmShareDenyNone).Free;
-    except
-      Result := True;
-    end;
+  if not FindFirst(Folder + 'slide-reports.exe*', Found) then
+    Exit;
+  try
+    repeat
+      try
+        TFileStream.Create(Folder + Found.Name, fmOpenReadWrite or fmShareDenyNone).Free;
+      except
+        Result := True;
+      end;
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
 end;
 
 { Slide Reports may hold work that isn't saved: the user closes it. }

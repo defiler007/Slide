@@ -2076,8 +2076,9 @@ impl SettingsStore {
             // saved until the next launch.
             let reading = json_store::read_on_thread("settings-load", move |long| {
                 let service = || {
-                    cfg!(all(windows, not(test)))
-                        && crate::platform::sys::search_service_installed()
+                    !cfg!(test)
+                        && !crate::paths::is_portable()
+                        && crate::platform::sys::search_service_for_me()
                 };
                 read_files_at_start(&path, long).map(|files| as_set_up(files, service))
             });

@@ -35,7 +35,7 @@ use windows::Win32::System::Services::{
 };
 use windows::core::{Owned, PCWSTR};
 
-use crate::install::{command_of, is_slides};
+use crate::install::{command_of, is_slides, parse_allowed};
 use crate::proto::{self, Agreed, Reply, Request};
 use crate::sec::OwnedHandle;
 
@@ -99,6 +99,15 @@ fn slides<S>(
 /// Whether the background service is installed (asks the system, doesn't connect).
 pub fn installed() -> bool {
     open_service(SERVICE_QUERY_STATUS).is_some()
+}
+
+/// Whether the service is installed for this account: it is one for the whole PC, but only answers
+/// those it was added for.
+pub fn installed_for_me() -> bool {
+    open_service(SERVICE_QUERY_CONFIG).is_some_and(|service| {
+        crate::sec::current_user_sid()
+            .is_some_and(|me| parse_allowed(&command_of(*service.0)).contains(&me))
+    })
 }
 
 /// Version of the installed service's program (`ProductVersion` of the copy in Program Files);

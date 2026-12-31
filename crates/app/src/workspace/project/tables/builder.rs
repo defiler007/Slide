@@ -43,7 +43,7 @@ const NUMBERS: f32 = 36.;
 /// How many values of a part with more than one are said.
 const VALUES: usize = 8;
 /// What a click puts in between values.
-const SIGNS: [(&str, &str); 14] = [
+const SIGNS: [(&str, &str); 15] = [
     ("plus", "+"),
     ("minus", "-"),
     ("times", "*"),
@@ -56,6 +56,7 @@ const SIGNS: [(&str, &str); 14] = [
     ("differs", "<>"),
     ("less", "<"),
     ("more", ">"),
+    ("at-most", "<="),
     ("at-least", ">="),
     ("join", "&"),
 ];

@@ -30,7 +30,7 @@ account, or for all users when you install it there. Only an all-users install a
 approval; it also writes the COM class described below. It registers the file types of projects
 (`.slide`), libraries (`.slidelib`) and reports (`.slidereport`), and puts Slide Reports beside Slide, with an
 entry in the Start menu. Slide Reports keeps its settings in `%APPDATA%\Slide Reports`; they go when Slide
-is removed without keeping its settings.
+is removed without keeping its settings. Templates and recovered reports in that folder always stay.
 
 If you tick the search of this PC, off by default, the installer adds the search service described
 next and turns on "Search this PC", which indexes the names of files on local drives.

@@ -37,6 +37,8 @@ pub(crate) use super::port::sys::{
     SearchServiceJournal, search_service_installed, search_service_profiles, search_service_user,
     search_service_version,
 };
+#[cfg(windows)]
+pub(crate) use arke_indexd::client::installed_for_me as search_service_for_me;
 #[cfg(any(windows, target_os = "linux"))]
 pub(crate) use arke_indexd::client::{
     ServiceJournal as SearchServiceJournal, installed as search_service_installed,
@@ -44,6 +46,11 @@ pub(crate) use arke_indexd::client::{
 };
 #[cfg(windows)]
 pub(crate) use arke_indexd::sec::current_user_sid as search_service_user;
+/// Whether the installer added the search service for this account: only on Windows.
+#[cfg(not(windows))]
+pub(crate) const fn search_service_for_me() -> bool {
+    false
+}
 // Whether the system's configuration (NixOS) decides if the service runs, not Arke's button
 #[cfg(target_os = "linux")]
 pub(crate) use arke_indexd::client::from_config as search_service_from_config;

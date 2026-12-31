@@ -86,6 +86,9 @@ impl Options {
 /// Where Slide Reports keeps its settings, in `%APPDATA%` (`settings_dir` in
 /// `reports/app/src/main.rs`).
 const REPORTS_FOLDER: &str = "Slide Reports";
+/// What is the user's work in that folder: their templates, and reports that were open when Slide
+/// Reports ended without saving them.
+const REPORTS_WORK: [&str; 2] = ["Templates", "recovery"];
 
 /// What the plan depends on.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -336,8 +339,10 @@ pub(crate) enum Step {
     ClearJumpList,
     /// `%LOCALAPPDATA%\Slide`: rebuilt by Arke, nothing of the user's.
     DeleteData(PathBuf),
-    /// `%APPDATA%\Slide`: settings, workspaces, trusted host keys. Or the folder of Slide Reports.
+    /// `%APPDATA%\Slide`: settings, workspaces, trusted host keys.
     DeleteSettings(PathBuf),
+    /// `%APPDATA%\Slide Reports`, without what is the user's work in it ([`REPORTS_WORK`]).
+    DeleteReports(PathBuf),
     KeepSettings(PathBuf),
     /// `%APPDATA%\Slide` kept although it was to be deleted: handing folders back failed, and the
     /// backup of what to put back is in it. Running the removal again can then finish (#360).
@@ -397,7 +402,7 @@ pub(crate) fn plan(m: &Machine, keep_settings: bool) -> Vec<Step> {
             Step::DeleteSettings(slide(appdata))
         });
         let reports = m.reports.as_ref().filter(|_| !keep_settings);
-        steps.extend(reports.cloned().map(Step::DeleteSettings));
+        steps.extend(reports.cloned().map(Step::DeleteReports));
     }
     steps.push(match m.manager {
         Some(manager) => Step::KeepExe(manager),
@@ -601,6 +606,7 @@ pub(crate) fn label(step: &Step) -> String {
         Step::ClearJumpList => t!("uninstall.step_jump_list"),
         Step::DeleteData(p) => t!("uninstall.step_data", path = path(p)),
         Step::DeleteSettings(p) => t!("uninstall.step_settings", path = path(p)),
+        Step::DeleteReports(p) => t!("uninstall.step_reports", path = path(p)),
         Step::KeepSettings(p) => t!("uninstall.step_keep_settings", path = path(p)),
         Step::KeepForRetry(p) => t!("uninstall.step_keep_for_retry", path = path(p)),
         Step::DeleteExe(p) => t!("uninstall.step_exe", path = path(p)),
@@ -620,9 +626,7 @@ pub(crate) fn label(step: &Step) -> String {
 /// instead of being deleted (#360).
 fn after_restore(step: Step, restore_failed: bool) -> Step {
     match step {
-        Step::DeleteSettings(folder) if restore_failed && !folder.ends_with(REPORTS_FOLDER) => {
-            Step::KeepForRetry(folder)
-        }
+        Step::DeleteSettings(folder) if restore_failed => Step::KeepForRetry(folder),
         other => other,
     }
 }
@@ -693,6 +697,7 @@ fn run_step(step: &Step, exe: &Path) -> Outcome {
                 .map_or_else(|e| Outcome::Failed(e.to_string()), |()| Outcome::Done(None))
         }
         Step::DeleteData(folder) | Step::DeleteSettings(folder) => delete_folder(folder),
+        Step::DeleteReports(folder) => delete_reports(folder),
         Step::KeepSettings(_) | Step::KeepExe(_) | Step::LeaveToSetup | Step::KeepShared(_) => {
             Outcome::Done(None)
         }
@@ -725,6 +730,44 @@ fn delete_folder(folder: &Path) -> Outcome {
             std::fs::remove_dir_all(folder).map_or_else(|e| io_error(&e), |()| Outcome::Done(None))
         }
     }
+}
+
+/// Deletes the folder of Slide Reports. Templates and reports that were never saved are work, not
+/// settings: they stay, and the summary says so.
+fn delete_reports(folder: &Path) -> Outcome {
+    let work: Vec<_> = REPORTS_WORK
+        .iter()
+        .map(|name| folder.join(name))
+        .filter(|work| std::fs::read_dir(work).is_ok_and(|mut inside| inside.next().is_some()))
+        .collect();
+    let is_link = std::fs::symlink_metadata(folder).is_ok_and(|m| m.file_type().is_symlink());
+    if work.is_empty() || is_link {
+        return delete_folder(folder);
+    }
+    if let Err(refused) = check_folder(folder) {
+        return Outcome::Failed(refused.to_string());
+    }
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(err) => return io_error(&err),
+    };
+    let mut failed = None;
+    for path in entries.flatten().map(|entry| entry.path()) {
+        if work.contains(&path) {
+            continue;
+        }
+        let is_folder = std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir());
+        let gone = if is_folder {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir(&path))
+        };
+        failed = gone.err().or(failed);
+    }
+    failed.map_or_else(
+        || Outcome::Done(Some(t!("uninstall.reports_kept").into_owned())),
+        |err| io_error(&err),
+    )
 }
 
 /// One line of the summary.
@@ -1181,7 +1224,7 @@ mod tests {
         assert!(steps.contains(&Step::DeleteSettings(root.join("Roaming").join("Slide"))));
         // The settings of Slide Reports go and stay with Slide's.
         let reports = root.join("Roaming").join(REPORTS_FOLDER);
-        let delete = Step::DeleteSettings(reports.clone());
+        let delete = Step::DeleteReports(reports.clone());
         assert!(!steps.contains(&delete));
         m.reports = Some(reports);
         assert!(plan(&m, false).contains(&delete));
@@ -1298,6 +1341,38 @@ mod tests {
         assert!(matches!(delete_folder(&slide), Outcome::Skipped(_)));
         assert!(matches!(delete_folder(&neighbour), Outcome::Failed(_)));
         assert!(neighbour.exists());
+    }
+
+    #[test]
+    fn templates_and_unsaved_reports_stay() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let reports = tmp_dir.path().join("Roaming").join(REPORTS_FOLDER);
+        let make = || {
+            for folder in ["logs", "Templates", "recovery"] {
+                std::fs::create_dir_all(reports.join(folder)).unwrap();
+            }
+            for file in ["config.toml", "logs/today.log"] {
+                std::fs::write(reports.join(file), b"x").unwrap();
+            }
+        };
+        make();
+        assert_eq!(delete_reports(&reports), Outcome::Done(None));
+        assert!(!reports.exists(), "nothing of the user's was in it");
+
+        make();
+        std::fs::write(reports.join("Templates").join("Letter.dotx"), b"mine").unwrap();
+        assert!(matches!(delete_reports(&reports), Outcome::Done(Some(_))));
+        let left: Vec<_> = std::fs::read_dir(&reports)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["Templates"]);
+        assert!(reports.join("Templates").join("Letter.dotx").exists());
+
+        let other = tmp_dir.path().join("Roaming").join("Other");
+        std::fs::create_dir_all(other.join("recovery").join("one")).unwrap();
+        assert!(matches!(delete_reports(&other), Outcome::Failed(_)));
+        assert!(other.join("recovery").join("one").exists());
     }
 
     #[test]
