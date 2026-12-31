@@ -128,6 +128,7 @@ mod project_import;
 mod project_keys;
 mod project_library;
 mod project_password;
+mod project_people;
 mod project_pictures;
 mod project_rules;
 mod project_search;

@@ -23,6 +23,7 @@ impl ProjectPane {
             || self.column_menu.is_some()
             || self.visibility_menu.is_some()
             || self.bar_menu.is_some()
+            || self.people.menu_open()
             || self.tables.menu_open()
     }
 
@@ -39,6 +40,7 @@ impl ProjectPane {
         self.column_sub = None;
         self.visibility_menu = None;
         self.bar_menu = None;
+        self.people.close_menu();
         self.tree_sub = None;
         self.tree_sub_at = None;
         self.tables.close_menus();

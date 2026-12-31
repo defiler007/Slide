@@ -34,6 +34,7 @@ mod delete_tag;
 mod frame;
 pub(crate) mod history;
 pub(crate) mod library;
+mod members;
 mod menu_keys;
 mod menus;
 mod password;
@@ -243,6 +244,7 @@ pub(crate) struct ProjectPane {
     /// The settings of a new project were closed: they do not come up by themselves again.
     setup_put_off: bool,
     setup: ProjectPolicies,
+    people: members::People,
     history: Vec<arke_project::HistoryEvent>,
     /// What was read of the history, so that a reload only opens the files that are new.
     history_cache: Arc<parking_lot::Mutex<arke_project::HistoryCache>>,
@@ -1533,6 +1535,7 @@ impl ProjectPane {
             setup_needed: false,
             setup_put_off: false,
             setup: ProjectPolicies::default(),
+            people: members::People::default(),
             history: Vec::new(),
             history_cache: Arc::default(),
             loading: true,
@@ -3336,29 +3339,6 @@ impl ProjectPane {
         .detach();
     }
 
-    fn approve(&mut self, account: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(project) = &self.project else {
-            return;
-        };
-        let root = project.root.clone();
-        let actor = actor(cx);
-        cx.spawn_in(window, async move |this, cx| {
-            let result = cx
-                .background_spawn(
-                    async move { arke_project::approve_member(&root, &actor, &account) },
-                )
-                .await;
-            let _ = this.update_in(cx, |pane, window, cx| match result {
-                Ok(_) => pane.reload(window, cx),
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-    }
-
     #[expect(
         clippy::too_many_lines,
         reason = "project tree, checklist, roles and history"
@@ -3457,7 +3437,7 @@ impl ProjectPane {
             return body.into_any_element();
         }
         if self.role_needed {
-            body = body.child(Self::role_form(cx));
+            body = body.child(self.role_form(cx));
             return body.into_any_element();
         }
         if self.password_wanted() {
@@ -3468,6 +3448,7 @@ impl ProjectPane {
             body = body.child(self.menu_bar(cx));
             body = body.children(self.said_lines());
             body = body.child(self.setup_form(window, cx));
+            body = body.children(self.render_role_menu(cx));
             body = body.children(self.render_confirm_archive(cx));
             body = body.children(self.render_library_box(window, cx));
             return body.into_any_element();
@@ -3488,22 +3469,6 @@ impl ProjectPane {
         let menu = self.render_tree_menu(cx);
         let flyout = self.render_tree_flyout(cx);
         let history_footer = self.checklist.is_some().then(|| self.history_footer(cx));
-        let admin = self.project.as_ref().is_some_and(|project| {
-            project
-                .state
-                .member(&actor(cx).account)
-                .is_some_and(|m| m.role == Role::Admin && m.status == MemberStatus::Approved)
-        });
-        let pending_members: Vec<(String, String)> =
-            self.project.as_ref().map_or_default(|project| {
-                project
-                    .state
-                    .members
-                    .iter()
-                    .filter(|m| m.status == MemberStatus::Pending)
-                    .map(|m| (m.account.clone(), m.name.clone()))
-                    .collect()
-            });
         let close = self.close_bar(cx);
 
         body = body.child(self.menu_bar(cx)).child(
@@ -3580,10 +3545,7 @@ impl ProjectPane {
                                 .children(self.trial_line(cx))
                                 .children(self.opens_apart_line(filling, cx))
                                 .child(content)
-                                .children(
-                                    (admin && !self.alone && !pending_members.is_empty())
-                                        .then(|| Self::pending_block(pending_members, cx)),
-                                )
+                                .children(self.pending_block(cx).filter(|_| !self.alone))
                                 .when(!filling, |body| {
                                     body.child(self.step_edge_scroller(cx))
                                         .child(Self::step_drag_end(cx))
@@ -3608,6 +3570,7 @@ impl ProjectPane {
         let column_menu = self.render_column_menu(cx);
         let column_group = self.render_column_flyout(cx);
         let visibility_menu = self.render_visibility_menu(cx);
+        let role_menu = self.render_role_menu(cx);
         let confirm = self.render_confirm_delete(cx);
         let rules = self.render_rule_edit(window, cx);
         let builder = self.render_builder(window, cx);
@@ -3626,6 +3589,7 @@ impl ProjectPane {
             .children(column_menu)
             .children(column_group)
             .children(visibility_menu)
+            .children(role_menu)
             .children(confirm)
             .children(circles)
             .children(rules)
@@ -3780,7 +3744,8 @@ impl ProjectPane {
                 form.children(self.setup_detail_rows(window, cx))
             })
             .when(tab == SetupTab::Roles, |form| {
-                form.child(self.checklist_rights_table(cx))
+                form.children(self.member_rows(cx))
+                    .child(self.checklist_rights_table(cx))
                     .children(self.sign_rule_rows(window, cx))
                     .child(toggle(
                         "setup-same-person",
@@ -4782,84 +4747,6 @@ impl ProjectPane {
         self.fill_sign_inputs(&rules, cx);
         self.sign_draft = Some(rules);
         cx.notify();
-    }
-
-    fn role_form(cx: &mut Context<Self>) -> AnyElement {
-        let this = cx.entity().downgrade();
-        let role_button = |id: &'static str, label: String, role: Role| {
-            let this = this.clone();
-            Button::new(id, label)
-                .key_stop()
-                .on_click(move |_, window, cx| {
-                    let _ = this.update(cx, |pane, cx| pane.request_role(role, window, cx));
-                })
-        };
-        div()
-            .p(theme::s_16())
-            .flex()
-            .flex_col()
-            .gap(theme::s_8())
-            .child(t!("project.pick_role").to_string())
-            .child(role_button(
-                "role-preparer",
-                t!("project.role_preparer").to_string(),
-                Role::Preparer,
-            ))
-            .child(role_button(
-                "role-reviewer",
-                t!("project.role_reviewer").to_string(),
-                Role::Reviewer,
-            ))
-            .child(role_button(
-                "role-author",
-                t!("project.role_author").to_string(),
-                Role::Author,
-            ))
-            .child(role_button(
-                "role-viewer",
-                t!("project.role_viewer").to_string(),
-                Role::Viewer,
-            ))
-            .into_any_element()
-    }
-
-    fn pending_block(members: Vec<(String, String)>, cx: &mut Context<Self>) -> AnyElement {
-        let this = cx.entity().downgrade();
-        let mut col = div().flex().flex_col().gap(theme::s_8()).child(
-            div()
-                .text_color(theme::text_muted())
-                .child(t!("project.pending_members").to_string())
-                .child(
-                    div()
-                        .text_color(theme::text_subtle())
-                        .text_size(theme::fs_12())
-                        .child(t!("project.pending_members_desc").to_string()),
-                ),
-        );
-        for (account, name) in members {
-            let this = this.clone();
-            let account_click = account.clone();
-            col = col.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .child(div().min_w_0().child(format!("{name} ({account})")))
-                    .child(
-                        Button::new(
-                            SharedString::from(format!("approve-{account}")),
-                            t!("project.approve").to_string(),
-                        )
-                        .key_stop()
-                        .variant(ButtonVariant::Primary)
-                        .on_click(move |_, window, cx| {
-                            let account = account_click.clone();
-                            let _ = this.update(cx, |pane, cx| pane.approve(account, window, cx));
-                        }),
-                    ),
-            );
-        }
-        col.into_any_element()
     }
 
     fn history_footer(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -13463,6 +13350,15 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::SamePerson => t!("project.same_person").to_string(),
         Error::PreparerFirst => t!("project.preparer_first").to_string(),
         Error::TagExists => t!("project.tag_exists").to_string(),
+        Error::InitialsTaken => t!("project.initials_taken").to_string(),
+        Error::OwnRole => t!("project.own_role").to_string(),
+        Error::NotMember => t!("project.not_member").to_string(),
+        Error::RolePending => t!("project.role_pending").to_string(),
+        Error::Archived => t!("project.is_archived").to_string(),
+        Error::StructureLocked => t!("project.locked").to_string(),
+        Error::ChecklistLocked => t!("project.checklist_locked").to_string(),
+        Error::AnswerLocked => t!("project.answer_locked").to_string(),
+        Error::CompleteLocked => t!("project.complete_locked").to_string(),
         Error::Busy => t!("project.busy").to_string(),
         Error::AnswerMissing => t!("project.answer_first").to_string(),
         Error::ArchiveRefused => t!("project.archive_refused").to_string(),
@@ -13475,7 +13371,7 @@ fn error_text(error: &arke_project::Error) -> String {
         Error::LastOfTable => t!("table.last").to_string(),
         Error::NothingToPublish => t!("library.nothing").to_string(),
         Error::WrongPassword => t!("library.password_wrong").to_string(),
-        Error::AdminOnly => t!("library.admin_only").to_string(),
+        Error::AdminOnly | Error::NotAdmin => t!("library.admin_only").to_string(),
         Error::NotLibrary(path) => t!("library.not_library", path = path.display()).into_owned(),
         Error::LibrariesAway { path, .. } => {
             t!("library.folder_away", path = path.display()).into_owned()
