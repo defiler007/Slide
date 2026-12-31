@@ -764,6 +764,18 @@ pub(crate) fn with_named(mut params: Value, tags: &[Tag], places: &[Place]) -> V
     params
 }
 
+/// Takes away what is selected, as for typed text, and leaves the lock of a cell that the caret is
+/// beside. Returns the look for what comes there, if it has one of its own.
+fn make_room(session: &mut Session) -> Result<Option<CharProps>, CmdError> {
+    let own = controls::prepare_edit(session)?;
+    if session.sel.is_collapsed() {
+        return Ok(own);
+    }
+    delete_selection(session)?;
+    // The caret may be beside a lock now.
+    Ok(own.or(make_room(session)?))
+}
+
 /// The command that adds a cell, or changes the one with its id, and may put it in the text.
 pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     let bad = |why: serde_json::Error| CmdError::Params(why.to_string());
@@ -787,14 +799,9 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     let is_shown = value["place"].as_bool().unwrap_or_default();
     let mut look = None;
     if is_shown {
-        let at = session.sel.ordered().1;
+        // It looks like what it replaces.
         look = plain_look(session).or_else(|| Some(session.typing_props()));
-        session.sel = wordcraft_engine::Selection::caret(at);
-        // Out of the lock of a cell that the caret is beside, as for typed text.
-        if let Some(own) = controls::prepare_edit(session)? {
-            delete_selection(session)?;
-            look = Some(own);
-        }
+        look = make_room(session)?.or(look);
     }
     match report.cells.iter_mut().find(|held| held.id == id) {
         Some(held) => {
@@ -1122,6 +1129,47 @@ mod tests {
             assert_eq!(found[0].1.story, session.sel.focus.story);
             assert_eq!(at_caret(&session).as_deref(), Some("a"));
         }
+    }
+
+    /// Selects the text from one character of the first paragraph to another.
+    fn select(session: &mut Session, from: usize, to: usize) {
+        let end = session.doc.end_of(StoryRef::Body);
+        let [anchor, focus] = [from, to].map(|off| Pos { off, ..end.clone() });
+        session.set_selection(wordcraft_engine::Selection { anchor, focus });
+    }
+
+    #[test]
+    fn a_new_cell_takes_the_place_of_what_is_selected() {
+        let mut session = session();
+        write(&mut session, "90,000 euro");
+        let at = "Materiality is ".len();
+        select(&mut session, at, at + "90,000".len());
+        session.run("format.bold", &json!({})).unwrap();
+        add(&mut session, &cell("a", 5000.), "5000");
+        assert_eq!(text(&session), "Materiality is 5000 euro");
+        let place = places(&session.doc)[0].1.clone();
+        let look = |off| {
+            let para = session.doc.para_at(&place).unwrap();
+            para.props_of_char(off).clone()
+        };
+        assert_eq!(look(at).bold, Some(true), "it looks as that did");
+        assert_ne!(look(at + MARK).bold, Some(true));
+        // One step back brings it all back.
+        assert!(run(&mut session, "edit.undo"));
+        assert_eq!(text(&session), "Materiality is 90,000 euro");
+
+        // Not over a locked cell.
+        let mut locked = cell("b", 1.);
+        locked.locked = true;
+        select(&mut session, at, at + "90,000".len());
+        add(&mut session, &locked, "1");
+        write(&mut session, "!");
+        let before = text(&session);
+        assert!(run(&mut session, "select.all"));
+        let new = to_put(&cell("c", 2.), None, "2", true);
+        assert!(session.run(commands::PUT, &new).is_err());
+        assert_eq!(text(&session), before);
+        assert_eq!(report(&session.doc).unwrap().cells.len(), 1);
     }
 
     #[test]
