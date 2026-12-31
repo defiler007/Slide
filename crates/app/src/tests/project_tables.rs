@@ -501,12 +501,12 @@ fn a_step_is_not_completed_over_figures_that_were_not_seen(cx: &mut TestAppConte
     sheet.enter_as(&eleni, "B2", "100", false);
     let (ws, _view, _shell, cx) = sheet.open(cx);
     let done = format!("done-{}", sheet.step);
-    // This window has not seen it yet.
-    sheet.enter_as(&eleni, "B2", "900", false);
-    // What was entered here is saved all the same.
+    // What is entered here is saved all the same.
     sheet.click(cx, "B3");
     write(cx, "7");
     let at = cx.debug_bounds(drawn(done.clone())).unwrap().center();
+    // This window has no time to see it.
+    sheet.enter_as(&eleni, "B2", "900", false);
     cx.update(|window, cx| click_at_once(at, window, cx));
     sheet.wait(cx, "B3", "7");
     let_refresh(cx);
