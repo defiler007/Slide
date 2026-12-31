@@ -221,6 +221,10 @@ struct Condition {
 pub(crate) struct PropertiesDialog {
     report: Report,
     cell: Cell,
+    /// What formulas call the cell, such as `R2`.
+    name: String,
+    /// What is in it, as it is typed.
+    typed: String,
     conditions: Vec<Condition>,
     style: NumberStyle,
     /// The project, if it can be read: conditions may name cells of its checklists.
@@ -243,18 +247,17 @@ impl PropertiesDialog {
         style: NumberStyle,
     ) -> Option<Self> {
         let cell = report.cell(id)?.clone();
-        let names = (!cell.colors.is_empty()).then(|| {
-            let snapshot = source.as_ref().map(|source| &source.snapshot);
-            Names::new(&report, snapshot, &style)
-        });
-        let conditions = cell.colors.iter().zip(names.iter().cycle());
-        let conditions = conditions.map(|(rule, names)| Condition {
+        let snapshot = source.as_ref().map(|source| &source.snapshot);
+        let names = Names::new(&report, snapshot, &style);
+        let conditions = cell.colors.iter().map(|rule| Condition {
             when: rule.when,
             limit: names.typed_limit(&rule.limit),
             color: rule.color,
         });
         Some(Self {
             conditions: conditions.collect(),
+            name: report.name(id)?,
+            typed: names.typed_kind(&cell.kind),
             report,
             cell,
             style,
@@ -327,7 +330,21 @@ impl PropertiesDialog {
     }
 
     fn body(&mut self, ui: &mut Ui) {
-        ui.label(RichText::new(short(&self.cell.label)).strong());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Cell ID:").heading());
+            ui.label(RichText::new(&self.name).heading().strong());
+            ui.weak(format!(
+                "Formulas of this report call it so, such as ={}*2.",
+                self.name
+            ));
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(cut(&self.cell.label, 50)).strong());
+            // Of a formula that is the label already.
+            if self.typed != self.cell.label {
+                ui.label(RichText::new(cut(&self.typed, 40)).monospace());
+            }
+        });
         ui.horizontal(|ui| match self.made() {
             Ok((_, shown)) => {
                 let text = if shown.text.is_empty() {

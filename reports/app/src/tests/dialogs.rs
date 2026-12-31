@@ -319,6 +319,8 @@ fn properties_change_how_a_cell_looks_and_behaves() {
     window.ask(PROPERTIES);
     assert!(window.shows("Shows:") && window.shows("Color by condition"));
     assert!(window.is_on("As in the checklist"));
+    // What it is called, and what it is linked to.
+    assert!(window.shows("Cell ID:") && window.shows("R1") && window.shows("=LOA!B1"));
     window.click("Number");
     assert!(window.is_on("Number") && window.shows("2.400,00"));
     window.click_box("Locked");
