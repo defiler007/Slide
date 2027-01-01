@@ -844,18 +844,32 @@ impl Workspace {
         this.note_active(cx);
         // GPU textures of a PdfView leak unless `release` runs while the window still exists.
         let closing = cx.entity().downgrade();
+        #[cfg(not(any(windows, target_family = "wasm")))]
+        crate::chrome::close_by(Self::close_window);
         window.on_window_should_close(cx, move |window, cx| {
-            let asks = closing.update(cx, |this, cx| {
-                if (0..this.tabs.len()).any(|ix| this.asks_about_setup(ix, window, cx)) {
-                    return true;
-                }
-                this.settle_project_opens(cx);
-                this.release_all_pdfs(window, cx);
-                false
-            });
-            !asks.unwrap_or_default()
+            let may = closing.update(cx, |this, cx| this.may_close(window, cx));
+            may.unwrap_or(true)
         });
         this
+    }
+
+    /// Whether the window can close now: what has to be done before that is done then. With a
+    /// changed setup of a project it stays, and asks.
+    fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if (0..self.tabs.len()).any(|ix| self.asks_about_setup(ix, window, cx)) {
+            return false;
+        }
+        self.settle_project_opens(cx);
+        self.release_all_pdfs(window, cx);
+        true
+    }
+
+    /// Closes `window` as its button does, where the system is not the one to do it.
+    pub(crate) fn close_window(window: &mut Window, cx: &mut App) {
+        let workspace = window.root::<Self>().flatten();
+        if workspace.is_none_or(|ws| ws.update(cx, |ws, cx| ws.may_close(window, cx))) {
+            window.remove_window();
+        }
     }
 
     /// Active pane of each tab.

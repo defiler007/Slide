@@ -159,7 +159,7 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
                 _ => t!("window.close"),
             })
             // The system handles the mouse here; a screen reader's Enter comes this way (#322).
-            .a11y_on_click(move |window, _| match area {
+            .a11y_on_click(move |window, cx| match area {
                 WindowControlArea::Min => window.minimize_window(),
                 WindowControlArea::Max if maximized => {
                     if let Some(hwnd) = super::super::Explorer::owner_from(window) {
@@ -167,7 +167,7 @@ pub(in crate::explorer) fn caption_group(window: &Window) -> gpui::Div {
                     }
                 }
                 WindowControlArea::Max => window.zoom_window(),
-                _ => window.remove_window(),
+                _ => crate::workspace::Workspace::close_window(window, cx),
             })
             .group(id)
             .size(theme::h_ctl())

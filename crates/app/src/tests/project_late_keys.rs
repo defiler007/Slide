@@ -233,4 +233,15 @@ fn closing_the_tab_asks_about_the_setup(cx: &mut TestAppContext) {
     ws.update_in(cx, |ws, window, cx| ws.close_tab(tab, window, cx));
     let_refresh(cx);
     assert!(shown(cx, "setup-leave-card"), "the change is gone unasked");
+    press_drawn(cx, "setup-leave-no".into());
+
+    // The window asks too, closed by the system or by anything else.
+    assert!(!cx.simulate_close(), "the window goes unasked");
+    cx.run_until_parked();
+    press_drawn(cx, "setup-leave-no".into());
+    cx.update(Workspace::close_window);
+    cx.run_until_parked();
+    press_drawn(cx, "setup-leave-yes".into());
+    cx.update(Workspace::close_window);
+    assert!(cx.windows().is_empty(), "it stays with nothing to ask");
 }

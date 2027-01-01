@@ -52,6 +52,18 @@ fn pressed() -> parking_lot::MutexGuard<'static, Option<WindowControlArea>> {
     PRESSED.lock()
 }
 
+/// How the close button closes a window.
+#[cfg(not(windows))]
+static CLOSE: std::sync::OnceLock<fn(&mut Window, &mut gpui::App)> = std::sync::OnceLock::new();
+
+/// Has the close button close windows by `close`, which may ask first. On Windows the system asks
+/// the window by itself.
+#[cfg(not(windows))]
+pub fn close_by(close: fn(&mut Window, &mut gpui::App)) {
+    // The first one stays: there is only one way.
+    let _ = CLOSE.set(close);
+}
+
 /// What the system does for `area` on Windows, done here from the mouse events. The press isn't
 /// consumed, so the element's own handlers (ending a path edit, say) still run.
 #[cfg(not(windows))]
@@ -82,7 +94,7 @@ fn drive_area<E: InteractiveElement>(element: E, area: WindowControlArea) -> E {
         })
         .on_mouse_up(
             MouseButton::Left,
-            move |_: &MouseUpEvent, window: &mut Window, _| {
+            move |_: &MouseUpEvent, window: &mut Window, cx| {
                 if pressed().take() != Some(area) {
                     return;
                 }
@@ -90,7 +102,10 @@ fn drive_area<E: InteractiveElement>(element: E, area: WindowControlArea) -> E {
                     WindowControlArea::Min => window.minimize_window(),
                     // Toggles: restores a maximized window.
                     WindowControlArea::Max => window.zoom_window(),
-                    WindowControlArea::Close => window.remove_window(),
+                    WindowControlArea::Close => match CLOSE.get() {
+                        Some(close) => close(window, cx),
+                        None => window.remove_window(),
+                    },
                     WindowControlArea::Drag => {}
                 }
             },
