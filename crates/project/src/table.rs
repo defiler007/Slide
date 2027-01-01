@@ -13,7 +13,9 @@
 //! - What is set for the table, a column, a row and a cell comes together in [`Setup`]: the most
 //!   exact one counts.
 
+mod alike;
 mod copied;
+mod criteria;
 mod edits;
 mod entries;
 mod figures;

@@ -720,7 +720,7 @@ impl NumberStyle {
 }
 
 /// The comparison that a criterion begins with, if any, and what is behind it.
-fn criterion_parts(text: &str) -> (&str, &str) {
+pub(super) fn criterion_parts(text: &str) -> (&str, &str) {
     let signs = ["<=", ">=", "<>", "<", ">", "="];
     let sign = signs.into_iter().find(|sign| text.starts_with(sign));
     text.split_at(sign.map_or(0, str::len))

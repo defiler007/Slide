@@ -1,0 +1,507 @@
+# Where Slide says something else than Excel, and why. First the part of cases.txt, then what was
+# asked and what Slide says. FAULT marks one that is not corrected.
+#
+# Typed numbers: what Slide takes as a text or a number on purpose (tests.rs,
+# `what_is_typed_is_stored_the_same_for_everyone`, and figures.rs): no codes with zeros in front, no
+# 1e3, 1/2, times or dates with words, and the point of another country where it can mean nothing
+# else.
+GR	$5	n 5.0
+GR	%5	t %5
+GR	.5	n 0.5
+GR	0 1/2	t 0 1/2
+GR	0.0	n 0.0
+GR	0.5	n 0.5
+GR	00	t 00
+GR	007	t 007
+GR	1 1/2	t 1 1/2
+GR	1 234	n 1234.0
+GR	1 234 567	n 1234567.0
+GR	1-2	t 1-2
+GR	1.2	n 1.2
+GR	1.23	n 1.23
+GR	1.2345	n 1.2345
+GR	1/2	t 1/2
+GR	1/2/2026 12:30	t 1/2/2026 12:30
+GR	100.50	n 100.5
+GR	100000000000000000000	t 100000000000000000000
+GR	12/2026	t 12/2026
+GR	1234.5	n 1234.5
+GR	1234.567	n 1234.567
+GR	1234.5678	n 1234.5678
+GR	1234567.891	n 1234567.891
+GR	1234567890123456	t 1234567890123456
+GR	12:30	t 12:30
+GR	1:30:15	t 1:30:15
+GR	1E+3	t 1E+3
+GR	1E-3	t 1E-3
+GR	1E3	t 1E3
+GR	1e3	t 1e3
+GR	25:00	t 25:00
+GR	31-12-26	t 31-12-26
+GR	31.12.2026	n 46387.0 date
+GR	5%%	n 0.05 percent
+GR	5.5%	n 0.055 percent
+GR	true	t true
+GR	£5	n 5.0
+GR	−5	n -5.0
+US	%5	t %5
+US	(5,5)	n -5.5
+US	,5	n 0.5
+US	0 1/2	t 0 1/2
+US	0,5	n 0.5
+US	0.1234567890123456	t 0.1234567890123456
+US	00	t 00
+US	007	t 007
+US	1 1/2	t 1 1/2
+US	1 234	n 1234.0
+US	1 234 567	n 1234567.0
+US	1,23	n 1.23
+US	1,2345	n 1.2345
+US	1-2	t 1-2
+US	1.5e3	t 1.5e3
+US	1/2	t 1/2
+US	1/2/2026 12:30	t 1/2/2026 12:30
+US	100,5	n 100.5
+US	100000000000000000000	t 100000000000000000000
+US	12,34	n 12.34
+US	12/2026	t 12/2026
+US	1234,5	n 1234.5
+US	1234,567	n 1234.567
+US	1234567890123456	t 1234567890123456
+US	12:30	t 12:30
+US	1:30:15	t 1:30:15
+US	1E+3	t 1E+3
+US	1E-3	t 1E-3
+US	1E3	t 1E3
+US	1e3	t 1e3
+US	25:00	t 25:00
+US	31 Dec 2026	t 31 Dec 2026
+US	31 December 2026	t 31 December 2026
+US	5%%	n 0.05 percent
+US	5,5%	n 0.055 percent
+US	Jan 2026	t Jan 2026
+US	true	t true
+US	£5	n 5.0
+US	−5	n -5.0
+#
+# A date before 1 March 1900: Excel has a 29 February 1900 that never was, and a day 0.
+DATES	=A8-DATE(1900,1,1)	n 59.0
+DATES	=DATE(0,1,1)	n 2.0
+DATES	=DATE(1900,1,0)	n 1.0
+DATES	=DATE(1900,1,1)	n 2.0
+DATES	=DATE(1900,2,28)	n 60.0
+DATES	=DATE(1900,2,29)	n 61.0
+DATES	=DATE(1901,1,1)-DATE(1900,1,1)	n 365.0
+DATES	=DATE(YEAR(A10)+1,MONTH(A10),DAY(A10))	e #NUM!
+DATES	=DATE(YEAR(A10),MONTH(A10)+1,0)	e #NUM!
+DATES	=DATE(YEAR(A10),MONTH(A10)+1,DAY(A10))	e #NUM!
+DATES	=DATEDIF(A10,A3,"d")	e #NUM!
+DATES	=DATEDIF(A10,A3,"m")	e #NUM!
+DATES	=DATEDIF(A10,A3,"md")	e #NUM!
+DATES	=DATEDIF(A10,A3,"y")	e #NUM!
+DATES	=DATEDIF(A10,A3,"yd")	e #NUM!
+DATES	=DATEDIF(A10,A3,"ym")	e #NUM!
+DATES	=DAY(0)	e #NUM!
+DATES	=DAY(1)	n 31.0
+DATES	=DAY(59)	n 27.0
+DATES	=DAY(60)	n 28.0
+DATES	=DAY(A10)	e #NUM!
+DATES	=DAY(A10+0.5)	e #NUM!
+DATES	=EDATE(0,1)	e #NUM!
+DATES	=EDATE(A10,1)	e #NUM!
+DATES	=EDATE(A10,1.9)	e #NUM!
+DATES	=EDATE(A10,12)	e #NUM!
+DATES	=EDATE(A10,48)	e #NUM!
+DATES	=EDATE(A8,-1)	n 33.0
+DATES	=EDATE(A8,-1.9)	n 33.0
+DATES	=EOMONTH(0,0)	e #NUM!
+DATES	=EOMONTH(1,0)	n 1.0
+DATES	=EOMONTH(60,0)	n 60.0
+DATES	=EOMONTH(A10,0)	e #NUM!
+DATES	=EOMONTH(A10,1)	e #NUM!
+DATES	=EOMONTH(A10,1.5)	e #NUM!
+DATES	=EOMONTH(A10,12)	e #NUM!
+DATES	=EOMONTH(A8,-1)	n 60.0
+DATES	=ISOWEEKNUM(A10)	e #NUM!
+DATES	=MONTH(0)	e #NUM!
+DATES	=MONTH(1)	n 12.0
+DATES	=MONTH(A10)	e #NUM!
+DATES	=NETWORKDAYS(0,7)	e #NUM!
+DATES	=NETWORKDAYS(A10,A10)	e #NUM!
+DATES	=NETWORKDAYS(A10,A3)	e #NUM!
+DATES	=NETWORKDAYS(A10,A3,B1:B4)	e #NUM!
+DATES	=NETWORKDAYS(A3,A10)	e #NUM!
+DATES	=WEEKDAY(0)	e #NUM!
+DATES	=WEEKDAY(A10)	e #NUM!
+DATES	=WEEKDAY(A10,2)	e #NUM!
+DATES	=WEEKNUM(A10)	e #NUM!
+DATES	=WORKDAY(A10,10)	e #NUM!
+DATES	=WORKDAY(A10,10,B1:B4)	e #NUM!
+DATES	=YEAR(0)	e #NUM!
+DATES	=YEAR(1)	n 1899.0
+DATES	=YEAR(A10)	e #NUM!
+DATES	=YEARFRAC(A10,A3)	e #NUM!
+DATES	=YEARFRAC(A10,A3,1)	e #NUM!
+DATES	=YEARFRAC(A10,A3,2)	e #NUM!
+DATES	=YEARFRAC(A10,A3,3)	e #NUM!
+DATES	=YEARFRAC(A10,A3,4)	e #NUM!
+GR	1/1/1900	n 2.0 date
+GR	1900-01-01	n 2.0 date
+GR	28/2/1900	n 60.0 date
+GR	29/2/1900	t 29/2/1900
+GR	3/1/1900	n 4.0 date
+LISTS	=SUMPRODUCT(DAY(A8:A9))	n 35.0
+SCALAR	=DATE(A5,1,1)	n 2.0
+SCALAR	=DATE(A7,1,1)	n 2.0
+SCALAR	=DAY(A1)	n 9.0
+SCALAR	=DAY(A10)	n 31.0
+SCALAR	=DAY(A4)	n 11.0
+SCALAR	=DAY(A5)	e #NUM!
+SCALAR	=DAY(A7)	e #NUM!
+SCALAR	=EDATE(A5,1)	e #NUM!
+SCALAR	=EDATE(A7,1)	e #NUM!
+SCALAR	=EOMONTH(A1,0)	n 32.0
+SCALAR	=EOMONTH(A4,0)	n 32.0
+SCALAR	=EOMONTH(A5,0)	e #NUM!
+SCALAR	=EOMONTH(A7,0)	e #NUM!
+SCALAR	=MONTH(A10)	n 12.0
+SCALAR	=MONTH(A5)	e #NUM!
+SCALAR	=MONTH(A7)	e #NUM!
+SCALAR	=NETWORKDAYS(A5,DATE(2027,1,31))	e #NUM!
+SCALAR	=NETWORKDAYS(A7,DATE(2027,1,31))	e #NUM!
+SCALAR	=YEAR(A10)	n 1899.0
+SCALAR	=YEAR(A5)	e #NUM!
+SCALAR	=YEAR(A7)	e #NUM!
+US	1/1/1900	n 2.0 date
+US	1/3/1900	n 4.0 date
+US	1900-01-01	n 2.0 date
+shown	-1	date	-1
+shown	0.5	date	0.5
+shown	1	date	31/12/1899
+shown	2958466	date	2958466
+shown	60	date	28/02/1900
+#
+# How a number is shown without a format: to 10 decimals, and never as 1E+11.
+DECIMALS	=1.23E100&""	t 12300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+DECIMALS	=1234567890123456&""	t 1234567890123456
+DECIMALS	=1E20&""	t 100000000000000000000
+DECIMALS	=1E21&""	t 1000000000000000000000
+DECIMALS	=1E22/3&""	t 3333333333333330400000
+TEXT	=LEN(1E20)	n 21.0
+TEXT	=LEN(1E21)	n 22.0
+shown	-12345678901.25	general	-12345678901.25
+shown	0.0123456789	general	0.0123456789
+shown	0.333333333333333	general	0.3333333333
+shown	0.3333333333333333	general	0.3333333333
+shown	0.6666666666666666	general	0.6666666667
+shown	1.23456789012345	general	1.2345678901
+shown	1234567890.12	general	1234567890.12
+shown	12345678901.5	general	12345678901.5
+shown	123456789012	general	123456789012
+shown	123456789012.5	general	123456789012.5
+shown	123456789012345	general	123456789012345
+shown	1E-10	general	0.0000000001
+shown	1E100	general	10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+shown	1E11	general	100000000000
+shown	1E12	general	1000000000000
+shown	1E15	general	1000000000000000
+shown	1E20	general	100000000000000000000
+shown	1E21	general	1000000000000000000000
+shown	3.14159265358979	general	3.1415926536
+shown	99999999999.5	general	99999999999.5
+#
+# FAULT: COUNTIF and the other functions with criteria go by the last bits of a number that is worked
+# out: 4.35*100 is less than 435 for them. It would have to be changed in the engine.
+AGREE	=COUNTIF(A10:A11,"<435")	n 1.0
+AGREE	=COUNTIF(A10:A11,">=435")	n 1.0
+AGREE	=COUNTIF(A1:A26,1.21)	n 1.0
+AGREE	=COUNTIF(A1:A26,435)	n 1.0
+AGREE	=COUNTIF(A1:A26,99.9)	n 1.0
+AGREE	=COUNTIF(A25:A26,"<"&A26)	n 1.0
+AGREE	=COUNTIF(A25:A26,"<99.9")	n 1.0
+AGREE	=COUNTIF(A25:A26,">=99.9")	n 1.0
+AGREE	=SUMIFS(A10:A11,A10:A11,435)	n 435.0
+AGREE	=XLOOKUP(1.21,A12:A13,A17:A18)	n 5e-17
+#
+# FAULT: a place or a length that is worked out is cut off by its last bits: (0.1+0.7)*10 is 7 and not
+# 8.
+AGREE	=DATE(2026,1,A10)-DATE(2025,12,31)	n 434.0
+AGREE	=INDEX(A1:A26,(0.1+0.7)*10)=A8	b FALSE
+AGREE	=LEFT("abcdefghij",(0.1+0.7)*10)	t abcdefg
+#
+# FAULT: CONCAT and TEXTJOIN write the numbers of a range with more digits than they have.
+AGREE	=CONCAT(A10:A11)	t 434.99999999999994435
+AGREE	=TEXTJOIN(",",TRUE,A8:A11)	t 0.30000000000000004,0.3,434.99999999999994,435
+#
+# Numbers within a text have a point, whatever the style of the one who looks: the same for
+# everyone.
+AGREE	="is "&A12&"!"	t is 1.21!
+AGREE	=A8&""	t 0.3
+AGREE	=CONCAT(A8,A10)	t 0.3435
+#
+# Nothing or nearly nothing: the last bits of a sum, which a cell shows as 0 and which are 0 in a
+# comparison.
+AGREE	=A17>0	b FALSE
+MONEY	=RATE(10,-100,1000)	n -3.35124988882125e-11
+SUMS	=(0.1+0.2-0.3)	n 0.0
+SUMS	=(0.1+0.2-0.3)=0	b TRUE
+SUMS	=(0.5-0.4-0.1)	n 0.0
+SUMS	=(1-0.9-0.1)=0	b TRUE
+SUMS	=0.1+0.2-0.3=0	b TRUE
+SUMS	=1.1-1-0.1=0	b TRUE
+SUMS	=1E-20=0	b TRUE
+SUMS	=D4+D5+D6=0	b TRUE
+SUMS	=E6	n 5.55111512312578e-17
+SUMS	=E6*1E17	n 5.55111512312578
+SUMS	=IF((0.1+0.2-0.3)=0,1,0)	n 1.0
+SUMS	=MAX(0,SUM(D4:D6))	n 5.55111512312578e-17
+SUMS	=STDEV(B1:B10)	n 2.48352686564128e-9
+SUMS	=SUM(0.1,0.2,-0.3)	n 5.55111512312578e-17
+SUMS	=SUM(D1:D3)	n 0.015625
+SUMS	=SUM(D4:D6)	n 5.55111512312578e-17
+SUMS	=SUM(D4:D6)*1E17	n 5.55111512312578
+SUMS	=SUM(E1,-D7)	n 5.55111512312578e-17
+SUMS	=SUMIF(E1:E6,0)	n 5.55111512312578e-17
+SUMS	=VAR(B1:B3)	n 0.0
+#
+# A search finds 0.1+0.2 as 0.3, by the 15 digits of a number. Excel does not find it.
+SUMS	=1E308*10	e #NUM!
+SUMS	=MATCH(0.1+0.2,D4:D10,0)	n 4.0
+SUMS	=MATCH(0.3,E1:E5,0)	n 1.0
+SUMS	=VLOOKUP(D4+D5,D4:D10,1,FALSE)	n 0.3
+SUMS	=XLOOKUP(D4+D5,D4:D10,A4:A10)	n 53.98
+#
+# MOD by a part of one: the last bits decide whether it is 0 or nearly all of it. Excel gives up on
+# large numbers.
+ROUNDING	=MOD(1,0.1)	n 0.0
+ROUNDING	=MOD(1.1,0.1)	n 0.0
+ROUNDING	=MOD(100.1,0.01)	n -1.4210854715202e-14
+ROUNDING	=MOD(1E15,7)	n 6.0
+ROUNDING	=MOD(1E20,7)	n 0.0
+ROUNDING	=MOD(2.1,0.7)	n 4.44089209850063e-16
+ROUNDING	=MOD(A1,0.1)	n 0.0
+ROUNDING	=MROUND(A39,5)	n 0.0
+SCALAR	=MOD(7,A5)	n 0.0
+#
+# FAULT: XLOOKUP for the next smaller or larger value takes empty cells for 0.
+NEAREST	=XLOOKUP("",G1:G9,F1:F9,"none",-1)	n 6.0
+NEAREST	=XLOOKUP("0",G1:G9,F1:F9,"none",-1)	n 6.0
+NEAREST	=XLOOKUP(-1,E1:E9,F1:F9,"none",1)	n 7.0
+NEAREST	=XLOOKUP(0,E1:E9,F1:F9,"none",-1)	n 7.0
+NEAREST	=XLOOKUP(0,E1:E9,F1:F9,"none",1)	n 7.0
+NEAREST	=XLOOKUP(1000,E1:E9,F1:F9,"none",1)	t none
+NEAREST	=XLOOKUP(10000,E1:E9,F1:F9,"none",1)	t none
+NEAREST	=XLOOKUP(1000000,E1:E9,F1:F9,"none",1)	t none
+NEAREST	=XLOOKUP(4999.99,E1:E9,F1:F9,"none",1)	t none
+NEAREST	=XLOOKUP(5,G1:G9,F1:F9,"none",-1)	n 6.0
+NEAREST	=XLOOKUP(500,E1:E9,F1:F9,"none",1)	t none
+NEAREST	=XLOOKUP(5000,E1:E9,F1:F9,"none",1)	t none
+NEAREST	=XLOOKUP(9999,E1:E9,F1:F9,"none",1)	t none
+#
+# FAULT: XLOOKUP and MATCH with an empty cell or an empty text as what is looked for.
+FIND	=XLOOKUP("",A1:A9,B1:B9)	n 400.0
+NEAREST	=MATCH(A9,A1:A9,0)	e #N/A
+NEAREST	=XLOOKUP(A9,A1:A9,B1:B9,"none")	n 0.01
+#
+# The nearest value in a list that is in no order: Excel too says that this cannot be told.
+FIND	=MATCH(3,E1:E5)	n 5.0
+FIND	=MATCH(3,E1:E5,-1)	n 4.0
+FIND	=MATCH(3,E1:E5,1)	n 5.0
+FIND	=MATCH(6,C1:C5,-1)	n 5.0
+FIND	=VLOOKUP(3,E1:G5,3,TRUE)	n 50.0
+#
+# FAULT: an error among the values of a list ends a search for the nearest one. It is seen.
+FIND	=VLOOKUP("Cash",A1:B9,2)	e #DIV/0!
+#
+# Not taken: the one who types it is told.
+FIND	=MATCH(5,C1:D5,0)	x Unreadable
+FIND	=SUM(G1:INDEX(G1:G5,3))	x NoCell("INDEX")
+GREEK	=SUM({1\2\3})	x Unreadable
+GREEK	={1,5\2}	x Unreadable
+LISTS	=CONCAT(B1:B3&",")	x NoFunction
+LISTS	=PRODUCT(1+B1:B3%)-1	x NoFunction
+LISTS	=SUM(B1:INDEX(B1:B9,3))	x NoCell("INDEX")
+LISTS	=SUM(DATEVALUE({"2026-01-01"}))	x NoFunction
+LISTS	=SUM(INDEX(B1:B9,{1,2}))	x NoFunction
+LISTS	=SUM(NETWORKDAYS(A8,A8+B1:B3))	x NoFunction
+LISTS	=SUMPRODUCT(N(B1:B9))	x NoFunction
+LISTS	=TEXTJOIN(",",TRUE,B1:B3&"x")	x NoFunction
+LISTS	=TEXTJOIN(",",TRUE,IF(E1:E6="Yes",B1:B6,""))	x NoFunction
+LISTS	=TEXTJOIN(",",TRUE,UNIQUE(E1:E3))	x NoFunction
+ORDER	=1.	x Unreadable
+ORDER	=A1 A2	x Unreadable
+ORDER	=SUMM(A1)	x NoFunction
+RANGES	=AGGREGATE(9,6,C1:C4)	x NoFunction
+RANGES	=SUM((A1:A3,B1:B3))	x Unreadable
+TEXT	=TEXTJOIN({"-","/"},TRUE,B1:B6)	x NoFunction
+#
+# An error that is seen, where Excel has a result: texts such as "1,5" in a sum, TRUE as a length,
+# values that are worked out in NPV, an empty range in MINA and MAXA.
+DATES	="31/12/2026"+0	e #VALUE!
+DATES	=A14-A1	e #VALUE!
+DATES	=DAY(A14)	e #VALUE!
+DATES	=YEAR(A14)	e #VALUE!
+DATES	=YEARFRAC(A11,A3,1)	e #NUM!
+FIND	=SUM(INDEX(G1:G5,2):INDEX(G1:G5,4))	e #VALUE!
+GREEK	="0,5"*2	e #VALUE!
+GREEK	="1,5"+1	e #VALUE!
+GREEK	="5,5%"*1	e #VALUE!
+GREEK	=A8+1	e #VALUE!
+LISTS	=NPV(5%,B1:B3*2)	e #VALUE!
+RANGES	=MAXA(A2)	e #VALUE!
+RANGES	=MAXA(A2:A2)	e #VALUE!
+RANGES	=MAXA(F1:F4)	e #VALUE!
+RANGES	=MINA(A2)	e #VALUE!
+RANGES	=MINA(A2:A2)	e #VALUE!
+RANGES	=MINA(F1:F4)	e #VALUE!
+SCALAR	=LEFT("abcdef",A10)	e #VALUE!
+SCALAR	=LEFT("abcdef",A4)	e #VALUE!
+SCALAR	=MID("abcdef",A10,2)	e #VALUE!
+SCALAR	=MID("abcdef",A4,2)	e #VALUE!
+TEXT	=LEFT("abc","2")	e #VALUE!
+TEXT	=LEFT("abc",TRUE)	e #VALUE!
+TEXT	=SEARCH("Σ",A4)	e #VALUE!
+TEXT	=SEARCH("σ",A4)	e #VALUE!
+TEXT	=TEXT(5,"")	e #VALUE!
+TEXT	=VALUE("12:00")	e #VALUE!
+#
+# FAULT: "1/2/2026"+0 has the month first, whatever the style. DATEVALUE and the other functions with
+# dates go by the style.
+DATES	="1/2/2026"+0	n 46024.0
+GREEK	="1/2/2026"+0	n 46024.0
+#
+# DATEVALUE takes a date with the month first where the day cannot be first.
+DATES	=DATEVALUE("2/13/2026")	n 46066.0
+#
+# FAULT: a text "1,5" is the number 1.5 for COUNTIF in Excel where numbers have a comma.
+GREEK	=COUNTIF(A1:A13;"1,5")	n 1.0
+GREEK	=COUNTIF(A1:A13;"=1,5")	n 1.0
+GREEK	=SUMIF(A1:A13;"1,5";B1:B13)	n 2.0
+GREEK	=SUMIF(A1:A13;"=1,5";B1:B13)	n 2.0
+#
+# FAULT: "=" as a criterion counts empty texts as well as empty cells.
+CRITERIA	=AVERAGEIF(A1:A34,"="&A5,B1:B34)	n 4.5
+CRITERIA	=AVERAGEIF(A1:A34,"=",B1:B34)	n 4.5
+CRITERIA	=COUNTIF(A1:A34,"="&A5)	n 2.0
+CRITERIA	=COUNTIF(A1:A34,"=")	n 2.0
+CRITERIA	=COUNTIFS(A1:A34,"="&A5)	n 2.0
+CRITERIA	=COUNTIFS(A1:A34,"="&A5,B1:B34,"<20")	n 2.0
+CRITERIA	=COUNTIFS(A1:A34,"=")	n 2.0
+CRITERIA	=COUNTIFS(A1:A34,"=",B1:B34,"<20")	n 2.0
+CRITERIA	=SUMIF(A1:A34,"="&A5,B1:B34)	n 9.0
+CRITERIA	=SUMIF(A1:A34,"=",B1:B34)	n 9.0
+CRITERIA	=SUMIFS(B1:B34,A1:A34,"="&A5)	n 9.0
+CRITERIA	=SUMIFS(B1:B34,A1:A34,"=")	n 9.0
+RANGES	=COUNTIF(E1:E6,"=")	n 1.0
+#
+# A dollar before a number is left out, as in a cell. This Excel is Greek and takes it for a text.
+CRITERIA	=AVERAGEIF(A1:A34,"$100",B1:B34)	n 5.0
+CRITERIA	=COUNTIF(A1:A34,"$100")	n 2.0
+CRITERIA	=COUNTIFS(A1:A34,"$100")	n 2.0
+CRITERIA	=COUNTIFS(A1:A34,"$100",B1:B34,"<20")	n 2.0
+CRITERIA	=SUMIF(A1:A34,"$100")	n 100.0
+CRITERIA	=SUMIF(A1:A34,"$100",B1:B34)	n 10.0
+CRITERIA	=SUMIFS(B1:B34,A1:A34,"$100")	n 10.0
+ORDER	="$5"+1	n 6.0
+#
+# The name of an error as a criterion finds it. This Excel is Greek and has other names for errors.
+RANGES	=COUNTIF(C1:C4,"#N/A")	n 1.0
+#
+# FAULT: texts are in the order of their signs: Excel leaves out - and sorts other signs and accents
+# in its own way.
+CRITERIA	=AVERAGEIF(A1:A34,"<Yes",B1:B34)	n 18.5714285714286
+CRITERIA	=AVERAGEIF(A1:A34,"<b",B1:B34)	n 19.5
+CRITERIA	=AVERAGEIF(A1:A34,">=Yes",B1:B34)	n 17.6666666666667
+CRITERIA	=AVERAGEIF(A1:A34,">a",B1:B34)	n 15.9230769230769
+CRITERIA	=COUNTIF(A1:A34,"<Yes")	n 14.0
+CRITERIA	=COUNTIF(A1:A34,"<b")	n 12.0
+CRITERIA	=COUNTIF(A1:A34,">=Yes")	n 6.0
+CRITERIA	=COUNTIF(A1:A34,">a")	n 13.0
+CRITERIA	=COUNTIFS(A1:A34,"<Yes")	n 14.0
+CRITERIA	=COUNTIFS(A1:A34,"<b")	n 12.0
+CRITERIA	=COUNTIFS(A1:A34,">=Yes")	n 6.0
+CRITERIA	=COUNTIFS(A1:A34,">a")	n 13.0
+CRITERIA	=SUMIF(A1:A34,"<Yes",B1:B34)	n 260.0
+CRITERIA	=SUMIF(A1:A34,"<b",B1:B34)	n 234.0
+CRITERIA	=SUMIF(A1:A34,">=Yes",B1:B34)	n 106.0
+CRITERIA	=SUMIF(A1:A34,">a",B1:B34)	n 207.0
+CRITERIA	=SUMIFS(B1:B34,A1:A34,"<Yes")	n 260.0
+CRITERIA	=SUMIFS(B1:B34,A1:A34,"<b")	n 234.0
+CRITERIA	=SUMIFS(B1:B34,A1:A34,">=Yes")	n 106.0
+CRITERIA	=SUMIFS(B1:B34,A1:A34,">a")	n 207.0
+ORDER	="_a"<"a"	b FALSE
+ORDER	="a-b"<"ab"	b TRUE
+ORDER	=B4<B7	b TRUE
+ORDER	=B4>B7	b FALSE
+#
+# FAULT: AND and OR stop at the first value that decides, and do not see an error behind it.
+LOGIC	=AND(FALSE,1/0)	b FALSE
+LOGIC	=OR(TRUE,1/0)	b TRUE
+RANGES	=OR(C1:C3)	b TRUE
+RANGES	=OR(C3:C4)	b TRUE
+#
+# FAULT: LARGE takes the 2nd for 1.5, and Excel the 1st.
+RANGES	=LARGE(A1:A1,1.5)	n 10.0
+RANGES	=LARGE(A1:A9,1.5)	n 46387.0
+RANGES	=LARGE(A1:B9,1.5)	n 46387.0
+RANGES	=LARGE(A9:A1,1.5)	n 46387.0
+RANGES	=LARGE(B1:B9,1.5)	n 9.0
+RANGES	=LARGE(B9:A1,1.5)	n 46387.0
+RANGES	=LARGE(E1:E6,1.5)	n 10.0
+#
+# SUMPRODUCT of one empty cell is 0.
+RANGES	=SUMPRODUCT(A2)	n 0.0
+RANGES	=SUMPRODUCT(A2,A2)	n 0.0
+RANGES	=SUMPRODUCT(A2:A2)	n 0.0
+RANGES	=SUMPRODUCT(A2:A2,A2:A2)	n 0.0
+SCALAR	=SUMPRODUCT(A7)	n 0.0
+SCALAR	=SUMPRODUCT(A7,A7)	n 0.0
+#
+# FAULT: TEXTJOIN does not leave out cells with an empty text.
+RANGES	=TEXTJOIN("-",TRUE,E1:E6)	t -4-TRUE-FALSE-10-ABC
+SCALAR	=TEXTJOIN(",",TRUE,A9,"x")	t ,x
+TEXT	=TEXTJOIN(",",TRUE)	t 
+#
+# FAULT: NPV leaves out texts and TRUE that are written in the formula.
+MONEY	=NPV(10%,100,"5")	n 90.9090909090909
+MONEY	=NPV(10%,100,"abc")	n 90.9090909090909
+MONEY	=NPV(10%,100,TRUE)	n 90.9090909090909
+#
+# Payments at a rate of a billionth, and a rate of return to 8 digits: parts of a cent.
+MONEY	=FV(1E-9,360,-10000)	n 3600000.94401514
+MONEY	=PMT(1E-9,360,-10000)	n 27.7777804937123
+MONEY	=PV(1E-9,360,-10000)	n 3599999.64801492
+MONEY	=XIRR({-100,110},{46000,46365})	n 0.0999999999999999
+#
+# YEARFRAC by 30 days a month from the end of February 2100.
+DATES	=YEARFRAC(A11,A3)	n 73.1638888888889
+#
+# FAULT: letters with accents and the last sigma of a word in capitals, in small letters and in
+# SEARCH; and characters of two parts count as one.
+TEXT	=LEN(A11)	n 2.0
+TEXT	=LEN(TRIM(A11))	n 2.0
+TEXT	=LOWER("İ")	t i̇
+TEXT	=MID(A11,2,3)	t x
+TEXT	=PROPER("ΜΑΡΙΑ ΠΑΠΑΔΟΠΟΥΛΟΣ")	t Μαρια Παπαδοπουλοσ
+TEXT	=PROPER(A10)	t Ασ Σασ
+TEXT	=SEARCH("Σ",A10)	n 4.0
+TEXT	=SEARCH("σ",A10)	n 4.0
+TEXT	=UPPER("ß")	t SS
+TEXT	=UPPER("ŉ")	t ʼN
+TEXT	=UPPER("ΰ")	t Ϋ́
+TEXT	=UPPER(A1)	t ΓΕΙΆ ΣΟΥ ΚΌΣΜΕ
+TEXT	=UPPER(A2)	t ΆΈΉΊΌΎΏΪ́Ϋ́
+TEXT	=UPPER(A4)	t ΟΔΌΣ
+TEXT	=UPPER(A5)	t STRASSE
+TEXT	=UPPER(A9)	t ΕΛΈΝΗ
+#
+# Functions that this Excel does not have yet.
+TEXT	=TEXTAFTER("a-b","-")	t b
+TEXT	=TEXTBEFORE("a-b","-")	t a
+#
+# FAULT: a text that reads as a date, as in an old list, is not counted as one.
+DATES	=COUNTIF(A13,A3)	n 0.0
+DATES	=COUNTIF(A13:A14,A3)	n 0.0
+#
+# Month 46387 of a year is far off: a date here, and too much for Excel.
+SCALAR	=DATE(2026,A6,1)	n 1457866.0
