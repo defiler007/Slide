@@ -463,8 +463,9 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/tabstrip.rs strip_scroll_button",
     // The bubble every tooltip draws in: a tooltip, not a control.
     "workspace/tooltips.rs tooltip_card",
-    // The choices of a project's rule: chips filled with the accent. No component has that look.
-    "workspace/project/rules.rs rule_chip",
+    // The choices of a project's rule and number format: chips filled with the accent. No
+    // component has that look.
+    "workspace/project/rules.rs chip",
     // The bar's text with its state, which opens a menu where it was pressed.
     "workspace/project/rules.rs visibility_button",
     "explorer/hover_info.rs card",

@@ -6,7 +6,7 @@
 //! each. An administrator chooses it on the page of the setup.
 
 use arke_project::{DateOrder, NumberStyle, OtherNumber};
-use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, div, prelude::*};
 
 use super::choices::Choices;
 use super::{ProjectPane, shown_title, spoken};
@@ -67,7 +67,7 @@ impl ProjectPane {
         let name = t!("project.setup_numbers");
         let row = spoken::one_of("setup-numbers", row, name.clone());
         let label = t!("project.setup_numbers_own").into_owned();
-        let own_chip = Self::format_chip("setup-numbers-own".into(), label, own, None, cx);
+        let own_chip = Self::format_choice("setup-numbers-own".into(), label, own, None, cx);
         let mut numbers = Choices::new(row).choice(own_chip, own);
         let all = NUMBERS.into_iter().map(|(decimal, group)| NumberStyle {
             decimal,
@@ -77,7 +77,7 @@ impl ProjectPane {
         for (ix, style) in offered(all, now, number_look).into_iter().enumerate() {
             let on = now.is_some_and(|now| number_look(&now) == number_look(&style));
             let id = format!("setup-numbers-{ix}");
-            let chip = Self::format_chip(id, style.sample_number(), on, Some(style), cx);
+            let chip = Self::format_choice(id, style.sample_number(), on, Some(style), cx);
             numbers = numbers.choice(chip, on);
         }
         let mut form = div()
@@ -101,7 +101,7 @@ impl ProjectPane {
             for (ix, style) in all.into_iter().enumerate() {
                 let on = style.sample_date() == base.sample_date();
                 let id = format!("setup-dates-{ix}");
-                let chip = Self::format_chip(id, style.sample_date(), on, Some(style), cx);
+                let chip = Self::format_choice(id, style.sample_date(), on, Some(style), cx);
                 dates = dates.choice(chip, on);
             }
             form = form.child(muted(name.into_owned())).child(dates);
@@ -111,32 +111,17 @@ impl ProjectPane {
         Some(form.child(about).into_any_element())
     }
 
-    fn format_chip(
+    fn format_choice(
         id: String,
         label: String,
         on: bool,
         style: Option<NumberStyle>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id(SharedString::from(id.clone()))
-            .map(|chip| spoken::choice(chip, on, || label.clone()))
-            .debug_selector(move || id)
-            .px(theme::s_8())
-            .py(theme::s_4())
-            .rounded(theme::r_8())
-            .border_1()
-            .border_color(theme::line_strong())
-            .cursor_pointer()
-            .hover(|d| d.bg(theme::wash()))
-            .when(on, |d| {
-                d.bg(theme::signal_wash()).border_color(theme::signal())
-            })
-            .child(label)
-            .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                pane.setup_numbers[1] = style;
-                cx.notify();
-            }))
+        Self::chip(id, label, on, cx, move |pane, cx| {
+            pane.setup_numbers[1] = style;
+            cx.notify();
+        })
     }
 
     /// Before the setup is saved: whether it has to be asked first, as formulas will take some

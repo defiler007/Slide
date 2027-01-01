@@ -1443,12 +1443,25 @@ impl ProjectPane {
     }
 
     /// A choice in the dialog, marked if it is `on`.
-    fn rule_chip(
+    fn rule_choice(
         id: String,
         label: String,
         on: bool,
         cx: &mut Context<Self>,
         pick: impl Fn(&mut RuleEdit) + 'static,
+    ) -> gpui::Stateful<gpui::Div> {
+        Self::chip(id, label, on, cx, move |pane, cx| {
+            pane.change_rule(cx, |edit, _| pick(edit));
+        })
+    }
+
+    /// One of a few choices beside each other, marked if it is `on`.
+    pub(super) fn chip(
+        id: String,
+        label: String,
+        on: bool,
+        cx: &mut Context<Self>,
+        pick: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> gpui::Stateful<gpui::Div> {
         div()
             .id(SharedString::from(id.clone()))
@@ -1465,9 +1478,7 @@ impl ProjectPane {
                 d.bg(theme::signal_wash()).border_color(theme::signal())
             })
             .child(label)
-            .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
-                pane.change_rule(cx, |edit, _| pick(edit));
-            }))
+            .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| pick(pane, cx)))
     }
 
     fn rule_when_chips(edit: &RuleEdit, cx: &mut Context<Self>) -> Choices {
@@ -1476,7 +1487,7 @@ impl ProjectPane {
         let mut row = Choices::new(row);
         for (id, label, when) in edit.conditions() {
             let on = edit.is_when(&when);
-            let chip = Self::rule_chip(format!("rule-when-{id}"), label, on, cx, move |edit| {
+            let chip = Self::rule_choice(format!("rule-when-{id}"), label, on, cx, move |edit| {
                 edit.when = when.clone();
                 edit.chosen = true;
             });
