@@ -548,6 +548,38 @@ impl NumberStyle {
         }
     }
 
+    /// A number or date that was typed like this, as it is typed in `next`: the same one, with all
+    /// that is around its digits. `None` if it is neither, or cannot be written there.
+    #[must_use]
+    pub fn rewritten(&self, typed: &str, next: &Self) -> Option<String> {
+        let text = typed.trim();
+        if text.starts_with(['=', '\'']) {
+            return None;
+        }
+        let stored = self.stored(text, None);
+        let out = match Figure::read(&stored) {
+            Figure::Number(number, Shape::Date) if iso_date(text).is_none() => {
+                next.number(number, Shape::Date)
+            }
+            Figure::Number(_, Shape::Date) => text.to_owned(),
+            Figure::Number(..) => {
+                // One with the point of another country is before the decimals all the same.
+                let decimals = text.rfind(self.decimal).or_else(|| {
+                    let marks = || text.rfind(['.', ',']);
+                    stored.contains('.').then(marks).flatten()
+                });
+                let signs = text.char_indices().map(|(at, c)| match c {
+                    _ if Some(at) == decimals => next.decimal,
+                    _ if c == self.group => next.group,
+                    _ => c,
+                });
+                signs.collect()
+            }
+            _ => return None,
+        };
+        (next.stored(&out, None) == stored).then(|| typed.replacen(text, &out, 1))
+    }
+
     fn typed_number(&self, text: &str) -> Option<String> {
         let text = text.replace('\u{2212}', "-").replace(['€', '$', '£'], "");
         // As many countries write it: 5 %.

@@ -233,3 +233,44 @@ impl Place {
         load_project(&self.root).unwrap().state.numbers
     }
 }
+
+#[test]
+fn a_typed_number_is_the_same_one_in_another_style() {
+    let american = NumberStyle {
+        order: DateOrder::MonthDayYear,
+        ..ENGLISH
+    };
+    for (typed, next, wanted) in [
+        ("2.400", ENGLISH, Some("2,400")),
+        ("1.234.567,891", ENGLISH, Some("1,234,567.891")),
+        (" € 1.234,50 ", ENGLISH, Some(" € 1,234.50 ")),
+        ("(1.500,10)", ENGLISH, Some("(1,500.10)")),
+        ("-2,5%", ENGLISH, Some("-2.5%")),
+        ("2.5", ENGLISH, Some("2.5")),
+        ("2400", ENGLISH, Some("2400")),
+        ("2026", ENGLISH, Some("2026")),
+        ("1.500", style(',', ' '), Some("1 500")),
+        ("1.500,5", style('.', '’'), Some("1’500.5")),
+        ("31/12/2026", ENGLISH, Some("31/12/2026")),
+        ("31/12/2026", american, Some("12/31/2026")),
+        ("5.1.2026", american, Some("01/05/2026")),
+        ("2026-12-31", american, Some("2026-12-31")),
+        ("Total 2.400", ENGLISH, None),
+        ("3.1.2", ENGLISH, None),
+        ("007", ENGLISH, None),
+        ("1,234.50", ENGLISH, None),
+        ("=2,5", ENGLISH, None),
+        ("", ENGLISH, None),
+    ] {
+        let now = GREEK.rewritten(typed, &next);
+        assert_eq!(now.as_deref(), wanted, "{typed:?}");
+        if let Some(now) = now {
+            assert_eq!(
+                next.stored(&now, None),
+                GREEK.stored(typed, None),
+                "{typed}"
+            );
+            assert_eq!(next.rewritten(&now, &next), Some(now));
+        }
+    }
+}

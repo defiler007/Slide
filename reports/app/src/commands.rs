@@ -4,7 +4,7 @@
 
 //! The commands of Slide Reports, and their tab in the ribbon.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
@@ -12,12 +12,14 @@ use serde_json::Value;
 use wordcraft_engine::io::file_stamp;
 use wordcraft_engine::{CmdError, CmdResult, CommandSpec, Registry, Session};
 
-use crate::{doc_cells, totals};
+use crate::{doc_cells, numbers, totals};
 
 /// Adds or changes a cell.
 pub(crate) const PUT: &str = "slide.putCell";
 /// Ties the report to its project in another place, or to another project.
 pub(crate) const TIE: &str = "slide.tie";
+/// Has the report write numbers and dates in another way.
+pub(crate) const NUMBERS: &str = "slide.numbers";
 const INSERT: &str = "slide.insert";
 const EDIT: &str = "slide.edit";
 const PROPERTIES: &str = "slide.properties";
@@ -113,6 +115,8 @@ pub(crate) fn own(id: &str) -> Option<Run> {
 /// in the file it has. A report's type is none of those, so it has the new file from the start.
 fn save_with(own: Option<Run>, session: &mut Session, params: &Value) -> CmdResult {
     let own = own.ok_or_else(|| CmdError::Failed("this program cannot save".into()))?;
+    let to = params["path"].as_str().map(Path::new);
+    numbers::note(session, to);
     let is_new = |path: &PathBuf| {
         path.extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("slidereport"))
@@ -213,6 +217,12 @@ pub(crate) fn add_to(session: &mut Session) {
     all.extend([
         CommandSpec::new(PUT, "Slide Cell", place, doc_cells::put),
         CommandSpec::new(TIE, "Project of the Slide Cells", place, doc_cells::tie),
+        CommandSpec::new(
+            NUMBERS,
+            "Number Format of the Report",
+            place,
+            numbers::switch,
+        ),
         CommandSpec::new(INSERT, "Insert Slide Cell", place, |_, _| ask(Ask::Insert)).pure(),
         CommandSpec::new(EDIT, "Edit Cell", place, |_, _| ask(Ask::Edit))
             .pure()

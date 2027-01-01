@@ -8,7 +8,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
-use arke_project::{CellId, Fault, Figure, Shape, goes_by_time, is_formula};
+use arke_project::{CellId, Fault, Figure, NumberStyle, Shape, goes_by_time, is_formula};
 use serde::{Deserialize, Serialize};
 
 use crate::links::{self, Piece};
@@ -29,11 +29,35 @@ pub struct Report {
     /// The cells of checklists that its formulas name, as they were last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<Place>,
+    /// How numbers and dates are written in it, as its project did or as on the computer where it
+    /// was made.
+    #[serde(
+        default,
+        deserialize_with = "sound_style",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub numbers: Option<NumberStyle>,
     /// The ids of the cells in the order in which they stand in the text: the first is R1, the
     /// second R2. Whoever has the text says this, also that none is in it. Without a text they are
     /// as in `cells`.
     #[serde(skip)]
     pub order: Option<Vec<String>>,
+}
+
+fn sound_style<'de, D>(from: D) -> Result<Option<NumberStyle>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let style = Option::<NumberStyle>::deserialize(from)?;
+    Ok(style.filter(NumberStyle::is_sound))
+}
+
+impl Report {
+    /// How numbers are written in it, which is as `here` as long as it does not say.
+    #[must_use]
+    pub fn style(&self, here: &NumberStyle) -> NumberStyle {
+        self.numbers.unwrap_or(*here)
+    }
 }
 
 /// Cells of a checklist that a formula names, with what they had last.

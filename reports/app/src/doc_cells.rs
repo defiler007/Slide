@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use reports_cells::{Cell, Held, Place, ProjectRef, Report, Shown, Tag};
+use reports_cells::{Cell, Held, NumberStyle, Place, ProjectRef, Report, Shown, Tag};
 use serde_json::{Value, json};
 use wordcraft_doc::{
     Block, Blocks, CharProps, ContentControl, ControlLock, Document, InlineObject, Paragraph, Pos,
@@ -104,6 +104,13 @@ fn keep(doc: &mut Document, report: &Report) -> Result<(), String> {
         doc.remove_custom_prop(&piece_name(number));
     }
     Ok(())
+}
+
+/// Keeps how numbers are written in the report.
+pub(crate) fn keep_numbers(doc: &mut Document, style: NumberStyle) -> Result<(), String> {
+    let mut report = report(doc)?;
+    report.numbers = Some(style);
+    keep(doc, &report)
 }
 
 /// Keeps where the project of the report is, which is no change to save.

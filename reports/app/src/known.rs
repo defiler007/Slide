@@ -56,6 +56,9 @@ impl Known {
         tags.extend(report.tags.iter().filter(is_other).cloned());
         report.set_tags(&tags);
         doc_cells::add_places(report, &self.places);
+        if self.report.numbers != bare.numbers {
+            return Vec::new();
+        }
         // A formula may work with a cell that is another one now.
         let is_right =
             |cell: &&Cell| others.is_empty() || !matches!(cell.kind, Kind::Formula { .. });

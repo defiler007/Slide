@@ -20,6 +20,7 @@ mod gpu_memory;
 mod joint;
 mod known;
 mod network;
+mod numbers;
 mod opened;
 mod prefs;
 mod region;
@@ -58,7 +59,8 @@ use wordcraft_ui_egui::{Services, WordApp};
 use brand::{About, NAME};
 use commands::Ask;
 use dialogs::{
-    Chosen, InsertDialog, Made, Overwrite, OverwriteDialog, ProjectDialog, PropertiesDialog,
+    ChecksDialog, Chosen, InsertDialog, Made, NumbersDialog, Overwrite, OverwriteDialog,
+    ProjectDialog, PropertiesDialog,
 };
 use joint::Joint;
 use running::Running;
@@ -127,6 +129,7 @@ impl App {
         self.about.step(&mut self.word);
         self.answered::<InsertDialog>();
         self.answered::<PropertiesDialog>();
+        self.numbers();
         let how = self.word.dialog_host_mut().take::<OverwriteDialog>();
         if let Some(DialogResult::Ok(how)) = how {
             self.save(how);
@@ -146,10 +149,53 @@ impl App {
         }
     }
 
+    /// Does what was answered about the way in which numbers are written.
+    fn numbers(&mut self) {
+        let wanted = self.word.dialog_host_mut().take::<NumbersDialog>();
+        if let Some(DialogResult::Ok(wanted)) = wanted {
+            let before = self.joint.style();
+            let params = serde_json::json!({"numbers": wanted});
+            match self.word.run(commands::NUMBERS, params) {
+                Ok(_) => {
+                    self.joint.switched(&self.word.session.doc, before, wanted);
+                    self.list_checks(wanted);
+                }
+                Err(why) => self.word.status_long(why),
+            }
+        }
+        let place = self.word.dialog_host_mut().take::<ChecksDialog>();
+        if let Some(DialogResult::Ok(Some(at))) = place
+            && let Err(why) = self.word.run("caret.set", serde_json::json!({"pos": at}))
+        {
+            self.word.status_long(why);
+        }
+    }
+
+    fn list_checks(&mut self, now: NumberStyle) {
+        let checks = self.joint.to_check(&self.word.session.doc, &now);
+        if !checks.is_empty() {
+            let dialog = ChecksDialog::new(now, checks);
+            self.word.dialog_host_mut().open(dialog);
+        }
+    }
+
+    /// Asks whether the report is to write numbers as its project does, once nothing else is asked.
+    fn ask_numbers(&mut self) {
+        if !self.word.dialog_host_mut().shows_modal()
+            && let Some(dialog) = self.joint.ask_numbers(&mut self.word.session, false)
+        {
+            self.word.dialog_host_mut().open(dialog);
+        }
+    }
+
     /// Has the open dialog of the project say how the report is now.
     fn show_overview(&mut self) {
+        if !self.word.dialog_host_mut().is_open::<ProjectDialog>() {
+            return;
+        }
+        let overview = self.joint.overview(&self.word.session.doc);
         if let Some(dialog) = self.word.dialog_host_mut().get_mut::<ProjectDialog>() {
-            dialog.set(self.joint.overview());
+            dialog.set(overview);
         }
     }
 
@@ -158,6 +204,16 @@ impl App {
         let gone = || "This cell is no longer in the text.".to_owned();
         let doc = &self.word.session.doc;
         let (command, params) = match chosen {
+            Chosen::Switch => {
+                if let Some(dialog) = self.joint.ask_numbers(&mut self.word.session, true) {
+                    self.word.dialog_host_mut().open(dialog);
+                }
+                return Ok(());
+            }
+            Chosen::Check => {
+                self.list_checks(self.joint.style());
+                return Ok(());
+            }
             // The command also scrolls there.
             Chosen::Go(id) => ("caret.set", doc_cells::to_go(doc, id).ok_or_else(gone)?),
             Chosen::Relink { cell, lost, now } => {
@@ -207,7 +263,7 @@ impl App {
             report.tags = tags.to_vec();
         }
         if ask == Ask::Project {
-            let dialog = ProjectDialog::new(self.joint.overview());
+            let dialog = ProjectDialog::new(self.joint.overview(&session.doc));
             self.word.dialog_host_mut().open(dialog);
             return Ok(());
         }
@@ -229,16 +285,17 @@ impl App {
         {
             near.push(project.path.clone());
         }
+        let style = report.style(&self.style);
         let id = held.as_ref().map(|cell| cell.id.as_str());
         let tied = doc_cells::tied(&session.doc, &report, id).cloned();
         if let Some(id) = id.filter(|_| ask == Ask::Properties) {
             let dialog =
-                PropertiesDialog::new(ctx, report.clone(), id, tied.as_ref(), &near, self.style);
+                PropertiesDialog::new(ctx, report.clone(), id, tied.as_ref(), &near, style);
             let dialog = dialog.ok_or("This cell cannot be changed.")?;
             self.word.dialog_host_mut().open(dialog);
             return Ok(());
         }
-        let dialog = InsertDialog::new(ctx, report, id, tied.as_ref(), &near, self.style);
+        let dialog = InsertDialog::new(ctx, report, id, tied.as_ref(), &near, style);
         let dialog = dialog.ok_or("This cell cannot be edited.")?;
         self.word.dialog_host_mut().open(dialog);
         Ok(())
@@ -313,6 +370,7 @@ impl eframe::App for App {
         self.word.logic(ctx);
         self.cells(ctx);
         self.joint.step(&mut self.word);
+        self.ask_numbers();
         self.show_overview();
         self.panels
             .pump_with(self.word.dialog_host_mut(), Some(&*frame));

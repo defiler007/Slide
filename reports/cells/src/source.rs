@@ -166,6 +166,7 @@ pub struct Snapshot {
     verdict: Verdict,
     book: Book,
     tags: Vec<Tag>,
+    numbers: Option<NumberStyle>,
     /// The names of the checklists that could not be read. One may be what is missing where
     /// something is.
     damaged: Vec<String>,
@@ -232,8 +233,15 @@ impl Snapshot {
             verdict,
             book,
             tags,
+            numbers: project.state.numbers,
             damaged,
         })
+    }
+
+    /// How the project writes numbers, if it says so.
+    #[must_use]
+    pub const fn numbers(&self) -> Option<NumberStyle> {
+        self.numbers
     }
 
     /// The tags of the project, with what the functions about them come to.

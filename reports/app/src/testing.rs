@@ -47,7 +47,7 @@ const PATIENCE: Duration = Duration::from_secs(20);
 pub(crate) const LIST: &str = "Receivables";
 
 /// How the tests write numbers, if they do not say it.
-const GREEK: NumberStyle = NumberStyle {
+pub(crate) const GREEK: NumberStyle = NumberStyle {
     decimal: ',',
     group: '.',
     order: DateOrder::DayMonthYear,
@@ -299,7 +299,7 @@ impl Window {
     }
 
     pub(crate) fn overview(&self) -> Overview {
-        self.app.joint.overview()
+        self.app.joint.overview(&self.app.word.session.doc)
     }
 
     pub(crate) fn has_dialog(&mut self) -> bool {

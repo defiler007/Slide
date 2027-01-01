@@ -17,4 +17,5 @@ mod file_type;
 mod further_starts;
 mod keys;
 mod network;
+mod number_format;
 mod start;

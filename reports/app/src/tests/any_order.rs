@@ -67,11 +67,13 @@ fn held(window: &Window) -> Report {
     doc_cells::report(&window.app.word.session.doc).unwrap()
 }
 
-/// The same without what its cells show. That comes from the project at any time.
+/// The same without what its cells show, which comes from the project at any time, and without how
+/// numbers are written, which is noted when it is saved.
 fn without_values(mut report: Report) -> Report {
     for cell in &mut report.cells {
         cell.last = Held::default();
     }
+    report.numbers = None;
     report
 }
 

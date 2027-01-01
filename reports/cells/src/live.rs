@@ -47,6 +47,8 @@ pub struct Update {
     pub tags: Vec<Tag>,
     /// The cells of checklists that its formulas name, as they are now or were last.
     pub places: Vec<Place>,
+    /// How the project writes numbers, if it was read and says so.
+    pub numbers: Option<NumberStyle>,
     /// Why nothing could be read of the project.
     pub away: Option<Gone>,
     /// The names of its checklists that could not be read.
@@ -336,7 +338,7 @@ impl Follower {
         let cells = work_out_at(
             &job.report,
             snapshot.as_ref().map_err(|why| *why),
-            &self.style,
+            &job.report.style(&self.style),
             around.is_some(),
         );
         // If the project goes, these are the last values and names that were known.
@@ -361,6 +363,7 @@ impl Follower {
             cells,
             tags,
             places: job.report.places.clone(),
+            numbers: snapshot.as_ref().ok().and_then(Snapshot::numbers),
             away: snapshot.as_ref().err().copied(),
             damaged: snapshot.map_or_else(|_| Vec::new(), |source| source.damaged().to_vec()),
             elsewhere: around.map(|around| elsewhere(&job.report, around)),

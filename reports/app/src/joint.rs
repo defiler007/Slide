@@ -16,14 +16,16 @@ use reports_cells::{
     Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, ReadLast, Report,
     Shown, Tag, Update, Value, may_read, read_last, share_of,
 };
-use wordcraft_doc::{CharProps, PartKind, Pos, StoryRef};
+use wordcraft_doc::{CharProps, Document, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
 use wordcraft_engine::layout::ViewMode;
 use wordcraft_engine::layout::hit::Caret;
 use wordcraft_geom::Rect as PageRect;
 use wordcraft_ui_egui::{WordApp, canvas};
 
+use crate::dialogs::NumbersDialog;
 use crate::known::Known;
+use crate::numbers::{Check, Typed};
 use crate::{commands, doc_cells, network, opened, totals};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
@@ -116,6 +118,12 @@ pub(crate) struct Overview {
     pub(crate) share: Option<String>,
     /// The project that the report lies in, if its cells come from another.
     pub(crate) around: Option<Around>,
+    /// How numbers are written in the report.
+    pub(crate) numbers: NumberStyle,
+    /// How its project writes them, if that is another way.
+    pub(crate) others: Option<NumberStyle>,
+    /// The numbers in the text that nobody looked at since the report was switched.
+    pub(crate) to_check: usize,
 }
 
 /// The project that a report lies in, but that its cells do not come from.
@@ -196,6 +204,13 @@ struct Tied {
     named: Option<Vec<Place>>,
     /// Where the project is that was read.
     root: Option<PathBuf>,
+    /// How that project writes numbers, if it says so.
+    numbers: Option<NumberStyle>,
+    /// The style that someone was asked about, or chose, while the document is open.
+    asked: Option<NumberStyle>,
+    /// How numbers were written before the report was switched, and those in the text that were
+    /// left. One that was written anew since is not among them.
+    before: Option<(NumberStyle, HashSet<String>)>,
     /// Why the project was not read, and the checklists in it that were not.
     away: Option<Gone>,
     damaged: Vec<String>,
@@ -279,9 +294,76 @@ impl Joint {
         self.here()?.tags.as_deref()
     }
 
-    pub(crate) fn overview(&self) -> Overview {
+    pub(crate) fn overview(&self, doc: &Document) -> Overview {
+        let Some(tied) = self.here() else {
+            return Overview::default();
+        };
+        let numbers = tied.style(&self.style);
+        Overview {
+            numbers,
+            others: tied.numbers.filter(|others| *others != numbers),
+            to_check: self.to_check(doc, &numbers).len(),
+            ..tied.overview(&self.places)
+        }
+    }
+
+    /// The numbers in the text that mean something else since the report was switched to `now`.
+    pub(crate) fn to_check(&self, doc: &Document, now: &NumberStyle) -> Vec<Check> {
+        let Some((before, left)) = self.here().and_then(|tied| tied.before.as_ref()) else {
+            return Vec::new();
+        };
+        let mut checks = Typed::new(doc, before, now).checks;
+        checks.retain(|check| left.contains(&check.text));
+        checks
+    }
+
+    /// What to ask if the project of the document in use writes numbers and dates in another way
+    /// than the report does. With `again`, also if someone was asked before.
+    pub(crate) fn ask_numbers(
+        &mut self,
+        session: &mut Session,
+        again: bool,
+    ) -> Option<NumbersDialog> {
+        let (id, rev) = self.seen?;
+        if (id, rev) != (session.document_id(), session.rev()) {
+            return None;
+        }
+        let tied = self.tied.get_mut(&id)?;
+        let wanted = tied.numbers?;
+        let now = tied.style(&self.style);
+        if now == wanted || (tied.asked == Some(wanted) && !again) {
+            return None;
+        }
+        tied.asked = Some(wanted);
+        let (.., report) = tied.followed.as_ref()?;
+        let typed = Typed::new(&session.doc, &now, &wanted);
+        // Nothing in it is written in one way or the other yet.
+        if report.numbers.is_none() && typed.is_empty() {
+            if let Err(why) = doc_cells::keep_numbers(&mut session.doc, wanted) {
+                log::warn!("numbers: {why}");
+            }
+            self.seen = None;
+            return None;
+        }
+        let project = tied.project().map_or("", |project| project.name.as_str());
+        Some(NumbersDialog::new(project, &now, wanted, &typed))
+    }
+
+    /// How numbers are written in the document in use.
+    pub(crate) fn style(&self) -> NumberStyle {
         self.here()
-            .map_or_else(Overview::default, |tied| tied.overview(&self.places))
+            .map_or(self.style, |tied| tied.style(&self.style))
+    }
+
+    /// Notes that the document in use was switched from `before`, for what is left to look at.
+    pub(crate) fn switched(&mut self, doc: &Document, before: NumberStyle, now: NumberStyle) {
+        if let Some((id, _)) = self.seen
+            && let Some(tied) = self.tied.get_mut(&id)
+        {
+            let left = Typed::new(doc, &before, &now).checks.into_iter();
+            tied.before = Some((before, left.map(|check| check.text).collect()));
+            tied.asked = Some(now);
+        }
     }
 
     /// Once before each frame: shows what is new, and follows what each document has now.
@@ -532,6 +614,9 @@ impl Tied {
             tags: None,
             named: None,
             root: None,
+            numbers: None,
+            asked: None,
+            before: None,
             away: None,
             damaged: Vec::new(),
             elsewhere: None,
@@ -579,6 +664,7 @@ impl Tied {
                 self.tags = Some(update.tags);
                 self.named = Some(update.places);
                 self.root = update.root;
+                self.numbers = update.numbers;
                 self.away = update.away;
                 self.damaged = update.damaged;
                 self.elsewhere = update.elsewhere;
@@ -619,6 +705,12 @@ impl Tied {
         };
         let least = if is_missing { LEAST_MISSING } else { LEAST };
         (fill, border, least)
+    }
+
+    /// How numbers are written in the report, which is as `here` unless it says so.
+    fn style(&self, here: &NumberStyle) -> NumberStyle {
+        let report = self.followed.as_ref().map(|(.., report)| report);
+        report.map_or(*here, |report| report.style(here))
     }
 
     fn project(&self) -> Option<&ProjectRef> {
@@ -715,6 +807,7 @@ impl Tied {
                 && self.project().is_some(),
             share: self.share(),
             around: self.around(&ids),
+            ..Overview::default()
         }
     }
 
@@ -886,6 +979,7 @@ impl Tied {
         self.formulas = formulas.collect();
         self.now.clear();
         (self.tags, self.named, self.root) = (None, None, None);
+        self.numbers = None;
         (self.away, self.elsewhere) = (None, None);
         self.damaged.clear();
         let known = self.known.as_ref();

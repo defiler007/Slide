@@ -9,6 +9,7 @@ mod functions;
 mod insert;
 mod moved;
 mod near;
+mod numbers;
 pub(crate) mod reading;
 mod source;
 
@@ -33,6 +34,7 @@ use reports_cells::{
 
 pub(crate) use self::insert::InsertDialog;
 use self::near::open_near;
+pub(crate) use self::numbers::{ChecksDialog, NumbersDialog};
 use self::reading::{READING, Read, Reading};
 pub(crate) use self::source::Source;
 use crate::doc_cells::COLORS;
@@ -771,6 +773,10 @@ pub(crate) enum Chosen {
     Moved(ProjectRef),
     /// To link the report to this project, in which it lies.
     Link(ProjectRef),
+    /// To write numbers as the project does.
+    Switch,
+    /// To list the numbers in the text that are still to be looked at.
+    Check,
 }
 
 /// Says which project the report is tied to, and which cells need a look.
@@ -813,6 +819,28 @@ impl ProjectDialog {
         self.trouble = Some(trouble);
     }
 
+    /// Says how numbers are written.
+    fn numbers(&mut self, ui: &mut Ui) {
+        let now = self.overview.numbers.sample();
+        ui.label(format!("Numbers and dates are written like {now}."));
+        if let Some(others) = &self.overview.others {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(format!("The project writes them like {}.", others.sample()));
+                if ui.button("Switch This Report…").clicked() {
+                    self.picked = Some(Chosen::Switch);
+                }
+            });
+        }
+        let button = match self.overview.to_check {
+            0 => return,
+            1 => "1 Number in the Text to Look at…".to_owned(),
+            count => format!("{count} Numbers in the Text to Look at…"),
+        };
+        if ui.button(button).clicked() {
+            self.picked = Some(Chosen::Check);
+        }
+    }
+
     fn body(&mut self, ui: &mut Ui) {
         if let Some(project) = &self.overview.project {
             ui.label(RichText::new(&project.name).strong());
@@ -827,6 +855,7 @@ impl ProjectDialog {
         if let Some(trouble) = &self.trouble {
             ui.colored_label(ui.visuals().error_fg_color, trouble);
         }
+        self.numbers(ui);
         ui.separator();
         let count = match self.overview.cells {
             0 => "The report has no cells.".to_owned(),
@@ -901,7 +930,10 @@ impl StackDialog for ProjectDialog {
         let close = FooterButton::new("Close".to_owned(), DialogRole::Cancel);
         let keys = Keys::new(ui.ctx());
         // The list of the cells needs room below what there is to say of the project.
-        let has_more = self.overview.is_away || self.overview.around.is_some();
+        let has_more = self.overview.is_away
+            || self.overview.around.is_some()
+            || self.overview.others.is_some()
+            || self.overview.to_check > 0;
         let size = if has_more { SIZE } else { LOW };
         let mut shown = Dialog::new("Project of This Report".to_owned())
             .buttons(vec![close])
@@ -911,7 +943,7 @@ impl StackDialog for ProjectDialog {
         // All else is done while it stays open.
         if let Some(picked) = self
             .picked
-            .take_if(|picked| matches!(picked, Chosen::Go(_)))
+            .take_if(|picked| matches!(picked, Chosen::Go(_) | Chosen::Switch | Chosen::Check))
         {
             return Some(DialogResult::Ok(Some(picked)));
         }

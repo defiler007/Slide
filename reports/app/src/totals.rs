@@ -33,9 +33,17 @@ thread_local! {
     static STYLE: Waiting<Option<NumberStyle>> = const { Waiting::new(None) };
 }
 
-/// From now on numbers are read and written like this.
+/// From now on numbers are read and written like this where a report does not say how.
 pub(crate) fn write_in(style: NumberStyle) {
     STYLE.set(Some(style));
+}
+
+/// How numbers are written in `doc`.
+pub(crate) fn style_of(doc: &Document) -> Option<NumberStyle> {
+    let here = STYLE.get()?;
+    // One that cannot be read says nothing.
+    let report = doc_cells::report(doc).unwrap_or_default();
+    Some(report.style(&here))
 }
 
 /// A formula in a cell of a table.
@@ -186,14 +194,14 @@ fn totals(doc: &Document) -> Vec<Total> {
 }
 
 /// What the field at `at` shows.
-fn shown<'a>(doc: &'a Document, at: &Pos) -> &'a str {
+pub(crate) fn shown<'a>(doc: &'a Document, at: &Pos) -> &'a str {
     match doc.para_at(at).and_then(|para| para.object_at(at.off)) {
         Some(InlineObject::Field { result, .. }) => result,
         _ => "",
     }
 }
 
-fn set(doc: &mut Document, at: &Pos, text: &str) {
+pub(crate) fn set(doc: &mut Document, at: &Pos, text: &str) {
     if let Ok(para) = doc.para_mut(at.story, &at.path)
         && let Some(InlineObject::Field { result, dirty, .. }) = para.object_at_mut(at.off)
     {
@@ -337,7 +345,7 @@ fn worked_out(doc: &Document, totals: &mut [Total], style: &NumberStyle) -> Vec<
 
 /// Whether totals follow in this document: one with cells, or that is a report by its name. In
 /// others they are what their author left.
-fn is_report(session: &Session) -> bool {
+pub(crate) fn is_report(session: &Session) -> bool {
     let path = session.path.as_ref();
     session.doc.custom_prop(doc_cells::RECORD).is_some()
         || path.is_some_and(|path| {
@@ -349,9 +357,6 @@ fn is_report(session: &Session) -> bool {
 /// Shows what the totals in tables come to now. As with the cells, that is no change of the
 /// document. Whether anything else showed before.
 pub(crate) fn show(session: &mut Session) -> bool {
-    let Some(style) = STYLE.get() else {
-        return false;
-    };
     if !is_report(session) {
         return false;
     }
@@ -359,6 +364,9 @@ pub(crate) fn show(session: &mut Session) -> bool {
     if totals.is_empty() {
         return false;
     }
+    let Some(style) = style_of(&session.doc) else {
+        return false;
+    };
     let texts = worked_out(&session.doc, &mut totals, &style);
     let mut changed = false;
     for (total, text) in totals.iter().zip(&texts) {
@@ -397,7 +405,7 @@ pub(crate) fn insert(session: &mut Session, params: &Value) -> CmdResult {
         }
         Err(why) => why,
     };
-    let (Some(style), Some(typed)) = (STYLE.get(), params["formula"].as_str()) else {
+    let (Some(style), Some(typed)) = (style_of(&session.doc), params["formula"].as_str()) else {
         return Err(why);
     };
     let (formula, switch) = split_switch(typed.trim());
