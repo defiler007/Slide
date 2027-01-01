@@ -71,6 +71,10 @@ pub use store::{
 pub use store::{
     DeletedMarks, DeletedStep, DocumentScan, HistoryCache, HowChanged, ItemIntegrity, TreeItem,
 };
+pub use store::{
+    Difference, Differs, compare_versions, conflict_of, conflicted_copy_of, conflicted_records,
+    correct_name,
+};
 pub use store::{Edited, edit_table, keep_before_delete, replace_table, set_cell_tags, set_table};
 pub use store::{
     Field, FieldNews, Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take,

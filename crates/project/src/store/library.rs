@@ -646,6 +646,8 @@ fn walk(dir: &Path, way: &Way<'_>, out: &mut Vec<(PathBuf, ItemKind)>) -> Result
             out.push((path.clone(), ItemKind::Folder));
             way.go(&path, is_link, |way| walk(&path, way, out))
                 .transpose()?;
+        } else if super::conflict_of(&path).is_some() {
+            // People decide first which of the two counts.
         } else if is_list_path(&path) {
             out.push((path, ItemKind::Checklist));
         } else {

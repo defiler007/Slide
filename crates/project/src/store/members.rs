@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! What an administrator decides about the people of a project: who comes in, as what, and who
-//! leaves it.
+//! The people of a project: what an administrator decides about them, who comes in, as what, and
+//! who leaves it, and the name that each of them goes by.
 
 use super::{
     Actor, Error, Member, MemberStatus, PROJECT_LOCK, Path, ProjectState, Role, append_history_now,
-    load_history, load_project, lock_shared, project_state_path, require_identity, write_told,
+    history_entry, late_history, load_history, load_project, lock_shared, project_state_path,
+    require_identity, write_told,
 };
 
 /// How the history names a role.
@@ -110,12 +111,59 @@ pub fn set_member_role(
     Ok(state)
 }
 
+/// Gives the person the name and the initials of `actor` from now on, whatever their role. What
+/// they signed or did before keeps those of then, and nobody else can take the old initials.
+///
+/// # Errors
+///
+/// Fails when the name or the initials are empty, the person is not in the project, someone else
+/// has or had the initials, the project is archived, or it cannot be written.
+pub fn correct_name(root: &Path, actor: &Actor) -> Result<ProjectState, Error> {
+    require_identity(actor)?;
+    let _lock = lock_shared(root, PROJECT_LOCK)?;
+    let mut state = load_project(root)?.state;
+    let is_me = |member: &Member| member.account.eq_ignore_ascii_case(&actor.account);
+    let at = state.members.iter().position(is_me);
+    let at = at.ok_or(Error::NotMember)?;
+    let was = state.members[at].clone();
+    if was.status != MemberStatus::Approved {
+        return Err(Error::NotMember);
+    }
+    if state.archived.is_some() {
+        return Err(Error::Archived);
+    }
+    let (name, initials) = (actor.name.trim(), actor.initials.trim());
+    if was.name == name && was.initials == initials {
+        return Ok(state);
+    }
+    if !same_initials(&was.initials, initials) {
+        if !may_take_initials(root, &state, actor) {
+            return Err(Error::InitialsTaken);
+        }
+        let held = &mut state.reserved_initials;
+        held.retain(|one| !same_initials(one, initials));
+        if !held.iter().any(|one| same_initials(one, &was.initials)) {
+            held.push(was.initials.clone());
+        }
+    }
+    let member = &mut state.members[at];
+    name.clone_into(&mut member.name);
+    initials.clone_into(&mut member.initials);
+    let detail = format!("changed the name of {} to {}", who(&was), who(member));
+    // Made first, so that it is under the name until then.
+    let (file, line) = history_entry(root, actor, "member_name", &was.account, &detail);
+    write_told(root, &project_state_path(root), &state, || {
+        late_history::write(root, &file, &line)
+    })?;
+    Ok(state)
+}
+
 fn same_initials(one: &str, other: &str) -> bool {
     one.trim().eq_ignore_ascii_case(other.trim())
 }
 
-/// Whether the person may ask to join with their initials: free ones, or their own from before they
-/// were removed.
+/// Whether the person may have their initials: free ones, or their own from before they were
+/// removed or took others.
 pub(super) fn may_take_initials(root: &Path, state: &ProjectState, actor: &Actor) -> bool {
     if state.initials_free(&actor.initials, Some(&actor.account)) {
         return true;
@@ -127,10 +175,9 @@ pub(super) fn may_take_initials(root: &Path, state: &ProjectState, actor: &Actor
     }
     let history = load_history(root).unwrap_or_default();
     let is_me = |account: &str| account.eq_ignore_ascii_case(&actor.account);
-    history
+    history.iter().any(|event| {
+        matches!(event.action.as_str(), "remove_member" | "member_name") && is_me(&event.target)
+    }) && history
         .iter()
-        .any(|event| event.action == "remove_member" && is_me(&event.target))
-        && history
-            .iter()
-            .any(|event| is_me(&event.account) && same_initials(&event.initials, &actor.initials))
+        .any(|event| is_me(&event.account) && same_initials(&event.initials, &actor.initials))
 }

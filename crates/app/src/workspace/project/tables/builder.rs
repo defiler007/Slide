@@ -199,7 +199,7 @@ impl ProjectPane {
         let begun = typed.clone().unwrap_or(was);
         let begun = Some(begun).filter(|text| text.trim_start().starts_with('='));
         let field = |hint: String, cx: &mut Context<Self>| {
-            let input = cx.new(|cx| TextInput::new(hint, cx).key_stop());
+            let input = cx.new(|cx| TextInput::new(hint, cx).key_stop().multiline());
             cx.observe(&input, |_, _, cx| cx.notify()).detach();
             input
         };

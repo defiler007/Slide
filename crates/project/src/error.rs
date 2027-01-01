@@ -112,6 +112,12 @@ pub enum Error {
     /// A signed checklist cannot be changed until it is unlocked.
     #[error("this checklist is signed off; unlock it before changing it")]
     SignedLocked,
+    /// A second version that a sync service kept is only looked at.
+    #[error("this is a second version of {0} that a sync service kept; it is not changed")]
+    ConflictedCopy(PathBuf),
+    /// A checklist stays where it is while a sync service's second version of it is beside it.
+    #[error("{0} is a second version of this checklist; decide between them first")]
+    HasConflictedCopy(PathBuf),
     /// Sign-offs stay with their project, and so does what they are on.
     #[error("{0} is signed off, so it stays in this project")]
     SignedStays(PathBuf),

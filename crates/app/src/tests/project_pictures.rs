@@ -426,3 +426,53 @@ fn how_a_project_writes_numbers(cx: &mut TestAppContext) {
         look(eye, cx, "number-format-ask", "setup-numbers-card");
     });
 }
+
+/// A second version of a checklist, compared with the first.
+#[gpui::test]
+fn two_versions_of_a_checklist(cx: &mut TestAppContext) {
+    Eye::open(cx, |eye, cx| {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ready_project(dir.path(), "Client");
+        let list = planning_list(&project);
+        let steps = arke_project::load_checklist(&list).unwrap().groups[0]
+            .steps
+            .clone();
+        let answer = |at: usize, value: &str, comment: &str| arke_project::StepPatch {
+            step_id: steps[at].id.clone(),
+            expected_revision: steps[at].answer.revision,
+            value: Some(arke_project::AnswerValue::Choice(value.into())),
+            comment: comment.into(),
+            complete: false,
+        };
+        let copy = list.with_file_name("Planning-DESKTOP-AB12CDE.list");
+        std::fs::copy(&list, &copy).unwrap();
+        let theirs = [
+            answer(0, "no", "Not received before the year end."),
+            answer(1, "yes", ""),
+        ];
+        // Slide itself does not change a second version.
+        let apart = dir.path().join("apart.list");
+        std::fs::copy(&list, &apart).unwrap();
+        arke_project::save_answers(&list, &[answer(0, "yes", "")], &project_actor()).unwrap();
+        let mut other = arke_project::load_checklist(&apart).unwrap();
+        for (step, patch) in other.groups[0].steps.iter_mut().zip(theirs) {
+            step.answer.value = patch.value;
+            step.answer.comment = patch.comment;
+        }
+        std::fs::write(&copy, serde_json::to_vec(&other).unwrap()).unwrap();
+        let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+        open_planning(cx, &steps[0].id);
+        wait_for_row(cx, "project-versions");
+        press_drawn(cx, "project-versions-compare".into());
+        wait_for_row(cx, "project-differences");
+        // It is a part of the page, not a card over it.
+        cx.simulate_scale_factor_change(1.);
+        for (theme, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            change(cx, |settings| settings.theme = mode);
+            settle(cx);
+            let name = format!("versions-{theme}");
+            let at = eye.find(cx, &name, "project-versions");
+            eye.compare(cx, &name, at).unwrap();
+        }
+    });
+}

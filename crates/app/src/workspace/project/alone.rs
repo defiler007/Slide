@@ -332,7 +332,7 @@ impl Workspace {
         })
     }
 
-    fn tab_with_page(&self, page: EntityId) -> Option<usize> {
+    pub(super) fn tab_with_page(&self, page: EntityId) -> Option<usize> {
         self.tabs.iter().position(|tab| {
             let held = tab.project.as_ref();
             held.is_some_and(|pane| pane.entity_id() == page)

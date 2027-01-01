@@ -1553,3 +1553,132 @@ fn signs_under_both_names_are_all_kept() {
         .collect();
     assert_eq!(accounts, [held.other.account, held.me.account]);
 }
+
+// Second versions that a sync service kept
+
+#[test]
+fn a_conflicted_copy_is_left_as_it_is_and_counts_for_nothing() {
+    let held = held();
+    add_step(&held.list, None, &held.me).unwrap();
+    comment(&held.list, "ours", &held.me).unwrap();
+    let copy = held.list.with_file_name("Planning-DESKTOP-AB12CDE.list");
+    fs::copy(&held.list, &copy).unwrap();
+    // Somebody else went on in it on another PC.
+    let text = fs::read_to_string(&copy).unwrap();
+    fs::write(&copy, text.replace("ours", "theirs")).unwrap();
+    let before = fs::read(&copy).unwrap();
+
+    adopt_dropped_lists(&held.root).unwrap();
+    arke_project::stamp_new_files(&held.root, &held.me);
+    assert_eq!(fs::read(&copy).unwrap(), before, "nothing is changed in it");
+    assert_eq!(
+        arke_project::conflict_of(&copy).as_deref(),
+        Some(held.list.as_path())
+    );
+    let lists = arke_project::list_checklists(&held.root);
+    assert!(lists.iter().all(|(path, _)| *path != copy));
+    assert!(lists.iter().any(|(path, _)| *path == held.list));
+
+    let refused = |done: Result<(), Error>| matches!(done, Err(Error::ConflictedCopy(_)));
+    assert!(refused(comment(&copy, "more", &held.me)));
+    let sign = set_sign_mark(&held.root, &copy, &held.me, "preparer", true);
+    assert!(refused(sign.map(|_| ())));
+    comment(&held.list, "ours", &held.me).unwrap();
+
+    let (first, second) = (
+        load_checklist(&held.list).unwrap(),
+        load_checklist(&copy).unwrap(),
+    );
+    let found = arke_project::compare_versions(&first, &second);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].what, arke_project::Differs::Comment);
+    assert_eq!(
+        (found[0].first.as_str(), found[0].second.as_str()),
+        ("ours", "theirs")
+    );
+
+    // Nobody could tell them apart if the first one went away.
+    let moved = rename_item(&held.root, &held.list, "Plan", &held.me);
+    assert!(matches!(moved, Err(Error::HasConflictedCopy(_))));
+    let moved = move_item(&held.root, &held.list, &held.docs, &held.me);
+    assert!(matches!(moved, Err(Error::HasConflictedCopy(_))));
+
+    // Under a name of its own it is a checklist like any other.
+    let own = rename_item(&held.root, &copy, "From the other PC", &held.me).unwrap();
+    adopt_dropped_lists(&held.root).unwrap();
+    let lists = arke_project::list_checklists(&held.root);
+    assert!(lists.iter().any(|(path, _)| *path == own));
+    assert_ne!(load_checklist(&own).unwrap().id, first.id);
+    assert_eq!(load_checklist(&held.list).unwrap(), first);
+}
+
+#[test]
+fn only_the_same_checklist_is_a_copy_by_a_name_that_people_give_too() {
+    let held = held();
+    let other = create_checklist(
+        &held.root,
+        &held.docs.join("Planning"),
+        "Planning-PART-B",
+        &held.me,
+    )
+    .unwrap();
+    assert!(arke_project::conflict_of(&other).is_none());
+    let copy = held.list.with_file_name("Planning-ACC01.list");
+    fs::copy(&held.list, &copy).unwrap();
+    assert!(arke_project::conflict_of(&copy).is_some());
+    fs::remove_file(&held.list).unwrap();
+    assert!(
+        arke_project::conflict_of(&copy).is_none(),
+        "without the first one it is the checklist"
+    );
+}
+
+#[test]
+fn second_versions_of_the_projects_own_files_are_named() {
+    let held = held();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    assert!(arke_project::conflicted_records(&held.root).is_empty());
+    let data = held.root.join(DATA_DIR);
+    let copy = data.join("signoff-ACC01.json");
+    fs::copy(data.join("signoff.json"), &copy).unwrap();
+    assert_eq!(arke_project::conflicted_records(&held.root), [copy]);
+}
+
+#[test]
+fn the_comparison_tells_steps_answers_and_cells() {
+    use arke_project::Differs;
+    let held = held();
+    add_step(&held.list, None, &held.me).unwrap();
+    arke_project::add_table_step(&held.list, None, 2, 2, &held.me).unwrap();
+    let first = load_checklist(&held.list).unwrap();
+    let mut second = first.clone();
+    let steps = &mut second.groups[0].steps;
+    let gone = steps.remove(0);
+    steps.sort_by_key(|step| step.table.is_some());
+    steps[0].answer.value = Some(AnswerValue::Choice("yes".into()));
+    steps[0].answer.complete = true;
+    steps[0].answer.completed_by = Some("eleni".into());
+    steps[0].answer.initials = Some("EL".into());
+    let table = steps.last_mut().unwrap().table.as_mut().unwrap();
+    let column = table.columns[1].id.clone();
+    table.rows[1].cells.entry(column).or_default().text = "12".into();
+    let mut more = gone;
+    more.id = "new".into();
+    steps.push(more);
+    let found = arke_project::compare_versions(&first, &second);
+    let what: Vec<_> = found.iter().map(|one| one.what.clone()).collect();
+    assert_eq!(
+        what,
+        [
+            Differs::Missing,
+            Differs::Answer,
+            Differs::Complete,
+            Differs::Cell("B2".into()),
+            Differs::Missing
+        ]
+    );
+    assert_eq!(found[1].second, "yes");
+    assert_eq!(found[2].second, "eleni (EL)");
+    assert!(found[0].second.is_empty() && found[4].first.is_empty());
+    assert!(arke_project::compare_versions(&first, &first).is_empty());
+}

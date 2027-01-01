@@ -1160,7 +1160,7 @@ impl ProjectPane {
             .map(|(ix, value)| {
                 let value = std::mem::take(value);
                 cx.new(|cx| {
-                    let mut input = TextInput::new(field_label(ix), cx).key_stop();
+                    let mut input = TextInput::new(field_label(ix), cx).key_stop().multiline();
                     input.set_text(value, cx);
                     input
                 })
@@ -1205,8 +1205,11 @@ impl ProjectPane {
         };
         // A field saves when it loses the focus.
         window.focus(&self.focus, cx);
-        let note =
-            cx.new(|cx| TextInput::new(t!("library.publish_note").to_string(), cx).key_stop());
+        let note = cx.new(|cx| {
+            TextInput::new(t!("library.publish_note").to_string(), cx)
+                .key_stop()
+                .multiline()
+        });
         let next = self.last_version().next().to_string();
         let version = cx.new(|cx| {
             let mut input = TextInput::new(t!("library.version_label").to_string(), cx).key_stop();

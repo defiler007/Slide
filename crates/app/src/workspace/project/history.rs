@@ -127,7 +127,7 @@ fn done_to(event: &HistoryEvent, steps: &[StepRef]) -> String {
             let role = event.detail.strip_prefix("asked to join as ");
             role.map_or_else(named, role_said)
         }
-        "approve_member" | "member_role" | "decline_member" | "remove_member" => {
+        "approve_member" | "member_role" | "member_name" | "decline_member" | "remove_member" => {
             member_said(&event.detail).unwrap_or_else(named)
         }
         // Who it was.
@@ -302,6 +302,11 @@ fn member_said(detail: &str) -> Option<String> {
         let (who, before) = rest.rsplit_once(" from ")?;
         return Some(format!("{who}, {} → {}", role_said(before), role_said(now)));
     }
+    if let Some(names) = detail.strip_prefix("changed the name of ") {
+        // A name can have this word too.
+        let (before, now) = names.split_once(") to ")?;
+        return Some(format!("{before}) → {now}"));
+    }
     let gone = ["declined ", "removed "];
     if let Some(who) = gone.iter().find_map(|start| detail.strip_prefix(start)) {
         return Some(who.to_owned());
@@ -322,6 +327,7 @@ fn done(action: &str) -> Option<Cow<'static, str>> {
         "approve_member" => t!("history.approve_member"),
         "decline_member" => t!("history.decline_member"),
         "member_role" => t!("history.member_role"),
+        "member_name" => t!("history.member_name"),
         "remove_member" => t!("history.remove_member"),
         "save_answers" => t!("history.save_answers"),
         "copy_checklist" => t!("history.copy_checklist"),

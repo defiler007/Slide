@@ -2445,6 +2445,11 @@ fn history_lines_can_be_read() {
         said("member_role", "PC\\eleni", role),
         "Now  TU  changed the role of a member: Eleni P. (EP), Author → Reviewer"
     );
+    let name = "changed the name of Eleni to be (EL) to Eleni P. (EP)";
+    assert_eq!(
+        said("member_name", "PC\\eleni", name),
+        "Now  TU  corrected their own name: Eleni to be (EL) → Eleni P. (EP)"
+    );
     let open = "changed while Eleni P. (EP) had it open";
     assert_eq!(
         said("changed_open", ".slide-docs/Bank.xlsx", open),

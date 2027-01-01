@@ -462,21 +462,41 @@ impl ProjectPane {
         state.is_some_and(|state| state.library.is_none() && state.may_update(&who.account))
     }
 
-    /// The button that says that a library has something new, if one has.
+    /// Whether anything in the project came from a library.
+    fn has_libraries(&self) -> bool {
+        let state = self.project.as_ref().map(|project| &project.state);
+        state.is_some_and(|state| !state.origins.libraries.is_empty())
+            || self
+                .lists
+                .iter()
+                .any(|(_, list)| list.library.is_some() || !list.taken.is_empty())
+    }
+
+    /// The button that says that a library has something new, or else the one that looks whether
+    /// there is. What is known may be a while old.
     pub(in crate::workspace::project) fn updates_button(
         &self,
         cx: &mut Context<Self>,
     ) -> Option<Button> {
-        (!self.library_news.is_empty() && self.may_update(cx)).then(|| {
-            Self::bar_button(
-                "bar-library-updates",
-                Icon::SlideLibrary,
-                t!("library.updates").to_string(),
-                true,
-                cx,
-                Self::open_updates,
-            )
-        })
+        if !self.may_update(cx) {
+            return None;
+        }
+        let (id, label) = if !self.library_news.is_empty() {
+            ("bar-library-updates", t!("library.updates"))
+        } else if self.has_libraries() {
+            ("bar-library-check", t!("library.check_updates"))
+        } else {
+            return None;
+        };
+        let label = label.into_owned();
+        Some(Self::bar_button(
+            id,
+            Icon::SlideLibrary,
+            label,
+            true,
+            cx,
+            Self::open_updates,
+        ))
     }
 
     /// Looks whether a library has something new, unless that was done just now.
@@ -754,12 +774,16 @@ impl ProjectPane {
             return;
         }
         let who = actor(cx);
+        for path in &tops {
+            self.close_everywhere(path, cx);
+        }
         let shell = Arc::clone(&self.shell);
         let owner = crate::shell::window_ref(window);
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("project-update-delete", move || {
             let (mut going, mut left): (Vec<_>, Vec<_>) = tops.into_iter().partition(|path| {
-                shell.has_recycle_bin(path) && !arke_project::list_is_open(&root, path)
+                let is_open = || arke_project::list_is_open_elsewhere(&root, path, &who);
+                shell.has_recycle_bin(path) && !is_open()
             });
             let mut undo = None;
             let mut gone = false;
@@ -837,7 +861,14 @@ impl ProjectPane {
             return (vec![muted(t!("info.loading").to_string())], Vec::new());
         };
         let Some(news) = page.shown() else {
-            let none = (!page.failed).then(|| muted(t!("library.update_none").to_string()));
+            let none = (!page.failed).then(|| {
+                // Nothing was looked at then.
+                muted(if libraries_folder(cx).trim().is_empty() {
+                    t!("project.library_unset").to_string()
+                } else {
+                    t!("library.update_none").to_string()
+                })
+            });
             return (none.into_iter().collect(), Vec::new());
         };
         if let Some(check) = &page.check {

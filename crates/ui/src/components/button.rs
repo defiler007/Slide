@@ -43,6 +43,9 @@ pub enum ButtonVariant {
     QuietDanger,
     /// Filled in the danger color: the OK of a dialog that deletes or removes.
     Danger,
+    /// Danger text on a light tint of that color: what closes or leaves something, beside a
+    /// [`Self::Primary`] of the same place ("Close project").
+    DangerSoft,
     /// Outlined in the danger color: opens something destructive without shouting next to the
     /// other cards ("Remove Arke from this PC").
     DangerOutline,
@@ -291,7 +294,10 @@ impl Button {
                 (ButtonVariant::Standard | ButtonVariant::DangerOutline, false) => {
                     d.border_1().border_color(theme::line())
                 }
-                (ButtonVariant::Soft, _) => d.bg(theme::wash()),
+                (ButtonVariant::DangerSoft, true) => d.bg(theme::danger_surface()),
+                (ButtonVariant::Soft, _) | (ButtonVariant::DangerSoft, false) => {
+                    d.bg(theme::wash())
+                }
                 (ButtonVariant::Subtle | ButtonVariant::Quiet | ButtonVariant::QuietDanger, _) => d,
             })
             .when(enabled, |d| {
@@ -408,7 +414,9 @@ impl Look {
             ButtonVariant::Primary => (theme::on_signal(), theme::on_signal()),
             ButtonVariant::Danger => (theme::on_danger(), theme::on_danger()),
             ButtonVariant::Standard | ButtonVariant::Soft => (theme::text(), theme::text()),
-            ButtonVariant::DangerOutline => (theme::danger(), theme::danger()),
+            ButtonVariant::DangerOutline | ButtonVariant::DangerSoft => {
+                (theme::danger(), theme::danger())
+            }
             ButtonVariant::Subtle | ButtonVariant::Quiet => (theme::text_muted(), theme::text()),
             ButtonVariant::QuietDanger => (theme::text_muted(), theme::danger()),
         };
@@ -430,6 +438,7 @@ impl Look {
                 (theme::wash_strong(), theme::wash_strong())
             }
             ButtonVariant::DangerOutline => (theme::danger_surface(), theme::danger_surface()),
+            ButtonVariant::DangerSoft => (theme::danger_wash(false), theme::danger_wash(true)),
         };
         Self {
             height,

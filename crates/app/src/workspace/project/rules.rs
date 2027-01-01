@@ -515,6 +515,8 @@ impl ProjectPane {
         if let (Some(path), Some(list)) = (open_path, open)
             && !self.lists.iter().any(|(held, _)| held == path)
         {
+            // A second version counts in the place of the first one.
+            lists.retain(|(_, held)| held.id != list.id);
             lists.push((path, list));
         }
         let tags: Vec<Vec<u64>> = lists

@@ -307,6 +307,8 @@ impl ProjectPane {
         if let Some(open) = open
             && !lists.iter().any(|(_, open)| *open)
         {
+            // A second version is worked out in the place of the first one.
+            lists.retain(|(list, _)| list.id != open.id);
             lists.push((open, true));
         }
         let mut out = Vec::new();

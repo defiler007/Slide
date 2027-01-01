@@ -81,6 +81,8 @@ actions!(
         Copy,
         /// Enter: reports [`InputEvent::Confirm`].
         Confirm,
+        /// Shift+Enter: begins a new line in a field of several ([`TextInput::multiline`]).
+        NewLine,
         /// Escape: reports [`InputEvent::Cancel`].
         Cancel,
         /// Opens the edit menu (the menu key, Shift+F10).
@@ -132,6 +134,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("home", Home, ctx),
         KeyBinding::new("end", End, ctx),
         KeyBinding::new("enter", Confirm, ctx),
+        KeyBinding::new("shift-enter", NewLine, ctx),
         KeyBinding::new("escape", Cancel, ctx),
         // The edit menu from the keyboard, as in a Windows edit box.
         KeyBinding::new("shift-f10", OpenMenu, ctx),
@@ -226,6 +229,8 @@ pub struct TextInput {
     wrap_lines: Option<usize>,
     /// Whether the rows of a wrapped text start at the left ([`TextInput::set_wrap_left`]).
     rows_left: bool,
+    /// Whether the text may have several lines ([`TextInput::multiline`]).
+    multiline: bool,
     /// A wrapping box's rows as drawn last.
     last_wrap: Option<Wrapped>,
     /// How far a wrapping box's rows are scrolled up, so the caret's row stays in view once the
@@ -381,6 +386,7 @@ impl TextInput {
             scroll_x: Pixels::ZERO,
             wrap_lines: None,
             rows_left: false,
+            multiline: false,
             last_wrap: None,
             scroll_y: Pixels::ZERO,
             caret_row: None,
@@ -396,6 +402,20 @@ impl TextInput {
             max_len: None,
             ime_caret: None,
         }
+    }
+
+    /// A field for text of several lines: Shift+Enter begins a new one, and pasted text keeps
+    /// its own. It is to wrap ([`Self::set_wrap_left`]); while it does not, it is drawn on one
+    /// line and takes no others.
+    #[must_use]
+    pub const fn multiline(mut self) -> Self {
+        self.multiline = true;
+        self
+    }
+
+    /// Whether a new line can be begun now.
+    const fn takes_lines(&self) -> bool {
+        self.multiline && self.wrap_lines.is_some() && !self.masked
     }
 
     /// Caps what typing and pasting can make the text: at most `units` UTF-16 units. Text set
@@ -464,6 +484,9 @@ impl TextInput {
             self.placeholder.clone()
         } else if self.masked {
             SharedString::from(MASK.repeat(self.content.chars().count()))
+        } else if self.wrap_lines.is_none() && self.content.contains('\n') {
+            // As long as what it stands for, so that offsets are the same.
+            SharedString::from(self.content.replace('\n', " "))
         } else {
             self.content.clone()
         }
@@ -761,6 +784,18 @@ impl TextInput {
             return;
         }
         cx.emit(InputEvent::Confirm);
+    }
+
+    /// Shift+Enter: a new line where the caret is. In a field of one line the key goes on to what
+    /// is around it.
+    fn new_line(&mut self, _: &NewLine, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.is_some() || !self.takes_lines() {
+            cx.propagate();
+            return;
+        }
+        self.step = None;
+        self.replace_text_in_range(None, "\n", window, cx);
+        self.step = None;
     }
 
     /// Shift+F10 or the menu key: the edit menu under the caret, its first usable row chosen.
@@ -1138,7 +1173,14 @@ impl TextInput {
             // A paste is a step of its own: it doesn't join the word typed before it, and what is
             // typed after it doesn't join the paste.
             self.step = None;
-            self.replace_text_in_range(None, &text.replace(['\r', '\n'], " "), window, cx);
+            let text = if self.takes_lines() {
+                // What is copied from a cell ends in a line that isn't part of it.
+                let text = text.replace("\r\n", "\n").replace('\r', "\n");
+                text.strip_suffix('\n').unwrap_or(&text).to_owned()
+            } else {
+                text.replace(['\r', '\n'], " ")
+            };
+            self.replace_text_in_range(None, &text, window, cx);
             self.step = None;
         }
     }
@@ -1482,6 +1524,10 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // What a key types that nothing took, such as Shift+Enter in a field of one line.
+        if matches!(new_text, "\n" | "\r") && !self.takes_lines() {
+            return;
+        }
         let range = range_utf16
             .as_ref()
             .map(|range_utf16| self.range_from_utf16(range_utf16))
@@ -1652,17 +1698,33 @@ fn follow_caret_y(
 /// Where the rows of `text` start (byte offsets, the first at 0) when it is wrapped `width` wide
 /// in `font` at `font_size`: at a space or other break where the word fits, otherwise wherever
 /// the row is full, as GPUI wraps a label, so the rename box breaks the name where the tile's
-/// label did.
+/// label did. Each line of the text begins a row.
 fn wrap_starts(text: &str, font: Font, font_size: Pixels, width: Pixels, cx: &App) -> Vec<usize> {
     let mut wrapper = cx.text_system().line_wrapper(font, font_size);
-    let fragments = [LineFragment::text(text)];
-    let mut starts = vec![0];
-    for boundary in wrapper.wrap_line(&fragments, width, IndentAdjustment::NoIndent) {
-        if boundary.ix > starts.last().copied().unwrap_or(0) && boundary.ix < text.len() {
-            starts.push(boundary.ix);
+    let mut starts = Vec::new();
+    let mut begin = 0;
+    for line in text.split('\n') {
+        starts.push(begin);
+        let fragments = [LineFragment::text(line)];
+        for boundary in wrapper.wrap_line(&fragments, width, IndentAdjustment::NoIndent) {
+            let at = begin + boundary.ix;
+            if at > starts.last().copied().unwrap_or(0) && boundary.ix < line.len() {
+                starts.push(at);
+            }
         }
+        begin += line.len() + 1;
     }
     starts
+}
+
+/// Where the text on the row that starts at `start` ends, if the next one starts at `next`: before
+/// the line break, if the row ends with one.
+fn row_end(text: &str, start: usize, next: Option<usize>) -> usize {
+    let Some(next) = next else {
+        return text.len();
+    };
+    let breaks = next > start && text.as_bytes().get(next - 1) == Some(&b'\n');
+    next - usize::from(breaks)
 }
 
 /// The text runs of the part `range` of a text drawn with `runs`, for a row of its own.
@@ -1687,7 +1749,7 @@ fn runs_in(runs: &[TextRun], range: &Range<usize>) -> Vec<TextRun> {
 struct Wrapped {
     /// Top to bottom; at least one.
     rows: Vec<WrapRow>,
-    /// The text drawn: the rows' texts one after the other.
+    /// The text drawn: the rows' texts one after the other, and the line breaks between them.
     text: SharedString,
     line_height: Pixels,
     /// How far the rows are scrolled up.
@@ -1705,11 +1767,12 @@ struct WrapRow {
 }
 
 impl Wrapped {
-    /// Where row `row`'s text ends: where the next one starts, or the end of the text.
+    /// Where row `row`'s text ends: where the next one starts, at the line break before that, or
+    /// the end of the text.
     fn end_of(&self, row: usize) -> usize {
-        self.rows
-            .get(row + 1)
-            .map_or(self.text.len(), |next| next.start)
+        let start = self.rows.get(row).map_or(0, |row| row.start);
+        let next = self.rows.get(row + 1).map(|next| next.start);
+        row_end(&self.text, start, next)
     }
 
     /// The row the caret at `offset` is drawn on: the one it is in, or at the start of. Where one
@@ -2364,7 +2427,7 @@ fn prepaint_wrapped(
         .iter()
         .enumerate()
         .map(|(ix, &start)| {
-            let end = starts.get(ix + 1).copied().unwrap_or(text.len());
+            let end = row_end(&text, start, starts.get(ix + 1).copied());
             let line = window.text_system().shape_line(
                 SharedString::from(text[start..end].to_owned()),
                 font_size,
@@ -2810,6 +2873,7 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::undo))
             .on_action(cx.listener(Self::confirm))
+            .on_action(cx.listener(Self::new_line))
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::open_menu_from_keyboard))
             .on_action(cx.listener(Self::menu_up))
@@ -3860,6 +3924,51 @@ mod wrap_tests {
                 assert_eq!(input.selection(), 0..5, "no row above: to the start");
             });
         });
+    }
+
+    /// Shift+Enter begins a line in a field for several, and the keys and the mouse find their way
+    /// among them. A paste keeps its lines.
+    #[gpui::test]
+    fn shift_enter_begins_a_line(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let (input, cx) = narrow(cx, 6);
+        cx.update(|window, cx| window.focus(&input.read(cx).focus_handle.clone(), cx));
+        cx.simulate_input("one");
+        cx.simulate_keystrokes("shift-enter");
+        let text = |cx: &mut gpui::VisualTestContext| {
+            input.read_with(cx, |input, _| input.text().to_owned())
+        };
+        assert_eq!(text(cx), "one", "a field of one line keeps to it");
+
+        input.update(cx, |input, _| input.multiline = true);
+        cx.simulate_keystrokes("shift-enter shift-enter");
+        cx.simulate_input("twos");
+        cx.run_until_parked();
+        assert_eq!(text(cx), "one\n\ntwos");
+        assert_eq!(drawn(&input, cx).0, 3);
+        let caret = |cx: &mut gpui::VisualTestContext| {
+            input.read_with(cx, |input, _| input.cursor_offset())
+        };
+        cx.simulate_keystrokes("up");
+        assert_eq!(caret(cx), 4, "the empty line");
+        cx.simulate_keystrokes("up end");
+        assert_eq!(caret(cx), 3, "before the line break");
+        cx.simulate_keystrokes("down down home");
+        assert_eq!(caret(cx), 5);
+        cx.simulate_keystrokes("backspace");
+        cx.run_until_parked();
+        assert_eq!((text(cx).as_str(), drawn(&input, cx).0), ("one\ntwos", 2));
+
+        cx.write_to_clipboard(ClipboardItem::new_string("a\r\nb\r\n".into()));
+        cx.simulate_keystrokes("ctrl-a ctrl-v");
+        assert_eq!(text(cx), "a\nb");
+        // Made to fit one line, it is still the same text.
+        input.update(cx, |input, cx| {
+            input.set_wrap(None, cx);
+            assert_eq!(input.drawn_text(), "a b");
+        });
+        cx.run_until_parked();
+        assert_eq!(text(cx), "a\nb");
     }
 
     /// Home and End go to the start and the end of the row the caret is on, and stay on it where

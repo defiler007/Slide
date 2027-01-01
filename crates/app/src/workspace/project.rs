@@ -32,6 +32,7 @@ mod areas;
 mod choices;
 mod closing;
 mod codes;
+mod conflicts;
 mod delete_tag;
 mod frame;
 pub(crate) mod history;
@@ -42,6 +43,7 @@ mod members;
 mod menu_keys;
 mod menus;
 mod number_format;
+mod pages;
 mod password;
 pub(crate) mod rules;
 mod search_panel;
@@ -247,6 +249,9 @@ pub(crate) struct ProjectPane {
     load_error: Option<String>,
     /// The checklists of the project that cannot be read.
     lists_unread: Vec<PathBuf>,
+    /// The second versions of checklists that a sync service kept.
+    versions: Vec<conflicts::Versions>,
+    compared: Option<conflicts::Compared>,
     role_needed: bool,
     /// The library's password that was typed here. Another one is asked for again.
     unlocked: Option<arke_project::Password>,
@@ -773,6 +778,8 @@ struct Loaded {
     lists: Vec<(PathBuf, Checklist)>,
     /// The checklists that cannot be read.
     lists_unread: Vec<PathBuf>,
+    /// Second versions of the project's own files that a sync service kept.
+    second_records: Vec<PathBuf>,
     /// Why the results that signed checklists keep could not be read.
     results_error: Option<arke_project::Error>,
     steps: Vec<StepRef>,
@@ -1614,6 +1621,7 @@ impl ProjectPane {
         cx: &mut Context<Self>,
     ) -> Self {
         let tables = Tables::new(shell.number_style());
+        pages::note_page(cx);
         Self {
             path,
             focus: cx.focus_handle(),
@@ -1808,6 +1816,8 @@ impl ProjectPane {
             pressed_notice: None,
             clicked_row: None,
             load_error: None,
+            versions: Vec::new(),
+            compared: None,
             lists_unread: Vec::new(),
             watch_again: false,
             title_input: None,
@@ -2114,6 +2124,7 @@ impl ProjectPane {
                 self.apply_locked(loaded.locked);
                 self.say_results_unread(loaded.results_error.as_ref());
                 self.say_lists_unread(loaded.lists_unread);
+                self.say_second_versions(&loaded.second_records);
                 self.project_steps = loaded.steps;
                 self.apply_saved_tree_layout(cx);
                 let hide = loaded.project.state.policies.hide_skipped;
@@ -2654,8 +2665,9 @@ impl ProjectPane {
                 self.drafts.insert(step.id.clone(), draft);
                 let step_id = step.id.clone();
                 let input = cx.new(|cx| {
-                    let mut input =
-                        TextInput::new(t!("project.comment").to_string(), cx).key_stop();
+                    let mut input = TextInput::new(t!("project.comment").to_string(), cx)
+                        .key_stop()
+                        .multiline();
                     input.set_text(comment, cx);
                     input
                 });
@@ -2681,8 +2693,9 @@ impl ProjectPane {
                         _ => String::new(),
                     };
                     let answer_input = cx.new(|cx| {
-                        let mut input =
-                            TextInput::new(t!("project.text_answer").to_string(), cx).key_stop();
+                        let mut input = TextInput::new(t!("project.text_answer").to_string(), cx)
+                            .key_stop()
+                            .multiline();
                         input.set_text(answer, cx);
                         input
                     });
@@ -2910,7 +2923,9 @@ impl ProjectPane {
             input
         });
         let text = cx.new(|cx| {
-            let mut input = TextInput::new(t!("project.step_text").to_string(), cx).key_stop();
+            let mut input = TextInput::new(t!("project.step_text").to_string(), cx)
+                .key_stop()
+                .multiline();
             input.set_text(step.text.clone(), cx);
             input
         });
@@ -4427,7 +4442,11 @@ impl ProjectPane {
     fn unlock_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let project = self.project.as_ref()?;
         let path = self.checklist_path.as_ref()?;
-        if self.locked.is_none() || !self.list_locked() || project.state.archived.is_some() {
+        if self.locked.is_none()
+            || !self.list_locked()
+            || self.is_second_version()
+            || project.state.archived.is_some()
+        {
             return None;
         }
         let may = arke_project::may_unlock(&project.state, &actor(cx), self.sign_marks(path));
@@ -4479,7 +4498,9 @@ impl ProjectPane {
                 self.error = Some(t!("project.unlock_reason_needed").to_string());
             } else {
                 let input = cx.new(|cx| {
-                    TextInput::new(t!("project.unlock_reason").to_string(), cx).key_stop()
+                    TextInput::new(t!("project.unlock_reason").to_string(), cx)
+                        .key_stop()
+                        .multiline()
                 });
                 self.unlock_sub =
                     Some(
@@ -5269,6 +5290,7 @@ impl ProjectPane {
             size: 0,
             modified: None,
             children: Vec::new(),
+            conflict_of: None,
         };
         if let Some((held, facts)) = &self.drag_facts
             && held == from
@@ -6176,6 +6198,13 @@ impl ProjectPane {
                                         .child(icon),
                                 )
                                 .child(label)
+                                .children(self.second_version_text(path).map(|said| {
+                                    let tip = Box::new(move |_: &App| said.clone().into());
+                                    step_mark(
+                                        format!("project-version-{name}"),
+                                        Some((Icon::VersionConflict, theme::danger(), tip)),
+                                    )
+                                }))
                                 .when(self.judged().hides_item(path), |row| {
                                     let mark = Self::hidden_item_mark(path, cx);
                                     row.text_color(theme::text_subtle()).child(step_mark(
@@ -8423,6 +8452,7 @@ impl ProjectPane {
                 ),
         );
         col = col.children(self.unlock_bar(window, cx));
+        col = col.children(self.versions_bar(cx));
         let now = self.judged();
         // The wheel can go past the end; that is put right only while the frame is laid out.
         let end = self.body_scroll.max_offset().y.max(px(0.));
@@ -10096,6 +10126,10 @@ impl ProjectPane {
 
     /// Whether the open checklist is signed off, and so takes no changes until it is unlocked.
     fn list_locked(&self) -> bool {
+        self.is_second_version() || self.list_signed()
+    }
+
+    fn list_signed(&self) -> bool {
         self.checklist_path
             .as_ref()
             .zip(self.project.as_ref())
@@ -10148,7 +10182,9 @@ impl ProjectPane {
         } else if let Some(archived) = self.archived() {
             let when = format_unix(&*self.shell, archived.at);
             t!("project.archived", who = archived.name, when = when).into_owned()
-        } else if self.list_locked() {
+        } else if self.is_second_version() {
+            t!("project.version_closed").into_owned()
+        } else if self.list_signed() {
             t!("project.list_signed").into_owned()
         } else if self.may_by_role(right, cx) {
             return None;
@@ -10738,13 +10774,18 @@ impl ProjectPane {
         let from_moved = from.clone();
         let (job, progress) = crate::op_center::OpCenter::begin(cx, verb, Some((name, 1)));
         progress.set_work_total(1, false);
+        // A copy has what was typed in the checklist just now.
+        let mut typed = self.typed_in(std::slice::from_ref(&from), cx);
         cx.spawn_in(window, async move |this, cx| {
-            let moved = cx
+            let (moved, typed) = cx
                 .background_spawn({
                     let progress = Arc::clone(&progress);
                     async move {
-                        if !moving && arke_project::item_is_busy(&from) {
-                            return Err(arke_project::Error::ChecklistOpen);
+                        if let Err(error) = typed.save() {
+                            return (Err(error), typed);
+                        }
+                        if !moving && arke_project::item_is_busy(&from, &who) {
+                            return (Err(arke_project::Error::ChecklistOpen), typed);
                         }
                         let next = if moving {
                             arke_project::place_item(
@@ -10761,10 +10802,11 @@ impl ProjectPane {
                             progress.add_work_done(1);
                             progress.finish_work();
                         }
-                        next
+                        (next, typed)
                     }
                 })
                 .await;
+            let _ = this.update(cx, |pane, cx| pane.take_back(typed, cx));
             let outcome = match &moved {
                 Ok(_) => Ok(OpOutcome::Done),
                 Err(error) => Err(error.to_string()),
@@ -11976,6 +12018,11 @@ impl ProjectPane {
                     .child(
                         Button::new("project-close-corner", label)
                             .key_stop()
+                            .variant(if checklist {
+                                ButtonVariant::Primary
+                            } else {
+                                ButtonVariant::DangerSoft
+                            })
                             .size(ButtonSize::Small)
                             .on_click(move |_, window, cx| {
                                 let _ = this.update(cx, |pane, cx| {
@@ -12103,11 +12150,12 @@ impl ProjectPane {
         }) {
             return;
         }
+        let who = actor(cx);
         cx.spawn(async move |this, cx| {
             let busy = cx
                 .background_spawn({
                     let path = path.clone();
-                    async move { arke_project::item_is_busy(&path) }
+                    async move { arke_project::item_is_busy(&path, &who) }
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
@@ -12171,15 +12219,23 @@ impl ProjectPane {
         }
         let owner = crate::shell::window_ref(window);
         let (tx, rx) = flume::bounded(1);
+        // A copy has what was typed in the checklist just now.
+        let from = clip.as_ref().map_or_default(|clip| clip.paths.clone());
+        let mut typed = self.typed_in(&from, cx);
         crate::explorer::spawn_thread("project-paste", move || {
-            let pasted = paste_into_project(clip, &shell, &root, &dest, &who, owner, &progress);
-            let _ = tx.send(pasted);
+            let pasted = typed.save().and_then(|()| {
+                paste_into_project(clip, &shell, &root, &dest, &who, owner, &progress)
+            });
+            let _ = tx.send((pasted, typed));
         });
         cx.spawn_in(window, async move |this, cx| {
-            let pasted = rx
-                .recv_async()
-                .await
-                .unwrap_or(Err(arke_project::Error::Busy));
+            let pasted = match rx.recv_async().await {
+                Ok((pasted, typed)) => {
+                    let _ = this.update(cx, |pane, cx| pane.take_back(typed, cx));
+                    pasted
+                }
+                Err(_) => Err(arke_project::Error::Busy),
+            };
             let outcome = match &pasted {
                 Ok(_) => Ok(OpOutcome::Done),
                 Err(error) => Err(error.to_string()),
@@ -12194,6 +12250,8 @@ impl ProjectPane {
                         for from in &cut_from {
                             let name = from.file_name().unwrap_or_default();
                             pane.follow_moved(from, &paste_dest.join(name), cx);
+                            // Of one from another project there is a copy here now.
+                            pane.close_everywhere(from, cx);
                         }
                     }
                     pane.selected = Some(next);
@@ -12702,6 +12760,7 @@ impl ProjectPane {
                     size: 0,
                     modified: None,
                     children,
+                    conflict_of: None,
                 }
             })
             .collect();
@@ -12975,11 +13034,47 @@ impl ProjectPane {
         }
     }
 
-    fn recycle_selected(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    /// Deletes the item. What of it is open in this Slide is closed first.
+    fn recycle_selected(&mut self, path: PathBuf, window: &Window, cx: &mut Context<Self>) {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
         };
         let who = actor(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            // Asked before anything is closed: someone else may have it open.
+            let may = cx.background_spawn({
+                let (root, path, who) = (root.clone(), path.clone(), who.clone());
+                async move { arke_project::check_delete(&root, &path, &who) }
+            });
+            let may = may.await;
+            let _ = this.update_in(cx, |pane, window, cx| match may {
+                Ok(()) => {
+                    pane.close_everywhere(&path, cx);
+                    pane.recycle_closed(root, path, who, window, cx);
+                }
+                Err(error) => pane.say_not_deleted(&error, cx),
+            });
+        })
+        .detach();
+    }
+
+    fn say_not_deleted(&mut self, error: &arke_project::Error, cx: &mut Context<Self>) {
+        self.error = Some(if matches!(error, arke_project::Error::ChecklistOpen) {
+            t!("project.list_open_delete").to_string()
+        } else {
+            error_text(error)
+        });
+        cx.notify();
+    }
+
+    fn recycle_closed(
+        &mut self,
+        root: PathBuf,
+        path: PathBuf,
+        who: Actor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let gone = path.clone();
         let beside = self.row_beside(&gone);
         let shell = Arc::clone(&self.shell);
@@ -13051,12 +13146,8 @@ impl ProjectPane {
                     let undoable = undo.is_some();
                     pane.last_undo = undo;
                     pane.undos.changed_elsewhere();
-                    if pane.checklist_path.as_ref() == Some(&gone) {
-                        pane.release_list_open(cx);
-                        pane.checklist_path = None;
-                        pane.checklist = None;
-                        pane.conflict = None;
-                    }
+                    // It was opened again meanwhile.
+                    pane.close_everywhere(&gone, cx);
                     pane.select_beside(&gone, beside);
                     // Without a Recycle Bin it is gone, as the question before it said.
                     pane.notice = recycled.then(|| {
@@ -13069,14 +13160,7 @@ impl ProjectPane {
                     });
                     pane.reload_and_check(window, cx);
                 }
-                Err(arke_project::Error::ChecklistOpen) => {
-                    pane.error = Some(t!("project.list_open_delete").to_string());
-                    cx.notify();
-                }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
-                }
+                Err(error) => pane.say_not_deleted(&error, cx),
             });
         })
         .detach();
@@ -13533,6 +13617,7 @@ fn load_pane(
         list_gone,
         list_error,
         locked: arke_project::locked_lists(&project_root),
+        second_records: arke_project::conflicted_records(&project_root),
         signoffs,
         lists,
         lists_unread: read.unread,
@@ -13757,7 +13842,7 @@ fn paste_into_project(
     let mut copies: Vec<(&Path, &Path, Option<PathBuf>)> = Vec::new();
     for path in &clip.paths {
         let in_this = arke_core::path::is_within(path, root);
-        if !(cut && in_this) && arke_project::item_is_busy(path) {
+        if !(cut && in_this) && arke_project::item_is_busy(path, who) {
             return Err(arke_project::Error::ChecklistOpen);
         }
         if cut && in_this {
@@ -13875,6 +13960,10 @@ fn error_text(error: &arke_project::Error) -> String {
         }
         Error::ProjectExists(_) => t!("project.exists").to_string(),
         Error::SignedLocked => t!("project.list_signed").to_string(),
+        Error::ConflictedCopy(_) => t!("project.version_closed").to_string(),
+        Error::HasConflictedCopy(path) => {
+            t!("project.version_decide", name = item_name(path)).into_owned()
+        }
         Error::SignedStays(path) => t!("project.signed_stays", name = item_name(path)).into_owned(),
         Error::UnlockRefused => t!("project.unlock_refused").to_string(),
         Error::ReasonRequired => t!("project.unlock_reason_needed").to_string(),
@@ -14231,7 +14320,13 @@ fn project_field(focused: bool) -> gpui::Div {
         })
 }
 
+/// How wide `text` is in a field: the longest of its lines.
 fn field_text_width(text: &str, window: &Window) -> Pixels {
+    let widths = text.split('\n').map(|line| line_width(line, window));
+    widths.fold(px(0.), Pixels::max)
+}
+
+fn line_width(text: &str, window: &Window) -> Pixels {
     if text.is_empty() {
         return px(0.);
     }
@@ -14291,7 +14386,7 @@ fn detail_field(cx: &mut App, key: &'static str, value: &str) -> Entity<TextInpu
         _ => t!("project.detail_purpose").to_string(),
     };
     cx.new(|cx| {
-        let mut input = TextInput::new(placeholder, cx).key_stop();
+        let mut input = TextInput::new(placeholder, cx).key_stop().multiline();
         if !value.is_empty() {
             input.set_text(value.to_owned(), cx);
         }

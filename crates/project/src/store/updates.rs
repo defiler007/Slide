@@ -29,8 +29,8 @@ use super::places::{document_in, place_in, stays_in};
 use super::signing::{holds_key, locked_lists};
 use super::{
     ADOPT_LOCK, Actor, Checklist, DATA_DIR, Error, LibraryStock, NEW_STEP_TEXT, PROJECT_LOCK, Path,
-    PathBuf, ProjectState, Stamping, adopt_all_lists, append_history, docs_dir, hash_file_sha256,
-    item_is_busy, key_name, list_checklists, load_checklist, load_project, load_signoffs,
+    PathBuf, ProjectState, Stamping, adopt_all_lists, append_history, docs_dir, file_locked,
+    hash_file_sha256, key_name, list_checklists, load_checklist, load_project, load_signoffs,
     load_writable, lock_checklist, lock_shared, new_names, read_library, replace_same,
     require_identity, signoff_key, split_name, stamp_files, write_list, write_project_state,
 };
@@ -987,7 +987,7 @@ fn held_news(world: &World, depot: &Depot) -> Vec<ItemNews> {
         let locked = |changed: bool| {
             if world.signed.contains(key) {
                 Some(Held::Signed)
-            } else if changed && !is_dir && item_is_busy(&path) {
+            } else if changed && !is_dir && file_locked(&path) {
                 Some(Held::InUse)
             } else {
                 None

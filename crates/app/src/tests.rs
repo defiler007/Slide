@@ -142,6 +142,7 @@ mod project_spoken;
 mod project_tables;
 mod project_undo;
 mod project_update;
+mod project_versions;
 mod projects;
 mod properties_card;
 mod properties_lost;

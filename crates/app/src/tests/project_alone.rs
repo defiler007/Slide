@@ -456,3 +456,42 @@ fn a_lone_checklist_says_that_its_file_is_gone(cx: &mut TestAppContext) {
         assert!(round < 25, "its page is not back: {}", state(cx));
     }
 }
+
+/// Deletes the checklist from the tree of its project while a tab or window of its own has it.
+fn deleted_while_open_apart(cx: &mut TestAppContext, place: ChecklistOpen) {
+    let (held, (ws, _, shell, cx)) = open(cx, place);
+    double_click(cx, LIST);
+    let apart = |cx: &mut VisualTestContext| -> usize {
+        let windows = 0..workspaces(cx).len();
+        windows.map(|window| alone(cx, window, &held.list)).sum()
+    };
+    for _ in 0..500 {
+        cx.run_until_parked();
+        if apart(cx) == 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(apart(cx), 1);
+    show_project(&ws, cx);
+    right_click(cx, LIST);
+    press_drawn(cx, "project-menu-delete".to_owned());
+    wait_for(cx, "it is deleted", || {
+        shell.ops.lock().iter().any(|op| match op {
+            FileOp::Delete { paths, .. } => *paths == [held.list.clone()],
+            _ => false,
+        })
+    });
+    let_refresh(cx);
+    assert_eq!(apart(cx), 0);
+}
+
+#[gpui::test]
+fn deleting_a_checklist_closes_its_tab(cx: &mut TestAppContext) {
+    deleted_while_open_apart(cx, ChecklistOpen::Tab);
+}
+
+#[gpui::test]
+fn deleting_a_checklist_closes_its_window(cx: &mut TestAppContext) {
+    deleted_while_open_apart(cx, ChecklistOpen::Window);
+}

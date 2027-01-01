@@ -1922,6 +1922,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
          itself how many wait",
     ),
     (
+        "workspace/project/pages.rs Pages",
+        "the open pages of projects, to close a checklist in each of them; nothing draws from it",
+    ),
+    (
         "explorer/top_bar.rs AdminAlone",
         "set before the first window opens, if at all, and never changed",
     ),

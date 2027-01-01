@@ -181,6 +181,7 @@ pub(super) fn tag_guid(library: &str, tag: &ProjectTag) -> String {
 fn prune(item: &mut TreeItem) {
     item.children.retain(|child| {
         !child.name.starts_with('.')
+            && child.conflict_of.is_none()
             && if child.is_dir {
                 slide_file_in(&child.path).is_none()
             } else {
@@ -191,7 +192,7 @@ fn prune(item: &mut TreeItem) {
 }
 
 fn find_lists(item: &TreeItem, out: &mut Vec<PathBuf>) {
-    if !item.is_dir && is_list_path(&item.path) {
+    if !item.is_dir && item.conflict_of.is_none() && is_list_path(&item.path) {
         out.push(item.path.clone());
     }
     for child in &item.children {

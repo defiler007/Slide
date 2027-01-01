@@ -1388,6 +1388,24 @@ library.updates:
   uk: "Є оновлення"
   el-GR: "Διαθέσιμες ενημερώσεις"
 
+library.check_updates:
+  en: "Check for updates"
+  zh-TW: "檢查更新"
+  zh-CN: "检查更新"
+  de: "Nach Aktualisierungen suchen"
+  es: "Buscar actualizaciones"
+  pt-BR: "Procurar atualizações"
+  ja: "更新を確認"
+  ru: "Проверить обновления"
+  fr: "Rechercher des mises à jour"
+  ko: "업데이트 확인"
+  th: "ตรวจหาการอัปเดต"
+  vi: "Kiểm tra cập nhật"
+  it: "Cerca aggiornamenti"
+  pl: "Sprawdź aktualizacje"
+  uk: "Перевірити оновлення"
+  el-GR: "Έλεγχος για ενημερώσεις"
+
 library.update_from_to:
   en: "%{name}: version %{from} → %{to}"
   zh-TW: "%{name}：版本 %{from} → %{to}"

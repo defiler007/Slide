@@ -36,6 +36,7 @@ use crate::{
 mod capitals;
 mod checks;
 mod codes;
+mod conflicts;
 mod copies;
 mod frozen;
 mod groups;
@@ -69,6 +70,9 @@ pub use codes::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
 };
 use codes::{first_code, next_new_code};
+pub use conflicts::{
+    Difference, Differs, compare_versions, conflict_of, conflicted_copy_of, conflicted_records,
+};
 use copies::renew_alone;
 pub use frozen::{attach_signed, keep_before_delete};
 pub use groups::delete_group;
@@ -95,7 +99,7 @@ pub use signing::{
     unlock_checklist,
 };
 
-pub use members::set_member_role;
+pub use members::{correct_name, set_member_role};
 pub use merge::{Field, FieldNews, Value};
 pub use numbers::{OtherNumber, other_numbers, save_numbers};
 pub use password::{check_password, set_password};
@@ -178,6 +182,8 @@ pub struct TreeItem {
     pub modified: Option<u64>,
     /// Children: folders, then checklists, then other files.
     pub children: Vec<Self>,
+    /// The file beside it that this is a conflicted copy of: see [`conflict_of`].
+    pub conflict_of: Option<PathBuf>,
 }
 
 fn tree_rank(item: &TreeItem) -> u8 {
@@ -1014,6 +1020,7 @@ fn read_item(
                     size: 0,
                     modified: None,
                     children: Vec::new(),
+                    conflict_of: None,
                 })
             })?);
         }
@@ -1029,6 +1036,7 @@ fn read_item(
         size,
         modified,
         children,
+        conflict_of: if is_dir { None } else { conflict_of(path) },
     })
 }
 
@@ -1361,6 +1369,7 @@ fn require_right(path: &Path, actor: &Actor, right: ChecklistRight) -> Result<Pa
 /// Holds a checklist for a change to what is in it. A signed one takes no changes until it is
 /// unlocked.
 fn lock_checklist(path: &Path, root: &Path) -> Result<FileLock, Error> {
+    conflicts::refuse(path)?;
     let lock = lock_list_id(root, &read_list(path)?.id)?;
     // Sign-offs that cannot be read may well be there: then nothing is saved.
     if signing::holds_key(&signing::locked_lists(root)?, &signoff_key(root, path)) {
@@ -1711,10 +1720,14 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
     if list_is_open_elsewhere(root, path, actor) {
         return Err(Error::ChecklistOpen);
     }
+    let goes = conflicts::Goes::from(path)?;
+    // Nobody may take the two for a checklist and its copy the other way round meanwhile.
+    let _adopts = lock_shared(root, ADOPT_LOCK)?.kept();
     if !recase {
         forget_former(root, &dest)?;
     }
     move_with_records(root, path, &dest)?;
+    goes.arrived(root, &dest, actor)?;
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
     let found = stamp_unknown(root, &dest, actor);
@@ -1849,7 +1862,8 @@ fn file_stem(path: &Path) -> Option<&str> {
 ///
 /// # Errors
 ///
-/// Fails when the role cannot change the structure, the item is protected, or a checklist is open.
+/// Fails when the role cannot change the structure, the item is protected, or someone else has a
+/// checklist there open.
 pub fn check_delete(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error> {
     require_structure(root, actor)?;
     if protected_item(root, path) || !path.exists() {
@@ -1858,7 +1872,7 @@ pub fn check_delete(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error
             message: "this item cannot be deleted".into(),
         });
     }
-    if item_has_open_list(root, path) {
+    if list_is_open_elsewhere(root, path, actor) {
         return Err(Error::ChecklistOpen);
     }
     Ok(())
@@ -2043,8 +2057,11 @@ pub fn move_item(
             message: "that name is already used".into(),
         });
     }
+    let goes = conflicts::Goes::from(path)?;
+    let _adopts = lock_shared(root, ADOPT_LOCK)?.kept();
     forget_former(root, &dest)?;
     move_with_records(root, path, &dest)?;
+    goes.arrived(root, &dest, actor)?;
     relocate_open_marks(root, path, &dest);
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
@@ -2099,7 +2116,7 @@ pub fn copy_items(
     // The checklists by the project they come from: that is where their tags have names.
     let mut lists: BTreeMap<Option<PathBuf>, Vec<PathBuf>> = BTreeMap::new();
     for (source, dest_dir) in items {
-        match copy_one(dest_root, source, dest_dir) {
+        match copy_one(dest_root, source, dest_dir, actor) {
             Ok(dest) => {
                 collect_list_paths(&dest, lists.entry(find_project_root(source)).or_default());
                 out.push((source, dest));
@@ -2123,7 +2140,12 @@ pub fn copy_items(
 }
 
 /// Copies the files of one item for [`copy_items`].
-fn copy_one(dest_root: &Path, source: &Path, dest_dir: &Path) -> Result<PathBuf, Error> {
+fn copy_one(
+    dest_root: &Path,
+    source: &Path,
+    dest_dir: &Path,
+    actor: &Actor,
+) -> Result<PathBuf, Error> {
     let dest_dir = parent_dir(dest_root, dest_dir)?;
     if is_slide_path(source) || source.ends_with(DATA_DIR) || source.ends_with(DOCS_DIR) {
         return Err(Error::Format {
@@ -2137,7 +2159,7 @@ fn copy_one(dest_root: &Path, source: &Path, dest_dir: &Path) -> Result<PathBuf,
             message: "a folder cannot be copied into itself".into(),
         });
     }
-    if item_is_busy(source) {
+    if item_is_busy(source, actor) {
         return Err(Error::ChecklistOpen);
     }
     let name = source.file_name().ok_or_else(|| Error::Format {
@@ -2533,7 +2555,7 @@ pub fn set_sign_mark(
     let actor = &members::known(&project.state, actor);
     // Nobody saves it between what is looked at here and the sign-off.
     let _saves = if on && is_list_path(path) {
-        Some(lock_list_id(root, &read_list(path)?.id)?.kept())
+        Some(conflicts::hold_to_sign(root, path)?)
     } else {
         None
     };
@@ -4445,7 +4467,7 @@ fn for_each_list(
     item: &TreeItem,
     each: &mut impl FnMut(&Path) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    if !item.is_dir && is_list_path(&item.path) {
+    if !item.is_dir && item.conflict_of.is_none() && is_list_path(&item.path) {
         each(&item.path)?;
     }
     item.children
@@ -5050,7 +5072,9 @@ pub fn clear_open_for_pid(root: &Path) {
 /// Whether a live marker says someone has this checklist open.
 #[must_use]
 pub fn list_is_open(root: &Path, path: &Path) -> bool {
-    item_has_open_list(root, path)
+    lists_at(path)
+        .iter()
+        .any(|list| list_marker_live(root, list, None))
 }
 
 /// Whether someone other than `actor` in this Slide has this checklist open, or one in this folder.
@@ -5061,11 +5085,12 @@ pub fn list_is_open_elsewhere(root: &Path, path: &Path, actor: &Actor) -> bool {
         .any(|list| list_marker_live(root, list, Some(actor)))
 }
 
-/// Whether `path` is open in Slide or locked by another program, so it cannot be copied.
+/// Whether someone other than `actor` in this Slide has `path` open, or another program locks it,
+/// so that it cannot be copied.
 #[must_use]
-pub fn item_is_busy(path: &Path) -> bool {
+pub fn item_is_busy(path: &Path, actor: &Actor) -> bool {
     if let Some(root) = find_project_root(path)
-        && item_has_open_list(&root, path)
+        && list_is_open_elsewhere(&root, path, actor)
     {
         return true;
     }
@@ -5292,7 +5317,8 @@ pub fn first_come(root: &Path, lists: &mut [PathBuf]) {
         let created = fs::metadata(path)
             .and_then(|meta| meta.created())
             .unwrap_or(SystemTime::UNIX_EPOCH);
-        (!known(path), created, path.clone())
+        let by_sync = conflicts::is_named_by_sync(path);
+        (!known(path), by_sync, created, path.clone())
     });
 }
 
@@ -5454,12 +5480,6 @@ fn open_marker_name(id: &str, actor: &Actor) -> String {
     format!("{}-{}-{account}.json", id_name(id), std::process::id())
 }
 
-fn item_has_open_list(root: &Path, path: &Path) -> bool {
-    lists_at(path)
-        .iter()
-        .any(|list| list_marker_live(root, list, None))
-}
-
 /// The checklist `path`, or all in that folder.
 fn lists_at(path: &Path) -> Vec<PathBuf> {
     let mut lists = Vec::new();
@@ -5544,7 +5564,7 @@ fn lists_on_way(path: &Path, way: &Way<'_>, out: &mut Vec<PathBuf>) {
             }
             // The folder said already that this is a file: most of them are no checklists.
             if entry.file_type().is_ok_and(|kind| kind.is_file()) {
-                if is_list_path(&child) {
+                if is_list_path(&child) && conflict_of(&child).is_none() {
                     out.push(child);
                 }
                 continue;

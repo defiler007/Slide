@@ -858,16 +858,28 @@ fn checksums_are_sealed_and_still_detect_outside_edits() {
 }
 
 #[test]
-fn an_open_checklist_cannot_be_copied() {
+fn a_checklist_that_someone_else_has_open_is_not_copied_or_deleted() {
     let dir = tempfile::tempdir().unwrap();
     let admin = actor("OFFICE\\maria", "Maria", "MA");
     let project = create_project(dir.path(), "Client V", &admin).unwrap();
     let list = docs(&project).join("Planning").join("Planning.list");
-    mark_list_open(&list, &admin).unwrap();
-    assert!(item_is_busy(&list));
+    let other = actor("OFFICE\\nikos", "Nikos", "NI");
+    mark_list_open(&list, &other).unwrap();
+    assert!(item_is_busy(&list, &admin));
     let dest = docs(&project).join("Fieldwork");
     let err = copy_item(&project.root, &list, &dest, &admin).unwrap_err();
     assert!(matches!(err, arke_project::Error::ChecklistOpen));
+    for path in [list.as_path(), list.parent().unwrap()] {
+        let err = arke_project::check_delete(&project.root, path, &admin).unwrap_err();
+        assert!(matches!(err, arke_project::Error::ChecklistOpen));
+    }
+
+    // One's own is no reason.
+    clear_list_open(&list, &other);
+    mark_list_open(&list, &admin).unwrap();
+    assert!(!item_is_busy(&list, &admin));
+    assert!(copy_item(&project.root, &list, &dest, &admin).is_ok());
+    arke_project::check_delete(&project.root, &list, &admin).unwrap();
 }
 
 #[test]

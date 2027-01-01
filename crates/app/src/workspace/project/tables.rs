@@ -830,7 +830,7 @@ impl ProjectPane {
         let held = cell.text.clone();
         let text = typed.unwrap_or(&was).to_owned();
         let input = cx.new(|cx| {
-            let mut input = TextInput::new("", cx);
+            let mut input = TextInput::new("", cx).multiline();
             input.set_text(text, cx);
             input.set_wrap_left(Some(MOST_LINES), cx);
             input

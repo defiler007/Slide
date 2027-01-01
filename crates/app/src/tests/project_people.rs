@@ -184,3 +184,32 @@ fn a_role_added_in_the_settings_can_be_signed_as(cx: &mut TestAppContext) {
     let signed = arke_project::load_signoffs(&project.root);
     assert_eq!(signed.len(), 1);
 }
+
+/// Who came in under a wrong name goes by the one in their settings once they say so.
+#[gpui::test]
+fn a_member_takes_the_name_of_their_settings(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Named");
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    press_drawn(cx, "bar-setup".into());
+    press_drawn(cx, "setup-tab-sign".into());
+    assert!(cx.debug_bounds("member-name-settings").is_some());
+    assert!(
+        cx.debug_bounds("member-name-take").is_none(),
+        "they are the same"
+    );
+    super::kit::change(cx, |settings| {
+        settings.project_user_name = "Tess User".into();
+        settings.project_initials = "TE".into();
+    });
+    wait_for_row(cx, "member-name-take");
+    press_drawn(cx, "member-name-take".into());
+    let account = project_actor().account;
+    wait_for(cx, "the project has the new name", || {
+        let state = arke_project::load_project(&project.root).unwrap().state;
+        let me = state.member(&account).unwrap();
+        me.name == "Tess User" && me.initials == "TE"
+    });
+    let_refresh(cx);
+    assert!(cx.debug_bounds("member-name-take").is_none());
+}

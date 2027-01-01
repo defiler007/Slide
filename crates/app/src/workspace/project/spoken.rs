@@ -47,6 +47,8 @@ pub(super) fn color_name(rgb: u32) -> String {
 pub(super) fn mark_name(icon: Icon) -> String {
     if icon == Icon::EyeOff {
         t!("project.step_hidden").into_owned()
+    } else if icon == Icon::VersionConflict {
+        t!("project.version_mark").into_owned()
     } else {
         t!("project.rule_affected").into_owned()
     }
@@ -219,7 +221,7 @@ impl ProjectPane {
         if super::is_group_path(path) {
             return item.name.clone();
         }
-        let mut parts = Vec::new();
+        let mut parts = Vec::from_iter(self.second_version_text(path));
         if self.judged().hides_item(path) {
             parts.push(mark_name(Icon::EyeOff));
         }

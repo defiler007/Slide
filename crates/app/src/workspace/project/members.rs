@@ -92,6 +92,77 @@ impl ProjectPane {
         .detach();
     }
 
+    /// Has the project know this person by the name and initials that the settings have now.
+    fn correct_name(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
+            return;
+        };
+        let who = actor(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let done = cx
+                .background_spawn(async move { arke_project::correct_name(&root, &who) })
+                .await;
+            let _ = this.update_in(cx, |pane, window, cx| {
+                if let Err(error) = done {
+                    pane.error = Some(error_text(&error));
+                }
+                pane.reload(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Opens the settings where this person's name and initials are.
+    fn name_settings(&self, id: &'static str) -> Button {
+        let settings = self.workspace.clone();
+        Button::new(id, t!("project.ask_change").to_string())
+            .key_stop()
+            .size(ButtonSize::Small)
+            .on_click(move |_, window: &mut Window, cx: &mut App| {
+                let _ = settings.update(cx, |workspace, cx| {
+                    workspace.open_settings_page_projects(window, cx);
+                });
+            })
+    }
+
+    /// Below this person among the members: how to go by another name here. Each project keeps the
+    /// one they came in with until they say so, as others know them by it.
+    fn own_name(&self, member: &Member, cx: &Context<Self>) -> AnyElement {
+        let me = actor(cx);
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_8())
+            .px(theme::s_12())
+            .pb(theme::s_8());
+        let (name, initials) = (me.name.trim(), me.initials.trim());
+        let is_same = member.name == name && member.initials == initials;
+        if is_same || name.is_empty() || initials.is_empty() {
+            return row
+                .child(self.name_settings("member-name-settings"))
+                .into_any_element();
+        }
+        let says = t!("project.name_differs", name = name, initials = initials);
+        let says = says.into_owned();
+        row.child(spoken::text_line(
+            "member-name-differs",
+            div().min_w_0().child(says.clone()),
+            says,
+        ))
+        .child(
+            Button::new("member-name-take", t!("project.name_take").into_owned())
+                .key_stop()
+                .variant(ButtonVariant::Primary)
+                .size(ButtonSize::Small)
+                .on_click(cx.listener(|pane, _: &ClickEvent, window, cx| {
+                    pane.correct_name(window, cx);
+                })),
+        )
+        .child(self.name_settings("member-name-settings"))
+        .into_any_element()
+    }
+
     /// The button that shows a role and opens the list of them.
     fn role_button(member: &Member, role: Role, cx: &Context<Self>) -> Button {
         let account = member.account.clone();
@@ -212,6 +283,9 @@ impl ProjectPane {
                     .child(who)
                     .child(role),
             );
+            if is_me && project.state.archived.is_none() {
+                table = table.child(self.own_name(member, cx));
+            }
         }
         let about = t!("project.members_desc").into_owned();
         Some(
@@ -286,15 +360,7 @@ impl ProjectPane {
         };
         let me = actor(cx);
         let asks = t!("project.ask_as", name = me.name, initials = me.initials);
-        let settings = self.workspace.clone();
-        let settings = Button::new("role-settings", t!("project.ask_change").to_string())
-            .key_stop()
-            .size(ButtonSize::Small)
-            .on_click(move |_, window: &mut Window, cx: &mut App| {
-                let _ = settings.update(cx, |workspace, cx| {
-                    workspace.open_settings_page_projects(window, cx);
-                });
-            });
+        let settings = self.name_settings("role-settings");
         div()
             .p(theme::s_16())
             .flex()

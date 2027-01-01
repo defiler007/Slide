@@ -9,8 +9,9 @@
 use std::path::PathBuf;
 
 use arke_project::{
-    Actor, Error, HistoryEvent, MemberStatus, Role, approve_member, archive_project,
-    create_project, load_history, load_project, request_role, set_member_role,
+    Actor, Error, HistoryEvent, MemberStatus, Role, approve_member, archive_project, correct_name,
+    create_project, docs_dir, load_history, load_project, load_signoffs, request_role,
+    set_member_role, set_sign_mark,
 };
 
 fn actor(account: &str, initials: &str) -> Actor {
@@ -160,4 +161,76 @@ fn an_archived_project_only_takes_in_who_is_waiting() {
         let refused = office.set(maria, eleni, role);
         assert!(matches!(refused, Err(Error::Archived)), "{role:?}");
     }
+}
+
+fn renamed(who: &Actor, name: &str, initials: &str) -> Actor {
+    Actor {
+        name: name.into(),
+        initials: initials.into(),
+        ..who.clone()
+    }
+}
+
+#[test]
+fn a_member_corrects_their_own_name() {
+    let office = Office::new();
+    let (root, eleni) = (&office.root, &office.eleni);
+    let right = renamed(eleni, " Eleni P. ", "EP");
+    let refused = correct_name(root, &right);
+    assert!(matches!(refused, Err(Error::NotMember)), "still waiting");
+    office
+        .set(&office.maria, eleni, Some(Role::Reviewer))
+        .unwrap();
+    let file = docs_dir(root).join("memo.txt");
+    std::fs::write(&file, "text").unwrap();
+    set_sign_mark(root, &file, eleni, "reviewer", true).unwrap();
+
+    let state = correct_name(root, &right).unwrap();
+    let member = state.member(&eleni.account).unwrap();
+    assert_eq!(
+        (member.name.as_str(), member.initials.as_str(), member.role),
+        ("Eleni P.", "EP", Role::Reviewer)
+    );
+    assert_eq!(load_project(root).unwrap().state, state);
+    let told = office.last("member_name");
+    assert_eq!(
+        told.detail,
+        "changed the name of eleni (EL) to Eleni P. (EP)"
+    );
+    assert_eq!(told.initials, "EL", "under the name until then");
+    // What was signed stays as it was signed, and is still hers to take back.
+    let signed = |initials: &str| {
+        let signs = load_signoffs(root);
+        serde_json::to_string(&signs).unwrap().contains(initials)
+    };
+    assert!(signed("\"EL\"") && !signed("\"EP\""));
+    set_sign_mark(root, &file, &right, "reviewer", false).unwrap();
+    set_sign_mark(root, &file, &right, "reviewer", true).unwrap();
+    assert!(signed("\"EP\"") && !signed("\"EL\""));
+
+    // Nobody else becomes what she was, but she may be it again.
+    let other = request_role(root, &actor("elias", "el"), Role::Preparer);
+    assert!(matches!(other, Err(Error::InitialsTaken)));
+    correct_name(root, eleni).unwrap();
+    let other = request_role(root, &actor("epp", "EP"), Role::Preparer);
+    assert!(matches!(other, Err(Error::InitialsTaken)));
+}
+
+#[test]
+fn nobody_takes_the_initials_of_another_or_changes_an_archive() {
+    let office = Office::new();
+    let (root, maria, eleni) = (&office.root, &office.maria, &office.eleni);
+    office.set(maria, eleni, Some(Role::Viewer)).unwrap();
+    let before = load_project(root).unwrap().state;
+    let taken = correct_name(root, &renamed(eleni, "Eleni", "ma"));
+    assert!(matches!(taken, Err(Error::InitialsTaken)));
+    for (name, initials) in [("", "EL"), ("Eleni", " ")] {
+        assert!(correct_name(root, &renamed(eleni, name, initials)).is_err());
+    }
+    let stranger = correct_name(root, &actor("nikos", "NI"));
+    assert!(matches!(stranger, Err(Error::NotMember)));
+    assert_eq!(load_project(root).unwrap().state, before);
+    archive_project(root, maria).unwrap();
+    let closed = correct_name(root, &renamed(eleni, "Eleni P.", "EL"));
+    assert!(matches!(closed, Err(Error::Archived)));
 }

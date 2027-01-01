@@ -690,6 +690,10 @@ pub fn cell_name(column: usize, row: usize) -> String {
 /// The checklists in `item`, and in `closed` the names of folders that cannot be looked into now, or
 /// that are elsewhere, where nothing answers: nobody knows what is in them.
 fn list_paths(item: &TreeItem, out: &mut Vec<PathBuf>, closed: &mut Vec<String>) {
+    if item.conflict_of.is_some() {
+        // Slide leaves it out as well, until people decided which version counts.
+        return;
+    }
     if !item.is_dir && is_list_path(&item.path) {
         out.push(item.path.clone());
     } else if (item.is_dir && item.children.is_empty() && std::fs::read_dir(&item.path).is_err())

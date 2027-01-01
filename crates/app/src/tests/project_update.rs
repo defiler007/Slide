@@ -117,6 +117,22 @@ fn updates_are_offered_picked_and_taken(cx: &mut TestAppContext) {
     wait_until_gone(cx, "library-updates");
     assert_eq!(steps(&world.here)[1].text, "Second");
     wait_until_gone(cx, "bar-library-updates");
+
+    // With nothing new known, it can be looked whether there is: it says so, or what there is.
+    say(&world.there, 1, "Third");
+    publish(&world.library);
+    wait_for_row(cx, "bar-library-check");
+    press_drawn(cx, "bar-library-check".into());
+    wait_for_row(cx, "update-row-0");
+}
+
+#[gpui::test]
+fn a_project_without_a_library_has_nothing_to_look_for(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Own");
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    let_refresh(cx);
+    assert!(cx.debug_bounds("bar-library-check").is_none());
 }
 
 #[gpui::test]
