@@ -35,7 +35,7 @@ egui = "0.37"
 log = "0.4"
 # Without `float_roundtrip` a number may come back as its neighbor.
 serde_json = { version = "1", features = ["float_roundtrip"] }
-rfd = "0.17"
+rfd = "0.18"
 getrandom = "0.3"
 notify = "8"
 
