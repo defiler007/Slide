@@ -845,11 +845,15 @@ impl Workspace {
         // GPU textures of a PdfView leak unless `release` runs while the window still exists.
         let closing = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
-            let _ = closing.update(cx, |this, cx| {
+            let asks = closing.update(cx, |this, cx| {
+                if (0..this.tabs.len()).any(|ix| this.asks_about_setup(ix, window, cx)) {
+                    return true;
+                }
                 this.settle_project_opens(cx);
                 this.release_all_pdfs(window, cx);
+                false
             });
-            true
+            !asks.unwrap_or_default()
         });
         this
     }

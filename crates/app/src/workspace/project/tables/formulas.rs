@@ -118,6 +118,8 @@ struct Opened {
     taken: Vec<ListVersion>,
     /// The results that stay as they were, for it is signed.
     kept: Vec<FrozenCell>,
+    /// How the project writes the numbers in answers.
+    numbers: Option<NumberStyle>,
     steps: Vec<Source>,
 }
 
@@ -129,6 +131,7 @@ impl Opened {
             library: list.library.clone(),
             taken: list.taken.clone(),
             kept: list.frozen.clone(),
+            numbers: list.numbers,
             steps: leaves.iter().map(Source::of).collect(),
         }
     }
@@ -139,6 +142,7 @@ impl Opened {
             && self.library == list.library
             && self.taken == list.taken
             && self.kept == list.frozen
+            && self.numbers == list.numbers
             && self.steps.len() == leaves.len()
             && self.steps.iter().zip(leaves).all(|(was, now)| was.is(now))
     }
@@ -427,7 +431,18 @@ impl ProjectPane {
         typed: &str,
         defines: bool,
     ) -> Result<String, BadFormula> {
-        let style = &self.tables.style;
+        self.stored_from(&self.tables.style, step, cell, typed, defines)
+    }
+
+    /// As [`Self::stored_text`], of what was written as in `style`.
+    fn stored_from(
+        &self,
+        style: &NumberStyle,
+        step: &str,
+        cell: &GridCell,
+        typed: &str,
+        defines: bool,
+    ) -> Result<String, BadFormula> {
         if is_formula(typed.trim()) {
             let worked = self.worked(defines);
             worked.book.read(step, &cell.id, typed.trim(), style)
@@ -448,10 +463,8 @@ impl ProjectPane {
     ) -> Result<String, BadFormula> {
         let sheet = &self.tables.sheet;
         let Some((from, source)) = source else {
-            if is_formula(value.trim()) {
-                return self.stored_text(step, cell, value, defines);
-            }
-            return Ok(sheet.stored(value, cell.setup.shape));
+            // From another program, which writes numbers and formulas as this computer does.
+            return self.stored_from(sheet, step, cell, value, defines);
         };
         if !is_formula(&source.text) {
             // Not as it is shown: that may be rounded.

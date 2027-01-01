@@ -409,6 +409,40 @@ project.history:
   pl: Historia
   uk: Історія
   el-GR: Ιστορικό
+project.history_unread:
+  en: "Entries of the history that cannot be read: %{count}"
+  zh-TW: "無法讀取的歷程記錄數：%{count}"
+  zh-CN: "无法读取的历史记录数：%{count}"
+  de: "Einträge des Verlaufs, die nicht gelesen werden können: %{count}"
+  es: "Entradas del historial que no se pueden leer: %{count}"
+  pt-BR: "Entradas do histórico que não podem ser lidas: %{count}"
+  ja: "読み取れない履歴の件数: %{count}"
+  ru: "Записи журнала, которые не удаётся прочитать: %{count}"
+  fr: "Entrées de l'historique illisibles : %{count}"
+  ko: "읽을 수 없는 기록 항목 수: %{count}"
+  th: "จำนวนรายการประวัติที่อ่านไม่ได้: %{count}"
+  vi: "Số mục lịch sử không đọc được: %{count}"
+  it: "Voci della cronologia che non si possono leggere: %{count}"
+  pl: "Wpisy historii, których nie można odczytać: %{count}"
+  uk: "Записи історії, які не вдається прочитати: %{count}"
+  el-GR: "Εγγραφές του ιστορικού που δεν διαβάζονται: %{count}"
+project.history_failed:
+  en: "The history cannot be read: %{why}"
+  zh-TW: "無法讀取歷程：%{why}"
+  zh-CN: "无法读取历史：%{why}"
+  de: "Der Verlauf kann nicht gelesen werden: %{why}"
+  es: "No se puede leer el historial: %{why}"
+  pt-BR: "Não é possível ler o histórico: %{why}"
+  ja: "履歴を読み取れません: %{why}"
+  ru: "Не удаётся прочитать журнал: %{why}"
+  fr: "Impossible de lire l'historique : %{why}"
+  ko: "기록을 읽을 수 없습니다: %{why}"
+  th: "อ่านประวัติไม่ได้: %{why}"
+  vi: "Không đọc được lịch sử: %{why}"
+  it: "Impossibile leggere la cronologia: %{why}"
+  pl: "Nie można odczytać historii: %{why}"
+  uk: "Не вдається прочитати історію: %{why}"
+  el-GR: "Το ιστορικό δεν διαβάζεται: %{why}"
 project.complete:
   en: Complete
   zh-TW: 完成

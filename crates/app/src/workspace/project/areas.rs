@@ -10,7 +10,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use gpui::{App, Context, FocusHandle, Window};
+use gpui::{App, Context, FocusHandle, MouseDownEvent, Window};
 
 use super::{ProjectPane, is_group_path};
 
@@ -20,8 +20,8 @@ pub(super) struct Areas {
     pub(super) tree: FocusHandle,
     /// The steps and the boxes that select them, by id.
     steps: RefCell<HashMap<String, FocusHandle>>,
-    /// The person went to the steps by key, or deleted some: with none selected, Delete must not
-    /// take the item that is selected in the tree.
+    /// The person went to the steps, or deleted some: with none selected, Delete must not take the
+    /// item that is selected in the tree.
     pub(super) on_steps: bool,
 }
 
@@ -53,14 +53,22 @@ pub(super) fn select_box(step: &str) -> String {
 }
 
 impl ProjectPane {
+    /// The mouse was pressed beside the tree: with a checklist there the keys are for that, and not
+    /// for what is still selected in the tree.
+    pub(super) fn went_to_steps(
+        &mut self,
+        _: &MouseDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.checklist.is_some() && !self.is_searching(cx) {
+            self.areas.on_steps = true;
+        }
+    }
+
     /// Whether the keyboard is in the tree beside an open checklist.
     pub(super) fn in_tree(&self, window: &Window) -> bool {
         self.areas.tree.is_focused(window)
-    }
-
-    /// Whether the keyboard is on the page itself or in its tree, and in no control.
-    pub(super) fn on_page(&self, window: &Window) -> bool {
-        self.focus.is_focused(window) || self.in_tree(window)
     }
 
     /// Whether Delete and the keys to copy, cut and paste are for what is selected in the tree.
