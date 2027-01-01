@@ -103,7 +103,7 @@ impl ProjectPane {
     }
 
     /// Whether the tree and a checklist are beside each other, for F6 to go between them.
-    fn has_areas(&self) -> bool {
+    pub(super) fn has_areas(&self) -> bool {
         !self.alone && self.checklist.is_some() && !self.page_covered()
     }
 
@@ -150,23 +150,28 @@ impl ProjectPane {
     }
 
     /// Selects `beside`, the row to go on from, once `gone` is deleted, if that was selected.
-    pub(super) fn select_beside(&mut self, gone: &Path, beside: Option<PathBuf>) {
+    pub(super) fn select_beside(&mut self, gone: &[PathBuf], beside: Option<PathBuf>) {
         let held = self.selected.as_ref();
-        if held.is_none_or(|held| arke_core::path::is_within(held, gone)) {
+        if held.is_none_or(|held| is_in_any(held, gone)) {
             self.selected = beside;
             self.presented = None;
         }
     }
 
-    /// The row under the one of `gone`, or else the one above. It is asked before that is deleted:
+    /// The row under those of `gone`, or else the one above. It is asked before they are deleted:
     /// the tree can be read anew before the deletion is told of.
-    pub(super) fn row_beside(&self, gone: &Path) -> Option<PathBuf> {
+    pub(super) fn row_beside(&self, gone: &[PathBuf]) -> Option<PathBuf> {
         let rows = self.visible_tree_rows();
         let mut rows: Vec<PathBuf> = rows.into_iter().map(|(path, _, _)| path).collect();
         rows.retain(|path| !is_group_path(path));
-        let at = rows.iter().position(|path| path == gone)?;
-        let inside = |path: &&PathBuf| arke_core::path::is_within(path, gone);
-        let below = rows[at + 1..].iter().find(|path| !inside(path));
-        below.or_else(|| rows[..at].last()).cloned()
+        let at = rows.iter().rposition(|path| gone.contains(path))?;
+        let stays = |path: &&PathBuf| !is_in_any(path, gone);
+        let below = rows[at + 1..].iter().find(stays);
+        below.or_else(|| rows[..at].iter().rfind(stays)).cloned()
     }
+}
+
+fn is_in_any(path: &Path, folders: &[PathBuf]) -> bool {
+    let mut folders = folders.iter();
+    folders.any(|folder| arke_core::path::is_within(path, folder))
 }

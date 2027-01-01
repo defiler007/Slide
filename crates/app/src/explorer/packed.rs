@@ -43,22 +43,24 @@ impl Explorer {
         self.with_copies(
             paths,
             mode == FileOpen::Default,
-            move |shell, copies| {
+            move |shell, places, copies| {
                 // local_copies uses the shared download cache. Copies outlive this worker
                 // and are pruned on a later startup, not when the viewer starts reading.
                 let (pdfs, copies): (Vec<_>, Vec<_>) = copies
                     .into_iter()
-                    .partition(|p| view_pdfs && crate::workspace::pdf::disk_pdf(p));
+                    .zip(places)
+                    .partition(|(p, _)| view_pdfs && crate::workspace::pdf::disk_pdf(p));
                 if !pdfs.is_empty() {
                     let _ = tx.send(AppEvent::PackedPdfs {
                         generation,
-                        paths: pdfs,
+                        copies: pdfs,
                         first_here: mode != FileOpen::NewTab,
                     });
                 }
+                let copies = copies.into_iter().map(|(copy, _)| copy);
                 // As for any file: what opens with Arke itself isn't handed over (#913).
                 let (ours, copies): (Vec<_>, Vec<_>) =
-                    copies.into_iter().partition(|p| shell.opens_with_arke(p));
+                    copies.partition(|p| shell.opens_with_arke(p));
                 for path in ours {
                     mode.handle_self_association(shell, &path)?;
                 }
@@ -85,7 +87,7 @@ impl Explorer {
         self.with_copies(
             vec![path],
             false,
-            move |shell, copies| {
+            move |shell, _, copies| {
                 copies
                     .iter()
                     .try_for_each(|copy| shell.choose_app(copy, owner))
@@ -99,7 +101,7 @@ impl Explorer {
         self.with_copies(
             vec![path],
             false,
-            move |_, copies| {
+            move |_, _, copies| {
                 let args = copies
                     .iter()
                     .map(|copy| arke_platform::terminal::argument(&app, copy.clone().into()));
@@ -112,14 +114,16 @@ impl Explorer {
         );
     }
 
-    /// Unpacks the files `paths`, asking for a password if it takes one, and gives their copies to
-    /// `then`, in the background. What goes wrong is told as for opening them. `enter`: archives
-    /// Arke opens as folders are gone into instead.
+    /// Unpacks the files `paths`, asking for a password if it takes one, and gives them and their
+    /// copies, in one order, to `then`, in the background. What goes wrong is told as for opening
+    /// them. `enter`: archives Arke opens as folders are gone into instead.
     fn with_copies(
         &self,
         paths: Vec<PathBuf>,
         enter: bool,
-        then: impl FnOnce(&dyn Shell, Vec<PathBuf>) -> Result<(), ShellError> + Send + 'static,
+        then: impl FnOnce(&dyn Shell, Vec<PathBuf>, Vec<PathBuf>) -> Result<(), ShellError>
+        + Send
+        + 'static,
         cx: &mut App,
     ) {
         const VERB: &str = "op.extract";
@@ -164,7 +168,7 @@ impl Explorer {
                 // The password was given for it, if it takes one: the preview may go on too.
                 let _ = tx.send(AppEvent::ArchiveUnlocked);
             }
-            let result = copies.and_then(|copies| then(&*shell, copies));
+            let result = copies.and_then(|copies| then(&*shell, paths, copies));
             match result {
                 Ok(()) => say_copies_stay_copies(&first, &tx),
                 Err(error) if error.is_cancelled() => {}

@@ -70,6 +70,12 @@ impl Follower {
         }
     }
 
+    /// Each item was at its first path and is at its second now. For what isn't a file operation,
+    /// such as the moves in a project.
+    pub(crate) fn moved(&self, pairs: Vec<(PathBuf, PathBuf)>) {
+        self.tell(Went::Moved(pairs));
+    }
+
     /// The operation `op` ended in `result`, undone by `undo`; `copies` says which copy is of
     /// which source.
     pub(crate) fn done(

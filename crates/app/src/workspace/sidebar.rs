@@ -1186,7 +1186,7 @@ impl Workspace {
     /// [`Self::tab_tip`] from `pages`, the [`Self::pane_pages`] of `tab`.
     fn tip_of(tab: &Tab, pages: &[Option<(String, Icon)>], cx: &App) -> Option<String> {
         if let Some(pdf) = &tab.pdf {
-            return Some(arke_core::path::shown_text(&pdf.path));
+            return Some(arke_core::path::shown_text(pdf.shown_path()));
         }
         if let Some(project) = &tab.project {
             return Some(arke_core::path::shown_text(&project.read(cx).path));

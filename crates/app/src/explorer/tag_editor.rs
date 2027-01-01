@@ -138,7 +138,7 @@ impl Explorer {
         window.focus(&name.focus_handle(cx), cx);
         self.confirm_dialog.tag_editor = Some(Box::new(Editor {
             tags: crate::tags::tags(cx),
-            selected: [0; 4],
+            selected: [0, NO_EMOJI, 0, 0],
             groups: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             extra_emoji: None,
             extra_color: None,
@@ -367,7 +367,7 @@ impl Editor {
     fn emoji(&self) -> &str {
         self.emojis()
             .nth(self.selected[Group::Emoji as usize])
-            .unwrap_or(EMOJIS[0])
+            .unwrap_or_default()
     }
 
     fn color(&self) -> u32 {
@@ -384,7 +384,7 @@ impl Editor {
         if let Group::Tags = group {
             self.scroll.scroll_to_item(index);
             let tag = self.tag().cloned();
-            self.choose_emoji(tag.as_ref().map_or(EMOJIS[0], |t| t.emoji.as_str()));
+            self.choose_emoji(tag.as_ref().map_or("", |t| t.emoji.as_str()));
             self.choose_color(
                 tag.as_ref()
                     .map_or(theme::ACCENT_PRESETS[0].1, |t| rgb_of(t.color)),
@@ -452,7 +452,14 @@ impl Editor {
                     .when(!gallery, |d| d.tooltip(crate::workspace::tooltip(text)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         if let Some(editor) = &mut this.confirm_dialog.tag_editor {
-                            editor.pick(group, index, cx);
+                            // Once more on the emoji that is chosen takes it away.
+                            let again = editor.selected[group as usize] == index;
+                            if again && matches!(group, Group::Emoji) {
+                                editor.choose_emoji("");
+                                cx.notify();
+                            } else {
+                                editor.pick(group, index, cx);
+                            }
                             if gallery {
                                 this.accept_tag_choice(window, cx);
                                 return;

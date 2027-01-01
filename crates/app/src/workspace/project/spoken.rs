@@ -170,7 +170,8 @@ impl ProjectPane {
             return row;
         };
         let path = item.path.clone();
-        let selected = self.selected.as_ref() == Some(&path);
+        let selected = self.is_picked(&path);
+        let leads = self.selected.as_ref() == Some(&path);
         let folds = item.is_dir && !item.children.is_empty();
         let open = folds && !self.collapsed.contains(&path);
         let key = row_key(&path);
@@ -180,7 +181,7 @@ impl ProjectPane {
             .aria_selected(selected)
             .a11y_tree_row(open.then_some(&key), nest.parent.as_ref())
             // It is where the arrow keys are, while they are not in the open checklist.
-            .when(selected && self.reads_tree(), |row| {
+            .when(leads && self.reads_tree(), |row| {
                 row.aria_active_descendant()
             })
             .when(folds, |row| {

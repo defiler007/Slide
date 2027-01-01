@@ -207,10 +207,6 @@ fn a_place_is_in_its_folder_and_a_root_in_its_archive() {
     assert_eq!(place("/pack.zip", "").folder_above(), Some(disk("/")));
     assert_eq!(holding_file(&item.to_path()), disk("/docs/pack.zip"));
     assert_eq!(holding_file(&disk("/docs")), disk("/docs"));
-    assert_eq!(
-        item.with_file(&disk("/new/pack.zip")),
-        Some(place("/new/pack.zip", "photos/a.jpg"))
-    );
 }
 
 /// [`crate::path`], which the app asks, knows places in archives.

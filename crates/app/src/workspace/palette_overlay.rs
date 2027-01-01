@@ -135,7 +135,12 @@ impl Workspace {
                 continue;
             }
             if let Some(pdf) = tab.pdf.as_ref() {
-                push(shown_text(&pdf.path), None, Target::Tab(ix), Source::Tab);
+                push(
+                    shown_text(pdf.shown_path()),
+                    None,
+                    Target::Tab(ix),
+                    Source::Tab,
+                );
             } else if let Some(project) = tab.project.as_ref() {
                 let path = &project.read(cx).path;
                 push(shown_text(path), None, Target::Tab(ix), Source::Tab);

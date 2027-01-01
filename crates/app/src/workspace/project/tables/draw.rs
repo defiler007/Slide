@@ -19,7 +19,7 @@ use gpui::{
 };
 
 use super::super::rules::MarkTip;
-use super::super::{ProjectPane, spoken, tag_color, tag_mark, type_label};
+use super::super::{ProjectPane, spoken, tag_color, tag_marks, tag_name, type_label};
 use super::formulas::fault_text;
 use super::{Access, Block, Editor, Picked, Resize, Shown};
 use crate::a11y::{self, A11yExt as _};
@@ -857,10 +857,14 @@ impl ProjectPane {
         let frozen = worked.frozen(frame.step, &cell.id);
         let frozen = frozen.filter(|_| !cell.hidden);
         out = out.children(frozen.map(|_| Self::frozen_sign(frame.step, cell)));
+        let filled = self.filled_sign(frame, cell);
         if frame.access == Access::Define {
-            out = out.children(self.tag_sign(frame.step, cell));
+            // Off a number, which is at the right, if that corner is free.
+            let at_left = look.side == Align::Right && filled.is_none();
+            let width = frame.widths[place.1];
+            out = out.children(self.tag_sign(frame.step, cell, width, at_left));
         }
-        out = out.children(self.filled_sign(frame, cell));
+        out = out.children(filled);
         let wanted = cell.setup.required == Some(true)
             && cell.is_open()
             && (frame.access == Access::Define || cell.figure == Figure::Empty);
@@ -1011,15 +1015,24 @@ impl ProjectPane {
         )
     }
 
-    /// The sign that a cell has tags, with their names. Only its author sees it.
-    fn tag_sign(&self, step: &str, cell: &GridCell) -> Option<AnyElement> {
+    /// The signs of the tags that a cell of this `width` has, with their names. Only its author
+    /// sees them.
+    fn tag_sign(
+        &self,
+        step: &str,
+        cell: &GridCell,
+        width: f32,
+        at_left: bool,
+    ) -> Option<AnyElement> {
         let tags = self.project_tags().iter();
-        let tags: Vec<_> = tags.filter(|tag| cell.tags.contains(&tag.id)).collect();
-        let first = tags.first()?;
-        let names: Vec<String> = tags
-            .iter()
-            .map(|tag| format!("{} {}", tag.emoji, tag.name))
+        let tags: Vec<_> = tags
+            .filter(|tag| cell.tags.contains(&tag.id))
+            .cloned()
             .collect();
+        if tags.is_empty() {
+            return None;
+        }
+        let names: Vec<String> = tags.iter().map(tag_name).collect();
         let id = format!("table-tags-{step}-{}.{}", cell.id.row, cell.id.column);
         Some(
             div()
@@ -1027,8 +1040,9 @@ impl ProjectPane {
                 .debug_selector(move || id)
                 .absolute()
                 .bottom_0()
-                .right_0()
-                .child(tag_mark(first, 11.))
+                .when(at_left, gpui::Styled::left_0)
+                .when(!at_left, gpui::Styled::right_0)
+                .child(tag_marks(&tags, 11., width / 2.))
                 .tooltip_below(names.join("\n"))
                 .into_any_element(),
         )

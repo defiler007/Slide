@@ -351,9 +351,10 @@ fn tag_editor_creates_edits_and_confirms_deletion(cx: &mut gpui::TestAppContext)
     let catalogue = |cx: &mut VisualTestContext| cx.update(|_, cx| super::slide_tags::all(cx));
     open(cx);
     cx.simulate_input("Review");
-    // Pass each picker button to reach its quick choices. Arrows pick the next preset.
+    // Pass each picker button to reach its quick choices. Arrows pick the next preset; the first
+    // one is after no emoji, which a new tag has.
     cx.simulate_keystrokes(
-        "tab tab right tab tab right shift-tab shift-tab shift-tab shift-tab enter",
+        "tab tab right right tab tab right shift-tab shift-tab shift-tab shift-tab enter",
     );
     cx.run_until_parked();
     let created = catalogue(cx)

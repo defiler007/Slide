@@ -5,6 +5,7 @@
 //! A PDF can own a new tab or cover the current tab until Back. Leaving the viewer calls
 //! [`PdfView::release`] so the viewer's GPU textures are freed.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -66,6 +67,8 @@ mod save_ocr;
 )]
 pub(super) struct PdfPane {
     pub(super) path: PathBuf,
+    /// Where the PDF is, if `path` is a copy of it ([`note_copy`]).
+    place: Option<PathBuf>,
     pub(super) view: Entity<PdfView>,
     /// Keyboard focus while this tab is shown, so workspace keys such as Ctrl+P still run.
     focus: FocusHandle,
@@ -166,6 +169,35 @@ enum PdfZoom {
 pub(crate) static PDF_PRINT_FOR_TEST: parking_lot::Mutex<Option<PathBuf>> =
     parking_lot::Mutex::new(None);
 
+/// The PDFs in archives that a copy was made of to show them: that copy, by its key, and where the
+/// PDF itself is. The copy keeps the name that it was made with.
+#[derive(Default)]
+struct Copies(HashMap<String, PathBuf>);
+
+impl gpui::Global for Copies {}
+
+/// The file at `copy` was made to show the PDF at `place`, which is in an archive.
+pub(crate) fn note_copy(copy: &Path, place: PathBuf, cx: &mut gpui::App) {
+    let copies = &mut cx.default_global::<Copies>().0;
+    copies.insert(arke_core::path::key(copy), place);
+}
+
+/// What is shown as a copy goes along where `renames` says that it is now.
+pub(super) fn copies_follow(renames: &Renames, cx: &mut gpui::App) {
+    if cx.has_global::<Copies>() {
+        for place in cx.global_mut::<Copies>().0.values_mut() {
+            if let Some(now) = renames.rebased(place) {
+                *place = now;
+            }
+        }
+    }
+}
+
+fn place_of_copy(path: &Path, cx: &gpui::App) -> Option<PathBuf> {
+    let copies = cx.try_global::<Copies>()?;
+    copies.0.get(&arke_core::path::key(path)).cloned()
+}
+
 /// A `.pdf` on this PC's file system: not in an archive, not on a server or a phone.
 pub(crate) fn disk_pdf(path: &Path) -> bool {
     !arke_core::site::off_disk(path)
@@ -214,9 +246,15 @@ impl PdfPane {
         }
     }
 
+    /// Where the PDF is, for showing: one in an archive is open as a copy.
+    pub(super) fn shown_path(&self) -> &Path {
+        self.place.as_ref().unwrap_or(&self.path)
+    }
+
     pub(super) fn title(&self) -> String {
-        self.path.file_name().map_or_else(
-            || self.path.to_string_lossy().into_owned(),
+        let path = self.shown_path();
+        path.file_name().map_or_else(
+            || path.to_string_lossy().into_owned(),
             |name| name.to_string_lossy().into_owned(),
         )
     }
@@ -415,9 +453,11 @@ impl Workspace {
             cx.on_focus(&input, window, |_, _, cx| cx.notify()),
             cx.on_blur(&input, window, |_, _, cx| cx.notify()),
         ];
+        let place = place_of_copy(&path, cx);
         if let Some(tab) = self.tabs.get_mut(ix) {
             tab.pdf = Some(PdfPane {
                 path,
+                place,
                 view,
                 focus: cx.focus_handle(),
                 comments: Vec::new(),
@@ -482,9 +522,16 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         for ix in 0..self.tabs.len() {
-            let Some(pdf) = &self.tabs[ix].pdf else {
+            let Some(pdf) = &mut self.tabs[ix].pdf else {
                 continue;
             };
+            if let Some(place) = &mut pdf.place {
+                if let Some(now) = renames.rebased(place) {
+                    *place = now;
+                    cx.notify();
+                }
+                continue;
+            }
             let now = renames.rebased(&pdf.path);
             let Some(now) = now.filter(|now| !arke_core::site::off_disk(now)) else {
                 continue;

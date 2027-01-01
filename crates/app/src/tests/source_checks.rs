@@ -1887,6 +1887,11 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "workspace/pdf.rs Copies",
+        "where the PDFs are that were opened out of an archive, for a tab that opens on one; an \
+         open tab keeps its own, which follows renames",
+    ),
+    (
         "explorer/ahead.rs OpeningList",
         "the folder listed for a window being opened, until its pane takes it; never drawn",
     ),

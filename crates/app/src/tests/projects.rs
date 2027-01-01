@@ -3679,7 +3679,7 @@ fn a_group_left_without_steps_takes_them_again(cx: &mut TestAppContext) {
 }
 
 /// Presses the left button at `from`, takes it to `to` and lets go, as a hand does.
-fn drag_over(
+pub(super) fn drag_over(
     cx: &mut VisualTestContext,
     from: gpui::Point<gpui::Pixels>,
     to: gpui::Point<gpui::Pixels>,

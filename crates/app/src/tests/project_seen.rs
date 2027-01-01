@@ -156,6 +156,17 @@ fn the_names_of_tags_are_read_in_any_color(cx: &mut TestAppContext) {
         cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(900.)));
         wait_for_row(cx, "project-row-marked.txt");
         let_refresh(cx);
+        // Only their signs are there until the column is wide enough for both names.
+        let signs = tags.map(|tag| super::projects::drawn(format!("tag-sign-{tag}")));
+        assert!(signs.iter().all(|sign| cx.debug_bounds(sign).is_some()));
+        let edge = bounds(cx, "project-col-resize-tags").center();
+        let (left, none) = (gpui::MouseButton::Left, gpui::Modifiers::none());
+        let wider = edge + gpui::point(gpui::px(120.), gpui::px(0.));
+        cx.simulate_mouse_down(edge, left, none);
+        cx.simulate_mouse_move(wider, left, none);
+        cx.simulate_mouse_up(wider, left, none);
+        let_refresh(cx);
+        assert!(signs.iter().all(|sign| cx.debug_bounds(sign).is_none()));
         let is_tag = |what: &What| matches!(what, What::Letter('Q'));
         is_seen_in_the_tree(eye, cx, (2, 4.5), is_tag);
         press_drawn(cx, "project-row-marked.txt".into());

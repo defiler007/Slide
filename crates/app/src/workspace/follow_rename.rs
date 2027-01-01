@@ -32,12 +32,12 @@ impl Renames {
     }
 
     /// Where `path` is now: `Some` when it, or a folder above it, was renamed. A place in an
-    /// archive goes along with the archive file.
+    /// archive goes along with the archive, which may be in another one itself.
     pub(crate) fn rebased(&self, path: &Path) -> Option<PathBuf> {
         if let Some(place) = ArchivePath::from_path(path)
-            && let Some(file) = self.rebased(place.file())
+            && let Some(archive) = self.rebased(&place.archive())
         {
-            return place.with_file(&file).map(|place| place.to_path());
+            return ArchivePath::new(&archive, place.inner()).map(|place| place.to_path());
         }
         let (ancestor, to) = path
             .ancestors()
@@ -107,6 +107,7 @@ impl Workspace {
 
 /// Every window's panes and tree follow the renames, given as `pairs` too.
 fn windows_follow(renames: &Renames, pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
+    super::pdf::copies_follow(renames, cx);
     for window in cx.windows() {
         if let Some(workspace) = window.downcast::<Workspace>() {
             let _ = workspace.update(cx, |ws, window, cx| {
@@ -129,6 +130,7 @@ pub(crate) fn follow_rename_everywhere(from: &Path, to: &Path, cx: &mut App) {
 pub(crate) fn pdfs_follow_moves(pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
     let renames = Renames::new(pairs.iter().map(|(from, to)| (&**from, &**to)));
     let renames = renames.without_reused_names();
+    super::pdf::copies_follow(&renames, cx);
     for window in cx.windows() {
         if let Some(workspace) = window.downcast::<Workspace>() {
             let _ = workspace.update(cx, |ws, window, cx| ws.pdfs_follow(&renames, window, cx));
@@ -225,5 +227,17 @@ mod tests {
         }
         let other = Renames::new([(Path::new(r"C:\docs\a.zip"), Path::new(r"C:\docs\b.zip"))]);
         assert_eq!(other.rebased(place), None);
+        // And one in an archive in an archive, when either of them does.
+        let new = |archive: &Path, inner| ArchivePath::new(archive, inner).unwrap().to_path();
+        let outer = Path::new(r"C:\docs\pack.zip");
+        let (was, now) = (new(outer, "in/old.zip"), new(outer, "in/new.zip"));
+        let page = new(&was, "a/page.pdf");
+        let renames = Renames::new([(&*was, &*now)]);
+        assert_eq!(renames.rebased(&page), Some(new(&now, "a/page.pdf")));
+        assert_eq!(renames.rebased(&new(&was, "")), Some(new(&now, "")));
+        let to = Path::new(r"C:\docs\new.zip");
+        let renames = Renames::new([(outer, to)]);
+        let moved = new(&new(to, "in/old.zip"), "a/page.pdf");
+        assert_eq!(renames.rebased(&page), Some(moved));
     }
 }

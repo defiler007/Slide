@@ -288,15 +288,6 @@ impl ArchivePath {
         })
     }
 
-    /// The same place in the archive file `file`: it was renamed or moved. `None` as for
-    /// [`Self::new`].
-    pub fn with_file(&self, file: &Path) -> Option<Self> {
-        Some(Self {
-            file: archive_file(file)?,
-            levels: self.levels.clone(),
-        })
-    }
-
     /// The canonical path form.
     pub fn to_path(&self) -> PathBuf {
         PathBuf::from(self.to_string())

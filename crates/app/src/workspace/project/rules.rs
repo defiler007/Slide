@@ -656,18 +656,21 @@ impl ProjectPane {
     }
 
     /// How many items in the folder at `path` the rules keep out of sight now.
-    pub(super) fn hidden_inside(&self, path: &Path) -> usize {
+    pub(super) fn hidden_inside(&self, paths: &[PathBuf]) -> usize {
         if self.show_all_steps {
             return 0;
         }
         let judged = self.judged();
-        let inside = |item: &&PathBuf| item.as_path() != path && item.starts_with(path);
+        let inside = |item: &&PathBuf| {
+            let mut paths = paths.iter();
+            paths.any(|path| *item != path && item.starts_with(path))
+        };
         judged.items.iter().filter(inside).count()
     }
 
     /// The same in words, if there are any.
-    pub(super) fn hidden_inside_line(&self, path: &Path) -> Option<AnyElement> {
-        let count = self.hidden_inside(path);
+    pub(super) fn hidden_inside_line(&self, paths: &[PathBuf]) -> Option<AnyElement> {
+        let count = self.hidden_inside(paths);
         (count > 0).then(|| {
             div()
                 .debug_selector(|| "hidden-inside".to_owned())
@@ -678,15 +681,18 @@ impl ProjectPane {
         })
     }
 
-    /// Who signed the item at `path` or anything in it.
-    pub(super) fn signed_by(&self, path: &Path) -> Vec<String> {
+    /// Who signed the items at `paths` or anything in them.
+    pub(super) fn signed_by(&self, paths: &[PathBuf]) -> Vec<String> {
         let Some(project) = self.project.as_ref() else {
             return Vec::new();
         };
-        let key = item_key(&project.root, path);
+        let keys = paths.iter().map(|path| item_key(&project.root, path));
+        let keys: Vec<String> = keys.collect();
         let here = |held: &&String| {
-            let inside = held.strip_prefix(&key);
-            inside.is_some_and(|inside| inside.is_empty() || inside.starts_with('/'))
+            keys.iter().any(|key| {
+                let inside = held.strip_prefix(key);
+                inside.is_some_and(|inside| inside.is_empty() || inside.starts_with('/'))
+            })
         };
         let mut names: Vec<String> = Vec::new();
         for held in self.signoffs.keys().filter(here) {
@@ -701,8 +707,8 @@ impl ProjectPane {
     }
 
     /// The same in words, if anybody did: these sign-offs are deleted with it.
-    pub(super) fn signed_by_line(&self, path: &Path) -> Option<AnyElement> {
-        let mut names = self.signed_by(path);
+    pub(super) fn signed_by_line(&self, paths: &[PathBuf]) -> Option<AnyElement> {
+        let mut names = self.signed_by(paths);
         if names.len() > NAMES_TOLD {
             names.truncate(NAMES_TOLD);
             names.push("…".to_owned());
@@ -1931,10 +1937,7 @@ pub(crate) fn rule_line_with(
     }));
     for tag in &rule.tags {
         let held = tags.iter().find(|held| held.id == *tag);
-        parts.push(held.map_or_else(
-            || t!("project.rule_gone").into_owned(),
-            |held| format!("{} {}", held.emoji, held.name),
-        ));
+        parts.push(held.map_or_else(|| t!("project.rule_gone").into_owned(), super::tag_name));
     }
     format!("{when} → {action}: {}", parts.join(", "))
 }

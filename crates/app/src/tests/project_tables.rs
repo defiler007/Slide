@@ -2786,6 +2786,66 @@ fn a_cell_shows_the_emoji_of_its_tag(cx: &mut TestAppContext) {
     assert!(!shows(tags[1]));
 }
 
+/// A cell with several tags shows up to three of them, a narrow one fewer.
+#[gpui::test]
+fn a_cell_shows_several_of_its_tags(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (root, me) = (&sheet.project.root, project_actor());
+    let mut tags = Vec::new();
+    for (name, emoji) in [("Cash", "🔥"), ("Tax", ""), ("Late", "⏳"), ("Old", "📚")] {
+        let state = arke_project::save_project_tag(root, &me, None, name, emoji, 1).unwrap();
+        tags.push(state.tags.last().unwrap().id);
+    }
+    let cell = sheet.id("B2");
+    let column = cell.column.clone();
+    arke_project::set_cell_tags(&sheet.list, &sheet.step, &[cell], &tags, None, &me).unwrap();
+    for (width, shown) in [(160, 3), (40, 1)] {
+        let edit = [arke_project::TableEdit::Width(column.clone(), Some(width))];
+        arke_project::edit_table(&sheet.list, &sheet.step, &edit, &me).unwrap();
+        let (_ws, _view, _shell, cx) = sheet.open(cx);
+        press_drawn(cx, "bar-author-mode".into());
+        let mut is_drawn = |id: String| cx.debug_bounds(drawn(id)).is_some();
+        let count = tags.iter().filter(|tag| {
+            is_drawn(format!("tag-mark-{tag}")) || is_drawn(format!("tag-sign-{tag}"))
+        });
+        assert_eq!(count.count(), shown, "{width} wide");
+    }
+}
+
+/// A tag gets an emoji only if one is chosen, and the chosen one can be taken away again.
+#[gpui::test]
+fn a_tag_is_made_without_an_emoji(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    let emojis = || {
+        let held = arke_project::load_project(&sheet.project.root).unwrap();
+        let tags = held.state.tags.into_iter();
+        tags.map(|tag| (tag.name, tag.emoji)).collect::<Vec<_>>()
+    };
+    right_click(cx, sheet.at("B2"));
+    press_drawn(cx, "cell-menu-tags".into());
+    for (ix, (name, clicks)) in [("Star", 1), ("Plain", 0), ("Cleared", 2)]
+        .into_iter()
+        .enumerate()
+    {
+        cx.simulate_input(name);
+        for _ in 0..clicks {
+            press_drawn(cx, "tag-emoji-1".into());
+        }
+        press_drawn(cx, "tag-add".into());
+        wait_for(cx, name, || emojis().len() == ix + 1);
+        // The dialog has it a moment after the project.
+        let_refresh(cx);
+    }
+    let made = emojis();
+    let made: Vec<_> = made
+        .iter()
+        .map(|(name, emoji)| (&**name, &**emoji))
+        .collect();
+    assert_eq!(made, [("Star", "⭐"), ("Plain", ""), ("Cleared", "")]);
+}
+
 #[gpui::test]
 fn a_tag_is_deleted_from_the_dialog(cx: &mut TestAppContext) {
     let sheet = Sheet::new();

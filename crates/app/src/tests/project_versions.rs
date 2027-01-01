@@ -106,17 +106,15 @@ fn an_open_checklist_closes_and_is_deleted_with_what_was_typed(cx: &mut TestAppC
     let (_ws, _view, shell, cx) = open_ready_project(cx, dir.path(), &project);
     open_planning(cx, &step);
     type_comment(cx, &step, "Typed last");
-    let kept = list.clone();
     let typed = Arc::new(Mutex::new(String::new()));
     delete_by_menu(cx, "project-row-Planning.list");
     wait_for(cx, "it is deleted", || {
-        let ops = shell.ops.lock();
-        let deleted = ops.iter().any(|op| match op {
-            FileOp::Delete { paths, .. } => *paths == [kept.clone()],
+        let deleted = shell.ops.lock().iter().any(|op| match op {
+            FileOp::Delete { paths, .. } => paths.as_slice() == [list.as_path()],
             _ => false,
         });
-        if deleted && typed.lock().is_empty() && kept.is_file() {
-            *typed.lock() = first_step(&kept).answer.comment;
+        if deleted && typed.lock().is_empty() && list.is_file() {
+            *typed.lock() = first_step(&list).answer.comment;
         }
         deleted
     });

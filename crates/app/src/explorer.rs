@@ -505,10 +505,11 @@ pub(crate) enum AppEvent {
     },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
-    /// Cached copies, ready for the viewer. Never put cache paths in search history.
+    /// Cached copies, ready for the viewer, each with where the PDF itself is. Never put cache
+    /// paths in search history.
     PackedPdfs {
         generation: Gen,
-        paths: Vec<PathBuf>,
+        copies: Vec<(PathBuf, PathBuf)>,
         first_here: bool,
     },
     /// Archives opened in a new tab or the other pane that Arke goes into, as folders

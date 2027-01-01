@@ -149,11 +149,16 @@ impl Explorer {
             AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
             AppEvent::PackedPdfs {
                 generation,
-                paths,
+                copies,
                 first_here,
             } => {
                 // A slow extraction or password prompt must not cover a new location.
                 if !first_here || self.dir_service.current_gen() == generation {
+                    let mut paths = Vec::with_capacity(copies.len());
+                    for (copy, place) in copies {
+                        crate::workspace::pdf::note_copy(&copy, place, cx);
+                        paths.push(copy);
+                    }
                     Self::open_pdfs(paths, first_here, cx);
                 }
             }

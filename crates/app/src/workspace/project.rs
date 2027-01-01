@@ -45,6 +45,7 @@ mod menus;
 mod number_format;
 mod pages;
 mod password;
+mod picked;
 pub(crate) mod rules;
 mod search_panel;
 mod setup_edits;
@@ -279,6 +280,8 @@ pub(crate) struct ProjectPane {
     search: Option<Entity<SearchBox>>,
     finding: ProjectSearch,
     selected: Option<PathBuf>,
+    /// What is selected together with it.
+    picked: Option<picked::Picked>,
     menu: Option<TreeMenu>,
     /// Where the open menus are drawn: a press anywhere else closes them.
     menu_zones: Rc<RefCell<Vec<gpui::Bounds<Pixels>>>>,
@@ -429,7 +432,7 @@ pub(crate) struct ProjectPane {
     column_resize: Option<(String, Pixels, f32)>,
     resize_content: Option<Pixels>,
     last_undo: Option<DeletedItem>,
-    confirm_delete: Option<PathBuf>,
+    confirm_delete: Option<Vec<PathBuf>>,
     confirm_no_bin: bool,
     show_all_steps: bool,
     /// The previewed checklist is to be read again: what it shows depends on the others too.
@@ -511,7 +514,7 @@ struct Arriving {
 
 /// What is being dragged over the tree, and where in it letting go would put it.
 struct TreeDrag {
-    from: PathBuf,
+    items: Vec<PathBuf>,
     dest: PathBuf,
     over: Option<PathBuf>,
     before: bool,
@@ -552,8 +555,9 @@ fn project_clip() -> &'static Mutex<Option<ProjectClip>> {
     CLIP.get_or_init(|| Mutex::new(None))
 }
 
-fn project_drag() -> &'static Mutex<Option<PathBuf>> {
-    static DRAG: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+/// The items that are dragged, from the tree of any project.
+fn project_drag() -> &'static Mutex<Option<Vec<PathBuf>>> {
+    static DRAG: OnceLock<Mutex<Option<Vec<PathBuf>>>> = OnceLock::new();
     DRAG.get_or_init(|| Mutex::new(None))
 }
 
@@ -642,7 +646,7 @@ enum TreeSub {
 }
 
 enum TagTarget {
-    File(PathBuf),
+    Files(Vec<PathBuf>),
     Step(String),
     Steps(Vec<String>),
     Group(String),
@@ -681,7 +685,18 @@ struct TagDialog {
     _hex: Option<Subscription>,
 }
 
-/// What a tag has that got no other emoji.
+impl TagDialog {
+    /// Chooses an emoji, or none if it is the one that was chosen.
+    fn choose_emoji(&mut self, emoji: &str) {
+        if self.emoji == emoji {
+            self.emoji.clear();
+        } else {
+            emoji.clone_into(&mut self.emoji);
+        }
+    }
+}
+
+/// The sign of a tag without an emoji of its own, which is drawn in the tag's color.
 const PLAIN_TAG: &str = "🏷️";
 
 const TAG_EMOJIS: [&str; 12] = [
@@ -1657,6 +1672,7 @@ impl ProjectPane {
             search: None,
             finding: ProjectSearch::new(cx),
             selected: None,
+            picked: None,
             menu: None,
             renaming: None,
             drag_from: None,
@@ -3540,6 +3556,7 @@ impl ProjectPane {
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree_icon_scale = window.scale_factor();
         self.sync_area(window, cx);
+        self.sync_picked();
         self.sync_numbers();
         self.list_focused = self.focus.contains_focused(window, cx);
         self.tree_focused = self.in_tree(window);
@@ -5225,20 +5242,20 @@ impl ProjectPane {
         }
         let project = self.project.as_ref()?;
         if let Some(dest) = self.drop_on.clone() {
-            let from = self
-                .drag_from
-                .clone()
-                .or_else(|| project_drag().lock().clone())?;
-            if self.drop_over.as_ref() == Some(&from)
-                || is_group_path(&dest)
-                || arke_core::path::is_within(&dest, &from)
+            let items = project_drag().lock().clone()?;
+            let from = items.first()?;
+            let over = self.drop_over.as_ref();
+            if is_group_path(&dest)
+                || items
+                    .iter()
+                    .any(|item| over == Some(item) || arke_core::path::is_within(&dest, item))
             {
                 return None;
             }
             return Some(TreeDrag {
-                moving: arke_core::path::is_within(&from, &project.root)
+                moving: arke_core::path::is_within(from, &project.root)
                     && !window.modifiers().control,
-                from,
+                items,
                 dest,
                 over: self.drop_over.clone(),
                 before: self.drop_before,
@@ -5257,13 +5274,13 @@ impl ProjectPane {
         if !arke_core::path::is_within(&dest, &project.root) {
             return None;
         }
-        let from = place.paths.first()?.clone();
+        let items = place.paths.to_vec();
         Some(TreeDrag {
             moving: false,
             before: over
                 .as_ref()
                 .is_some_and(|over| self.over_top_half(over, window)),
-            from,
+            items,
             dest,
             over,
         })
@@ -5332,11 +5349,14 @@ impl ProjectPane {
     fn landing(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Landing> {
         let drag = self.tree_drag_now(window, cx)?;
         let mut tree = self.tree.clone()?;
-        let mut item = self.dragged_item(&drag.from, cx);
-        let before =
-            self.drag_place_before(&drag.from, &drag.dest, drag.over.as_deref(), drag.before);
+        // The line is for the first one: the others go under it.
+        let mut item = self.dragged_item(drag.items.first()?, cx);
+        let over = drag.over.as_deref();
+        let before = self.drag_place_before(&drag.items, &drag.dest, over, drag.before);
         if drag.moving {
-            remove_tree_item(&mut tree, &drag.from);
+            for item in &drag.items {
+                remove_tree_item(&mut tree, item);
+            }
         }
         let folder = tree_item_mut(&mut tree, &drag.dest)?;
         // A stand-in name where the item's own is taken: the two rows must be told apart.
@@ -5433,17 +5453,14 @@ impl ProjectPane {
     /// tree sorted by a column keeps its own order.
     fn note_drop(&mut self, dest: &Path, over: Option<&Path>, paths: &[PathBuf], window: &Window) {
         self.arriving = None;
-        let Some(first) = paths.first() else {
-            return;
-        };
-        if self.tree_is_sorted() {
+        if paths.is_empty() || self.tree_is_sorted() {
             return;
         }
         let before = over.is_some_and(|over| self.over_top_half(over, window));
         self.arriving = Some(Arriving {
             dest: dest.to_path_buf(),
             names: paths.iter().map(|path| item_name(path)).collect(),
-            before: self.drag_place_before(first, dest, over, before),
+            before: self.drag_place_before(paths, dest, over, before),
         });
     }
 
@@ -6128,6 +6145,7 @@ impl ProjectPane {
         look: Option<arke_core::file_look::Look>,
         renaming: Option<Entity<TextInput>>,
         depth: usize,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let path = item.path.as_path();
@@ -6215,7 +6233,7 @@ impl ProjectPane {
                         )
                         .into_any_element()
                 }
-                "tags" => self.tags_cell(path),
+                "tags" => self.tags_cell(path, window),
                 "signed" => self.text_cell("signed", self.signed_label(path), theme::text_muted()),
                 "type" => {
                     self.text_cell("type", item_type_label(path, is_dir), theme::text_subtle())
@@ -6366,8 +6384,32 @@ impl ProjectPane {
         held
     }
 
-    fn tags_cell(&self, path: &Path) -> AnyElement {
+    /// The tags of an item: with their names, or as small signs where there is no room for those
+    /// of several.
+    fn tags_cell(&self, path: &Path, window: &Window) -> AnyElement {
         let tags = self.file_tags_of(path);
+        let width = f32::from(theme::scaled_px(self.column_width("tags")));
+        let gap = f32::from(theme::s_4());
+        let dot = f32::from(theme::scaled_px(8.));
+        let wide = |tag: &ProjectTag| {
+            let (size, weight) = (theme::fs_12(), gpui::FontWeight::NORMAL);
+            let text = crate::explorer::text_width(window, &tag_name(tag), size, weight);
+            // The chip has its edges and the dot of its color beside the name.
+            f32::from(text) + dot + gap * 3.
+        };
+        let all: f32 = tags.iter().map(|tag| wide(tag) + gap).sum();
+        if tags.len() > 1 && all - gap > width {
+            let names: Vec<String> = tags.iter().map(tag_name).collect();
+            let id = format!("tree-tags-{}", path.display());
+            return tag_marks(&tags, TREE_TAG_MARK, self.column_width("tags"))
+                .id(SharedString::from(id))
+                .w(px(width))
+                .flex_none()
+                .overflow_hidden()
+                .px(theme::s_4())
+                .tooltip_below(names.join("\n"))
+                .into_any_element();
+        }
         let mut row = div()
             .w(theme::scaled_px(self.column_width("tags")))
             .min_w(theme::scaled_px(MIN_COLUMN_WIDTH))
@@ -6490,7 +6532,7 @@ impl ProjectPane {
 
     fn open_tag_dialog(&mut self, target: TagTarget, window: &mut Window, cx: &mut Context<Self>) {
         // A file's tags belong to the project, not to the checklist's author mode.
-        if matches!(target, TagTarget::File(_)) {
+        if matches!(target, TagTarget::Files(_)) {
             if !self.may_by_role(ChecklistRight::RulesTags, cx) {
                 self.error = Some(t!("project.checklist_locked").to_string());
                 cx.notify();
@@ -6500,9 +6542,9 @@ impl ProjectPane {
             return;
         }
         let selected = match &target {
-            TagTarget::File(path) => self
-                .file_tags_of(path)
-                .into_iter()
+            TagTarget::Files(paths) => paths
+                .iter()
+                .flat_map(|path| self.file_tags_of(path))
                 .map(|tag| tag.id)
                 .collect(),
             TagTarget::Step(step_id) => self
@@ -6571,7 +6613,7 @@ impl ProjectPane {
             adding: false,
             applies: false,
             name,
-            emoji: PLAIN_TAG.into(),
+            emoji: String::new(),
             color: theme::ACCENT_PRESETS[0].1,
             page: TagPage::Form,
             gallery: ScrollHandle::new(),
@@ -6667,16 +6709,12 @@ impl ProjectPane {
             ));
         let emojis = div().flex().flex_wrap().gap(theme::s_4());
         let mut emojis = Choices::new(spoken::one_of("tag-emojis", emojis, t!("tag_editor.emoji")));
-        for (ix, emoji) in [
-            "🏷️", "⭐", "📌", "❤️", "✅", "⏳", "🔥", "💡", "💼", "🏠", "📚", "🎨",
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (ix, emoji) in TAG_EMOJIS.into_iter().enumerate() {
             let on = dialog.emoji == emoji;
             let one = div().id(SharedString::from(format!("tag-emoji-{ix}")));
             emojis = emojis.choice(
                 spoken::choice(one, on, || emoji.to_owned())
+                    .debug_selector(move || format!("tag-emoji-{ix}"))
                     .px(theme::s_6())
                     .py(theme::s_4())
                     .rounded(theme::r_8())
@@ -6685,7 +6723,7 @@ impl ProjectPane {
                     .child(emoji)
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         if let Some(dialog) = &mut pane.tag_dialog {
-                            emoji.clone_into(&mut dialog.emoji);
+                            dialog.choose_emoji(emoji);
                             cx.notify();
                         }
                     })),
@@ -6874,7 +6912,7 @@ impl ProjectPane {
                     .child(emoji)
                     .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| {
                         if let Some(dialog) = &mut pane.tag_dialog {
-                            emoji.clone_into(&mut dialog.emoji);
+                            dialog.choose_emoji(emoji);
                             dialog.page = TagPage::Form;
                             cx.notify();
                         }
@@ -7000,11 +7038,7 @@ impl ProjectPane {
         if name.is_empty() {
             return;
         }
-        let emoji = if dialog.emoji.trim().is_empty() {
-            PLAIN_TAG.to_owned()
-        } else {
-            dialog.emoji.clone()
-        };
+        let emoji = dialog.emoji.clone();
         let color = dialog.color;
         remember_color(color, cx);
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
@@ -7042,9 +7076,12 @@ impl ProjectPane {
                         {
                             dialog.selected.insert(tag.id);
                             dialog.touched.insert(tag.id);
+                            // The next one begins without an emoji too.
+                            dialog.emoji.clear();
                             dialog
                                 .name
                                 .update(cx, |input, cx| input.set_text(String::new(), cx));
+                            window.focus(&dialog.name.focus_handle(cx), cx);
                         }
                         if applies {
                             pane.save_tag_dialog(window, cx);
@@ -7076,7 +7113,7 @@ impl ProjectPane {
         let tags: Vec<u64> = dialog.selected.iter().copied().collect();
         let touched: Vec<u64> = dialog.touched.into_iter().collect();
         match dialog.target {
-            TagTarget::File(path) => {
+            TagTarget::Files(paths) => {
                 let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
                     return;
                 };
@@ -7085,16 +7122,22 @@ impl ProjectPane {
                     let saved = cx
                         .background_spawn({
                             let root = root.clone();
-                            let path = path.clone();
                             async move {
                                 let touched = Some(touched.as_slice());
-                                arke_project::set_file_tags(&root, &path, &tags, touched, &actor)
+                                let mut state = None;
+                                for path in &paths {
+                                    let now = arke_project::set_file_tags(
+                                        &root, path, &tags, touched, &actor,
+                                    )?;
+                                    state = Some(now);
+                                }
+                                Ok::<_, arke_project::Error>(state)
                             }
                         })
                         .await;
                     let _ = this.update(cx, |pane, cx| match saved {
                         Ok(state) => {
-                            if let Some(project) = &mut pane.project {
+                            if let (Some(project), Some(state)) = (&mut pane.project, state) {
                                 project.state = state;
                             }
                             if pane.is_searching(cx) {
@@ -7190,6 +7233,7 @@ impl ProjectPane {
     fn file_preview_open(&self, cx: &App) -> bool {
         !self.is_searching(cx)
             && !self.alone
+            && !self.picks_many()
             && self.checklist.is_none()
             && self
                 .selected
@@ -7877,7 +7921,7 @@ impl ProjectPane {
                 col = col.child(space(skipped));
                 skipped = 0;
             }
-            let row = self.tree_row(item, *depth, landing, cx);
+            let row = self.tree_row(item, *depth, landing, window, cx);
             col = col.child(self.read_tree_row(row, item, *depth, nests.get(ix), cx));
         }
         if skipped > 0 {
@@ -7895,12 +7939,13 @@ impl ProjectPane {
         item: &TreeItem,
         depth: usize,
         landing: Option<&Landing>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let path = item.path.clone();
         let name = item.name.clone();
         let is_dir = item.is_dir;
-        let selected = self.selected.as_ref() == Some(&path);
+        let selected = self.is_picked(&path);
         let drop = landing.is_some_and(|landing| landing.dest == path);
         let line = landing.filter(|landing| landing.row.as_ref() == Some(&path));
         let renaming = self
@@ -7960,7 +8005,7 @@ impl ProjectPane {
                         ),
                 )
                 .child(measure_bounds(Rc::clone(&self.row_bounds), bounds_key))
-                .children(self.tree_cells(item, look, renaming, depth, cx))
+                .children(self.tree_cells(item, look, renaming, depth, window, cx))
                 .children(line.map(|landing| {
                     let line = self.drop_line(landing.depth);
                     if landing.below {
@@ -7998,6 +8043,14 @@ impl ProjectPane {
                     if pane.renaming.is_some() {
                         pane.finish_rename(window, cx);
                     }
+                    let keys = event.modifiers();
+                    if (keys.control || keys.platform || keys.shift) && !is_group_path(&click_path)
+                    {
+                        pane.clicked_row = None;
+                        pane.close_menus(cx);
+                        pane.pick_by_click(&click_path, keys, window, cx);
+                        return;
+                    }
                     pane.on_tree_click(&click_path, is_dir, event.click_count(), window, cx);
                 }))
                 .on_mouse_down(
@@ -8007,7 +8060,12 @@ impl ProjectPane {
                         if is_group_path(&menu_path) {
                             return;
                         }
-                        pane.selected = Some(menu_path.clone());
+                        // All that is selected, if this is one of it.
+                        if pane.is_picked(&menu_path) {
+                            pane.lead_with(&menu_path);
+                        } else {
+                            pane.selected = Some(menu_path.clone());
+                        }
                         pane.tree_sub = None;
                         pane.tree_sub_at = None;
                         pane.menu = Some(TreeMenu {
@@ -8028,7 +8086,7 @@ impl ProjectPane {
                         pane.drag_from = Some(drag_path.clone());
                         pane.drag_at = Some(event.position);
                         pane.dragging = false;
-                        *project_drag().lock() = Some(drag_path.clone());
+                        *project_drag().lock() = Some(pane.items_with(&drag_path));
                     }),
                 )
                 .on_mouse_move(cx.listener(move |pane, event: &MouseMoveEvent, _, cx| {
@@ -8082,6 +8140,9 @@ impl ProjectPane {
                 .children(note)
                 .into_any_element();
         }
+        if let Some(many) = self.render_picked() {
+            return many;
+        }
         if let Some(path) = self.selected.clone() {
             if !self.path_is_dir(&path) {
                 return self.show_file_preview(&path, window, cx);
@@ -8127,6 +8188,7 @@ impl ProjectPane {
             return;
         }
         self.selected = Some(path.to_path_buf());
+        self.picked = None;
         self.areas.on_steps = false;
         self.presented = None;
         self.notice = None;
@@ -8248,7 +8310,7 @@ impl ProjectPane {
                         .child(readable("project-folder-empty", t!("project.folder_empty"))),
                 );
             }
-            col = col.children(self.hidden_inside_line(path));
+            col = col.children(self.hidden_inside_line(&[path.to_path_buf()]));
             for child in &item.children {
                 if self.out_of_sight(&child.path) {
                     continue;
@@ -9869,6 +9931,7 @@ impl ProjectPane {
         self.pending_rename = None;
         self.rename_starting = false;
         self.error = None;
+        self.picked = None;
         self.confirm_archive = false;
         self.leaving = false;
         self.other_numbers.clear();
@@ -9972,6 +10035,11 @@ impl ProjectPane {
         if steps_covered && (matches!(key, "delete" | "home" | "end") || (ctrl && key == "a")) {
             return;
         }
+        let on_tree = !self.alone && (self.checklist.is_none() || self.in_tree(window));
+        if ctrl && key.eq_ignore_ascii_case("a") && on_tree {
+            self.pick_all(cx);
+            return;
+        }
         if ctrl && key.eq_ignore_ascii_case("a") && self.checklist.is_some() {
             self.select_all_steps(cx);
             self.keys_to_page(window, cx);
@@ -10018,7 +10086,12 @@ impl ProjectPane {
             self.open_tree_item(&path, is_dir, window, cx);
             return;
         }
-        let in_tree = !mods.modified() && (self.checklist.is_none() || self.in_tree(window));
+        let only_shift = mods.shift && !mods.control && !mods.alt && !mods.platform;
+        if on_tree && only_shift && matches!(key, "up" | "down" | "home" | "end") {
+            self.pick_to(key, cx);
+            return;
+        }
+        let in_tree = !mods.modified() && on_tree;
         if in_tree && (key == "up" || key == "down") {
             if !self.in_tree(window) {
                 self.keys_to_page(window, cx);
@@ -10070,7 +10143,7 @@ impl ProjectPane {
                 if self.acts_on_steps(window, cx) {
                     self.delete_selected_steps(window, cx);
                     self.areas.on_steps = true;
-                } else if let Some(path) = self.selected.clone().filter(|_| on_item)
+                } else if let Some(path) = &self.selected.clone().filter(|_| on_item)
                     // One press is for one item: the next one is selected when it is gone.
                     && !event.is_held
                 {
@@ -10338,6 +10411,7 @@ impl ProjectPane {
         let (path, _, _) = rows[next].clone();
         self.scroll_tree_to(&path);
         self.selected = Some(path);
+        self.picked = None;
         self.presented = None;
         cx.notify();
     }
@@ -10374,13 +10448,14 @@ impl ProjectPane {
         }
     }
 
-    fn next_tree_sibling(&self, path: &Path) -> Option<PathBuf> {
+    /// The row after that of `path` in the same folder, `items` left out.
+    fn next_tree_sibling(&self, path: &Path, items: &[PathBuf]) -> Option<PathBuf> {
         let rows = self.visible_tree_rows();
         let at = rows.iter().position(|(held, _, _)| held == path)?;
         let parent = path.parent()?;
         rows.into_iter()
             .skip(at + 1)
-            .find(|(held, _, _)| held.parent() == Some(parent))
+            .find(|(held, _, _)| held.parent() == Some(parent) && !items.contains(held))
             .map(|(held, _, _)| held)
     }
 
@@ -10646,6 +10721,7 @@ impl ProjectPane {
             let _ = this.update_in(cx, |pane, window, cx| match renamed {
                 Ok(next) => {
                     pane.follow_moved(&renamed_from, &next, cx);
+                    tell_moved(vec![(renamed_from.clone(), next.clone())], cx);
                     if pane.selected.as_ref() == Some(&renamed_from) {
                         pane.selected = Some(next.clone());
                     }
@@ -10673,32 +10749,37 @@ impl ProjectPane {
         .detach();
     }
 
-    fn delete_selected(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    /// Deletes the item at `path`, with all that is selected if it is one of that.
+    fn delete_selected(&mut self, path: &Path, window: &Window, cx: &mut Context<Self>) {
         if !self.may_edit(cx) {
             self.error = Some(t!("project.locked").to_string());
             cx.notify();
             return;
         }
         self.menu = None;
-        let recycle = self.shell.has_recycle_bin(&path);
+        let paths = self.items_with(path);
+        if paths.is_empty() {
+            return;
+        }
+        let recycle = self.shell.has_recycle_bin(path);
         // What nobody can see is not to go without a word.
         let ask = !recycle
-            || self.hidden_inside(&path) > 0
-            || !self.signed_by(&path).is_empty()
+            || self.hidden_inside(&paths) > 0
+            || !self.signed_by(&paths).is_empty()
             || SettingsStore::try_global(cx)
                 .is_some_and(|store| store.read(cx).settings.confirm_recycle);
         if ask {
-            self.confirm_delete = Some(path);
+            self.confirm_delete = Some(paths);
             self.confirm_no_bin = !recycle;
             cx.notify();
             return;
         }
-        self.recycle_selected(path, window, cx);
+        self.recycle_selected(paths, window, cx);
     }
 
     fn drag_place_before(
         &self,
-        from: &Path,
+        items: &[PathBuf],
         dest: &Path,
         over: Option<&Path>,
         before: bool,
@@ -10707,13 +10788,13 @@ impl ProjectPane {
         if target == dest && self.path_is_dir(target) {
             return None;
         }
-        if target == from || is_group_path(target) {
+        if is_group_path(target) {
             return None;
         }
         if before {
             Some(target.to_path_buf())
         } else {
-            self.next_tree_sibling(target)
+            self.next_tree_sibling(target, items)
         }
     }
 
@@ -10731,18 +10812,15 @@ impl ProjectPane {
     }
 
     fn finish_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let from = self
-            .drag_from
-            .take()
-            .or_else(|| project_drag().lock().take());
+        self.drag_from = None;
+        let items = project_drag().lock().take().unwrap_or_default();
         let dest = self.drop_on.take();
         let over = self.drop_over.take();
         let before = self.drop_before;
         let dragging = self.dragging || dest.is_some();
         self.dragging = false;
         self.drag_at = None;
-        *project_drag().lock() = None;
-        let (Some(from), Some(dest)) = (from, dest) else {
+        let (Some(first), Some(dest)) = (items.first().cloned(), dest) else {
             cx.notify();
             return;
         };
@@ -10750,8 +10828,27 @@ impl ProjectPane {
             cx.notify();
             return;
         }
+        self.drop_items(items, &first, dest, over, before, window, cx);
+    }
+
+    /// Moves or copies what was dragged within the tree, or from another project, to `dest`.
+    fn drop_items(
+        &mut self,
+        items: Vec<PathBuf>,
+        first: &Path,
+        dest: PathBuf,
+        over: Option<PathBuf>,
+        before: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Let go on itself, it stays where it is.
-        if is_group_path(&dest) || over.as_ref() == Some(&from) {
+        let is_own = |item: &PathBuf| over.as_ref() == Some(item);
+        let inside = |item: &PathBuf| arke_core::path::is_within(&dest, item);
+        if is_group_path(&dest)
+            || items.iter().any(is_own)
+            || (items.len() > 1 && items.iter().any(inside))
+        {
             cx.notify();
             return;
         }
@@ -10764,76 +10861,76 @@ impl ProjectPane {
             return;
         };
         let who = actor(cx);
-        let same = arke_core::path::is_within(&from, &root);
+        let same = arke_core::path::is_within(first, &root);
         // Dragging inside the project moves; Ctrl copies.
         let copy = window.modifiers().control;
         let moving = same && !copy;
-        let place_before = self.drag_place_before(&from, &dest, over.as_deref(), before);
+        let place_before = self.drag_place_before(&items, &dest, over.as_deref(), before);
         let verb = if moving { "op.move" } else { "op.copy" };
-        let name = item_name(&from);
-        let from_moved = from.clone();
-        let (job, progress) = crate::op_center::OpCenter::begin(cx, verb, Some((name, 1)));
-        progress.set_work_total(1, false);
+        let subject = Some((item_name(first), items.len()));
+        let (job, progress) = crate::op_center::OpCenter::begin(cx, verb, subject);
+        progress.set_work_total(items.len() as u64, false);
         // A copy has what was typed in the checklist just now.
-        let mut typed = self.typed_in(std::slice::from_ref(&from), cx);
+        let mut typed = self.typed_in(&items, cx);
         cx.spawn_in(window, async move |this, cx| {
             let (moved, typed) = cx
                 .background_spawn({
                     let progress = Arc::clone(&progress);
                     async move {
                         if let Err(error) = typed.save() {
-                            return (Err(error), typed);
+                            return ((Vec::new(), Some(error)), typed);
                         }
-                        if !moving && arke_project::item_is_busy(&from, &who) {
-                            return (Err(arke_project::Error::ChecklistOpen), typed);
+                        let busy = |item: &PathBuf| arke_project::item_is_busy(item, &who);
+                        if !moving && items.iter().any(busy) {
+                            let open = arke_project::Error::ChecklistOpen;
+                            return ((Vec::new(), Some(open)), typed);
                         }
-                        let next = if moving {
-                            arke_project::place_item(
-                                &root,
-                                &from,
-                                &dest,
-                                place_before.as_deref(),
-                                &who,
-                            )
+                        let made = || progress.add_work_done(1);
+                        let before = place_before.as_deref();
+                        let done = if moving {
+                            move_to_place(&root, &items, &dest, before, &who, made)
                         } else {
-                            copy_to_place(&root, &from, &dest, place_before.as_deref(), &who)
+                            copy_to_place(&root, &items, &dest, before, &who, made)
                         };
-                        if next.is_ok() {
-                            progress.add_work_done(1);
+                        if done.1.is_none() {
                             progress.finish_work();
                         }
-                        (next, typed)
+                        (done, typed)
                     }
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| pane.take_back(typed, cx));
-            let outcome = match &moved {
-                Ok(_) => Ok(OpOutcome::Done),
-                Err(error) => Err(error.to_string()),
+            let (done, failed) = moved;
+            let outcome = match &failed {
+                None => Ok(OpOutcome::Done),
+                Some(error) => Err(error.to_string()),
             };
             let _ = cx.update(|_, cx| {
                 crate::op_center::OpCenter::finish(cx, job, verb, &outcome);
             });
-            let _ = this.update_in(cx, |pane, window, cx| match moved {
-                Ok(next) => {
-                    if moving {
-                        pane.follow_moved(&from_moved, &next, cx);
-                    }
-                    pane.selected = Some(next);
-                    pane.reload_and_check(window, cx);
-                }
-                Err(arke_project::Error::ChecklistOpen) => {
-                    pane.error = Some(if moving {
+            let _ = this.update_in(cx, |pane, window, cx| {
+                pane.error = failed.map(|error| match error {
+                    arke_project::Error::ChecklistOpen if moving => {
                         t!("project.open_list_move").to_string()
-                    } else {
-                        t!("project.open_list_copy").to_string()
-                    });
-                    cx.notify();
+                    }
+                    arke_project::Error::ChecklistOpen => t!("project.open_list_copy").to_string(),
+                    error => error_text(&error),
+                });
+                cx.notify();
+                // What was done before one that could not be stays so.
+                if done.is_empty() {
+                    return;
                 }
-                Err(error) => {
-                    pane.error = Some(error_text(&error));
-                    cx.notify();
+                if moving {
+                    for (from, next) in &done {
+                        pane.follow_moved(from, next, cx);
+                    }
                 }
+                pane.pick_items(done.iter().map(|(_, next)| next.clone()).collect());
+                if moving {
+                    tell_moved(done, cx);
+                }
+                pane.reload_and_check(window, cx);
             });
         })
         .detach();
@@ -10904,7 +11001,12 @@ impl ProjectPane {
                 .into_any_element()
         };
         let mut rows: Vec<AnyElement> = Vec::new();
-        if is_dir {
+        // Of several items only what can be done with all of them.
+        let items = target
+            .as_deref()
+            .map_or_default(|path| self.items_with(path));
+        let many = items.len() > 1;
+        if is_dir && !many {
             rows.push(row(
                 "project-menu-checklist",
                 t!("project.menu_new_checklist").to_string(),
@@ -10942,32 +11044,34 @@ impl ProjectPane {
                 path != &project.root && path != &arke_project::docs_dir(&project.root)
             })
         }) {
-            rows.push(Self::tree_submenu_host(
-                MenuRow::new("project-menu-open-sub", t!("project.menu_open").to_string())
-                    .icon(Icon::Open)
-                    .submenu(false)
-                    .on_hover(cx.listener(|pane, hovered: &bool, _, cx| {
-                        if *hovered {
+            if !many {
+                rows.push(Self::tree_submenu_host(
+                    MenuRow::new("project-menu-open-sub", t!("project.menu_open").to_string())
+                        .icon(Icon::Open)
+                        .submenu(false)
+                        .on_hover(cx.listener(|pane, hovered: &bool, _, cx| {
+                            if *hovered {
+                                pane.tree_sub = Some(TreeSub::Open);
+                                cx.notify();
+                            }
+                        }))
+                        .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
                             pane.tree_sub = Some(TreeSub::Open);
                             cx.notify();
-                        }
-                    }))
-                    .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
-                        pane.tree_sub = Some(TreeSub::Open);
-                        cx.notify();
-                    })),
-                TreeSub::Open,
-                Rc::clone(&self.open_row_bounds),
-                cx,
-            ));
-            rows.push(menu_split().into_any_element());
-            rows.push(row(
-                "project-menu-rename",
-                t!("project.menu_rename").to_string(),
-                crate::commands::key_now("rename", cx).unwrap_or_default(),
-                Icon::Rename,
-                TreeAct::Rename,
-            ));
+                        })),
+                    TreeSub::Open,
+                    Rc::clone(&self.open_row_bounds),
+                    cx,
+                ));
+                rows.push(menu_split().into_any_element());
+                rows.push(row(
+                    "project-menu-rename",
+                    t!("project.menu_rename").to_string(),
+                    crate::commands::key_now("rename", cx).unwrap_or_default(),
+                    Icon::Rename,
+                    TreeAct::Rename,
+                ));
+            }
             rows.push(row(
                 "project-menu-delete",
                 t!("project.menu_delete").to_string(),
@@ -10989,15 +11093,20 @@ impl ProjectPane {
                 Icon::Cut,
                 TreeAct::Cut,
             ));
-            rows.push(row(
-                "project-menu-paste",
-                t!("project.menu_paste").to_string(),
-                crate::commands::key_now("paste", cx).unwrap_or_default(),
-                Icon::Paste,
-                TreeAct::Paste,
-            ));
-            rows.push(menu_split().into_any_element());
-            if !is_dir {
+            if !many {
+                rows.push(row(
+                    "project-menu-paste",
+                    t!("project.menu_paste").to_string(),
+                    crate::commands::key_now("paste", cx).unwrap_or_default(),
+                    Icon::Paste,
+                    TreeAct::Paste,
+                ));
+            }
+            let tagged = !items.iter().any(|item| self.path_is_dir(item));
+            if tagged || !many {
+                rows.push(menu_split().into_any_element());
+            }
+            if tagged {
                 rows.push(row(
                     "project-menu-tags",
                     t!("project.menu_tags").to_string(),
@@ -11006,14 +11115,16 @@ impl ProjectPane {
                     TreeAct::Tags,
                 ));
             }
-            rows.push(row(
-                "project-menu-properties",
-                t!("menu.properties").to_string(),
-                crate::commands::key_now("properties", cx).unwrap_or_default(),
-                Icon::Info,
-                TreeAct::Properties,
-            ));
-            if !self.may_sign_roles(cx).is_empty() {
+            if !many {
+                rows.push(row(
+                    "project-menu-properties",
+                    t!("menu.properties").to_string(),
+                    crate::commands::key_now("properties", cx).unwrap_or_default(),
+                    Icon::Info,
+                    TreeAct::Properties,
+                ));
+            }
+            if !many && !self.may_sign_roles(cx).is_empty() {
                 rows.push(Self::tree_submenu_host(
                     MenuRow::new("project-menu-sign", t!("project.menu_sign").to_string())
                         .icon(Icon::Signature)
@@ -11515,7 +11626,7 @@ impl ProjectPane {
                 }
             }
             TreeAct::Delete => {
-                if let Some(path) = target {
+                if let Some(path) = &target {
                     self.delete_selected(path, window, cx);
                 }
             }
@@ -11524,7 +11635,7 @@ impl ProjectPane {
             TreeAct::Paste => self.paste_clip(window, cx),
             TreeAct::Tags => {
                 if let Some(path) = target {
-                    self.open_tag_dialog(TagTarget::File(path), window, cx);
+                    self.open_tag_dialog(TagTarget::Files(self.items_with(&path)), window, cx);
                 }
             }
             TreeAct::Properties => {
@@ -12142,20 +12253,24 @@ impl ProjectPane {
     }
 
     fn copy_selected(&mut self, cut: bool, cx: &mut Context<Self>) {
-        let Some(path) = self.selected.clone() else {
+        let Some(path) = self.selected.as_ref() else {
             return;
         };
         if self.project.as_ref().is_some_and(|project| {
-            path == project.root || path == arke_project::docs_dir(&project.root)
+            *path == project.root || *path == arke_project::docs_dir(&project.root)
         }) {
             return;
         }
+        let paths = self.items_with(path);
         let who = actor(cx);
         cx.spawn(async move |this, cx| {
             let busy = cx
                 .background_spawn({
-                    let path = path.clone();
-                    async move { arke_project::item_is_busy(&path, &who) }
+                    let paths = paths.clone();
+                    async move {
+                        let busy = |path| arke_project::item_is_busy(path, &who);
+                        paths.iter().any(|path| busy(path))
+                    }
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
@@ -12165,7 +12280,7 @@ impl ProjectPane {
                     return;
                 }
                 *project_clip().lock() = Some(ProjectClip {
-                    paths: vec![path],
+                    paths,
                     cut,
                     seq: pane.shell.clipboard_seq(),
                 });
@@ -12195,11 +12310,6 @@ impl ProjectPane {
         let clip = project_clip().lock().clone().filter(|clip| {
             clip.seq == self.shell.clipboard_seq() || !self.shell.clipboard_has_files()
         });
-        let cut_from = clip
-            .as_ref()
-            .filter(|clip| clip.cut)
-            .map_or_default(|clip| clip.paths.clone());
-        let paste_dest = dest.clone();
         let shell = Arc::clone(&self.shell);
         let who = actor(cx);
         let moving = clip.as_ref().is_some_and(|clip| clip.cut);
@@ -12244,17 +12354,17 @@ impl ProjectPane {
                 crate::op_center::OpCenter::finish(cx, job, verb, &outcome);
             });
             let _ = this.update_in(cx, |pane, window, cx| match pasted {
-                Ok(Some((next, cut))) => {
-                    if cut {
+                Ok(Some(pasted)) => {
+                    if pasted.cut {
                         *project_clip().lock() = None;
-                        for from in &cut_from {
-                            let name = from.file_name().unwrap_or_default();
-                            pane.follow_moved(from, &paste_dest.join(name), cx);
+                        for (from, to) in &pasted.moved {
+                            pane.follow_moved(from, to, cx);
                             // Of one from another project there is a copy here now.
                             pane.close_everywhere(from, cx);
                         }
+                        tell_moved(pasted.moved, cx);
                     }
-                    pane.selected = Some(next);
+                    pane.pick_items(pasted.made);
                     pane.reload_and_check(window, cx);
                 }
                 Ok(None) => {}
@@ -13035,7 +13145,7 @@ impl ProjectPane {
     }
 
     /// Deletes the item. What of it is open in this Slide is closed first.
-    fn recycle_selected(&mut self, path: PathBuf, window: &Window, cx: &mut Context<Self>) {
+    fn recycle_selected(&mut self, paths: Vec<PathBuf>, window: &Window, cx: &mut Context<Self>) {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
         };
@@ -13043,14 +13153,16 @@ impl ProjectPane {
         cx.spawn_in(window, async move |this, cx| {
             // Asked before anything is closed: someone else may have it open.
             let may = cx.background_spawn({
-                let (root, path, who) = (root.clone(), path.clone(), who.clone());
-                async move { arke_project::check_delete(&root, &path, &who) }
+                let (root, paths, who) = (root.clone(), paths.clone(), who.clone());
+                async move { may_delete(&root, &paths, &who) }
             });
             let may = may.await;
             let _ = this.update_in(cx, |pane, window, cx| match may {
                 Ok(()) => {
-                    pane.close_everywhere(&path, cx);
-                    pane.recycle_closed(root, path, who, window, cx);
+                    for path in &paths {
+                        pane.close_everywhere(path, cx);
+                    }
+                    pane.recycle_closed(root, paths, who, window, cx);
                 }
                 Err(error) => pane.say_not_deleted(&error, cx),
             });
@@ -13070,45 +13182,48 @@ impl ProjectPane {
     fn recycle_closed(
         &mut self,
         root: PathBuf,
-        path: PathBuf,
+        paths: Vec<PathBuf>,
         who: Actor,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let gone = path.clone();
+        let gone = paths.clone();
         let beside = self.row_beside(&gone);
         let shell = Arc::clone(&self.shell);
         let owner = crate::shell::window_ref(window);
-        let name = item_name(&path);
-        let (job, progress) = crate::op_center::OpCenter::begin(cx, "op.recycle", Some((name, 1)));
-        progress.set_work_total(1, false);
+        let subject = paths.first().map(|path| (item_name(path), paths.len()));
+        let (job, progress) = crate::op_center::OpCenter::begin(cx, "op.recycle", subject);
+        progress.set_work_total(paths.len() as u64, false);
         let run = Arc::clone(&progress);
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("project-delete", move || {
             let result = (|| {
-                arke_project::check_delete(&root, &path, &who)?;
-                arke_project::keep_before_delete(&root, std::slice::from_ref(&path), &who)?;
-                let recycle = shell.has_recycle_bin(&path);
+                may_delete(&root, &paths, &who)?;
+                arke_project::keep_before_delete(&root, &paths, &who)?;
+                let recycle = paths.iter().all(|path| shell.has_recycle_bin(path));
                 let op = FileOp::Delete {
-                    paths: vec![path.clone()],
+                    paths: paths.clone(),
                     recycle,
                 };
                 // As the file list does it: Slide has asked, if the settings say so.
                 let (done, undo) = shell.file_op_tracked(&op, owner, &run);
-                done.map_err(|error| arke_project::Error::Format {
-                    path: path.clone(),
+                let mut failed = done.err().map(|error| arke_project::Error::Format {
+                    path: paths[0].clone(),
                     message: error.to_string(),
-                })?;
+                });
                 // Windows can ask too, and a No there leaves the item where it is.
-                if path.exists() {
-                    return Ok(None);
+                let gone: Vec<_> = paths.iter().filter(|path| !path.exists()).collect();
+                if gone.is_empty() {
+                    return failed.map_or(Ok(None), Err);
                 }
-                // What could not be noted stays with the project: an undo finds it there.
-                let noted = arke_project::note_deleted(&root, &path, &who);
-                let (marks, failed) = match noted {
-                    Ok(marks) => (vec![marks], None),
-                    Err(error) => (Vec::new(), Some(error)),
-                };
+                let mut marks = Vec::new();
+                for path in gone {
+                    // What could not be noted stays with the project: an undo finds it there.
+                    match arke_project::note_deleted(&root, path, &who) {
+                        Ok(noted) => marks.push(noted),
+                        Err(error) => failed = failed.or(Some(error)),
+                    }
+                }
                 let undo = undo.map(|undo| DeletedItem {
                     undo,
                     root,
@@ -13147,7 +13262,9 @@ impl ProjectPane {
                     pane.last_undo = undo;
                     pane.undos.changed_elsewhere();
                     // It was opened again meanwhile.
-                    pane.close_everywhere(&gone, cx);
+                    for path in &gone {
+                        pane.close_everywhere(path, cx);
+                    }
                     pane.select_beside(&gone, beside);
                     // Without a Recycle Bin it is gone, as the question before it said.
                     pane.notice = recycled.then(|| {
@@ -13225,8 +13342,8 @@ impl ProjectPane {
     }
 
     fn render_confirm_delete(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let path = self.confirm_delete.clone()?;
-        let name = item_name(&path);
+        let paths = self.confirm_delete.clone()?;
+        let name = picked::names_of(&paths);
         let no_bin = self.confirm_no_bin;
         let asked = if no_bin {
             t!("project.delete_no_bin", name = name).to_string()
@@ -13259,8 +13376,8 @@ impl ProjectPane {
                         .flex_col()
                         .gap(theme::s_8())
                         .child(asked)
-                        .children(self.hidden_inside_line(&path))
-                        .children(self.signed_by_line(&path))
+                        .children(self.hidden_inside_line(&paths))
+                        .children(self.signed_by_line(&paths))
                         .child(
                             div()
                                 .flex()
@@ -13282,8 +13399,8 @@ impl ProjectPane {
                                             let _ = confirm.update(cx, |pane, cx| {
                                                 pane.menu_keys.answered();
                                                 pane.confirm_no_bin = false;
-                                                if let Some(path) = pane.confirm_delete.take() {
-                                                    pane.recycle_selected(path, window, cx);
+                                                if let Some(paths) = pane.confirm_delete.take() {
+                                                    pane.recycle_selected(paths, window, cx);
                                                 }
                                             });
                                         },
@@ -13815,6 +13932,31 @@ fn item_type_label(path: &Path, is_dir: bool) -> String {
     }
 }
 
+/// Whether all of `paths` may be deleted now.
+fn may_delete(root: &Path, paths: &[PathBuf], who: &Actor) -> Result<(), arke_project::Error> {
+    let mut paths = paths.iter();
+    paths.try_for_each(|path| arke_project::check_delete(root, path, who))
+}
+
+/// Where each item was and is, and why the next one could not go if not all did.
+type Placed = (Vec<(PathBuf, PathBuf)>, Option<arke_project::Error>);
+
+/// What a paste put into a project.
+struct Pasted {
+    made: Vec<PathBuf>,
+    cut: bool,
+    /// What was cut: where each item was, and where it is.
+    moved: Vec<(PathBuf, PathBuf)>,
+}
+
+/// Tabs on what was moved or renamed in a project follow it, in every window, as they do after the
+/// same in a folder.
+fn tell_moved(pairs: Vec<(PathBuf, PathBuf)>, cx: &mut App) {
+    crate::tags::Follower::of(cx).moved(pairs.clone());
+    // The window is in use until then.
+    cx.defer(move |cx| crate::workspace::follow_own_renames(&pairs, cx));
+}
+
 fn paste_into_project(
     clip: Option<ProjectClip>,
     shell: &Arc<dyn Shell>,
@@ -13823,7 +13965,7 @@ fn paste_into_project(
     who: &Actor,
     owner: Option<crate::shell::WindowRef>,
     progress: &arke_platform::types::OpProgress,
-) -> Result<Option<(PathBuf, bool)>, arke_project::Error> {
+) -> Result<Option<Pasted>, arke_project::Error> {
     let clip = if let Some(clip) = clip.filter(|clip| clip.paths.iter().any(|path| path.exists())) {
         clip
     } else {
@@ -13838,7 +13980,8 @@ fn paste_into_project(
     };
     progress.set_work_total(clip.paths.len() as u64, false);
     let cut = clip.cut;
-    let mut last = None;
+    let mut made = Vec::new();
+    let mut moved = Vec::new();
     let mut copies: Vec<(&Path, &Path, Option<PathBuf>)> = Vec::new();
     for path in &clip.paths {
         let in_this = arke_core::path::is_within(path, root);
@@ -13846,7 +13989,9 @@ fn paste_into_project(
             return Err(arke_project::Error::ChecklistOpen);
         }
         if cut && in_this {
-            last = Some(arke_project::move_item(root, path, dest, who)?);
+            let next = arke_project::move_item(root, path, dest, who)?;
+            moved.push((path.clone(), next.clone()));
+            made.push(next);
             progress.add_work_done(1);
         } else {
             // A folder copied and pasted while still selected goes beside itself, not into itself.
@@ -13862,21 +14007,22 @@ fn paste_into_project(
     // All in one go: checklists that have rules about each other keep them.
     let items: Vec<_> = copies.iter().map(|(from, to, _)| (*from, *to)).collect();
     if !items.is_empty() {
-        let made = || progress.add_work_done(1);
-        let (mut done, failed) = arke_project::copy_items(root, &items, who, made)?;
+        let one_done = || progress.add_work_done(1);
+        let (done, failed) = arke_project::copy_items(root, &items, who, one_done)?;
         // What was copied is moved, even if a later one could not be.
-        for (path, _, source_root) in &copies[..done.len()] {
+        for ((path, _, source_root), next) in copies.iter().zip(&done) {
             if let Some(source_root) = source_root {
                 recycle_moved(shell, source_root, path, who, owner)?;
+                moved.push((path.to_path_buf(), next.clone()));
             }
         }
         if let Some(error) = failed {
             return Err(error);
         }
-        last = done.pop();
+        made.extend(done);
     }
     progress.finish_work();
-    Ok(last.map(|path| (path, cut)))
+    Ok((!made.is_empty()).then_some(Pasted { made, cut, moved }))
 }
 
 /// Puts what was copied into another project in the Recycle Bin: the copy begins with nothing
@@ -14511,15 +14657,44 @@ fn tree_media_key_for(path: &Path, is_dir: bool, px: u32) -> Option<crate::media
 /// Copies `from` into `dest`, before `before` there.
 fn copy_to_place(
     root: &Path,
-    from: &Path,
+    items: &[PathBuf],
     dest: &Path,
     before: Option<&Path>,
     who: &Actor,
-) -> Result<PathBuf, arke_project::Error> {
-    let copied = arke_project::copy_item(root, from, dest, who)?;
-    // The copy is made either way; only its place may be missed.
-    let _ = arke_project::place_item(root, &copied, dest, before, who);
-    Ok(copied)
+    made: impl FnMut(),
+) -> Placed {
+    // All in one go: checklists that have rules about each other keep them.
+    let pairs: Vec<_> = items.iter().map(|item| (item.as_path(), dest)).collect();
+    match arke_project::copy_items(root, &pairs, who, made) {
+        Ok((copies, failed)) => {
+            for copy in &copies {
+                // The copy is made either way; only its place may be missed.
+                let _ = arke_project::place_item(root, copy, dest, before, who);
+            }
+            (items.iter().cloned().zip(copies).collect(), failed)
+        }
+        Err(error) => (Vec::new(), Some(error)),
+    }
+}
+
+/// Each of `items` goes before `before`, so they are in the order that they were in.
+fn move_to_place(
+    root: &Path,
+    items: &[PathBuf],
+    dest: &Path,
+    before: Option<&Path>,
+    who: &Actor,
+    mut made: impl FnMut(),
+) -> Placed {
+    let mut done = Vec::new();
+    for item in items {
+        match arke_project::place_item(root, item, dest, before, who) {
+            Ok(next) => done.push((item.clone(), next)),
+            Err(error) => return (done, Some(error)),
+        }
+        made();
+    }
+    (done, None)
 }
 
 fn tree_item_mut<'a>(item: &'a mut TreeItem, path: &Path) -> Option<&'a mut TreeItem> {
@@ -14990,17 +15165,59 @@ fn project_tag(tag: &ProjectTag) -> gpui::Div {
     div()
         .min_w_0()
         .text_color(tag_ink(tag.color))
-        .child(format!("{} {}", tag.emoji, tag.name))
+        .child(tag_name(tag))
+}
+
+/// The name of a tag, after its emoji if it has one.
+fn tag_name(tag: &ProjectTag) -> String {
+    let emoji = tag.emoji.trim();
+    if emoji.is_empty() {
+        tag.name.clone()
+    } else {
+        format!("{emoji} {}", tag.name)
+    }
+}
+
+/// How large the sign of a tag is in the tree, and how many of them are shown anywhere.
+const TREE_TAG_MARK: f32 = 12.;
+const TAG_MARKS: usize = 3;
+
+/// Tags as small signs: as many as there is room for in `width`, up to three, and how many more
+/// there are.
+fn tag_marks(tags: &[ProjectTag], side: f32, width: f32) -> gpui::Div {
+    // An emoji is a little wider than its text size.
+    let room = (width / side.mul_add(1.3, 2.)) as usize;
+    let shown = room.clamp(1, TAG_MARKS).min(tags.len());
+    let more = tags.len() - shown;
+    let says_more = more > 0 && room > TAG_MARKS;
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::scaled_px(2.))
+        .children(tags.iter().take(shown).map(|tag| tag_mark(tag, side)))
+        .when(says_more, |d| {
+            d.child(
+                div()
+                    .text_size(theme::scaled_px(side - 1.))
+                    .line_height(theme::scaled_px(side + 2.))
+                    .text_color(theme::text_muted())
+                    .child(format!("+{more}")),
+            )
+        })
 }
 
 /// A tag as a small sign: its emoji, or the usual one in its color if it was given none.
 fn tag_mark(tag: &ProjectTag, side: f32) -> AnyElement {
     let emoji = tag.emoji.trim();
     if emoji.is_empty() || emoji == PLAIN_TAG {
-        return gpui::svg()
+        let selector = format!("tag-sign-{}", tag.id);
+        let sign = gpui::svg()
             .path(Icon::Tag.path())
             .size(theme::scaled_px(side))
-            .text_color(tag_ink(tag.color))
+            .text_color(tag_ink(tag.color));
+        return div()
+            .debug_selector(move || selector)
+            .child(sign)
             .into_any_element();
     }
     let selector = format!("tag-mark-{}", tag.id);
