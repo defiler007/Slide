@@ -336,7 +336,7 @@ fn is_plain_number(text: &str) -> bool {
     all(whole)
         && all(after)
         && (whole == "0" || !whole.starts_with('0'))
-        && kept_digits(whole, after) <= DIGITS
+        && kept_digits(whole, if digits.contains('.') { after } else { "" }) <= DIGITS
 }
 
 /// How many digits of a number count: zeros in front of it say only how small it is.
@@ -593,6 +593,11 @@ impl NumberStyle {
 
     fn typed_number(&self, text: &str) -> Option<String> {
         let text = text.replace('\u{2212}', "-").replace(['€', '$', '£'], "");
+        // A space behind the sign says nothing.
+        let text = match text.strip_prefix(['-', '+']) {
+            Some(rest) => format!("{}{}", &text[..1], rest.trim_start()),
+            None => text,
+        };
         // As many countries write it: 5 %.
         let text = text.split_once('%').map_or_else(
             || text.clone(),
