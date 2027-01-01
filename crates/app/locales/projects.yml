@@ -699,22 +699,22 @@ settings.project_libraries_desc:
   uk: Де зберігаються бібліотеки контрольних списків
   el-GR: Πού φυλάσσονται οι βιβλιοθήκες λιστών ελέγχου
 settings.project_open_here:
-  en: Open a project over the current tab
-  zh-TW: 在目前分頁上開啟專案
-  zh-CN: 在当前标签页上打开项目
-  de: Projekt über der aktuellen Registerkarte öffnen
-  es: Abrir un proyecto sobre la pestaña actual
-  pt-BR: Abrir um projeto sobre a guia atual
-  ja: 現在のタブの上にプロジェクトを開く
-  ru: Открывать проект поверх текущей вкладки
-  fr: Ouvrir un projet par-dessus l'onglet actuel
-  ko: 현재 탭 위에 프로젝트 열기
-  th: เปิดโปรเจกต์ทับแท็บปัจจุบัน
-  vi: Mở dự án trên thẻ hiện tại
-  it: Apri un progetto sopra la scheda corrente
-  pl: Otwieraj projekt nad bieżącą kartą
-  uk: Відкривати проєкт поверх поточної вкладки
-  el-GR: Άνοιγμα έργου πάνω από την τρέχουσα καρτέλα
+  en: Open a project in the current tab
+  zh-TW: 在目前分頁開啟專案
+  zh-CN: 在当前标签页打开项目
+  de: Projekt in der aktuellen Registerkarte öffnen
+  es: Abrir un proyecto en la pestaña actual
+  pt-BR: Abrir um projeto na guia atual
+  ja: 現在のタブでプロジェクトを開く
+  ru: Открывать проект в текущей вкладке
+  fr: Ouvrir un projet dans l'onglet actuel
+  ko: 현재 탭에서 프로젝트 열기
+  th: เปิดโปรเจกต์ในแท็บปัจจุบัน
+  vi: Mở dự án trong thẻ hiện tại
+  it: Apri un progetto nella scheda corrente
+  pl: Otwieraj projekt w bieżącej karcie
+  uk: Відкривати проєкт у поточній вкладці
+  el-GR: Άνοιγμα έργου στην τρέχουσα καρτέλα
 settings.project_open_here_desc:
   en: "Off: a project or checklist opens in a new tab"
   zh-TW: 關閉時，專案或檢查清單會在新分頁開啟
@@ -1991,7 +1991,7 @@ project.add_from_library:
   uk: "Додати з бібліотеки"
   el-GR: "Προσθήκη από βιβλιοθήκη"
 project.setup_project:
-  en: "Setup project"
+  en: "Set up project"
   zh-TW: "設定專案"
   zh-CN: "设置项目"
   de: "Projekt einrichten"
@@ -3778,21 +3778,21 @@ settings.project_sort_manual:
   el-GR: Σειρά δέντρου
 settings.project_tree_sort_help:
   en: Keep the tree order, or sort items inside each folder or group. Checklists stay above other files, except when sorted by last modified.
-  zh-TW: 在每個資料夾或群組內排序項目。
-  zh-CN: 在每个文件夹或分组内排序项目。
-  de: Elemente in jedem Ordner oder jeder Gruppe sortieren.
-  es: Ordenar los elementos dentro de cada carpeta o grupo.
-  pt-BR: Ordenar os itens dentro de cada pasta ou grupo.
-  ja: 各フォルダーまたはグループ内で項目を並べ替えます。
-  ru: Сортировать элементы внутри каждой папки или группы.
-  fr: Trier les éléments dans chaque dossier ou groupe.
-  ko: 각 폴더 또는 그룹 안에서 항목을 정렬합니다.
-  th: เรียงรายการในแต่ละโฟลเดอร์หรือกลุ่ม
-  vi: Sắp xếp mục trong từng thư mục hoặc nhóm.
-  it: Ordina gli elementi in ogni cartella o gruppo.
-  pl: Sortuj elementy w każdym folderze lub grupie.
-  uk: Сортувати елементи в кожній папці або групі.
-  el-GR: Ταξινόμηση στοιχείων σε κάθε φάκελο ή ομάδα.
+  zh-TW: 保持樹狀目錄的順序，或在每個資料夾或群組內排序項目。檢查清單會排在其他檔案之上，依最後修改時間排序時除外。
+  zh-CN: 保持树的顺序，或在每个文件夹或分组内排序项目。检查清单会排在其他文件之上，按最后修改时间排序时除外。
+  de: Reihenfolge des Baums beibehalten oder Elemente in jedem Ordner oder jeder Gruppe sortieren. Checklisten bleiben über anderen Dateien, außer beim Sortieren nach letzter Änderung.
+  es: Mantener el orden del árbol u ordenar los elementos dentro de cada carpeta o grupo. Las listas quedan por encima de los demás archivos, salvo al ordenar por última modificación.
+  pt-BR: Manter a ordem da árvore ou ordenar os itens dentro de cada pasta ou grupo. As listas ficam acima dos outros arquivos, exceto ao ordenar pela última modificação.
+  ja: ツリーの順序を保つか、各フォルダーまたはグループ内で項目を並べ替えます。更新日時で並べ替える場合を除き、チェックリストは他のファイルより上に表示されます。
+  ru: Сохранять порядок дерева или сортировать элементы внутри каждой папки или группы. Контрольные списки остаются над другими файлами, кроме сортировки по последнему изменению.
+  fr: Garder l'ordre de l'arbre, ou trier les éléments dans chaque dossier ou groupe. Les listes restent au-dessus des autres fichiers, sauf dans le tri par dernière modification.
+  ko: 트리 순서를 유지하거나 각 폴더 또는 그룹 안에서 항목을 정렬합니다. 마지막 수정 순으로 정렬할 때를 제외하고 체크리스트는 다른 파일 위에 표시됩니다.
+  th: คงลำดับของต้นไม้ หรือเรียงรายการในแต่ละโฟลเดอร์หรือกลุ่ม เช็คลิสต์จะอยู่เหนือไฟล์อื่น ยกเว้นเมื่อเรียงตามการแก้ไขล่าสุด
+  vi: Giữ thứ tự của cây, hoặc sắp xếp mục trong từng thư mục hoặc nhóm. Danh sách kiểm tra nằm trên các tệp khác, trừ khi sắp xếp theo lần sửa đổi cuối.
+  it: Mantieni l’ordine dell’albero o ordina gli elementi in ogni cartella o gruppo. Le checklist restano sopra gli altri file, tranne quando si ordina per ultima modifica.
+  pl: Zachowaj kolejność drzewa lub sortuj elementy w każdym folderze lub grupie. Listy kontrolne pozostają nad innymi plikami, chyba że sortujesz według ostatniej modyfikacji.
+  uk: Зберігати порядок дерева або сортувати елементи в кожній папці або групі. Контрольні списки залишаються над іншими файлами, крім сортування за останньою зміною.
+  el-GR: Διατήρηση της σειράς του δέντρου ή ταξινόμηση των στοιχείων σε κάθε φάκελο ή ομάδα. Οι λίστες ελέγχου μένουν πάνω από τα άλλα αρχεία, εκτός από την ταξινόμηση κατά τελευταία τροποποίηση.
 settings.project_tree_sort_desc:
   en: Sort descending
   zh-TW: 遞減排序
@@ -4208,21 +4208,21 @@ project.sign_rules:
 
 project.sign_rules_desc:
   en: Add, remove or rename roles. Each role has a sign color and who may use it.
-  zh-TW: 新增、移除或重新命名角色。每個角色都有簽署顏色，以及誰可以使用它。
-  zh-CN: 添加、删除或重命名角色。每个角色都有签署颜色，以及谁可以使用它。
+  zh-TW: 新增、移除或重新命名角色。每個角色可設定簽核顏色，以及誰可以使用該角色。
+  zh-CN: 添加、删除或重命名角色。每个角色可设置签核颜色，以及谁可以使用该角色。
   de: Rollen hinzufügen, entfernen oder umbenennen. Jede Rolle hat eine Unterschriftsfarbe und legt fest, wer sie nutzen darf.
-  es: Añada, quite o cambie el nombre de los roles. Cada rol tiene un color de firma y quién puede usarlo.
-  pt-BR: Adicione, remova ou renomeie papéis. Cada papel tem uma cor de assinatura e quem pode usá-lo.
-  ja: 役割の追加、削除、名前の変更ができます。各役割には署名の色と、それを使える人が付きます。
-  ru: Добавляйте, удаляйте и переименовывайте роли. У каждой роли есть цвет подписи и кто может ею пользоваться.
+  es: Añada, quite o cambie el nombre de los roles. Para cada rol se indica el color de la firma y quién puede usarlo.
+  pt-BR: Adicione, remova ou renomeie funções. Para cada função você define a cor da assinatura e quem pode usá-la.
+  ja: 役割の追加、削除、名前の変更ができます。役割ごとに、サインオフの色と、その役割を使える人を設定します。
+  ru: Добавляйте, удаляйте и переименовывайте роли. Для каждой роли задаются цвет подписи и те, кто может ею пользоваться.
   fr: Ajoutez, retirez ou renommez les rôles. Chaque rôle a une couleur de signature et indique qui peut l’utiliser.
-  ko: 역할을 추가, 삭제하거나 이름을 바꿉니다. 각 역할에는 서명 색과 누가 쓸 수 있는지가 있습니다.
-  th: เพิ่ม ลบ หรือเปลี่ยนชื่อบทบาท แต่ละบทบาทมีสีการลงนามและผู้ที่ใช้งานได้
-  vi: Thêm, xóa hoặc đổi tên vai trò. Mỗi vai trò có màu ký và người được dùng.
-  it: Aggiungi, rimuovi o rinomina i ruoli. Ogni ruolo ha un colore di firma e chi può usarlo.
+  ko: 역할을 추가, 삭제하거나 이름을 바꿉니다. 역할마다 서명 색과 그 역할을 쓸 수 있는 사람을 정합니다.
+  th: เพิ่ม ลบ หรือเปลี่ยนชื่อบทบาท แต่ละบทบาทมีสีการลงนาม และกำหนดได้ว่าใครใช้บทบาทนั้นได้
+  vi: Thêm, xóa hoặc đổi tên vai trò. Mỗi vai trò có màu ký và quy định ai được dùng vai trò đó.
+  it: Aggiungi, rimuovi o rinomina i ruoli. Per ogni ruolo si indicano il colore della firma e chi può usarlo.
   pl: Dodawaj, usuwaj lub zmieniaj nazwy ról. Każda rola ma kolor podpisu i określa, kto może jej używać.
-  uk: Додавайте, видаляйте або перейменовуйте ролі. Кожна роль має колір підпису і хто може нею користуватися.
-  el-GR: Προσθέστε, αφαιρέστε ή μετονομάστε ρόλους. Κάθε ρόλος έχει χρώμα υπογραφής και ποιος μπορεί να τον χρησιμοποιήσει.
+  uk: Додавайте, видаляйте або перейменовуйте ролі. Для кожної ролі задаються колір підпису і ті, хто може нею користуватися.
+  el-GR: Προσθέστε, αφαιρέστε ή μετονομάστε ρόλους. Για κάθε ρόλο ορίζετε το χρώμα υπογραφής και ποιος μπορεί να τον χρησιμοποιήσει.
 
 
 project.sign_color:
@@ -5677,22 +5677,22 @@ project.busy:
   uk: "Зараз проєкт змінює хтось інший. Нічого не змінено; спробуйте ще раз за мить."
   el-GR: "Κάποιος άλλος αλλάζει το έργο αυτή τη στιγμή. Δεν άλλαξε τίποτα· δοκιμάστε ξανά σε λίγο."
 project.archive_refused:
-  en: "Your role cannot archive this project or open it again."
-  zh-TW: "你的角色無法封存或重新開啟此專案。"
-  zh-CN: "你的角色无法归档或重新打开此项目。"
-  de: "Ihre Rolle darf dieses Projekt nicht archivieren oder wieder öffnen."
-  es: "Su función no puede archivar este proyecto ni volver a abrirlo."
-  pt-BR: "Sua função não pode arquivar este projeto nem reabri-lo."
-  ja: "あなたの役割では、このプロジェクトのアーカイブや再開はできません。"
-  ru: "Ваша роль не может архивировать этот проект или открыть его снова."
-  fr: "Votre rôle ne peut pas archiver ce projet ni le rouvrir."
-  ko: "현재 역할로는 이 프로젝트를 보관하거나 다시 열 수 없습니다."
-  th: "บทบาทของคุณเก็บถาวรหรือเปิดโปรเจกต์นี้อีกครั้งไม่ได้"
-  vi: "Vai trò của bạn không thể lưu trữ hoặc mở lại dự án này."
-  it: "Il tuo ruolo non può archiviare questo progetto né riaprirlo."
-  pl: "Twoja rola nie może zarchiwizować tego projektu ani otworzyć go ponownie."
-  uk: "Ваша роль не може архівувати цей проєкт або відкрити його знову."
-  el-GR: "Ο ρόλος σας δεν μπορεί να αρχειοθετήσει αυτό το έργο ούτε να το ανοίξει ξανά."
+  en: "Your role cannot archive this project."
+  zh-TW: "你的角色無法封存此專案。"
+  zh-CN: "你的角色无法归档此项目。"
+  de: "Ihre Rolle darf dieses Projekt nicht archivieren."
+  es: "Su rol no puede archivar este proyecto."
+  pt-BR: "Sua função não pode arquivar este projeto."
+  ja: "あなたの役割では、このプロジェクトをアーカイブできません。"
+  ru: "Ваша роль не может архивировать этот проект."
+  fr: "Votre rôle ne peut pas archiver ce projet."
+  ko: "현재 역할로는 이 프로젝트를 보관할 수 없습니다."
+  th: "บทบาทของคุณเก็บโปรเจกต์นี้ถาวรไม่ได้"
+  vi: "Vai trò của bạn không thể lưu trữ dự án này."
+  it: "Il tuo ruolo non può archiviare questo progetto."
+  pl: "Twoja rola nie może zarchiwizować tego projektu."
+  uk: "Ваша роль не може архівувати цей проєкт."
+  el-GR: "Ο ρόλος σας δεν μπορεί να αρχειοθετήσει αυτό το έργο."
 project.codes_menu:
   en: "Renumber…"
   zh-TW: "重新編號…"
