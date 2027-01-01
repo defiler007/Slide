@@ -2116,6 +2116,7 @@ impl ProjectPane {
                 }
                 self.setup_needed =
                     !self.setup_put_off && wants_setup(&loaded.project.state, &actor.account);
+                self.clear_leftovers(&loaded.project.root, actor);
                 self.project = Some(loaded.project);
                 self.sync_numbers();
                 self.read_history(cx);
@@ -2167,6 +2168,22 @@ impl ProjectPane {
             workspace.update(cx, |_, cx| cx.notify());
         }
         cx.notify();
+    }
+
+    /// Has what was left of saves that were cut short deleted as the project at `root` is opened.
+    fn clear_leftovers(&self, root: &Path, actor: &Actor) {
+        if self.project.as_ref().is_some_and(|held| held.root == root) {
+            return;
+        }
+        let (root, who) = (root.to_path_buf(), actor.clone());
+        crate::explorer::spawn_thread("project-leftovers", move || {
+            if let Ok(gone @ 1..) = arke_project::clear_leftovers(&root, &who) {
+                log::info!(
+                    "{}: {gone} left of saves that were cut short",
+                    root.display()
+                );
+            }
+        });
     }
 
     /// Takes over which checklists are locked, or says why nobody knows, for as long as it is so.

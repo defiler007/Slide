@@ -12,11 +12,11 @@ use std::thread;
 
 use arke_project::{
     Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, Role,
-    StepPatch, add_file, adopt_dropped_lists, copy_item, create_checklist, create_file,
-    create_library, create_project, docs_dir, import_items, late_history, load_checklist,
-    load_history, load_project, load_signoffs, move_item, name_stem, note_deleted, rename_item,
-    request_role, restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity,
-    set_file_tags, set_sign_mark, stamp_new_files, write_late_history,
+    StepPatch, add_file, adopt_dropped_lists, clear_leftovers, copy_item, create_checklist,
+    create_file, create_library, create_project, docs_dir, import_items, late_history,
+    load_checklist, load_history, load_project, load_signoffs, move_item, name_stem, note_deleted,
+    rename_item, request_role, restore_deleted, save_answers, save_project_tag, save_setup,
+    scan_integrity, set_file_tags, set_sign_mark, stamp_new_files, write_late_history,
 };
 
 struct Held {
@@ -570,4 +570,68 @@ fn what_the_history_could_not_take_at_once_is_in_it_later_at_its_own_time() {
 fn unix_now() -> u64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     now.unwrap().as_secs()
+}
+
+/// Gives a file or a folder the time of two days ago, as made and as written last.
+#[cfg(windows)]
+fn age(path: &Path) {
+    use std::os::windows::fs::{FileTimesExt as _, OpenOptionsExt as _};
+    let old = std::time::SystemTime::now() - std::time::Duration::from_hours(48);
+    // A folder opens only as for a backup.
+    let mut open = fs::OpenOptions::new();
+    let file = open.write(true).custom_flags(0x0200_0000).open(path);
+    let times = fs::FileTimes::new().set_modified(old).set_created(old);
+    file.unwrap().set_times(times).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn what_saves_left_behind_goes_after_a_day_and_nothing_else_does() {
+    let held = held();
+    let data = held.root.join(DATA_DIR);
+    let id = |last: char| format!("0123abcd-4567-89ab-8cde-0123456789a{last}");
+    let inner = held.docs.join("Planning");
+    let other = held.docs.join("Other client");
+    fs::create_dir_all(other.join(DATA_DIR)).unwrap();
+    let update = data.join("update-x1y2z3");
+    let mixed = data.join("update-mixed");
+    fs::create_dir(&update).unwrap();
+    fs::create_dir(&mixed).unwrap();
+    let old = [
+        inner.join(format!(".{}.tmp", id('1'))),
+        held.root.join(format!(".{}.tmp", id('2'))),
+        data.join(format!(".{}.tmp", id('3'))),
+        data.join("history").join(format!(".{}.tmp", id('4'))),
+        update.join("0"),
+    ];
+    let stays = [
+        inner.join("~$letter.tmp"),
+        inner.join(".letter.tmp"),
+        inner.join(format!("{}.tmp", id('5'))),
+        inner.join(format!(".{}.txt", id('6'))),
+        other.join(format!(".{}.tmp", id('7'))),
+        mixed.join("letter.txt"),
+    ];
+    for path in old.iter().chain(&stays) {
+        fs::write(path, "text").unwrap();
+        age(path);
+    }
+    let new = inner.join(format!(".{}.tmp", id('8')));
+    fs::write(&new, "a save that goes on").unwrap();
+    age(&mixed);
+    // An update that goes on now has files of any age.
+    assert_eq!(clear_leftovers(&held.root, &held.me).unwrap(), 4);
+    assert!(update.join("0").exists());
+    age(&update);
+    assert_eq!(clear_leftovers(&held.root, &held.me).unwrap(), 1);
+    assert!(!update.exists() && !old.iter().any(|path| path.exists()));
+    assert!(stays.iter().all(|path| path.exists()) && new.exists());
+
+    // Who may not write here deletes nothing either.
+    age(&new);
+    let guest = Actor {
+        account: "OFFICE\\guest".into(),
+        ..held.me.clone()
+    };
+    assert!(clear_leftovers(&held.root, &guest).is_err() && new.exists());
 }

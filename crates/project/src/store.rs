@@ -42,6 +42,7 @@ mod history;
 mod import;
 mod late_history;
 mod late_stamps;
+mod leftovers;
 mod library;
 mod limits;
 mod links;
@@ -74,6 +75,7 @@ pub use import::{
     cut_rules, import_items, import_library, item_origin, read_library,
 };
 pub use late_history::{late_history, write_late_history};
+pub use leftovers::clear_leftovers;
 pub use library::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
     Published, check_library_name, create_library, duplicate_library, item_version, join_library,
