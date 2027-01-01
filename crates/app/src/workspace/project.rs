@@ -6082,6 +6082,20 @@ impl ProjectPane {
         Some(match mark {
             Some(arke_project::ItemIntegrity::AlteredAfterSignOff {
                 sign,
+                how: arke_project::HowChanged::Results,
+                ..
+            }) => (
+                "!".to_owned(),
+                theme::uac_gold(),
+                t!(
+                    "project.status_results_after",
+                    who = sign.name,
+                    signed = format_unix(&*self.shell, sign.at)
+                )
+                .into_owned(),
+            ),
+            Some(arke_project::ItemIntegrity::AlteredAfterSignOff {
+                sign,
                 at,
                 name,
                 changed_at,

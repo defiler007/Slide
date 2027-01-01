@@ -251,6 +251,57 @@ fn a_new_file_name_changes_nothing_in_a_signed_checklist() {
     assert_eq!(titles(&was), titles(&now), "the signed headings");
 }
 
+#[test]
+fn who_signed_the_results_of_now_still_does() {
+    let held = held();
+    let (loans, sums) = sums(&held);
+    held.sign(&sums, &held.eleni, "reviewer").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    // Once the same results are back they are signed again, without anyone doing it.
+    unlock_checklist(&sums, "", &held.maria).unwrap();
+    write_cell(&held, &loans, "500");
+    assert!(!held.is_signed(&sums));
+    write_cell(&held, &loans, "10");
+    assert!(held.is_signed(&sums));
+
+    write_cell(&held, &loans, "500");
+    held.sign(&sums, &held.maria, "preparer").unwrap();
+    held.sign(&sums, &held.maria, "partner").unwrap();
+    assert!(!held.is_signed(&sums));
+    let mut policies = load_project(&held.root).unwrap().state.policies;
+    policies.warn_after_sign_off = false;
+    save_setup(&held.root, &held.maria, policies.clone()).unwrap();
+    assert!(
+        matches!(held.mark(&sums), Some(ItemIntegrity::Signed(sign)) if sign.name == "maria"),
+        "without the warning, only the sign-off of other results ends"
+    );
+    set_sign_mark(&held.root, &sums, &held.maria, "partner", false).unwrap();
+    set_sign_mark(&held.root, &sums, &held.maria, "preparer", false).unwrap();
+    assert_eq!(held.mark(&sums), Some(ItemIntegrity::Clean));
+
+    // Nor is it reviewed after that until Eleni looks at it again.
+    policies.warn_after_sign_off = true;
+    save_setup(&held.root, &held.maria, policies).unwrap();
+    assert!(!held.is_signed(&sums));
+    held.sign(&sums, &held.eleni, "reviewer").unwrap();
+    assert!(held.is_signed(&sums));
+}
+
+#[test]
+fn nobody_reviews_what_was_prepared_with_other_results() {
+    let held = held_with(Role::Reviewer, |policies| {
+        policies.sign_off_order_matters = true;
+    });
+    let (loans, sums) = sums(&held);
+    held.sign(&sums, &held.maria, "preparer").unwrap();
+    unlock_checklist(&sums, "", &held.maria).unwrap();
+    write_cell(&held, &loans, "500");
+    let refused = held.sign(&sums, &held.eleni, "reviewer");
+    assert!(matches!(refused, Err(Error::PreparerFirst)));
+    held.sign(&sums, &held.maria, "preparer").unwrap();
+    held.sign(&sums, &held.eleni, "reviewer").unwrap();
+}
+
 // Changes nobody is told of
 
 #[test]

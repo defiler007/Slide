@@ -2990,6 +2990,23 @@ project.status_altered_after:
   pl: "Podpisane przez: %{who} (%{signed}). Później zmienione przez: %{changer} (%{changed})."
   uk: "Підписано: %{who}, %{signed}. Згодом змінено: %{changer}, %{changed}."
   el-GR: "Υπογράφηκε από %{who} (%{signed}). Άλλαξε στη συνέχεια από %{changer} (%{changed})."
+project.status_results_after:
+  en: "Signed off by %{who} at %{signed}. Formulas in it have come to other results since."
+  zh-TW: "由%{who}於%{signed}簽核。之後其中的公式得出了不同的結果。"
+  zh-CN: "由%{who}于%{signed}签核。之后其中的公式得出了不同的结果。"
+  de: "Abgezeichnet von %{who} am %{signed}. Formeln darin haben seitdem andere Ergebnisse."
+  es: "Firmado por %{who} (%{signed}). Desde entonces sus fórmulas dan otros resultados."
+  pt-BR: "Assinado por %{who} (%{signed}). Desde então, as fórmulas nele dão outros resultados."
+  ja: "%{who}が%{signed}にサインオフ。その後、数式の結果が変わっています。"
+  ru: "Подписано: %{who}, %{signed}. С тех пор формулы в нём дают другие результаты."
+  fr: "Visé par %{who} (%{signed}). Depuis, ses formules donnent d’autres résultats."
+  ko: "%{who} 서명(%{signed}). 그 이후 수식의 결과가 달라졌습니다."
+  th: "ลงนามโดย %{who} เมื่อ %{signed} หลังจากนั้นสูตรในรายการนี้ให้ผลลัพธ์ต่างไป"
+  vi: "Đã ký bởi %{who} lúc %{signed}. Từ đó các công thức trong đó cho kết quả khác."
+  it: "Firmato da %{who} (%{signed}). Da allora le sue formule danno altri risultati."
+  pl: "Podpisane przez: %{who} (%{signed}). Od tego czasu formuły dają inne wyniki."
+  uk: "Підписано: %{who}, %{signed}. Відтоді формули в ньому дають інші результати."
+  el-GR: "Υπογράφηκε από %{who} (%{signed}). Από τότε οι τύποι του δίνουν άλλα αποτελέσματα."
 
 
 project.title:

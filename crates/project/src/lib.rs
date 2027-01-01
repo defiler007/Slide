@@ -67,7 +67,9 @@ pub use store::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
     cut_rules, import_items, import_library, item_origin, read_library,
 };
-pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
+pub use store::{
+    DeletedMarks, DeletedStep, DocumentScan, HistoryCache, HowChanged, ItemIntegrity, TreeItem,
+};
 pub use store::{Edited, edit_table, keep_before_delete, replace_table, set_cell_tags, set_table};
 pub use store::{
     Field, FieldNews, Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take,

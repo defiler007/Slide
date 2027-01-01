@@ -184,6 +184,9 @@ fn sign_is_current(path: &Path, mark: &ItemSignOff, digest: &str) -> bool {
     if mark.hash.is_empty() {
         return true;
     }
+    if mark.outdated {
+        return false;
+    }
     if path.is_dir() {
         mark.hash == seal_hash(digest)
     } else {

@@ -2336,6 +2336,12 @@ pub struct ItemSignOff {
     /// Sign-role id (`preparer`, `reviewer`, `partner`). Empty on an older sign-off.
     #[serde(default)]
     pub sign_role: String,
+    /// What tells the results of the formulas that were signed from others. Empty if there are none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub results: String,
+    /// Whether the checklist was signed again since with other results than this is about.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outdated: bool,
 }
 
 /// One stored value: a single older sign-off, or every current sign-off on the item.
@@ -2467,10 +2473,10 @@ pub fn set_sign_mark(
         hash_file(path).ok_or(Error::Busy)?
     };
     // Worked out before the lock: that can take a while, and others may be waiting to sign.
-    let results = if on && is_list_path(path) {
+    let (results, told) = if on && is_list_path(path) {
         frozen::AtSigning::of(root, path)?
     } else {
-        None
+        (None, String::new())
     };
     let lock = lock_shared(root, SIGNOFF_LOCK)?;
     let mut file = read_signoffs(root)?;
@@ -2481,6 +2487,10 @@ pub fn set_sign_mark(
         .remove(&key)
         .map_or_default(StoredMarks::into_vec);
     if on {
+        // Whoever signed other results does not stand for these.
+        for mark in &mut marks {
+            mark.outdated = mark.results != told;
+        }
         check_sign_policies(&project.state, path, actor, sign_role, &digest, &marks)?;
         // Signed again, so what was unlocked is locked again.
         file.unlocked.remove(&key);
@@ -2498,6 +2508,8 @@ pub fn set_sign_mark(
             hash: seal_hash(&digest),
             algo: if path.is_dir() { "tree" } else { "crc32" }.into(),
             sign_role: sign_role.to_owned(),
+            results: told,
+            outdated: false,
         });
         if is_list_path(path) {
             frozen::keep_signed(root, path, results, was_locked, &marks)?;
@@ -2586,7 +2598,18 @@ pub enum ItemIntegrity {
         account: String,
         /// When that write was recorded.
         changed_at: u64,
+        /// What changed.
+        how: HowChanged,
     },
+}
+
+/// What a sign-off is out of date for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HowChanged {
+    /// The item itself, saved by the one named if anybody is.
+    Item,
+    /// What the formulas in the checklist come to, by a change in another one.
+    Results,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -2788,6 +2811,7 @@ fn mark_folders(
                 name: by.map_or_default(|stamp| stamp.name.clone()),
                 account: by.map_or_default(|stamp| stamp.account.clone()),
                 changed_at: by.map_or(now, |stamp| stamp.at),
+                how: HowChanged::Item,
             }
         } else if let Some(sign) = marks.iter().max_by_key(|mark| mark.at) {
             ItemIntegrity::Signed(sign.clone())
@@ -2800,17 +2824,27 @@ fn mark_folders(
 
 /// For a project that does not warn about changes after a sign-off: a change made in Slide leaves
 /// the item unsigned without a warning. One made outside Slide is still reported as such.
-fn quiet_change(mark: &mut ItemIntegrity, is_file: bool) {
+fn quiet_change(mark: &mut ItemIntegrity, is_file: bool, signs: &[ItemSignOff]) {
     let ItemIntegrity::AlteredAfterSignOff {
         at,
         name,
         account,
         changed_at,
+        how,
         ..
     } = mark
     else {
         return;
     };
+    if *how == HowChanged::Results {
+        // Those who signed the results there are now still do.
+        let current = signs.iter().filter(|sign| sign.at > *changed_at);
+        let current = current.max_by_key(|sign| sign.at);
+        *mark = current.map_or(ItemIntegrity::Clean, |sign| {
+            ItemIntegrity::Signed(sign.clone())
+        });
+        return;
+    }
     *mark = if is_file && account.is_empty() {
         ItemIntegrity::Altered {
             at: *at,
@@ -3537,9 +3571,11 @@ pub fn scan_documents(root: &Path, progress: &mut dyn FnMut(u64, u64)) -> Docume
         out.insert(key, mark);
     }
     mark_folders(root, &file, &signoffs, &sealed_now, now, &mut out);
+    mark_unlocked(root, &signoffs, now, &mut out);
     if !policies.warn_after_sign_off {
         for (key, mark) in &mut out {
-            quiet_change(mark, file.items.contains_key(key));
+            let marks = signoffs.get(key).map_or(&[][..], Vec::as_slice);
+            quiet_change(mark, file.items.contains_key(key), marks);
         }
     }
     write_scanned_stamps(root, stamps_now);
@@ -3571,6 +3607,58 @@ fn fingerprint_of(root: &Path, documents: &mut [(PathBuf, FileFacts)]) -> u64 {
     u64::from(hasher.finalize())
 }
 
+/// Marks a checklist as changed since the last of `signs` whose results are `other` ones now.
+fn other_results(
+    signs: &[ItemSignOff],
+    other: impl Fn(&ItemSignOff) -> bool,
+    now: u64,
+) -> Option<ItemIntegrity> {
+    let stale = signs.iter().filter(|sign| other(sign));
+    let sign = stale.max_by_key(|sign| sign.at)?;
+    // Before the sign-offs after it that are about the results there are now.
+    let current = signs.iter().filter(|one| !other(one) && one.at > sign.at);
+    let until = current.map(|sign| sign.at.saturating_sub(1)).min();
+    Some(ItemIntegrity::AlteredAfterSignOff {
+        sign: sign.clone(),
+        at: now,
+        name: String::new(),
+        account: String::new(),
+        changed_at: until.unwrap_or(now).max(sign.at),
+        how: HowChanged::Results,
+    })
+}
+
+/// A checklist that was unlocked is not signed any more once its formulas come to something else,
+/// though nobody wrote in it.
+fn mark_unlocked(
+    root: &Path,
+    signoffs: &BTreeMap<String, Vec<ItemSignOff>>,
+    now: u64,
+    out: &mut BTreeMap<String, ItemIntegrity>,
+) {
+    let Ok(file) = read_signoffs(root) else {
+        return;
+    };
+    let mut asked = BTreeMap::new();
+    for key in file.unlocked.keys() {
+        if matches!(out.get(key), Some(ItemIntegrity::Signed(_)))
+            && let Some(marks) = signoffs.get(key)
+            && marks.iter().any(|mark| !mark.results.is_empty())
+            && let Some(path) = place_in(root, key)
+        {
+            asked.insert(path, (key, marks));
+        }
+    }
+    let paths: Vec<PathBuf> = asked.keys().cloned().collect();
+    for (path, told) in frozen::results_now(root, &paths) {
+        if let Some((key, marks)) = asked.get(&path)
+            && let Some(mark) = other_results(marks, |sign| sign.results != told, now)
+        {
+            out.insert((*key).clone(), mark);
+        }
+    }
+}
+
 fn integrity_mark(
     path: &Path,
     current: Option<&str>,
@@ -3600,6 +3688,11 @@ fn integrity_mark(
         .iter()
         .filter(|sign| changed_since(sign))
         .max_by_key(|sign| sign.at);
+    if stale.is_none()
+        && let Some(mark) = other_results(signs, |sign| sign.outdated, now)
+    {
+        return mark;
+    }
     let signed_changed = stale.is_some();
     let sign = stale
         .or_else(|| signs.iter().max_by_key(|sign| sign.at))
@@ -3628,6 +3721,7 @@ fn integrity_mark(
                 name: changer,
                 account: changer_account,
                 changed_at,
+                how: HowChanged::Item,
             }
         } else {
             ItemIntegrity::Signed(sign)
