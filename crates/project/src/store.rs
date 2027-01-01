@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::changed::{FileFacts, file_facts};
 use crate::format::{
     AnswerType, Checklist, ChecklistRight, FORMAT_VERSION, Group, ItemOrigin, LIST_FORMAT_TAGS,
-    Member, MemberStatus, ProjectDetails, ProjectFile, ProjectPolicies, ProjectState, ProjectTag,
-    Role, SignRules, Step, StepRule,
+    Member, MemberStatus, PROJECT_FORMAT, ProjectDetails, ProjectFile, ProjectPolicies,
+    ProjectState, ProjectTag, Role, SignRules, Step, StepRule,
 };
 use crate::ids::new_id;
 use crate::lock::FileLock;
@@ -324,7 +324,7 @@ pub fn create_project_with(
 
     let id = new_id();
     let slide = ProjectFile {
-        format: FORMAT_VERSION,
+        format: PROJECT_FORMAT,
         id: id.clone(),
         name: name.to_owned(),
     };
@@ -420,7 +420,7 @@ fn sample_checklist() -> Checklist {
 pub fn load_project(root: &Path) -> Result<OpenProject, Error> {
     let slide = slide_file_in(root).ok_or_else(|| Error::NotProject(root.to_path_buf()))?;
     let file: ProjectFile = read_json(&slide)?;
-    if file.format > FORMAT_VERSION {
+    if file.format > PROJECT_FORMAT {
         return Err(Error::Format {
             path: slide,
             message: format!("format {} is newer than this Slide", file.format),
@@ -448,6 +448,19 @@ fn load_writable(root: &Path) -> Result<OpenProject, Error> {
         return Err(Error::Archived);
     }
     Ok(project)
+}
+
+/// Before something is written in the project at `root`: from then on no Slide of before opens it.
+fn raise_format(root: &Path) -> Result<(), Error> {
+    let Some(slide) = slide_file_in(root) else {
+        return Ok(());
+    };
+    let mut file: ProjectFile = read_json(&slide)?;
+    if file.format >= PROJECT_FORMAT {
+        return Ok(());
+    }
+    file.format = PROJECT_FORMAT;
+    write_json(&slide, &file)
 }
 
 /// Opens a `.slide` file or a path inside the project.
@@ -513,7 +526,7 @@ pub fn save_setup(
     }
     project.state.policies = policies;
     project.state.setup_done = true;
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    write_project_state(root, &project.state)?;
     append_history(
         root,
         actor,
@@ -548,7 +561,7 @@ pub fn save_details(
         });
     }
     project.state.details = details;
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    write_project_state(root, &project.state)?;
     append_history(
         root,
         actor,
@@ -581,7 +594,7 @@ pub fn request_role(root: &Path, actor: &Actor, role: Role) -> Result<ProjectSta
         member.name.clone_from(&actor.name);
         actor.initials.trim().clone_into(&mut member.initials);
         if member.status == MemberStatus::Approved {
-            write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+            write_project_state(root, &project.state)?;
             return Ok(project.state);
         }
         member.role = role;
@@ -594,7 +607,7 @@ pub fn request_role(root: &Path, actor: &Actor, role: Role) -> Result<ProjectSta
             status: MemberStatus::Pending,
         });
     }
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    write_project_state(root, &project.state)?;
     let detail = format!("asked to join as {}", members::role_name(role));
     append_history(root, actor, "request_role", &actor.account, &detail)?;
     Ok(project.state)
@@ -623,7 +636,7 @@ pub fn approve_member(root: &Path, admin: &Actor, account: &str) -> Result<Proje
         .find(|member| member.account.eq_ignore_ascii_case(account))
         .ok_or(Error::NotMember)?;
     member.status = MemberStatus::Approved;
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    write_project_state(root, &project.state)?;
     append_history(root, admin, "approve_member", account, "approved a member")?;
     Ok(project.state)
 }
@@ -652,7 +665,7 @@ pub fn set_member_initials(root: &Path, actor: &Actor) -> Result<ProjectState, E
         .ok_or(Error::NotMember)?;
     member.name.clone_from(&actor.name);
     actor.initials.trim().clone_into(&mut member.initials);
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    write_project_state(root, &project.state)?;
     Ok(project.state)
 }
 
@@ -662,7 +675,7 @@ pub fn set_member_initials(root: &Path, actor: &Actor) -> Result<ProjectState, E
 ///
 /// Fails when the file is missing or not a checklist of this format.
 pub fn load_checklist(path: &Path) -> Result<Checklist, Error> {
-    read_list(path).map(|list| frozen::attach_one(path, list))
+    frozen::attach_one(path, read_list(path)?)
 }
 
 /// What is in a `.list` file, and nothing else: not the results that it keeps if it is signed,
@@ -2565,7 +2578,7 @@ pub fn save_sign_rules(
         });
     }
     project.state.sign_rules = rules;
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    write_project_state(root, &project.state)?;
     append_history(root, actor, "sign_rules", "", "changed sign-off rules")?;
     Ok(project.state)
 }
@@ -4063,7 +4076,7 @@ pub fn checklists_with_results(tree: &TreeItem) -> (Vec<(PathBuf, Checklist)>, R
     let mut out = Vec::new();
     collect_checklists(tree, &mut out);
     let root = find_project_root(&tree.path).filter(|_| !out.is_empty());
-    let read = root.map_or(Ok(()), |root| frozen::attach_signed(&root, &mut out));
+    let read = root.map_or(Ok(()), |root| attach_signed(&root, &mut out));
     (out, read)
 }
 
@@ -4321,6 +4334,7 @@ fn require_project_edit(root: &Path, actor: &Actor) -> Result<(), Error> {
 }
 
 fn write_project_state(root: &Path, state: &ProjectState) -> Result<(), Error> {
+    raise_format(root)?;
     write_json(&root.join(DATA_DIR).join(PROJECT_STATE), state)
 }
 
@@ -5193,6 +5207,7 @@ fn write_list(root: &Path, path: &Path, list: &mut Checklist) -> Result<(), Erro
     if library::holds_answers(list) && library::is_library(root) {
         library::clear_answers(list);
     }
+    raise_format(root)?;
     undo::note(path, || undo::in_file(path), list);
     write_json(path, list)
 }
@@ -5278,8 +5293,10 @@ fn append_history(
 ) -> Result<(), Error> {
     let dir = root.join(DATA_DIR).join(HISTORY_DIR);
     fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.unwrap_or_default();
     let event = HistoryEvent {
-        at: unix_now(),
+        at: now.as_secs(),
         account: actor.account.clone(),
         name: actor.name.clone(),
         initials: actor.initials.clone(),
@@ -5287,6 +5304,8 @@ fn append_history(
         target: target.to_owned(),
         detail: detail.to_owned(),
     };
-    let path = dir.join(format!("{}-{}.json", event.at, new_id()));
+    // They are read in the order of their names, and several things are done in one second.
+    let name = format!("{}-{:09}-{}.json", event.at, now.subsec_nanos(), new_id());
+    let path = dir.join(name);
     write_json(&path, &event)
 }

@@ -277,6 +277,44 @@ impl Figure {
         }
     }
 
+    /// The answer `text` of a project that writes numbers as in `was`, as it is to be written where
+    /// they are as in `next`, for it to stay the same number. `None` if it stays as it is, is no
+    /// number, or cannot be written there.
+    #[must_use]
+    pub fn answer_rewritten(
+        text: &str,
+        was: Option<&NumberStyle>,
+        next: Option<&NumberStyle>,
+    ) -> Option<String> {
+        let figure = Self::answered_in(text, was);
+        let Self::Number(number, shape) = figure else {
+            return None;
+        };
+        let is_same = |text: &str| Self::answered_in(text, next) == figure;
+        let styled = was
+            .zip(next)
+            .and_then(|(was, next)| was.rewritten(text, next));
+        if let Some(styled) = styled.filter(|text| is_same(text)) {
+            return (styled != text).then_some(styled);
+        }
+        if is_same(text) {
+            None
+        } else {
+            // Without what parts thousands everyone reads the same.
+            let is_digit = |c: char| c.is_ascii_digit();
+            let (first, last) = (text.find(is_digit)?, text.rfind(is_digit)?);
+            let hundredths = if matches!(shape, Shape::Percent(_)) {
+                100.
+            } else {
+                1.
+            };
+            let point = next.map_or('.', |next| next.decimal).to_string();
+            let digits = plain(number.abs() * hundredths).replace('.', &point);
+            let out = format!("{}{digits}{}", &text[..first], &text[last + 1..]);
+            is_same(&out).then_some(out)
+        }
+    }
+
     /// What is stored in a cell.
     #[must_use]
     pub fn read(stored: &str) -> Self {
@@ -581,7 +619,7 @@ impl NumberStyle {
                 });
                 let signs = text.char_indices().map(|(at, c)| match c {
                     _ if Some(at) == decimals => next.decimal,
-                    _ if c == self.group => next.group,
+                    _ if self.is_group(c) => next.group,
                     _ => c,
                 });
                 signs.collect()
@@ -589,6 +627,14 @@ impl NumberStyle {
             _ => return None,
         };
         (next.stored(&out, None) == stored).then(|| typed.replacen(text, &out, 1))
+    }
+
+    /// Whether `sign` parts thousands. Keyboards have only one of the two that look alike.
+    fn is_group(&self, sign: char) -> bool {
+        sign == self.group
+            || [sign, self.group]
+                .iter()
+                .all(|sign| matches!(sign, '\'' | '’'))
     }
 
     fn typed_number(&self, text: &str) -> Option<String> {
@@ -651,7 +697,7 @@ impl NumberStyle {
         let mut parts = text.split(self.decimal);
         let (whole, after) = (parts.next()?, parts.next());
         if parts.next().is_none() && after.is_none_or(digits) {
-            let groups: Vec<&str> = whole.split(self.group).collect();
+            let groups: Vec<&str> = whole.split(|c| self.is_group(c)).collect();
             let fits = |(ix, group): (usize, &&str)| {
                 digits(group) && (ix == 0 && (1..=3).contains(&group.len()) || group.len() == 3)
             };

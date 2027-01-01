@@ -205,7 +205,7 @@ fn a_project_that_is_there_but_cannot_be_read_is_not_called_lost() {
     let entry = slide_file(&client.root).unwrap();
     for path in [&state, &entry] {
         let whole = fs::read_to_string(path).unwrap();
-        let newer = whole.replacen("\"format\": 1", "\"format\": 99", 1);
+        let newer = whole.replacen("\"format\": ", "\"format\": 9", 1);
         assert_ne!(newer, whole);
         fs::write(path, newer).unwrap();
         assert_eq!(show(None), both(Gone::Newer));

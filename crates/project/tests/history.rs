@@ -90,8 +90,26 @@ fn a_long_history_is_whole_and_in_order() {
     }
     std::fs::create_dir(folder.join("0090-folder.json")).unwrap();
     let mut cache = HistoryCache::default();
-    assert_eq!(cache.load(&project.root).unwrap(), told);
-    assert_eq!(cache.load(&project.root).unwrap(), told);
+    for _ in 0..2 {
+        assert_eq!(cache.load(&project.root).unwrap(), told);
+        assert_eq!(cache.unread(), 5, "four files and a folder");
+    }
+}
+
+#[test]
+fn what_is_done_in_one_second_stays_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = create_project(dir.path(), "Quick", &actor()).unwrap();
+    let names: Vec<String> = (0..30).map(|n| format!("Folder {n}")).collect();
+    for name in &names {
+        create_folder(&project.root, &docs_dir(&project.root), name, &actor()).unwrap();
+    }
+    let history = arke_project::load_history(&project.root).unwrap();
+    let made = history
+        .iter()
+        .filter(|event| event.action == "create_folder");
+    let made: Vec<&str> = made.map(|event| event.target.as_str()).collect();
+    assert_eq!(made, names);
 }
 
 #[test]

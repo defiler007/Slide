@@ -186,6 +186,8 @@ struct Source<'a> {
     rules: &'a [StepRule],
     /// The cell its rule goes by, and those that it is worked out from.
     looks: Vec<Look>,
+    /// How the project writes numbers.
+    numbers: Option<NumberStyle>,
 }
 
 /// What a rule does now.
@@ -211,6 +213,7 @@ impl Source<'_> {
             step: Some(step),
             rules: &[],
             looks: Vec::new(),
+            numbers: self.numbers,
         }
     }
 
@@ -236,7 +239,7 @@ impl Source<'_> {
             (Some(step), Some(cell)) => {
                 let matches = has_cell(step, cell)
                     && !hidden.cells.hides(&step.id, cell, None)
-                    && cell_matches(figure, &rule.when);
+                    && cell_matches(figure, &rule.when, self.numbers.as_ref());
                 if matches && !step.answer.complete {
                     return Acts::AtHome;
                 }
@@ -288,6 +291,7 @@ fn sources<'a>(lists: &[Placed<'a>]) -> (Vec<Source<'a>>, Book) {
                         step,
                         rules,
                         looks: Vec::new(),
+                        numbers: placed.list.numbers,
                     });
                 }
             }
@@ -1016,7 +1020,7 @@ pub fn rule_matches(step: &Step, when: &RuleWhen) -> bool {
 }
 
 /// Whether what a cell comes to meets a condition.
-fn cell_matches(figure: &Figure, when: &RuleWhen) -> bool {
+fn cell_matches(figure: &Figure, when: &RuleWhen, numbers: Option<&NumberStyle>) -> bool {
     let blank = match figure {
         Figure::Empty => true,
         Figure::Text(text) => text.trim().is_empty(),
@@ -1053,9 +1057,15 @@ fn cell_matches(figure: &Figure, when: &RuleWhen) -> bool {
             let whole = equals(want);
             let want = fold(want.strip_prefix('\'').unwrap_or(want));
             let text = figure.shown(None, &NumberStyle::default());
-            // Part of a date can be written with any sign between day and month.
+            // Part of a date can be written with any sign between day and month, and in the order
+            // that the project writes them in.
+            let any_sign = |text: &str| text.replace(['.', '-'], "/");
             let holds = match figure {
-                Figure::Number(_, Shape::Date) => text.contains(&want.replace(['.', '-'], "/")),
+                Figure::Number(_, Shape::Date) => {
+                    let want = any_sign(&want);
+                    let own = numbers.map(|style| any_sign(&figure.shown(None, style)));
+                    text.contains(&want) || own.is_some_and(|own| own.contains(&want))
+                }
                 Figure::Number(number, _) => {
                     text.contains(&want) || number.to_string().contains(&want)
                 }

@@ -31,7 +31,8 @@ use arke_project::{
     Actor, AnswerType, AnswerValue, Book, Checklist, DateOrder, Renumber, RuleWhen, SaveOutcome,
     Step, StepPatch, StepRule, TableEdit, add_step, add_table_step, create_checklist,
     create_project, delete_steps, docs_dir, edit_table, load_checklist, load_project, rename_item,
-    renumber_steps, save_answers, save_project_tag, set_cell_tags, set_step_rules, update_step,
+    renumber_steps, save_answers, save_numbers, save_project_tag, set_cell_tags, set_step_rules,
+    update_step,
 };
 use reports_cells::{
     BadEntry, BadFormula, Cell, CellId, ColorRule, Figure, Gone, Kind, Live, Names, NumberStyle,
@@ -237,6 +238,31 @@ fn links_show_answers_and_cells_of_tables() {
     ];
     assert_eq!(texts(&shown), want);
     assert!(shown.iter().all(|cell| cell.gone.is_none() && !cell.hidden));
+}
+
+#[test]
+fn answers_are_the_same_numbers_as_in_slide() {
+    let english = NumberStyle {
+        decimal: '.',
+        group: ',',
+        ..GREEK
+    };
+    for (numbers, typed, double) in [
+        (Some(GREEK), "1,500", "3"),
+        (Some(GREEK), "1.500", "3000"),
+        (Some(english), "1.500", "3"),
+        (Some(english), "1,500", "3000"),
+        // Nobody knows who wrote it.
+        (None, "1,500", "3000"),
+    ] {
+        let client = Client::new();
+        save_numbers(&client.root, &me(), numbers).unwrap();
+        client.say(typed);
+        let mut report = client.report(vec![client.link("a", &client.text, None)]);
+        formula(&mut report, "b", "=R1*2");
+        let shown = client.shown(&report);
+        assert_eq!(texts(&shown), [typed, double], "{numbers:?}");
+    }
 }
 
 #[test]

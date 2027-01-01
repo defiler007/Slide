@@ -734,7 +734,8 @@ pub fn answer_cell() -> CellId {
 
 /// What the answer of a step without a table is in formulas: a number if it is one. The choices
 /// are the same words for all people of a project, whatever their language is.
-pub(crate) fn answer_figure(value: &AnswerValue, style: Option<&NumberStyle>) -> Figure {
+#[must_use]
+pub fn answer_figure(value: &AnswerValue, style: Option<&NumberStyle>) -> Figure {
     match value {
         AnswerValue::Text(text) => Figure::answered_in(text, style),
         AnswerValue::Choice(choice) => {
