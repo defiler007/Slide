@@ -2446,6 +2446,15 @@ fn history_lines_can_be_read() {
         said("member_role", "PC\\eleni", role),
         "Now  TU  changed the role of a member: Eleni P. (EP), Author → Reviewer"
     );
+    let open = "changed while Eleni P. (EP) had it open";
+    assert_eq!(
+        said("changed_open", ".slide-docs/Bank.xlsx", open),
+        "Now  TU  changed while someone had it open: Bank.xlsx, Eleni P. (EP)"
+    );
+    assert_eq!(
+        said("found", ".slide-docs/Bank", "found new files: 30"),
+        "Now  TU  found a new file in the folder: Bank (30)"
+    );
     let gone = said("remove_member", "PC\\eleni", "removed Eleni P. (EP)");
     assert_eq!(gone, "Now  TU  removed a member: Eleni P. (EP)");
     let joined = said(

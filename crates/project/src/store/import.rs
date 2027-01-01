@@ -17,12 +17,12 @@ use super::limits::tables_fit;
 use super::places::{is_id, place_in};
 use super::{
     ADOPT_LOCK, Actor, Checklist, ChecklistRight, DATA_DIR, Error, OpenProject, PROJECT_LOCK, Path,
-    PathBuf, ProjectState, ProjectTag, StepRule, TreeItem, append_history, clean_name, docs_dir,
-    ensure_docs, find_project_root, forget_former, hash_file_sha256, is_list_path, is_slide_path,
-    key_name, list_tree, load_checklist, load_project, load_tree_order, load_writable,
-    lock_checklist, lock_shared, new_id, order_in_folder, parent_dir, read_tree, require_library,
-    require_right, require_structure, signoff_key, slide_file_in, split_name, stamp_files,
-    unique_child, write_json, write_list, write_project_state,
+    PathBuf, ProjectState, ProjectTag, Stamping, StepRule, TreeItem, append_history, clean_name,
+    docs_dir, ensure_docs, find_project_root, forget_former, hash_file_sha256, is_list_path,
+    is_slide_path, key_name, list_tree, load_checklist, load_project, load_tree_order,
+    load_writable, lock_checklist, lock_shared, new_id, order_in_folder, parent_dir, read_tree,
+    require_library, require_right, require_structure, signoff_key, slide_file_in, split_name,
+    stamp_files, unique_child, write_json, write_list, write_project_state,
 };
 use crate::Version;
 use crate::format::{ItemOrigin, LibraryOrigin, ListVersion, PartVersion, TagOrigin};
@@ -671,7 +671,7 @@ impl Import<'_> {
         self.place(tree, folder, false);
         self.bring_lists(&keep);
         self.note_items(&keep, folder)?;
-        stamp_files(self.root, &self.done.made, self.actor, true);
+        stamp_files(self.root, &self.done.made, self.actor, Stamping::Saved);
         let tree = list_tree(self.root)?;
         for (folder, names) in &self.arrived {
             order_in_folder(self.root, &tree, folder, names, None)?;
@@ -947,7 +947,7 @@ impl Import<'_> {
         }
         list.revision = list.revision.saturating_add(1);
         write_list(&root, dest, &mut list)?;
-        stamp_files(&root, &[dest.to_path_buf()], self.actor, true);
+        stamp_files(&root, &[dest.to_path_buf()], self.actor, Stamping::Saved);
         self.done.list = Some(list);
         if self.tracked {
             let _lock = lock_shared(&root, PROJECT_LOCK)?;

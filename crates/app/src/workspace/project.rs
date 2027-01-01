@@ -6099,24 +6099,37 @@ impl ProjectPane {
                 at,
                 name,
                 changed_at,
+                how,
                 ..
-            }) => (
-                "!".to_owned(),
-                theme::uac_gold(),
-                t!(
-                    "project.status_altered_after",
-                    who = sign.name,
-                    signed = format_unix(&*self.shell, sign.at),
-                    changer = if name.trim().is_empty() {
-                        t!("project.status_unknown").to_string()
-                    } else {
-                        name
-                    },
-                    changed =
-                        format_unix(&*self.shell, if changed_at == 0 { at } else { changed_at })
-                )
-                .into_owned(),
-            ),
+            }) => {
+                let who = sign.name;
+                let signed = format_unix(&*self.shell, sign.at);
+                let changer = if name.trim().is_empty() {
+                    t!("project.status_unknown").to_string()
+                } else {
+                    name
+                };
+                let changed =
+                    format_unix(&*self.shell, if changed_at == 0 { at } else { changed_at });
+                let said = if how == arke_project::HowChanged::WhileOpen {
+                    t!(
+                        "project.status_open_after",
+                        who = who,
+                        signed = signed,
+                        changer = changer,
+                        changed = changed
+                    )
+                } else {
+                    t!(
+                        "project.status_altered_after",
+                        who = who,
+                        signed = signed,
+                        changer = changer,
+                        changed = changed
+                    )
+                };
+                ("!".to_owned(), theme::uac_gold(), said.into_owned())
+            }
             Some(arke_project::ItemIntegrity::Altered {
                 at, modified, name, ..
             }) => (

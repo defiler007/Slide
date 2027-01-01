@@ -1686,7 +1686,8 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
     move_with_records(root, path, &dest)?;
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
-    stamp_unknown(root, &dest, actor);
+    let found = stamp_unknown(root, &dest, actor);
+    checks::note_found(root, &found, actor);
     let old_stem = path
         .file_stem()
         .and_then(|name| name.to_str())
@@ -1771,6 +1772,7 @@ fn carry_checks(root: &Path, path: &Path, before: &str, after: &str) {
                 account: std::mem::take(&mut stamp.account),
                 name: std::mem::take(&mut stamp.name),
                 at: stamp.at,
+                open: stamp.open,
                 ..fresh
             };
             write_checksums(root, &mut file);
@@ -1988,7 +1990,8 @@ pub fn move_item(
     relocate_open_marks(root, path, &dest);
     relocate_opened(root, path, &dest);
     relocate_order(root, path, &dest);
-    stamp_unknown(root, &dest, actor);
+    let found = stamp_unknown(root, &dest, actor);
+    checks::note_found(root, &found, actor);
     append_history(
         root,
         actor,
@@ -2344,6 +2347,14 @@ pub struct ItemSignOff {
     pub outdated: bool,
 }
 
+impl ItemSignOff {
+    /// Whether the results that were signed are others than those that `told` tells. Without any it
+    /// is not known which they were.
+    fn is_about_other(&self, told: &str) -> bool {
+        !self.results.is_empty() && self.results != told
+    }
+}
+
 /// One stored value: a single older sign-off, or every current sign-off on the item.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -2478,6 +2489,11 @@ pub fn set_sign_mark(
     } else {
         (None, String::new())
     };
+    let mut outside = if on {
+        checks::changed_outside(root, path)
+    } else {
+        Vec::new()
+    };
     let lock = lock_shared(root, SIGNOFF_LOCK)?;
     let mut file = read_signoffs(root)?;
     let key = signing::held_key(&file.items, signoff_key(root, path));
@@ -2487,9 +2503,16 @@ pub fn set_sign_mark(
         .remove(&key)
         .map_or_default(StoredMarks::into_vec);
     if on {
+        // It was said when that was signed for the first time.
+        if marks
+            .iter()
+            .any(|mark| signing::is_about(path, mark, &digest))
+        {
+            outside.clear();
+        }
         // Whoever signed other results does not stand for these.
         for mark in &mut marks {
-            mark.outdated = mark.results != told;
+            mark.outdated = mark.is_about_other(&told);
         }
         check_sign_policies(&project.state, path, actor, sign_role, &digest, &marks)?;
         // Signed again, so what was unlocked is locked again.
@@ -2530,6 +2553,7 @@ pub fn set_sign_mark(
     if is_open {
         let _ = tags::catch_up(root, path, actor);
     }
+    checks::note_outside(root, &outside)?;
     let (action, detail) = if on {
         ("sign_off", "signed off an item")
     } else {
@@ -2608,6 +2632,8 @@ pub enum ItemIntegrity {
 pub enum HowChanged {
     /// The item itself, saved by the one named if anybody is.
     Item,
+    /// The item itself, while the one named had it open. Nobody knows whether it was them.
+    WhileOpen,
     /// What the formulas in the checklist come to, by a change in another one.
     Results,
 }
@@ -2630,6 +2656,9 @@ struct FileStamp {
     /// `crc32` for current stamps. Empty or `sha256` is an older SHA-256 digest.
     #[serde(default)]
     algo: String,
+    /// Whether the person named had it open when it changed, and did not save it in Slide.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    open: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -2752,6 +2781,7 @@ fn stamp_of(facts: FileFacts, plain: &str, actor: Option<&Actor>, sealed: bool) 
         mtime,
         ctime,
         algo: "crc32".into(),
+        open: false,
     }
 }
 
@@ -2811,7 +2841,7 @@ fn mark_folders(
                 name: by.map_or_default(|stamp| stamp.name.clone()),
                 account: by.map_or_default(|stamp| stamp.account.clone()),
                 changed_at: by.map_or(now, |stamp| stamp.at),
-                how: HowChanged::Item,
+                how: how_saved(by),
             }
         } else if let Some(sign) = marks.iter().max_by_key(|mark| mark.at) {
             ItemIntegrity::Signed(sign.clone())
@@ -3018,7 +3048,18 @@ fn stamp_path(root: &Path, path: &Path, actor: &Actor) {
     let mut paths = Vec::new();
     every_file(path, &mut paths);
     paths.retain(|path| inside_project(root, path));
-    stamp_files(root, &paths, actor, true);
+    stamp_files(root, &paths, actor, Stamping::Saved);
+}
+
+/// Why checksums are recorded.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stamping {
+    /// The files were saved in Slide.
+    Saved,
+    /// They changed while the person had them open.
+    WhileOpen,
+    /// They have none yet. Those that have one keep it.
+    New,
 }
 
 /// The files in `path`, or `path` itself, with those that are no documents ([`is_passing`]).
@@ -3040,8 +3081,9 @@ fn every_file(path: &Path, out: &mut Vec<PathBuf>) {
 /// time takes longer and longer; what is not written yet is lost if Slide is closed.
 const STAMPED_AT_ONCE: usize = 200;
 
-/// Records the checksums of `paths`. A file that has one keeps it unless `replace`.
-fn stamp_files(root: &Path, paths: &[PathBuf], actor: &Actor, replace: bool) {
+/// Records the checksums of `paths`, and returns the keys of those it recorded.
+fn stamp_files(root: &Path, paths: &[PathBuf], actor: &Actor, why: Stamping) -> Vec<String> {
+    let mut done = Vec::new();
     let actor = &members::known_in(root, actor);
     for some in paths.chunks(STAMPED_AT_ONCE) {
         // Reading the files can take long: nobody else waits for the record meanwhile.
@@ -3057,20 +3099,22 @@ fn stamp_files(root: &Path, paths: &[PathBuf], actor: &Actor, replace: bool) {
         };
         let (mut file, trusted) = read_checksums(root);
         if !trusted {
-            return;
+            return done;
         }
-        let mut any = false;
+        let before = done.len();
         for (key, (hash, facts)) in read {
-            if replace || !file.items.contains_key(&key) {
-                let stamp = stamp_of(facts, &hash, Some(actor), file.sealed);
-                file.items.insert(key, stamp);
-                any = true;
+            if why != Stamping::New || !file.items.contains_key(&key) {
+                let mut stamp = stamp_of(facts, &hash, Some(actor), file.sealed);
+                stamp.open = why == Stamping::WhileOpen;
+                file.items.insert(key.clone(), stamp);
+                done.push(key);
             }
         }
-        if any {
+        if done.len() > before {
             write_checksums(root, &mut file);
         }
     }
+    done
 }
 
 /// The checksum of the file at `path` and the facts it had then. They are looked at before and
@@ -3091,17 +3135,20 @@ fn hash_steady(path: &Path) -> Option<(String, FileFacts)> {
 
 /// [`stamp_path`] for the files in `path` that have no checksum yet. The others keep theirs: moving
 /// a file that was altered does not make it unaltered.
-fn stamp_unknown(root: &Path, path: &Path, actor: &Actor) {
+///
+/// Returns the keys of those, or none if the project was not looked through before.
+fn stamp_unknown(root: &Path, path: &Path, actor: &Actor) -> Vec<String> {
     let (file, trusted) = read_checksums(root);
     if !trusted {
-        return;
+        return Vec::new();
     }
     let mut paths = Vec::new();
     collect_files(path, &mut paths);
     paths.retain(|path| {
         inside_project(root, path) && !file.items.contains_key(&signoff_key(root, path))
     });
-    stamp_files(root, &paths, actor, false);
+    let found = stamp_files(root, &paths, actor, Stamping::New);
+    if file.inventoried { found } else { Vec::new() }
 }
 
 fn mark_inventoried(root: &Path) {
@@ -3607,6 +3654,15 @@ fn fingerprint_of(root: &Path, documents: &mut [(PathBuf, FileFacts)]) -> u64 {
     u64::from(hasher.finalize())
 }
 
+/// How a document changed that was last recorded so.
+fn how_saved(stamp: Option<&FileStamp>) -> HowChanged {
+    if stamp.is_some_and(|stamp| stamp.open) {
+        HowChanged::WhileOpen
+    } else {
+        HowChanged::Item
+    }
+}
+
 /// Marks a checklist as changed since the last of `signs` whose results are `other` ones now.
 fn other_results(
     signs: &[ItemSignOff],
@@ -3652,7 +3708,7 @@ fn mark_unlocked(
     let paths: Vec<PathBuf> = asked.keys().cloned().collect();
     for (path, told) in frozen::results_now(root, &paths) {
         if let Some((key, marks)) = asked.get(&path)
-            && let Some(mark) = other_results(marks, |sign| sign.results != told, now)
+            && let Some(mark) = other_results(marks, |sign| sign.is_about_other(&told), now)
         {
             out.insert((*key).clone(), mark);
         }
@@ -3721,7 +3777,7 @@ fn integrity_mark(
                 name: changer,
                 account: changer_account,
                 changed_at,
-                how: HowChanged::Item,
+                how: how_saved(stamp.filter(|_| !outside)),
             }
         } else {
             ItemIntegrity::Signed(sign)
@@ -4966,8 +5022,11 @@ fn reseal_opens(root: &Path, only: Option<&str>, actor: &Actor) {
             hash_file(&path)
                 .is_some_and(|now| stamp_matches_file(&path, stamp, &now, held.sealed, &mut |_| {}))
         });
-        if !same {
-            stamp_path(root, &path, actor);
+        if !same && inside_project(root, &path) {
+            stamp_files(root, &[path], actor, Stamping::WhileOpen);
+            let who = members::known_in(root, actor);
+            let detail = format!("changed while {} ({}) had it open", who.name, who.initials);
+            let _ = append_history(root, &Actor::nobody(), "changed_open", &key, &detail);
         }
     }
     edit_open_log(root, |log| {
@@ -4992,7 +5051,8 @@ pub fn reseal_project_opens(root: &Path, actor: &Actor) {
 /// Records checksums for files that have none yet, such as items just dropped into the project.
 pub fn stamp_new_files(root: &Path, actor: &Actor) {
     if !is_archived(root) {
-        stamp_unknown(root, &docs_dir(root), actor);
+        let found = stamp_unknown(root, &docs_dir(root), actor);
+        checks::note_found(root, &found, actor);
     }
 }
 
@@ -5062,10 +5122,22 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
                 }
             }
             let answered = state.library.is_some() && library::holds_answers(&list);
-            if (copies::take_tags(&mut list, state, !known(&path)) || answered)
-                && let Err(error) = write_list(root, &path, &mut list)
-            {
-                failed.get_or_insert(error);
+            let foreign = !known(&path) && is_done_elsewhere(root, &list);
+            if foreign {
+                unmark(&mut list);
+            }
+            if copies::take_tags(&mut list, state, !known(&path)) || answered || foreign {
+                match write_list(root, &path, &mut list) {
+                    Ok(()) if foreign => {
+                        let key = signoff_key(root, &path);
+                        let detail = "cleared the completion marks it came with";
+                        let _ = append_history(root, &Actor::nobody(), "unmark", &key, detail);
+                    }
+                    Ok(()) => {}
+                    Err(error) => {
+                        failed.get_or_insert(error);
+                    }
+                }
             }
         }
         match seen.entry(list.id.clone()) {
@@ -5082,11 +5154,36 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
         }
     }
     for paths in together.into_values() {
-        if let Err(error) = copies::reidentify_all(root, paths, Some(root), None) {
-            failed.get_or_insert(error);
+        let new = paths.iter().filter(|path| !known(path));
+        let new: Vec<String> = new.map(|path| signoff_key(root, path)).collect();
+        match copies::reidentify_all(root, paths, Some(root), None) {
+            Ok(()) => checks::note_found(root, &new, &Actor::nobody()),
+            Err(error) => {
+                failed.get_or_insert(error);
+            }
         }
     }
     failed.map_or(Ok(()), Err)
+}
+
+/// Whether steps of `list` were completed, and not in this project: its history knows nothing of the
+/// checklist. One that was moved or brought back here is no such one.
+fn is_done_elsewhere(root: &Path, list: &Checklist) -> bool {
+    let mut steps = list.groups.iter().flat_map(|group| &group.steps);
+    steps.any(|step| step.answer.complete)
+        && load_history(root).is_ok_and(|history| {
+            !history.is_empty() && history.iter().all(|event| event.target != list.id)
+        })
+}
+
+/// Takes the marks of who completed the steps of `list` off.
+fn unmark(list: &mut Checklist) {
+    for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
+        if step.answer.complete {
+            step.answer.unmark();
+            step.answer.revision = step.answer.revision.saturating_add(1);
+        }
+    }
 }
 
 /// The folder that was copied when `copy` came of `first`: without what both paths end in.
@@ -5276,7 +5373,11 @@ fn write_list(root: &Path, path: &Path, list: &mut Checklist) -> Result<(), Erro
         library::clear_answers(list);
     }
     undo::note(path, || undo::in_file(path), list);
-    write_json(path, list)
+    let changed = checks::changed_outside(root, path);
+    write_json(path, list)?;
+    // The save stands, also when nothing can be written about what it covers.
+    let _ = checks::note_outside(root, &changed);
+    Ok(())
 }
 
 fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Error> {

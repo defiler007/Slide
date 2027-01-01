@@ -181,12 +181,11 @@ pub(super) fn sign_role_of(mark: &ItemSignOff) -> &str {
 
 /// Whether what `mark` signed is what is there now. `digest` is the item's own, not sealed.
 fn sign_is_current(path: &Path, mark: &ItemSignOff, digest: &str) -> bool {
-    if mark.hash.is_empty() {
-        return true;
-    }
-    if mark.outdated {
-        return false;
-    }
+    mark.hash.is_empty() || (!mark.outdated && is_about(path, mark, digest))
+}
+
+/// Whether `mark` signed the item with this `digest`, which is not sealed.
+pub(super) fn is_about(path: &Path, mark: &ItemSignOff, digest: &str) -> bool {
     if path.is_dir() {
         mark.hash == seal_hash(digest)
     } else {

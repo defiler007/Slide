@@ -17,10 +17,10 @@ use std::path::{Path, PathBuf};
 
 use arke_project::{
     Actor, AnswerType, AnswerValue, Book, CellId, Checklist, DATA_DIR, Error, HISTORY_DIR, Hidden,
-    HistoryEvent, ItemIntegrity, NumberStyle, ProjectPolicies, Role, Step, StepPatch, TableEdit,
-    add_step, add_table_step, adopt_dropped_lists, approve_member, archive_project, check_leaving,
-    copy_checklist, create_checklist, create_file, create_project, delete_item, docs_dir,
-    edit_table, list_checklists, list_is_locked, load_checklist, load_project, move_item,
+    HistoryEvent, HowChanged, ItemIntegrity, NumberStyle, ProjectPolicies, Role, Step, StepPatch,
+    TableEdit, add_step, add_table_step, adopt_dropped_lists, approve_member, archive_project,
+    check_leaving, copy_checklist, create_checklist, create_file, create_project, delete_item,
+    docs_dir, edit_table, list_checklists, list_is_locked, load_checklist, load_project, move_item,
     note_deleted, note_project_open, read_list, rename_item, request_role, reseal_project_opens,
     save_answers, save_setup, save_sign_rules, scan_integrity, set_member_initials,
     set_member_role, set_sign_mark, stamp_new_files, unlock_checklist, update_step,
@@ -346,10 +346,10 @@ fn a_change_is_not_put_on_who_only_looked() {
     note_project_open(&held.root, &path, &held.eleni);
     fs::write(&path, "9,000").unwrap();
     reseal_project_opens(&held.root, &held.eleni);
-    let Some(ItemIntegrity::AlteredAfterSignOff { name, .. }) = held.mark(&path) else {
+    let Some(ItemIntegrity::AlteredAfterSignOff { how, .. }) = held.mark(&path) else {
         panic!("the change shows");
     };
-    assert_ne!(name, "eleni", "nobody knows that it was her");
+    assert_eq!(how, HowChanged::WhileOpen, "nobody knows that it was her");
 }
 
 #[test]
@@ -396,9 +396,79 @@ fn a_checklist_put_in_from_another_project_brings_no_completion_marks() {
     let list = load_checklist(&here).unwrap();
     let mut steps = list.groups.iter().flat_map(|group| &group.steps);
     assert!(
-        steps.all(|step| !step.answer.complete) || held.since(&before).contains("Dropped"),
+        steps.all(|step| !step.answer.complete) && held.since(&before).contains("Dropped"),
         "it says that Maria completed steps in this project"
     );
+}
+
+#[test]
+fn a_checklist_moved_or_copied_in_explorer_is_told_from_one_of_another_project() {
+    let held = held();
+    let first = |path: &Path| load_checklist(path).unwrap().groups[0].steps[0].clone();
+    answer(&held.list, &first(&held.list).id, true, true, &held.maria);
+    let moved = held.docs.join("Moved.list");
+    fs::rename(&held.list, &moved).unwrap();
+    let before = held.lines();
+    let notice = || {
+        adopt_dropped_lists(&held.root).unwrap();
+        stamp_new_files(&held.root, &held.eleni);
+    };
+    notice();
+    let by = first(&moved).answer.completed_account;
+    assert_eq!(by.as_deref(), Some("OFFICE\\maria"));
+    assert!(held.since(&before).contains("Moved.list"));
+
+    let copy = held.docs.join("Copy.list");
+    fs::copy(&moved, &copy).unwrap();
+    let before = held.lines();
+    notice();
+    assert!(first(&moved).answer.complete && !first(&copy).answer.complete);
+    let told = held.since(&before);
+    assert!(told.contains("Copy.list"), "{told}");
+    let before = held.lines();
+    notice();
+    assert_eq!(held.since(&before), "", "nothing is new");
+}
+
+#[test]
+fn many_new_files_in_a_folder_have_one_line_together() {
+    let held = held();
+    let _ = scan_integrity(&held.root);
+    let folder = held.docs.join("Bank");
+    fs::create_dir(&folder).unwrap();
+    for n in 0..30 {
+        fs::write(folder.join(format!("{n}.txt")), "text").unwrap();
+    }
+    let before = held.lines();
+    stamp_new_files(&held.root, &held.eleni);
+    let told = held.since(&before);
+    assert!(
+        told.lines().count() == 1 && told.contains("Bank") && told.contains("30"),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_change_from_outside_is_told_once() {
+    let held = held();
+    let path = create_file(&held.root, &held.docs, "bank.txt", b"1,000", &held.maria).unwrap();
+    fs::write(&path, "9,000").unwrap();
+    let before = held.lines();
+    held.sign(&path, &held.maria, "preparer").unwrap();
+    held.sign(&path, &held.eleni, "reviewer").unwrap();
+    let told = held.since(&before);
+    assert_eq!(
+        told.matches("outside").count(),
+        2,
+        "its action and detail: {told}"
+    );
+    // In a folder that is signed too.
+    let other = held.docs.join("Fieldwork");
+    let path = create_file(&held.root, &other, "cash.txt", b"1", &held.maria).unwrap();
+    fs::write(&path, "22").unwrap();
+    let before = held.lines();
+    held.sign(&other, &held.maria, "preparer").unwrap();
+    assert!(held.since(&before).contains("cash.txt"));
 }
 
 #[test]

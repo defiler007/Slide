@@ -63,7 +63,8 @@ pub(super) fn is_settled(root: &Path) -> bool {
                 continue;
             };
             let id = list.id.clone();
-            if comes_from_elsewhere(list, &state, !known) {
+            let foreign = !known && super::is_done_elsewhere(root, &list);
+            if foreign || comes_from_elsewhere(list, &state, !known) {
                 settled = false;
                 continue;
             }

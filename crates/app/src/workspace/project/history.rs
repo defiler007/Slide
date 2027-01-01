@@ -58,7 +58,13 @@ pub(crate) fn history_line(event: &HistoryEvent, when: &str, steps: &[StepRef]) 
     let done = done(&event.action).unwrap_or(Cow::Borrowed(&event.detail));
     let to = done_to(event, steps);
     let separator = if to.is_empty() { "" } else { ": " };
-    format!("{when}  {}  {done}{separator}{to}", event.initials)
+    // Nobody knows who did it.
+    let who = if event.initials.is_empty() {
+        "–"
+    } else {
+        &event.initials
+    };
+    format!("{when}  {who}  {done}{separator}{to}")
 }
 
 /// What a change was done to: the code of a step, the name of anything else.
@@ -98,6 +104,18 @@ fn done_to(event: &HistoryEvent, steps: &[StepRef]) -> String {
         "approve_member" | "member_role" | "decline_member" | "remove_member" => {
             member_said(&event.detail).unwrap_or_else(named)
         }
+        // Who it was.
+        "changed_open" => {
+            let who = event.detail.strip_prefix("changed while ");
+            let who = who.and_then(|who| who.strip_suffix(" had it open"));
+            who.map_or_else(named, |who| format!("{}, {who}", named()))
+        }
+        // How many, if there is one line for all in a folder.
+        "found" => match told() {
+            Some(count) if event.target == arke_project::DOCS_DIR => count.to_owned(),
+            Some(count) => format!("{} ({count})", named()),
+            None => named(),
+        },
         // The reason that was given.
         "unlock" => told().map_or_else(named, |reason| format!("{} ({reason})", named())),
         // What is new in the version.
@@ -190,6 +208,10 @@ fn done(action: &str) -> Option<Cow<'static, str>> {
         "set_cell_tags" => t!("history.set_cell_tags"),
         "edit_table" => t!("history.edit_table"),
         "missing" => t!("history.missing"),
+        "outside" => t!("history.outside"),
+        "changed_open" => t!("history.changed_open"),
+        "found" => t!("history.found"),
+        "unmark" => t!("history.unmark"),
         "checks" => t!("history.checks"),
         "renumber_steps" => t!("history.renumber_steps"),
         "freeze_results" => t!("history.freeze_results"),
