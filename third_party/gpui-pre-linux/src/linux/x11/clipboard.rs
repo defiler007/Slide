@@ -1,3 +1,4 @@
+// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
 /*
  * Copyright 2022 - 2025 Zed Industries, Inc.
  * License: Apache-2.0

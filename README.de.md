@@ -337,3 +337,5 @@ die Releases von [defiler007/Slide](https://github.com/defiler007/Slide/releases
 passenden Git-Tag hier gebaut. Wenn Sie Binärdateien weitergeben, behalten Sie `LICENSE`, `NOTICE` und
 `THIRD_PARTY_*.md` und bieten Sie den zugehörigen Quellcode dieses Builds an (das Tag reicht, wenn
 dieses Repository öffentlich ist).
+
+Slide steht in keiner Verbindung zu Microsoft. Windows ist eine Marke der Microsoft-Unternehmensgruppe.

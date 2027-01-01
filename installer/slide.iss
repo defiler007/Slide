@@ -315,53 +315,70 @@ cs.WindowsVersionNotSupported=Toto je verze Slide pro ARM64, určená pro počí
 
 [CustomMessages]
 en.KeepSettings=Keep your Slide settings, pinned folders and workspaces for next time?
+en.OnlyForYou=Slide is already installed for your account only, and Setup will update it there. To install it for all users, cancel and uninstall it first.
 #if ZhTw
 zhtw.KeepSettings=要保留 Slide 的設定、釘選的資料夾和工作區，下次安裝時繼續使用嗎？
+zhtw.OnlyForYou=Slide 已經安裝，只供你的帳戶使用，安裝程式會在原處更新。要為所有使用者安裝，請取消並先解除安裝。
 #endif
 #if ZhCn
 zhcn.KeepSettings=要保留 Slide 的设置、固定的文件夹和工作区，下次安装时继续使用吗？
+zhcn.OnlyForYou=Slide 已经安装，只供你的账户使用，安装程序会在原处更新。要为所有用户安装，请取消并先卸载。
 #endif
 #if LangJa
 ja.KeepSettings=次回のために、Slide の設定、ピン留めしたフォルダー、ワークスペースを保持しますか？
+ja.OnlyForYou=Slide はすでにこのアカウント専用にインストールされているため、そこで更新します。すべてのユーザー用にインストールするには、キャンセルして先にアンインストールしてください。
 #endif
 #if LangDe
 de.KeepSettings=Sollen Ihre Slide-Einstellungen, angehefteten Ordner und Arbeitsbereiche für das nächste Mal behalten werden?
+de.OnlyForYou=Slide ist bereits nur für Ihr Konto installiert und wird dort aktualisiert. Um es für alle Benutzer zu installieren, brechen Sie ab und deinstallieren Sie es zuerst.
 #endif
 #if LangEs
 es.KeepSettings=¿Quieres conservar la configuración de Slide, las carpetas ancladas y los espacios de trabajo para la próxima vez?
+es.OnlyForYou=Slide ya está instalado solo para tu cuenta y se actualizará ahí. Para instalarlo para todos los usuarios, cancela y desinstálalo primero.
 #endif
 #if LangPtBr
 ptbr.KeepSettings=Manter as configurações do Slide, as pastas fixadas e os espaços de trabalho para a próxima vez?
+ptbr.OnlyForYou=O Slide já está instalado apenas para a sua conta e será atualizado nela. Para instalá-lo para todos os usuários, cancele e desinstale-o primeiro.
 #endif
 #if LangRu
 ru.KeepSettings=Сохранить параметры Slide, закреплённые папки и рабочие области для следующего раза?
+ru.OnlyForYou=Slide уже установлен только для вашей учётной записи и будет обновлён там. Чтобы установить его для всех пользователей, нажмите «Отмена» и сначала удалите его.
 #endif
 #if LangFr
 fr.KeepSettings=Conserver les paramètres de Slide, les dossiers épinglés et les espaces de travail pour la prochaine fois ?
+fr.OnlyForYou=Slide est déjà installé pour votre compte uniquement et y sera mis à jour. Pour l'installer pour tous les utilisateurs, annulez et désinstallez-le d'abord.
 #endif
 #if LangKo
 ko.KeepSettings=다음에 사용할 수 있도록 Slide 설정, 고정한 폴더, 작업 영역을 보관하시겠습니까?
+ko.OnlyForYou=Slide가 이미 내 계정에만 설치되어 있어 그 자리에서 업데이트합니다. 모든 사용자용으로 설치하려면 취소하고 먼저 제거하세요.
 #endif
 #if LangTh
 th.KeepSettings=เก็บการตั้งค่า Slide โฟลเดอร์ที่ปักหมุด และพื้นที่ทำงานไว้สำหรับครั้งถัดไปหรือไม่
+th.OnlyForYou=Slide ติดตั้งไว้แล้วสำหรับบัญชีของคุณเท่านั้น และจะอัปเดตที่เดิม หากต้องการติดตั้งสำหรับผู้ใช้ทุกคน ให้ยกเลิกแล้วถอนการติดตั้งก่อน
 #endif
 #if LangVi
 vi.KeepSettings=Giữ lại cài đặt Slide, các thư mục đã ghim và không gian làm việc cho lần sau?
+vi.OnlyForYou=Slide đã được cài đặt chỉ cho tài khoản của bạn và sẽ được cập nhật tại đó. Để cài đặt cho mọi người dùng, hãy hủy và gỡ cài đặt trước.
 #endif
 #if LangIt
 it.KeepSettings=Mantenere le impostazioni di Slide, le cartelle fissate e le aree di lavoro per la prossima volta?
+it.OnlyForYou=Slide è già installato solo per il tuo account e verrà aggiornato lì. Per installarlo per tutti gli utenti, annulla e disinstallalo prima.
 #endif
 #if LangPl
 pl.KeepSettings=Zachować ustawienia Slide, przypięte foldery i obszary robocze na następny raz?
+pl.OnlyForYou=Slide jest już zainstalowany tylko dla Twojego konta i tam zostanie zaktualizowany. Aby zainstalować go dla wszystkich użytkowników, anuluj i najpierw go odinstaluj.
 #endif
 #if LangUk
 uk.KeepSettings=Зберегти параметри Slide, закріплені папки та робочі області на наступний раз?
+uk.OnlyForYou=Slide уже встановлено лише для вашого облікового запису, і його буде оновлено там. Щоб установити його для всіх користувачів, скасуйте й спочатку видаліть його.
 #endif
 #if LangSk
 sk.KeepSettings=Ponechať nastavenia Slide, pripnuté priečinky a pracovné priestory na budúce?
+sk.OnlyForYou=Slide je už nainštalovaný len pre váš účet a aktualizuje sa tam. Ak ho chcete nainštalovať pre všetkých používateľov, zrušte inštaláciu a najprv ho odinštalujte.
 #endif
 #if LangCs
 cs.KeepSettings=Ponechat nastavení Slide, připnuté složky a pracovní prostory pro příště?
+cs.OnlyForYou=Slide je už nainstalován jen pro váš účet a aktualizuje se tam. Chcete-li ho nainstalovat pro všechny uživatele, zrušte instalaci a nejprve ho odinstalujte.
 #endif
 
 ; The task that installs the search service and turns on the search it is for.
@@ -535,6 +552,8 @@ var
   Updating: Boolean;
   { That one is a Slide with the old id. }
   TakesOver: Boolean;
+  { There was an entry with the new id before this setup. }
+  HadEntry: Boolean;
   { Setup registered the COM class for all users under its own id before: each account's Slide had
     the time since to let go of the old one. }
   HadComClass: Boolean;
@@ -551,11 +570,11 @@ begin
 end;
 
 { The folder of a Slide installed with the old id, for this user (HKCU) or for all (HKLM); empty when
-  there is none, or one with an id of its own. An Arke's folder has no slide.exe. }
+  there is none. An Arke's folder has no slide.exe. There may be an entry with the new id as well: of
+  an update that broke off, or from before someone went back to an older Slide. }
 function OldFolder(Root: Integer): String;
 begin
-  if RegKeyExists(Root, UninstallKey)
-    or not RegQueryStringValue(Root, OldKey, 'InstallLocation', Result) then
+  if not RegQueryStringValue(Root, OldKey, 'InstallLocation', Result) then
     Result := '';
   if Result = '' then
     Exit;
@@ -581,26 +600,43 @@ end;
 procedure ExitProcess(Code: Cardinal);
 external 'ExitProcess@kernel32.dll stdcall setuponly';
 
-{ With another id Setup doesn't see by itself that the Slide there is installed for all users, and an
-  update would become a second Slide, for this user: it starts itself again for all users, and ends
-  as that one does. }
+{ With another id Setup doesn't see by itself for whom the Slide there is installed, and an update for
+  others would become a second Slide: it starts itself again for the same as that one, and ends as the
+  new start does. }
 function InitializeSetup: Boolean;
 var
   I, Code: Integer;
   Command: String;
+  Started: Boolean;
 begin
   Result := True;
-  if IsAdminInstallMode or RegKeyExists(HKCU, UninstallKey) or (OldFolder(HKCU) <> '')
-    or (OldFolder(HKLM) = '') then
-    Exit;
-  Result := False;
-  Command := AddQuotes(ExpandConstant('{srcexe}')) + ' /ALLUSERS';
-  { Without what Setup passes on to itself. }
-  for I := 1 to ParamCount do
-    if (Pos('/SL5=', Uppercase(ParamStr(I))) <> 1) and (CompareText(ParamStr(I), '/CURRENTUSER') <> 0) then
-      Command := Command + ' ' + AddQuotes(ParamStr(I));
-  Log('Slide is installed for all users: ' + Command);
-  if Exec('>', Command, '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
+  Command := AddQuotes(ExpandConstant('{srcexe}'));
+  if IsAdminInstallMode then
+  begin
+    if (OldFolder(HKCU) = '') or (OldFolder(HKLM) <> '') or RegKeyExists(HKLM, UninstallKey) then
+      Exit;
+    Result := False;
+    Log('Slide is installed for this user only');
+    { Unseen, for all users was asked for by a switch: nothing else is done in its place. }
+    if WizardSilent or (MsgBox(CustomMessage('OnlyForYou'), mbInformation, MB_OKCANCEL) <> IDOK) then
+      Exit;
+    Started := ExecAsOriginalUser('>', Command + ' /CURRENTUSER /LANG=' + ActiveLanguage, '',
+      SW_SHOWNORMAL, ewWaitUntilTerminated, Code);
+  end
+  else
+  begin
+    if RegKeyExists(HKCU, UninstallKey) or (OldFolder(HKCU) <> '') or (OldFolder(HKLM) = '') then
+      Exit;
+    Result := False;
+    Command := Command + ' /ALLUSERS';
+    { Without what Setup passes on to itself. }
+    for I := 1 to ParamCount do
+      if (Pos('/SL5=', Uppercase(ParamStr(I))) <> 1) and (CompareText(ParamStr(I), '/CURRENTUSER') <> 0) then
+        Command := Command + ' ' + AddQuotes(ParamStr(I));
+    Log('Slide is installed for all users: ' + Command);
+    Started := Exec('>', Command, '', SW_SHOWNORMAL, ewWaitUntilTerminated, Code);
+  end;
+  if Started then
     ExitProcess(Code);
   Log(Format('Setup does not start again: %d, %s', [Code, SysErrorMessage(Code)]));
 end;
@@ -857,31 +893,42 @@ begin
   RegDeleteKeyIncludingSubkeys(HKLM, 'Software\Classes\AppID\' + Id);
 end;
 
-{ Removes the entry and the uninstaller an older Slide had, now that the new ones are there. The old
-  uninstaller isn't run: it would undo what stays. Where an Arke is in the same folder they are its
-  as well, and stay. }
-procedure ForgetOldEntry;
+{ Removes the entry `Key` and its uninstaller, which isn't run: it would undo what stays. Only while
+  the uninstaller of `Other` is there, so that one of the two always is. }
+procedure ForgetEntry(Key, Other: String);
 var
-  Old, New: String;
+  Gone, Stays: String;
 begin
-  if FileExists(ExpandConstant('{app}\arke.exe'))
-    or not RegQueryStringValue(HKA, UninstallKey, 'UninstallString', New) then
+  if not RegQueryStringValue(HKA, Other, 'UninstallString', Stays)
+    or not FileExists(RemoveQuotes(Stays)) then
     Exit;
-  New := RemoveQuotes(New);
-  if not FileExists(New) then
-    Exit;
-  if RegQueryStringValue(HKA, OldKey, 'UninstallString', Old) then
+  if RegQueryStringValue(HKA, Key, 'UninstallString', Gone) then
   begin
-    Old := RemoveQuotes(Old);
-    if (CompareText(ExtractFileDir(Old), ExpandConstant('{app}')) = 0) and (CompareText(Old, New) <> 0) then
+    Gone := RemoveQuotes(Gone);
+    if (CompareText(ExtractFileDir(Gone), ExpandConstant('{app}')) = 0)
+      and (CompareText(Gone, RemoveQuotes(Stays)) <> 0) then
     begin
-      DeleteFile(Old);
-      DeleteFile(ChangeFileExt(Old, '.dat'));
-      DeleteFile(ChangeFileExt(Old, '.msg'));
+      DeleteFile(Gone);
+      DeleteFile(ChangeFileExt(Gone, '.dat'));
+      DeleteFile(ChangeFileExt(Gone, '.msg'));
     end;
   end;
-  RegDeleteKeyIncludingSubkeys(HKA, OldKey);
-  Log('Took the place of the Slide with the old id');
+  RegDeleteKeyIncludingSubkeys(HKA, Key);
+  Log('Removed the entry ' + Key);
+end;
+
+{ The Slide with the old id is back: it knows itself as installed by its own uninstaller, and the next
+  setup takes its place as this one was to. What this one added goes again. }
+procedure ForgetNewEntry;
+begin
+  ForgetEntry(UninstallKey, OldKey);
+  ForgetComClass(ComClass);
+  if not NewReports then
+    Exit;
+  ForgetFileType('{#ReportClass}', '.slidereport');
+  DeleteFile(ExpandConstant('{autoprograms}\Slide Reports.lnk'));
+  DeleteFile(ExpandConstant('{app}\slide-reports-licenses.md'));
+  DeleteFile(Reports);
 end;
 
 { Ask a running Arke to quit. Nothing happens when none is running. }
@@ -893,7 +940,8 @@ begin
   Exe := ExpandConstant('{app}\slide.exe');
   Kept := Exe + '.kept';
   TakesOver := CompareText(OldFolder(HKA), ExpandConstant('{app}')) = 0;
-  Updating := TakesOver or RegKeyExists(HKA, UninstallKey);
+  HadEntry := RegKeyExists(HKA, UninstallKey);
+  Updating := TakesOver or HadEntry;
   HadComClass := RegKeyExists(HKLM, 'Software\Classes\CLSID\' + ComClass);
   NewProjectType := not Updating or (IsAdminInstallMode
     and not RegKeyExists(HKLM, 'Software\Classes\{#ProjectClass}'));
@@ -1042,8 +1090,14 @@ begin
     DeleteFile(Kept);
   if not Installed or not Back then
     AfterFailure(Back);
-  if TakesOver then
-    ForgetOldEntry;
+  { Where an Arke is in the same folder the old entry is its as well, and stays. }
+  if TakesOver and Installed and Back then
+  begin
+    if not FileExists(ExpandConstant('{app}\arke.exe')) then
+      ForgetEntry(OldKey, UninstallKey);
+  end
+  else if TakesOver and not HadEntry then
+    ForgetNewEntry;
   { Not on the update that brings the new class: until Slide has started in an account, folders there
     are registered to the old one. }
   if Installed and Back and HadComClass then

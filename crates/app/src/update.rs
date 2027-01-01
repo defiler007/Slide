@@ -1125,6 +1125,11 @@ pub(crate) enum PackageManager {
 }
 
 impl PackageManager {
+    /// Whether the releases have a package for it (`packaging/linux/nfpm.yaml`).
+    const fn installs_release_packages(self) -> bool {
+        matches!(self, Self::Apt | Self::Dnf | Self::Zypper | Self::Pacman)
+    }
+
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Scoop => "Scoop",
@@ -1202,46 +1207,18 @@ pub(crate) fn package_manager() -> Option<PackageManager> {
     })
 }
 
-/// Arke's own package repositories (github.com/Koimsurai/arke-packages): how to add them.
-pub(crate) const REPOSITORY_URL: &str = "https://github.com/Koimsurai/arke-packages#readme";
-
-/// Whether this Arke is one of its releases' own packages, installed with no Arke package
-/// repository set up: its package manager then never sees a new version. A distribution's own
-/// package (built with `ARKE_PACKAGED_BY`) comes from that distribution's repository. Cached.
-pub(crate) fn repository_missing() -> bool {
-    static MISSING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *MISSING.get_or_init(|| {
-        PACKAGED_BY.is_none()
-            && package_manager().is_some_and(|manager| !has_repository(manager, Path::new("/")))
-    })
+/// Whether this Slide is one of its releases' own packages. There is no package repository that has
+/// it, so the package manager never sees a new version. A distribution's own package (built with
+/// `ARKE_PACKAGED_BY`) comes from that distribution's repository.
+pub(crate) fn from_release_package() -> bool {
+    PACKAGED_BY.is_none()
+        && !build_info::RELEASES_REPO.is_empty()
+        && package_manager().is_some_and(PackageManager::installs_release_packages)
 }
 
-/// Whether `manager`'s configuration under `root` names Arke's package repositories, as their
-/// instructions add them. `true` for a manager they don't serve.
-fn has_repository(manager: PackageManager, root: &Path) -> bool {
-    let names = |file: &Path| {
-        std::fs::read_to_string(file).is_ok_and(|text| text.contains("arke-packages"))
-    };
-    let any_in = |dir: &str| {
-        std::fs::read_dir(root.join(dir))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|entry| names(&entry.path()))
-    };
-    match manager {
-        PackageManager::Apt => {
-            any_in("etc/apt/sources.list.d") || names(&root.join("etc/apt/sources.list"))
-        }
-        PackageManager::Dnf => any_in("etc/yum.repos.d"),
-        PackageManager::Zypper => any_in("etc/zypp/repos.d"),
-        PackageManager::Pacman => names(&root.join("etc/pacman.conf")),
-        PackageManager::Scoop
-        | PackageManager::Winget
-        | PackageManager::Nix
-        | PackageManager::NixOs
-        | PackageManager::Aur => true,
-    }
+/// Where the packages of each release are.
+pub(crate) fn releases_page() -> String {
+    format!("https://github.com/{}/releases", build_info::RELEASES_REPO)
 }
 
 /// The user's Nix profiles under `home`, where `nix profile` (and `nix-env`) install.
@@ -2592,59 +2569,22 @@ mod tests {
         );
     }
 
-    /// Arke's repositories are found where their instructions put them, for each package manager.
+    /// Scoop, winget, Nix and the AUR have a source of their own.
     #[test]
-    fn a_set_up_repository_is_found() {
-        let tmp_dir = tempfile::tempdir().unwrap();
-        let root = tmp_dir.path();
-        let managers = [
-            PackageManager::Apt,
-            PackageManager::Dnf,
-            PackageManager::Zypper,
-            PackageManager::Pacman,
-        ];
-        for manager in managers {
-            assert!(
-                !has_repository(manager, root),
-                "{manager:?} with nothing set up"
-            );
+    fn only_the_packages_of_a_release_have_no_repository() {
+        use PackageManager as Manager;
+        for manager in [Manager::Apt, Manager::Dnf, Manager::Zypper, Manager::Pacman] {
+            assert!(manager.installs_release_packages(), "{manager:?}");
         }
-        let write = |file: &str, text: &str| {
-            let path = root.join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
-        write(
-            "etc/pacman.conf",
-            "[core]\nInclude = /etc/pacman.d/mirrorlist\n",
-        );
-        write(
-            "etc/apt/sources.list.d/debian.sources",
-            "URIs: http://deb.debian.org/debian\n",
-        );
-        assert!(!has_repository(PackageManager::Pacman, root));
-        assert!(!has_repository(PackageManager::Apt, root));
-        let site = "https://koimsurai.github.io/arke-packages";
-        write(
-            "etc/apt/sources.list.d/slide.sources",
-            &format!("URIs: {site}/deb\n"),
-        );
-        write(
-            "etc/yum.repos.d/slide-rc.repo",
-            &format!("baseurl={site}/rpm/rc\n"),
-        );
-        write(
-            "etc/zypp/repos.d/slide-rc.repo",
-            &format!("baseurl={site}/rpm/rc\n"),
-        );
-        write(
-            "etc/pacman.conf",
-            &format!("[slide]\nServer = {site}/arch/rc/$arch\n"),
-        );
-        for manager in managers {
-            assert!(has_repository(manager, root), "{manager:?} set up");
+        for manager in [
+            Manager::Scoop,
+            Manager::Winget,
+            Manager::Nix,
+            Manager::NixOs,
+            Manager::Aur,
+        ] {
+            assert!(!manager.installs_release_packages(), "{manager:?}");
         }
-        assert!(has_repository(PackageManager::Nix, root));
     }
 
     /// On NixOS an Arke from the store is the system configuration's, unless a user's profile

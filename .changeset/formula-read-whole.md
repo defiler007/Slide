@@ -1,6 +1,7 @@
 ---
 default: patch
 area: views
+behavior: true
 ---
 
 Refuse a formula in a table that only makes sense up to a point, such as `=1 000` or `=1,000.5`, instead of showing what its first part comes to

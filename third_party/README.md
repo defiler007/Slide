@@ -8,6 +8,9 @@ Reports' and are not from crates.io, see their entries). They keep their own lic
 The lists below describe each change. The changes themselves are also kept as patches against
 the pristine package, so an upgrade re-applies them and a check catches an edit nobody recorded.
 
+Each changed file says that it is changed: in a comment at the change, or else in its first line (the
+`change-notices` patches). The Apache License asks for that.
+
 ## Patch files
 
 `third_party/patches/<crate>/` holds, for each crate:
@@ -1061,6 +1064,8 @@ another name:
   them drawn for it: `icons/cellInsert.svg` and `icons/cellOptions.svg`.
 - `wordcraft-ui-egui`: the Formula window of a table suggests a sum over numbers with a decimal comma
   too (`src/dialogs/dialogs_layout/table.rs` `FormulaForm::read`).
+- `wordcraft-ui-egui`: `Cargo.toml` asks for zbus 5.19.3 (Linux only), as the 5.19.0 upstream names has
+  known holes (RUSTSEC-2026-0740, RUSTSEC-2026-0741, RUSTSEC-2026-0752).
 - Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
   that upstream has beside `crates/` in `assets` and `contributors`.
 

@@ -18,7 +18,8 @@
 //! cargo xtask status                              next version, pending changes, and what the
 //!                                                 highlights still lack; fails when a changeset
 //!                                                 can't go into the notes as it is
-//! cargo xtask version                             bump version from changesets, write the three
+//! cargo xtask version                             bump version from changesets (Cargo.toml and
+//!                                                 Cargo.lock), write the three
 //!                                                 changelogs (CHANGELOG.md, .zh-TW.md, .zh-CN.md)
 //!                                                 and move the highlights' pictures into
 //!                                                 crates/app/assets/whats_new
@@ -567,11 +568,16 @@ fn release_version(channel: &str, args: &[String]) -> Result<String> {
             };
             Ok(format!("{next}-rc.{number}"))
         }
-        "nightly" => Ok(format!(
-            "{}-nightly.{}",
-            fmt_triple(next_version(&changes)?),
-            today()
-        )),
+        "nightly" => {
+            let next = fmt_triple(next_version(&changes)?);
+            // The day it was built, for a publish after midnight.
+            let day = value_of(args, "--number").unwrap_or_else(today);
+            ensure!(
+                day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit()),
+                "invalid --number: {day} (a nightly's is its day, YYYYMMDD)"
+            );
+            Ok(format!("{next}-nightly.{day}"))
+        }
         other => bail!("unknown channel: {other} (stable, rc, nightly)"),
     }
 }
@@ -816,11 +822,25 @@ fn cmd_version() -> Result<()> {
     let current = fmt_triple(current_version()?);
     let next = fmt_triple(next_version(&changes)?);
     write_version(&root(), &changes, &current, &next, &today())?;
+    lock_version()?;
     println!(
-        "{current} -> {next}: updated Cargo.toml and the changelogs, used {} changesets",
+        "{current} -> {next}: updated Cargo.toml, Cargo.lock and the changelogs, used {} changesets",
         changes.len()
     );
     println!("next: git commit, git tag v{next}, cargo xtask publish stable");
+    Ok(())
+}
+
+/// Takes the version in Cargo.toml over into Cargo.lock, or the release builds, which are `--locked`,
+/// stop at once. Changes nothing else there. `reports/Cargo.lock` has no crate with this version.
+fn lock_version() -> Result<()> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let status = Command::new(&cargo)
+        .args(["update", "--workspace", "--offline"])
+        .current_dir(root())
+        .status()
+        .with_context(|| format!("running {cargo} update"))?;
+    ensure!(status.success(), "cargo update --workspace failed");
     Ok(())
 }
 
@@ -1097,8 +1117,8 @@ fn download_table(repo: &str, version: &str, linux: bool) -> String {
     };
     let mut table = format!(
         "| | x64 | ARM64 |\n| --- | --- | --- |\n{}\n{}",
-        row("Installer", setup_name),
-        row("Portable", exe_name)
+        row("Installer, with Slide Reports", setup_name),
+        row("Portable, Slide alone", exe_name)
     );
     if linux {
         let cells: Vec<String> = LINUX_ARCHES
@@ -2064,11 +2084,11 @@ mod tests {
         assert_eq!(
             lines[2],
             format!(
-                "| **Installer** | [slide-0.12.0-setup.exe]({base}/slide-0.12.0-setup.exe) | \
+                "| **Installer, with Slide Reports** | [slide-0.12.0-setup.exe]({base}/slide-0.12.0-setup.exe) | \
                  [slide-0.12.0-arm64-setup.exe]({base}/slide-0.12.0-arm64-setup.exe) |"
             )
         );
-        assert!(lines[3].starts_with("| **Portable** | [slide-0.12.0.exe]("));
+        assert!(lines[3].starts_with("| **Portable, Slide alone** | [slide-0.12.0.exe]("));
         assert!(lines[3].contains("[slide-0.12.0-arm64.exe]("));
         // A release with Linux files has a row for them.
         let table = download_table("defiler007/Slide", "0.12.0", true);

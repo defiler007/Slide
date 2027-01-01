@@ -253,29 +253,30 @@ fn body(
     } = facts;
     // Scoop or winget owns the exe: channels and checks don't apply, point at its command instead.
     if let Some(manager) = update::package_manager() {
-        // Installed from a release's package with no repository to update it from: say how to
-        // add one, or the command above finds nothing new.
-        let repository = update::repository_missing().then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(theme::s_8())
-                .child(
-                    div()
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_muted())
-                        .child(readable(
-                            t!("update.repository", manager = manager.name()).into_owned(),
-                        )),
-                )
-                .child(button(
-                    "update-repository",
-                    t!("update.repository_how"),
-                    false,
-                    |_, _, cx| open_url(update::REPOSITORY_URL, cx),
-                ))
-        });
+        // A release's package has no repository that brings new versions, and the command finds none.
+        let how = if update::from_release_package() {
+            let status = Status::plain(
+                Icon::Info,
+                theme::text_muted(),
+                t!("update.no_repository", manager = manager.name()),
+            );
+            status_block(status.action(button(
+                "update-download-page",
+                t!("update.download_page"),
+                false,
+                |_, _, cx| open_url(&update::releases_page(), cx),
+            )))
+        } else {
+            status_block(Status::plain(
+                Icon::Info,
+                theme::text_muted(),
+                t!(
+                    "update.managed",
+                    manager = manager.name(),
+                    command = manager.update_command()
+                ),
+            ))
+        };
         // The package manager upgraded Arke while this one kept running: restart into it, as for
         // an update downloaded in the background (`update::landed_while_resident`, #1920).
         let landed = match state {
@@ -301,16 +302,7 @@ fn body(
             .flex_col()
             .gap(theme::s_12())
             .children(landed)
-            .child(status_block(Status::plain(
-                Icon::Info,
-                theme::text_muted(),
-                t!(
-                    "update.managed",
-                    manager = manager.name(),
-                    command = manager.update_command()
-                ),
-            )))
-            .children(repository)
+            .child(how)
             .into_any_element();
     }
     let current = s.update_channel();

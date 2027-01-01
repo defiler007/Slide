@@ -1,6 +1,7 @@
 ---
 default: patch
 area: views
+behavior: true
 ---
 
 Where decimals have a comma, refuse a number such as `1.000` in a formula and say how to write it, instead of taking it for 1

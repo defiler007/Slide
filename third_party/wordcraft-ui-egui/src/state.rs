@@ -1,3 +1,4 @@
+// Modified for Slide Reports: the changes are in third_party/README.md of the source of Slide.
 use super::i18n;
 
 /// How Save in the Save Changes prompt went.

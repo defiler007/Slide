@@ -1,3 +1,4 @@
+// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
 use std::{
     fs::File,
     io::{ErrorKind, Write},

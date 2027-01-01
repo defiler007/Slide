@@ -143,6 +143,10 @@ fn licenses() -> Vec<AboutLicense> {
             "WordCraft: notices",
             include_str!("../../LICENSES/WordCraft-NOTICE.txt"),
         ),
+        (
+            "craft-libs: notices",
+            include_str!("../../LICENSES/craft-libs-NOTICE.txt"),
+        ),
         ("Font: Hack", include_str!("../../LICENSES/Font-Hack.txt")),
         ("Font: Inter", include_str!("../../LICENSES/Font-Inter.txt")),
         (
@@ -164,6 +168,27 @@ fn licenses() -> Vec<AboutLicense> {
         (
             "Font: Ubuntu",
             include_str!("../../LICENSES/Font-Ubuntu.txt"),
+        ),
+        (
+            "Theme: Gruvbox",
+            include_str!("../../LICENSES/Theme-Gruvbox.txt"),
+        ),
+        ("Theme: Nord", include_str!("../../LICENSES/Theme-Nord.txt")),
+        (
+            "Theme: One Dark (syntax)",
+            include_str!("../../LICENSES/Theme-OneDark-syntax.txt"),
+        ),
+        (
+            "Theme: One Dark (user interface)",
+            include_str!("../../LICENSES/Theme-OneDark-ui.txt"),
+        ),
+        (
+            "Theme: Solarized",
+            include_str!("../../LICENSES/Theme-Solarized.txt"),
+        ),
+        (
+            "Theme: Tokyo Night",
+            include_str!("../../LICENSES/Theme-TokyoNight.txt"),
         ),
     ];
     texts

@@ -88,10 +88,10 @@ jobs:
             v="${TAG#v}"
             cat >> notes.md <<EOF
 
-          **Which file?** Both are the same Arke: same features, same updates, settings in \`%APPDATA%\Slide\`.
+          **Which file?** Both are the same Slide, with the same updates and settings in \`%APPDATA%\Slide\`. Only the installer also brings Slide Reports.
 
-          - \`slide-$v.exe\`: portable. One exe that runs from any folder; nothing is installed, so it isn't in the Start menu or in Settings › Apps. To remove it: Settings › About › Remove Arke from this PC.
-          - \`slide-$v-setup.exe\`: installer. Installs for your account (no administrator approval) or for all users in Program Files, and adds Arke to the Start menu and to Settings › Apps, where you can uninstall it.
+          - \`slide-$v.exe\`: portable. One exe that runs from any folder; nothing is installed, so it isn't in the Start menu or in Settings › Apps. To remove it: Settings › About and updates › Remove Slide from this PC.
+          - \`slide-$v-setup.exe\`: installer. Installs for your account (no administrator approval) or for all users in Program Files, and adds Slide and Slide Reports to the Start menu, and Slide to Settings › Apps, where you can uninstall both.
           - \`-arm64\` in the name: the same for ARM64 PCs. \`.sha256\`: each file's checksum; \`.minisig\`: its signature. \`slide.exe\`, \`slide-setup.exe\` and their \`-arm64\` versions are the same files without the version in the name, with their own \`.sha256\` and \`.minisig\`.
           EOF
           fi
