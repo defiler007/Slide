@@ -219,7 +219,7 @@ project.role_reviewer:
   th: ผู้ตรวจทาน
   vi: Người soát
   it: Revisore
-  pl: Recenzent
+  pl: Sprawdzający
   uk: Перевіряльник
   el-GR: Ελεγκτής
 project.role_author:
@@ -1035,7 +1035,7 @@ project.setup_order:
   th: ผู้จัดทำต้องลงนามก่อนผู้ตรวจทาน
   vi: Người lập phải ký trước người soát xét
   it: Il preparatore deve firmare prima del revisore
-  pl: Przygotowujący musi zatwierdzić przed sprawdzającym
+  pl: Przygotowujący musi podpisać przed sprawdzającym
   uk: Виконавець має затвердити раніше за перевіряльника
   el-GR: Ο προετοιμαστής πρέπει να εγκρίνει πριν από τον ελεγκτή
 project.setup_warn:
@@ -1052,7 +1052,7 @@ project.setup_warn:
   th: การเปลี่ยนแปลงหลังลงนามจะแสดงคำเตือน
   vi: Thay đổi sau khi ký sẽ hiện cảnh báo
   it: Una modifica dopo la firma mostra un avviso
-  pl: Zmiana po zatwierdzeniu pokazuje ostrzeżenie
+  pl: Zmiana po podpisaniu pokazuje ostrzeżenie
   uk: Зміна після затвердження показує попередження
   el-GR: Μια αλλαγή μετά την έγκριση εμφανίζει προειδοποίηση
 project.setup_unlock:
@@ -1069,7 +1069,7 @@ project.setup_unlock:
   th: ทุกคนสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้ว
   vi: Bất kỳ ai cũng có thể mở khóa danh sách đã ký
   it: Chiunque può sbloccare una checklist firmata
-  pl: Każdy może odblokować zatwierdzoną listę
+  pl: Każdy może odblokować podpisaną listę
   uk: Будь-хто може розблокувати затверджений список
   el-GR: Οποιοσδήποτε μπορεί να ξεκλειδώσει μια εγκεκριμένη λίστα
 project.setup_reason:
@@ -2259,7 +2259,7 @@ project.setup_library_reviewer_desc:
   th: "ผู้ตรวจทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
   vi: "Người duyệt có thể thêm checklist thư viện."
   it: "I revisori possono aggiungere checklist dalla libreria."
-  pl: "Recenzenci mogą dodawać listy z biblioteki."
+  pl: "Sprawdzający mogą dodawać listy z biblioteki."
   uk: "Рецензенти можуть додавати чеклісти з бібліотеки."
   el-GR: "Οι ελεγκτές μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.menu_copy:
@@ -5588,7 +5588,7 @@ project.signs_unread:
   th: "อ่านการลงนามไม่ได้ รายการตรวจสอบทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các chữ ký, nên mọi danh sách kiểm tra bị khóa cho đến khi đọc được: %{why}"
   it: "Impossibile leggere le firme: tutte le checklist restano bloccate fino ad allora: %{why}"
-  pl: "Nie można odczytać zatwierdzeń, więc do tego czasu wszystkie listy są zablokowane: %{why}"
+  pl: "Nie można odczytać podpisów, więc do tego czasu wszystkie listy są zablokowane: %{why}"
   uk: "Не вдається прочитати підписи, тому доти всі контрольні списки заблоковано: %{why}"
   el-GR: "Δεν είναι δυνατή η ανάγνωση των υπογραφών, οπότε έως τότε όλες οι λίστες είναι κλειδωμένες: %{why}"
 project.signs_unknown:
@@ -5605,7 +5605,7 @@ project.signs_unknown:
   th: "รายการตรวจสอบนี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
   vi: "Danh sách kiểm tra này bị khóa vì không đọc được các chữ ký của dự án."
   it: "Questa checklist è bloccata perché non è possibile leggere le firme del progetto."
-  pl: "Ta lista jest zablokowana, bo nie można odczytać zatwierdzeń projektu."
+  pl: "Ta lista jest zablokowana, bo nie można odczytać podpisów projektu."
   uk: "Цей контрольний список заблоковано, бо не вдається прочитати підписи проєкту."
   el-GR: "Αυτή η λίστα είναι κλειδωμένη, επειδή δεν είναι δυνατή η ανάγνωση των υπογραφών του έργου."
 project.results_unread:
