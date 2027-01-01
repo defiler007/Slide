@@ -617,6 +617,67 @@ impl<'a> Work<'a> {
     }
 }
 
+/// What all totals of a document come to, to see whether they stay the same.
+pub(crate) struct Sums {
+    style: NumberStyle,
+    /// The formula of each, the row that it is in, what it showed and what it shows now.
+    all: Vec<(String, usize, String, Shows)>,
+}
+
+impl Sums {
+    pub(crate) fn new(doc: &Document, style: NumberStyle) -> Self {
+        let mut work = Work::new(doc, &style);
+        let now = work.run();
+        let Work { totals, before, .. } = work;
+        let all = totals.into_iter().zip(before).zip(now);
+        let all = all.map(|((total, before), now)| (total.instr, total.row + 1, before, now));
+        Self {
+            all: all.collect(),
+            style,
+        }
+    }
+
+    /// What is wrong if one is another number in `next`, the same document with its numbers written
+    /// in another way.
+    pub(crate) fn other_than(&self, next: &Self) -> Option<String> {
+        let digits = |text: &str| {
+            text.chars()
+                .filter(char::is_ascii_digit)
+                .collect::<String>()
+        };
+        let is_same = |was: &str, now: &str| {
+            let read = (number_in(was, &self.style), number_in(now, &next.style));
+            match read {
+                (Some(was), Some(now)) => was == now,
+                // In words, or with others around it.
+                (None, None) => digits(was) == digits(now),
+                _ => false,
+            }
+        };
+        let told = |total: &(String, usize, String, Shows)| match &total.3 {
+            Shows::Result(text) | Shows::Error(text) => text.clone(),
+            Shows::Old(_) => total.2.clone(),
+        };
+        let mut all = self.all.iter().zip(&next.all);
+        let changed = all.find(|(was, now)| match (&was.3, &now.3) {
+            // There was no number that could be lost.
+            (Shows::Error(_), _) => false,
+            (_, Shows::Error(_)) => true,
+            (Shows::Result(_), Shows::Old(_)) => true,
+            _ => !is_same(&told(was), &told(now)),
+        });
+        let (was, now) = changed?;
+        Some(format!(
+            "the report was not switched, as the total {} in row {} of a table ({}) would become \
+             {}. A number that it works with is not written like the others",
+            told(was),
+            was.1,
+            was.0.trim(),
+            told(now),
+        ))
+    }
+}
+
 /// Whether totals follow in this document: one with cells, or that is a report by its name. In
 /// others they are what their author left.
 pub(crate) fn is_report(session: &Session) -> bool {
