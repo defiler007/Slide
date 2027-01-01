@@ -1316,7 +1316,7 @@ project.setup_lock_desc:
   zh-CN: 关闭时，查看者以外的人都可添加、移动、重命名和删除项目。开启时，只有你选择的角色可以更改树。管理员始终可以。
   de: Ist dies aus, dürfen alle außer Betrachtern Elemente hinzufügen, verschieben, umbenennen und löschen. Ist es an, dürfen nur die gewählten Rollen den Baum ändern. Administratoren dürfen es immer.
   es: Si está desactivado, todos excepto los lectores pueden añadir, mover, renombrar y eliminar. Si está activado, solo los roles elegidos pueden cambiar el árbol. Los administradores siempre pueden.
-  pt-BR: Desligado, todos exceto visualizadores podem adicionar, mover, renomear e excluir. Ligado, só os papéis escolhidos mudam a árvore. Administradores sempre podem.
+  pt-BR: Desligado, todos exceto visualizadores podem adicionar, mover, renomear e excluir. Ligado, só as funções escolhidas mudam a árvore. Administradores sempre podem.
   ja: オフのとき、閲覧者以外は項目の追加、移動、名前変更、削除ができます。オンのとき、選んだ役割だけがツリーを変更できます。管理者は常にできます。
   ru: Если выключено, все, кроме наблюдателей, могут добавлять, перемещать, переименовывать и удалять. Если включено, дерево меняют только выбранные роли. Администраторы могут всегда.
   fr: Désactivé, tout le monde sauf les lecteurs peut ajouter, déplacer, renommer et supprimer. Activé, seuls les rôles choisis peuvent modifier l'arbre. Les administrateurs le peuvent toujours.
@@ -1333,7 +1333,7 @@ project.setup_roles:
   zh-CN: 结构锁定时仍可更改树的角色
   de: Rollen, die den Baum bei Sperre ändern dürfen
   es: Roles que pueden cambiar el árbol mientras está bloqueado
-  pt-BR: Papéis que podem mudar a árvore enquanto ela está bloqueada
+  pt-BR: Funções que podem mudar a árvore enquanto ela está bloqueada
   ja: ロック中でもツリーを変更できる役割
   ru: Роли, которым можно менять дерево при блокировке
   fr: Rôles autorisés à modifier l'arbre pendant le verrouillage
@@ -1469,7 +1469,7 @@ project.empty_drag:
   zh-CN: 拖动项目即可重新排列，除非你的角色被锁定结构。
   de: Ziehen Sie Elemente, um sie umzuordnen, sofern die Struktur für Ihre Rolle nicht gesperrt ist.
   es: Arrastre los elementos para reordenarlos, salvo que la estructura esté bloqueada para su rol.
-  pt-BR: Arraste os itens para reorganizá-los, a menos que a estrutura esteja bloqueada para o seu papel.
+  pt-BR: Arraste os itens para reorganizá-los, a menos que a estrutura esteja bloqueada para a sua função.
   ja: 役割に対して構成がロックされていなければ、項目をドラッグして並べ替えられます。
   ru: Перетаскивайте элементы, если структура не заблокирована для вашей роли.
   fr: Faites glisser les éléments pour les réorganiser, sauf si la structure est verrouillée pour votre rôle.
@@ -1724,7 +1724,7 @@ project.locked:
   zh-CN: 你的角色无法更改这个项目的结构。
   de: Die Projektstruktur ist für Ihre Rolle gesperrt.
   es: La estructura del proyecto está bloqueada para su rol.
-  pt-BR: A estrutura do projeto está bloqueada para o seu papel.
+  pt-BR: A estrutura do projeto está bloqueada para a sua função.
   ja: あなたの役割ではプロジェクト構成はロックされています。
   ru: Структура проекта заблокирована для вашей роли.
   fr: La structure du projet est verrouillée pour votre rôle.
@@ -3561,7 +3561,7 @@ project.rule_need_target:
   zh-CN: "请为规则选择至少一个步骤、组或标签。"
   de: "Wählen Sie mindestens einen Schritt, eine Gruppe oder ein Tag für die Regel."
   es: "Elija al menos un paso, grupo o etiqueta para la regla."
-  pt-BR: "Escolha pelo menos uma etapa, um grupo ou uma marca para a regra."
+  pt-BR: "Escolha pelo menos uma etapa, um grupo ou uma etiqueta para a regra."
   ja: "ルールの対象となる手順、グループ、タグを 1 つ以上選んでください。"
   ru: "Выберите для правила хотя бы один шаг, группу или метку."
   fr: "Choisissez au moins une étape, un groupe ou une étiquette pour la règle."
@@ -3986,7 +3986,7 @@ project.col_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4003,7 +4003,7 @@ project.menu_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4020,7 +4020,7 @@ project.step_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4037,7 +4037,7 @@ project.tags_title:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4054,7 +4054,7 @@ project.tags_add:
   zh-CN: 添加标签
   de: Tag hinzufügen
   es: Añadir etiqueta
-  pt-BR: Adicionar marca
+  pt-BR: Adicionar etiqueta
   ja: タグを追加
   ru: Добавить метку
   fr: Ajouter une étiquette
@@ -4071,7 +4071,7 @@ project.tags_name:
   zh-CN: 标签名称
   de: Tagname
   es: Nombre de la etiqueta
-  pt-BR: Nome da marca
+  pt-BR: Nome da etiqueta
   ja: タグ名
   ru: Имя метки
   fr: Nom de l’étiquette
@@ -4088,7 +4088,7 @@ project.tags_apply:
   zh-CN: 应用标签
   de: Tags übernehmen
   es: Aplicar etiquetas
-  pt-BR: Aplicar marcas
+  pt-BR: Aplicar etiquetas
   ja: タグを適用
   ru: Применить метки
   fr: Appliquer les étiquettes
@@ -4105,7 +4105,7 @@ project.tags_empty:
   zh-CN: 此项目尚无标签。
   de: Dieses Projekt hat noch keine Tags.
   es: Este proyecto aún no tiene etiquetas.
-  pt-BR: Este projeto ainda não tem marcas.
+  pt-BR: Este projeto ainda não tem etiquetas.
   ja: このプロジェクトにはまだタグがありません。
   ru: В этом проекте пока нет меток.
   fr: Ce projet n’a pas encore d’étiquettes.
@@ -4122,7 +4122,7 @@ project.rule_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4249,7 +4249,7 @@ project.sign_rename:
   zh-CN: 角色名称
   de: Rollenname
   es: Nombre del rol
-  pt-BR: Nome do papel
+  pt-BR: Nome da função
   ja: 役割名
   ru: Имя роли
   fr: Nom du rôle
@@ -4556,7 +4556,7 @@ project.role_add:
   zh-CN: 添加角色
   de: Rolle hinzufügen
   es: Añadir rol
-  pt-BR: Adicionar papel
+  pt-BR: Adicionar função
   ja: 役割を追加
   ru: Добавить роль
   fr: Ajouter un rôle
@@ -4592,7 +4592,7 @@ project.role_new:
   zh-CN: 新角色
   de: Neue Rolle
   es: Rol nuevo
-  pt-BR: Novo papel
+  pt-BR: Nova função
   ja: 新しい役割
   ru: Новая роль
   fr: Nouveau rôle
@@ -4610,7 +4610,7 @@ project.role_can:
   zh-CN: 谁可以担任此角色签署
   de: Wer in dieser Rolle abzeichnen darf
   es: Quién puede firmar con este rol
-  pt-BR: Quem pode assinar neste papel
+  pt-BR: Quem pode assinar nesta função
   ja: この役割で署名できる人
   ru: Кто может подписывать в этой роли
   fr: Qui peut signer dans ce rôle
@@ -4798,7 +4798,7 @@ project.right_rules:
   zh-CN: "更改规则和标签"
   de: "Regeln und Tags ändern"
   es: "Cambiar reglas y etiquetas"
-  pt-BR: "Alterar regras e marcas"
+  pt-BR: "Alterar regras e etiquetas"
   ja: "ルールとタグの変更"
   ru: "Изменять правила и метки"
   fr: "Modifier les règles et les étiquettes"
@@ -5206,7 +5206,7 @@ project.tag_delete:
   zh-CN: "删除标签"
   de: "Tag löschen"
   es: "Eliminar etiqueta"
-  pt-BR: "Excluir marca"
+  pt-BR: "Excluir etiqueta"
   ja: "タグを削除"
   ru: "Удалить метку"
   fr: "Supprimer l’étiquette"
@@ -5223,7 +5223,7 @@ project.tag_delete_ask:
   zh-CN: "要从项目中删除标签“%{name}”吗？"
   de: "Das Tag „%{name}“ aus dem Projekt löschen?"
   es: "¿Eliminar la etiqueta “%{name}” del proyecto?"
-  pt-BR: "Excluir a marca “%{name}” do projeto?"
+  pt-BR: "Excluir a etiqueta “%{name}” do projeto?"
   ja: "タグ「%{name}」をプロジェクトから削除しますか？"
   ru: "Удалить метку «%{name}» из проекта?"
   fr: "Supprimer l’étiquette « %{name} » du projet ?"
@@ -5308,7 +5308,7 @@ project.tag_exists:
   zh-CN: "项目中已有同名的标签。"
   de: "Im Projekt gibt es bereits ein Tag mit diesem Namen."
   es: "El proyecto ya tiene una etiqueta con este nombre."
-  pt-BR: "O projeto já tem uma marca com este nome."
+  pt-BR: "O projeto já tem uma etiqueta com este nome."
   ja: "この名前のタグはすでにプロジェクトにあります。"
   ru: "В проекте уже есть метка с таким именем."
   fr: "Le projet a déjà une étiquette de ce nom."
@@ -5359,7 +5359,7 @@ project.scope_pc_hint:
   zh-CN: "在新标签页中打开搜索"
   de: "Öffnet die Suche in einer neuen Registerkarte"
   es: "Abre la búsqueda en una pestaña nueva"
-  pt-BR: "Abre a pesquisa em uma nova aba"
+  pt-BR: "Abre a pesquisa em uma nova guia"
   ja: "新しいタブで検索を開きます"
   ru: "Открывает поиск в новой вкладке"
   fr: "Ouvre la recherche dans un nouvel onglet"
@@ -5580,7 +5580,7 @@ project.signs_unread:
   zh-CN: "无法读取签核，因此在可读取之前所有检查清单都会锁定：%{why}"
   de: "Die Abzeichnungen können nicht gelesen werden, daher sind bis dahin alle Checklisten gesperrt: %{why}"
   es: "No se pueden leer las firmas, así que todas las listas quedan bloqueadas hasta entonces: %{why}"
-  pt-BR: "Não é possível ler as aprovações; todas as listas ficam bloqueadas até lá: %{why}"
+  pt-BR: "Não é possível ler as assinaturas; todas as listas ficam bloqueadas até lá: %{why}"
   ja: "承認を読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
   ru: "Не удаётся прочитать подписи, поэтому до тех пор все чек-листы заблокированы: %{why}"
   fr: "Les signatures sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
@@ -5597,7 +5597,7 @@ project.signs_unknown:
   zh-CN: "此检查清单已锁定，因为无法读取项目的签核。"
   de: "Diese Checkliste ist gesperrt, weil die Abzeichnungen des Projekts nicht gelesen werden können."
   es: "Esta lista está bloqueada porque no se pueden leer las firmas del proyecto."
-  pt-BR: "Esta lista está bloqueada porque não é possível ler as aprovações do projeto."
+  pt-BR: "Esta lista está bloqueada porque não é possível ler as assinaturas do projeto."
   ja: "プロジェクトの承認を読み取れないため、このチェックリストはロックされています。"
   ru: "Этот чек-лист заблокирован, так как не удаётся прочитать подписи проекта."
   fr: "Cette liste est verrouillée, car les signatures du projet sont illisibles."
