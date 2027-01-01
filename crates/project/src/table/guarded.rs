@@ -21,6 +21,8 @@ use ironcalc_base::expressions::token::Error;
 use ironcalc_base::expressions::types::CellReferenceRC;
 use ironcalc_base::language::get_default_language;
 
+use super::alike::as_excel;
+
 /// The error of what takes too much. The engine has it, but never gives it itself.
 const TOO_MUCH: Node = Node::ErrorKind(Error::NULL);
 
@@ -253,7 +255,7 @@ const LIGHT: &[&str] = &[
 ];
 
 /// Reads a formula that is written here.
-fn read(formula: &str) -> Node {
+pub(super) fn read(formula: &str) -> Node {
     let mut parser = new_parser_english(vec!["T".to_owned()], Vec::new(), HashMap::new());
     let cell = CellReferenceRC {
         sheet: "T".to_owned(),
@@ -307,17 +309,20 @@ pub(super) fn guard(model: &mut Model<'_>, only_light: bool) -> bool {
         if only_light && !is_light(formula) {
             *formula = Arc::new(TOO_MUCH);
             left_out = true;
-        } else if needs_limits(formula) {
-            let mut limited = Node::clone(formula);
-            Limiter::default().limit(&mut limited, None, false);
-            *formula = Arc::new(limited);
+            continue;
         }
+        let mut next = Node::clone(formula);
+        as_excel(&mut next);
+        if needs_limits(&next) {
+            Limiter::default().limit(&mut next, None, false);
+        }
+        *formula = Arc::new(next);
     }
     left_out
 }
 
 /// The parts that a part of a formula is made of.
-fn parts(node: &Node) -> Vec<&Node> {
+pub(super) fn parts(node: &Node) -> Vec<&Node> {
     match node {
         Node::OpRangeKind { left, right }
         | Node::OpConcatenateKind { left, right }
@@ -341,7 +346,7 @@ fn parts(node: &Node) -> Vec<&Node> {
 }
 
 /// As [`parts`], to change them.
-fn parts_mut(node: &mut Node) -> Vec<&mut Node> {
+pub(super) fn parts_mut(node: &mut Node) -> Vec<&mut Node> {
     match node {
         Node::OpRangeKind { left, right }
         | Node::OpConcatenateKind { left, right }
@@ -365,7 +370,7 @@ fn parts_mut(node: &mut Node) -> Vec<&mut Node> {
 }
 
 /// What the function is called that a part of a formula is. Empty if it is none.
-fn function(node: &Node) -> String {
+pub(super) fn function(node: &Node) -> String {
     match node {
         Node::FunctionKind { kind, .. } => kind.to_localized_name(get_default_language()),
         _ => String::new(),
@@ -448,7 +453,7 @@ fn fill(node: &mut Node, values: &[Node]) {
     }
 }
 
-fn filled(pattern: &Node, values: &[Node]) -> Node {
+pub(super) fn filled(pattern: &Node, values: &[Node]) -> Node {
     let mut out = pattern.clone();
     fill(&mut out, values);
     out
