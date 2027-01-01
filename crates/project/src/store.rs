@@ -2197,8 +2197,7 @@ fn copy_on_way(source: &Path, dest: &Path, way: &Way<'_>) -> Result<(), Error> {
 
 /// Lets the copied checklist at `dest` be written once more, as one of its own.
 fn let_write(dest: &Path) -> Result<(), Error> {
-    #[cfg(windows)]
-    if is_list_path(dest) {
+    if cfg!(windows) && is_list_path(dest) {
         let mut rights = fs::metadata(dest)
             .map_err(|e| Error::io(dest, e))?
             .permissions();

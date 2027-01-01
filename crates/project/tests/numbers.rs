@@ -221,7 +221,7 @@ fn only_administrators_choose_it_and_only_what_everyone_can_write() {
 
     // Someone wrote that in the file by hand.
     save_numbers(&place.root, &me(), Some(GREEK)).unwrap();
-    let file = place.root.join(arke_project::DATA_DIR).join("project.json");
+    let file = place.root.join(DATA_DIR).join(PROJECT_STATE);
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("\"day_month_year\""), "{text}");
     let bad = text.replacen("\"group\": \".\"", "\"group\": \",\"", 1);
@@ -283,7 +283,7 @@ fn kept_results_that_cannot_be_read_do_not_change_how_numbers_are_read() {
     place.say("1,500");
     let sums = place.double();
     assert_eq!(place.shown(&sums), "3");
-    let data = place.root.join(arke_project::DATA_DIR);
+    let data = place.root.join(DATA_DIR);
     std::fs::write(data.join(arke_project::FROZEN_FILE), "{").unwrap();
     assert_eq!(place.shown(&sums), "3");
 }
