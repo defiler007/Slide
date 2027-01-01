@@ -224,7 +224,7 @@ props_tip.locked:
   en: "A password is required to access encrypted items."
   zh-TW: "需要密碼才能存取加密的項目。"
   zh-CN: "需要密码才能访问加密的项目。"
-  de: "Für den Zugriff auf verschlüsselte Einträge ist ein Passwort erforderlich."
+  de: "Für den Zugriff auf verschlüsselte Einträge ist ein Kennwort erforderlich."
   es: "Se necesita una contraseña para acceder a los elementos cifrados."
   pt-BR: "É preciso informar a senha para acessar os itens criptografados."
   ja: "暗号化された項目にアクセスするにはパスワードが必要です。"

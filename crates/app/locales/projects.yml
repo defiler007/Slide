@@ -39,7 +39,7 @@ project.changed_before_tick:
   en: "Someone else changed this step just before you marked it complete. Look at it again, then mark it."
   zh-TW: "在您標記完成之前，其他人剛變更了此步驟。請再次查看後再標記。"
   zh-CN: "在您标记完成之前，其他人刚更改了此步骤。请再次查看后再标记。"
-  de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als erledigt markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
+  de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als abgeschlossen markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
   es: "Otra persona cambió este paso justo antes de que usted lo marcara como completado. Revíselo de nuevo y márquelo después."
   pt-BR: "Outra pessoa alterou esta etapa pouco antes de você marcá-la como concluída. Confira de novo e depois marque."
   ja: "完了にする直前に、他の人がこのステップを変更しました。もう一度確認してから完了にしてください。"
@@ -413,7 +413,7 @@ project.complete:
   en: Complete
   zh-TW: 完成
   zh-CN: 完成
-  de: Erledigt
+  de: Abgeschlossen
   es: Completado
   pt-BR: Concluído
   ja: 完了
@@ -583,7 +583,7 @@ settings.group_project_identity:
   en: Your name on completed steps
   zh-TW: 完成步驟時顯示的姓名
   zh-CN: 完成步骤时显示的姓名
-  de: Ihr Name auf erledigten Schritten
+  de: Ihr Name auf abgeschlossenen Schritten
   es: Su nombre en los pasos completados
   pt-BR: Seu nome nas etapas concluídas
   ja: 完了した手順に表示する名前
@@ -617,7 +617,7 @@ settings.project_user_name_desc:
   en: Written on steps you mark complete
   zh-TW: 寫在你標為完成的步驟上
   zh-CN: 写在你标为完成的步骤上
-  de: Wird auf Schritte geschrieben, die Sie als erledigt markieren
+  de: Wird auf Schritte geschrieben, die Sie als abgeschlossen markieren
   es: Se escribe en los pasos que marca como completados
   pt-BR: Gravado nas etapas que você marca como concluídas
   ja: 完了にした手順に記録されます
@@ -651,7 +651,7 @@ settings.project_initials_desc:
   en: Unique in each project; shown on completed steps
   zh-TW: 在每個專案中必須唯一，並顯示在已完成的步驟上
   zh-CN: 在每个项目中必须唯一，并显示在已完成的步骤上
-  de: In jedem Projekt eindeutig; erscheint auf erledigten Schritten
+  de: In jedem Projekt eindeutig; erscheint auf abgeschlossenen Schritten
   es: Únicas en cada proyecto; se muestran en los pasos completados
   pt-BR: Únicas em cada projeto; aparecem nas etapas concluídas
   ja: 各プロジェクトで一意。完了した手順に表示されます
@@ -1025,7 +1025,7 @@ project.setup_order:
   en: The preparer must sign off before the reviewer
   zh-TW: 編製者必須先於覆核者簽核
   zh-CN: 编制人必须先于复核人签核
-  de: Der Ersteller muss vor dem Prüfer freigeben
+  de: Der Ersteller muss vor dem Prüfer abzeichnen
   es: El preparador debe firmar antes que el revisor
   pt-BR: O preparador deve assinar antes do revisor
   ja: 作成者はレビュー担当者より先にサインオフする
@@ -1042,7 +1042,7 @@ project.setup_warn:
   en: A change after sign-off shows a warning
   zh-TW: 簽核後的變更會顯示警告
   zh-CN: 签核后的更改会显示警告
-  de: Eine Änderung nach der Freigabe zeigt eine Warnung
+  de: Eine Änderung nach dem Abzeichnen zeigt eine Warnung
   es: Un cambio después de la firma muestra una advertencia
   pt-BR: Uma alteração após a assinatura mostra um aviso
   ja: サインオフ後の変更は警告を表示する
@@ -1059,7 +1059,7 @@ project.setup_unlock:
   en: Anyone may unlock a signed checklist
   zh-TW: 任何人都可以解除已簽核檢查清單的鎖定
   zh-CN: 任何人都可以解锁已签核的检查清单
-  de: Jeder darf eine freigegebene Checkliste entsperren
+  de: Jeder darf eine abgezeichnete Checkliste entsperren
   es: Cualquiera puede desbloquear una lista firmada
   pt-BR: Qualquer pessoa pode desbloquear uma lista assinada
   ja: 誰でもサインオフ済みチェックリストのロックを解除できる
@@ -1382,7 +1382,7 @@ project.setup_role_preparer_desc:
   en: Preparers may change the tree while the structure is locked.
   zh-TW: 結構鎖定時，編製者仍可變更樹狀目錄。
   zh-CN: 结构锁定时，编制者仍可更改树。
-  de: Erstellende dürfen den Baum bei gesperrter Struktur ändern.
+  de: Ersteller dürfen den Baum bei gesperrter Struktur ändern.
   es: Quienes preparan pueden cambiar el árbol mientras la estructura está bloqueada.
   pt-BR: Preparadores podem mudar a árvore enquanto a estrutura está bloqueada.
   ja: 構成がロックされていても、作成担当者はツリーを変更できます。
@@ -1399,7 +1399,7 @@ project.setup_role_reviewer_desc:
   en: Reviewers may change the tree while the structure is locked.
   zh-TW: 結構鎖定時，覆核者仍可變更樹狀目錄。
   zh-CN: 结构锁定时，复核者仍可更改树。
-  de: Prüfende dürfen den Baum bei gesperrter Struktur ändern.
+  de: Prüfer dürfen den Baum bei gesperrter Struktur ändern.
   es: Quienes revisan pueden cambiar el árbol mientras la estructura está bloqueada.
   pt-BR: Revisores podem mudar a árvore enquanto a estrutura está bloqueada.
   ja: 構成がロックされていても、レビュー担当者はツリーを変更できます。
@@ -2130,7 +2130,7 @@ project.setup_numbers_desc:
   en: "Everyone in the project sees and types them like this, whatever their computer uses. A report of the project asks before it changes. Copies for a spreadsheet are written as on your computer."
   zh-TW: "專案中的每個人都會以這種寫法檢視和輸入，不受各自電腦設定影響。專案的報告在變更前會先詢問。複製到試算表的內容則依您電腦的寫法。"
   zh-CN: "项目中的每个人都以这种写法查看和输入，不受各自电脑设置影响。项目的报告在更改前会先询问。复制到电子表格的内容则按您电脑的写法。"
-  de: "Alle im Projekt sehen und schreiben sie so, unabhängig vom eigenen Computer. Ein Bericht des Projekts fragt, bevor er sich ändert. Kopien für eine Tabellenkalkulation folgen deinem Computer."
+  de: "Alle im Projekt sehen und schreiben sie so, unabhängig vom eigenen Computer. Ein Bericht des Projekts fragt, bevor er sich ändert. Kopien für eine Tabellenkalkulation folgen Ihrem Computer."
   es: "Todos en el proyecto los ven y los escriben así, use lo que use su equipo. Un informe del proyecto pregunta antes de cambiar. Las copias para una hoja de cálculo se escriben como en tu equipo."
   pt-BR: "Todos no projeto os veem e digitam assim, seja qual for o padrão do computador. Um relatório do projeto pergunta antes de mudar. As cópias para uma planilha são escritas como no seu computador."
   ja: "使用するコンピューターの設定に関係なく、プロジェクトの全員がこの書き方で表示・入力します。プロジェクトのレポートは変更前に確認します。表計算ソフト用のコピーはお使いのコンピューターの書き方になります。"
@@ -2147,7 +2147,7 @@ project.setup_numbers_ask:
   en: "These answers were typed as text and stay as they are. In the new format, formulas read them as something else. Correct them after the change:"
   zh-TW: "這些答案是以文字輸入的，將保持不變。在新的寫法下，公式會將它們解讀為其他內容。請在變更後更正："
   zh-CN: "这些答案是以文字输入的，将保持不变。在新的写法下，公式会将它们理解为其他内容。请在更改后更正："
-  de: "Diese Antworten wurden als Text eingegeben und bleiben, wie sie sind. In der neuen Schreibweise lesen Formeln sie anders. Berichtige sie nach der Änderung:"
+  de: "Diese Antworten wurden als Text eingegeben und bleiben, wie sie sind. In der neuen Schreibweise lesen Formeln sie anders. Berichtigen Sie sie nach der Änderung:"
   es: "Estas respuestas se escribieron como texto y se quedan como están. Con el nuevo formato, las fórmulas las leen como otra cosa. Corrígelas después del cambio:"
   pt-BR: "Estas respostas foram digitadas como texto e ficam como estão. No novo formato, as fórmulas as leem como outra coisa. Corrija-as depois da mudança:"
   ja: "これらの回答は文字として入力されており、そのまま残ります。新しい書き方では、数式が別の値として読み取ります。変更後に修正してください："
@@ -4138,7 +4138,7 @@ project.menu_sign_as:
   en: Sign as %{role}
   zh-TW: 以%{role}簽署
   zh-CN: 以%{role}签署
-  de: Als %{role} unterschreiben
+  de: Als %{role} abzeichnen
   es: Firmar como %{role}
   pt-BR: Assinar como %{role}
   ja: "%{role}として署名"
@@ -4156,7 +4156,7 @@ project.menu_unsign_as:
   en: Clear %{role} sign-off
   zh-TW: 清除%{role}簽署
   zh-CN: 清除%{role}签署
-  de: "%{role}-Unterschrift entfernen"
+  de: "Abzeichnung als %{role} entfernen"
   es: Quitar la firma de %{role}
   pt-BR: Remover a assinatura de %{role}
   ja: "%{role}の署名を解除"
@@ -4174,7 +4174,7 @@ project.status_signed_by:
   en: Signed by %{who}
   zh-TW: 由%{who}簽署
   zh-CN: 由%{who}签署
-  de: Unterschrieben von %{who}
+  de: Abgezeichnet von %{who}
   es: Firmado por %{who}
   pt-BR: Assinado por %{who}
   ja: "%{who}が署名"
@@ -4192,7 +4192,7 @@ project.sign_rules:
   en: Sign-off rules
   zh-TW: 簽署規則
   zh-CN: 签署规则
-  de: Unterschriftsregeln
+  de: Abzeichnungsregeln
   es: Reglas de firma
   pt-BR: Regras de assinatura
   ja: 署名ルール
@@ -4210,7 +4210,7 @@ project.sign_rules_desc:
   en: Add, remove or rename roles. Each role has a sign color and who may use it.
   zh-TW: 新增、移除或重新命名角色。每個角色可設定簽核顏色，以及誰可以使用該角色。
   zh-CN: 添加、删除或重命名角色。每个角色可设置签核颜色，以及谁可以使用该角色。
-  de: Rollen hinzufügen, entfernen oder umbenennen. Jede Rolle hat eine Unterschriftsfarbe und legt fest, wer sie nutzen darf.
+  de: Rollen hinzufügen, entfernen oder umbenennen. Für jede Rolle legen Sie die Farbe der Abzeichnung fest und wer sie nutzen darf.
   es: Añada, quite o cambie el nombre de los roles. Para cada rol se indica el color de la firma y quién puede usarlo.
   pt-BR: Adicione, remova ou renomeie funções. Para cada função você define a cor da assinatura e quem pode usá-la.
   ja: 役割の追加、削除、名前の変更ができます。役割ごとに、サインオフの色と、その役割を使える人を設定します。
@@ -4301,7 +4301,7 @@ project.sign_rules_exported:
   en: Sign-off rules saved to %{path}
   zh-TW: 簽署規則已存到 %{path}
   zh-CN: 签署规则已保存到 %{path}
-  de: Unterschriftsregeln gespeichert unter %{path}
+  de: Abzeichnungsregeln gespeichert unter %{path}
   es: Reglas de firma guardadas en %{path}
   pt-BR: Regras de assinatura salvas em %{path}
   ja: 署名ルールを %{path} に保存しました
@@ -4319,7 +4319,7 @@ project.sign_rules_bad:
   en: That file is not a sign-off rule set.
   zh-TW: 這個檔案不是簽署規則。
   zh-CN: 这个文件不是签署规则。
-  de: Diese Datei ist kein Satz von Unterschriftsregeln.
+  de: Diese Datei ist kein Satz von Abzeichnungsregeln.
   es: Ese archivo no es un conjunto de reglas de firma.
   pt-BR: Esse arquivo não é um conjunto de regras de assinatura.
   ja: そのファイルは署名ルールではありません。
@@ -4608,7 +4608,7 @@ project.role_can:
   en: Who may sign as this role
   zh-TW: 誰可以擔任此角色簽署
   zh-CN: 谁可以担任此角色签署
-  de: Wer in dieser Rolle unterschreiben darf
+  de: Wer in dieser Rolle abzeichnen darf
   es: Quién puede firmar con este rol
   pt-BR: Quem pode assinar neste papel
   ja: この役割で署名できる人
@@ -5357,7 +5357,7 @@ project.scope_pc_hint:
   en: "Opens the search in a new tab"
   zh-TW: "在新分頁中開啟搜尋"
   zh-CN: "在新标签页中打开搜索"
-  de: "Öffnet die Suche in einem neuen Tab"
+  de: "Öffnet die Suche in einer neuen Registerkarte"
   es: "Abre la búsqueda en una pestaña nueva"
   pt-BR: "Abre a pesquisa em uma nova aba"
   ja: "新しいタブで検索を開きます"
@@ -5578,7 +5578,7 @@ project.signs_unread:
   en: "The sign-offs cannot be read, so all checklists are locked until they can be: %{why}"
   zh-TW: "無法讀取簽核，因此在可讀取之前所有檢查清單都會鎖定：%{why}"
   zh-CN: "无法读取签核，因此在可读取之前所有检查清单都会锁定：%{why}"
-  de: "Die Freigaben können nicht gelesen werden, daher sind bis dahin alle Checklisten gesperrt: %{why}"
+  de: "Die Abzeichnungen können nicht gelesen werden, daher sind bis dahin alle Checklisten gesperrt: %{why}"
   es: "No se pueden leer las aprobaciones, así que todas las listas quedan bloqueadas hasta entonces: %{why}"
   pt-BR: "Não é possível ler as aprovações; todas as listas ficam bloqueadas até lá: %{why}"
   ja: "承認を読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
@@ -5595,7 +5595,7 @@ project.signs_unknown:
   en: "This checklist is locked because the project's sign-offs cannot be read."
   zh-TW: "此檢查清單已鎖定，因為無法讀取專案的簽核。"
   zh-CN: "此检查清单已锁定，因为无法读取项目的签核。"
-  de: "Diese Checkliste ist gesperrt, weil die Freigaben des Projekts nicht gelesen werden können."
+  de: "Diese Checkliste ist gesperrt, weil die Abzeichnungen des Projekts nicht gelesen werden können."
   es: "Esta lista está bloqueada porque no se pueden leer las aprobaciones del proyecto."
   pt-BR: "Esta lista está bloqueada porque não é possível ler as aprovações do projeto."
   ja: "プロジェクトの承認を読み取れないため、このチェックリストはロックされています。"
@@ -5612,7 +5612,7 @@ project.results_unread:
   en: "The results that signed checklists keep cannot be read, so their formulas show none until they can be: %{why}"
   zh-TW: "無法讀取已簽核檢查清單所保留的結果，因此在可讀取之前，其公式不會顯示結果：%{why}"
   zh-CN: "无法读取已签核检查清单所保留的结果，因此在可读取之前，其公式不会显示结果：%{why}"
-  de: "Die Ergebnisse, die freigegebene Checklisten behalten, können nicht gelesen werden, daher zeigen ihre Formeln bis dahin keine an: %{why}"
+  de: "Die Ergebnisse, die abgezeichnete Checklisten behalten, können nicht gelesen werden, daher zeigen ihre Formeln bis dahin keine an: %{why}"
   es: "No se pueden leer los resultados que conservan las listas firmadas, así que hasta entonces sus fórmulas no muestran ninguno: %{why}"
   pt-BR: "Não é possível ler os resultados que as listas assinadas guardam; até lá, suas fórmulas não mostram nenhum: %{why}"
   ja: "承認済みのチェックリストが保持している結果を読み取れないため、読み取れるまでその数式の結果は表示されません：%{why}"

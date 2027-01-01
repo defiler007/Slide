@@ -190,7 +190,7 @@ props.pdf_encryption_tip:
   en: An encrypted PDF may open without a password but still restrict printing or copying.
   zh-TW: 加密的 PDF 可能不需密碼即可開啟，但仍限制列印或複製。
   zh-CN: 加密的 PDF 可能无需密码即可打开，但仍会限制打印或复制。
-  de: Ein verschlüsseltes PDF kann sich ohne Passwort öffnen lassen und dennoch das Drucken oder Kopieren einschränken.
+  de: Ein verschlüsseltes PDF kann sich ohne Kennwort öffnen lassen und dennoch das Drucken oder Kopieren einschränken.
   es: Un PDF cifrado puede abrirse sin contraseña y aun así limitar la impresión o la copia.
   pt-BR: Um PDF criptografado pode abrir sem senha e ainda restringir a impressão ou a cópia.
   ja: 暗号化された PDF はパスワードなしで開ける場合でも、印刷やコピーが制限されていることがあります。
