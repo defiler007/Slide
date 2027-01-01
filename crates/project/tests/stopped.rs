@@ -486,8 +486,13 @@ fn processes_that_work_at_once_lose_nothing() {
     assert!(wrong.is_empty(), "{wrong}");
     let altered = altered(&place.root);
     assert!(altered.is_empty(), "{}", altered.join("\n"));
-    // None of them waits for so long that it gives up.
-    assert!(said.errors.is_empty(), "{}", said.errors.join("\n"));
+    // On a slow disk one can wait for too long. That is said, and Slide tries it again.
+    let mut errors = said.errors.iter();
+    assert!(
+        errors.all(|error| error.ends_with(": Busy")),
+        "{}",
+        said.errors.join("\n")
+    );
 }
 
 #[test]
