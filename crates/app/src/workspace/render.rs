@@ -312,7 +312,7 @@ impl Render for Workspace {
                         .and_then(|tab| tab.project.clone())
                     {
                         if pane.read(cx).settings_showing() {
-                            pane.update(cx, super::project::ProjectPane::close_settings);
+                            pane.update(cx, super::project::ProjectPane::leave_settings);
                             return;
                         }
                         if pane.read(cx).is_alone() {
@@ -372,7 +372,7 @@ impl Render for Workspace {
                     && pane.read(cx).settings_showing()
                 {
                     cx.stop_propagation();
-                    pane.update(cx, super::project::ProjectPane::close_settings);
+                    pane.update(cx, super::project::ProjectPane::leave_settings);
                     return;
                 }
                 if this.pdf_open() || this.project_open() || Self::across_tabs(cx) {

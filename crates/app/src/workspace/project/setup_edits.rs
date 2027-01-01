@@ -22,6 +22,16 @@ pub(super) struct SetupEdits {
 }
 
 impl SetupEdits {
+    /// Whether anything on the page is not as the page began with it.
+    pub(super) fn any(&self) -> bool {
+        let [was, page] = &self.policies;
+        let details = self.details.as_ref();
+        let rules = self.rules.as_ref();
+        policies(was, page, was) != *was
+            || details.is_some_and(|[was, page]| was != page)
+            || rules.is_some_and(|[was, page]| sign_rules(was, page, was) != *was)
+    }
+
     pub(super) fn save(&self, root: &Path, who: &Actor) -> Result<(), Error> {
         let now = arke_project::load_project(root)?.state;
         let [was, page] = &self.policies;

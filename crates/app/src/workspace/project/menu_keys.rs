@@ -457,6 +457,7 @@ impl ProjectPane {
     /// Whether something on the page waits for an answer, and has the keyboard until then.
     fn asks(&self) -> bool {
         self.confirm_archive
+            || self.leaving
             || self.confirm_delete.is_some()
             || (self.step_type_menu.is_some() && self.tables.converts())
             || (self.menu_keys.by_key && self.tables.styles())

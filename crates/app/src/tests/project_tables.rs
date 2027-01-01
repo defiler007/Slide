@@ -1658,6 +1658,7 @@ const PAGE: &str = "\
     project-menu-delete project-menu-folder project-menu-open project-menu-paste \
     project-menu-rename project-menu-sign project-menu-sign-partner project-menu-sign-preparer \
     project-menu-sign-reviewer project-menu-tags project-paste project-setup-close bar-undo \
+    setup-leave-no setup-leave-yes \
     project-unlock project-history tag-add tag-close tag-color-back tag-color-done \
     tag-custom tag-gallery-back tag-gallery-done tag-more tag-save";
 

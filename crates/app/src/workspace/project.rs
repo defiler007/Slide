@@ -34,6 +34,7 @@ mod codes;
 mod delete_tag;
 mod frame;
 pub(crate) mod history;
+mod leave_setup;
 pub(crate) mod library;
 mod lists;
 mod members;
@@ -51,7 +52,6 @@ use self::choices::{Choices, Line, shown_by};
 use self::menu_keys::MenuButton;
 use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
-use self::setup_edits::SetupEdits;
 use self::tables::Tables;
 use self::undo::{Undos, Way, entered};
 use super::TooltipBelowExt as _;
@@ -378,6 +378,8 @@ pub(crate) struct ProjectPane {
     missing: Vec<PathBuf>,
     checks_lost: bool,
     confirm_archive: bool,
+    /// It is asked if the setup may close without its changes.
+    leaving: bool,
     watch_again: bool,
     open_beat: bool,
     tree_width: Pixels,
@@ -432,6 +434,8 @@ pub(crate) struct ProjectPane {
     sign_names: Vec<Entity<TextInput>>,
     sign_colors: Vec<Entity<TextInput>>,
     sign_color_subs: Vec<Subscription>,
+    /// Escape in a field of a sign-off role.
+    sign_escapes: Vec<Subscription>,
     rule_frame: frame::Frame,
     integrity: std::collections::BTreeMap<String, arke_project::ItemIntegrity>,
     integrity_token: u64,
@@ -584,6 +588,8 @@ struct DetailInputs {
     address: Entity<TextInput>,
     contacts: Entity<TextInput>,
     purpose: Entity<TextInput>,
+    /// Escape in one of them.
+    escapes: Vec<Subscription>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1732,6 +1738,7 @@ impl ProjectPane {
             sign_names: Vec::new(),
             sign_colors: Vec::new(),
             sign_color_subs: Vec::new(),
+            sign_escapes: Vec::new(),
             rule_frame: frame::Frame::default(),
             integrity: std::collections::BTreeMap::new(),
             integrity_token: 0,
@@ -1752,6 +1759,7 @@ impl ProjectPane {
             missing: Vec::new(),
             checks_lost: false,
             confirm_archive: false,
+            leaving: false,
             pressed_error: None,
             pressed_notice: None,
             clicked_row: None,
@@ -3504,6 +3512,7 @@ impl ProjectPane {
             body = body.child(self.setup_form(window, cx));
             body = body.children(self.render_role_menu(cx));
             body = body.children(self.render_confirm_archive(cx));
+            body = body.children(self.render_leaving(cx));
             body = body.children(self.over_page(self.render_library_box(window, cx)));
             return body.into_any_element();
         }
@@ -4023,7 +4032,7 @@ impl ProjectPane {
                         Button::new("project-setup-close", t!("project.close_setup").to_string())
                             .key_stop()
                             .on_click(move |_, _, cx| {
-                                let _ = close.update(cx, Self::close_settings);
+                                let _ = close.update(cx, Self::leave_settings);
                             }),
                     ),
             )
@@ -4351,13 +4360,7 @@ impl ProjectPane {
             return;
         };
         let root = project.root.clone();
-        let edits = SetupEdits {
-            policies: [self.setup_was.clone(), self.setup.clone()],
-            details: self.read_setup_details(cx),
-            rules: self
-                .collected_sign_rules(cx)
-                .map(|rules| [self.sign_was.clone(), rules]),
-        };
+        let edits = self.setup_edits(cx);
         let actor = actor(cx);
         self.sign_pick = None;
         cx.spawn_in(window, async move |this, cx| {
@@ -9584,6 +9587,7 @@ impl ProjectPane {
         self.rename_starting = false;
         self.error = None;
         self.confirm_archive = false;
+        self.leaving = false;
         self.notice = None;
         self.conflict = None;
         self.end_search(cx);
@@ -9650,6 +9654,8 @@ impl ProjectPane {
     fn escape_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tag_dialog.is_some() {
             self.close_tag_dialog(window, cx);
+        } else if self.escape_leaves_setup() {
+            self.leave_settings(cx);
         } else {
             let step = self.left_table(window);
             self.close_library_box(window, cx);
@@ -9777,6 +9783,7 @@ impl ProjectPane {
             || self.role_needed
             || self.pending
             || self.confirm_archive
+            || self.leaving
             || self.confirm_delete.is_some()
             || self.rule_edit.is_some()
             || self.tables.builds()
@@ -11263,7 +11270,7 @@ impl ProjectPane {
                         return;
                     };
                     if held.read(cx).settings_showing() {
-                        held.update(cx, Self::close_settings);
+                        held.update(cx, Self::leave_settings);
                         return;
                     }
                     if held.read(cx).alone {
@@ -11286,7 +11293,7 @@ impl ProjectPane {
                 t!("project.close_setup").to_string(),
                 true,
                 cx,
-                |pane, _, cx| pane.close_settings(cx),
+                |pane, _, cx| pane.leave_settings(cx),
             ));
         } else if self.checklist.is_some() {
             let authoring = self.authoring(cx);
@@ -12945,6 +12952,8 @@ impl ProjectPane {
                 })
             })
             .collect();
+        let fields = self.sign_names.iter().chain(&self.sign_colors);
+        self.sign_escapes = fields.map(|field| Self::leave_from(field, cx)).collect();
         self.sign_color_subs = self
             .sign_colors
             .iter()
@@ -13032,14 +13041,24 @@ impl ProjectPane {
             return;
         }
         let details = self.setup_details.clone();
-        self.detail_inputs = Some(DetailInputs {
+        let mut inputs = DetailInputs {
             client: detail_field(cx, "project.detail_client", &details.client),
             period: detail_field(cx, "project.detail_period", &details.period),
             address: detail_field(cx, "project.detail_address", &details.address),
             contacts: detail_field(cx, "project.detail_contacts", &details.contacts),
             purpose: detail_field(cx, "project.detail_purpose", &details.purpose),
             was: details,
-        });
+            escapes: Vec::new(),
+        };
+        let fields = [
+            &inputs.client,
+            &inputs.period,
+            &inputs.address,
+            &inputs.contacts,
+            &inputs.purpose,
+        ];
+        inputs.escapes = fields.map(|field| Self::leave_from(field, cx)).into();
+        self.detail_inputs = Some(inputs);
     }
 
     fn setup_detail_rows(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
