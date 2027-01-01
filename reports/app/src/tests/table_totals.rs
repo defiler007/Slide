@@ -359,3 +359,39 @@ fn a_typed_formula_is_read_in_one_way_or_refused() {
     }
     assert!(type_in(&mut session, "=roundup(a1;2)").is_err());
 }
+
+/// Without a total, by what can only be read in one way, or by the language.
+#[test]
+fn a_letter_from_a_file_tells_how_it_is_written() {
+    let client = Client::new();
+    let path = client.dir.path().join("Letter.docx");
+    for (text, lang, style) in [
+        ("1,234.50 and 2.400", "el-GR", ENGLISH),
+        ("1.234,50 and 2,400", "en-US", GREEK),
+        ("2.400", "en-US", ENGLISH),
+        ("2.400", "el-GR", GREEK),
+        ("2400", "en-US", GREEK),
+    ] {
+        let mut letter = report(GREEK, &[&[text]]);
+        letter.path = None;
+        let para = letter.doc.para_mut(StoryRef::Body, &at(0, 0).path).unwrap();
+        let end = para.len();
+        para.format(0, end, &|look| look.lang = Some(lang.into()))
+            .unwrap();
+        letter.run("file.saveAs", &json!({"path": &path})).unwrap();
+        drop(letter);
+        let mut window = Window::new();
+        window.app.open(&[path.to_string_lossy().into_owned()]);
+        window.settle();
+        window.save_as(&client.report());
+        let held = crate::doc_cells::report(&window.app.word.session.doc).unwrap();
+        assert_eq!(held.numbers, Some(style), "{text} in {lang}");
+    }
+    // One that was typed here is as this computer writes.
+    let mut window = Window::new();
+    window.write("2.400");
+    window.save_as(&path);
+    window.save_as(&client.report());
+    let held = crate::doc_cells::report(&window.app.word.session.doc).unwrap();
+    assert_eq!(held.numbers, Some(GREEK));
+}

@@ -637,6 +637,18 @@ impl Sums {
         }
     }
 
+    /// How many of them show what they come to.
+    pub(crate) fn as_shown(&self) -> usize {
+        let number = |text: &str| number_in(text, &self.style);
+        let is_shown = |(.., before, now): &&(String, usize, String, Shows)| match now {
+            Shows::Result(now) => {
+                now == before || number(now).is_some() && number(now) == number(before)
+            }
+            _ => false,
+        };
+        self.all.iter().filter(is_shown).count()
+    }
+
     /// What is wrong if one is another number in `next`, the same document with its numbers written
     /// in another way.
     pub(crate) fn other_than(&self, next: &Self) -> Option<String> {

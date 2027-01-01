@@ -7,10 +7,14 @@
 //! A report says so itself, so that it is the same on each computer. It goes by its project, but
 //! only once someone agreed: a report that is done must not look different because it was opened.
 
+use std::cell::RefCell;
+use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::path::Path;
 
 use reports_cells::{Figure, NumberStyle};
 use serde_json::{Value, json};
+use wordcraft_doc::locale_number::decimal_separator;
 use wordcraft_doc::para::OBJ;
 use wordcraft_doc::{Document, InlineObject, Paragraph, Pos};
 use wordcraft_engine::{CmdError, CmdResult, Session};
@@ -105,6 +109,21 @@ impl Typed {
                 }
             }
         }
+    }
+
+    /// What may be a code in the tables of `doc`, which was switched from `from` to `to`: as it was
+    /// and as it is now.
+    pub(crate) fn switched_codes(
+        doc: &Document,
+        from: &NumberStyle,
+        to: &NumberStyle,
+    ) -> Vec<Check> {
+        let codes = Self::new(doc, to, from).codes.into_iter();
+        let codes = codes.filter_map(|held| {
+            let now = Live::new(doc.para(held.at.story, &held.at.path)?).text;
+            Some(code(doc, &held.at, &held.text, &now))
+        });
+        codes.collect()
     }
 
     /// Whether nothing is written in one way or the other.
@@ -420,6 +439,93 @@ pub(crate) fn switch(session: &mut Session, params: &Value) -> CmdResult {
     Ok(json!({"cells": typed.cells.len(), "toCheck": typed.checks.len()}))
 }
 
+/// The same style but for the decimals: after a comma instead of a point, or the other way.
+fn other_than(style: &NumberStyle) -> NumberStyle {
+    let (decimal, group) = if style.decimal == ',' {
+        ('.', ',')
+    } else {
+        (',', '.')
+    };
+    NumberStyle {
+        decimal,
+        group,
+        ..*style
+    }
+}
+
+/// Which of two styles `doc`, which comes from elsewhere, is written in: the one in which its totals
+/// come to what they show. If that is both or none, the one in which all its numbers can be read,
+/// and then that of the language that they are in. None if nothing tells.
+fn found_in(doc: &Document, one: NumberStyle, other: NumberStyle) -> Option<NumberStyle> {
+    let more = |votes: [usize; 2]| match votes[0].cmp(&votes[1]) {
+        Ordering::Greater => Some(one),
+        Ordering::Less => Some(other),
+        Ordering::Equal => None,
+    };
+    let right = [one, other].map(|style| totals::Sums::new(doc, style).as_shown());
+    if let Some(style) = more(right) {
+        return Some(style);
+    }
+    let (mut read, mut spoken) = ([0; 2], [0; 2]);
+    for story in doc_cells::stories(doc) {
+        for path in doc.para_paths(story) {
+            let Some(para) = doc.para(story, &path) else {
+                continue;
+            };
+            let live = Live::new(para);
+            let at = Pos::new(story, path, 0);
+            let is_number = |number: &str, style: &NumberStyle| {
+                let stored = style.stored(number, None);
+                matches!(Figure::read(&stored), Figure::Number(..))
+            };
+            for (ix, (from, to)) in [(one, other), (other, one)].iter().enumerate() {
+                let found = live.checks(&at, from, to).into_iter();
+                let count = found.filter(|check| !is_number(&check.text, to)).count();
+                read[ix] += count;
+            }
+            for check in live.checks(&at, &one, &other) {
+                let look = para.props_of_char(check.at.off);
+                let style = para.props.style.as_deref();
+                let lang = doc.styles.resolve_char(style, look).lang;
+                let is_one = decimal_separator(lang.as_deref()) == one.decimal;
+                spoken[usize::from(!is_one)] += 1;
+            }
+        }
+    }
+    more(read).or_else(|| more(spoken))
+}
+
+thread_local! {
+    /// The documents that came from a file, by their ids. Commands are plain functions, so they wait
+    /// here.
+    static FROM_FILES: RefCell<HashSet<u64>> = RefCell::default();
+}
+
+/// Notes that a document was just opened, if it is from a file.
+pub(crate) fn opened(session: &Session) {
+    if session.path.is_some() {
+        FROM_FILES.with_borrow_mut(|held| held.insert(session.document_id()));
+    }
+}
+
+/// Before a document becomes a report: one from a file may be written in another way than this
+/// computer writes numbers. Then it says so from now on.
+pub(crate) fn settle(session: &mut Session) {
+    let doc = &session.doc;
+    // What was typed here is as this computer writes, whatever its language is called.
+    let is_from_file = FROM_FILES.with_borrow(|held| held.contains(&session.document_id()));
+    if !is_from_file || totals::is_report(session) {
+        return;
+    }
+    if let Some(here) = totals::style_of(doc)
+        && let Some(style) = found_in(doc, here, other_than(&here))
+        && style != here
+    {
+        // There is no record yet that could not be read.
+        let _ = doc_cells::keep_numbers(&mut session.doc, style);
+    }
+}
+
 /// Before a report is saved, as what `to` names if anything: it says how its numbers are written,
 /// so that another computer reads them in the same way. That is no step to undo.
 pub(crate) fn note(session: &mut Session, to: Option<&Path>) {
@@ -430,6 +536,7 @@ pub(crate) fn note(session: &mut Session, to: Option<&Path>) {
     if !becomes_one && !totals::is_report(session) {
         return;
     }
+    settle(session);
     let doc = &session.doc;
     let has_digits = || {
         doc_cells::stories(doc).into_iter().any(|story| {
