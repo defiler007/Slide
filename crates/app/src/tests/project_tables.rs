@@ -1008,6 +1008,25 @@ fn a_comment_is_kept_when_its_checklist_was_closed(cx: &mut TestAppContext) {
     wait_for(cx, "the comment is saved", || comment() == "Seen");
 }
 
+/// Nothing can be saved later once Slide has quit, so it waits for a moment.
+#[gpui::test]
+fn what_was_typed_is_saved_as_slide_quits_though_its_file_is_in_use(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, window) = sheet.open(cx);
+    type_comment(window, &sheet.step, "Seen");
+    let away = sheet.list.with_extension("away");
+    std::fs::rename(&sheet.list, &away).unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            std::fs::rename(&away, &sheet.list).unwrap();
+        });
+        window.quit();
+    });
+    let list = arke_project::load_checklist(&sheet.list).unwrap();
+    assert_eq!(list.step(&sheet.step).unwrap().answer.comment, "Seen");
+}
+
 #[gpui::test]
 fn a_change_of_a_table_is_kept_when_its_checklist_was_closed(cx: &mut TestAppContext) {
     let sheet = Sheet::new();

@@ -1814,7 +1814,9 @@ impl ProjectPane {
                     pane.release_list_open(cx);
                 }),
                 cx.on_app_quit(|pane, cx| {
-                    pane.save_before_closing(cx);
+                    if let Some(left) = pane.save_before_closing(cx) {
+                        left.save_now();
+                    }
                     if let Some(path) = pane.checklist_path.take() {
                         arke_project::clear_list_open(&path, &actor(cx));
                     }

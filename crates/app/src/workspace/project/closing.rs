@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use arke_project::{Actor, Error};
 use gpui::App;
@@ -19,6 +20,9 @@ use crate::shell::OpOutcome;
 
 /// How the list of operations calls it.
 const VERB: &str = "op.save_changes";
+
+/// How long Slide goes on trying as it quits. Windows gives a program five seconds as it shuts down.
+const QUITTING: Duration = Duration::from_secs(3);
 
 /// What could not be saved as a checklist was closed.
 pub(super) struct Left {
@@ -154,6 +158,18 @@ impl Unsaved {
 }
 
 impl Left {
+    /// Tries again at once, as Slide itself is about to end and can do nothing later.
+    pub(super) fn save_now(mut self) {
+        let begun = Instant::now();
+        while self.why.waits() && begun.elapsed() < QUITTING {
+            std::thread::sleep(QUITTING / 20);
+            self.waiting.save_what_waits(&mut self.why);
+        }
+        if let Some(why) = self.why.told() {
+            log::error!("{}: not saved as Slide was quit: {why}", self.name);
+        }
+    }
+
     /// Tries again for a while, and tells what is lost.
     pub(super) fn save_later(self, cx: &mut App) {
         let Self {
