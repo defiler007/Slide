@@ -25,6 +25,7 @@ mod opened;
 mod prefs;
 mod region;
 mod running;
+mod spoken;
 mod start_failure;
 #[cfg(test)]
 mod testing;
@@ -386,6 +387,7 @@ impl eframe::App for App {
         embed::before_ui(ui.ctx(), frame);
         self.word.ui(ui);
         self.joint.mark(&mut self.word, ui);
+        self.joint.tell(&self.word, ui.ctx());
         self.word.show_print_properties(ui.ctx());
         self.panels
             .pump_with(self.word.dialog_host_mut(), Some(&*frame));
