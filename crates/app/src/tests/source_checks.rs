@@ -2488,6 +2488,10 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/workspace/pdf/ribbon.rs pdf_controls_for_test", INSIDE),
     ("app/workspace/project.rs project_errors_for_test", DRAWN),
     ("app/workspace/project.rs project_notice_for_test", DRAWN),
+    (
+        "app/workspace/project.rs read_project_again_for_test",
+        REACHES,
+    ),
     ("app/workspace/project.rs selected_steps_for_test", DRAWN),
     ("app/workspace/project.rs step_day_for_test", DRAWN),
     ("app/workspace/project.rs verdicts_made_for_test", INSIDE),
