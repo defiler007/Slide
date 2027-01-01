@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -46,6 +46,7 @@ mod limits;
 mod links;
 mod members;
 mod merge;
+mod new_names;
 mod numbers;
 mod password;
 mod places;
@@ -315,6 +316,11 @@ pub fn create_project_with(
     }
     fs::create_dir_all(&root).map_err(|e| Error::io(&root, e))?;
     let data = root.join(DATA_DIR);
+    // Someone else can be making one of this name at the same moment.
+    fs::create_dir(&data).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists => Error::ProjectExists(root.clone()),
+        _ => Error::io(&data, error),
+    })?;
     fs::create_dir_all(data.join(HISTORY_DIR)).map_err(|e| Error::io(&data, e))?;
     fs::create_dir_all(data.join(LOCKS_DIR)).map_err(|e| Error::io(&data, e))?;
     let docs = docs_dir(&root);
@@ -1538,24 +1544,37 @@ pub fn create_checklist(
     require_structure(root, actor)?;
     let parent = parent_dir(root, parent)?;
     let title = clean_name(title)?;
-    let path = unique_child(&parent, &title, "list");
-    forget_former(root, &path)?;
     // One of several that begin with the same name is titled as its file: its title, and the code
     // of its step, follow the name it is given.
-    let title = file_stem(&path).map_or(title, ToOwned::to_owned);
-    let list = Checklist {
+    let titled = |path: &Path| file_stem(path).unwrap_or(&title).to_owned();
+    let path = new_names::make_new(root, &parent, (&title, "list"), |path| {
+        new_names::put_new(path, |tmp| write_json(tmp, &blank_checklist(&titled(path))))
+    })?;
+    stamp_path(root, &path, actor);
+    append_history(
+        root,
+        actor,
+        "create_checklist",
+        &titled(&path),
+        "created a checklist",
+    )?;
+    Ok(path)
+}
+
+fn blank_checklist(title: &str) -> Checklist {
+    Checklist {
         format: FORMAT_VERSION,
         id: new_id(),
-        title: title.clone(),
+        title: title.to_owned(),
         revision: 1,
         groups: vec![Group {
             id: new_id(),
-            title: title.clone(),
+            title: title.to_owned(),
             rules: Vec::new(),
             tags: Vec::new(),
             steps: vec![Step {
                 id: new_id(),
-                code: first_code(&title),
+                code: first_code(title),
                 text: NEW_STEP_TEXT.into(),
                 answer_type: AnswerType::Text,
                 table: None,
@@ -1572,17 +1591,7 @@ pub fn create_checklist(
         code_begin: String::new(),
         frozen: Vec::new(),
         numbers: None,
-    };
-    write_json(&path, &list)?;
-    stamp_path(root, &path, actor);
-    append_history(
-        root,
-        actor,
-        "create_checklist",
-        &title,
-        "created a checklist",
-    )?;
-    Ok(path)
+    }
 }
 
 /// Copies an ordinary file into a project folder.
@@ -1606,10 +1615,9 @@ pub fn add_file(
             message: "the file has no name".into(),
         })?;
     let name = clean_name(&name)?;
-    let (stem, ext) = split_name(&name);
-    let dest = unique_child(&parent, stem, ext);
-    forget_former(root, &dest)?;
-    fs::copy(source, &dest).map_err(|e| Error::io(&dest, e))?;
+    let dest = new_names::make_new(root, &parent, split_name(&name), |dest| {
+        new_names::copy_new(source, dest)
+    })?;
     stamp_path(root, &dest, actor);
     append_history(root, actor, "add_file", &name, "added a file")?;
     Ok(dest)
@@ -1630,12 +1638,11 @@ pub fn create_file(
     require_structure(root, actor)?;
     let parent = parent_dir(root, parent)?;
     let name = clean_name(name)?;
-    let (stem, ext) = split_name(&name);
-    let path = unique_child(&parent, stem, ext);
-    forget_former(root, &path)?;
-    let made = OpenOptions::new().write(true).create_new(true).open(&path);
-    made.and_then(|mut file| file.write_all(content))
-        .map_err(|e| Error::io(&path, e))?;
+    let path = new_names::make_new(root, &parent, split_name(&name), |path| {
+        new_names::put_new(path, |tmp| {
+            write_synced(tmp, content).map_err(|e| Error::io(path, e))
+        })
+    })?;
     stamp_path(root, &path, actor);
     append_history(root, actor, "add_file", &name, "added a file")?;
     Ok(path)
@@ -2112,9 +2119,15 @@ fn copy_one(dest_root: &Path, source: &Path, dest_dir: &Path) -> Result<PathBuf,
     } else {
         split_name(&stem_ext)
     };
-    let dest = unique_child(&dest_dir, stem, ext);
-    forget_former(dest_root, &dest)?;
-    copy_tree(source, &dest)?;
+    if source.is_dir() {
+        let dest = new_names::make_new(dest_root, &dest_dir, (stem, ext), |dest| {
+            fs::create_dir(dest).map_err(|e| Error::io(dest, e))
+        })?;
+        copy_tree(source, &dest)?;
+        return Ok(dest);
+    }
+    let dest = new_names::copy_into(dest_root, source, &dest_dir)?;
+    let_write(&dest)?;
     Ok(dest)
 }
 
@@ -2165,8 +2178,12 @@ fn copy_on_way(source: &Path, dest: &Path, way: &Way<'_>) -> Result<(), Error> {
         }
         return Ok(());
     }
-    fs::copy(source, dest).map_err(|e| Error::io(dest, e))?;
-    // A copied checklist is written once more, as one of its own.
+    new_names::copy_new(source, dest)?;
+    let_write(dest)
+}
+
+/// Lets the copied checklist at `dest` be written once more, as one of its own.
+fn let_write(dest: &Path) -> Result<(), Error> {
     #[cfg(windows)]
     if is_list_path(dest) {
         let mut rights = fs::metadata(dest)
@@ -3108,6 +3125,8 @@ fn forget_former(root: &Path, path: &Path) -> Result<(), Error> {
         return Ok(());
     }
     match Records::hold(root) {
+        // Someone else made one of this name while this waited: what is recorded is about that.
+        Ok(_) if path.exists() => return Ok(()),
         Ok(records) => drop(records.relocate(path, None)?),
         // What cannot be read cannot be cleared either, and keeps nobody from adding items.
         Err(Error::Format { .. }) => {}
@@ -3133,7 +3152,7 @@ fn move_with_records(root: &Path, from: &Path, to: &Path) -> Result<(), Error> {
     // First at the new place, too: if this is the last that Slide can do, a signed checklist is
     // signed wherever it is then.
     records.announce(from, to)?;
-    fs::rename(from, to).map_err(|e| Error::io(from, e))?;
+    new_names::move_new(from, to)?;
     if let Err(error) = records.relocate(from, Some(to)) {
         fs::rename(to, from).map_err(|e| Error::io(to, e))?;
         return Err(error);

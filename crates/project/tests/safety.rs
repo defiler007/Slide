@@ -12,10 +12,11 @@ use std::thread;
 
 use arke_project::{
     Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, Role,
-    StepPatch, adopt_dropped_lists, copy_item, create_checklist, create_file, create_project,
-    docs_dir, import_items, load_checklist, load_project, load_signoffs, name_stem, note_deleted,
-    rename_item, request_role, restore_deleted, save_answers, save_project_tag, save_setup,
-    scan_integrity, set_file_tags, set_sign_mark, stamp_new_files,
+    StepPatch, add_file, adopt_dropped_lists, copy_item, create_checklist, create_file,
+    create_library, create_project, docs_dir, import_items, load_checklist, load_project,
+    load_signoffs, move_item, name_stem, note_deleted, rename_item, request_role, restore_deleted,
+    save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags, set_sign_mark,
+    stamp_new_files,
 };
 
 struct Held {
@@ -347,6 +348,76 @@ fn a_report_keeps_both_parts_of_its_extension() {
     assert_eq!(*mark.1, ItemIntegrity::Clean);
 }
 
+/// Each of these does something of the same name as the other, at the same moment.
+fn both<T: Send>(work: impl Fn(usize) -> T + Sync) -> [T; 2] {
+    let begin = std::sync::Barrier::new(2);
+    thread::scope(|scope| {
+        let one = |nr| {
+            let (begin, work) = (&begin, &work);
+            scope.spawn(move || {
+                begin.wait();
+                work(nr)
+            })
+        };
+        [one(0), one(1)].map(|one| one.join().unwrap())
+    })
+}
+
+#[test]
+fn what_two_add_by_the_same_name_at_once_is_all_there() {
+    let held = held();
+    let (root, docs, me) = (&held.root, &held.docs, &held.me);
+    for n in 0..15 {
+        let sources = [0, 1].map(|nr| {
+            let from = held.dir.path().join(format!("from {nr}"));
+            fs::create_dir_all(from.join("Folder")).unwrap();
+            fs::write(from.join("Folder").join("in it.txt"), format!("{nr}")).unwrap();
+            fs::write(from.join("Bank.txt"), format!("{nr}")).unwrap();
+            from
+        });
+        let into = docs.join(format!("{n}"));
+        fs::create_dir(&into).unwrap();
+        let added = both(|nr| add_file(root, &into, &sources[nr].join("Bank.txt"), me).unwrap());
+        let made = both(|nr| create_file(root, &into, "Memo.txt", &[48 + nr as u8], me).unwrap());
+        let copied = both(|nr| copy_item(root, &sources[nr].join("Folder"), &into, me).unwrap());
+        let copied = copied.map(|path| path.join("in it.txt"));
+        for two in [added, made, copied] {
+            for (nr, path) in two.iter().enumerate() {
+                let text = fs::read_to_string(path).unwrap();
+                assert_eq!(text, nr.to_string(), "{}", path.display());
+            }
+        }
+        let lists = both(|_| create_checklist(root, &into, "New", me).unwrap());
+        assert_ne!(lists[0], lists[1]);
+        for list in &lists {
+            let title = load_checklist(list).unwrap().title;
+            assert_eq!(title, name_stem(list));
+        }
+    }
+}
+
+#[test]
+fn what_two_move_to_the_same_place_at_once_is_all_there() {
+    let held = held();
+    let (root, docs, me) = (&held.root, &held.docs, &held.me);
+    let to = docs.join("To");
+    fs::create_dir(&to).unwrap();
+    for n in 0..15 {
+        let sources = [0, 1].map(|nr| {
+            let from = docs.join(format!("From {nr}"));
+            fs::create_dir_all(&from).unwrap();
+            let from = from.join(format!("{n}.txt"));
+            fs::write(&from, format!("{nr}")).unwrap();
+            from
+        });
+        let moved = both(|nr| move_item(root, &sources[nr], &to, me));
+        assert_eq!(moved.iter().filter(|moved| moved.is_ok()).count(), 1);
+        for (from, moved) in sources.iter().zip(&moved) {
+            assert_eq!(from.exists(), moved.is_err(), "the other one stays");
+        }
+    }
+}
+
 #[test]
 fn a_project_that_is_away_is_not_begun_anew_in_its_old_place() {
     let held = held();
@@ -362,6 +433,22 @@ fn a_project_that_is_away_is_not_begun_anew_in_its_old_place() {
     assert!(!root.exists());
     fs::rename(&away, root).unwrap();
     comment(&held.list, "Back", false, me).unwrap();
+}
+
+#[test]
+fn two_who_make_the_same_project_at_once_do_not_get_one_together() {
+    let held = held();
+    for n in 0..10 {
+        let name = format!("New {n}");
+        let made = both(|_| create_project(held.dir.path(), &name, &held.me).map(|_| ()));
+        assert_eq!(
+            made.iter().filter(|made| made.is_ok()).count(),
+            1,
+            "{made:?}"
+        );
+        let library = both(|_| create_library(&held.dir.path().join("Libraries"), &name, &held.me));
+        assert_eq!(library.iter().filter(|made| made.is_ok()).count(), 1);
+    }
 }
 
 /// As another program that lets nobody else at a file.

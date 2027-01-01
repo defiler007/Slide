@@ -20,9 +20,9 @@ use super::{
     PathBuf, ProjectState, ProjectTag, StepRule, TreeItem, append_history, clean_name, docs_dir,
     ensure_docs, find_project_root, forget_former, hash_file_sha256, is_list_path, is_slide_path,
     key_name, list_tree, load_checklist, load_project, load_tree_order, load_writable,
-    lock_checklist, lock_shared, new_id, order_in_folder, parent_dir, read_tree, require_library,
-    require_right, require_structure, signoff_key, slide_file_in, split_name, stamp_files,
-    unique_child, write_json, write_list, write_project_state,
+    lock_checklist, lock_shared, new_id, new_names, order_in_folder, parent_dir, read_tree,
+    require_library, require_right, require_structure, signoff_key, slide_file_in, split_name,
+    stamp_files, unique_child, write_json, write_list, write_project_state,
 };
 use crate::Version;
 use crate::format::{ItemOrigin, LibraryOrigin, ListVersion, PartVersion, TagOrigin};
@@ -827,14 +827,14 @@ impl Import<'_> {
         list: &mut Checklist,
         mut is: ListVersion,
     ) -> Result<PathBuf, Error> {
-        let to = free_name(into, from);
-        forget_former(self.root, &to)?;
         if self.tracked {
             is.base = self.keep_base(from)?;
             list.library = Some(is);
         }
-        write_list(self.root, &to, list)?;
-        Ok(to)
+        let name = key_name(from);
+        new_names::make_new(self.root, into, split_name(&name), |to| {
+            new_names::put_new(to, |tmp| write_list(self.root, tmp, list))
+        })
     }
 
     fn keep_base(&self, from: &Path) -> Result<String, Error> {
@@ -1087,12 +1087,11 @@ pub(super) fn copy_file(
     into: &Path,
     made: bool,
 ) -> Result<PathBuf, Error> {
-    let to = free_name(into, from);
-    if !made {
-        forget_former(root, &to)?;
+    if made {
+        let to = free_name(into, from);
+        return new_names::copy_new(from, &to).map(|()| to);
     }
-    fs::copy(from, &to).map_err(|e| Error::io(from, e))?;
-    Ok(to)
+    new_names::copy_into(root, from, into)
 }
 
 /// Which library item the file or folder at `path` of a project is, if it was taken from one.
