@@ -247,13 +247,19 @@ fn answers_are_the_same_numbers_as_in_slide() {
         group: ',',
         ..GREEK
     };
-    for (numbers, typed, double) in [
-        (Some(GREEK), "1,500", "3"),
-        (Some(GREEK), "1.500", "3000"),
-        (Some(english), "1.500", "3"),
-        (Some(english), "1,500", "3000"),
+    // The report writes them in its own way, with the words around them.
+    for (numbers, typed, text, double) in [
+        (Some(GREEK), "1,500", "1,500", "3"),
+        (Some(GREEK), "1.500", "1.500", "3000"),
+        (Some(english), "1.500", "1,500", "3"),
+        (Some(english), "1,500", "1.500", "3000"),
+        (Some(english), "€ 1,500.25 ", "€ 1.500,25", "3000,5"),
+        (Some(english), "(2,400)", "(2.400)", "-4800"),
+        (Some(english), "12.5 %", "12,5 %", "0,25"),
+        (Some(english), "12", "12", "24"),
+        (Some(english), "1,500 people", "1,500 people", "#VALUE!"),
         // Nobody knows who wrote it.
-        (None, "1,500", "3000"),
+        (None, "1,500", "1.500", "3000"),
     ] {
         let client = Client::new();
         save_numbers(&client.root, &me(), numbers).unwrap();
@@ -261,7 +267,7 @@ fn answers_are_the_same_numbers_as_in_slide() {
         let mut report = client.report(vec![client.link("a", &client.text, None)]);
         formula(&mut report, "b", "=R1*2");
         let shown = client.shown(&report);
-        assert_eq!(texts(&shown), [typed, double], "{numbers:?}");
+        assert_eq!(texts(&shown), [text, double], "{typed} in {numbers:?}");
     }
 }
 

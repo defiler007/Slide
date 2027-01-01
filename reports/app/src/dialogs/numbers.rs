@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Asks whether a report is to write numbers as its project does, and lists those in the text that
-//! only its author can judge.
+//! Asks whether a report is to write numbers as its project does, and lists those that only its
+//! author can judge.
 
 use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{
@@ -11,7 +11,7 @@ use craft::ui::dialog::{
 };
 use craft::ui::runtime::focus::Initial;
 use craft::ui::sections::{DialogRole, FooterButton};
-use egui::{ScrollArea, Ui, Vec2};
+use egui::{RichText, ScrollArea, Ui, Vec2};
 use reports_cells::NumberStyle;
 use wordcraft_doc::Pos;
 
@@ -49,6 +49,12 @@ impl NumbersDialog {
             ),
         };
         message.push_str(&left);
+        let codes = match typed.codes.len() {
+            0 => String::new(),
+            1 => " One number in a table may be a code, and is shown to you too.".into(),
+            count => format!(" {count} numbers in tables may be codes, and are shown to you too."),
+        };
+        message.push_str(&codes);
         Self { wanted, message }
     }
 }
@@ -62,7 +68,8 @@ impl StackDialog for NumbersDialog {
 
     fn show(&mut self, ui: &mut Ui, _: &DialogStack) -> Option<DialogResult<Self::Result>> {
         let answers = [
-            FooterButton::new("Switch This Report".to_owned(), DialogRole::Accept),
+            // It comes by itself, so Enter alone does not take it.
+            FooterButton::new("Switch This Report".to_owned(), DialogRole::Alternative),
             FooterButton::new("Not Now".to_owned(), DialogRole::Cancel),
         ];
         let shown = Prompt::new("Another Number Format".to_owned(), self.message.clone())
@@ -75,15 +82,18 @@ impl StackDialog for NumbersDialog {
     }
 }
 
-/// The numbers in the text that mean something else since the report was switched.
+/// The numbers that are to be looked at since the report was switched.
 pub(crate) struct ChecksDialog {
     now: NumberStyle,
-    checks: Vec<Check>,
+    /// Those in the text, which were left.
+    left: Vec<Check>,
+    /// Those in tables that may be codes.
+    codes: Vec<Check>,
 }
 
 impl ChecksDialog {
-    pub(crate) const fn new(now: NumberStyle, checks: Vec<Check>) -> Self {
-        Self { now, checks }
+    pub(crate) const fn new(now: NumberStyle, left: Vec<Check>, codes: Vec<Check>) -> Self {
+        Self { now, left, codes }
     }
 }
 
@@ -99,24 +109,36 @@ impl StackDialog for ChecksDialog {
         let close = FooterButton::new("Close".to_owned(), DialogRole::Cancel);
         let keys = Keys::new(ui.ctx());
         let mut picked = None;
-        let mut shown = Dialog::new("Numbers in the Text".to_owned())
+        let mut shown = Dialog::new("Numbers to Look at".to_owned())
             .buttons(vec![close])
             .initial_focus(Initial::First)
             .show(ui, |ui, _| {
                 body(ui, SIZE, |ui| {
+                    let now = self.now.sample();
                     ui.label(format!(
-                        "This report now writes numbers and dates like {}. These in the text were \
-                         left as they were typed, as they may be something else, such as the number \
-                         of a section. Click one to go there:",
-                        self.now.sample()
+                        "This report now writes numbers and dates like {now}. Click a number to \
+                         go there."
                     ));
                     ui.weak("The project window on the Slide tab shows this list again.");
                     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                        for check in &self.checks {
-                            if ui.selectable_label(false, &check.line).clicked() {
-                                picked = Some(check.at.clone());
+                        let mut list = |ui: &mut Ui, heading: &str, why: &str, checks: &[Check]| {
+                            if checks.is_empty() {
+                                return;
                             }
-                        }
+                            ui.label(RichText::new(heading).strong());
+                            ui.weak(why);
+                            for check in checks {
+                                if ui.selectable_label(false, &check.line).clicked() {
+                                    picked = Some(check.at.clone());
+                                }
+                            }
+                        };
+                        let why = "These were left as they were typed, as they may be something \
+                                   else, such as the number of a section.";
+                        list(ui, "In the text", why, &self.left);
+                        let why = "These were written anew. If one is no amount but a code, such \
+                                   as the number of a section, write it as it was.";
+                        list(ui, "Possible codes in tables", why, &self.codes);
                         follow(ui);
                     });
                 });

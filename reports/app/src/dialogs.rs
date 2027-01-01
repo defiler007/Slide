@@ -31,6 +31,7 @@ use reports_cells::{
     BadEntry, BadFormula, Cell, ColorRule, Figure, Gone, Kind, Names, NumberStyle, Place,
     ProjectRef, Report, Shape, Shown, Standing, Tag, When, places_now, work_out_one,
 };
+use wordcraft_doc::Pos;
 
 pub(crate) use self::insert::InsertDialog;
 use self::near::open_near;
@@ -764,6 +765,8 @@ impl StackDialog for PropertiesDialog {
 pub(crate) enum Chosen {
     /// To go to it.
     Go(String),
+    /// To go to a total.
+    GoTo(Pos),
     /// To link it to what stands now where `lost` was.
     Relink {
         cell: String,
@@ -832,8 +835,13 @@ impl ProjectDialog {
                 }
             });
         }
+        let codes = self.overview.codes;
         let button = match self.overview.to_check {
-            0 => return,
+            0 if codes == 0 => return,
+            count if codes > 0 => match count + codes {
+                1 => "1 Number to Look at…".to_owned(),
+                count => format!("{count} Numbers to Look at…"),
+            },
             1 => "1 Number in the Text to Look at…".to_owned(),
             count => format!("{count} Numbers in the Text to Look at…"),
         };
@@ -890,7 +898,8 @@ impl ProjectDialog {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for look in &self.overview.look_at {
                 if ui.selectable_label(false, short(&look.what)).clicked() {
-                    self.picked = Some(Chosen::Go(look.id.clone()));
+                    let go = look.total.clone().map(Chosen::GoTo);
+                    self.picked = go.or_else(|| Some(Chosen::Go(look.id.clone())));
                 }
                 ui.weak(&look.why);
                 for lost in &look.lost {
@@ -934,7 +943,7 @@ impl StackDialog for ProjectDialog {
         let has_more = self.overview.is_away
             || self.overview.around.is_some()
             || self.overview.others.is_some()
-            || self.overview.to_check > 0;
+            || self.overview.to_check + self.overview.codes > 0;
         let size = if has_more { SIZE } else { LOW };
         let mut shown = Dialog::new("Project of This Report".to_owned())
             .buttons(vec![close])
@@ -942,10 +951,12 @@ impl StackDialog for ProjectDialog {
             .show(ui, |ui, _| body(ui, size, |ui| self.body(ui)));
         keys.close(ui.ctx(), &mut shown.output, stack.is_top(self.id()), false);
         // All else is done while it stays open.
-        if let Some(picked) = self
-            .picked
-            .take_if(|picked| matches!(picked, Chosen::Go(_) | Chosen::Switch | Chosen::Check))
-        {
+        if let Some(picked) = self.picked.take_if(|picked| {
+            matches!(
+                picked,
+                Chosen::Go(_) | Chosen::GoTo(_) | Chosen::Switch | Chosen::Check
+            )
+        }) {
             return Some(DialogResult::Ok(Some(picked)));
         }
         shown.output.result(|| None)

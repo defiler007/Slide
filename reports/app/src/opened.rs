@@ -7,10 +7,11 @@
 use wordcraft_doc::StoryRef;
 use wordcraft_engine::Session;
 
-use crate::doc_cells;
+use crate::{doc_cells, numbers};
 
 /// Drops what is left of deleted cells, and gives an empty report from Slide the paper used here.
 pub(crate) fn prepare(session: &mut Session) {
+    numbers::opened(session);
     doc_cells::drop_deleted(session);
     if is_blank_from_slide(session) {
         let (_, width, height) = session.region().paper();

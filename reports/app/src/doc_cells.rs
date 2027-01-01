@@ -20,6 +20,8 @@ use wordcraft_doc::{
 use wordcraft_engine::cmd::{controls, delete_selection, new_revision};
 use wordcraft_engine::{CmdError, CmdResult, Session};
 
+use crate::numbers;
+
 /// The property with all cells.
 pub(crate) const RECORD: &str = "Slide.Cells";
 /// How long a piece of that text is at most. In an OpenDocument file 4096 characters are read.
@@ -810,6 +812,7 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     let tags: Option<Vec<Tag>> = serde_json::from_value(value["tags"].clone()).map_err(bad)?;
     let named: Option<Vec<Place>> = serde_json::from_value(value["places"].clone()).map_err(bad)?;
     let text = value["text"].as_str().unwrap_or_default().to_owned();
+    numbers::settle(session);
     let mut report = report(&session.doc).map_err(CmdError::Failed)?;
     if let Some(project) = project {
         // One that no cell in the text is linked to is no longer the project of this report.
