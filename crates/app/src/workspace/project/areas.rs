@@ -141,17 +141,18 @@ impl ProjectPane {
         cx.notify();
     }
 
-    /// Selects the row to go on from once `gone` is deleted, if that was selected.
-    pub(super) fn select_beside(&mut self, gone: &Path) {
+    /// Selects `beside`, the row to go on from, once `gone` is deleted, if that was selected.
+    pub(super) fn select_beside(&mut self, gone: &Path, beside: Option<PathBuf>) {
         let held = self.selected.as_ref();
         if held.is_none_or(|held| arke_core::path::is_within(held, gone)) {
-            self.selected = self.row_beside(gone);
+            self.selected = beside;
             self.presented = None;
         }
     }
 
-    /// The row under the one of `gone`, or else the one above.
-    fn row_beside(&self, gone: &Path) -> Option<PathBuf> {
+    /// The row under the one of `gone`, or else the one above. It is asked before that is deleted:
+    /// the tree can be read anew before the deletion is told of.
+    pub(super) fn row_beside(&self, gone: &Path) -> Option<PathBuf> {
         let rows = self.visible_tree_rows();
         let mut rows: Vec<PathBuf> = rows.into_iter().map(|(path, _, _)| path).collect();
         rows.retain(|path| !is_group_path(path));
