@@ -1534,13 +1534,15 @@ mod tests {
         }
         assert!(script.contains(&format!("ComClass = '{SLIDE_CLSID}';")));
         assert!(script.contains(&format!("OldComClass = '{ARKE_CLSID}';")));
-        for (id, uses) in [("ComClass", 2), ("OldComClass", 3)] {
+        for (id, uses) in [("ComClass", 3), ("OldComClass", 3)] {
             let calls = script.matches(&format!("ForgetComClass({id});")).count();
             assert_eq!(calls, uses, "{id}");
         }
         assert!(body("procedure DeinitializeSetup;").contains(
             "if Installed and Back and HadComClass then\n    ForgetComClass(OldComClass);"
         ));
+        // The Slide from before is back, which knows only the old one.
+        assert!(body("procedure ForgetNewEntry;").contains("ForgetComClass(ComClass);"));
         // Looked at before the new one is written.
         assert!(body("function PrepareToInstall(").contains("HadComClass := "));
     }
