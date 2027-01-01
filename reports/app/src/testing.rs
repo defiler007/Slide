@@ -61,11 +61,15 @@ pub(crate) fn alone() -> MutexGuard<'static, ()> {
     ONE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Names the settings folder of a test that runs in a process of its own.
+pub(crate) const SETTINGS: &str = "SLIDE_TEST_SETTINGS";
+
 /// The settings folder of this process. It can be chosen once.
 fn settings_folder() -> PathBuf {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
     let folder = FOLDER.get_or_init(|| {
-        let folder = tempfile::tempdir().unwrap().keep();
+        let folder = std::env::var_os(SETTINGS);
+        let folder = folder.map_or_else(|| tempfile::tempdir().unwrap().keep(), PathBuf::from);
         wordcraft_control_key::use_settings_dir(folder.clone()).unwrap();
         folder
     });

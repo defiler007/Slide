@@ -15,6 +15,7 @@ mod changed_file;
 mod dialogs;
 mod file_type;
 mod further_starts;
+mod kept;
 mod keys;
 mod network;
 mod number_format;
