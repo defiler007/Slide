@@ -8,7 +8,8 @@
 use std::path::Path;
 
 use arke_project::{
-    Actor, ChecklistRight, Error, ProjectDetails, ProjectPolicies, Role, SignRole, SignRules,
+    Actor, ChecklistRight, Error, NumberStyle, ProjectDetails, ProjectPolicies, Role, SignRole,
+    SignRules,
 };
 
 /// The roles whose rights can be ticked.
@@ -19,6 +20,7 @@ pub(super) struct SetupEdits {
     pub(super) policies: [ProjectPolicies; 2],
     pub(super) details: Option<[ProjectDetails; 2]>,
     pub(super) rules: Option<[SignRules; 2]>,
+    pub(super) numbers: [Option<NumberStyle>; 2],
 }
 
 impl SetupEdits {
@@ -28,6 +30,7 @@ impl SetupEdits {
         let details = self.details.as_ref();
         let rules = self.rules.as_ref();
         policies(was, page, was) != *was
+            || self.numbers[0] != self.numbers[1]
             || details.is_some_and(|[was, page]| was != page)
             || rules.is_some_and(|[was, page]| sign_rules(was, page, was) != *was)
     }
@@ -38,6 +41,10 @@ impl SetupEdits {
         let policies = policies(was, page, &now.policies);
         if policies != now.policies || !now.setup_done {
             arke_project::save_setup(root, who, policies)?;
+        }
+        let [was, page] = self.numbers;
+        if was != page && page != now.numbers {
+            arke_project::save_numbers(root, who, page)?;
         }
         if let Some([was, page]) = &self.details {
             let details = details(was, page, &now.details);

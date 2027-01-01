@@ -149,6 +149,7 @@ fn done(action: &str) -> Option<Cow<'static, str>> {
         "create_project" => t!("history.create_project"),
         "setup" => t!("history.setup"),
         "details" => t!("history.details"),
+        "numbers" => t!("history.numbers"),
         "request_role" => t!("history.request_role"),
         "approve_member" => t!("history.approve_member"),
         "decline_member" => t!("history.decline_member"),

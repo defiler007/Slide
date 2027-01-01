@@ -343,6 +343,24 @@ history.rename_group:
   uk: "перейменовано групу"
   el-GR: "μετονομασία ομάδας"
 
+history.numbers:
+  en: "changed how numbers and dates are written"
+  zh-TW: "變更數字和日期的寫法"
+  zh-CN: "更改数字和日期的写法"
+  de: "Schreibweise von Zahlen und Datumsangaben geändert"
+  es: "forma de escribir números y fechas cambiada"
+  pt-BR: "forma de escrever números e datas alterada"
+  ja: "数値と日付の書き方を変更"
+  ru: "изменена запись чисел и дат"
+  fr: "écriture des nombres et des dates modifiée"
+  ko: "숫자와 날짜 표기 방식 변경"
+  th: "เปลี่ยนวิธีเขียนตัวเลขและวันที่"
+  vi: "đã thay đổi cách viết số và ngày"
+  it: "scrittura di numeri e date modificata"
+  pl: "zmieniono sposób zapisu liczb i dat"
+  uk: "змінено запис чисел і дат"
+  el-GR: "αλλαγή του τρόπου γραφής αριθμών και ημερομηνιών"
+
 history.sign_rules:
   en: "changed the sign-off rules"
   zh-TW: "變更簽核規則"

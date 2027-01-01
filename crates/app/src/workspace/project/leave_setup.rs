@@ -18,6 +18,7 @@ impl ProjectPane {
         SetupEdits {
             policies: [self.setup_was.clone(), self.setup.clone()],
             details: self.read_setup_details(cx),
+            numbers: self.setup_numbers,
             rules: self
                 .collected_sign_rules(cx)
                 .map(|rules| [self.sign_was.clone(), rules]),
@@ -46,6 +47,7 @@ impl ProjectPane {
         self.setup_open
             && !self.setup_needed
             && !self.leaving
+            && self.other_numbers.is_empty()
             && !self.confirm_archive
             && self.library_box.is_none()
             && self.sign_pick.is_none()

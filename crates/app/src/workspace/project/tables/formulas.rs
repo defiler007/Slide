@@ -446,8 +446,12 @@ impl ProjectPane {
         source: Option<(&str, &GridCell)>,
         defines: bool,
     ) -> Result<String, BadFormula> {
+        let sheet = &self.tables.sheet;
         let Some((from, source)) = source else {
-            return self.stored_text(step, cell, value, defines);
+            if is_formula(value.trim()) {
+                return self.stored_text(step, cell, value, defines);
+            }
+            return Ok(sheet.stored(value, cell.setup.shape));
         };
         if !is_formula(&source.text) {
             // Not as it is shown: that may be rounded.
@@ -468,10 +472,7 @@ impl ProjectPane {
         // What it comes to. A sign or a text that looks like a formula is not one.
         Ok(match &source.figure {
             Figure::Number(number, Shape::General | Shape::Number(_)) => number.to_string(),
-            _ => self
-                .tables
-                .style
-                .stored(value.trim_start_matches('='), cell.setup.shape),
+            _ => sheet.stored(value.trim_start_matches('='), cell.setup.shape),
         })
     }
 

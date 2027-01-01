@@ -285,6 +285,8 @@ type Drawn = Rc<RefCell<Option<Bounds<Pixels>>>>;
 /// What the page knows of the tables in its checklist.
 pub(super) struct Tables {
     style: NumberStyle,
+    /// How numbers are written on this computer, and so in its spreadsheets.
+    sheet: NumberStyle,
     picked: Option<Picked>,
     /// The cells that were picked until the mouse button went down.
     before: Option<Picked>,
@@ -326,6 +328,7 @@ impl Tables {
     pub(super) fn new(style: NumberStyle) -> Self {
         Self {
             style,
+            sheet: style,
             picked: None,
             before: None,
             dragging: false,
@@ -360,6 +363,22 @@ impl Tables {
     /// How numbers are written.
     pub(super) const fn numbers(&self) -> NumberStyle {
         self.style
+    }
+
+    /// How they are written on this computer, whatever the project says.
+    pub(super) const fn sheet(&self) -> NumberStyle {
+        self.sheet
+    }
+
+    /// Numbers are written like this from now on, or as on this computer. What is typed in an open
+    /// cell is finished first.
+    pub(super) fn write_in(&mut self, style: Option<NumberStyle>) {
+        let style = style.unwrap_or(self.sheet);
+        if self.style != style && self.editor.is_none() && self.builder.is_none() {
+            self.style = style;
+            self.grids.borrow_mut().clear();
+            *self.sums.borrow_mut() = Sums::default();
+        }
     }
 
     /// Whether cells of a table are picked: the arrow keys go from one to the next there.
@@ -1276,7 +1295,8 @@ impl ProjectPane {
         let Some((picked, _, grid, _)) = self.picked_cells(cx) else {
             return;
         };
-        let style = &self.tables.style;
+        // Excel on this computer reads them, whatever the project's own way is.
+        let style = &self.tables.sheet;
         let cells = grid.between(&picked.from, &picked.to);
         let rows: Vec<Vec<String>> = cells
             .iter()

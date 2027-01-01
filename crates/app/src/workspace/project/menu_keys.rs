@@ -459,6 +459,7 @@ impl ProjectPane {
     fn asks(&self) -> bool {
         self.confirm_archive
             || self.leaving
+            || !self.other_numbers.is_empty()
             || self.confirm_delete.is_some()
             || (self.step_type_menu.is_some() && self.tables.converts())
             || (self.menu_keys.by_key && self.tables.styles())

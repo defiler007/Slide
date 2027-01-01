@@ -75,8 +75,19 @@ impl NumberStyle {
     /// A number and a date, to show what it is like.
     #[must_use]
     pub fn sample(&self) -> String {
-        let number = self.number(1234.5, Shape::Number(2));
-        format!("{number}  {}", self.date_text(2026, 12, 31))
+        format!("{}  {}", self.sample_number(), self.sample_date())
+    }
+
+    /// A number, as in [`Self::sample`].
+    #[must_use]
+    pub fn sample_number(&self) -> String {
+        self.number(1234.5, Shape::Number(2))
+    }
+
+    /// A date, as in [`Self::sample`].
+    #[must_use]
+    pub fn sample_date(&self) -> String {
+        self.date_text(2026, 12, 31)
     }
 
     /// As the regional settings of Windows have it. Elsewhere it is as by default.

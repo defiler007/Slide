@@ -41,6 +41,7 @@ mod lists;
 mod members;
 mod menu_keys;
 mod menus;
+mod number_format;
 mod password;
 pub(crate) mod rules;
 mod search_panel;
@@ -431,6 +432,10 @@ pub(crate) struct ProjectPane {
     project_steps: Vec<StepRef>,
     /// What the page of the settings began with, to save only what was changed on it.
     setup_was: ProjectPolicies,
+    /// How numbers are written, as the page of the setup began with it and as it is there now.
+    setup_numbers: [Option<arke_project::NumberStyle>; 2],
+    /// It is asked if the way in which numbers are written may change though these do not follow.
+    other_numbers: Vec<arke_project::OtherNumber>,
     setup_details: ProjectDetails,
     detail_inputs: Option<DetailInputs>,
     signoffs: std::collections::BTreeMap<String, Vec<arke_project::ItemSignOff>>,
@@ -1375,6 +1380,7 @@ impl Workspace {
             .map_or_default(|store| store.read(cx).settings.project_libraries.clone());
         let libraries = ask.libraries;
         let actor = actor(cx);
+        let numbers = self.services.shell.number_style();
         cx.spawn_in(window, async move |this, cx| {
             let created = cx
                 .background_spawn({
@@ -1387,7 +1393,7 @@ impl Workspace {
                     async move {
                         let library =
                             import.map(|name| (PathBuf::from(libraries_dir.trim()), name));
-                        make_project(&parent, &name, details, library, &actor)
+                        make_project(&parent, &name, numbers, details, library, &actor)
                     }
                 })
                 .await;
@@ -1736,6 +1742,8 @@ impl ProjectPane {
             lists: lists::Lists::default(),
             project_steps: Vec::new(),
             setup_was: ProjectPolicies::default(),
+            setup_numbers: [None; 2],
+            other_numbers: Vec::new(),
             setup_details: ProjectDetails::default(),
             detail_inputs: None,
             signoffs: std::collections::BTreeMap::new(),
@@ -2093,11 +2101,13 @@ impl ProjectPane {
                 if !self.settings_showing() {
                     self.setup = loaded.project.state.policies.clone();
                     self.setup_was = self.setup.clone();
+                    self.setup_numbers = [loaded.project.state.numbers; 2];
                     self.setup_details = loaded.project.state.details.clone();
                 }
                 self.setup_needed =
                     !self.setup_put_off && wants_setup(&loaded.project.state, &actor.account);
                 self.project = Some(loaded.project);
+                self.sync_numbers();
                 self.read_history(cx);
                 self.guard_library(window, cx);
                 if loaded.list_gone {
@@ -3413,6 +3423,7 @@ impl ProjectPane {
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree_icon_scale = window.scale_factor();
         self.sync_area(window, cx);
+        self.sync_numbers();
         self.list_focused = self.focus.contains_focused(window, cx);
         self.tree_focused = self.in_tree(window);
         self.page_focused = self.focus.is_focused(window);
@@ -3528,6 +3539,7 @@ impl ProjectPane {
             body = body.children(self.render_role_menu(cx));
             body = body.children(self.render_confirm_archive(cx));
             body = body.children(self.render_leaving(cx));
+            body = body.children(self.render_other_numbers(cx));
             body = body.children(self.over_page(self.render_library_box(window, cx)));
             return body.into_any_element();
         }
@@ -3828,6 +3840,7 @@ impl ProjectPane {
             })
             .when(tab == SetupTab::Details, |form| {
                 form.children(self.setup_detail_rows(window, cx))
+                    .children(self.number_format_rows(cx))
             })
             .when(tab == SetupTab::Roles, |form| {
                 form.children(self.member_rows(cx))
@@ -4371,6 +4384,12 @@ impl ProjectPane {
     }
 
     fn finish_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.ask_numbers(cx) {
+            self.save_setup(window, cx);
+        }
+    }
+
+    fn save_setup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = &self.project else {
             return;
         };
@@ -9637,6 +9656,7 @@ impl ProjectPane {
         self.error = None;
         self.confirm_archive = false;
         self.leaving = false;
+        self.other_numbers.clear();
         self.notice = None;
         self.conflict = None;
         self.end_search(cx);
@@ -9869,6 +9889,7 @@ impl ProjectPane {
             || self.pending
             || self.confirm_archive
             || self.leaving
+            || !self.other_numbers.is_empty()
             || self.confirm_delete.is_some()
             || self.rule_edit.is_some()
             || self.tables.builds()
@@ -11517,6 +11538,9 @@ impl ProjectPane {
                             .as_ref()
                             .map_or_else(ProjectPolicies::default, |p| p.state.policies.clone());
                         pane.setup_was = pane.setup.clone();
+                        let project = pane.project.as_ref();
+                        let numbers = project.and_then(|project| project.state.numbers);
+                        pane.setup_numbers = [numbers; 2];
                         pane.setup_details = pane
                             .project
                             .as_ref()
@@ -13233,11 +13257,12 @@ impl FilterPage for ProjectPane {
 fn make_project(
     parent: &Path,
     name: &str,
+    numbers: arke_project::NumberStyle,
     details: ProjectDetails,
     library: Option<(PathBuf, String)>,
     actor: &Actor,
 ) -> Result<(OpenProject, Option<String>), arke_project::Error> {
-    let project = arke_project::create_project(parent, name, actor)?;
+    let project = arke_project::create_project_with(parent, name, actor, Some(numbers))?;
     let mut missing = Vec::new();
     if !details.is_empty()
         && let Err(error) = arke_project::save_details(&project.root, actor, details)
@@ -13321,6 +13346,7 @@ fn load_pane(
 }
 
 /// Preview of a `.list` or `.slide` file as Markdown.
+/// Numbers are written as in `numbers` unless its project says how.
 pub(crate) fn preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Option<String> {
     if arke_project::is_list_path(path) {
         return list_preview_markdown(path, numbers);
@@ -13339,7 +13365,8 @@ fn list_preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Op
         let _ = write!(out, "*{version}*\n\n");
     }
     let shown = rules::shown_on_disk(path, &list);
-    let results = results_on_disk(path, &list);
+    let (results, style) = results_on_disk(path, &list);
+    let numbers = style.as_ref().unwrap_or(numbers);
     for group in &list.groups {
         if shown
             .as_ref()
@@ -13376,12 +13403,16 @@ fn list_preview_markdown(path: &Path, numbers: &arke_project::NumberStyle) -> Op
     Some(out)
 }
 
-/// What the formulas in the checklist at `path` come to, and what rules hide in its tables. The
+/// What the formulas in the checklist at `path` come to where rules hide nothing, and how its project
+/// writes numbers. The
 /// other checklists of its project are only read if it has any. Disk I/O: call off the UI thread.
-fn results_on_disk(path: &Path, list: &Checklist) -> arke_project::Results {
+fn results_on_disk(
+    path: &Path,
+    list: &Checklist,
+) -> (arke_project::Results, Option<arke_project::NumberStyle>) {
     let steps: Vec<&str> = tables::table_steps(list).collect();
     if steps.is_empty() {
-        return arke_project::Results::default();
+        return Default::default();
     }
     let project = arke_project::find_project_root(path)
         .and_then(|root| arke_project::load_project(&root).ok());
@@ -13389,10 +13420,14 @@ fn results_on_disk(path: &Path, list: &Checklist) -> arke_project::Results {
         library::with_trials(arke_project::list_checklists(&project.root))
     });
     lists.retain(|(held, _)| held != path);
-    lists.insert(0, (path.to_path_buf(), list.clone()));
+    let style = project.as_ref().and_then(|project| project.state.numbers);
+    let mut list = list.clone();
+    list.numbers = style;
+    lists.insert(0, (path.to_path_buf(), list));
     let verdict = project.map(|project| rules::verdict_of(&project.root, &project.state, &lists));
     let hidden = verdict.map_or_default(|verdict| verdict.cells().clone());
-    arke_project::Book::of_lists(lists.iter().map(|(_, list)| list)).work_out(&steps, &hidden)
+    let book = arke_project::Book::of_lists(lists.iter().map(|(_, list)| list));
+    (book.work_out(&steps, &hidden), style)
 }
 
 fn slide_preview_markdown(path: &Path) -> Option<String> {
