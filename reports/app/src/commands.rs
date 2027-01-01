@@ -12,7 +12,7 @@ use serde_json::Value;
 use wordcraft_engine::io::file_stamp;
 use wordcraft_engine::{CmdError, CmdResult, CommandSpec, Registry, Session};
 
-use crate::doc_cells;
+use crate::{doc_cells, totals};
 
 /// Adds or changes a cell.
 pub(crate) const PUT: &str = "slide.putCell";
@@ -81,7 +81,7 @@ pub(crate) fn asked() -> Vec<Ask> {
 /// Saves the document as WordCraft does, but asks first if another program changed its file since
 /// it was opened or saved here. WordCraft only looks at that when it saves by itself.
 fn save(session: &mut Session, params: &Value) -> CmdResult {
-    static OWN: LazyLock<Option<Save>> = LazyLock::new(|| own(SAVE));
+    static OWN: LazyLock<Option<Run>> = LazyLock::new(|| own(SAVE));
     // Who names a file was asked about it when it was chosen.
     let is_own = params.get("path").is_none() && params["ifUnchanged"] != true;
     if let Some(path) = session.path.as_ref().filter(|_| is_own)
@@ -98,20 +98,20 @@ fn save(session: &mut Session, params: &Value) -> CmdResult {
 }
 
 fn save_as(session: &mut Session, params: &Value) -> CmdResult {
-    static OWN: LazyLock<Option<Save>> = LazyLock::new(|| own(SAVE_AS));
+    static OWN: LazyLock<Option<Run>> = LazyLock::new(|| own(SAVE_AS));
     save_with(*OWN, session, params)
 }
 
-type Save = fn(&mut Session, &Value) -> CmdResult;
+pub(crate) type Run = fn(&mut Session, &Value) -> CmdResult;
 
 /// WordCraft's own command of this name.
-fn own(id: &str) -> Option<Save> {
+pub(crate) fn own(id: &str) -> Option<Run> {
     Some(wordcraft_engine::cmd::registry().get(id)?.run)
 }
 
 /// Saves with WordCraft's own command. That takes a document for saved in the types it knows and
 /// in the file it has. A report's type is none of those, so it has the new file from the start.
-fn save_with(own: Option<Save>, session: &mut Session, params: &Value) -> CmdResult {
+fn save_with(own: Option<Run>, session: &mut Session, params: &Value) -> CmdResult {
     let own = own.ok_or_else(|| CmdError::Failed("this program cannot save".into()))?;
     let is_new = |path: &PathBuf| {
         path.extension()
@@ -205,6 +205,8 @@ pub(crate) fn add_to(session: &mut Session) {
             SAVE_AS => command.run = save_as,
             // They are always there otherwise.
             SET_CODE | TOGGLE_CODE => command.enabled = is_cell,
+            totals::INSERT => command.run = totals::insert,
+            totals::UPDATE => command.run = totals::update,
             _ => {}
         }
     }

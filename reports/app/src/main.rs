@@ -29,6 +29,7 @@ mod start_failure;
 mod testing;
 #[cfg(test)]
 mod tests;
+mod totals;
 
 use std::ffi::OsString;
 use std::path::PathBuf;

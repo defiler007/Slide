@@ -1059,6 +1059,8 @@ another name:
   (`src/keytips.rs` `TAB_LETTERS`, `controls`).
 - `wordcraft-ui-egui`: the commands of Slide Reports have icons (`src/icons.rs` `for_command`), two of
   them drawn for it: `icons/cellInsert.svg` and `icons/cellOptions.svg`.
+- `wordcraft-ui-egui`: the Formula window of a table suggests a sum over numbers with a decimal comma
+  too (`src/dialogs/dialogs_layout/table.rs` `FormulaForm::read`).
 - Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
   that upstream has beside `crates/` in `assets` and `contributors`.
 

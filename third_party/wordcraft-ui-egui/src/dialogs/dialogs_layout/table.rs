@@ -57,7 +57,9 @@ impl FormulaForm {
         let number = |row: Option<usize>, col: Option<usize>| {
             let cell = t.rows.get(row?)?.cells.get(col?)?;
             let text = cell.blocks.iter().filter_map(|b| b.as_para()).map(|p| p.plain_text()).collect::<Vec<_>>().join(" ");
-            wordcraft_doc::locale_number::parse_number(text.trim(), lang.as_deref())
+            // Slide: a report's numbers are written as in Windows, whatever language its text is in.
+            let read = |lang| wordcraft_doc::locale_number::parse_number(text.trim(), lang);
+            read(lang.as_deref()).or_else(|| read(Some("el")))
         };
         let formula = if number(r.checked_sub(1), Some(c)).is_some() {
             "=SUM(ABOVE)"

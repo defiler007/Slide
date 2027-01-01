@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use arke_project::{TableEdit, edit_table, save_project_tag};
 use egui::{Key, Modifiers};
-use reports_cells::{Cell, Report};
+use reports_cells::{Cell, Held, Report};
 
 use crate::dialogs::{InsertDialog, PropertiesDialog};
 use crate::doc_cells;
@@ -65,6 +65,14 @@ const KEYS: [Key; 17] = [
 
 fn held(window: &Window) -> Report {
     doc_cells::report(&window.app.word.session.doc).unwrap()
+}
+
+/// The same without what its cells show. That comes from the project at any time.
+fn without_values(mut report: Report) -> Report {
+    for cell in &mut report.cells {
+        cell.last = Held::default();
+    }
+    report
 }
 
 /// The cell of the open window, and what it says that this shows.
@@ -198,7 +206,7 @@ fn play(run: u64) {
         if !open(&mut window, command) {
             continue;
         }
-        let before = held(&window);
+        let before = without_values(held(&window));
         let mut done = vec![format!("run {run}, round {round}: {command}")];
         for _ in 0..dice.below(25) {
             if window.has_dialog() {
@@ -218,7 +226,7 @@ fn play(run: u64) {
         let Some((id, shown)) = said else {
             window.click("Cancel");
             assert!(!window.has_dialog(), "{done:#?}");
-            assert_eq!(held(&window), before, "{done:#?}");
+            assert_eq!(without_values(held(&window)), before, "{done:#?}");
             continue;
         };
         window.click(ok);

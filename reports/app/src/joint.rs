@@ -24,7 +24,7 @@ use wordcraft_geom::Rect as PageRect;
 use wordcraft_ui_egui::{WordApp, canvas};
 
 use crate::known::Known;
-use crate::{commands, doc_cells, network, opened};
+use crate::{commands, doc_cells, network, opened, totals};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
@@ -236,6 +236,7 @@ pub(crate) struct Joint {
 
 impl Joint {
     pub(crate) fn new(ctx: &egui::Context, style: NumberStyle) -> Self {
+        totals::write_in(style);
         let further = Further::default();
         let waiting = Arc::clone(&further);
         ctx.on_end_pass(
@@ -846,6 +847,7 @@ impl Tied {
             self.tags.as_deref(),
             self.named.as_deref(),
         );
+        totals::show(session);
         let Some(root) = &self.root else {
             return;
         };

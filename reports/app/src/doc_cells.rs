@@ -525,7 +525,7 @@ fn is_locked(para: &Paragraph, id: &str, off: usize) -> bool {
 }
 
 /// The stories of a document, with those that it does not show now.
-fn stories(doc: &Document) -> Vec<StoryRef> {
+pub(crate) fn stories(doc: &Document) -> Vec<StoryRef> {
     let parts = doc.parts.keys().map(|part| StoryRef::Part(*part));
     std::iter::once(StoryRef::Body).chain(parts).collect()
 }
