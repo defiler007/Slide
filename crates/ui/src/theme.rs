@@ -1269,6 +1269,62 @@ pub fn ink_on(fill: Rgba) -> Rgba {
     }
 }
 
+/// What the marks of a project (the names of its tags, the ticks of who signed) are on: the page,
+/// what floats over it, and both washed or selected.
+fn behind_marks() -> [Rgba; 11] {
+    let over = |under: Rgba, wash: Rgba| mix(under, Rgba { a: 1., ..wash }, wash.a);
+    let (paper, floating) = (surface(), overlay());
+    [
+        paper,
+        floating,
+        p().ground,
+        over(paper, card()),
+        over(paper, wash()),
+        over(paper, signal_wash()),
+        over(paper, list_selection(true)),
+        over(paper, list_selection(false)),
+        over(floating, card()),
+        over(floating, wash()),
+        over(floating, signal_wash()),
+    ]
+}
+
+/// A color that somebody picked, for a text anywhere on a page. Only its lightness changes, and no
+/// more than it has to.
+pub fn mark_text(color: Rgba) -> Rgba {
+    seen_on_page(color, 4.5)
+}
+
+fn seen_on_page(color: Rgba, least: f32) -> Rgba {
+    type Asked = (u32, u32, [u32; 11]);
+    thread_local! {
+        static FOUND: RefCell<HashMap<Asked, Rgba>> = RefCell::default();
+    }
+    let behind = behind_marks();
+    let asked = (pack(color), least.to_bits(), behind.map(pack));
+    FOUND.with_borrow_mut(|found| {
+        *found.entry(asked).or_insert_with(|| {
+            let is_seen = |color: Rgba| behind.iter().all(|under| contrast(color, *under) >= least);
+            let (from, chroma, hue) = to_oklch(color);
+            let step = if is_dark() { 0.005 } else { -0.005 };
+            // Black on a dark page would end as the same gray as a dark blue-gray: it turns light.
+            let is_lost = if is_dark() { from < 0.35 } else { from > 0.8 };
+            let from = if chroma < 0.03 && is_lost {
+                (1. - from).clamp(0.15, 0.85)
+            } else {
+                from
+            };
+            let mut lightness = from.clamp(0.05, 0.98);
+            let mut now = Rgba { a: 1., ..color };
+            while !is_seen(now) && (0.05..=0.98).contains(&lightness) {
+                now = in_gamut(lightness, chroma, hue);
+                lightness += step;
+            }
+            now
+        })
+    })
+}
+
 /// Whether Mica is available (Windows 11 and not disabled by environment variable). Set once at startup.
 static MICA_AVAILABLE: AtomicBool = AtomicBool::new(false);
 
@@ -2795,6 +2851,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Runs `check` in each theme with each accent.
+    fn in_every_look(check: impl Fn(&str)) {
+        for (dark, style) in [
+            (false, DarkStyle::Black),
+            (true, DarkStyle::Black),
+            (true, DarkStyle::Gray),
+            (true, DarkStyle::Pure),
+        ] {
+            set_dark_style(style);
+            set_dark(dark);
+            let accents = ACCENT_PRESETS.iter().map(|(_, rgb)| Some(*rgb));
+            for accent in std::iter::once(None).chain(accents) {
+                set_accent(accent);
+                check(&format!("dark {dark} {style:?}, accent {accent:06x?}"));
+            }
+        }
+        set_accent(None);
+        set_dark_style(DarkStyle::Black);
+        set_dark(false);
+    }
+
+    const PICKED: [u32; 10] = [
+        0x00_0000, 0xff_ffff, 0xc6_2828, 0xe6_5100, 0xf9_a825, 0x2e_7d32, 0x00_838f, 0x15_65c0,
+        0x6a_1b9a, 0x54_6e7a,
+    ];
+
+    #[test]
+    fn marks_in_any_color_are_seen_on_a_page() {
+        in_every_look(|look| {
+            for rgb in PICKED {
+                for under in behind_marks() {
+                    let text = contrast(mark_text(hex(rgb)), under);
+                    assert!(text >= 4.5, "{look}: text {rgb:06x} has {text:.2}");
+                }
+            }
+        });
     }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with

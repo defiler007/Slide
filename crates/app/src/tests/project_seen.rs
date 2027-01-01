@@ -12,7 +12,7 @@ use super::projects::{
     let_refresh, open_ready_project, press_drawn, project_actor, ready_project, wait_for_row,
 };
 use super::*;
-use crate::settings::ThemeMode;
+use crate::settings::{DarkShade, ThemeMode};
 use crate::theme;
 
 /// The contrast of two colors, as WCAG has it.
@@ -98,5 +98,65 @@ fn large_text_does_not_run_under_the_choices_of_looks(cx: &mut TestAppContext) {
             under.is_empty(),
             "a name goes on under the choices: {under:?}"
         );
+    });
+}
+
+/// Looks at the letters and icons for which `is_one` is true in each theme, with the file selected
+/// and not: each has at least the contrast `least`.
+fn is_seen_in_the_tree(
+    eye: &Eye,
+    cx: &mut VisualTestContext,
+    (wanted, least): (usize, f32),
+    is_one: impl Fn(&What) -> bool,
+) {
+    for (mode, style) in [
+        (ThemeMode::Light, DarkShade::Black),
+        (ThemeMode::Dark, DarkShade::Black),
+        (ThemeMode::Dark, DarkShade::Gray),
+        (ThemeMode::Dark, DarkShade::Pure),
+    ] {
+        change(cx, |settings| {
+            settings.theme = mode;
+            settings.dark_shade = style;
+        });
+        settle(cx);
+        let row = bounds(cx, "project-row-marked.txt");
+        let (top, bottom) = (f32::from(row.top()), f32::from(row.bottom()));
+        let found: Vec<_> = eye
+            .inks(cx)
+            .into_iter()
+            .filter(|ink| is_one(&ink.what) && ink.whole.top >= top && ink.whole.bottom <= bottom)
+            .collect();
+        assert_eq!(found.len(), wanted, "{mode:?} {style:?}");
+        for ink in found {
+            let ratio = contrast(ink.color, ink.behind);
+            assert!(ratio >= least, "{mode:?} {style:?}: {ratio:.2} for {ink:?}");
+        }
+    }
+}
+
+#[gpui::test]
+fn the_names_of_tags_are_read_in_any_color(cx: &mut TestAppContext) {
+    Eye::open(cx, |eye, cx| {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ready_project(dir.path(), "Tagged");
+        let (root, me) = (&project.root, project_actor());
+        let file = arke_project::docs_dir(root).join("marked.txt");
+        std::fs::write(&file, b"marked").unwrap();
+        let tags = [0x00_0000, 0xff_ffff].map(|color| {
+            let name = format!("Q{color}");
+            let state = arke_project::save_project_tag(root, &me, None, &name, "", color).unwrap();
+            state.tags.last().unwrap().id
+        });
+        arke_project::set_file_tags(root, &file, &tags, None, &me).unwrap();
+        let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+        cx.simulate_scale_factor_change(1.);
+        cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(900.)));
+        wait_for_row(cx, "project-row-marked.txt");
+        let_refresh(cx);
+        let is_tag = |what: &What| matches!(what, What::Letter('Q'));
+        is_seen_in_the_tree(eye, cx, (2, 4.5), is_tag);
+        press_drawn(cx, "project-row-marked.txt".into());
+        is_seen_in_the_tree(eye, cx, (2, 4.5), is_tag);
     });
 }

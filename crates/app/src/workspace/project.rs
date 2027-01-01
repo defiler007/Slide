@@ -6213,7 +6213,7 @@ impl ProjectPane {
                             .w(theme::scaled_px(8.))
                             .h(theme::scaled_px(8.))
                             .rounded(theme::r_8())
-                            .bg(tag_color(tag.color)),
+                            .bg(tag_ink(tag.color)),
                     )
                     .child(project_tag(&tag)),
             );
@@ -14728,7 +14728,7 @@ fn sign_swatches(
 fn project_tag(tag: &ProjectTag) -> gpui::Div {
     div()
         .min_w_0()
-        .text_color(tag_color(tag.color))
+        .text_color(tag_ink(tag.color))
         .child(format!("{} {}", tag.emoji, tag.name))
 }
 
@@ -14739,7 +14739,7 @@ fn tag_mark(tag: &ProjectTag, side: f32) -> AnyElement {
         return gpui::svg()
             .path(Icon::Tag.path())
             .size(theme::scaled_px(side))
-            .text_color(tag_color(tag.color))
+            .text_color(tag_ink(tag.color))
             .into_any_element();
     }
     let selector = format!("tag-mark-{}", tag.id);
@@ -14814,6 +14814,11 @@ fn remember_color(rgb: u32, cx: &mut App) {
 fn parse_hex(raw: &str) -> Option<u32> {
     let hex = raw.trim().trim_start_matches('#');
     u32::from_str_radix(hex, 16).ok().filter(|_| hex.len() == 6)
+}
+
+/// The color of a tag as its name and its mark have it, which are read in any theme.
+fn tag_ink(rgb: u32) -> gpui::Rgba {
+    theme::mark_text(tag_color(rgb))
 }
 
 fn tag_color(rgb: u32) -> gpui::Rgba {
