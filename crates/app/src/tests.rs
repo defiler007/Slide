@@ -135,6 +135,7 @@ mod project_people;
 mod project_pictures;
 mod project_rules;
 mod project_search;
+mod project_seen;
 mod project_sequences;
 mod project_spoken;
 mod project_tables;

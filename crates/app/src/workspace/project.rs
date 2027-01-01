@@ -6088,7 +6088,7 @@ impl ProjectPane {
                 ..
             }) => (
                 "!".to_owned(),
-                theme::uac_gold(),
+                theme::diff_changed(),
                 t!(
                     "project.status_altered_after",
                     who = sign.name,

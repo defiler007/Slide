@@ -49,6 +49,15 @@ pub(in crate::tests) struct Painted {
     pub(in crate::tests) seen: Area,
 }
 
+/// A letter or an icon, with its color on what is behind it.
+#[derive(Clone, Debug)]
+pub(in crate::tests) struct Ink {
+    pub(in crate::tests) what: What,
+    pub(in crate::tests) whole: Area,
+    pub(in crate::tests) color: [f32; 3],
+    pub(in crate::tests) behind: [f32; 3],
+}
+
 /// What the windows of a test paint, for the test to look at.
 #[derive(Default)]
 pub(super) struct Seen {
@@ -56,6 +65,8 @@ pub(super) struct Seen {
     pub(super) clip: Option<Area>,
     /// In the order it was painted.
     pub(super) painted: Vec<Painted>,
+    /// The letters and icons in the part that is drawn.
+    pub(super) inks: Vec<Ink>,
 }
 
 pub(super) struct Painter {
@@ -169,8 +180,10 @@ impl PlatformHeadlessRenderer for Painter {
             .map_or_else(Area::default, |clip| clip.and(window).whole());
         let mut canvas = Canvas::new(clip);
         seen.painted.clear();
+        seen.inks.clear();
+        let Seen { painted, inks, .. } = &mut *seen;
         for batch in scene.batches() {
-            self.batch(scene, batch, &mut canvas, &mut seen.painted);
+            self.batch(scene, batch, &mut canvas, (&mut *painted, &mut *inks));
         }
         drop(seen);
         Ok(canvas.image)
@@ -191,7 +204,7 @@ impl Painter {
         scene: &Scene,
         batch: PrimitiveBatch,
         canvas: &mut Canvas,
-        painted: &mut Vec<Painted>,
+        (painted, inks): (&mut Vec<Painted>, &mut Vec<Ink>),
     ) {
         let note = |painted: &mut Vec<Painted>, what, whole: Area, mask: Area| {
             let seen = whole.and(mask);
@@ -264,8 +277,9 @@ impl Painter {
                         AtlasKey::Image(_) => What::Picture,
                     };
                     let area = Area::of(sprite.bounds);
-                    note(painted, what, area, mask);
                     let color = Rgba::from(sprite.color);
+                    inks.extend(canvas.ink(what.clone(), area, mask, color));
+                    note(painted, what, area, mask);
                     canvas.sprite(area, mask, &sprite.transformation, |x, y| {
                         let alpha = tile.sample(x, y, 1)[0];
                         [color.r, color.g, color.b, color.a * alpha]
@@ -408,6 +422,36 @@ impl Canvas {
             clip,
             image: RgbaImage::new(clip.wide() as u32, clip.high() as u32),
         }
+    }
+
+    /// A letter or an icon that is about to be drawn; `None` outside of what is drawn.
+    fn ink(&self, what: What, whole: Area, mask: Area, color: Rgba) -> Option<Ink> {
+        let behind = self.most(whole.and(mask))?;
+        let parts = [color.r, color.g, color.b];
+        Some(Ink {
+            what,
+            whole,
+            color: std::array::from_fn(|ix| (parts[ix] - behind[ix]).mul_add(color.a, behind[ix])),
+            behind,
+        })
+    }
+
+    /// The color that most of `area` has now; `None` outside of what is drawn.
+    fn most(&self, area: Area) -> Option<[f32; 3]> {
+        let area = area.and(self.clip).whole();
+        let mut counts: HashMap<[u8; 4], usize> = HashMap::new();
+        for y in area.top as u32..area.bottom as u32 {
+            for x in area.left as u32..area.right as u32 {
+                let at = (x - self.clip.left as u32, y - self.clip.top as u32);
+                if let Some(pixel) = self.image.get_pixel_checked(at.0, at.1) {
+                    *counts.entry(pixel.0).or_default() += 1;
+                }
+            }
+        }
+        let (most, _) = counts
+            .into_iter()
+            .max_by_key(|(color, count)| (*count, *color))?;
+        Some([most[0], most[1], most[2]].map(|part| f32::from(part) / 255.))
     }
 
     /// Puts what `color` says over each pixel in `area`, by the middle of the pixel.
