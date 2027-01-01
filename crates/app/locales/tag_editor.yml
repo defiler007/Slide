@@ -90,7 +90,7 @@ tag_editor.invalid:
   zh-TW: "請輸入最多 %{max} 個字元的名稱，不含逗號或雙引號。"
   zh-CN: "请输入最多 %{max} 个字符的名称，不含逗号或双引号。"
   de: "Gib einen Namen mit höchstens %{max} Zeichen ohne Kommas oder doppelte Anführungszeichen ein."
-  es: "Escribe un nombre de hasta %{max} caracteres, sin comas ni comillas dobles."
+  es: "Escriba un nombre de hasta %{max} caracteres, sin comas ni comillas dobles."
   pt-BR: "Insira um nome de até %{max} caracteres, sem vírgulas nem aspas duplas."
   ja: "カンマと二重引用符を含まない %{max} 文字以内の名前を入力してください。"
   ru: "Введите имя до %{max} символов без запятых и двойных кавычек."

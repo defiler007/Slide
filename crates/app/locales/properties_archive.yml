@@ -242,7 +242,7 @@ props_tip.fixed:
   zh-TW: "說明為何可以瀏覽此壓縮檔，但無法變更其中的內容。"
   zh-CN: "说明为何可以浏览此压缩包，但无法修改其中的内容。"
   de: "Erklärt, warum Sie dieses Archiv durchsuchen, seinen Inhalt aber nicht ändern können."
-  es: "Explica por qué puedes explorar este archivo comprimido, pero no modificar su contenido."
+  es: "Explica por qué puede explorar este archivo comprimido, pero no modificar su contenido."
   pt-BR: "Explica por que você pode navegar pelo arquivo compactado, mas não alterar seu conteúdo."
   ja: "この書庫の内容を閲覧できても変更できない理由を示します。"
   ru: "Объясняет, почему содержимое этого архива можно просматривать, но нельзя изменять."
