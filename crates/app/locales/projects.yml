@@ -464,16 +464,16 @@ project.na:
   en: N/A
   zh-TW: 不適用
   zh-CN: 不适用
-  de: k. A.
+  de: Entfällt
   es: N/A
   pt-BR: N/A
   ja: 該当なし
-  ru: Н/Д
+  ru: Н/П
   fr: S.O.
   ko: 해당 없음
   th: ไม่เกี่ยวข้อง
   vi: Không áp dụng
-  it: N/D
+  it: N/A
   pl: Nd.
   uk: Н/З
   el-GR: Δ/Υ
@@ -561,7 +561,7 @@ project.cancel:
   it: Annulla
   pl: Anuluj
   uk: Скасувати
-  el-GR: Ακύρωση
+  el-GR: Άκυρο
 settings.page_projects:
   en: Slide Projects
   zh-TW: Slide 專案
@@ -2623,16 +2623,16 @@ project.type_yes_no_na:
   en: "Yes / No / N/A"
   zh-TW: "是 / 否 / 不適用"
   zh-CN: "是 / 否 / 不适用"
-  de: "Ja / Nein / k. A."
+  de: "Ja / Nein / Entfällt"
   es: "Sí / No / N/A"
   pt-BR: "Sim / Não / N/A"
   ja: "はい / いいえ / 該当なし"
   ru: "Да / Нет / Н/П"
   fr: "Oui / Non / S.O."
   ko: "예 / 아니요 / 해당 없음"
-  th: "ใช่ / ไม่ / ไม่เกี่ยว"
+  th: "ใช่ / ไม่ / ไม่เกี่ยวข้อง"
   vi: "Có / Không / Không áp dụng"
-  it: "Sì / No / N/D"
+  it: "Sì / No / N/A"
   pl: "Tak / Nie / Nd."
   uk: "Так / Ні / Н/З"
   el-GR: "Ναι / Όχι / Δ/Υ"
@@ -2674,16 +2674,16 @@ project.type_completion:
   en: "Complete no exceptions / Complete see comment / N/A"
   zh-TW: "完成，無例外 / 完成，請見註解 / 不適用"
   zh-CN: "完成，无例外 / 完成，请见注释 / 不适用"
-  de: "Abgeschlossen, keine Ausnahmen / Abgeschlossen, siehe Kommentar / k. A."
+  de: "Abgeschlossen, keine Ausnahmen / Abgeschlossen, siehe Kommentar / Entfällt"
   es: "Completo, sin excepciones / Completo, ver comentario / N/A"
   pt-BR: "Concluído, sem exceções / Concluído, ver comentário / N/A"
   ja: "完了、例外なし / 完了、コメント参照 / 該当なし"
-  ru: "Выполнено, без исключений / Выполнено, см. комментарий / Н/Д"
+  ru: "Выполнено, без исключений / Выполнено, см. комментарий / Н/П"
   fr: "Terminé, sans exception / Terminé, voir commentaire / S.O."
   ko: "완료, 예외 없음 / 완료, 메모 참조 / 해당 없음"
   th: "เสร็จสิ้น ไม่มีข้อยกเว้น / เสร็จสิ้น ดูความเห็น / ไม่เกี่ยวข้อง"
   vi: "Hoàn tất, không có ngoại lệ / Hoàn tất, xem ghi chú / Không áp dụng"
-  it: "Completo, nessuna eccezione / Completo, vedi commento / N/D"
+  it: "Completo, nessuna eccezione / Completo, vedi commento / N/A"
   pl: "Ukończone, bez wyjątków / Ukończone, zob. komentarz / Nd."
   uk: "Виконано, без винятків / Виконано, див. коментар / Н/З"
   el-GR: "Ολοκληρώθηκε χωρίς εξαιρέσεις / Ολοκληρώθηκε, δείτε το σχόλιο / Δ/Υ"
@@ -2765,7 +2765,7 @@ project.col_signed:
   pt-BR: "Assinado"
   ja: "サインオフ済み"
   ru: "Подписано"
-  fr: "Visé"
+  fr: "Signé"
   ko: "서명됨"
   th: "ลงนามแล้ว"
   vi: "Đã ký"
@@ -2927,7 +2927,7 @@ project.menu_sign:
   pt-BR: "Assinar"
   ja: "サインオフ"
   ru: "Подписать"
-  fr: "Viser"
+  fr: "Signer"
   ko: "서명"
   th: "ลงนาม"
   vi: "Ký"
@@ -3649,7 +3649,7 @@ project.group_signed:
   pt-BR: Assinado
   ja: サインオフ済み
   ru: Подписано
-  fr: Visé
+  fr: Signé
   ko: 서명됨
   th: ลงนามแล้ว
   vi: Đã ký
@@ -3683,7 +3683,7 @@ project.group_unsigned:
   pt-BR: Não assinado
   ja: 未サインオフ
   ru: Не подписано
-  fr: Non visé
+  fr: Non signé
   ko: 서명 안 됨
   th: ยังไม่ลงนาม
   vi: Chưa ký
@@ -3904,7 +3904,7 @@ settings.project_group_signed:
   pt-BR: Assinatura
   ja: サインオフ
   ru: Подпись
-  fr: Visa
+  fr: Signature
   ko: 서명
   th: การลงนาม
   vi: Chữ ký
@@ -3920,7 +3920,7 @@ settings.project_group_status:
   es: Estado
   pt-BR: Status
   ja: 状態
-  ru: Статус
+  ru: Состояние
   fr: État
   ko: 상태
   th: สถานะ
