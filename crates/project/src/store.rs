@@ -3268,7 +3268,8 @@ impl<'a> Records<'a> {
         {
             if let Some(before) = before {
                 let path = signoff_path(root);
-                fs::write(&path, before).map_err(|e| Error::io(&path, e))?;
+                // Whole or not at all: whatever stops this must not leave half of them.
+                replace_file(&path, &before)?;
             }
             return Err(error);
         }
