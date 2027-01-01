@@ -5,3 +5,6 @@
 
 # Windows folder settings, with paths of one machine
 /desktop.ini
+
+# The project file of the icon program stays on the PC it is made on.
+*.axicp
