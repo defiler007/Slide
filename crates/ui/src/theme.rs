@@ -2141,7 +2141,16 @@ fn accent_over(slots: &[AtomicU32; 2], slide: f32) -> Rgba {
 /// The keyboard cursor of the list and the tree, and a focused text box's edge. A control with
 /// the keyboard focus shows [`focus_ring`] instead.
 pub fn signal_line() -> Rgba {
-    alpha(signal(), 0.55)
+    let paper = surface();
+    let selected = list_selection(true);
+    let selected = mix(paper, Rgba { a: 1., ..selected }, selected.a);
+    let behind = [paper, overlay(), selected];
+    // As faint as it can be and still be seen on each of them.
+    let mut line = alpha(signal(), 0.55);
+    while line.a < 1. && behind.iter().any(|under| contrast(line, *under) < 3.) {
+        line.a = (line.a + 0.05).min(1.);
+    }
+    line
 }
 /// A faint wash of the accent over controls that stay readable through it (the layout
 /// editor's regions): fainter than a selection, so it doesn't read as one.
@@ -2378,17 +2387,22 @@ pub fn text_on_disabled() -> Rgba {
 
 /// The keyboard focus ring: a line in the text color just inside the control's edge, as Windows
 /// draws it. The text color, not the accent, so it shows on what the accent fills (a switch that
-/// is on, the picked tile). Inside, drawn over the control, so it moves nothing; a shadow outside
+/// is on, the picked tile). Within it is a thin line in the color of the page: where the text
+/// color is as light as the fill (the accent and the danger color of the dark theme), that line is
+/// what shows. Inside, drawn over the control, so it moves nothing; a shadow outside
 /// would show through the translucent fill of dropdowns and selected rows and tint them whole.
 /// For controls only: the list's and tree's cursor and a focused text box use [`signal_line`].
 pub fn focus_ring() -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: text().into(),
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(2.),
-        inset: true,
-    }]
+    // The first is below the others.
+    [(surface(), 3.), (text(), 2.)]
+        .map(|(color, width)| BoxShadow {
+            color: color.into(),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(width),
+            inset: true,
+        })
+        .into()
 }
 
 // --- Shadows ---
@@ -2924,6 +2938,25 @@ mod tests {
                         "{look}: {one:06x} and {other:06x} are {far:.3} apart"
                     );
                 }
+            }
+        });
+    }
+
+    #[test]
+    fn where_the_keyboard_is_shows_on_everything() {
+        in_every_look(|look| {
+            for fill in [signal(), danger(), surface(), overlay()] {
+                let best = focus_ring()
+                    .iter()
+                    .map(|ring| contrast(ring.color.into(), fill))
+                    .fold(0., f32::max);
+                assert!(best >= 3., "{look}: {best:.2} on {fill:?}");
+            }
+            let selected = list_selection(true);
+            let selected = mix(surface(), Rgba { a: 1., ..selected }, selected.a);
+            for under in [surface(), overlay(), selected] {
+                let line = contrast(signal_line(), under);
+                assert!(line >= 3., "{look}: the line has {line:.2}");
             }
         });
     }
