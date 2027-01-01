@@ -1030,7 +1030,7 @@ project.setup_order:
   pt-BR: O preparador deve assinar antes do revisor
   ja: 作成者はレビュー担当者より先にサインオフする
   ru: Исполнитель должен утвердить раньше проверяющего
-  fr: Le préparateur doit viser avant le réviseur
+  fr: Le préparateur doit signer avant le réviseur
   ko: 작성자가 검토자보다 먼저 승인해야 함
   th: ผู้จัดทำต้องลงนามก่อนผู้ตรวจทาน
   vi: Người lập phải ký trước người soát xét
@@ -1047,7 +1047,7 @@ project.setup_warn:
   pt-BR: Uma alteração após a assinatura mostra um aviso
   ja: サインオフ後の変更は警告を表示する
   ru: Изменение после утверждения показывает предупреждение
-  fr: Une modification après visa affiche un avertissement
+  fr: Une modification après signature affiche un avertissement
   ko: 승인 후 변경 시 경고 표시
   th: การเปลี่ยนแปลงหลังลงนามจะแสดงคำเตือน
   vi: Thay đổi sau khi ký sẽ hiện cảnh báo
@@ -1064,7 +1064,7 @@ project.setup_unlock:
   pt-BR: Qualquer pessoa pode desbloquear uma lista assinada
   ja: 誰でもサインオフ済みチェックリストのロックを解除できる
   ru: Любой может разблокировать утверждённый список
-  fr: Tout le monde peut déverrouiller une liste visée
+  fr: Tout le monde peut déverrouiller une liste signée
   ko: 누구나 승인된 체크리스트의 잠금을 해제할 수 있음
   th: ทุกคนสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้ว
   vi: Bất kỳ ai cũng có thể mở khóa danh sách đã ký
@@ -1863,7 +1863,7 @@ project.open_list_move:
   pt-BR: "Uma lista de verificação aberta não pode ser movida. Feche-a e depois mova."
   ja: "開いているチェックリストは移動できません。閉じてから移動してください。"
   ru: "Открытый чек-лист нельзя переместить. Закройте его, затем переместите."
-  fr: "Une checklist ouverte ne peut pas être déplacée. Fermez-la, puis déplacez-la."
+  fr: "Une liste ouverte ne peut pas être déplacée. Fermez-la, puis déplacez-la."
   ko: "열린 체크리스트는 이동할 수 없습니다. 닫은 다음 이동하세요."
   th: "ไม่สามารถย้ายเช็คลิสต์ที่เปิดอยู่ได้ ปิดแล้วจึงย้าย"
   vi: "Không thể di chuyển checklist đang mở. Hãy đóng rồi mới di chuyển."
@@ -1880,7 +1880,7 @@ project.close_checklist:
   pt-BR: "Fechar lista"
   ja: "チェックリストを閉じる"
   ru: "Закрыть чек-лист"
-  fr: "Fermer la checklist"
+  fr: "Fermer la liste"
   ko: "체크리스트 닫기"
   th: "ปิดเช็คลิสต์"
   vi: "Đóng checklist"
@@ -2220,7 +2220,7 @@ project.setup_library_author_desc:
   pt-BR: "Autores podem adicionar listas da biblioteca."
   ja: "作成者はライブラリのチェックリストを追加できます。"
   ru: "Авторы могут добавлять чек-листы из библиотеки."
-  fr: "Les auteurs peuvent ajouter des checklists de bibliothèque."
+  fr: "Les auteurs peuvent ajouter des listes de bibliothèque."
   ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้เขียนสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
   vi: "Tác giả có thể thêm checklist thư viện."
@@ -2237,7 +2237,7 @@ project.setup_library_preparer_desc:
   pt-BR: "Preparadores podem adicionar listas da biblioteca."
   ja: "作成担当者はライブラリのチェックリストを追加できます。"
   ru: "Подготовители могут добавлять чек-листы из библиотеки."
-  fr: "Les préparateurs peuvent ajouter des checklists de bibliothèque."
+  fr: "Les préparateurs peuvent ajouter des listes de bibliothèque."
   ko: "작성 담당자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้จัดทำสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
   vi: "Người lập có thể thêm checklist thư viện."
@@ -2254,7 +2254,7 @@ project.setup_library_reviewer_desc:
   pt-BR: "Revisores podem adicionar listas da biblioteca."
   ja: "レビュー担当者はライブラリのチェックリストを追加できます。"
   ru: "Проверяющие могут добавлять чек-листы из библиотеки."
-  fr: "Les relecteurs peuvent ajouter des checklists de bibliothèque."
+  fr: "Les réviseurs peuvent ajouter des listes de bibliothèque."
   ko: "검토자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้ตรวจทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
   vi: "Người duyệt có thể thêm checklist thư viện."
@@ -2390,7 +2390,7 @@ project.checklist_locked:
   pt-BR: "Sua função não pode editar esta lista."
   ja: "あなたの役割ではこのチェックリストを編集できません。"
   ru: "Ваша роль не может редактировать этот чек-лист."
-  fr: "Votre rôle ne peut pas modifier cette checklist."
+  fr: "Votre rôle ne peut pas modifier cette liste."
   ko: "이 역할은 이 체크리스트를 편집할 수 없습니다."
   th: "บทบาทของคุณแก้ไขเช็คลิสต์นี้ไม่ได้"
   vi: "Vai trò của bạn không thể sửa checklist này."
@@ -2628,7 +2628,7 @@ project.type_yes_no_na:
   pt-BR: "Sim / Não / N/A"
   ja: "はい / いいえ / 該当なし"
   ru: "Да / Нет / Н/П"
-  fr: "Oui / Non / N/A"
+  fr: "Oui / Non / S.O."
   ko: "예 / 아니요 / 해당 없음"
   th: "ใช่ / ไม่ / ไม่เกี่ยว"
   vi: "Có / Không / Không áp dụng"
@@ -2946,7 +2946,7 @@ project.sign_locked:
   pt-BR: "Sua função não pode assinar itens."
   ja: "あなたの役割では項目にサインオフできません。"
   ru: "Ваша роль не может подписывать элементы."
-  fr: "Votre rôle ne peut pas viser les éléments."
+  fr: "Votre rôle ne peut pas signer les éléments."
   ko: "현재 역할로는 항목에 서명할 수 없습니다."
   th: "บทบาทของคุณไม่สามารถลงนามรายการได้"
   vi: "Vai trò của bạn không thể ký các mục."
@@ -3734,7 +3734,7 @@ settings.project_tree_group_desc:
   pt-BR: Manter a árvore em pastas, ou agrupar por tipo, assinatura ou status.
   ja: フォルダーのままにするか、種類・サインオフ・状態でグループ化します。
   ru: Оставить дерево по папкам или группировать по типу, подписи или статусу.
-  fr: Garder l'arbre en dossiers, ou grouper par type, visa ou état.
+  fr: Garder l'arbre en dossiers, ou grouper par type, signature ou état.
   ko: 폴더 구조를 유지하거나 유형, 서명, 상태별로 묶습니다.
   th: คงโครงสร้างโฟลเดอร์ หรือจัดกลุ่มตามชนิด การลงนาม หรือสถานะ
   vi: Giữ cây theo thư mục, hoặc nhóm theo loại, chữ ký hoặc trạng thái.
@@ -4648,7 +4648,7 @@ project.author_mode_needed:
   pt-BR: "Ative o modo de autor para alterar esta lista."
   ja: "このチェックリストを変更するには作成者モードをオンにしてください。"
   ru: "Включите режим автора, чтобы изменить этот чек-лист."
-  fr: "Activez le mode auteur pour modifier cette checklist."
+  fr: "Activez le mode auteur pour modifier cette liste."
   ko: "이 체크리스트를 변경하려면 작성자 모드를 켜세요."
   th: "เปิดโหมดผู้เขียนเพื่อเปลี่ยนเช็คลิสต์นี้"
   vi: "Bật chế độ tác giả để thay đổi checklist này."
@@ -4699,7 +4699,7 @@ project.rights_title:
   pt-BR: "O que cada função pode fazer nas listas"
   ja: "チェックリストで各役割ができること"
   ru: "Что каждая роль может делать в чек-листах"
-  fr: "Ce que chaque rôle peut faire dans les checklists"
+  fr: "Ce que chaque rôle peut faire dans les listes"
   ko: "체크리스트에서 각 역할이 할 수 있는 일"
   th: "สิ่งที่แต่ละบทบาททำได้ในเช็คลิสต์"
   vi: "Mỗi vai trò có thể làm gì trong checklist"
@@ -5583,7 +5583,7 @@ project.signs_unread:
   pt-BR: "Não é possível ler as aprovações; todas as listas ficam bloqueadas até lá: %{why}"
   ja: "承認を読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
   ru: "Не удаётся прочитать подписи, поэтому до тех пор все чек-листы заблокированы: %{why}"
-  fr: "Les validations sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
+  fr: "Les signatures sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
   ko: "서명을 읽을 수 없어 읽을 수 있을 때까지 모든 체크리스트가 잠깁니다: %{why}"
   th: "อ่านการลงนามไม่ได้ รายการตรวจสอบทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các chữ ký, nên mọi danh sách kiểm tra bị khóa cho đến khi đọc được: %{why}"
@@ -5600,7 +5600,7 @@ project.signs_unknown:
   pt-BR: "Esta lista está bloqueada porque não é possível ler as aprovações do projeto."
   ja: "プロジェクトの承認を読み取れないため、このチェックリストはロックされています。"
   ru: "Этот чек-лист заблокирован, так как не удаётся прочитать подписи проекта."
-  fr: "Cette liste est verrouillée, car les validations du projet sont illisibles."
+  fr: "Cette liste est verrouillée, car les signatures du projet sont illisibles."
   ko: "프로젝트의 서명을 읽을 수 없어 이 체크리스트가 잠겼습니다."
   th: "รายการตรวจสอบนี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
   vi: "Danh sách kiểm tra này bị khóa vì không đọc được các chữ ký của dự án."
