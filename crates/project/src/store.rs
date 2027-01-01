@@ -40,6 +40,7 @@ mod frozen;
 mod groups;
 mod history;
 mod import;
+mod late_history;
 mod late_stamps;
 mod library;
 mod limits;
@@ -72,6 +73,7 @@ pub use import::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
     cut_rules, import_items, import_library, item_origin, read_library,
 };
+pub use late_history::{late_history, write_late_history};
 pub use library::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
     Published, check_library_name, create_library, duplicate_library, item_version, join_library,
@@ -5385,6 +5387,7 @@ pub(crate) fn make_inside(dir: &Path) -> Result<(), Error> {
     }
 }
 
+/// Notes what was done. If that cannot be written now, it is later: the change itself is made.
 fn append_history(
     root: &Path,
     actor: &Actor,
@@ -5392,8 +5395,17 @@ fn append_history(
     target: &str,
     detail: &str,
 ) -> Result<(), Error> {
-    let dir = root.join(DATA_DIR).join(HISTORY_DIR);
-    make_inside(&dir)?;
+    let (name, event) = history_entry(actor, action, target, detail);
+    late_history::note(root, name, event)
+}
+
+/// An entry of the history for what is done now, with the name of its file.
+fn history_entry(
+    actor: &Actor,
+    action: &str,
+    target: &str,
+    detail: &str,
+) -> (String, HistoryEvent) {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default();
     let event = HistoryEvent {
@@ -5407,6 +5419,5 @@ fn append_history(
     };
     // They are read in the order of their names, and several things are done in one second.
     let name = format!("{}-{:09}-{}.json", event.at, now.subsec_nanos(), new_id());
-    let path = dir.join(name);
-    write_json(&path, &event)
+    (name, event)
 }

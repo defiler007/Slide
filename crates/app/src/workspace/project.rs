@@ -258,7 +258,9 @@ pub(crate) struct ProjectPane {
     /// What was read of the history, so that a reload only opens the files that are new.
     history_cache: Arc<parking_lot::Mutex<arke_project::HistoryCache>>,
     history_read: history::Read,
-    /// What of the history cannot be read, in words.
+    /// Reads it again while entries of it wait to be written.
+    history_again: Option<gpui::Task<()>>,
+    /// What the history lacks, in words: what cannot be read, and what is not written yet.
     history_lack: Option<String>,
     loading: bool,
     shell: Arc<dyn Shell>,
@@ -1616,6 +1618,7 @@ impl ProjectPane {
             history: Vec::new(),
             history_cache: Arc::default(),
             history_read: history::Read::default(),
+            history_again: None,
             history_lack: None,
             loading: true,
             shell,
@@ -1813,6 +1816,7 @@ impl ProjectPane {
                     if let Some(left) = pane.save_before_closing(cx) {
                         left.save_later(cx);
                     }
+                    closing::keep_history(cx);
                     if let Some(root) = pane.trial_held.take() {
                         arke_project::release_trial(&root);
                     }
@@ -1821,8 +1825,9 @@ impl ProjectPane {
                 }),
                 cx.on_app_quit(|pane, cx| {
                     if let Some(left) = pane.save_before_closing(cx) {
-                        left.save_now();
+                        left.save_now(cx);
                     }
+                    closing::write_history_now(cx);
                     if let Some(path) = pane.checklist_path.take() {
                         arke_project::clear_list_open(&path, &actor(cx));
                     }
@@ -4960,6 +4965,7 @@ impl ProjectPane {
                 div()
                     .text_size(theme::fs_12())
                     .text_color(theme::danger())
+                    .debug_selector(|| "project-history-lack".to_owned())
                     .child(readable("project-history-lack", lack))
             }));
             for (ix, event) in self.history.iter().rev().take(12).enumerate() {

@@ -13,10 +13,10 @@ use std::thread;
 use arke_project::{
     Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, Role,
     StepPatch, add_file, adopt_dropped_lists, copy_item, create_checklist, create_file,
-    create_library, create_project, docs_dir, import_items, load_checklist, load_project,
-    load_signoffs, move_item, name_stem, note_deleted, rename_item, request_role, restore_deleted,
-    save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags, set_sign_mark,
-    stamp_new_files,
+    create_library, create_project, docs_dir, import_items, late_history, load_checklist,
+    load_history, load_project, load_signoffs, move_item, name_stem, note_deleted, rename_item,
+    request_role, restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity,
+    set_file_tags, set_sign_mark, stamp_new_files, write_late_history,
 };
 
 struct Held {
@@ -517,4 +517,57 @@ fn a_move_that_fails_signs_nothing_at_the_new_place() {
     assert!(!arke_project::list_is_locked(root, &to.join("Signed.list")));
     move_item(root, &signed, &held.docs.join("Planning"), me).unwrap();
     assert_eq!(load_signoffs(root).len(), before.len());
+}
+
+#[test]
+fn what_the_history_could_not_take_at_once_is_in_it_later_at_its_own_time() {
+    let held = held();
+    let waiting = || {
+        let all = late_history().into_iter();
+        let own = all.filter(|(root, _)| *root == held.root);
+        own.map(|(_, events)| events.len()).sum::<usize>()
+    };
+    // A file is where the folder should be: no entry can be written.
+    let (history, away) = (
+        held.root.join(DATA_DIR).join("history"),
+        held.root.join(DATA_DIR).join("history-away"),
+    );
+    fs::rename(&history, &away).unwrap();
+    fs::write(&history, "").unwrap();
+    comment(&held.list, "First", false, &held.me).unwrap();
+    comment(&held.list, "Second", false, &held.me).unwrap();
+    assert_eq!(first_answer(&held.list).comment, "Second");
+    assert_eq!(waiting(), 2);
+    assert_eq!(write_late_history(&held.root), 2);
+
+    fs::remove_file(&history).unwrap();
+    fs::rename(&away, &history).unwrap();
+    let was = load_history(&held.root).unwrap().len();
+    let done = unix_now();
+    while unix_now() == done {
+        thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // Written after this one, though done before it.
+    fs::write(held.docs.join("letter.txt"), "text").unwrap();
+    rename_item(
+        &held.root,
+        &held.docs.join("letter.txt"),
+        "note.txt",
+        &held.me,
+    )
+    .unwrap();
+
+    assert_eq!(waiting(), 0);
+    let events = load_history(&held.root).unwrap();
+    let last: Vec<&str> = events[was..]
+        .iter()
+        .map(|one| one.action.as_str())
+        .collect();
+    assert_eq!(last, ["save_answers", "save_answers", "rename"]);
+    assert!(events[was].at <= done && done < events[was + 2].at);
+}
+
+fn unix_now() -> u64 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    now.unwrap().as_secs()
 }

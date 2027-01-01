@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use arke_project::{Actor, Error};
-use gpui::App;
+use arke_project::{Actor, Error, late_history, write_late_history};
+use gpui::{App, AppContext as _, Global, Subscription};
 
 use super::tables::{RETRY, may_pass};
 use super::{LEFT_TRIES, ProjectPane, Unsaved, actor, error_text, item_name};
@@ -159,9 +159,9 @@ impl Unsaved {
 
 impl Left {
     /// Tries again at once, as Slide itself is about to end and can do nothing later.
-    pub(super) fn save_now(mut self) {
-        let begun = Instant::now();
-        while self.why.waits() && begun.elapsed() < QUITTING {
+    pub(super) fn save_now(mut self, cx: &mut App) {
+        let until = quit_until(cx);
+        while self.why.waits() && Instant::now() < until {
             std::thread::sleep(QUITTING / 20);
             self.waiting.save_what_waits(&mut self.why);
         }
@@ -198,8 +198,86 @@ impl Left {
                     .await;
             }
             let result = why.told().map_or(Ok(OpOutcome::Done), Err);
-            cx.update(|cx| OpCenter::finish(cx, job, VERB, &result));
+            cx.update(|cx| {
+                OpCenter::finish(cx, job, VERB, &result);
+                keep_history(cx);
+            });
         })
         .detach();
+    }
+}
+
+/// What goes on for as long as entries of the history wait, whichever pages are closed meanwhile.
+#[derive(Default)]
+struct Waiting {
+    trying: bool,
+    at_quit: Option<Subscription>,
+    /// Until when all that is unsaved is tried as Slide quits.
+    until: Option<Instant>,
+}
+
+impl Global for Waiting {}
+
+/// Until when Slide goes on trying as it quits: for all tabs and windows together.
+fn quit_until(cx: &mut App) -> Instant {
+    let until = &mut cx.default_global::<Waiting>().until;
+    *until.get_or_insert_with(|| Instant::now() + QUITTING)
+}
+
+/// Writes the entries of the history that wait, in all projects. Returns how many still do.
+fn write_history() -> usize {
+    let projects = late_history().into_iter();
+    projects.map(|(root, _)| write_late_history(&root)).sum()
+}
+
+/// Goes on trying to write the entries of the history that wait, if there are any.
+pub(super) fn keep_history(cx: &mut App) {
+    let waiting = late_history();
+    if waiting.is_empty() || cx.default_global::<Waiting>().trying {
+        return;
+    }
+    for (root, events) in waiting {
+        log::warn!(
+            "{}: {} not in the history yet",
+            root.display(),
+            events.len()
+        );
+    }
+    let at_quit = cx.on_app_quit(|cx| {
+        write_history_now(cx);
+        async {}
+    });
+    let kept = cx.default_global::<Waiting>();
+    kept.trying = true;
+    kept.at_quit = Some(at_quit);
+    cx.spawn(async move |cx| {
+        loop {
+            cx.background_executor().timer(RETRY).await;
+            if cx.background_spawn(async { write_history() }).await == 0 {
+                break;
+            }
+        }
+        cx.update(|cx| cx.default_global::<Waiting>().trying = false);
+    })
+    .detach();
+}
+
+/// Writes the entries of the history that wait, as Slide itself is about to end.
+pub(super) fn write_history_now(cx: &mut App) {
+    if late_history().is_empty() {
+        return;
+    }
+    let until = quit_until(cx);
+    while write_history() > 0 && Instant::now() < until {
+        std::thread::sleep(QUITTING / 20);
+    }
+    for (root, events) in late_history() {
+        for event in events {
+            let (root, action) = (root.display(), &event.action);
+            log::error!(
+                "{root}: not in the history as Slide was quit: {action} {}",
+                event.target
+            );
+        }
     }
 }

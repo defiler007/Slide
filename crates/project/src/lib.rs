@@ -82,6 +82,7 @@ pub use store::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
 };
 pub use store::{OtherNumber, other_numbers, save_numbers};
+pub use store::{late_history, write_late_history};
 pub use table::{
     ANSWER, AddedRow, Align, BadFormula, Book, Brought, CellId, CellKind, Change, CopiedSheet,
     DateOrder, Fault, Figure, FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf,
