@@ -424,6 +424,14 @@ pub struct GridCell {
 }
 
 impl GridCell {
+    /// Whether TRUE or FALSE was typed, which is no text for formulas: unless it has the mark of
+    /// one, or the cell is for texts.
+    #[must_use]
+    pub fn typed_truth(&self) -> Option<bool> {
+        let is = is_truth(&self.text) && self.setup.shape != Some(Shape::Text);
+        is.then(|| self.text == "TRUE")
+    }
+
     fn new(id: CellId, text: &str, entered: bool, setup: Setup) -> Self {
         Self {
             id,

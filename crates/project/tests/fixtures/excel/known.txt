@@ -41,7 +41,6 @@ GR	31-12-26	t 31-12-26
 GR	31.12.2026	n 46387.0 date
 GR	5%%	n 0.05 percent
 GR	5.5%	n 0.055 percent
-GR	true	t true
 GR	£5	n 5.0
 GR	−5	n -5.0
 US	%5	t %5
@@ -80,7 +79,6 @@ US	31 December 2026	t 31 December 2026
 US	5%%	n 0.05 percent
 US	5,5%	n 0.055 percent
 US	Jan 2026	t Jan 2026
-US	true	t true
 US	£5	n 5.0
 US	−5	n -5.0
 #

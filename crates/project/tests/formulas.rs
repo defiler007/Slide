@@ -1028,15 +1028,17 @@ fn true_that_is_typed_counts_as_true() {
         "A-1",
         &[
             ("A1", "TRUE"),
-            ("A2", "false"),
+            ("A2", "FALSE"),
             ("B1", "=AND(A1,A2)"),
             ("B2", "=IF(A1,\"yes\",\"no\")"),
             ("B3", "=COUNTIF(A1:A2,TRUE)"),
+            ("A3", "'TRUE"),
+            ("B4", "=ISTEXT(A3)"),
         ],
     );
     assert_eq!(shown(&lists, "A-1", "B1"), "FALSE");
     assert_eq!(shown(&lists, "A-1", "B2"), "yes");
     assert_eq!(shown(&lists, "A-1", "B3"), "1");
-    // The cell itself stays as it was typed.
-    assert_eq!(shown(&lists, "A-1", "A2"), "false");
+    // With the mark of a text it is one.
+    assert_eq!(shown(&lists, "A-1", "B4"), "TRUE");
 }

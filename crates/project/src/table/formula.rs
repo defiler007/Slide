@@ -1822,14 +1822,7 @@ impl Put {
             // letters is not nothing.
             Figure::Text(text) if frozen && is_truth(text) => Self::Beside(format!("={text}")),
             Figure::Empty if frozen => Self::Text(String::new()),
-            // Nor is TRUE that was typed, unless the cell is for texts.
-            Figure::Text(text)
-                if is_truth(&text.to_uppercase())
-                    && !cell.text.starts_with('\'')
-                    && cell.setup.shape != Some(Shape::Text) =>
-            {
-                Self::Beside(format!("={text}"))
-            }
+            Figure::Text(text) if cell.typed_truth().is_some() => Self::Beside(format!("={text}")),
             Figure::Text(text) => Self::Text(text.clone()),
             // One that cannot be read now has no sign that the engine knows.
             Figure::Fault(Fault::Waiting) if frozen => {

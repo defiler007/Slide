@@ -7,7 +7,7 @@
 //! The people of a project may write numbers in different ways, so a file has them in one:
 //! `1234.5`, `5%`, `2026-12-31`. What looks like one of these and is a text starts with `'`.
 
-use super::Fault;
+use super::{Fault, is_truth};
 use serde::{Deserialize, Serialize};
 
 /// How numbers and dates are written: by the people of a project, or by the one at this computer.
@@ -538,6 +538,10 @@ impl NumberStyle {
             let bare = matches!(shape, Some(Shape::Percent(_))) && !number.ends_with('%');
             return if bare { format!("{number}%") } else { number };
         }
+        let truth = ["TRUE", "FALSE"];
+        if let Some(truth) = truth.iter().find(|truth| truth.eq_ignore_ascii_case(text)) {
+            return (*truth).to_owned();
+        }
         self.typed_date(text).unwrap_or_else(|| as_text(text))
     }
 
@@ -550,7 +554,8 @@ impl NumberStyle {
             Figure::Number(..) => stored.replace('.', &self.decimal.to_string()),
             Figure::Text(text) => {
                 // The mark only shows where the text would be taken for something else.
-                if Figure::read(&self.stored(&text, None)) == Figure::Text(text.clone()) {
+                let same = Figure::read(&self.stored(&text, None)) == Figure::Text(text.clone());
+                if same && !(is_truth(&text) && stored.starts_with('\'')) {
                     text
                 } else {
                     format!("'{text}")
@@ -729,7 +734,7 @@ pub(super) fn criterion_parts(text: &str) -> (&str, &str) {
 /// `text` as it is stored when it is a text, whatever it looks like.
 fn as_text(text: &str) -> String {
     let same = Figure::read(text) == Figure::Text(text.to_owned());
-    if same && !text.starts_with('=') {
+    if same && !text.starts_with('=') && !is_truth(text) {
         text.to_owned()
     } else {
         format!("'{text}")

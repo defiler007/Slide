@@ -643,6 +643,7 @@ pub(crate) fn cell_value(cell: &GridCell) -> Value {
         // A text without letters is something for formulas.
         (Figure::Empty, _) if is_made => Value::Text(String::new()),
         (Figure::Text(text), _) if is_made && is_truth(text) => Value::Truth(text == truth(true)),
+        (Figure::Text(_), _) if let Some(is) = cell.typed_truth() => Value::Truth(is),
         (Figure::Number(number, _), Some(shape)) if shape.is_number() => {
             Value::Number(*number, shape)
         }
