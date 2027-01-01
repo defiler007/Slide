@@ -59,8 +59,9 @@ pub(super) struct Place {
 }
 
 impl Place {
-    fn name(self) -> String {
-        format!("{}{}", column_name(self.column), self.row + 1)
+    /// Its name, which means the same wherever the formula is.
+    fn fixed_name(self) -> String {
+        format!("${}${}", column_name(self.column), self.row + 1)
     }
 }
 
@@ -82,9 +83,9 @@ impl Formula {
             match piece {
                 Piece::Text(text) => out.push_str(text),
                 Piece::Cells(from, to) => {
-                    let _ = write!(out, "T0!{}", from.name());
+                    let _ = write!(out, "T0!{}", from.fixed_name());
                     if let Some(to) = to {
-                        let _ = write!(out, ":{}", to.name());
+                        let _ = write!(out, ":{}", to.fixed_name());
                     }
                 }
             }
@@ -360,7 +361,7 @@ fn try_out(cells: &[Vec<String>], formulas: &[String]) -> Result<Vec<Option<Figu
     for (row, formula) in (1..).step_by(2).zip(formulas) {
         put.push(model.set_user_input(0, row, 1, whole(formula)).is_ok());
     }
-    guard(&mut model, false);
+    guard(&mut model, false)?;
     model.evaluate();
     let results = (1..).step_by(2).zip(put).map(|(row, put)| {
         let more = [(row, 2), (row + 1, 1)].into_iter().any(|(row, column)| {

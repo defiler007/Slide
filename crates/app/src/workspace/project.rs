@@ -1530,7 +1530,10 @@ impl Workspace {
         body.push(
             div()
                 .text_color(theme::text_subtle())
-                .child(t!("project.template_desc").to_string())
+                .child(readable(
+                    "words-template-desc",
+                    t!("project.template_desc").to_string(),
+                ))
                 .into_any_element(),
         );
         body.push(labelled(
@@ -3613,7 +3616,7 @@ impl ProjectPane {
         let split = (!self.alone).then(|| self.render_tree_split(cx));
         let filling = self.file_preview_open(cx);
         let content = self.render_content(window, cx);
-        let parts: Vec<AnyElement> = self
+        let mut parts: Vec<AnyElement> = self
             .project_warnings(cx)
             .into_iter()
             .chain(self.trial_line(cx))
@@ -3624,7 +3627,17 @@ impl ProjectPane {
         let menu = self.render_tree_menu(cx);
         let flyout = self.render_tree_flyout(cx);
         let history_footer = self.checklist.is_some().then(|| self.history_footer(cx));
-        let close = self.close_bar(cx);
+        let mut below = vec![];
+        below.extend(history_footer);
+        below.push(self.close_bar(cx));
+        // With large text it would leave the steps hardly any room. The lowest window there can be
+        // has enough for text of the usual size.
+        let height = theme::scaled_px(480.) * (theme::text_size_pct() as f32 / 100.);
+        if self.checklist.is_some() && !filling && window.viewport_size().height < height {
+            let below = std::mem::take(&mut below);
+            let below = div().flex_none().mx(-theme::s_16()).children(below);
+            parts.push(below.into_any_element());
+        }
 
         body = body.child(self.menu_bar(cx)).child(
             div()
@@ -3707,8 +3720,7 @@ impl ProjectPane {
                                         ))
                                 }),
                         )
-                        .children(history_footer)
-                        .child(close),
+                        .children(below),
                 )
                 .children(split),
         );
@@ -3889,7 +3901,7 @@ impl ProjectPane {
             .flex()
             .flex_col()
             .gap(theme::s_8())
-            .child(t!("project.setup_title").to_string())
+            .child(readable("words-setup-title", t!("project.setup_title").to_string()))
             // What a new project begins with, and that nothing here is for good. Not for one that
             // is long at work, where it would stand above every part.
             .when(is_new, |form| {
@@ -3973,7 +3985,7 @@ impl ProjectPane {
                         .child(
                             div()
                                 .text_color(theme::text_muted())
-                                .child(t!("project.setup_roles").to_string()),
+                                .child(readable("words-setup-roles", t!("project.setup_roles").to_string())),
                         )
                         .child(toggle(
                             "setup-role-admin",
@@ -4010,7 +4022,7 @@ impl ProjectPane {
                 form.child(
                     div()
                         .text_color(theme::text_muted())
-                        .child(t!("project.setup_library_roles").to_string()),
+                        .child(readable("words-setup-library-roles", t!("project.setup_library_roles").to_string())),
                 )
                 .child(toggle(
                     "setup-library-author",
@@ -4036,7 +4048,7 @@ impl ProjectPane {
                 .child(
                     div()
                         .text_color(theme::text_muted())
-                        .child(t!("library.setup_update_roles").to_string()),
+                        .child(readable("words-setup-update-roles", t!("library.setup_update_roles").to_string())),
                 )
                 .child(toggle(
                     "setup-update-author",
@@ -4704,11 +4716,10 @@ impl ProjectPane {
             .gap(theme::s_8())
             .pt(theme::s_8())
             .child(t!("project.rights_title").to_string())
-            .child(
-                div()
-                    .text_color(theme::text_muted())
-                    .child(t!("project.rights_desc").to_string()),
-            )
+            .child(div().text_color(theme::text_muted()).child(readable(
+                "words-rights-desc",
+                t!("project.rights_desc").to_string(),
+            )))
             .child(table)
             .into_any_element()
     }
@@ -4729,7 +4740,10 @@ impl ProjectPane {
             div()
                 .pt(theme::s_8())
                 .text_color(theme::text_muted())
-                .child(t!("project.sign_rules_desc").to_string())
+                .child(readable(
+                    "words-sign-rules-desc",
+                    t!("project.sign_rules_desc").to_string(),
+                ))
                 .into_any_element(),
             div()
                 .flex()
@@ -4770,7 +4784,7 @@ impl ProjectPane {
                             gpui::svg()
                                 .path(Icon::Signature.path())
                                 .size(theme::scaled_px(16.))
-                                .text_color(tag_color(shown)),
+                                .text_color(sign_ink(shown)),
                         )
                         .child(grown_project_field(input, false, 200., 360., window, cx))
                         .child(
@@ -4791,20 +4805,29 @@ impl ProjectPane {
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_muted())
-                        .child(t!("project.sign_color").to_string()),
+                        .child(readable(
+                            "words-sign-color",
+                            t!("project.sign_color").to_string(),
+                        )),
                 )
                 .child(
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_muted())
-                        .child(t!("project.sign_theme_colors").to_string()),
+                        .child(readable(
+                            "words-sign-theme-colors",
+                            t!("project.sign_theme_colors").to_string(),
+                        )),
                 )
                 .child(sign_swatches("theme", ix, shown, &theme_colors, cx))
                 .child(
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_muted())
-                        .child(t!("project.sign_basic_colors").to_string()),
+                        .child(readable(
+                            "words-sign-basic-colors",
+                            t!("project.sign_basic_colors").to_string(),
+                        )),
                 )
                 .child(sign_swatches("basic", ix, shown, &BASIC_COLORS, cx));
             if !recent.is_empty() {
@@ -4813,7 +4836,10 @@ impl ProjectPane {
                         div()
                             .text_size(theme::fs_12())
                             .text_color(theme::text_muted())
-                            .child(t!("project.sign_recent_colors").to_string()),
+                            .child(readable(
+                                "words-sign-recent-colors",
+                                t!("project.sign_recent_colors").to_string(),
+                            )),
                     )
                     .child(sign_swatches("recent", ix, shown, &recent, cx));
             }
@@ -4835,7 +4861,10 @@ impl ProjectPane {
                 div()
                     .text_size(theme::fs_12())
                     .text_color(theme::text_muted())
-                    .child(t!("project.role_can").to_string()),
+                    .child(readable(
+                        "words-role-can",
+                        t!("project.role_can").to_string(),
+                    )),
             );
             let ticks = div()
                 .id(("sign-allows", ix))
@@ -6265,7 +6294,7 @@ impl ProjectPane {
                             .w(theme::scaled_px(8.))
                             .h(theme::scaled_px(8.))
                             .rounded(theme::r_8())
-                            .bg(tag_color(tag.color)),
+                            .bg(tag_ink(tag.color)),
                     )
                     .child(project_tag(&tag)),
             );
@@ -6612,11 +6641,10 @@ impl ProjectPane {
             );
         if let Some(project) = &self.project {
             if project.state.tags.is_empty() {
-                card = card.child(
-                    div()
-                        .text_color(theme::text_muted())
-                        .child(t!("project.tags_empty").to_string()),
-                );
+                card = card.child(div().text_color(theme::text_muted()).child(readable(
+                    "words-tags-empty",
+                    t!("project.tags_empty").to_string(),
+                )));
             }
             let mut tags = div()
                 .flex()
@@ -7563,7 +7591,7 @@ impl ProjectPane {
             let role = sign_name(&rules, mark);
             who.push(format!("{} ({role})", mark.name));
         }
-        let color = blend_sign_colors(&colors).map_or_else(theme::text, tag_color);
+        let color = blend_sign_colors(&colors).map_or_else(theme::text, sign_ink);
         (
             "✓".into(),
             color,
@@ -11048,7 +11076,7 @@ impl ProjectPane {
                     gpui::svg()
                         .path(Icon::Signature.path())
                         .size(theme::scaled_px(16.))
-                        .text_color(tag_color(color)),
+                        .text_color(sign_ink(color)),
                 )
                 .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
                     if let Some(path) = target_click.clone() {
@@ -14788,7 +14816,7 @@ fn sign_swatches(
 fn project_tag(tag: &ProjectTag) -> gpui::Div {
     div()
         .min_w_0()
-        .text_color(tag_color(tag.color))
+        .text_color(tag_ink(tag.color))
         .child(format!("{} {}", tag.emoji, tag.name))
 }
 
@@ -14799,7 +14827,7 @@ fn tag_mark(tag: &ProjectTag, side: f32) -> AnyElement {
         return gpui::svg()
             .path(Icon::Tag.path())
             .size(theme::scaled_px(side))
-            .text_color(tag_color(tag.color))
+            .text_color(tag_ink(tag.color))
             .into_any_element();
     }
     let selector = format!("tag-mark-{}", tag.id);
@@ -14874,6 +14902,16 @@ fn remember_color(rgb: u32, cx: &mut App) {
 fn parse_hex(raw: &str) -> Option<u32> {
     let hex = raw.trim().trim_start_matches('#');
     u32::from_str_radix(hex, 16).ok().filter(|_| hex.len() == 6)
+}
+
+/// The color of a tag as its name and its mark have it, which are read in any theme.
+fn tag_ink(rgb: u32) -> gpui::Rgba {
+    theme::mark_text(tag_color(rgb))
+}
+
+/// The color of a role that signs, as its tick has it.
+fn sign_ink(rgb: u32) -> gpui::Rgba {
+    theme::mark_sign(tag_color(rgb))
 }
 
 fn tag_color(rgb: u32) -> gpui::Rgba {

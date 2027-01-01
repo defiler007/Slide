@@ -13,6 +13,8 @@
 //! - `⟦#12⟧` is a tag of the project, by its id, for the functions that go by one: see `tagged`.
 //! - The step in `⟦step!…⟧` can also be a library's: it stands for the step that came from it. So a
 //!   library's formulas need no change in a project, whichever of its checklists come first.
+//! - Days before March 1900 have other numbers than in Excel, which has a 29 February 1900 that never
+//!   was, and day 0 is no date: `YEAR` of an empty cell is a fault, and not 1900.
 //! - A [`Book`] has the tables of a project as they are at the moment, and works out the formulas.
 
 use std::borrow::Cow;
@@ -1759,7 +1761,7 @@ impl Book {
                 model.add_sheet(&name)?;
             }
             model.set_user_input(0, 1, 1, whole(&plain.text))?;
-            guard(&mut model, false);
+            guard(&mut model, false)?;
             model.evaluate();
             let more = [(1, 2), (2, 1)].into_iter().any(|(row, column)| {
                 let value = model.get_cell_value_by_index(0, row, column);
@@ -2074,7 +2076,7 @@ fn engine(asked: &Asked, which: Run) -> Result<Vec<Figure>, Failed> {
             Put::Text(text) => model.update_cell_with_text(*page, *row, *column, text)?,
         }
     }
-    let left_out = guard(&mut model, which != Run::All);
+    let left_out = guard(&mut model, which != Run::All)?;
     if which == Run::LightOnly && !left_out {
         return Err(Failed::TooMuch);
     }
@@ -2172,14 +2174,17 @@ impl<'a> Local<'a> {
                 part.chars().for_each(|c| within.goes_by(c));
             }
             // Two marks together are one within the text.
-            let alone = |at: Option<usize>| {
-                at.and_then(|at| parts.get(at))
-                    .is_none_or(|part| !part.is_empty())
+            let alone = |at: usize| at == 0 || at + 1 >= parts.len() || !parts[at].is_empty();
+            let before = ix.checked_sub(1).and_then(|ix| parts.get(ix));
+            let after = parts.get(ix + 1);
+            let counts = || {
+                before.is_some_and(|text| ends_in_sum(text))
+                    || after.is_some_and(|text| begins_sum(text))
             };
             let shown = (ix % 2 == 1
-                && within.takes_texts()
-                && alone(ix.checked_sub(1))
-                && alone(Some(ix + 1)))
+                && (within.takes_texts() || counts())
+                && alone(ix - 1)
+                && alone(ix + 1))
             .then(|| style.typed_criterion(part))
             .flatten()
             .filter(|shown| style.stored_criterion(shown).as_deref() == Some(part));
@@ -2257,6 +2262,18 @@ const TAKES_TEXTS: &[&str] = &[
     "YEAR",
     "YEARFRAC",
 ];
+
+/// Whether a text behind this is added, or something else that needs a number.
+fn ends_in_sum(before: &str) -> bool {
+    before.trim_end().ends_with(['+', '-', '*', '/', '^'])
+}
+
+/// As [`ends_in_sum`], for what comes after the text.
+fn begins_sum(after: &str) -> bool {
+    after
+        .trim_start()
+        .starts_with(['+', '-', '*', '/', '^', '%'])
+}
 
 /// Which functions a part of a formula is within.
 #[derive(Clone, Default)]
@@ -2395,7 +2412,9 @@ impl Reader<'_> {
         let inside: String = inside.filter(|c| !matches!(**c, OPEN | CLOSE)).collect();
         // Two marks together are one within the text.
         let alone = !self.out.ends_with('"') && self.text.get(end + 1) != Some(&'"');
-        let stored = (alone && self.within.takes_texts())
+        let after: String = self.text[end + 1..].iter().take(20).collect();
+        let counts = || ends_in_sum(&self.out) || begins_sum(&after);
+        let stored = (alone && (self.within.takes_texts() || counts()))
             .then(|| self.style.stored_criterion(&inside))
             .flatten();
         let _ = write!(self.out, "\"{}\"", stored.unwrap_or(inside));

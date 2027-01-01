@@ -405,9 +405,8 @@ impl Look {
                 (theme::text_on_disabled(), theme::text_on_disabled())
             }
             _ if disabled => (theme::text_disabled(), theme::text_disabled()),
-            ButtonVariant::Primary | ButtonVariant::Danger => {
-                (theme::on_signal(), theme::on_signal())
-            }
+            ButtonVariant::Primary => (theme::on_signal(), theme::on_signal()),
+            ButtonVariant::Danger => (theme::on_danger(), theme::on_danger()),
             ButtonVariant::Standard | ButtonVariant::Soft => (theme::text(), theme::text()),
             ButtonVariant::DangerOutline => (theme::danger(), theme::danger()),
             ButtonVariant::Subtle | ButtonVariant::Quiet => (theme::text_muted(), theme::text()),

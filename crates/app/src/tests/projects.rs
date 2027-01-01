@@ -94,9 +94,7 @@ fn checklist_history_starts_collapsed_at_the_bottom() {
         "a checklist opens with the history log collapsed"
     );
     let body = src.find("id(\"project-body\")").expect("project body");
-    let footer = src
-        .find(".children(history_footer)")
-        .expect("history footer");
+    let footer = src.rfind(".children(below)").expect("history footer");
     assert!(
         footer > body,
         "the history footer sits after the scrolling checklist body"

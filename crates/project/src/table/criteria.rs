@@ -3,43 +3,54 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! COUNTIF, SUMIFS and the others that go by criteria, as Excel has them: see `alike`.
+//!
+//! The engine leaves out all that is no text for `<>Yes`, takes an empty text for an empty cell, and
+//! goes by the last bits of a number. Which of these a criterion is about says which copy of the
+//! range it gets: see `held`.
+
+use std::slice::from_ref;
 
 use ironcalc_base::expressions::parser::Node;
 
-use super::alike::{WRONG, as_cell, as_range, call, each, for_each, is_many, pattern, size, text};
+use super::alike::{
+    WRONG, as_cell, as_range, call, each, for_each, is_many, is_whole, keep, pattern, size, text,
+};
 use super::figures::criterion_parts;
+use super::formula::is_truth;
 use super::guarded::filled;
+use super::held::{Cells, Copied, Held};
 
 /// Whether a criterion that begins with `<>` is about a text. A cell that is always empty tells:
 /// for the engine no such criterion fits it.
 const NOT_A_TEXT: &str = "AND(LEN(\"{0}\")>2,COUNTIF($AZ$2000:$AZ$2000,\"{0}\")=0)";
+/// The same where it may begin with anything.
+const IS_NOT_A_TEXT: &str = "AND(LEFT(\"{0}\",2)=\"<>\",LEN(\"{0}\")>2,\
+     COUNTIF($AZ$2000:$AZ$2000,\"{0}\")=0)";
+/// A criterion that is a text as a whole, such as `>=m` in a cell: the engine takes `>=` and `<=`
+/// the wrong way around for texts.
+const TURNED: &str = "IF(ISTEXT(\"{0}\"),IF(ISERROR(VALUE(MID(\"{0}\",3,LEN(\"{0}\")))),\
+     IF(LEFT(\"{0}\",2)=\">=\",\"<=\"&MID(\"{0}\",3,LEN(\"{0}\")),IF(LEFT(\"{0}\",2)=\"<=\",\
+     \">=\"&MID(\"{0}\",3,LEN(\"{0}\")),\"{0}\")),\"{0}\"),\"{1}\")";
+const IS_EMPTY: &str = "\"{0}\"=\"\"";
+const IS_TEXT: &str = "ISERROR(VALUE(\"{0}\"))";
 
-/// How the functions that go by criteria are done with pairs of a range and a criterion.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Sort {
-    Count,
-    Sum,
-    Average,
-    Most(&'static str),
-}
+/// A range with the criterion for it.
+type Pair = [Node; 2];
 
-/// More criteria with `<>` than this nobody writes, and each makes the formula three times as long.
-const MOST_NOTS: usize = 3;
-
-pub(super) fn by_criteria(args: &[Node], name: &str) -> Option<Node> {
-    let (sort, alone) = match name {
-        "COUNTIF" => (Sort::Count, true),
-        "COUNTIFS" => (Sort::Count, false),
-        "SUMIF" => (Sort::Sum, true),
-        "SUMIFS" => (Sort::Sum, false),
-        "AVERAGEIF" => (Sort::Average, true),
-        "AVERAGEIFS" => (Sort::Average, false),
-        "MAXIFS" => (Sort::Most("MAXIFS"), false),
-        "MINIFS" => (Sort::Most("MINIFS"), false),
+pub(super) fn by_criteria(args: &[Node], name: &str, cells: &Cells<'_>) -> Option<Node> {
+    let (name, alone) = match name {
+        "COUNTIF" => ("COUNTIFS", true),
+        "COUNTIFS" => ("COUNTIFS", false),
+        "SUMIF" => ("SUMIFS", true),
+        "SUMIFS" => ("SUMIFS", false),
+        "AVERAGEIF" => ("AVERAGEIFS", true),
+        "AVERAGEIFS" => ("AVERAGEIFS", false),
+        "MAXIFS" => ("MAXIFS", false),
+        "MINIFS" => ("MINIFS", false),
         _ => return None,
     };
-    let (mut of, pairs) = match (sort, alone) {
-        (Sort::Count, _) => (None, args.to_vec()),
+    let (mut of, pairs) = match (name, alone) {
+        ("COUNTIFS", _) => (None, args.to_vec()),
         (_, true) => {
             let of = args.get(2).or_else(|| args.first())?.clone();
             (Some(of), args.iter().take(2).cloned().collect())
@@ -49,16 +60,13 @@ pub(super) fn by_criteria(args: &[Node], name: &str) -> Option<Node> {
     if pairs.is_empty() || pairs.len() % 2 != 0 {
         return None;
     }
-    let mut pairs: Vec<[Node; 2]> = pairs
+    let mut pairs: Vec<Pair> = pairs
         .chunks(2)
         .map(|pair| [pair[0].clone(), pair[1].clone()])
         .collect();
     for [range, criterion] in &mut pairs {
         as_range(range);
         as_cell(criterion);
-        if let Node::StringKind(written) = criterion {
-            *written = criterion_read(written);
-        }
     }
     if let Some(of) = &mut of {
         as_range(of);
@@ -77,141 +85,162 @@ pub(super) fn by_criteria(args: &[Node], name: &str) -> Option<Node> {
     let many: Vec<usize> = (0..pairs.len())
         .filter(|ix| is_many(&pairs[*ix][1]))
         .collect();
-    match many[..] {
-        [] => {}
-        [at] => {
-            let criteria = std::mem::replace(&mut pairs[at][1], each());
-            let inside = with_criteria(sort, of.as_ref(), &pairs);
-            return Some(for_each(criteria, inside));
-        }
+    let criteria = match many[..] {
+        [] => None,
+        [at] => Some(std::mem::replace(&mut pairs[at][1], each())),
         _ => return Some(WRONG),
-    }
-    Some(with_criteria(sort, of.as_ref(), &pairs))
+    };
+    let pairs = pairs.iter().flat_map(|pair| fitting(pair, cells));
+    let one = call(name, of.into_iter().chain(pairs).collect());
+    Some(match criteria {
+        Some(criteria) => for_each(criteria, one),
+        None => one,
+    })
 }
 
-fn with_criteria(sort: Sort, of: Option<&Node>, pairs: &[[Node; 2]]) -> Node {
-    let nots = pairs.iter().filter(|[_, criterion]| may_be_not(criterion));
-    let nots = nots.count();
-    let simple = |name: &'static str| {
-        let all = pairs.iter().flatten();
-        call(name, of.into_iter().chain(all).cloned().collect())
+/// A range and its criterion as the engine has to get them, so that it finds the cells that Excel
+/// does.
+fn fitting([range, criterion]: &Pair, cells: &Cells<'_>) -> Pair {
+    match written(criterion, cells) {
+        Some(Node::StringKind(text)) => by_text(&text, range, cells),
+        Some(criterion) => [cells.copy(Copied::Kept, range), criterion],
+        None => by_result(range, criterion, cells),
+    }
+}
+
+/// One pair or the other, by what the formula at `what` says of a value.
+fn either(what: &'static str, value: &Node, first: &Pair, second: &Pair) -> Pair {
+    [0, 1].map(|ix| {
+        let (first, second) = (&first[ix], &second[ix]);
+        if first == second {
+            return first.clone();
+        }
+        let what = filled(&pattern(what), from_ref(value));
+        // A criterion can be an error, which finds that.
+        let what = call("IFERROR", vec![what, Node::BooleanKind(false)]);
+        call("IF", vec![what, first.clone(), second.clone()])
+    })
+}
+
+/// [`fitting`] for a criterion that is not known before it is worked out.
+fn by_result(range: &Node, criterion: &Node, cells: &Cells<'_>) -> Pair {
+    let kept = |criterion: Node| [cells.copy(Copied::Kept, range), criterion];
+    let other_text = || [cells.copy(Copied::Texts, range), criterion.clone()];
+    let rounded = |value: &Node| {
+        let mut value = value.clone();
+        keep(&mut value, cells);
+        value
     };
-    if nots == 0 || nots > MOST_NOTS {
-        return match sort {
-            Sort::Count => simple("COUNTIFS"),
-            Sort::Sum => simple("SUMIFS"),
-            Sort::Average => simple("AVERAGEIFS"),
-            Sort::Most(name) => simple(name),
+    let with = |sign: &str, value: Node| filled(&pattern("\"{0}\"&\"{1}\""), &[text(sign), value]);
+    if let Node::OpConcatenateKind { left, right: value } = criterion
+        && let Node::StringKind(sign) = &**left
+        && !sign.is_empty()
+        && criterion_parts(sign).1.is_empty()
+    {
+        let next = kept(with(sign, rounded(value)));
+        return match sign.as_str() {
+            _ if is_whole(value, cells) => next,
+            "=" => {
+                let nothing = [cells.copy(Copied::Nothing, range), text("=")];
+                either(IS_EMPTY, value, &nothing, &next)
+            }
+            "<>" => either(NOT_A_TEXT, criterion, &other_text(), &next),
+            // The engine takes them the wrong way around for texts.
+            ">=" | "<=" => {
+                let turned = if sign == ">=" { "<=" } else { ">=" };
+                let turned = kept(with(turned, (**value).clone()));
+                either(IS_TEXT, value, &turned, &next)
+            }
+            _ => next,
         };
     }
-    match (sort, of) {
-        (Sort::Count, _) | (_, None) => apart("COUNTIFS", None, pairs),
-        (Sort::Sum, Some(of)) => apart("SUMIFS", Some(of), pairs),
-        (Sort::Average, Some(of)) => {
-            let sum = apart("SUMIFS", Some(of), pairs);
-            // Only numbers count.
-            let number = [of.clone(), text(">=-1E300")];
-            let pairs: Vec<_> = pairs.iter().cloned().chain([number]).collect();
-            let count = apart("COUNTIFS", None, &pairs);
-            filled(&pattern("\"{0}\"/\"{1}\""), &[sum, count])
+    match begins_with(criterion) {
+        Some(text) if text.starts_with("<>") && !text.contains(['*', '?']) => either(
+            NOT_A_TEXT,
+            criterion,
+            &other_text(),
+            &kept(criterion.clone()),
+        ),
+        Some(_) => kept(criterion.clone()),
+        None if is_whole(criterion, cells) => kept(criterion.clone()),
+        None => {
+            let values = [criterion.clone(), rounded(criterion)];
+            let next = kept(filled(&pattern(TURNED), &values));
+            let [list, next] = either(IS_NOT_A_TEXT, criterion, &other_text(), &next);
+            // A criterion that only says `=`.
+            let what = filled(
+                &pattern("IFERROR(\"{0}\"=\"=\",FALSE)"),
+                from_ref(criterion),
+            );
+            let nothing = cells.copy(Copied::Nothing, range);
+            let list = if nothing == list {
+                list
+            } else {
+                call("IF", vec![what, nothing, list])
+            };
+            [list, next]
         }
-        (Sort::Most(name), Some(of)) => most(name, of, pairs),
     }
 }
 
-/// Whether a criterion may say that a text is not to be there.
-fn may_be_not(criterion: &Node) -> bool {
-    match criterion {
-        Node::StringKind(text) => text.strip_prefix("<>").is_some_and(|rest| {
-            !rest.is_empty()
-                && !rest.parse::<f64>().is_ok_and(f64::is_finite)
-                && !rest.contains(['*', '?'])
-        }),
+/// What is written at the begin of a text that is put together.
+fn begins_with(node: &Node) -> Option<&str> {
+    match node {
         Node::OpConcatenateKind { left, .. } => match &**left {
-            Node::StringKind(text) => text.starts_with("<>"),
-            left => may_be_not(left),
+            Node::StringKind(text) if !text.is_empty() => Some(text),
+            left => begins_with(left),
         },
-        _ => false,
+        _ => None,
     }
 }
 
-/// A criterion that is not taken apart again.
-fn done(criterion: &Node) -> Node {
-    filled(
-        &pattern("IF(TRUE,\"{0}\")"),
-        std::slice::from_ref(criterion),
-    )
+/// A criterion that is all written, in the formula and in cells.
+fn written(criterion: &Node, cells: &Cells<'_>) -> Option<Node> {
+    if let Node::OpConcatenateKind { left, right } = criterion {
+        let mut out = String::new();
+        for part in [left, right] {
+            match written(part, cells)? {
+                Node::StringKind(text) => out.push_str(&text),
+                Node::NumberKind(number) => out.push_str(&number.to_string()),
+                Node::BooleanKind(on) => out.push_str(if on { "TRUE" } else { "FALSE" }),
+                // A cell with nothing.
+                _ => {}
+            }
+        }
+        return Some(text(&out));
+    }
+    match cells.known(criterion) {
+        Held::Number(number) => Some(Node::NumberKind(number)),
+        Held::Text(held) => Some(text(held)),
+        Held::Truth(on) => Some(Node::BooleanKind(on)),
+        Held::Nothing => Some(criterion.clone()),
+        Held::Formula => None,
+    }
 }
 
-/// Takes the first criterion that says so apart: the engine leaves out all that is no text for
-/// `<>Yes`. To those with another text it adds what is no text. What is both is a text of more
-/// lines, and counts once.
-fn apart(name: &'static str, of: Option<&Node>, pairs: &[[Node; 2]]) -> Node {
-    let Some(at) = pairs
-        .iter()
-        .position(|[_, criterion]| may_be_not(criterion))
-    else {
-        let all = pairs.iter().flatten();
-        return call(name, of.into_iter().chain(all).cloned().collect());
-    };
-    let [range, criterion] = &pairs[at];
-    let no_text = || [range.clone(), text("<>*")];
-    let with = |here: Vec<[Node; 2]>| {
-        let mut next = pairs[..at].to_vec();
-        next.extend(here);
-        next.extend_from_slice(&pairs[at + 1..]);
-        apart(name, of, &next)
-    };
-    let other = [range.clone(), done(criterion)];
-    let pattern = pattern("\"{0}\"+IF(\"{1}\",\"{2}\"-\"{3}\",0)");
-    let is_text = filled(
-        &super::alike::pattern(NOT_A_TEXT),
-        std::slice::from_ref(criterion),
-    );
-    filled(
-        &pattern,
-        &[
-            with(vec![other.clone()]),
-            is_text,
-            with(vec![no_text()]),
-            with(vec![other, no_text()]),
-        ],
-    )
-}
-
-/// The largest or the smallest number: of those with another text, and of those beside what is no
-/// text. Where there is none it is 0.
-fn most(name: &'static str, of: &Node, pairs: &[[Node; 2]]) -> Node {
-    let Some(at) = pairs
-        .iter()
-        .position(|[_, criterion]| may_be_not(criterion))
-    else {
-        let all = pairs.iter().flatten();
-        return call(name, std::iter::once(of).chain(all).cloned().collect());
-    };
-    let criterion = pairs[at][1].clone();
-    let with = |criterion: Node| {
-        let mut next = pairs.to_vec();
-        next[at][1] = criterion;
-        let counted = [of.clone(), text(">=-1E300")];
-        let all: Vec<_> = next.iter().cloned().chain([counted]).collect();
-        (most(name, of, &next), most_count(&all))
-    };
-    let (texts, many_texts) = with(done(&criterion));
-    let (others, many_others) = with(text("<>*"));
-    let is_text = filled(&pattern(NOT_A_TEXT), &[criterion]);
-    let both = call(
-        if name == "MAXIFS" { "MAX" } else { "MIN" },
-        vec![texts.clone(), others.clone()],
-    );
-    filled(
-        &pattern("IF(\"{0}\",IF(\"{1}\"*\"{2}\">0,\"{3}\",\"{4}\"+\"{5}\"),\"{4}\")"),
-        &[is_text, many_texts, many_others, both, texts, others],
-    )
-}
-
-fn most_count(pairs: &[[Node; 2]]) -> Node {
-    apart("COUNTIFS", None, pairs)
+/// [`fitting`] for a text that is known.
+fn by_text(criterion: &str, range: &Node, cells: &Cells<'_>) -> Pair {
+    let criterion = criterion_read(criterion);
+    let (sign, rest) = criterion_parts(&criterion);
+    let pair = |what: Copied| [cells.copy(what, range), text(&criterion)];
+    let is_number = rest.parse::<f64>().is_ok_and(f64::is_finite);
+    if sign == "=" && rest.is_empty() {
+        return pair(Copied::Nothing);
+    }
+    if sign != "<>"
+        || rest.is_empty()
+        || is_number
+        || is_truth(&rest.to_uppercase())
+        || rest.contains(['*', '?'])
+    {
+        return pair(Copied::Kept);
+    }
+    if !rest.starts_with('#') && !rest.contains(|c: char| c.is_ascii_digit()) {
+        return pair(Copied::Texts);
+    }
+    // It may be a date for the engine, or an error.
+    let (other, kept) = (pair(Copied::Texts), pair(Copied::Kept));
+    either(NOT_A_TEXT, &text(&criterion), &other, &kept)
 }
 
 /// Has the range that is added up go as far as the one with the criterion.
