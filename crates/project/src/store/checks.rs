@@ -51,14 +51,13 @@ pub fn forget_missing(root: &Path, paths: &[PathBuf], actor: &Actor) -> Result<(
         if !matches!(path.try_exists(), Ok(false)) {
             continue;
         }
-        Records::hold(root)?.relocate(path, None)?;
-        append_history(
-            root,
-            actor,
-            "missing",
-            &signoff_key(root, path),
-            "removed outside Slide",
-        )?;
+        let marks = Records::hold(root)?.relocate(path, None)?;
+        let key = signoff_key(root, path);
+        let detail = match super::told::signed_by(&marks.signoffs, &key) {
+            Some(who) => format!("removed outside Slide, signed off by {who}"),
+            None => "removed outside Slide".to_owned(),
+        };
+        append_history(root, actor, "missing", &key, &detail)?;
     }
     Ok(())
 }

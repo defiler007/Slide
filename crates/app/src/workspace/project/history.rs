@@ -8,10 +8,10 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use arke_project::{HistoryEvent, Role, StepRef};
+use arke_project::{ChecklistRight, HistoryEvent, Role, StepRef};
 use gpui::{AppContext as _, Context};
 
-use super::{ProjectPane, role_label};
+use super::{ProjectPane, right_label, role_label};
 
 /// How many of the codes that changed are listed with a change.
 const CODES_TOLD: usize = 4;
@@ -73,11 +73,7 @@ fn done_to(event: &HistoryEvent, steps: &[StepRef]) -> String {
         let step = steps.iter().find(|step| step.step_id == id);
         step.map(|step| step.code.as_str())
     };
-    let named = || {
-        let docs = format!("{}/", arke_project::DOCS_DIR);
-        let target = event.target.strip_prefix(&docs).unwrap_or(&event.target);
-        target.to_owned()
-    };
+    let named = || shown(&event.target);
     // What was written after the first colon.
     let told = || event.detail.split_once(": ").map(|(_, told)| told);
     match event.action.as_str() {
@@ -105,6 +101,31 @@ fn done_to(event: &HistoryEvent, steps: &[StepRef]) -> String {
             member_said(&event.detail).unwrap_or_else(named)
         }
         // Who it was.
+        // Where it was, and where it is.
+        "rename" | "move" => match told() {
+            Some(before) => format!("{} → {}", shown(before), named()),
+            None => named(),
+        },
+        // From what to what. Of a project this is, and its name says nothing more.
+        "policies" | "setup" | "details" => told().map_or_else(named, |changed| {
+            let parts = changed.split("; ").map(change_said);
+            parts.collect::<Vec<_>>().join("; ")
+        }),
+        "sign_rules" => told().map_or_else(named, |changed| {
+            let parts = changed.split("; ").map(sign_role_said);
+            parts.collect::<Vec<_>>().join("; ")
+        }),
+        // As what.
+        "sign_off" | "unsign" => match event.detail.split_once(" as ") {
+            Some((_, role)) => format!("{} ({role})", named()),
+            None => named(),
+        },
+        // Whose sign-offs went with it.
+        "delete" | "missing" => match event.detail.split_once(", signed off by ") {
+            Some((_, who)) => format!("{} ({})", named(), t!("history.signed_by", who = who)),
+            None => named(),
+        },
+        "signs_gone" => told().map_or_else(named, |who| format!("{} ({who})", named())),
         "changed_open" => {
             let who = event.detail.strip_prefix("changed while ");
             let who = who.and_then(|who| who.strip_suffix(" had it open"));
@@ -131,6 +152,104 @@ fn done_to(event: &HistoryEvent, steps: &[StepRef]) -> String {
         | "restore_steps" | "set_group_rules" | "set_group_tags" | "take_back" => String::new(),
         _ => named(),
     }
+}
+
+/// A place in the project as its page shows it.
+fn shown(place: &str) -> String {
+    let inside = place.strip_prefix(arke_project::DOCS_DIR);
+    let inside = inside.and_then(|place| place.strip_prefix('/'));
+    inside.unwrap_or(place).to_owned()
+}
+
+/// One setting or detail of the project from what to what: `unlock_anyone: on → off` with the words
+/// that the settings have for it. What nobody knows is as it was written.
+fn change_said(change: &str) -> String {
+    let said = || {
+        let (name, values) = change.split_once(": ")?;
+        let label = setting_label(name)?;
+        if name_is_of_details(name) {
+            return Some(format!("{label}: {values}"));
+        }
+        let values: Vec<String> = values.split(" → ").map(value_said).collect();
+        Some(format!("{label}: {}", values.join(" → ")))
+    };
+    said().unwrap_or_else(|| change.to_owned())
+}
+
+/// Whether `name` is of what people write themselves, which is never put in other words.
+fn name_is_of_details(name: &str) -> bool {
+    matches!(
+        name,
+        "client" | "period" | "address" | "contacts" | "purpose"
+    )
+}
+
+fn value_said(value: &str) -> String {
+    match value {
+        "on" => t!("onboarding.on").into_owned(),
+        "off" => t!("onboarding.off").into_owned(),
+        roles => roles_said(roles),
+    }
+}
+
+fn roles_said(roles: &str) -> String {
+    let roles: Vec<String> = roles.split(", ").map(role_said).collect();
+    roles.join(", ")
+}
+
+/// What the page calls a field of the project's file.
+fn setting_label(name: &str) -> Option<String> {
+    let of_role = |title: Cow<'static, str>, role: &str| {
+        let role = match role {
+            "admin" => Role::Admin,
+            "author" => Role::Author,
+            "preparer" => Role::Preparer,
+            "reviewer" => Role::Reviewer,
+            _ => return None,
+        };
+        Some(format!("{title} ({})", role_label(role)))
+    };
+    if let Some(role) = name.strip_prefix("structure_") {
+        return of_role(t!("project.setup_roles"), role);
+    }
+    if let Some(role) = name.strip_prefix("library_") {
+        return of_role(t!("project.setup_library_roles"), role);
+    }
+    let text = match name {
+        "client" => t!("project.detail_client"),
+        "period" => t!("project.detail_period"),
+        "address" => t!("project.detail_address"),
+        "contacts" => t!("project.detail_contacts"),
+        "purpose" => t!("project.detail_purpose"),
+        "same_person_prepare_review" => t!("project.setup_same_person"),
+        "sign_off_order_matters" => t!("project.setup_order"),
+        "warn_after_sign_off" => t!("project.setup_warn"),
+        "unlock_anyone" => t!("project.setup_unlock"),
+        "unlock_needs_reason" => t!("project.setup_reason"),
+        "archive_anyone" => t!("project.setup_archive"),
+        "hide_skipped" => t!("project.setup_skipped"),
+        "lock_structure" => t!("project.setup_lock"),
+        "update_roles" => t!("library.setup_update_roles"),
+        "author_mode" => right_label(ChecklistRight::AuthorMode).into(),
+        "edit_steps" => right_label(ChecklistRight::EditSteps).into(),
+        "remove_steps" => right_label(ChecklistRight::RemoveSteps).into(),
+        "reorder" => right_label(ChecklistRight::Reorder).into(),
+        "rules_tags" => right_label(ChecklistRight::RulesTags).into(),
+        "answer" => right_label(ChecklistRight::Answer).into(),
+        "complete" => right_label(ChecklistRight::Complete).into(),
+        _ => return None,
+    };
+    Some(text.into_owned())
+}
+
+/// What changed in a sign-off role. Its name is the project's own; who may use it is in brackets.
+fn sign_role_said(change: &str) -> String {
+    let inside = change.strip_suffix(')');
+    let Some((name, who)) = inside.and_then(|change| change.rsplit_once(" (")) else {
+        return change.to_owned();
+    };
+    let who: Vec<String> = who.split(" → ").map(roles_said).collect();
+    format!("{name} ({})", who.join(" → "))
 }
 
 /// A role that the file names in English.
@@ -166,6 +285,7 @@ fn done(action: &str) -> Option<Cow<'static, str>> {
     Some(match action {
         "create_project" => t!("history.create_project"),
         "setup" => t!("history.setup"),
+        "policies" => t!("history.policies"),
         "details" => t!("history.details"),
         "numbers" => t!("history.numbers"),
         "request_role" => t!("history.request_role"),
@@ -191,6 +311,7 @@ fn done(action: &str) -> Option<Cow<'static, str>> {
         "sign_rules" => t!("history.sign_rules"),
         "sign_off" => t!("history.sign_off"),
         "unsign" => t!("history.unsign"),
+        "signs_gone" => t!("history.signs_gone"),
         "unlock" => t!("history.unlock"),
         "archive" => t!("history.archive"),
         "delete_steps" => t!("history.delete_steps"),

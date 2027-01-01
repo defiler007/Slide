@@ -2446,6 +2446,49 @@ fn history_lines_can_be_read() {
         said("member_role", "PC\\eleni", role),
         "Now  TU  changed the role of a member: Eleni P. (EP), Author → Reviewer"
     );
+    let client = "updated project details: client: Ionian: old → Ionian SA; period: – → 2026";
+    assert_eq!(
+        said("details", "History", client),
+        "Now  TU  changed the details: Client: Ionian: old → Ionian SA; Period: – → 2026"
+    );
+    let rules = "changed the rules of the project: unlock_anyone: on → off; \
+                 structure_author: off → on; complete: Author, Preparer → –; later: 1 → 2";
+    let rules = said("policies", "History", rules);
+    assert!(
+        rules.contains("Anyone may unlock a signed checklist: On → Off; "),
+        "{rules}"
+    );
+    assert!(rules.contains(" (Author): Off → On; "), "{rules}");
+    assert!(
+        rules.ends_with("Complete and reopen steps: Author, Preparer → –; later: 1 → 2"),
+        "{rules}"
+    );
+    let roles = "changed sign-off rules: Partner → In charge; + Second (Author → Viewer)";
+    let roles = said("sign_rules", "", roles);
+    assert!(
+        roles.ends_with(": Partner → In charge; + Second (Author → Viewer)"),
+        "{roles}"
+    );
+    let moved = said(
+        "move",
+        ".slide-docs/Loans/Memo.txt",
+        "moved an item: Planning/Memo.txt",
+    );
+    assert!(
+        moved.ends_with(": Planning/Memo.txt → Loans/Memo.txt"),
+        "{moved}"
+    );
+    let signed = said("sign_off", "Loans.list", "signed off an item as Partner");
+    assert!(signed.ends_with(": Loans.list (Partner)"), "{signed}");
+    let gone = said(
+        "delete",
+        ".slide-docs/Loans.list",
+        "deleted an item, signed off by Eleni P. (EP)",
+    );
+    assert_eq!(
+        gone,
+        "Now  TU  deleted an item: Loans.list (signed off by Eleni P. (EP))"
+    );
     let open = "changed while Eleni P. (EP) had it open";
     assert_eq!(
         said("changed_open", ".slide-docs/Bank.xlsx", open),

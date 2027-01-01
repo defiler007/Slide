@@ -52,6 +52,7 @@ mod settled;
 mod signing;
 mod tables;
 mod tags;
+mod told;
 mod trial;
 mod undo;
 mod updates;
@@ -499,17 +500,27 @@ pub fn save_setup(
             message: "only an administrator can finish project setup".into(),
         });
     }
+    let changed = told::rule_changes(&project.state.policies, &policies);
+    let (action, done) = if project.state.setup_done {
+        ("policies", "changed the rules of the project")
+    } else {
+        ("setup", "finished project setup")
+    };
+    let detail = with_changes(done, &changed);
     project.state.policies = policies;
     project.state.setup_done = true;
     write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
-    append_history(
-        root,
-        actor,
-        "setup",
-        &project.state.name,
-        "finished project setup",
-    )?;
+    append_history(root, actor, action, &project.state.name, &detail)?;
     Ok(project.state)
+}
+
+/// What was `done`, and from what to what if that is known.
+fn with_changes(done: &str, changed: &str) -> String {
+    if changed.is_empty() {
+        done.to_owned()
+    } else {
+        format!("{done}: {changed}")
+    }
 }
 
 /// Writes engagement details. Administrators and authors may change them.
@@ -535,15 +546,11 @@ pub fn save_details(
             message: "only an administrator or author can change project details".into(),
         });
     }
+    let changed = told::changes(&project.state.details, &details);
+    let detail = with_changes("updated project details", &changed);
     project.state.details = details;
     write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
-    append_history(
-        root,
-        actor,
-        "details",
-        &project.state.name,
-        "updated project details",
-    )?;
+    append_history(root, actor, "details", &project.state.name, &detail)?;
     Ok(project.state)
 }
 
@@ -1686,7 +1693,8 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
     {
         carry_checks(root, &dest, &before, &after);
     }
-    append_history(root, actor, "rename", &name, "renamed an item")?;
+    let detail = with_changes("renamed an item", &told::place(root, path));
+    append_history(root, actor, "rename", &signoff_key(root, &dest), &detail)?;
     Ok(dest)
 }
 
@@ -1881,7 +1889,12 @@ pub fn note_deleted(root: &Path, path: &Path, actor: &Actor) -> Result<DeletedMa
     }
     let marks = Records::hold(root)?.relocate(path, None)?;
     // They are nowhere else by now: a history that cannot be written must not lose them.
-    let _ = append_history(root, actor, "delete", &key_name(path), "deleted an item");
+    let gone = told::signed_by(&marks.signoffs, &signoff_key(root, path));
+    let detail = match gone {
+        Some(who) => format!("deleted an item, signed off by {who}"),
+        None => "deleted an item".to_owned(),
+    };
+    let _ = append_history(root, actor, "delete", &signoff_key(root, path), &detail);
     Ok(marks)
 }
 
@@ -2000,13 +2013,8 @@ pub fn move_item(
     relocate_order(root, path, &dest);
     let found = stamp_unknown(root, &dest, actor);
     checks::note_found(root, &found, actor);
-    append_history(
-        root,
-        actor,
-        "move",
-        &name.to_string_lossy(),
-        "moved an item",
-    )?;
+    let detail = with_changes("moved an item", &told::place(root, path));
+    append_history(root, actor, "move", &signoff_key(root, &dest), &detail)?;
     Ok(dest)
 }
 
@@ -2566,13 +2574,17 @@ pub fn set_sign_mark(
     } else {
         file.items.insert(key.clone(), StoredMarks::Many(marks));
     }
-    let (action, detail) = if on {
+    let (action, done) = if on {
         ("sign_off", "signed off an item")
     } else {
         ("unsign", "cleared a sign-off")
     };
+    // As that role is called now: it can have another name later.
+    let role = project.state.sign_rules.role(sign_role);
+    let role = role.map_or(sign_role, |role| role.name.as_str());
+    let detail = format!("{done} as {role}");
     write_told(&signoff_path(root), &file, || {
-        append_history(root, actor, action, &key, detail)
+        append_history(root, actor, action, &key, &detail)
     })?;
     if is_open {
         // Only tidied up: they count for signed checklists alone.
@@ -2608,9 +2620,11 @@ pub fn save_sign_rules(
             message: "only an administrator can change sign-off rules".into(),
         });
     }
+    let changed = told::role_changes(&project.state.sign_rules, &rules);
+    let detail = with_changes("changed sign-off rules", &changed);
     project.state.sign_rules = rules;
     write_told(&project_state_path(root), &project.state, || {
-        append_history(root, actor, "sign_rules", "", "changed sign-off rules")
+        append_history(root, actor, "sign_rules", "", &detail)
     })?;
     Ok(project.state)
 }
@@ -3194,7 +3208,14 @@ fn forget_former(root: &Path, path: &Path) -> Result<(), Error> {
         return Ok(());
     }
     match Records::hold(root) {
-        Ok(records) => drop(records.relocate(path, None)?),
+        Ok(records) => {
+            let marks = records.relocate(path, None)?;
+            let key = signoff_key(root, path);
+            if let Some(who) = told::signed_by(&marks.signoffs, &key) {
+                let detail = format!("cleared the sign-offs of what was there before: {who}");
+                append_history(root, &Actor::nobody(), "signs_gone", &key, &detail)?;
+            }
+        }
         // What cannot be read cannot be cleared either, and keeps nobody from adding items.
         Err(Error::Format { .. }) => {}
         Err(error) => return Err(error),

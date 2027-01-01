@@ -44,6 +44,8 @@ use crate::theme;
 const TARGET_ROWS: usize = 200;
 /// How much of a step's name the alert about a circle of rules says.
 const NAME_CHARS: usize = 60;
+/// How many of those who signed are named before the deletion of what they signed.
+const NAMES_TOLD: usize = 6;
 
 /// The rule dialog: the rules of one step or group, and the one being written.
 pub(super) struct RuleEdit {
@@ -669,6 +671,45 @@ impl ProjectPane {
                 .debug_selector(|| "hidden-inside".to_owned())
                 .child(small_line(
                     t!("project.hidden_inside", count = count).into_owned(),
+                ))
+                .into_any_element()
+        })
+    }
+
+    /// Who signed the item at `path` or anything in it.
+    pub(super) fn signed_by(&self, path: &Path) -> Vec<String> {
+        let Some(project) = self.project.as_ref() else {
+            return Vec::new();
+        };
+        let key = item_key(&project.root, path);
+        let here = |held: &&String| {
+            let inside = held.strip_prefix(&key);
+            inside.is_some_and(|inside| inside.is_empty() || inside.starts_with('/'))
+        };
+        let mut names: Vec<String> = Vec::new();
+        for held in self.signoffs.keys().filter(here) {
+            for mark in &self.signoffs[held] {
+                let name = format!("{} ({})", mark.name, mark.initials);
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+        names
+    }
+
+    /// The same in words, if anybody did: these sign-offs are deleted with it.
+    pub(super) fn signed_by_line(&self, path: &Path) -> Option<AnyElement> {
+        let mut names = self.signed_by(path);
+        if names.len() > NAMES_TOLD {
+            names.truncate(NAMES_TOLD);
+            names.push("…".to_owned());
+        }
+        (!names.is_empty()).then(|| {
+            div()
+                .debug_selector(|| "signed-inside".to_owned())
+                .child(small_line(
+                    t!("project.delete_signed", who = names.join(", ")).into_owned(),
                 ))
                 .into_any_element()
         })

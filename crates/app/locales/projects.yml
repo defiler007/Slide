@@ -3300,6 +3300,23 @@ project.delete_confirm:
   pl: "Przenieść %{name} do Kosza?"
   uk: "Перемістити %{name} в кошик?"
   el-GR: "Μετακίνηση του %{name} στον Κάδο;"
+project.delete_signed:
+  en: "Signed off by %{who}. The sign-offs go with it."
+  zh-TW: "簽核者：%{who}。簽核會一併刪除。"
+  zh-CN: "签核者：%{who}。签核会一并删除。"
+  de: "Abgezeichnet von %{who}. Die Abzeichnungen werden mit gelöscht."
+  es: "Firmado por %{who}. Las firmas se borran con ello."
+  pt-BR: "Assinado por %{who}. As assinaturas são excluídas junto."
+  ja: "サインオフ: %{who}。サインオフも一緒に削除されます。"
+  ru: "Подписали: %{who}. Подписи удаляются вместе с элементом."
+  fr: "Signé par %{who}. Les signatures sont supprimées avec lui."
+  ko: "서명: %{who}. 서명도 함께 삭제됩니다."
+  th: "ลงนามโดย %{who} การลงนามจะถูกลบไปด้วย"
+  vi: "Ký bởi %{who}. Chữ ký sẽ bị xóa cùng."
+  it: "Firmato da %{who}. Le firme vengono eliminate insieme."
+  pl: "Podpisali: %{who}. Podpisy zostaną usunięte razem z tym elementem."
+  uk: "Підписали: %{who}. Підписи видаляються разом з елементом."
+  el-GR: "Υπογραφή από %{who}. Οι υπογραφές διαγράφονται μαζί του."
 project.delete_yes:
   en: Move to Recycle Bin
   zh-TW: 移到資源回收筒

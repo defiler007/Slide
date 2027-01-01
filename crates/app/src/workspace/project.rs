@@ -10488,6 +10488,7 @@ impl ProjectPane {
         // What nobody can see is not to go without a word.
         let ask = !recycle
             || self.hidden_inside(&path) > 0
+            || !self.signed_by(&path).is_empty()
             || SettingsStore::try_global(cx)
                 .is_some_and(|store| store.read(cx).settings.confirm_recycle);
         if ask {
@@ -13015,6 +13016,7 @@ impl ProjectPane {
                         .gap(theme::s_8())
                         .child(asked)
                         .children(self.hidden_inside_line(&path))
+                        .children(self.signed_by_line(&path))
                         .child(
                             div()
                                 .flex()
@@ -13704,9 +13706,7 @@ fn error_text(error: &arke_project::Error) -> String {
         }
         Error::ProjectExists(_) => t!("project.exists").to_string(),
         Error::SignedLocked => t!("project.list_signed").to_string(),
-        Error::SignedStays(path) => {
-            t!("project.signed_stays", name = item_name(path)).into_owned()
-        }
+        Error::SignedStays(path) => t!("project.signed_stays", name = item_name(path)).into_owned(),
         Error::UnlockRefused => t!("project.unlock_refused").to_string(),
         Error::ReasonRequired => t!("project.unlock_reason_needed").to_string(),
         Error::SamePerson => t!("project.same_person").to_string(),

@@ -681,6 +681,26 @@ fn deleting_a_folder_tells_of_hidden_items(cx: &mut TestAppContext) {
     assert!(is_drawn(cx, "project-confirm-delete".into()));
 }
 
+/// What is signed is not deleted without a word of who signed it, be it in a folder.
+#[gpui::test]
+fn deleting_a_folder_tells_who_signed_in_it(cx: &mut TestAppContext) {
+    let audit = audit();
+    let me = project_actor();
+    let root = &audit.project.root;
+    let papers = arke_project::docs_dir(root).join("Papers");
+    let count = papers.join("count.txt");
+    arke_project::set_sign_mark(root, &count, &me, "preparer", true).unwrap();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, audit.dir.path(), &audit.project);
+    cx.update(|window, _| window.activate_window());
+    wait_for_row(cx, "project-row-Papers");
+    press_drawn(cx, "project-row-Papers".into());
+    cx.simulate_keystrokes("delete");
+    let_refresh(cx);
+    assert!(papers.exists(), "asked first");
+    assert!(is_drawn(cx, "project-confirm-delete".into()));
+    assert!(is_drawn(cx, "signed-inside".into()));
+}
+
 /// A rule whose condition went with the old kind of answer says so.
 #[gpui::test]
 fn a_condition_that_cannot_be_met_is_told_of(cx: &mut TestAppContext) {
