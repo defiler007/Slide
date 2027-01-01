@@ -171,7 +171,7 @@ fn a_switch_that_would_change_a_total_is_not_made() {
         why.contains("the total 1,000 in row 3 of a table (=SUM(ABOVE)) would become 2.200,50"),
         "{why}"
     );
-    assert!(session.doc == before);
+    assert_eq!(session.doc, before);
 }
 
 /// One that was left as it was is the same number after a switch, and still left.

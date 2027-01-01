@@ -229,8 +229,7 @@ struct Tied {
     damaged: Vec<String>,
     /// The project that the report lies in, if that is another one.
     elsewhere: Option<Elsewhere>,
-    /// It was said that some cells have an old value.
-    has_old: bool,
+    said: Said,
     /// Something in `now` is not in the document yet.
     is_fresh: bool,
     /// What was said of the file, as it cannot hold all of the cells.
@@ -243,7 +242,14 @@ struct Tied {
     waiting: Option<CharProps>,
     /// The totals in tables that were left as they were.
     left: Vec<Left>,
-    /// It was said that there are some.
+}
+
+/// What was said of the document already.
+#[derive(Default)]
+struct Said {
+    /// Some cells have an old value.
+    has_old: bool,
+    /// Some totals were left as they were.
     has_left: bool,
 }
 
@@ -527,6 +533,7 @@ impl Joint {
         }
     }
 
+    /// The marks in `window`.
     fn marks(&self, app: &mut WordApp, ctx: &egui::Context, window: ViewportId) -> Option<Marks> {
         // Then something else is drawn in the place of the page.
         let is_covered = app.ui.backstage || app.session.md_source.is_some();
@@ -540,14 +547,7 @@ impl Joint {
         let places = now.as_ref().unwrap_or(&self.places);
         let tied = self.here()?;
         let doc = &app.session.doc;
-        // Where they were a moment ago, unless there is something else now.
-        let left = tied.left.iter().filter(|left| {
-            let object = doc
-                .para_at(&left.at)
-                .and_then(|para| para.object_at(left.at.off));
-            matches!(object, Some(InlineObject::Field { instr, .. }) if *instr == left.formula)
-        });
-        let left: Vec<(Pos, &Left)> = left.map(|left| (left.at.clone(), left)).collect();
+        let left = tied.left_in(doc);
         if places.is_empty() && left.is_empty() {
             return None;
         }
@@ -557,21 +557,14 @@ impl Joint {
         let mouse = mouse.filter(|_| !app.canvas.context_menu_open);
         // With the white space hidden, headers are not on the page, though they have a place there.
         let look = &app.session.view;
-        let parts = &app.session.doc.parts;
-        let is_edge = |story: StoryRef| match story {
-            StoryRef::Part(id) => parts
-                .get(&id)
-                .is_some_and(|part| matches!(part.kind, PartKind::Header | PartKind::Footer)),
-            StoryRef::Body => false,
-        };
         let is_cut = look.hide_white_space
             && look.mode == ViewMode::Print
             && app.session.sel.focus.story == StoryRef::Body;
         let places = places.iter().map(|(id, at)| (at, Ok(id)));
-        let left = left.iter().map(|(at, left)| (at, Err(*left)));
+        let left = left.iter().map(|left| (&left.at, Err(*left)));
         let shown: Vec<_> = places
             .chain(left)
-            .filter(|(at, _)| !(is_cut && is_edge(at.story)))
+            .filter(|(at, _)| !(is_cut && is_edge(doc, at.story)))
             .collect();
         let layout = app.session.layout();
         let pages: Vec<usize> = app.canvas.page_rects().map(|(page, _)| page).collect();
@@ -649,7 +642,27 @@ impl Joint {
     }
 }
 
+/// Whether `story` is a header or a footer.
+fn is_edge(doc: &Document, story: StoryRef) -> bool {
+    let StoryRef::Part(id) = story else {
+        return false;
+    };
+    let part = doc.parts.get(&id);
+    part.is_some_and(|part| matches!(part.kind, PartKind::Header | PartKind::Footer))
+}
+
 impl Tied {
+    /// The totals that were left, where they were a moment ago, unless there is something else now.
+    fn left_in(&self, doc: &Document) -> Vec<&Left> {
+        let is_there = |left: &&Left| {
+            let object = doc
+                .para_at(&left.at)
+                .and_then(|para| para.object_at(left.at.off));
+            matches!(object, Some(InlineObject::Field { instr, .. }) if *instr == left.formula)
+        };
+        self.left.iter().filter(is_there).collect()
+    }
+
     fn new(ctx: &egui::Context, style: NumberStyle, read_last: ReadLast) -> std::io::Result<Self> {
         let (tell, updates) = channel();
         let ctx = ctx.clone();
@@ -677,14 +690,13 @@ impl Tied {
             away: None,
             damaged: Vec::new(),
             elsewhere: None,
-            has_old: false,
+            said: Said::default(),
             is_fresh: false,
             loss: None,
             formulas: HashMap::new(),
             trouble: None,
             waiting: None,
             left: Vec::new(),
-            has_left: false,
         })
     }
 
@@ -785,7 +797,7 @@ impl Tied {
         let is_in = |cell: &&Shown| places.iter().any(|(id, _)| *id == cell.id);
         let old = self.now.iter().filter(|cell| cell.gone.is_some());
         let count = old.filter(is_in).count();
-        if std::mem::replace(&mut self.has_old, count > 0) || count == 0 {
+        if std::mem::replace(&mut self.said.has_old, count > 0) || count == 0 {
             return None;
         }
         let (cells, show) = if count == 1 {
@@ -812,7 +824,7 @@ impl Tied {
     /// What to say once a total could not be worked out.
     fn left_news(&mut self) -> Option<String> {
         let count = self.left.len();
-        if std::mem::replace(&mut self.has_left, count > 0) || count == 0 {
+        if std::mem::replace(&mut self.said.has_left, count > 0) || count == 0 {
             return None;
         }
         let what = if count == 1 {

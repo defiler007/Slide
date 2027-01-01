@@ -6,7 +6,9 @@
 
 use reports_cells::{DateOrder, NumberStyle};
 use serde_json::json;
-use wordcraft_doc::{Cell, CharProps, Document, InlineObject, Path, Pos, StoryRef, Table};
+use wordcraft_doc::{
+    Cell, CharProps, Document, InlineObject, Paragraph, Path, Pos, StoryRef, Table,
+};
 use wordcraft_engine::Session;
 
 use crate::testing::Window;
@@ -68,7 +70,7 @@ pub(super) fn report(style: NumberStyle, rows: &[&[&str]]) -> Session {
 pub(super) fn cell_text(session: &Session, row: usize, cell: usize) -> String {
     let table = session.doc.table(StoryRef::Body, &Path(vec![0])).unwrap();
     let blocks = table.rows[row].cells[cell].blocks.iter();
-    let texts = blocks.filter_map(|block| block.as_para().map(|para| para.plain_text()));
+    let texts = blocks.filter_map(|block| block.as_para().map(Paragraph::plain_text));
     texts.collect::<Vec<_>>().join("\n")
 }
 

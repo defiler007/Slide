@@ -660,7 +660,7 @@ impl Sums {
         let is_same = |was: &str, now: &str| {
             let read = (number_in(was, &self.style), number_in(now, &next.style));
             match read {
-                (Some(was), Some(now)) => was == now,
+                (Some(was), Some(now)) => was.total_cmp(&now).is_eq(),
                 // In words, or with others around it.
                 (None, None) => digits(was) == digits(now),
                 _ => false,
@@ -674,8 +674,7 @@ impl Sums {
         let changed = all.find(|(was, now)| match (&was.3, &now.3) {
             // There was no number that could be lost.
             (Shows::Error(_), _) => false,
-            (_, Shows::Error(_)) => true,
-            (Shows::Result(_), Shows::Old(_)) => true,
+            (_, Shows::Error(_)) | (Shows::Result(_), Shows::Old(_)) => true,
             _ => !is_same(&told(was), &told(now)),
         });
         let (was, now) = changed?;
