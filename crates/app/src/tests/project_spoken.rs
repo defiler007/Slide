@@ -299,7 +299,10 @@ fn the_history_opens_from_its_heading(cx: &mut TestAppContext) {
     let screen = Screen::read(cx);
     assert_eq!(node(&screen, "Button", &history).expanded(), Some(true));
     assert!(lines(&screen) > 0, "what happened can be read");
-    screen::collapse(cx, &history);
+    // The lines have the same name as the button.
+    let button = node(&screen, "Button", &history).id();
+    cx.simulate_a11y_action(button, gpui::AccessibleAction::Collapse);
+    cx.run_until_parked();
     assert_eq!(
         node(&Screen::read(cx), "Button", &history).expanded(),
         Some(false)

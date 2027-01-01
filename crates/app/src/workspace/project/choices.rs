@@ -28,6 +28,7 @@ pub(super) struct Choices {
     count: usize,
     first: Option<FocusHandle>,
     one_line: bool,
+    table: bool,
     scrolls: bool,
     scroll: Option<ScrollHandle>,
 }
@@ -35,6 +36,44 @@ pub(super) struct Choices {
 enum Part {
     Choice(Div),
     Other(AnyElement),
+    Line(Line),
+}
+
+/// One line of a table of things to choose from.
+pub(super) struct Line {
+    around: gpui::Div,
+    parts: Vec<Part>,
+}
+
+impl Line {
+    pub(super) const fn new(around: gpui::Div) -> Self {
+        Self {
+            around,
+            parts: Vec::new(),
+        }
+    }
+
+    /// Adds one, in `around`.
+    pub(super) fn choice_in(mut self, around: gpui::Div, choice: Div) -> Self {
+        let parts = vec![Part::Choice(choice)];
+        self.parts.push(Part::Line(Self { around, parts }));
+        self
+    }
+
+    /// Adds something in the line that cannot be chosen.
+    pub(super) fn other(mut self, other: impl IntoElement) -> Self {
+        self.parts.push(Part::Other(other.into_any_element()));
+        self
+    }
+
+    fn count(&self) -> usize {
+        let count = |part: &Part| match part {
+            Part::Choice(_) => 1,
+            Part::Other(_) => 0,
+            Part::Line(line) => line.count(),
+        };
+        self.parts.iter().map(count).sum()
+    }
 }
 
 /// What stays from one frame to the next.
@@ -57,9 +96,18 @@ impl Choices {
             count: 0,
             first: None,
             one_line: false,
+            table: false,
             scrolls: false,
             scroll: None,
         }
+    }
+
+    /// Adds a line of a table. Left and Right then stay in the line, and Up and Down in the column.
+    pub(super) fn line(mut self, line: Line) -> Self {
+        self.table = true;
+        self.count += line.count();
+        self.parts.push(Part::Line(line));
+        self
     }
 
     /// Adds one. Tab comes to the one that is `on`, if any is.
@@ -105,7 +153,7 @@ impl Choices {
 
 /// Where `key` goes from choice `at`: to its neighbors, to the nearest one in the next line, or to
 /// the ends. `None` if it is not for that.
-fn step(key: &gpui::Keystroke, at: usize, places: &[Bounds<Pixels>]) -> Option<usize> {
+fn step(key: &gpui::Keystroke, at: usize, places: &[Bounds<Pixels>], table: bool) -> Option<usize> {
     if key.modifiers.modified() {
         return None;
     }
@@ -126,6 +174,7 @@ fn step(key: &gpui::Keystroke, at: usize, places: &[Bounds<Pixels>]) -> Option<u
         nearest.map(|(ix, _)| ix)
     };
     Some(match key.key.as_str() {
+        name if table => return step_in_table(name, at, places),
         "right" => (at + 1).min(last),
         "left" => at.saturating_sub(1),
         "down" => line(true).unwrap_or(at),
@@ -134,6 +183,26 @@ fn step(key: &gpui::Keystroke, at: usize, places: &[Bounds<Pixels>]) -> Option<u
         "end" => last,
         _ => return None,
     })
+}
+
+/// [`step`] in a table, where each line has its columns. At its edge it stays.
+fn step_in_table(key: &str, at: usize, places: &[Bounds<Pixels>]) -> Option<usize> {
+    let from = places.get(at)?.center();
+    let across = |ix: &usize| f32::from(places[*ix].center().x - from.x);
+    let down = |ix: &usize| f32::from(places[*ix].center().y - from.y);
+    let all = || 0..places.len();
+    let line = || all().filter(|ix| down(ix).abs() <= 4.);
+    let column = || all().filter(|ix| across(ix).abs() <= 4.);
+    let to = match key {
+        "right" => line().find(|ix| across(ix) > 4.),
+        "left" => line().rfind(|ix| across(ix) < -4.),
+        "down" => column().find(|ix| down(ix) > 4.),
+        "up" => column().rfind(|ix| down(ix) < -4.),
+        "home" => line().next(),
+        "end" => line().next_back(),
+        _ => return None,
+    };
+    Some(to.unwrap_or(at))
 }
 
 impl RenderOnce for Choices {
@@ -167,17 +236,9 @@ impl RenderOnce for Choices {
                 .collect();
             (stops, Rc::clone(&kept.places), kept.scroll.clone())
         });
-        let one_line = self.one_line;
+        let (one_line, table) = (self.one_line, self.table);
         let mut next = 0;
-        let mut parts: Vec<AnyElement> = Vec::with_capacity(self.parts.len() + 2);
-        for part in self.parts {
-            let choice = match part {
-                Part::Choice(choice) => choice,
-                Part::Other(other) => {
-                    parts.push(other);
-                    continue;
-                }
-            };
+        let mut draw = |choice: Div| {
             let at = next;
             next += 1;
             let (stops, places, drawn) =
@@ -187,7 +248,7 @@ impl RenderOnce for Choices {
                     *place = bounds;
                 }
             };
-            let choice = choice
+            choice
                 .track_focus(&stops[at])
                 .key_stop()
                 .relative()
@@ -198,14 +259,16 @@ impl RenderOnce for Choices {
                     if passes || !stops[at].is_focused(window) {
                         return;
                     }
-                    let to = step(&event.keystroke, at, &places.borrow());
+                    let to = step(&event.keystroke, at, &places.borrow(), table);
                     if let Some(stop) = to.and_then(|to| stops.get(to)) {
                         keynav::focus(stop, window, cx);
                         cx.stop_propagation();
                     }
-                });
-            parts.push(choice.into_any_element());
-        }
+                })
+                .into_any_element()
+        };
+        let parts = self.parts.into_iter();
+        let parts: Vec<AnyElement> = parts.map(|part| drawn(part, &mut draw)).collect();
         let around = self.around;
         if !self.scrolls {
             return around.children(parts);
@@ -213,6 +276,18 @@ impl RenderOnce for Choices {
         let scroll = self.scroll.unwrap_or(scroll);
         let around = around.track_scroll(&scroll);
         shown_by(around, &scroll, parts)
+    }
+}
+
+fn drawn(part: Part, draw: &mut dyn FnMut(Div) -> AnyElement) -> AnyElement {
+    match part {
+        Part::Choice(choice) => draw(choice),
+        Part::Other(other) => other,
+        Part::Line(line) => {
+            let parts = line.parts.into_iter();
+            let parts: Vec<AnyElement> = parts.map(|part| drawn(part, draw)).collect();
+            line.around.children(parts).into_any_element()
+        }
     }
 }
 
@@ -256,7 +331,10 @@ mod tests {
                 Bounds::new(at, size(px(16.), px(16.)))
             })
             .collect();
-        let to = |key: &'static str, at| step(&Keystroke::parse(key).unwrap(), at, &places);
+        let go = |key: &'static str, at, table| {
+            step(&Keystroke::parse(key).unwrap(), at, &places, table)
+        };
+        let to = |key, at| go(key, at, false);
         assert_eq!(to("right", 2), Some(3), "on in the next line");
         assert_eq!(to("left", 3), Some(2));
         assert_eq!(to("left", 0), Some(0));
@@ -269,6 +347,18 @@ mod tests {
         assert_eq!((to("home", 4), to("end", 4)), (Some(0), Some(7)));
         assert_eq!(to("ctrl-right", 1), None);
         assert_eq!(to("a", 1), None);
-        assert_eq!(step(&Keystroke::parse("down").unwrap(), 0, &[]), None);
+        assert_eq!(
+            step(&Keystroke::parse("down").unwrap(), 0, &[], false),
+            None
+        );
+
+        // In a table they stay in the line and in the column.
+        let to = |key, at| go(key, at, true);
+        assert_eq!((to("right", 2), to("left", 3)), (Some(2), Some(3)));
+        assert_eq!((to("right", 3), to("left", 5)), (Some(4), Some(4)));
+        assert_eq!((to("down", 1), to("up", 7)), (Some(4), Some(4)));
+        assert_eq!(to("down", 5), Some(5), "nothing is below it in its column");
+        assert_eq!((to("home", 4), to("end", 4)), (Some(3), Some(5)));
+        assert_eq!(to("a", 4), None);
     }
 }

@@ -19,7 +19,7 @@ use super::screen::{self, Screen};
 use super::*;
 
 /// The control the keyboard is on.
-fn place(cx: &mut VisualTestContext) -> String {
+pub(super) fn place(cx: &mut VisualTestContext) -> String {
     screen::connect(cx);
     let screen = Screen::read(cx);
     let held = screen.focus_holder();
@@ -44,15 +44,15 @@ fn in_window(cx: &mut VisualTestContext) -> bool {
 }
 
 /// What is read as focused: in a list that is the row the arrow keys are on.
-fn row(cx: &mut VisualTestContext) -> String {
+pub(super) fn row(cx: &mut VisualTestContext) -> String {
     screen::connect(cx);
     let screen = Screen::read(cx);
     let held = screen.focused();
     held.map_or_default(|node| node.element().to_owned())
 }
 
-/// Tabs to the control whose id begins with `id`.
-fn go(cx: &mut VisualTestContext, id: &str) {
+/// Tabs to the control whose id begins with `id`. In what is one stop, the arrows go on from there.
+pub(super) fn go(cx: &mut VisualTestContext, id: &str) {
     let mut seen = Vec::new();
     for _ in 0..90 {
         let now = place(cx);
@@ -196,7 +196,8 @@ fn sign_offs_are_set_up_by_key(cx: &mut TestAppContext) {
     cx.update(|window, _| window.activate_window());
     go(cx, "bar-setup");
     press(cx, "enter");
-    go(cx, "setup-tab-sign");
+    go(cx, "setup-tab-details");
+    keys(cx, "right");
     press(cx, "enter");
     go(cx, "role-of-");
     press(cx, "enter");
@@ -222,7 +223,8 @@ fn the_setup_scrolls_to_what_has_the_keyboard(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(420.)));
     go(cx, "bar-setup");
     press(cx, "enter");
-    go(cx, "setup-tab-access");
+    go(cx, "setup-tab-details");
+    keys(cx, "right right");
     press(cx, "enter");
     let foot = cx.debug_bounds("project-setup-save").unwrap().top();
     let bottom = |cx: &mut VisualTestContext| cx.debug_bounds("setup-password").unwrap().bottom();

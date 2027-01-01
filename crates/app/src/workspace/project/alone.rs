@@ -206,8 +206,8 @@ impl ProjectPane {
             return;
         }
         match key {
-            "delete" if !self.selected_steps.is_empty() => self.delete_selected_steps(window, cx),
-            "home" | "end" => self.select_end(key == "end", cx),
+            "delete" if self.acts_on_steps(window, cx) => self.delete_selected_steps(window, cx),
+            "home" | "end" => self.select_end(key == "end", true, cx),
             _ => {}
         }
     }

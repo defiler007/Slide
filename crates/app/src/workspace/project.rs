@@ -28,12 +28,14 @@ use gpui::{
 };
 
 mod alone;
+mod areas;
 mod choices;
 mod closing;
 mod codes;
 mod delete_tag;
 mod frame;
 pub(crate) mod history;
+mod leave_setup;
 pub(crate) mod library;
 mod lists;
 mod members;
@@ -47,11 +49,11 @@ mod spoken;
 pub(crate) mod tables;
 mod undo;
 
-use self::choices::{Choices, shown_by};
+use self::areas::{Areas, select_box};
+use self::choices::{Choices, Line, shown_by};
 use self::menu_keys::MenuButton;
 use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
-use self::setup_edits::SetupEdits;
 use self::tables::Tables;
 use self::undo::{Undos, Way, entered};
 use super::TooltipBelowExt as _;
@@ -378,6 +380,9 @@ pub(crate) struct ProjectPane {
     missing: Vec<PathBuf>,
     checks_lost: bool,
     confirm_archive: bool,
+    /// It is asked if the setup may close without its changes.
+    leaving: bool,
+    areas: Areas,
     watch_again: bool,
     open_beat: bool,
     tree_width: Pixels,
@@ -401,6 +406,8 @@ pub(crate) struct ProjectPane {
     column_user_sized: HashSet<String>,
     /// The project has the keyboard focus: its selection is drawn like a focused list's.
     list_focused: bool,
+    /// The keyboard is in the tree beside an open checklist.
+    tree_focused: bool,
     /// Whether it is the page itself, and not something on it, that has the keyboard.
     page_focused: bool,
     column_resize: Option<(String, Pixels, f32)>,
@@ -432,6 +439,8 @@ pub(crate) struct ProjectPane {
     sign_names: Vec<Entity<TextInput>>,
     sign_colors: Vec<Entity<TextInput>>,
     sign_color_subs: Vec<Subscription>,
+    /// Escape in a field of a sign-off role.
+    sign_escapes: Vec<Subscription>,
     rule_frame: frame::Frame,
     integrity: std::collections::BTreeMap<String, arke_project::ItemIntegrity>,
     integrity_token: u64,
@@ -584,6 +593,8 @@ struct DetailInputs {
     address: Entity<TextInput>,
     contacts: Entity<TextInput>,
     purpose: Entity<TextInput>,
+    /// Escape in one of them.
+    escapes: Vec<Subscription>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1707,6 +1718,7 @@ impl ProjectPane {
             column_widths: HashMap::new(),
             column_user_sized: HashSet::new(),
             list_focused: false,
+            tree_focused: false,
             page_focused: false,
             column_resize: None,
             resize_content: None,
@@ -1732,6 +1744,7 @@ impl ProjectPane {
             sign_names: Vec::new(),
             sign_colors: Vec::new(),
             sign_color_subs: Vec::new(),
+            sign_escapes: Vec::new(),
             rule_frame: frame::Frame::default(),
             integrity: std::collections::BTreeMap::new(),
             integrity_token: 0,
@@ -1752,6 +1765,8 @@ impl ProjectPane {
             missing: Vec::new(),
             checks_lost: false,
             confirm_archive: false,
+            leaving: false,
+            areas: Areas::new(cx),
             pressed_error: None,
             pressed_notice: None,
             clicked_row: None,
@@ -2444,6 +2459,10 @@ impl ProjectPane {
                 _ if pane.open_token != token => {}
                 Ok((path, list)) => {
                     pane.show_checklist(path, list, window, cx);
+                    // Opened from the tree, the keys are for its steps now.
+                    if pane.in_tree(window) {
+                        window.focus(&pane.focus, cx);
+                    }
                     cx.notify();
                 }
                 Err(error) => {
@@ -2484,6 +2503,8 @@ impl ProjectPane {
             self.selected_steps.clear();
             self.step_anchor = None;
             self.step_cursor = None;
+            self.areas.forget_steps();
+            self.areas.on_steps = false;
         }
         let field = self.focused_field(window, cx).filter(|_| same_list);
         let mut held = self.hold_checklist_edits(&path, cx);
@@ -3391,7 +3412,9 @@ impl ProjectPane {
     )]
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree_icon_scale = window.scale_factor();
+        self.sync_area(window, cx);
         self.list_focused = self.focus.contains_focused(window, cx);
+        self.tree_focused = self.in_tree(window);
         self.page_focused = self.focus.is_focused(window);
 
         self.tree_limit = self.current_tree_limit(window);
@@ -3504,6 +3527,7 @@ impl ProjectPane {
             body = body.child(self.setup_form(window, cx));
             body = body.children(self.render_role_menu(cx));
             body = body.children(self.render_confirm_archive(cx));
+            body = body.children(self.render_leaving(cx));
             body = body.children(self.over_page(self.render_library_box(window, cx)));
             return body.into_any_element();
         }
@@ -3724,7 +3748,7 @@ impl ProjectPane {
         let tab = self.setup_tab;
         let state = self.project.as_ref().map(|project| &project.state);
         let is_new = state.is_some_and(|state| !state.setup_done);
-        let mut tabs = div()
+        let tabs = div()
             .id("setup-tabs")
             .a11y_lazy(gpui::Role::TabList, || t!("project.setup_title").into())
             .flex()
@@ -3732,6 +3756,7 @@ impl ProjectPane {
             .gap(theme::s_4())
             .px(theme::s_16())
             .pt(theme::s_8());
+        let mut tabs = Choices::new(tabs).in_one_line();
         for (id, label, icon, which) in [
             (
                 "setup-tab-details",
@@ -3759,7 +3784,7 @@ impl ProjectPane {
             ),
         ] {
             let on = tab == which;
-            tabs = tabs.child(
+            tabs = tabs.choice(
                 div()
                     .id(id)
                     .debug_selector(move || id.to_owned())
@@ -3773,7 +3798,6 @@ impl ProjectPane {
                     .flex()
                     .items_center()
                     .gap(theme::s_4())
-                    .key_stop()
                     .child(
                         gpui::svg()
                             .path(icon.path())
@@ -3786,6 +3810,7 @@ impl ProjectPane {
                         pane.setup_scroll.set_offset(gpui::point(px(0.), px(0.)));
                         cx.notify();
                     })),
+                on,
             );
         }
         let form = div()
@@ -4022,7 +4047,7 @@ impl ProjectPane {
                         Button::new("project-setup-close", t!("project.close_setup").to_string())
                             .key_stop()
                             .on_click(move |_, _, cx| {
-                                let _ = close.update(cx, Self::close_settings);
+                                let _ = close.update(cx, Self::leave_settings);
                             }),
                     ),
             )
@@ -4350,13 +4375,7 @@ impl ProjectPane {
             return;
         };
         let root = project.root.clone();
-        let edits = SetupEdits {
-            policies: [self.setup_was.clone(), self.setup.clone()],
-            details: self.read_setup_details(cx),
-            rules: self
-                .collected_sign_rules(cx)
-                .map(|rules| [self.sign_was.clone(), rules]),
-        };
+        let edits = self.setup_edits(cx);
         let actor = actor(cx);
         self.sign_pick = None;
         cx.spawn_in(window, async move |this, cx| {
@@ -4550,17 +4569,19 @@ impl ProjectPane {
         for role in ROLES {
             header = header.child(column().text_center().child(role_label(role)));
         }
-        let mut table = div()
+        let table = div()
             .id("checklist-rights")
+            .a11y_lazy(gpui::Role::Group, || t!("project.rights_title").into())
             .flex()
             .flex_col()
             .overflow_x_scroll()
             .py(theme::s_4())
             .rounded(theme::r_8())
-            .bg(theme::card())
-            .child(header);
+            .bg(theme::card());
+        let mut table = Choices::new(table).other(header);
         for right in ChecklistRight::ALL {
-            let mut row = line().border_t_1().border_color(theme::line()).child(
+            let around = line().border_t_1().border_color(theme::line());
+            let mut row = Line::new(around).other(
                 div()
                     .flex_1()
                     .min_w(theme::scaled_px(180.))
@@ -4572,27 +4593,28 @@ impl ProjectPane {
                 // Without author mode the editing rights do nothing, so they can't be ticked.
                 let usable =
                     !right.needs_author_mode() || rights.ticked(ChecklistRight::AuthorMode, role);
-                row = row.child(
-                    column().child(
-                        Checkbox::new(
-                            SharedString::from(format!("right-{right:?}-{role:?}")),
-                            format!("{}: {}", right_label(right), role_label(role)),
-                            rights.ticked(right, role),
-                        )
-                        .key_stop()
-                        .disabled(!admin || role == Role::Admin || !usable)
-                        .child(div())
-                        .gap(px(0.))
-                        .on_toggle(move |on, _, cx| {
-                            let _ = this.update(cx, |pane, cx| {
-                                pane.setup.set_right(right, role, on);
-                                cx.notify();
-                            });
-                        }),
-                    ),
-                );
+                let open = admin && role != Role::Admin && usable;
+                let tick = Checkbox::new(
+                    SharedString::from(format!("right-{right:?}-{role:?}")),
+                    format!("{}: {}", right_label(right), role_label(role)),
+                    rights.ticked(right, role),
+                )
+                .disabled(!open)
+                .child(div())
+                .gap(px(0.))
+                .on_toggle(move |on, _, cx| {
+                    let _ = this.update(cx, |pane, cx| {
+                        pane.setup.set_right(right, role, on);
+                        cx.notify();
+                    });
+                });
+                row = if open {
+                    row.choice_in(column(), tick.into_div())
+                } else {
+                    row.other(column().child(tick))
+                };
             }
-            table = table.child(row);
+            table = table.line(row);
         }
         div()
             .flex()
@@ -4733,6 +4755,13 @@ impl ProjectPane {
                     .text_color(theme::text_muted())
                     .child(t!("project.role_can").to_string()),
             );
+            let ticks = div()
+                .id(("sign-allows", ix))
+                .a11y_lazy(gpui::Role::Group, || t!("project.role_can").into())
+                .flex()
+                .flex_col()
+                .gap(theme::s_8());
+            let mut ticks = Choices::new(ticks);
             for member_role in [
                 Role::Admin,
                 Role::Author,
@@ -4742,13 +4771,12 @@ impl ProjectPane {
             ] {
                 let on = role.allowed.contains(&member_role);
                 let label = role_label(member_role);
-                card = card.child(
+                ticks = ticks.choice(
                     Checkbox::new(
                         SharedString::from(format!("sign-allow-{ix}-{label}")),
                         label,
                         on,
                     )
-                    .key_stop()
                     .on_toggle({
                         let this = this.clone();
                         move |checked, _, cx| {
@@ -4764,10 +4792,12 @@ impl ProjectPane {
                                 }
                             });
                         }
-                    }),
+                    })
+                    .into_div(),
+                    false,
                 );
             }
-            rows.push(card.into_any_element());
+            rows.push(card.child(ticks).into_any_element());
         }
         rows.push(
             div()
@@ -4834,6 +4864,28 @@ impl ProjectPane {
         cx.notify();
     }
 
+    /// The keys that move through the lines of the history, while it has the keyboard.
+    fn scroll_history(&self, key: &gpui::Keystroke, cx: &mut Context<Self>) {
+        let line = theme::h_row();
+        let page = self.history_scroll.bounds().size.height - line;
+        let end = self.history_scroll.max_offset().y;
+        let mut at = self.history_scroll.offset();
+        let y = match key.key.as_str() {
+            _ if key.modifiers.modified() => return,
+            "down" => at.y - line,
+            "up" => at.y + line,
+            "pagedown" => at.y - page,
+            "pageup" => at.y + page,
+            "home" => px(0.),
+            "end" => Pixels::ZERO - end,
+            _ => return,
+        };
+        at.y = y.max(Pixels::ZERO - end).min(px(0.));
+        self.history_scroll.set_offset(at);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     fn history_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let open = self.history_open;
         let mut col = div()
@@ -4851,6 +4903,11 @@ impl ProjectPane {
                 .max_h(theme::scaled_px(160.))
                 .overflow_y_scroll()
                 .track_scroll(&self.history_scroll)
+                .a11y_lazy(gpui::Role::Group, || t!("project.history").into_owned())
+                .key_stop()
+                .on_key_down(cx.listener(|pane, event: &KeyDownEvent, _, cx| {
+                    pane.scroll_history(&event.keystroke, cx);
+                }))
                 .flex()
                 .flex_col()
                 .gap(theme::s_4());
@@ -5421,6 +5478,9 @@ impl ProjectPane {
         let mut tree_el = div()
             .id("project-tree")
             .debug_selector(|| "project-tree".to_owned())
+            .when(self.checklist.is_some(), |tree| {
+                tree.track_focus(&self.areas.tree)
+            })
             .size_full()
             .overflow_x_scroll()
             .overflow_y_scroll()
@@ -7665,7 +7725,7 @@ impl ProjectPane {
                         .right_0()
                         .bottom(theme::s_2())
                         .child(
-                            row_look(&group, selected, self.list_focused)
+                            row_look(&group, selected, self.tree_has_keys())
                                 .when(drop && !selected, |d| d.bg(theme::signal_wash())),
                         ),
                 )
@@ -7837,6 +7897,7 @@ impl ProjectPane {
             return;
         }
         self.selected = Some(path.to_path_buf());
+        self.areas.on_steps = false;
         self.presented = None;
         self.notice = None;
         if leaves {
@@ -8581,6 +8642,7 @@ impl ProjectPane {
             .id(SharedString::from(format!("step-{}", step.id)))
             .debug_selector(move || selector)
             .map(|row| self.read_step(row, step, picked))
+            .track_focus(&self.areas.step(step.id.clone(), cx).tab_stop(true))
             .key_stop()
             .relative()
             .flex()
@@ -8589,7 +8651,7 @@ impl ProjectPane {
             .py(theme::s_2())
             .rounded(theme::r_row())
             .group(group.clone())
-            .child(row_look(&group, picked, self.list_focused))
+            .child(row_look(&group, picked, self.steps_have_keys()))
             .child(self.measure_step(&step.id))
             .when(dropping && self.step_drop_before, |d| {
                 d.border_t_2().border_color(theme::signal_line())
@@ -8803,25 +8865,27 @@ impl ProjectPane {
             .items_center()
             .gap(theme::s_4())
             .child(
-                step_control(format!("project-step-select-{}", step.id)).child(
-                    Checkbox::new(
-                        SharedString::from(format!("select-{}", step.id)),
-                        format!("{}: {}", t!("project.select_step"), step.code),
-                        picked,
-                    )
-                    .key_stop()
-                    .child(div())
-                    .gap(px(0.))
-                    .on_toggle(move |_, window, cx| {
-                        let step_id = step_id.clone();
-                        let shift = window.modifiers().shift;
-                        let _ = this.update(cx, |pane, cx| {
-                            pane.step_menu = None;
-                            pane.select_step_click(step_id, true, shift);
-                            cx.notify();
-                        });
-                    }),
-                ),
+                step_control(format!("project-step-select-{}", step.id))
+                    .track_focus(&self.areas.step(select_box(&step.id), cx))
+                    .child(
+                        Checkbox::new(
+                            SharedString::from(select_box(&step.id)),
+                            format!("{}: {}", t!("project.select_step"), step.code),
+                            picked,
+                        )
+                        .key_stop()
+                        .child(div())
+                        .gap(px(0.))
+                        .on_toggle(move |_, window, cx| {
+                            let step_id = step_id.clone();
+                            let shift = window.modifiers().shift;
+                            let _ = this.update(cx, |pane, cx| {
+                                pane.step_menu = None;
+                                pane.select_step_click(step_id, true, shift);
+                                cx.notify();
+                            });
+                        }),
+                    ),
             )
             .child(step_mark(format!("step-rule-{}", step.id), rule))
             .when(self.show_all_steps, |d| {
@@ -9572,6 +9636,7 @@ impl ProjectPane {
         self.rename_starting = false;
         self.error = None;
         self.confirm_archive = false;
+        self.leaving = false;
         self.notice = None;
         self.conflict = None;
         self.end_search(cx);
@@ -9591,7 +9656,8 @@ impl ProjectPane {
             "down" => true,
             _ => return false,
         };
-        if self.checklist.is_none() || mods.control || mods.alt || mods.platform {
+        let tree = self.checklist.is_none() || self.in_tree(window);
+        if tree || mods.control || mods.alt || mods.platform {
             return false;
         }
         // A field in a step passes on the arrows it has no line of its own for.
@@ -9638,6 +9704,8 @@ impl ProjectPane {
     fn escape_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tag_dialog.is_some() {
             self.close_tag_dialog(window, cx);
+        } else if self.escape_leaves_setup() {
+            self.leave_settings(cx);
         } else {
             let step = self.left_table(window);
             self.close_library_box(window, cx);
@@ -9671,6 +9739,7 @@ impl ProjectPane {
         }
         if ctrl && key.eq_ignore_ascii_case("a") && self.checklist.is_some() {
             self.select_all_steps(cx);
+            self.keys_to_page(window, cx);
             return;
         }
         if let Some(way) = Way::of(event) {
@@ -9696,24 +9765,7 @@ impl ProjectPane {
             }
             return;
         }
-        if ctrl && key.eq_ignore_ascii_case("c") {
-            self.copy_selected(false, cx);
-            return;
-        }
-        if ctrl && key.eq_ignore_ascii_case("x") {
-            self.copy_selected(true, cx);
-            return;
-        }
-        if ctrl && key.eq_ignore_ascii_case("v") {
-            self.paste_clip(window, cx);
-            return;
-        }
-        if key == "delete" && !mods.modified() {
-            if self.checklist.is_some() && !self.selected_steps.is_empty() {
-                self.delete_selected_steps(window, cx);
-            } else if let Some(path) = self.selected.clone() {
-                self.delete_selected(path, window, cx);
-            }
+        if self.changing_key(event, window, cx) {
             return;
         }
         if self.item_facts_key(event, window, cx) {
@@ -9722,21 +9774,23 @@ impl ProjectPane {
         // On a button it presses that.
         if key == "enter"
             && !mods.modified()
-            && self.focus.is_focused(window)
+            && self.on_page(window)
             && let Some(path) = self.selected.clone()
         {
             let is_dir = self.path_is_dir(&path);
             self.open_tree_item(&path, is_dir, window, cx);
             return;
         }
-        let in_tree = !mods.modified() && self.checklist.is_none();
+        let in_tree = !mods.modified() && (self.checklist.is_none() || self.in_tree(window));
         if in_tree && (key == "up" || key == "down") {
-            self.keys_to_page(window, cx);
+            if !self.in_tree(window) {
+                self.keys_to_page(window, cx);
+            }
             self.move_tree_selection(key == "down", cx);
             return;
         }
         if (key == "home" || key == "end") && !mods.modified() {
-            self.select_end(key == "end", cx);
+            self.select_end(key == "end", !in_tree, cx);
             return;
         }
         if in_tree && key == "left" {
@@ -9752,6 +9806,55 @@ impl ProjectPane {
         }
     }
 
+    /// Delete, and the keys to copy, cut and paste. They ask nothing, so they do something only
+    /// where the keyboard is. Whether it was one of them.
+    fn changing_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = event.keystroke.key.to_ascii_lowercase();
+        let mods = &event.keystroke.modifiers;
+        let ctrl = mods.control && !mods.shift && !mods.alt;
+        let on_item = self.acts_on_item(window);
+        match key.as_str() {
+            "c" | "x" if ctrl => {
+                if on_item {
+                    self.copy_selected(key == "x", cx);
+                }
+            }
+            "v" if ctrl => {
+                if on_item {
+                    self.paste_clip(window, cx);
+                }
+            }
+            "delete" if !mods.modified() => {
+                if self.acts_on_steps(window, cx) {
+                    self.delete_selected_steps(window, cx);
+                    self.areas.on_steps = true;
+                } else if let Some(path) = self.selected.clone().filter(|_| on_item)
+                    // One press is for one item: the next one is selected when it is gone.
+                    && !event.is_held
+                {
+                    self.delete_selected(path, window, cx);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether the arrow keys go from row to row of the tree.
+    fn tree_has_keys(&self) -> bool {
+        self.tree_focused || (self.list_focused && self.checklist.is_none())
+    }
+
+    /// Whether they are for the steps of the open checklist.
+    const fn steps_have_keys(&self) -> bool {
+        self.list_focused && !self.tree_focused
+    }
+
     /// Whether what a search found is shown in place of the open checklist: no key may reach its
     /// steps then, as nobody sees what it does.
     pub(super) fn steps_covered(&self, cx: &App) -> bool {
@@ -9765,6 +9868,7 @@ impl ProjectPane {
             || self.role_needed
             || self.pending
             || self.confirm_archive
+            || self.leaving
             || self.confirm_delete.is_some()
             || self.rule_edit.is_some()
             || self.tables.builds()
@@ -9961,8 +10065,8 @@ impl ProjectPane {
     }
 
     /// Home and End: the first or last step of the open checklist, or row of the tree.
-    fn select_end(&mut self, last: bool, cx: &mut Context<Self>) {
-        if self.checklist.is_some() {
+    fn select_end(&mut self, last: bool, in_steps: bool, cx: &mut Context<Self>) {
+        if in_steps {
             self.step_cursor = None;
             self.move_step_selection(!last, false, cx);
         } else {
@@ -11251,7 +11355,7 @@ impl ProjectPane {
                         return;
                     };
                     if held.read(cx).settings_showing() {
-                        held.update(cx, Self::close_settings);
+                        held.update(cx, Self::leave_settings);
                         return;
                     }
                     if held.read(cx).alone {
@@ -11274,7 +11378,7 @@ impl ProjectPane {
                 t!("project.close_setup").to_string(),
                 true,
                 cx,
-                |pane, _, cx| pane.close_settings(cx),
+                |pane, _, cx| pane.leave_settings(cx),
             ));
         } else if self.checklist.is_some() {
             let authoring = self.authoring(cx);
@@ -11580,7 +11684,11 @@ impl ProjectPane {
                         "bar-select-all",
                         t!("project.select_steps").to_string(),
                         Icon::Check,
-                        |pane, _, cx| pane.select_all_steps(cx),
+                        |pane, window, cx| {
+                            pane.select_all_steps(cx);
+                            // What comes next, such as Delete, is for the steps.
+                            pane.keys_to_page(window, cx);
+                        },
                     ))
                     .child(row(
                         "bar-clear-steps",
@@ -12736,7 +12844,7 @@ impl ProjectPane {
                         pane.checklist = None;
                         pane.conflict = None;
                     }
-                    pane.selected = None;
+                    pane.select_beside(&gone);
                     // Without a Recycle Bin it is gone, as the question before it said.
                     pane.notice = recycled.then(|| {
                         let said = t!("project.deleted_recycled");
@@ -12933,6 +13041,8 @@ impl ProjectPane {
                 })
             })
             .collect();
+        let fields = self.sign_names.iter().chain(&self.sign_colors);
+        self.sign_escapes = fields.map(|field| Self::leave_from(field, cx)).collect();
         self.sign_color_subs = self
             .sign_colors
             .iter()
@@ -13020,14 +13130,24 @@ impl ProjectPane {
             return;
         }
         let details = self.setup_details.clone();
-        self.detail_inputs = Some(DetailInputs {
+        let mut inputs = DetailInputs {
             client: detail_field(cx, "project.detail_client", &details.client),
             period: detail_field(cx, "project.detail_period", &details.period),
             address: detail_field(cx, "project.detail_address", &details.address),
             contacts: detail_field(cx, "project.detail_contacts", &details.contacts),
             purpose: detail_field(cx, "project.detail_purpose", &details.purpose),
             was: details,
-        });
+            escapes: Vec::new(),
+        };
+        let fields = [
+            &inputs.client,
+            &inputs.period,
+            &inputs.address,
+            &inputs.contacts,
+            &inputs.purpose,
+        ];
+        inputs.escapes = fields.map(|field| Self::leave_from(field, cx)).into();
+        self.detail_inputs = Some(inputs);
     }
 
     fn setup_detail_rows(&self, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {

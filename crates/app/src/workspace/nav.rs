@@ -352,7 +352,7 @@ impl Workspace {
                 .and_then(|tab| tab.project.clone())
             && pane.read(cx).settings_showing()
         {
-            pane.update(cx, super::project::ProjectPane::close_settings);
+            pane.update(cx, super::project::ProjectPane::leave_settings);
             return;
         }
         if Self::across_tabs(cx) && self.next_step(back, cx).is_some() {

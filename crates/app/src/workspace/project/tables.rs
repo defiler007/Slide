@@ -696,6 +696,7 @@ impl ProjectPane {
     ) -> bool {
         let used = self.size_key(event, window, cx)
             || (!self.steps_covered(cx)
+                && !self.in_tree(window)
                 && (self.cell_key(event, window, cx) || self.enter_table_key(event, window, cx)));
         if used {
             // Or the letter that begins an entry would be typed in it a second time.

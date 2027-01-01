@@ -194,7 +194,7 @@ impl ProjectPane {
 
     /// Whether the arrow keys go from row to row of the tree, and not from step to step.
     fn reads_tree(&self) -> bool {
-        self.page_focused && self.checklist.is_none()
+        self.tree_focused || (self.page_focused && self.checklist.is_none())
     }
 
     /// Tells what a step's row is: its code and text, and whether it is selected.

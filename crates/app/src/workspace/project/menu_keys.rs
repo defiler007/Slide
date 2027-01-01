@@ -300,7 +300,8 @@ impl ProjectPane {
         if !is_menu_key(event) || self.editing_text(window, cx) {
             return false;
         }
-        if let Some(step) = self.menu_step().filter(|_| !self.steps_covered(cx)) {
+        let in_steps = !self.in_tree(window) && !self.steps_covered(cx);
+        if let Some(step) = self.menu_step().filter(|_| in_steps) {
             self.open_step_menu_by_key(step, cx);
         } else if !self.alone {
             self.open_tree_menu_by_key(cx);
@@ -457,6 +458,7 @@ impl ProjectPane {
     /// Whether something on the page waits for an answer, and has the keyboard until then.
     fn asks(&self) -> bool {
         self.confirm_archive
+            || self.leaving
             || self.confirm_delete.is_some()
             || (self.step_type_menu.is_some() && self.tables.converts())
             || (self.menu_keys.by_key && self.tables.styles())
@@ -498,9 +500,10 @@ impl ProjectPane {
             || self.circles_open
     }
 
-    /// Whether `focus` is what the windows over the page are in.
+    /// Whether `focus` is what the windows over the page are in, or the tree, where a name was
+    /// written.
     pub(in crate::workspace) fn is_over(&self, focus: &FocusHandle) -> bool {
-        self.menu_keys.windows.over == *focus
+        self.menu_keys.windows.over == *focus || self.areas.tree == *focus
     }
 
     /// The windows over the page, in what keeps the keyboard while one is open.
