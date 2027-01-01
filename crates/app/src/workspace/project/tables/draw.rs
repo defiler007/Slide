@@ -57,13 +57,6 @@ fn tint(rgb: u32, strength: f32) -> Rgba {
     }
 }
 
-/// Black or white, whichever can be read on `rgb`.
-fn ink_on(rgb: u32) -> Rgba {
-    let part = |shift: u32| f32::from(((rgb >> shift) & 0xff) as u8) / 255.;
-    let light = 0.299_f32.mul_add(part(16), 0.587_f32.mul_add(part(8), 0.114 * part(0)));
-    tag_color(if light > 0.55 { 0x00_0000 } else { 0xff_ffff })
-}
-
 /// The star of a cell that has to be filled in.
 fn wanted_sign() -> impl IntoElement {
     div()
@@ -73,6 +66,28 @@ fn wanted_sign() -> impl IntoElement {
         .text_size(theme::fs_12())
         .text_color(theme::danger())
         .child("*")
+}
+
+/// What is wrong with a cell, as its tip says it: a color and a tip are not for everyone.
+fn cell_state(cell: &GridCell, unread: bool) -> Option<String> {
+    if unread {
+        return Some(t!("table.frozen_unread").into_owned());
+    }
+    if cell.is_misfit() {
+        return Some(t!("table.not_number").into_owned());
+    }
+    match cell.figure {
+        Figure::Fault(fault) => Some(fault_text(fault)),
+        _ => None,
+    }
+}
+
+/// What the star, the color and the tip of a cell say, for who sees none of them. `frozen` is what is
+/// said of a result that a signature keeps.
+fn cell_words(cell: &GridCell, wanted: bool, unread: bool, frozen: Option<String>) -> Vec<String> {
+    let wanted = wanted.then(|| t!("table.required").into_owned());
+    let state = frozen.or_else(|| cell_state(cell, unread));
+    wanted.into_iter().chain(state).collect()
 }
 
 impl Look {
@@ -111,7 +126,7 @@ impl Look {
                 theme::danger()
             }
             (Some(Paint::Rgb(rgb)), _) => tag_color(rgb),
-            (_, Some(Paint::Rgb(rgb))) => ink_on(rgb),
+            (_, Some(Paint::Rgb(rgb))) => theme::ink_on(tag_color(rgb)),
             _ => theme::text(),
         };
         let side = match setup.align {
@@ -864,12 +879,14 @@ impl ProjectPane {
         let style = self.tables.style;
         let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
         let why = frozen.map(|(frozen, now)| self.frozen_text(frozen, &now.shown(shape, &style)));
-        let said = why.clone();
+        let unread = !cell.hidden && worked.is_unread(frame.step, &cell.id);
+        let said = a11y::active().then(|| cell_words(cell, wanted, unread, why.clone()));
         let out = self
             .cell_mouse(id, out, frame.step, cell, cx)
             .a11y_lazy(Role::Cell, move || {
-                let text = format!("{name} {}", figure.shown(shape, &style));
-                said.map_or_else(|| text.clone(), |why| format!("{text}\n{why}"))
+                let mut lines = vec![format!("{name} {}", figure.shown(shape, &style))];
+                lines.extend(said.into_iter().flatten());
+                lines.join("\n")
             })
             .aria_selected(within)
             // The arrow keys go from cell to cell while the page has the keyboard.
@@ -879,7 +896,7 @@ impl ProjectPane {
         if let Some(why) = why {
             return out.tooltip_below(why).into_any_element();
         }
-        if !cell.hidden && worked.is_unread(frame.step, &cell.id) {
+        if unread {
             let why = t!("table.frozen_unread").into_owned();
             return out.tooltip_below(why).into_any_element();
         }
@@ -1283,7 +1300,8 @@ impl ProjectPane {
         };
         let selector = format!("project-table-open-{}", step.id);
         (open > 0).then(|| {
-            div()
+            let text = t!("table.cells_left", count = open).into_owned();
+            let line = div()
                 .debug_selector(move || selector)
                 .flex_none()
                 .text_size(theme::fs_12())
@@ -1292,8 +1310,8 @@ impl ProjectPane {
                 } else {
                     theme::text_muted()
                 })
-                .child(t!("table.cells_left", count = open).into_owned())
-                .into_any_element()
+                .child(text.clone());
+            spoken::text_line(format!("step-open-{}", step.id), line, text)
         })
     }
 }

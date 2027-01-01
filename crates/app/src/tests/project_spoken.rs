@@ -5,7 +5,7 @@
 //! A project as a screen reader has it: what each part of the page is called, the state it is in,
 //! and that it can be used from there.
 
-use arke_project::RuleWhen;
+use arke_project::{Change, Part, RuleWhen, TableEdit};
 
 use super::kit::press;
 use super::project_rules::{audit, open_rules};
@@ -223,6 +223,29 @@ fn the_pages_of_the_setup_are_tabs(cx: &mut TestAppContext) {
     assert_eq!(now.toggled(), Some("True"));
 }
 
+/// What a choice does is written under it, such as that it cannot be undone.
+#[gpui::test]
+fn what_is_explained_in_the_setup_is_read(cx: &mut TestAppContext) {
+    let audit = audit();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, audit.dir.path(), &audit.project);
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(1000.)));
+    screen::connect(cx);
+    let_refresh(cx);
+    press_drawn(cx, "bar-setup".into());
+    press_drawn(cx, "setup-tab-access".into());
+    let screen = read(cx, "who may do what");
+    let archive = node(&screen, "CheckBox", &t!("project.setup_archive"));
+    assert_eq!(archive.description(), t!("project.setup_archive_desc"));
+    drop(screen);
+    press_drawn(cx, "setup-tab-sign".into());
+    let screen = read(cx, "the people");
+    assert!(says(&screen, &t!("project.members_desc")));
+    let me = super::projects::project_actor();
+    let who = format!("{} ({}), {}", me.name, me.initials, me.account);
+    let mut labels = screen.with_role("Label");
+    assert!(labels.any(|label| label.value().starts_with(&who)));
+}
+
 #[gpui::test]
 fn the_tag_window_tells_emojis_and_colors_apart(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -416,6 +439,81 @@ fn a_table_is_read_and_used_cell_by_cell(cx: &mut TestAppContext) {
     press_drawn(cx, format!("table-formula-text-{}", sheet.step));
     let screen = read(cx, "writing in the formula bar");
     assert_eq!(screen.focused().unwrap().label(), "B2");
+}
+
+/// What else only the star, the color and the tip of a cell say.
+#[gpui::test]
+fn a_cell_says_what_is_wanted_and_what_is_wrong(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    sheet.edit(&[
+        TableEdit::Write(vec![(sheet.id("A3"), "=1/0".into())]),
+        TableEdit::Set(Part::Cells(vec![sheet.id("B2")]), Change::Required(true)),
+    ]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(1000.)));
+    screen::connect(cx);
+    let_refresh(cx);
+    let screen = read(cx, "a table with a fault");
+    let cell = |name: &str| {
+        let mut cells = screen.with_role("Cell");
+        let found = cells.find(|cell| cell.label().starts_with(name));
+        found.unwrap().label().to_owned()
+    };
+    let fault = cell("A3 ");
+    assert!(fault.contains(&*t!("table.fault_zero")), "{fault}");
+    let wanted = cell("B2");
+    assert!(wanted.contains(&*t!("table.required")), "{wanted}");
+    let other = cell("A2");
+    assert!(!other.contains(&*t!("table.required")), "{other}");
+}
+
+/// The text of a line that is no control.
+fn says(screen: &Screen, text: &str) -> bool {
+    let mut labels = screen.with_role("Label");
+    labels.any(|label| label.value() == text)
+}
+
+#[gpui::test]
+fn a_step_says_its_tags_and_what_is_to_fill_in(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let who = super::projects::project_actor();
+    let root = &sheet.project.root;
+    for name in ["Cash", "Tax"] {
+        arke_project::save_project_tag(root, &who, None, name, "*", 0).unwrap();
+    }
+    let tags = vec![(sheet.step.clone(), vec![1, 2])];
+    arke_project::set_step_tags(&sheet.list, &tags, None, &who).unwrap();
+    sheet.edit(&[TableEdit::Set(
+        Part::Cells(vec![sheet.id("B2")]),
+        Change::Required(true),
+    )]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(1000.)));
+    screen::connect(cx);
+    let_refresh(cx);
+    let screen = read(cx, "a step with tags");
+    let tags = t!("project.col_tags");
+    assert!(says(&screen, &format!("{tags}: Cash, Tax")));
+    assert!(says(&screen, &t!("table.cells_left", count = 1)));
+}
+
+#[gpui::test]
+fn a_complete_step_says_who_completed_it(cx: &mut TestAppContext) {
+    let audit = audit();
+    let cx = audit.open(cx);
+    screen::connect(cx);
+    let me = super::projects::project_actor();
+    let said = |cx: &mut VisualTestContext| {
+        let screen = Screen::read(cx);
+        let mut labels = screen.with_role("Label");
+        labels.any(|label| label.value().starts_with(&format!("{}, ", me.name)))
+    };
+    assert!(!said(cx));
+    screen::click(cx, &format!("{}: S-0", t!("project.yes")));
+    press_drawn(cx, format!("done-{}", audit.ask));
+    let_refresh(cx);
+    wait_for_row(cx, drawn(format!("project-step-stamp-{}", audit.ask)));
+    assert!(said(cx));
 }
 
 #[gpui::test]

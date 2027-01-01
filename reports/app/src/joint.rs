@@ -26,6 +26,7 @@ use wordcraft_ui_egui::{WordApp, canvas};
 use crate::dialogs::NumbersDialog;
 use crate::known::Known;
 use crate::numbers::{Check, Typed};
+use crate::spoken::Told;
 use crate::{commands, doc_cells, network, opened, totals};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
@@ -247,6 +248,7 @@ pub(crate) struct Joint {
     /// The shares of servers that all of them may look at.
     shares: Vec<String>,
     read_last: ReadLast,
+    told: Told,
 }
 
 impl Joint {
@@ -274,6 +276,7 @@ impl Joint {
             further,
             shares: Vec::new(),
             read_last,
+            told: Told::default(),
         }
     }
 
@@ -464,6 +467,24 @@ impl Joint {
         if let Some(said) = said {
             app.status_long(said);
         }
+    }
+
+    /// Once after each frame: tells assistive programs of the cell that the caret came to.
+    pub(crate) fn tell(&mut self, app: &WordApp, ctx: &egui::Context) {
+        if app.active_viewport() != ctx.viewport_id() {
+            return;
+        }
+        let session = &app.session;
+        let now = (session.document_id(), session.rev());
+        let at = match self.seen {
+            // While it is typed in, and what the cells are is of before that, nothing is new.
+            Some(seen) if seen.0 == now.0 && seen != now => return,
+            Some(seen) if seen == now => doc_cells::at_caret(session),
+            _ => None,
+        };
+        let tied = self.tied.get(&now.0);
+        let at = at.map(|id| (now.0, id));
+        self.told.tell(ctx, at, |id| tied?.told(id));
     }
 
     /// Once after each frame: marks the cells on the page. Nothing of it is in the document.
@@ -859,6 +880,20 @@ impl Tied {
             None => None,
         };
         Some((named(shown, name_of), why))
+    }
+
+    /// What a cell is for who does not see its border: what it is made of, whether it is locked, and
+    /// what is wrong with it. `None` as long as that is not known.
+    fn told(&self, id: &str) -> Option<String> {
+        let (what, why) = self.about(id)?;
+        let is_of = match self.formulas.get(id) {
+            Some(true) => "Formula cell: ",
+            Some(false) => "Linked cell: ",
+            None => "",
+        };
+        let locked = if self.is_locked(id) { ". Locked" } else { "" };
+        let why = why.map_or_else(String::new, |why| format!(". {why}"));
+        Some(format!("{is_of}{what}{locked}{why}"))
     }
 
     fn why(&self, shown: &Shown, gone: Gone, name_of: &dyn Fn(&str) -> Option<String>) -> String {

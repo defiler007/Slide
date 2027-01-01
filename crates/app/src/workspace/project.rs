@@ -3754,7 +3754,9 @@ impl ProjectPane {
                                 set(&mut pane.setup, on);
                                 cx.notify();
                             });
-                        }),
+                        })
+                        .into_div()
+                        .aria_description(desc.clone()),
                 )
                 .child(
                     div()
@@ -6104,7 +6106,7 @@ impl ProjectPane {
                 ..
             }) => (
                 "!".to_owned(),
-                theme::uac_gold(),
+                theme::diff_changed(),
                 t!(
                     "project.status_altered_after",
                     who = sign.name,
@@ -6289,13 +6291,17 @@ impl ProjectPane {
         }
         let tags = self.project.as_ref()?;
         let mut row = div().flex().flex_wrap().gap(theme::s_4());
+        let mut names = Vec::new();
         for id in &step.tags {
             if let Some(tag) = tags.state.tags.iter().find(|tag| tag.id == *id) {
+                names.push(tag.name.as_str());
                 let look = project_tag(tag);
                 row = row.child(look.px(theme::s_6()).text_size(theme::fs_12()));
             }
         }
-        Some(row.into_any_element())
+        let said = format!("{}: {}", column_label("tags"), names.join(", "));
+        let id = format!("step-tags-{}", step.id);
+        Some(spoken::text_line(id, row, said))
     }
 
     fn open_tag_dialog(&mut self, target: TagTarget, window: &mut Window, cx: &mut Context<Self>) {
@@ -8829,6 +8835,8 @@ impl ProjectPane {
                     .collect::<Vec<_>>()
                     .join(", ")
             });
+        // The initials say little to who cannot point at them for the name.
+        let said = who.clone().or_else(|| stamp.clone());
         div()
             .flex()
             .flex_none()
@@ -8872,6 +8880,7 @@ impl ProjectPane {
                     })
                     .text_size(theme::fs_12())
                     .text_color(theme::text_muted())
+                    .when_some(said, |d, said| d.a11y_text_only(move || said))
                     .when_some(who, super::tooltips::TooltipBelowExt::tooltip_below)
                     .children(stamp.map(|text| div().debug_selector(move || selector).child(text))),
             )
