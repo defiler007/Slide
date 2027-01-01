@@ -1,3 +1,4 @@
+// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
 use crate::{
     AssetSource, Bounds, DevicePixels, IsZero, RenderImage, Result, SharedString, Size,
     swap_rgba_pa_to_bgra,

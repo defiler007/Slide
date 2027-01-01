@@ -37,17 +37,17 @@ project.text_answer:
   el-GR: Απάντηση
 project.changed_before_tick:
   en: "Someone else changed this step just before you marked it complete. Look at it again, then mark it."
-  zh-TW: "在您標記完成之前，其他人剛變更了此步驟。請再次查看後再標記。"
-  zh-CN: "在您标记完成之前，其他人刚更改了此步骤。请再次查看后再标记。"
-  de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als erledigt markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
+  zh-TW: "在你標記完成之前，其他人剛變更了此步驟。請再次查看後再標記。"
+  zh-CN: "在你标记完成之前，其他人刚更改了此步骤。请再次查看后再标记。"
+  de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als abgeschlossen markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
   es: "Otra persona cambió este paso justo antes de que usted lo marcara como completado. Revíselo de nuevo y márquelo después."
   pt-BR: "Outra pessoa alterou esta etapa pouco antes de você marcá-la como concluída. Confira de novo e depois marque."
-  ja: "完了にする直前に、他の人がこのステップを変更しました。もう一度確認してから完了にしてください。"
+  ja: "完了にする直前に、他の人がこの手順を変更しました。もう一度確認してから完了にしてください。"
   ru: "Кто-то изменил этот шаг прямо перед тем, как вы отметили его выполненным. Просмотрите его ещё раз и затем отметьте."
   fr: "Quelqu'un d'autre a modifié cette étape juste avant que vous la marquiez comme terminée. Vérifiez-la, puis marquez-la."
   ko: "완료로 표시하기 직전에 다른 사람이 이 단계를 변경했습니다. 다시 확인한 후 표시하세요."
   th: "มีคนอื่นแก้ไขขั้นตอนนี้ก่อนที่คุณจะทำเครื่องหมายว่าเสร็จ ตรวจดูอีกครั้งแล้วจึงทำเครื่องหมาย"
-  vi: "Người khác đã thay đổi bước này ngay trước khi bạn đánh dấu hoàn thành. Hãy xem lại rồi đánh dấu."
+  vi: "Người khác đã thay đổi bước này ngay trước khi bạn đánh dấu hoàn tất. Hãy xem lại rồi đánh dấu."
   it: "Qualcun altro ha modificato questo passaggio poco prima che lo segnassi come completato. Ricontrollalo, poi segnalo."
   pl: "Ktoś inny zmienił ten krok tuż przed oznaczeniem go jako ukończony. Sprawdź go ponownie, a potem oznacz."
   uk: "Хтось змінив цей крок безпосередньо перед тим, як ви позначили його виконаним. Перегляньте його ще раз і тоді позначте."
@@ -77,14 +77,14 @@ project.need_identity:
   es: Indique su nombre e iniciales en Configuración › Proyectos de Slide antes de abrir un proyecto.
   pt-BR: Defina seu nome e iniciais em Configurações › Projetos do Slide antes de abrir um projeto.
   ja: プロジェクトを開く前に、設定 › Slide プロジェクトで名前とイニシャルを設定してください。
-  ru: Перед открытием проекта укажите имя и инициалы в Параметры › Проекты Slide.
+  ru: Перед открытием проекта укажите имя и инициалы в разделе Параметры › Проекты Slide.
   fr: Indiquez votre nom et vos initiales dans Paramètres › Projets Slide avant d'ouvrir un projet.
   ko: 프로젝트를 열기 전에 설정 › Slide 프로젝트에서 이름과 이니셜을 지정하세요.
   th: ตั้งชื่อและอักษรย่อใน การตั้งค่า › โปรเจกต์ Slide ก่อนเปิดโปรเจกต์
   vi: Đặt tên và chữ viết tắt trong Cài đặt › Dự án Slide trước khi mở dự án.
   it: Imposta nome e iniziali in Impostazioni › Progetti Slide prima di aprire un progetto.
   pl: Przed otwarciem projektu ustaw imię i inicjały w Ustawienia › Projekty Slide.
-  uk: Перед відкриттям проєкту вкажіть ім’я та ініціали в Параметри › Проєкти Slide.
+  uk: Перед відкриттям проєкту вкажіть ім’я та ініціали у розділі Налаштування › Проєкти Slide.
   el-GR: Ορίστε όνομα και αρχικά στις Ρυθμίσεις › Έργα Slide πριν ανοίξετε ένα έργο.
 project.role_pending:
   en: Your role is waiting for an administrator to approve it.
@@ -179,14 +179,14 @@ project.initials_taken:
   es: "Otra persona de este proyecto ya usa estas iniciales. Elija otras en Configuración › Proyectos de Slide."
   pt-BR: "Outra pessoa neste projeto já usa estas iniciais. Escolha outras em Configurações › Projetos do Slide."
   ja: "このイニシャルは、このプロジェクトの別の人がすでに使っています。設定 › Slide プロジェクトで別のものにしてください。"
-  ru: "Эти инициалы уже использует другой участник проекта. Выберите другие в Параметры › Проекты Slide."
+  ru: "Эти инициалы уже использует другой участник проекта. Выберите другие в разделе Параметры › Проекты Slide."
   fr: "Une autre personne de ce projet utilise déjà ces initiales. Choisissez-en d'autres dans Paramètres › Projets Slide."
   ko: "이 프로젝트의 다른 사람이 이미 이 이니셜을 쓰고 있습니다. 설정 › Slide 프로젝트에서 다른 이니셜을 선택하세요."
   th: "มีคนอื่นในโปรเจกต์นี้ใช้อักษรย่อนี้แล้ว เลือกอักษรย่ออื่นใน การตั้งค่า › โปรเจกต์ Slide"
   vi: "Người khác trong dự án này đã dùng chữ viết tắt này. Chọn chữ khác trong Cài đặt › Dự án Slide."
   it: "Un'altra persona in questo progetto usa già queste iniziali. Scegline altre in Impostazioni › Progetti Slide."
   pl: "Inna osoba w tym projekcie używa już tych inicjałów. Wybierz inne w Ustawienia › Projekty Slide."
-  uk: "Ці ініціали вже використовує інший учасник проєкту. Виберіть інші в Параметри › Проєкти Slide."
+  uk: "Ці ініціали вже використовує інший учасник проєкту. Виберіть інші у розділі Налаштування › Проєкти Slide."
   el-GR: "Κάποιος άλλος σε αυτό το έργο έχει ήδη αυτά τα αρχικά. Επιλέξτε άλλα στις Ρυθμίσεις › Έργα Slide."
 project.role_preparer:
   en: Preparer
@@ -212,14 +212,14 @@ project.role_reviewer:
   de: Prüfer
   es: Revisor
   pt-BR: Revisor
-  ja: レビュー担当
+  ja: レビュー担当者
   ru: Проверяющий
   fr: Réviseur
   ko: 검토자
-  th: ผู้ตรวจทาน
-  vi: Người soát
+  th: ผู้สอบทาน
+  vi: Người soát xét
   it: Revisore
-  pl: Recenzent
+  pl: Sprawdzający
   uk: Перевіряльник
   el-GR: Ελεγκτής
 project.role_author:
@@ -409,11 +409,45 @@ project.history:
   pl: Historia
   uk: Історія
   el-GR: Ιστορικό
+project.history_unread:
+  en: "Entries of the history that cannot be read: %{count}"
+  zh-TW: "無法讀取的歷程記錄數：%{count}"
+  zh-CN: "无法读取的历史记录数：%{count}"
+  de: "Einträge des Verlaufs, die nicht gelesen werden können: %{count}"
+  es: "Entradas del historial que no se pueden leer: %{count}"
+  pt-BR: "Entradas do histórico que não podem ser lidas: %{count}"
+  ja: "読み取れない履歴の件数: %{count}"
+  ru: "Записи журнала, которые не удаётся прочитать: %{count}"
+  fr: "Entrées de l'historique illisibles : %{count}"
+  ko: "읽을 수 없는 기록 항목 수: %{count}"
+  th: "จำนวนรายการประวัติที่อ่านไม่ได้: %{count}"
+  vi: "Số mục lịch sử không đọc được: %{count}"
+  it: "Voci della cronologia che non si possono leggere: %{count}"
+  pl: "Wpisy historii, których nie można odczytać: %{count}"
+  uk: "Записи історії, які не вдається прочитати: %{count}"
+  el-GR: "Εγγραφές του ιστορικού που δεν διαβάζονται: %{count}"
+project.history_failed:
+  en: "The history cannot be read: %{why}"
+  zh-TW: "無法讀取歷程：%{why}"
+  zh-CN: "无法读取历史：%{why}"
+  de: "Der Verlauf kann nicht gelesen werden: %{why}"
+  es: "No se puede leer el historial: %{why}"
+  pt-BR: "Não é possível ler o histórico: %{why}"
+  ja: "履歴を読み取れません: %{why}"
+  ru: "Не удаётся прочитать журнал: %{why}"
+  fr: "Impossible de lire l'historique : %{why}"
+  ko: "기록을 읽을 수 없습니다: %{why}"
+  th: "อ่านประวัติไม่ได้: %{why}"
+  vi: "Không đọc được lịch sử: %{why}"
+  it: "Impossibile leggere la cronologia: %{why}"
+  pl: "Nie można odczytać historii: %{why}"
+  uk: "Не вдається прочитати історію: %{why}"
+  el-GR: "Το ιστορικό δεν διαβάζεται: %{why}"
 project.complete:
   en: Complete
   zh-TW: 完成
   zh-CN: 完成
-  de: Erledigt
+  de: Abgeschlossen
   es: Completado
   pt-BR: Concluído
   ja: 完了
@@ -464,16 +498,16 @@ project.na:
   en: N/A
   zh-TW: 不適用
   zh-CN: 不适用
-  de: k. A.
+  de: Entfällt
   es: N/A
   pt-BR: N/A
   ja: 該当なし
-  ru: Н/Д
+  ru: Н/П
   fr: S.O.
   ko: 해당 없음
   th: ไม่เกี่ยวข้อง
   vi: Không áp dụng
-  it: N/D
+  it: N/A
   pl: Nd.
   uk: Н/З
   el-GR: Δ/Υ
@@ -561,7 +595,7 @@ project.cancel:
   it: Annulla
   pl: Anuluj
   uk: Скасувати
-  el-GR: Ακύρωση
+  el-GR: Άκυρο
 settings.page_projects:
   en: Slide Projects
   zh-TW: Slide 專案
@@ -583,7 +617,7 @@ settings.group_project_identity:
   en: Your name on completed steps
   zh-TW: 完成步驟時顯示的姓名
   zh-CN: 完成步骤时显示的姓名
-  de: Ihr Name auf erledigten Schritten
+  de: Ihr Name auf abgeschlossenen Schritten
   es: Su nombre en los pasos completados
   pt-BR: Seu nome nas etapas concluídas
   ja: 完了した手順に表示する名前
@@ -620,7 +654,7 @@ settings.project_user_name_desc:
   de: Steht in Projekten, denen Sie ab dann beitreten, auf allem, was Sie erledigen und abzeichnen
   es: Se escribe en lo que completa y firma en los proyectos a los que se una a partir de entonces
   pt-BR: Gravado no que você conclui e assina nos projetos em que entrar a partir de então
-  ja: 以後に参加するプロジェクトで、完了・承認したものに記録されます
+  ja: 以後に参加するプロジェクトで、完了・サインオフしたものに記録されます
   ru: Записывается на том, что вы выполняете и подписываете в проектах, в которые вступите после этого
   fr: Inscrit sur ce que vous terminez et signez dans les projets que vous rejoignez ensuite
   ko: 이후 참여하는 프로젝트에서 완료하거나 서명한 항목에 기록됩니다
@@ -666,7 +700,7 @@ settings.project_initials_desc:
   el-GR: Εμφανίζονται στα ολοκληρωμένα βήματα· ελέγχονται όταν μπαίνετε σε ένα έργο
 settings.project_libraries:
   en: Libraries folder
-  zh-TW: 程式庫資料夾
+  zh-TW: 資料庫資料夾
   zh-CN: 库文件夹
   de: Bibliotheksordner
   es: Carpeta de bibliotecas
@@ -683,7 +717,7 @@ settings.project_libraries:
   el-GR: Φάκελος βιβλιοθηκών
 settings.project_libraries_desc:
   en: Where checklist libraries are kept
-  zh-TW: 檢查清單程式庫的存放位置
+  zh-TW: 檢查清單資料庫的存放位置
   zh-CN: 检查清单库的存放位置
   de: Ort, an dem Checklisten-Bibliotheken liegen
   es: Dónde se guardan las bibliotecas de listas de comprobación
@@ -699,22 +733,22 @@ settings.project_libraries_desc:
   uk: Де зберігаються бібліотеки контрольних списків
   el-GR: Πού φυλάσσονται οι βιβλιοθήκες λιστών ελέγχου
 settings.project_open_here:
-  en: Open a project over the current tab
-  zh-TW: 在目前分頁上開啟專案
-  zh-CN: 在当前标签页上打开项目
-  de: Projekt über der aktuellen Registerkarte öffnen
-  es: Abrir un proyecto sobre la pestaña actual
-  pt-BR: Abrir um projeto sobre a guia atual
-  ja: 現在のタブの上にプロジェクトを開く
-  ru: Открывать проект поверх текущей вкладки
-  fr: Ouvrir un projet par-dessus l'onglet actuel
-  ko: 현재 탭 위에 프로젝트 열기
-  th: เปิดโปรเจกต์ทับแท็บปัจจุบัน
-  vi: Mở dự án trên thẻ hiện tại
-  it: Apri un progetto sopra la scheda corrente
-  pl: Otwieraj projekt nad bieżącą kartą
-  uk: Відкривати проєкт поверх поточної вкладки
-  el-GR: Άνοιγμα έργου πάνω από την τρέχουσα καρτέλα
+  en: Open a project in the current tab
+  zh-TW: 在目前分頁開啟專案
+  zh-CN: 在当前标签页打开项目
+  de: Projekt in der aktuellen Registerkarte öffnen
+  es: Abrir un proyecto en la pestaña actual
+  pt-BR: Abrir um projeto na guia atual
+  ja: 現在のタブでプロジェクトを開く
+  ru: Открывать проект в текущей вкладке
+  fr: Ouvrir un projet dans l'onglet actuel
+  ko: 현재 탭에서 프로젝트 열기
+  th: เปิดโปรเจกต์ในแท็บปัจจุบัน
+  vi: Mở dự án trong thẻ hiện tại
+  it: Apri un progetto nella scheda corrente
+  pl: Otwieraj projekt w bieżącej karcie
+  uk: Відкривати проєкт у поточній вкладці
+  el-GR: Άνοιγμα έργου στην τρέχουσα καρτέλα
 settings.project_open_here_desc:
   en: "Off: a project or checklist opens in a new tab"
   zh-TW: 關閉時，專案或檢查清單會在新分頁開啟
@@ -921,7 +955,7 @@ project.template_default:
   el-GR: Δείγματα φακέλων (Σχεδιασμός, Επιτόπια εργασία, Ολοκλήρωση)
 project.library_import:
   en: Library content
-  zh-TW: 程式庫內容
+  zh-TW: 資料庫內容
   zh-CN: 库内容
   de: Bibliotheksinhalt
   es: Contenido de la biblioteca
@@ -955,7 +989,7 @@ project.library_none:
   el-GR: Κανένα
 project.library_pick:
   en: Choose a library
-  zh-TW: 選擇程式庫
+  zh-TW: 選擇資料庫
   zh-CN: 选择库
   de: Bibliothek wählen
   es: Elegir una biblioteca
@@ -1015,7 +1049,7 @@ project.setup_same_person:
   ru: Один человек может готовить и проверять
   fr: La même personne peut préparer et réviser
   ko: 같은 사람이 작성과 검토를 할 수 있음
-  th: คนเดียวกันสามารถจัดทำและตรวจทานได้
+  th: คนเดียวกันสามารถจัดทำและสอบทานได้
   vi: Cùng một người có thể lập và soát xét
   it: La stessa persona può preparare e revisionare
   pl: Ta sama osoba może przygotować i sprawdzić
@@ -1024,54 +1058,54 @@ project.setup_same_person:
 project.setup_order:
   en: The preparer must sign off before the reviewer
   zh-TW: 編製者必須先於覆核者簽核
-  zh-CN: 编制人必须先于复核人签核
-  de: Der Ersteller muss vor dem Prüfer freigeben
+  zh-CN: 编制者必须先于复核者签核
+  de: Der Ersteller muss vor dem Prüfer abzeichnen
   es: El preparador debe firmar antes que el revisor
   pt-BR: O preparador deve assinar antes do revisor
   ja: 作成者はレビュー担当者より先にサインオフする
-  ru: Исполнитель должен утвердить раньше проверяющего
-  fr: Le préparateur doit viser avant le réviseur
-  ko: 작성자가 검토자보다 먼저 승인해야 함
-  th: ผู้จัดทำต้องลงนามก่อนผู้ตรวจทาน
+  ru: Исполнитель должен подписать раньше проверяющего
+  fr: Le préparateur doit signer avant le réviseur
+  ko: 작성자가 검토자보다 먼저 서명해야 함
+  th: ผู้จัดทำต้องลงนามก่อนผู้สอบทาน
   vi: Người lập phải ký trước người soát xét
   it: Il preparatore deve firmare prima del revisore
-  pl: Przygotowujący musi zatwierdzić przed sprawdzającym
-  uk: Виконавець має затвердити раніше за перевіряльника
-  el-GR: Ο προετοιμαστής πρέπει να εγκρίνει πριν από τον ελεγκτή
+  pl: Przygotowujący musi podpisać przed sprawdzającym
+  uk: Виконавець має підписати раніше за перевіряльника
+  el-GR: Ο προετοιμαστής πρέπει να υπογράψει πριν από τον ελεγκτή
 project.setup_warn:
   en: A change after sign-off shows a warning
   zh-TW: 簽核後的變更會顯示警告
   zh-CN: 签核后的更改会显示警告
-  de: Eine Änderung nach der Freigabe zeigt eine Warnung
+  de: Eine Änderung nach dem Abzeichnen zeigt eine Warnung
   es: Un cambio después de la firma muestra una advertencia
   pt-BR: Uma alteração após a assinatura mostra um aviso
   ja: サインオフ後の変更は警告を表示する
   ru: Изменение после утверждения показывает предупреждение
-  fr: Une modification après visa affiche un avertissement
-  ko: 승인 후 변경 시 경고 표시
+  fr: Une modification après signature affiche un avertissement
+  ko: 서명 후 변경 시 경고 표시
   th: การเปลี่ยนแปลงหลังลงนามจะแสดงคำเตือน
   vi: Thay đổi sau khi ký sẽ hiện cảnh báo
   it: Una modifica dopo la firma mostra un avviso
-  pl: Zmiana po zatwierdzeniu pokazuje ostrzeżenie
-  uk: Зміна після затвердження показує попередження
-  el-GR: Μια αλλαγή μετά την έγκριση εμφανίζει προειδοποίηση
+  pl: Zmiana po podpisaniu pokazuje ostrzeżenie
+  uk: Зміна після підписання показує попередження
+  el-GR: Μια αλλαγή μετά την υπογραφή εμφανίζει προειδοποίηση
 project.setup_unlock:
   en: Anyone may unlock a signed checklist
   zh-TW: 任何人都可以解除已簽核檢查清單的鎖定
   zh-CN: 任何人都可以解锁已签核的检查清单
-  de: Jeder darf eine freigegebene Checkliste entsperren
+  de: Jeder darf eine abgezeichnete Checkliste entsperren
   es: Cualquiera puede desbloquear una lista firmada
   pt-BR: Qualquer pessoa pode desbloquear uma lista assinada
   ja: 誰でもサインオフ済みチェックリストのロックを解除できる
   ru: Любой может разблокировать утверждённый список
-  fr: Tout le monde peut déverrouiller une liste visée
-  ko: 누구나 승인된 체크리스트의 잠금을 해제할 수 있음
+  fr: Tout le monde peut déverrouiller une liste signée
+  ko: 누구나 서명된 체크리스트의 잠금을 해제할 수 있음
   th: ทุกคนสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้ว
   vi: Bất kỳ ai cũng có thể mở khóa danh sách đã ký
   it: Chiunque può sbloccare una checklist firmata
-  pl: Każdy może odblokować zatwierdzoną listę
-  uk: Будь-хто може розблокувати затверджений список
-  el-GR: Οποιοσδήποτε μπορεί να ξεκλειδώσει μια εγκεκριμένη λίστα
+  pl: Każdy może odblokować podpisaną listę
+  uk: Будь-хто може розблокувати підписаний список
+  el-GR: Οποιοσδήποτε μπορεί να ξεκλειδώσει μια υπογεγραμμένη λίστα
 project.setup_reason:
   en: Unlocking needs a reason
   zh-TW: 解除鎖定需要填寫原因
@@ -1173,7 +1207,7 @@ project.setup_intro:
   it: Le cartelle tengono insieme checklist e file ordinari. Le checklist restano sopra gli altri file in ogni cartella. Dopo, l'albero di esempio è pronto e la pagina spiega come aggiungere il tuo.
   pl: Foldery mieszają listy kontrolne i zwykłe pliki. Listy są nad innymi plikami w każdym folderze. Po kontynuacji przykładowe drzewo jest gotowe, a strona podpowiada, jak dodać własne elementy.
   uk: Папки містять і контрольні списки, і звичайні файли. Списки стоять вище за інші файли в кожній папці. Після продовження зразок дерева готовий, і сторінка пояснює, як додати своє.
-  el-GR: Οι φάκελοι κρατούν μαζί λίστες ελέγχου και συνηθισμένα αρχεία. Οι λίστες μένουν πάνω από τα άλλα αρχεία σε κάθε φάκελο. Μετά, το δείγμα δέντρου είναι έτοιμο και η σελίδα εξηγεί πώς να προσθέσετε τα δικά σας.
+  el-GR: Οι φάκελοι κρατούν μαζί λίστες ελέγχου και συνηθισμένα αρχεία. Οι λίστες μένουν πάνω από τα άλλα αρχεία σε κάθε φάκελο. Αφού συνεχίσετε, ένα δέντρο-δείγμα είναι έτοιμο και η σελίδα εξηγεί πώς να προσθέσετε τα δικά σας.
 project.setup_same_person_desc:
   en: One person may both prepare a checklist and review it.
   zh-TW: 同一人可以同時編製並覆核一份檢查清單。
@@ -1185,12 +1219,12 @@ project.setup_same_person_desc:
   ru: Один человек может и подготовить список, и проверить его.
   fr: Une même personne peut préparer une liste et la réviser.
   ko: 한 사람이 체크리스트를 작성하고 검토할 수 있습니다.
-  th: คนเดียวกันสามารถจัดทำและตรวจทานเช็คลิสต์เดียวกันได้
+  th: คนเดียวกันสามารถจัดทำและสอบทานเช็คลิสต์เดียวกันได้
   vi: Một người có thể vừa lập vừa soát xét một danh sách kiểm tra.
   it: La stessa persona può preparare e revisionare una checklist.
   pl: Ta sama osoba może przygotować i sprawdzić listę.
   uk: Одна особа може і підготувати список, і перевірити його.
-  el-GR: Το ίδιο άτομο μπορεί να προετοιμάσει και να ελέγξει μία λίστα.
+  el-GR: Το ίδιο άτομο μπορεί να προετοιμάσει και να ελέγξει μια λίστα.
 project.setup_order_desc:
   en: The reviewer cannot sign off until the preparer has signed off.
   zh-TW: 覆核者必須等編製者簽核後才能簽核。
@@ -1198,15 +1232,15 @@ project.setup_order_desc:
   de: Die prüfende Person kann erst abzeichnen, wenn die erstellende Person abgezeichnet hat.
   es: Quien revisa no puede firmar hasta que quien prepara haya firmado.
   pt-BR: Quem revisa não pode assinar até que quem prepara tenha assinado.
-  ja: レビュー担当者は作成担当者がサインオフするまでサインオフできません。
-  ru: Проверяющий не может подписать, пока не подпишет подготовивший.
+  ja: レビュー担当者は作成者がサインオフするまでサインオフできません。
+  ru: Проверяющий не может подписать, пока не подпишет исполнитель.
   fr: Le réviseur ne peut signer qu'après le préparateur.
   ko: 검토자는 작성자가 서명한 뒤에만 서명할 수 있습니다.
-  th: ผู้ตรวจทานจะลงนามไม่ได้จนกว่าผู้จัดทำจะลงนามก่อน
+  th: ผู้สอบทานจะลงนามไม่ได้จนกว่าผู้จัดทำจะลงนามก่อน
   vi: Người soát xét không thể ký cho đến khi người lập đã ký.
   it: Chi revisiona non può firmare prima di chi prepara.
   pl: Sprawdzający nie może podpisać, zanim nie podpisze przygotowujący.
-  uk: Перевіряючий не може підписати, доки не підпише той, хто готував.
+  uk: Перевіряльник не може підписати, доки не підпише виконавець.
   el-GR: Ο ελεγκτής δεν μπορεί να υπογράψει πριν τον προετοιμαστή.
 project.setup_warn_desc:
   en: "A change after sign-off warns you and keeps the earlier sign-off visible. If this is off, a change made in Slide hides the earlier sign-off without a warning."
@@ -1232,7 +1266,7 @@ project.setup_unlock_desc:
   de: "Jedes Mitglied außer Betrachtern darf eine abgezeichnete Checkliste entsperren."
   es: "Cualquier miembro, salvo los lectores, puede desbloquear una lista firmada."
   pt-BR: "Qualquer membro, exceto visualizadores, pode desbloquear uma lista assinada."
-  ja: "閲覧者以外のメンバーは、署名済みチェックリストのロックを解除できます。"
+  ja: "閲覧者以外のメンバーは、サインオフ済みチェックリストのロックを解除できます。"
   ru: "Любой участник, кроме наблюдателей, может снять блокировку с подписанного списка."
   fr: "Tout membre, sauf les lecteurs, peut déverrouiller une liste signée."
   ko: "열람자를 제외한 모든 구성원이 서명된 체크리스트의 잠금을 풀 수 있습니다."
@@ -1250,7 +1284,7 @@ project.setup_reason_desc:
   es: Al desbloquear se pide un motivo breve.
   pt-BR: Ao desbloquear, pede-se um motivo curto.
   ja: ロック解除には短い理由が必要です。
-  ru: Для снятия блокировки нужен короткий комментарий.
+  ru: Для снятия блокировки нужно кратко указать причину.
   fr: Le déverrouillage demande un court motif.
   ko: 잠금을 풀 때 짧은 이유가 필요합니다.
   th: การปลดล็อกต้องระบุเหตุผลสั้น ๆ
@@ -1258,7 +1292,7 @@ project.setup_reason_desc:
   it: Lo sblocco chiede un breve motivo.
   pl: Odblokowanie wymaga krótkiego powodu.
   uk: Для зняття блокування потрібна коротка причина.
-  el-GR: Το ξεκλείδωμα ζητά έναν σύντομο λόγο.
+  el-GR: Το ξεκλείδωμα ζητά μια σύντομη αιτιολογία.
 project.setup_archive_desc:
   en: Archiving closes the project. It cannot be undone.
   zh-TW: 封存會關閉專案，而且無法復原。
@@ -1316,7 +1350,7 @@ project.setup_lock_desc:
   zh-CN: 关闭时，查看者以外的人都可添加、移动、重命名和删除项目。开启时，只有你选择的角色可以更改树。管理员始终可以。
   de: Ist dies aus, dürfen alle außer Betrachtern Elemente hinzufügen, verschieben, umbenennen und löschen. Ist es an, dürfen nur die gewählten Rollen den Baum ändern. Administratoren dürfen es immer.
   es: Si está desactivado, todos excepto los lectores pueden añadir, mover, renombrar y eliminar. Si está activado, solo los roles elegidos pueden cambiar el árbol. Los administradores siempre pueden.
-  pt-BR: Desligado, todos exceto visualizadores podem adicionar, mover, renomear e excluir. Ligado, só os papéis escolhidos mudam a árvore. Administradores sempre podem.
+  pt-BR: Desligado, todos exceto visualizadores podem adicionar, mover, renomear e excluir. Ligado, só as funções escolhidas mudam a árvore. Administradores sempre podem.
   ja: オフのとき、閲覧者以外は項目の追加、移動、名前変更、削除ができます。オンのとき、選んだ役割だけがツリーを変更できます。管理者は常にできます。
   ru: Если выключено, все, кроме наблюдателей, могут добавлять, перемещать, переименовывать и удалять. Если включено, дерево меняют только выбранные роли. Администраторы могут всегда.
   fr: Désactivé, tout le monde sauf les lecteurs peut ajouter, déplacer, renommer et supprimer. Activé, seuls les rôles choisis peuvent modifier l'arbre. Les administrateurs le peuvent toujours.
@@ -1333,7 +1367,7 @@ project.setup_roles:
   zh-CN: 结构锁定时仍可更改树的角色
   de: Rollen, die den Baum bei Sperre ändern dürfen
   es: Roles que pueden cambiar el árbol mientras está bloqueado
-  pt-BR: Papéis que podem mudar a árvore enquanto ela está bloqueada
+  pt-BR: Funções que podem mudar a árvore enquanto ela está bloqueada
   ja: ロック中でもツリーを変更できる役割
   ru: Роли, которым можно менять дерево при блокировке
   fr: Rôles autorisés à modifier l'arbre pendant le verrouillage
@@ -1382,35 +1416,35 @@ project.setup_role_preparer_desc:
   en: Preparers may change the tree while the structure is locked.
   zh-TW: 結構鎖定時，編製者仍可變更樹狀目錄。
   zh-CN: 结构锁定时，编制者仍可更改树。
-  de: Erstellende dürfen den Baum bei gesperrter Struktur ändern.
+  de: Ersteller dürfen den Baum bei gesperrter Struktur ändern.
   es: Quienes preparan pueden cambiar el árbol mientras la estructura está bloqueada.
   pt-BR: Preparadores podem mudar a árvore enquanto a estrutura está bloqueada.
-  ja: 構成がロックされていても、作成担当者はツリーを変更できます。
-  ru: Подготавливающие могут менять дерево при заблокированной структуре.
+  ja: 構成がロックされていても、作成者はツリーを変更できます。
+  ru: Исполнители могут менять дерево при заблокированной структуре.
   fr: Les préparateurs peuvent modifier l'arbre pendant le verrouillage.
   ko: 구조가 잠겨 있어도 작성자는 트리를 바꿀 수 있습니다.
   th: ผู้จัดทำเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
   vi: Người lập có thể đổi cây khi cấu trúc bị khóa.
   it: Chi prepara può cambiare l'albero mentre la struttura è bloccata.
   pl: Przygotowujący mogą zmieniać drzewo, gdy struktura jest zablokowana.
-  uk: Ті, хто готує, можуть змінювати дерево, коли структуру заблоковано.
+  uk: Виконавці можуть змінювати дерево, коли структуру заблоковано.
   el-GR: Οι προετοιμαστές μπορούν να αλλάζουν το δέντρο όσο η δομή είναι κλειδωμένη.
 project.setup_role_reviewer_desc:
   en: Reviewers may change the tree while the structure is locked.
   zh-TW: 結構鎖定時，覆核者仍可變更樹狀目錄。
   zh-CN: 结构锁定时，复核者仍可更改树。
-  de: Prüfende dürfen den Baum bei gesperrter Struktur ändern.
+  de: Prüfer dürfen den Baum bei gesperrter Struktur ändern.
   es: Quienes revisan pueden cambiar el árbol mientras la estructura está bloqueada.
   pt-BR: Revisores podem mudar a árvore enquanto a estrutura está bloqueada.
   ja: 構成がロックされていても、レビュー担当者はツリーを変更できます。
   ru: Проверяющие могут менять дерево при заблокированной структуре.
   fr: Les réviseurs peuvent modifier l'arbre pendant le verrouillage.
   ko: 구조가 잠겨 있어도 검토자는 트리를 바꿀 수 있습니다.
-  th: ผู้ตรวจทานเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
+  th: ผู้สอบทานเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
   vi: Người soát xét có thể đổi cây khi cấu trúc bị khóa.
   it: Chi revisiona può cambiare l'albero mentre la struttura è bloccata.
   pl: Sprawdzający mogą zmieniać drzewo, gdy struktura jest zablokowana.
-  uk: Перевіряючі можуть змінювати дерево, коли структуру заблоковано.
+  uk: Перевіряльники можуть змінювати дерево, коли структуру заблоковано.
   el-GR: Οι ελεγκτές μπορούν να αλλάζουν το δέντρο όσο η δομή είναι κλειδωμένη.
 project.empty_title:
   en: Set up this project from the tree
@@ -1469,7 +1503,7 @@ project.empty_drag:
   zh-CN: 拖动项目即可重新排列，除非你的角色被锁定结构。
   de: Ziehen Sie Elemente, um sie umzuordnen, sofern die Struktur für Ihre Rolle nicht gesperrt ist.
   es: Arrastre los elementos para reordenarlos, salvo que la estructura esté bloqueada para su rol.
-  pt-BR: Arraste os itens para reorganizá-los, a menos que a estrutura esteja bloqueada para o seu papel.
+  pt-BR: Arraste os itens para reorganizá-los, a menos que a estrutura esteja bloqueada para a sua função.
   ja: 役割に対して構成がロックされていなければ、項目をドラッグして並べ替えられます。
   ru: Перетаскивайте элементы, если структура не заблокирована для вашей роли.
   fr: Faites glisser les éléments pour les réorganiser, sauf si la structure est verrouillée pour votre rôle.
@@ -1706,7 +1740,7 @@ project.own_folder:
   zh-TW: "「%{name}」屬於 Slide 專案。若要使用其中的檔案，請改為開啟專案：按兩下它的 .slide 或 .slidelib 檔案。"
   zh-CN: "“%{name}”属于 Slide 项目。若要使用其中的文件，请改为打开项目：双击它的 .slide 或 .slidelib 文件。"
   de: "„%{name}“ gehört zu einem Slide-Projekt. Um mit den Dateien zu arbeiten, öffnen Sie stattdessen das Projekt: Doppelklicken Sie auf die .slide- oder .slidelib-Datei."
-  es: "«%{name}» pertenece a un proyecto de Slide. Para trabajar con sus archivos, abra el proyecto: haga doble clic en su archivo .slide o .slidelib."
+  es: "“%{name}” pertenece a un proyecto de Slide. Para trabajar con sus archivos, abra el proyecto: haga doble clic en su archivo .slide o .slidelib."
   pt-BR: "“%{name}” pertence a um projeto do Slide. Para trabalhar com os arquivos, abra o projeto: clique duas vezes no arquivo .slide ou .slidelib."
   ja: "「%{name}」は Slide プロジェクトのフォルダーです。ファイルを扱うには、.slide または .slidelib ファイルをダブルクリックしてプロジェクトを開いてください。"
   ru: "«%{name}» принадлежит проекту Slide. Чтобы работать с его файлами, откройте проект: дважды щёлкните его файл .slide или .slidelib."
@@ -1724,7 +1758,7 @@ project.locked:
   zh-CN: 你的角色无法更改这个项目的结构。
   de: Die Projektstruktur ist für Ihre Rolle gesperrt.
   es: La estructura del proyecto está bloqueada para su rol.
-  pt-BR: A estrutura do projeto está bloqueada para o seu papel.
+  pt-BR: A estrutura do projeto está bloqueada para a sua função.
   ja: あなたの役割ではプロジェクト構成はロックされています。
   ru: Структура проекта заблокирована для вашей роли.
   fr: La structure du projet est verrouillée pour votre rôle.
@@ -1754,7 +1788,7 @@ project.is_archived:
   el-GR: "Αυτό το έργο έχει αρχειοθετηθεί. Το Slide δεν αλλάζει τίποτα σε αυτό."
 project.own_role:
   en: "You can't change your own role. Another administrator has to do it."
-  zh-TW: "你無法變更自己的角色，必須由另一位管理員變更。"
+  zh-TW: "你無法變更自己的角色，必須由另一位系統管理員變更。"
   zh-CN: "你无法更改自己的角色，必须由另一位管理员更改。"
   de: "Sie können Ihre eigene Rolle nicht ändern. Das muss ein anderer Administrator tun."
   es: "No puede cambiar su propio rol. Debe hacerlo otro administrador."
@@ -1849,7 +1883,7 @@ project.step_complete:
   fr: "Cette étape est terminée. Décochez-la avant de la modifier."
   ko: "이 단계가 완료되었습니다. 변경하기 전에 완료를 해제하세요."
   th: "ขั้นตอนนี้เสร็จแล้ว ยกเลิกการทำเครื่องหมายก่อนจึงจะแก้ไขได้"
-  vi: "Bước này đã hoàn thành. Hãy bỏ đánh dấu trước khi sửa."
+  vi: "Bước này đã hoàn tất. Hãy bỏ đánh dấu trước khi sửa."
   it: "Questo passaggio è completato. Togli il segno prima di modificarlo."
   pl: "Ten krok jest ukończony. Odznacz go przed zmianą."
   uk: "Цей крок завершено. Зніміть позначку, перш ніж змінювати його."
@@ -1862,14 +1896,14 @@ project.open_list_move:
   es: "Una lista de comprobación abierta no se puede mover. Ciérrela y luego muévala."
   pt-BR: "Uma lista de verificação aberta não pode ser movida. Feche-a e depois mova."
   ja: "開いているチェックリストは移動できません。閉じてから移動してください。"
-  ru: "Открытый чек-лист нельзя переместить. Закройте его, затем переместите."
-  fr: "Une checklist ouverte ne peut pas être déplacée. Fermez-la, puis déplacez-la."
+  ru: "Открытый контрольный список нельзя переместить. Закройте его, затем переместите."
+  fr: "Une liste ouverte ne peut pas être déplacée. Fermez-la, puis déplacez-la."
   ko: "열린 체크리스트는 이동할 수 없습니다. 닫은 다음 이동하세요."
   th: "ไม่สามารถย้ายเช็คลิสต์ที่เปิดอยู่ได้ ปิดแล้วจึงย้าย"
-  vi: "Không thể di chuyển checklist đang mở. Hãy đóng rồi mới di chuyển."
+  vi: "Không thể di chuyển danh sách kiểm tra đang mở. Hãy đóng rồi mới di chuyển."
   it: "Una checklist aperta non può essere spostata. Chiudila e poi spostala."
   pl: "Otwartej listy kontrolnej nie można przenieść. Zamknij ją, a potem przenieś."
-  uk: "Відкритий чекліст не можна перемістити. Закрийте його, а потім перемістіть."
+  uk: "Відкритий контрольний список не можна перемістити. Закрийте його, а потім перемістіть."
   el-GR: "Μια ανοιχτή λίστα ελέγχου δεν μπορεί να μετακινηθεί. Κλείστε την και μετά μετακινήστε την."
 project.close_checklist:
   en: "Close checklist"
@@ -1879,14 +1913,14 @@ project.close_checklist:
   es: "Cerrar lista"
   pt-BR: "Fechar lista"
   ja: "チェックリストを閉じる"
-  ru: "Закрыть чек-лист"
-  fr: "Fermer la checklist"
+  ru: "Закрыть контрольный список"
+  fr: "Fermer la liste"
   ko: "체크리스트 닫기"
   th: "ปิดเช็คลิสต์"
-  vi: "Đóng checklist"
+  vi: "Đóng danh sách kiểm tra"
   it: "Chiudi checklist"
   pl: "Zamknij listę"
-  uk: "Закрити чекліст"
+  uk: "Закрити контрольний список"
   el-GR: "Κλείσιμο λίστας"
 project.close_project:
   en: "Close project"
@@ -1991,7 +2025,7 @@ project.add_from_library:
   uk: "Додати з бібліотеки"
   el-GR: "Προσθήκη από βιβλιοθήκη"
 project.setup_project:
-  en: "Setup project"
+  en: "Set up project"
   zh-TW: "設定專案"
   zh-CN: "设置项目"
   de: "Projekt einrichten"
@@ -2128,16 +2162,16 @@ project.setup_numbers_own:
   el-GR: "Όπως σε κάθε υπολογιστή"
 project.setup_numbers_desc:
   en: "Everyone in the project sees and types them like this, whatever their computer uses. A report of the project asks before it changes. Copies for a spreadsheet are written as on your computer."
-  zh-TW: "專案中的每個人都會以這種寫法檢視和輸入，不受各自電腦設定影響。專案的報告在變更前會先詢問。複製到試算表的內容則依您電腦的寫法。"
-  zh-CN: "项目中的每个人都以这种写法查看和输入，不受各自电脑设置影响。项目的报告在更改前会先询问。复制到电子表格的内容则按您电脑的写法。"
-  de: "Alle im Projekt sehen und schreiben sie so, unabhängig vom eigenen Computer. Ein Bericht des Projekts fragt, bevor er sich ändert. Kopien für eine Tabellenkalkulation folgen deinem Computer."
-  es: "Todos en el proyecto los ven y los escriben así, use lo que use su equipo. Un informe del proyecto pregunta antes de cambiar. Las copias para una hoja de cálculo se escriben como en tu equipo."
+  zh-TW: "專案中的每個人都會以這種寫法檢視和輸入，不受各自電腦設定影響。專案的報告在變更前會先詢問。複製到試算表的內容則依你電腦的寫法。"
+  zh-CN: "项目中的每个人都以这种写法查看和输入，不受各自电脑设置影响。项目的报告在更改前会先询问。复制到电子表格的内容则按你电脑的写法。"
+  de: "Alle im Projekt sehen und schreiben sie so, unabhängig vom eigenen Computer. Ein Bericht des Projekts fragt, bevor er sich ändert. Kopien für eine Tabellenkalkulation folgen Ihrem Computer."
+  es: "Todos en el proyecto los ven y los escriben así, use lo que use su equipo. Un informe del proyecto pregunta antes de cambiar. Las copias para una hoja de cálculo se escriben como en su equipo."
   pt-BR: "Todos no projeto os veem e digitam assim, seja qual for o padrão do computador. Um relatório do projeto pergunta antes de mudar. As cópias para uma planilha são escritas como no seu computador."
   ja: "使用するコンピューターの設定に関係なく、プロジェクトの全員がこの書き方で表示・入力します。プロジェクトのレポートは変更前に確認します。表計算ソフト用のコピーはお使いのコンピューターの書き方になります。"
   ru: "Все в проекте видят и вводят их так, что бы ни было настроено на их компьютере. Отчёт проекта спрашивает, прежде чем измениться. Копии для электронной таблицы записываются как на вашем компьютере."
   fr: "Tous les membres du projet les voient et les saisissent ainsi, quel que soit leur ordinateur. Un rapport du projet demande avant de changer. Les copies pour un tableur suivent votre ordinateur."
   ko: "컴퓨터 설정과 관계없이 프로젝트의 모든 사람이 이 방식으로 보고 입력합니다. 프로젝트의 보고서는 바뀌기 전에 먼저 묻습니다. 스프레드시트용 복사본은 내 컴퓨터의 방식으로 기록됩니다."
-  th: "ทุกคนในโครงการเห็นและพิมพ์แบบนี้ ไม่ว่าคอมพิวเตอร์ของตนจะตั้งไว้อย่างไร รายงานของโครงการจะถามก่อนเปลี่ยน ส่วนสำเนาสำหรับสเปรดชีตจะเขียนตามคอมพิวเตอร์ของคุณ"
+  th: "ทุกคนในโปรเจกต์เห็นและพิมพ์แบบนี้ ไม่ว่าคอมพิวเตอร์ของตนจะตั้งไว้อย่างไร รายงานของโปรเจกต์จะถามก่อนเปลี่ยน ส่วนสำเนาสำหรับสเปรดชีตจะเขียนตามคอมพิวเตอร์ของคุณ"
   vi: "Mọi người trong dự án đều xem và nhập theo cách này, bất kể máy tính của họ dùng gì. Báo cáo của dự án sẽ hỏi trước khi thay đổi. Bản sao cho bảng tính được viết theo máy tính của bạn."
   it: "Tutti nel progetto li vedono e li scrivono così, qualunque cosa usi il loro computer. Un rapporto del progetto chiede prima di cambiare. Le copie per un foglio di calcolo seguono il tuo computer."
   pl: "Wszyscy w projekcie widzą je i wpisują w ten sposób, niezależnie od ustawień komputera. Raport projektu pyta przed zmianą. Kopie do arkusza kalkulacyjnego są zapisywane jak na twoim komputerze."
@@ -2147,8 +2181,8 @@ project.setup_numbers_ask:
   en: "These answers were typed as text and stay as they are. In the new format, formulas read them as something else. Correct them after the change:"
   zh-TW: "這些答案是以文字輸入的，將保持不變。在新的寫法下，公式會將它們解讀為其他內容。請在變更後更正："
   zh-CN: "这些答案是以文字输入的，将保持不变。在新的写法下，公式会将它们理解为其他内容。请在更改后更正："
-  de: "Diese Antworten wurden als Text eingegeben und bleiben, wie sie sind. In der neuen Schreibweise lesen Formeln sie anders. Berichtige sie nach der Änderung:"
-  es: "Estas respuestas se escribieron como texto y se quedan como están. Con el nuevo formato, las fórmulas las leen como otra cosa. Corrígelas después del cambio:"
+  de: "Diese Antworten wurden als Text eingegeben und bleiben, wie sie sind. In der neuen Schreibweise lesen Formeln sie anders. Berichtigen Sie sie nach der Änderung:"
+  es: "Estas respuestas se escribieron como texto y se quedan como están. Con el nuevo formato, las fórmulas las leen como otra cosa. Corríjalas después del cambio:"
   pt-BR: "Estas respostas foram digitadas como texto e ficam como estão. No novo formato, as fórmulas as leem como outra coisa. Corrija-as depois da mudança:"
   ja: "これらの回答は文字として入力されており、そのまま残ります。新しい書き方では、数式が別の値として読み取ります。変更後に修正してください："
   ru: "Эти ответы введены как текст и останутся прежними. В новом формате формулы прочтут их иначе. Исправьте их после изменения:"
@@ -2218,15 +2252,15 @@ project.setup_library_author_desc:
   de: "Autoren können Bibliotheks-Checklisten hinzufügen."
   es: "Los autores pueden añadir listas de la biblioteca."
   pt-BR: "Autores podem adicionar listas da biblioteca."
-  ja: "作成者はライブラリのチェックリストを追加できます。"
-  ru: "Авторы могут добавлять чек-листы из библиотеки."
-  fr: "Les auteurs peuvent ajouter des checklists de bibliothèque."
-  ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
+  ja: "著者はライブラリのチェックリストを追加できます。"
+  ru: "Авторы могут добавлять контрольные списки из библиотеки."
+  fr: "Les auteurs peuvent ajouter des listes de bibliothèque."
+  ko: "저자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้เขียนสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
-  vi: "Tác giả có thể thêm checklist thư viện."
+  vi: "Tác giả có thể thêm danh sách kiểm tra thư viện."
   it: "Gli autori possono aggiungere checklist dalla libreria."
   pl: "Autorzy mogą dodawać listy z biblioteki."
-  uk: "Автори можуть додавати чеклісти з бібліотеки."
+  uk: "Автори можуть додавати контрольні списки з бібліотеки."
   el-GR: "Οι συντάκτες μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.setup_library_preparer_desc:
   en: "Preparers can add library checklists."
@@ -2235,15 +2269,15 @@ project.setup_library_preparer_desc:
   de: "Ersteller können Bibliotheks-Checklisten hinzufügen."
   es: "Los preparadores pueden añadir listas de la biblioteca."
   pt-BR: "Preparadores podem adicionar listas da biblioteca."
-  ja: "作成担当者はライブラリのチェックリストを追加できます。"
-  ru: "Подготовители могут добавлять чек-листы из библиотеки."
-  fr: "Les préparateurs peuvent ajouter des checklists de bibliothèque."
-  ko: "작성 담당자는 라이브러리 체크리스트를 추가할 수 있습니다."
+  ja: "作成者はライブラリのチェックリストを追加できます。"
+  ru: "Исполнители могут добавлять контрольные списки из библиотеки."
+  fr: "Les préparateurs peuvent ajouter des listes de bibliothèque."
+  ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้จัดทำสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
-  vi: "Người lập có thể thêm checklist thư viện."
+  vi: "Người lập có thể thêm danh sách kiểm tra thư viện."
   it: "I preparatori possono aggiungere checklist dalla libreria."
   pl: "Przygotowujący mogą dodawać listy z biblioteki."
-  uk: "Підготовлювачі можуть додавати чеклісти з бібліотеки."
+  uk: "Виконавці можуть додавати контрольні списки з бібліотеки."
   el-GR: "Οι προετοιμαστές μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.setup_library_reviewer_desc:
   en: "Reviewers can add library checklists."
@@ -2253,14 +2287,14 @@ project.setup_library_reviewer_desc:
   es: "Los revisores pueden añadir listas de la biblioteca."
   pt-BR: "Revisores podem adicionar listas da biblioteca."
   ja: "レビュー担当者はライブラリのチェックリストを追加できます。"
-  ru: "Проверяющие могут добавлять чек-листы из библиотеки."
-  fr: "Les relecteurs peuvent ajouter des checklists de bibliothèque."
+  ru: "Проверяющие могут добавлять контрольные списки из библиотеки."
+  fr: "Les réviseurs peuvent ajouter des listes de bibliothèque."
   ko: "검토자는 라이브러리 체크리스트를 추가할 수 있습니다."
-  th: "ผู้ตรวจทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
-  vi: "Người duyệt có thể thêm checklist thư viện."
+  th: "ผู้สอบทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
+  vi: "Người soát xét có thể thêm danh sách kiểm tra thư viện."
   it: "I revisori possono aggiungere checklist dalla libreria."
-  pl: "Recenzenci mogą dodawać listy z biblioteki."
-  uk: "Рецензенти можуть додавати чеклісти з бібліотеки."
+  pl: "Sprawdzający mogą dodawać listy z biblioteki."
+  uk: "Перевіряльники можуть додавати контрольні списки з бібліотеки."
   el-GR: "Οι ελεγκτές μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.menu_copy:
   en: "Copy"
@@ -2389,14 +2423,14 @@ project.checklist_locked:
   es: "Su rol no puede editar esta lista."
   pt-BR: "Sua função não pode editar esta lista."
   ja: "あなたの役割ではこのチェックリストを編集できません。"
-  ru: "Ваша роль не может редактировать этот чек-лист."
-  fr: "Votre rôle ne peut pas modifier cette checklist."
+  ru: "Ваша роль не может редактировать этот контрольный список."
+  fr: "Votre rôle ne peut pas modifier cette liste."
   ko: "이 역할은 이 체크리스트를 편집할 수 없습니다."
   th: "บทบาทของคุณแก้ไขเช็คลิสต์นี้ไม่ได้"
-  vi: "Vai trò của bạn không thể sửa checklist này."
+  vi: "Vai trò của bạn không thể sửa danh sách kiểm tra này."
   it: "Il tuo ruolo non può modificare questa checklist."
   pl: "Twoja rola nie może edytować tej listy."
-  uk: "Ваша роль не може редагувати цей чекліст."
+  uk: "Ваша роль не може редагувати цей контрольний список."
   el-GR: "Ο ρόλος σας δεν μπορεί να επεξεργαστεί αυτή τη λίστα."
 project.library_locked:
   en: "Your role cannot use the project library."
@@ -2423,14 +2457,14 @@ project.library_unset:
   es: "Indique una carpeta de biblioteca en Configuración › Proyectos de Slide."
   pt-BR: "Defina uma pasta de biblioteca em Configurações › Projetos do Slide."
   ja: "設定 › Slide プロジェクトでライブラリフォルダーを指定してください。"
-  ru: "Укажите папку библиотеки в Параметры › Проекты Slide."
+  ru: "Укажите папку библиотеки в разделе Параметры › Проекты Slide."
   fr: "Indiquez un dossier de bibliothèque dans Paramètres › Projets Slide."
   ko: "설정 › Slide 프로젝트에서 라이브러리 폴더를 지정하세요."
   th: "ตั้งโฟลเดอร์ไลบรารีใน การตั้งค่า › โปรเจกต์ Slide"
   vi: "Đặt thư mục thư viện trong Cài đặt › Dự án Slide."
   it: "Imposta una cartella libreria in Impostazioni › Progetti Slide."
   pl: "Ustaw folder biblioteki w Ustawienia › Projekty Slide."
-  uk: "Вкажіть теку бібліотеки в Параметри › Проєкти Slide."
+  uk: "Вкажіть папку бібліотеки у розділі Налаштування › Проєкти Slide."
   el-GR: "Ορίστε φάκελο βιβλιοθήκης στις Ρυθμίσεις › Έργα Slide."
 project.exists:
   en: "That folder already holds a project. Choose another name or location."
@@ -2448,7 +2482,7 @@ project.exists:
   it: "Quella cartella contiene già un progetto. Scegli un altro nome o un'altra posizione."
   pl: "Ten folder zawiera już projekt. Wybierz inną nazwę lub lokalizację."
   uk: "Ця папка вже містить проєкт. Виберіть іншу назву або розташування."
-  el-GR: "Αυτός ο φάκελος περιέχει ήδη ένα έργο. Επιλέξτε άλλο όνομα ή τοποθεσία."
+  el-GR: "Αυτός ο φάκελος περιέχει ήδη ένα έργο. Επιλέξτε άλλο όνομα ή θέση."
 project.list_open:
   en: "Someone else has this checklist open. Rename it once they have closed it."
   zh-TW: "其他人正開啟此檢查清單。請等他們關閉後再重新命名。"
@@ -2462,7 +2496,7 @@ project.list_open:
   ko: "다른 사용자가 이 체크리스트를 열어 두었습니다. 닫은 뒤에 이름을 바꾸세요."
   th: "มีผู้อื่นเปิดเช็คลิสต์นี้อยู่ เปลี่ยนชื่อได้เมื่อปิดแล้ว"
   vi: "Người khác đang mở danh sách này. Hãy đổi tên sau khi họ đóng."
-  it: "Un’altra persona ha aperto questa lista. Rinominarla quando sarà chiusa."
+  it: "Un’altra persona ha aperto questa checklist. Rinominala quando sarà chiusa."
   pl: "Ktoś inny ma otwartą tę listę. Zmień jej nazwę, gdy zostanie zamknięta."
   uk: "Цей контрольний список відкрито в іншого користувача. Перейменуйте його, коли його буде закрито."
   el-GR: "Κάποιος άλλος έχει ανοιχτή αυτή τη λίστα. Μετονομάστε την όταν την κλείσει."
@@ -2479,7 +2513,7 @@ project.list_open_delete:
   ko: "이 체크리스트가 열려 있습니다. 닫은 뒤에 삭제하세요."
   th: "เช็คลิสต์นี้เปิดอยู่ ปิดก่อนลบ"
   vi: "Danh sách này đang mở. Hãy đóng trước khi xóa."
-  it: "Questa lista è aperta. Chiuderla prima di eliminarla."
+  it: "Questa checklist è aperta. Chiudila prima di eliminarla."
   pl: "Ta lista jest otwarta. Zamknij ją przed usunięciem."
   uk: "Цей контрольний список відкрито. Закрийте його перед видаленням."
   el-GR: "Αυτή η λίστα είναι ανοιχτή. Κλείστε την πριν τη διαγράψετε."
@@ -2623,21 +2657,21 @@ project.type_yes_no_na:
   en: "Yes / No / N/A"
   zh-TW: "是 / 否 / 不適用"
   zh-CN: "是 / 否 / 不适用"
-  de: "Ja / Nein / k. A."
+  de: "Ja / Nein / Entfällt"
   es: "Sí / No / N/A"
   pt-BR: "Sim / Não / N/A"
   ja: "はい / いいえ / 該当なし"
   ru: "Да / Нет / Н/П"
-  fr: "Oui / Non / N/A"
+  fr: "Oui / Non / S.O."
   ko: "예 / 아니요 / 해당 없음"
-  th: "ใช่ / ไม่ / ไม่เกี่ยว"
+  th: "ใช่ / ไม่ / ไม่เกี่ยวข้อง"
   vi: "Có / Không / Không áp dụng"
-  it: "Sì / No / N/D"
+  it: "Sì / No / N/A"
   pl: "Tak / Nie / Nd."
   uk: "Так / Ні / Н/З"
   el-GR: "Ναι / Όχι / Δ/Υ"
 project.no_exceptions:
-  en: "Complete no exceptions"
+  en: "Complete, no exceptions"
   zh-TW: "完成，無例外"
   zh-CN: "完成，无例外"
   de: "Abgeschlossen, keine Ausnahmen"
@@ -2654,7 +2688,7 @@ project.no_exceptions:
   uk: "Виконано, без винятків"
   el-GR: "Ολοκληρώθηκε χωρίς εξαιρέσεις"
 project.see_comment:
-  en: "Complete see comment"
+  en: "Complete, see comment"
   zh-TW: "完成，請見註解"
   zh-CN: "完成，请见注释"
   de: "Abgeschlossen, siehe Kommentar"
@@ -2663,27 +2697,27 @@ project.see_comment:
   ja: "完了、コメント参照"
   ru: "Выполнено, см. комментарий"
   fr: "Terminé, voir commentaire"
-  ko: "완료, 의견 참조"
-  th: "เสร็จสิ้น ดูความคิดเห็น"
-  vi: "Hoàn tất, xem nhận xét"
+  ko: "완료, 메모 참조"
+  th: "เสร็จสิ้น ดูความเห็น"
+  vi: "Hoàn tất, xem ghi chú"
   it: "Completo, vedi commento"
   pl: "Ukończone, zob. komentarz"
   uk: "Виконано, див. коментар"
   el-GR: "Ολοκληρώθηκε, δείτε το σχόλιο"
 project.type_completion:
-  en: "Complete no exceptions / Complete see comment / N/A"
+  en: "Complete, no exceptions / Complete, see comment / N/A"
   zh-TW: "完成，無例外 / 完成，請見註解 / 不適用"
   zh-CN: "完成，无例外 / 完成，请见注释 / 不适用"
-  de: "Abgeschlossen, keine Ausnahmen / Abgeschlossen, siehe Kommentar / k. A."
+  de: "Abgeschlossen, keine Ausnahmen / Abgeschlossen, siehe Kommentar / Entfällt"
   es: "Completo, sin excepciones / Completo, ver comentario / N/A"
   pt-BR: "Concluído, sem exceções / Concluído, ver comentário / N/A"
   ja: "完了、例外なし / 完了、コメント参照 / 該当なし"
-  ru: "Выполнено, без исключений / Выполнено, см. комментарий / Н/Д"
+  ru: "Выполнено, без исключений / Выполнено, см. комментарий / Н/П"
   fr: "Terminé, sans exception / Terminé, voir commentaire / S.O."
-  ko: "완료, 예외 없음 / 완료, 의견 참조 / 해당 없음"
-  th: "เสร็จสิ้น ไม่มีข้อยกเว้น / เสร็จสิ้น ดูความคิดเห็น / ไม่เกี่ยวข้อง"
-  vi: "Hoàn tất, không có ngoại lệ / Hoàn tất, xem nhận xét / Không áp dụng"
-  it: "Completo, nessuna eccezione / Completo, vedi commento / N/D"
+  ko: "완료, 예외 없음 / 완료, 메모 참조 / 해당 없음"
+  th: "เสร็จสิ้น ไม่มีข้อยกเว้น / เสร็จสิ้น ดูความเห็น / ไม่เกี่ยวข้อง"
+  vi: "Hoàn tất, không có ngoại lệ / Hoàn tất, xem ghi chú / Không áp dụng"
+  it: "Completo, nessuna eccezione / Completo, vedi commento / N/A"
   pl: "Ukończone, bez wyjątków / Ukończone, zob. komentarz / Nd."
   uk: "Виконано, без винятків / Виконано, див. коментар / Н/З"
   el-GR: "Ολοκληρώθηκε χωρίς εξαιρέσεις / Ολοκληρώθηκε, δείτε το σχόλιο / Δ/Υ"
@@ -2719,7 +2753,7 @@ project.folder_empty:
   vi: "Thư mục này trống."
   it: "Questa cartella è vuota."
   pl: "Ten folder jest pusty."
-  uk: "Ця тека порожня."
+  uk: "Ця папка порожня."
   el-GR: "Αυτός ο φάκελος είναι άδειος."
 
 
@@ -2765,7 +2799,7 @@ project.col_signed:
   pt-BR: "Assinado"
   ja: "サインオフ済み"
   ru: "Подписано"
-  fr: "Visé"
+  fr: "Signé"
   ko: "서명됨"
   th: "ลงนามแล้ว"
   vi: "Đã ký"
@@ -2927,7 +2961,7 @@ project.menu_sign:
   pt-BR: "Assinar"
   ja: "サインオフ"
   ru: "Подписать"
-  fr: "Viser"
+  fr: "Signer"
   ko: "서명"
   th: "ลงนาม"
   vi: "Ký"
@@ -2939,14 +2973,14 @@ project.menu_sign:
 
 project.sign_locked:
   en: "Your role cannot sign off items."
-  zh-TW: "您的角色無法簽核項目。"
+  zh-TW: "你的角色無法簽核項目。"
   zh-CN: "你的角色无法签核项目。"
   de: "Ihre Rolle darf keine Elemente abzeichnen."
-  es: "Tu rol no puede firmar elementos."
+  es: "Su rol no puede firmar elementos."
   pt-BR: "Sua função não pode assinar itens."
   ja: "あなたの役割では項目にサインオフできません。"
   ru: "Ваша роль не может подписывать элементы."
-  fr: "Votre rôle ne peut pas viser les éléments."
+  fr: "Votre rôle ne peut pas signer les éléments."
   ko: "현재 역할로는 항목에 서명할 수 없습니다."
   th: "บทบาทของคุณไม่สามารถลงนามรายการได้"
   vi: "Vai trò của bạn không thể ký các mục."
@@ -2982,7 +3016,7 @@ project.status_altered_after:
   pt-BR: "Assinado por %{who} (%{signed}). Alterado depois; salvo por último por %{changer} (%{changed})."
   ja: "%{who}が%{signed}にサインオフ。その後変更され、最後に%{changer}が%{changed}に保存。"
   ru: "Подписано: %{who}, %{signed}. Затем изменено, последнее сохранение: %{changer}, %{changed}."
-  fr: "Visé par %{who} (%{signed}). Modifié ensuite, enregistré en dernier par %{changer} (%{changed})."
+  fr: "Signé par %{who} (%{signed}). Modifié ensuite, enregistré en dernier par %{changer} (%{changed})."
   ko: "%{who} 서명(%{signed}). 이후 변경됨, 마지막 저장: %{changer}(%{changed})."
   th: "ลงนามโดย %{who} เมื่อ %{signed} จากนั้นมีการเปลี่ยนแปลง บันทึกล่าสุดโดย %{changer} เมื่อ %{changed}"
   vi: "Đã ký bởi %{who} lúc %{signed}. Sau đó bị thay đổi, lưu lần cuối bởi %{changer} lúc %{changed}."
@@ -2999,7 +3033,7 @@ project.status_open_after:
   pt-BR: "Assinado por %{who} (%{signed}). Alterado depois, enquanto %{changer} o tinha aberto (%{changed})."
   ja: "%{who}が%{signed}にサインオフ。その後、%{changer}が開いている間に変更（%{changed}）。"
   ru: "Подписано: %{who}, %{signed}. Затем изменено, пока было открыто у %{changer} (%{changed})."
-  fr: "Visé par %{who} (%{signed}). Modifié ensuite, pendant que %{changer} l’avait ouvert (%{changed})."
+  fr: "Signé par %{who} (%{signed}). Modifié ensuite, pendant que %{changer} l’avait ouvert (%{changed})."
   ko: "%{who} 서명(%{signed}). 이후 %{changer}이(가) 열어 둔 동안 변경됨(%{changed})."
   th: "ลงนามโดย %{who} เมื่อ %{signed} จากนั้นมีการเปลี่ยนแปลงขณะ %{changer} เปิดอยู่ (%{changed})"
   vi: "Đã ký bởi %{who} lúc %{signed}. Sau đó bị thay đổi trong khi %{changer} đang mở (%{changed})."
@@ -3016,9 +3050,9 @@ project.status_results_after:
   pt-BR: "Assinado por %{who} (%{signed}). Desde então, as fórmulas nele dão outros resultados."
   ja: "%{who}が%{signed}にサインオフ。その後、数式の結果が変わっています。"
   ru: "Подписано: %{who}, %{signed}. С тех пор формулы в нём дают другие результаты."
-  fr: "Visé par %{who} (%{signed}). Depuis, ses formules donnent d’autres résultats."
+  fr: "Signé par %{who} (%{signed}). Depuis, ses formules donnent d’autres résultats."
   ko: "%{who} 서명(%{signed}). 그 이후 수식의 결과가 달라졌습니다."
-  th: "ลงนามโดย %{who} เมื่อ %{signed} หลังจากนั้นสูตรในรายการนี้ให้ผลลัพธ์ต่างไป"
+  th: "ลงนามโดย %{who} เมื่อ %{signed} หลังจากนั้นสูตรในเช็คลิสต์นี้ให้ผลลัพธ์ต่างไป"
   vi: "Đã ký bởi %{who} lúc %{signed}. Từ đó các công thức trong đó cho kết quả khác."
   it: "Firmato da %{who} (%{signed}). Da allora le sue formule danno altri risultati."
   pl: "Podpisane przez: %{who} (%{signed}). Od tego czasu formuły dają inne wyniki."
@@ -3183,12 +3217,12 @@ project.preview_members:
   el-GR: Μέλη
 project.preview_open_users:
   en: People in the file now
-  zh-TW: 目前在檔案中的人數
-  zh-CN: 当前在文件中的人数
+  zh-TW: 目前開啟檔案的人
+  zh-CN: 当前打开文件的人
   de: Personen gerade in der Datei
   es: Personas ahora en el archivo
   pt-BR: Pessoas no arquivo agora
-  ja: 現在ファイルを開いている人数
+  ja: 現在開いている人
   ru: Сейчас в файле
   fr: Personnes actuellement dans le fichier
   ko: 지금 파일을 연 사람
@@ -3265,7 +3299,7 @@ project.deleted_recycled:
   it: Spostato nel Cestino
   pl: Przeniesiono do Kosza
   uk: Переміщено в кошик
-  el-GR: Μετακινήθηκε στον Κάδο
+  el-GR: Μετακινήθηκε στον Κάδο Ανακύκλωσης
 project.delete_undone:
   en: The deleted item is back.
   zh-TW: 已刪除的項目已還原。
@@ -3299,7 +3333,7 @@ project.delete_confirm:
   it: "Spostare %{name} nel Cestino?"
   pl: "Przenieść %{name} do Kosza?"
   uk: "Перемістити %{name} в кошик?"
-  el-GR: "Μετακίνηση του %{name} στον Κάδο;"
+  el-GR: "Μετακίνηση του %{name} στον Κάδο Ανακύκλωσης;"
 project.delete_signed:
   en: "Signed off by %{who}. The sign-offs go with it."
   zh-TW: "簽核者：%{who}。簽核會一併刪除。"
@@ -3333,7 +3367,7 @@ project.delete_yes:
   it: Sposta nel Cestino
   pl: Przenieś do Kosza
   uk: У кошик
-  el-GR: Στον Κάδο
+  el-GR: Μετακίνηση στον Κάδο Ανακύκλωσης
 project.steps_all:
   en: "Everything, hidden items too"
   zh-TW: "全部，包含隱藏的項目"
@@ -3456,7 +3490,7 @@ project.rule_action:
 project.rule_targets:
   en: "Steps and groups"
   zh-TW: "步驟與群組"
-  zh-CN: "步骤和组"
+  zh-CN: "步骤和分组"
   de: "Schritte und Gruppen"
   es: "Pasos y grupos"
   pt-BR: "Etapas e grupos"
@@ -3516,7 +3550,7 @@ project.rule_incomplete:
   fr: Incomplet
   ko: 미완료
   th: ยังไม่เสร็จ
-  vi: Chưa hoàn thành
+  vi: Chưa hoàn tất
   it: Incompleto
   pl: Nieukończone
   uk: Не завершено
@@ -3609,10 +3643,10 @@ project.rule_hide:
 project.rule_need_target:
   en: "Choose at least one step, group or tag for the rule."
   zh-TW: "請為規則選擇至少一個步驟、群組或標籤。"
-  zh-CN: "请为规则选择至少一个步骤、组或标签。"
+  zh-CN: "请为规则选择至少一个步骤、分组或标签。"
   de: "Wählen Sie mindestens einen Schritt, eine Gruppe oder ein Tag für die Regel."
   es: "Elija al menos un paso, grupo o etiqueta para la regla."
-  pt-BR: "Escolha pelo menos uma etapa, um grupo ou uma marca para a regra."
+  pt-BR: "Escolha pelo menos uma etapa, um grupo ou uma etiqueta para a regra."
   ja: "ルールの対象となる手順、グループ、タグを 1 つ以上選んでください。"
   ru: "Выберите для правила хотя бы один шаг, группу или метку."
   fr: "Choisissez au moins une étape, un groupe ou une étiquette pour la règle."
@@ -3700,7 +3734,7 @@ project.group_signed:
   pt-BR: Assinado
   ja: サインオフ済み
   ru: Подписано
-  fr: Visé
+  fr: Signé
   ko: 서명됨
   th: ลงนามแล้ว
   vi: Đã ký
@@ -3734,7 +3768,7 @@ project.group_unsigned:
   pt-BR: Não assinado
   ja: 未サインオフ
   ru: Не подписано
-  fr: Non visé
+  fr: Non signé
   ko: 서명 안 됨
   th: ยังไม่ลงนาม
   vi: Chưa ký
@@ -3785,7 +3819,7 @@ settings.project_tree_group_desc:
   pt-BR: Manter a árvore em pastas, ou agrupar por tipo, assinatura ou status.
   ja: フォルダーのままにするか、種類・サインオフ・状態でグループ化します。
   ru: Оставить дерево по папкам или группировать по типу, подписи или статусу.
-  fr: Garder l'arbre en dossiers, ou grouper par type, visa ou état.
+  fr: Garder l'arbre en dossiers, ou grouper par type, signature ou état.
   ko: 폴더 구조를 유지하거나 유형, 서명, 상태별로 묶습니다.
   th: คงโครงสร้างโฟลเดอร์ หรือจัดกลุ่มตามชนิด การลงนาม หรือสถานะ
   vi: Giữ cây theo thư mục, hoặc nhóm theo loại, chữ ký hoặc trạng thái.
@@ -3829,21 +3863,21 @@ settings.project_sort_manual:
   el-GR: Σειρά δέντρου
 settings.project_tree_sort_help:
   en: Keep the tree order, or sort items inside each folder or group. Checklists stay above other files, except when sorted by last modified.
-  zh-TW: 在每個資料夾或群組內排序項目。
-  zh-CN: 在每个文件夹或分组内排序项目。
-  de: Elemente in jedem Ordner oder jeder Gruppe sortieren.
-  es: Ordenar los elementos dentro de cada carpeta o grupo.
-  pt-BR: Ordenar os itens dentro de cada pasta ou grupo.
-  ja: 各フォルダーまたはグループ内で項目を並べ替えます。
-  ru: Сортировать элементы внутри каждой папки или группы.
-  fr: Trier les éléments dans chaque dossier ou groupe.
-  ko: 각 폴더 또는 그룹 안에서 항목을 정렬합니다.
-  th: เรียงรายการในแต่ละโฟลเดอร์หรือกลุ่ม
-  vi: Sắp xếp mục trong từng thư mục hoặc nhóm.
-  it: Ordina gli elementi in ogni cartella o gruppo.
-  pl: Sortuj elementy w każdym folderze lub grupie.
-  uk: Сортувати елементи в кожній папці або групі.
-  el-GR: Ταξινόμηση στοιχείων σε κάθε φάκελο ή ομάδα.
+  zh-TW: 保持樹狀目錄的順序，或在每個資料夾或群組內排序項目。檢查清單會排在其他檔案之上，依最後修改時間排序時除外。
+  zh-CN: 保持树的顺序，或在每个文件夹或分组内排序项目。检查清单会排在其他文件之上，按最后修改时间排序时除外。
+  de: Reihenfolge des Baums beibehalten oder Elemente in jedem Ordner oder jeder Gruppe sortieren. Checklisten bleiben über anderen Dateien, außer beim Sortieren nach letzter Änderung.
+  es: Mantener el orden del árbol u ordenar los elementos dentro de cada carpeta o grupo. Las listas quedan por encima de los demás archivos, salvo al ordenar por última modificación.
+  pt-BR: Manter a ordem da árvore ou ordenar os itens dentro de cada pasta ou grupo. As listas ficam acima dos outros arquivos, exceto ao ordenar pela última modificação.
+  ja: ツリーの順序を保つか、各フォルダーまたはグループ内で項目を並べ替えます。更新日時で並べ替える場合を除き、チェックリストは他のファイルより上に表示されます。
+  ru: Сохранять порядок дерева или сортировать элементы внутри каждой папки или группы. Контрольные списки остаются над другими файлами, кроме сортировки по последнему изменению.
+  fr: Garder l'ordre de l'arbre, ou trier les éléments dans chaque dossier ou groupe. Les listes restent au-dessus des autres fichiers, sauf dans le tri par dernière modification.
+  ko: 트리 순서를 유지하거나 각 폴더 또는 그룹 안에서 항목을 정렬합니다. 마지막 수정 순으로 정렬할 때를 제외하고 체크리스트는 다른 파일 위에 표시됩니다.
+  th: คงลำดับของต้นไม้ หรือเรียงรายการในแต่ละโฟลเดอร์หรือกลุ่ม เช็คลิสต์จะอยู่เหนือไฟล์อื่น ยกเว้นเมื่อเรียงตามการแก้ไขล่าสุด
+  vi: Giữ thứ tự của cây, hoặc sắp xếp mục trong từng thư mục hoặc nhóm. Danh sách kiểm tra nằm trên các tệp khác, trừ khi sắp xếp theo lần sửa đổi cuối.
+  it: Mantieni l’ordine dell’albero o ordina gli elementi in ogni cartella o gruppo. Le checklist restano sopra gli altri file, tranne quando si ordina per ultima modifica.
+  pl: Zachowaj kolejność drzewa lub sortuj elementy w każdym folderze lub grupie. Listy kontrolne pozostają nad innymi plikami, chyba że sortujesz według ostatniej modyfikacji.
+  uk: Зберігати порядок дерева або сортувати елементи в кожній папці або групі. Контрольні списки залишаються над іншими файлами, крім сортування за останньою зміною.
+  el-GR: Διατήρηση της σειράς του δέντρου ή ταξινόμηση των στοιχείων σε κάθε φάκελο ή ομάδα. Οι λίστες ελέγχου μένουν πάνω από τα άλλα αρχεία, εκτός από την ταξινόμηση κατά τελευταία τροποποίηση.
 settings.project_tree_sort_desc:
   en: Sort descending
   zh-TW: 遞減排序
@@ -3911,7 +3945,7 @@ settings.project_tree_reset_desc:
   it: Ripristina raggruppamento, ordinamento e colonne selezionate.
   pl: Przywróć grupowanie, sortowanie i wybrane kolumny.
   uk: Повернути групування, сортування й вибрані стовпці до типових.
-  el-GR: Επαναφορά ομαδοποίησης, ταξινόμησης και επιλεγμένων στηλών.
+  el-GR: Επαναφορά ομαδοποίησης, ταξινόμησης και επιλεγμένων στηλών στις προεπιλογές.
 settings.project_group_folder:
   en: Folder
   zh-TW: 資料夾
@@ -3955,7 +3989,7 @@ settings.project_group_signed:
   pt-BR: Assinatura
   ja: サインオフ
   ru: Подпись
-  fr: Visa
+  fr: Signature
   ko: 서명
   th: การลงนาม
   vi: Chữ ký
@@ -3971,7 +4005,7 @@ settings.project_group_status:
   es: Estado
   pt-BR: Status
   ja: 状態
-  ru: Статус
+  ru: Состояние
   fr: État
   ko: 상태
   th: สถานะ
@@ -4013,7 +4047,7 @@ project.delete_no_bin:
   it: "%{name} non può andare nel Cestino. Eliminarlo definitivamente?"
   pl: "%{name} nie może trafić do Kosza. Usunąć trwale?"
   uk: "%{name} не можна перемістити в кошик. Видалити назавжди?"
-  el-GR: "Το %{name} δεν μπορεί να πάει στον Κάδο. Οριστική διαγραφή;"
+  el-GR: "Το %{name} δεν μπορεί να πάει στον Κάδο Ανακύκλωσης. Οριστική διαγραφή;"
 project.delete_forever:
   en: Delete permanently
   zh-TW: 永久刪除
@@ -4037,7 +4071,7 @@ project.col_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4054,7 +4088,7 @@ project.menu_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4071,7 +4105,7 @@ project.step_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4088,7 +4122,7 @@ project.tags_title:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4105,7 +4139,7 @@ project.tags_add:
   zh-CN: 添加标签
   de: Tag hinzufügen
   es: Añadir etiqueta
-  pt-BR: Adicionar marca
+  pt-BR: Adicionar etiqueta
   ja: タグを追加
   ru: Добавить метку
   fr: Ajouter une étiquette
@@ -4122,7 +4156,7 @@ project.tags_name:
   zh-CN: 标签名称
   de: Tagname
   es: Nombre de la etiqueta
-  pt-BR: Nome da marca
+  pt-BR: Nome da etiqueta
   ja: タグ名
   ru: Имя метки
   fr: Nom de l’étiquette
@@ -4139,7 +4173,7 @@ project.tags_apply:
   zh-CN: 应用标签
   de: Tags übernehmen
   es: Aplicar etiquetas
-  pt-BR: Aplicar marcas
+  pt-BR: Aplicar etiquetas
   ja: タグを適用
   ru: Применить метки
   fr: Appliquer les étiquettes
@@ -4156,7 +4190,7 @@ project.tags_empty:
   zh-CN: 此项目尚无标签。
   de: Dieses Projekt hat noch keine Tags.
   es: Este proyecto aún no tiene etiquetas.
-  pt-BR: Este projeto ainda não tem marcas.
+  pt-BR: Este projeto ainda não tem etiquetas.
   ja: このプロジェクトにはまだタグがありません。
   ru: В этом проекте пока нет меток.
   fr: Ce projet n’a pas encore d’étiquettes.
@@ -4173,7 +4207,7 @@ project.rule_tags:
   zh-CN: 标签
   de: Tags
   es: Etiquetas
-  pt-BR: Marcas
+  pt-BR: Etiquetas
   ja: タグ
   ru: Метки
   fr: Étiquettes
@@ -4187,12 +4221,12 @@ project.rule_tags:
 
 project.menu_sign_as:
   en: Sign as %{role}
-  zh-TW: 以%{role}簽署
-  zh-CN: 以%{role}签署
-  de: Als %{role} unterschreiben
+  zh-TW: 以%{role}簽核
+  zh-CN: 以%{role}签核
+  de: Als %{role} abzeichnen
   es: Firmar como %{role}
   pt-BR: Assinar como %{role}
-  ja: "%{role}として署名"
+  ja: "%{role}としてサインオフ"
   ru: Подписать как %{role}
   fr: Signer en tant que %{role}
   ko: "%{role}(으)로 서명"
@@ -4205,12 +4239,12 @@ project.menu_sign_as:
 
 project.menu_unsign_as:
   en: Clear %{role} sign-off
-  zh-TW: 清除%{role}簽署
-  zh-CN: 清除%{role}签署
-  de: "%{role}-Unterschrift entfernen"
+  zh-TW: 清除%{role}簽核
+  zh-CN: 清除%{role}签核
+  de: "Abzeichnung als %{role} entfernen"
   es: Quitar la firma de %{role}
   pt-BR: Remover a assinatura de %{role}
-  ja: "%{role}の署名を解除"
+  ja: "%{role}のサインオフを取り消す"
   ru: Снять подпись %{role}
   fr: Retirer la signature %{role}
   ko: "%{role} 서명 지우기"
@@ -4219,16 +4253,16 @@ project.menu_unsign_as:
   it: Rimuovi la firma %{role}
   pl: Usuń podpis %{role}
   uk: Зняти підпис %{role}
-  el-GR: Κατάργηση υπογραφής %{role}
+  el-GR: "Κατάργηση υπογραφής: %{role}"
 
 project.status_signed_by:
   en: Signed by %{who}
-  zh-TW: 由%{who}簽署
-  zh-CN: 由%{who}签署
-  de: Unterschrieben von %{who}
+  zh-TW: 由%{who}簽核
+  zh-CN: 由%{who}签核
+  de: Abgezeichnet von %{who}
   es: Firmado por %{who}
   pt-BR: Assinado por %{who}
-  ja: "%{who}が署名"
+  ja: "%{who}がサインオフ"
   ru: "Подписано: %{who}"
   fr: Signé par %{who}
   ko: "%{who} 서명"
@@ -4241,12 +4275,12 @@ project.status_signed_by:
 
 project.sign_rules:
   en: Sign-off rules
-  zh-TW: 簽署規則
-  zh-CN: 签署规则
-  de: Unterschriftsregeln
+  zh-TW: 簽核規則
+  zh-CN: 签核规则
+  de: Abzeichnungsregeln
   es: Reglas de firma
   pt-BR: Regras de assinatura
-  ja: 署名ルール
+  ja: サインオフのルール
   ru: Правила подписи
   fr: Règles de signature
   ko: 서명 규칙
@@ -4259,21 +4293,21 @@ project.sign_rules:
 
 project.sign_rules_desc:
   en: Add, remove or rename roles. Each role has a sign color and who may use it.
-  zh-TW: 新增、移除或重新命名角色。每個角色都有簽署顏色，以及誰可以使用它。
-  zh-CN: 添加、删除或重命名角色。每个角色都有签署颜色，以及谁可以使用它。
-  de: Rollen hinzufügen, entfernen oder umbenennen. Jede Rolle hat eine Unterschriftsfarbe und legt fest, wer sie nutzen darf.
-  es: Añada, quite o cambie el nombre de los roles. Cada rol tiene un color de firma y quién puede usarlo.
-  pt-BR: Adicione, remova ou renomeie papéis. Cada papel tem uma cor de assinatura e quem pode usá-lo.
-  ja: 役割の追加、削除、名前の変更ができます。各役割には署名の色と、それを使える人が付きます。
-  ru: Добавляйте, удаляйте и переименовывайте роли. У каждой роли есть цвет подписи и кто может ею пользоваться.
+  zh-TW: 新增、移除或重新命名角色。每個角色可設定簽核顏色，以及誰可以使用該角色。
+  zh-CN: 添加、删除或重命名角色。每个角色可设置签核颜色，以及谁可以使用该角色。
+  de: Rollen hinzufügen, entfernen oder umbenennen. Für jede Rolle legen Sie die Farbe der Abzeichnung fest und wer sie nutzen darf.
+  es: Añada, quite o cambie el nombre de los roles. Para cada rol se indica el color de la firma y quién puede usarlo.
+  pt-BR: Adicione, remova ou renomeie funções. Para cada função você define a cor da assinatura e quem pode usá-la.
+  ja: 役割の追加、削除、名前の変更ができます。役割ごとに、サインオフの色と、その役割を使える人を設定します。
+  ru: Добавляйте, удаляйте и переименовывайте роли. Для каждой роли задаются цвет подписи и те, кто может ею пользоваться.
   fr: Ajoutez, retirez ou renommez les rôles. Chaque rôle a une couleur de signature et indique qui peut l’utiliser.
-  ko: 역할을 추가, 삭제하거나 이름을 바꿉니다. 각 역할에는 서명 색과 누가 쓸 수 있는지가 있습니다.
-  th: เพิ่ม ลบ หรือเปลี่ยนชื่อบทบาท แต่ละบทบาทมีสีการลงนามและผู้ที่ใช้งานได้
-  vi: Thêm, xóa hoặc đổi tên vai trò. Mỗi vai trò có màu ký và người được dùng.
-  it: Aggiungi, rimuovi o rinomina i ruoli. Ogni ruolo ha un colore di firma e chi può usarlo.
+  ko: 역할을 추가, 삭제하거나 이름을 바꿉니다. 역할마다 서명 색과 그 역할을 쓸 수 있는 사람을 정합니다.
+  th: เพิ่ม ลบ หรือเปลี่ยนชื่อบทบาท แต่ละบทบาทมีสีการลงนาม และกำหนดได้ว่าใครใช้บทบาทนั้นได้
+  vi: Thêm, xóa hoặc đổi tên vai trò. Mỗi vai trò có màu ký và quy định ai được dùng vai trò đó.
+  it: Aggiungi, rimuovi o rinomina i ruoli. Per ogni ruolo si indicano il colore della firma e chi può usarlo.
   pl: Dodawaj, usuwaj lub zmieniaj nazwy ról. Każda rola ma kolor podpisu i określa, kto może jej używać.
-  uk: Додавайте, видаляйте або перейменовуйте ролі. Кожна роль має колір підпису і хто може нею користуватися.
-  el-GR: Προσθέστε, αφαιρέστε ή μετονομάστε ρόλους. Κάθε ρόλος έχει χρώμα υπογραφής και ποιος μπορεί να τον χρησιμοποιήσει.
+  uk: Додавайте, видаляйте або перейменовуйте ролі. Для кожної ролі задаються колір підпису і ті, хто може нею користуватися.
+  el-GR: Προσθέστε, αφαιρέστε ή μετονομάστε ρόλους. Για κάθε ρόλο ορίζετε το χρώμα υπογραφής και ποιος μπορεί να τον χρησιμοποιήσει.
 project.roles_are_trust:
   en: "Sign-offs and roles are a record for a team that trusts each other. Anyone who can write to the project folder can change them outside Slide. Windows folder permissions decide who can."
   zh-TW: "簽核與角色是互信團隊的紀錄。任何能寫入專案資料夾的人，都能在 Slide 之外變更它們。誰能寫入由 Windows 資料夾權限決定。"
@@ -4317,7 +4351,7 @@ project.sign_rename:
   zh-CN: 角色名称
   de: Rollenname
   es: Nombre del rol
-  pt-BR: Nome do papel
+  pt-BR: Nome da função
   ja: 役割名
   ru: Имя роли
   fr: Nom du rôle
@@ -4367,12 +4401,12 @@ project.sign_rules_import:
 
 project.sign_rules_exported:
   en: Sign-off rules saved to %{path}
-  zh-TW: 簽署規則已存到 %{path}
-  zh-CN: 签署规则已保存到 %{path}
-  de: Unterschriftsregeln gespeichert unter %{path}
+  zh-TW: 簽核規則已存到 %{path}
+  zh-CN: 签核规则已保存到 %{path}
+  de: Abzeichnungsregeln gespeichert unter %{path}
   es: Reglas de firma guardadas en %{path}
   pt-BR: Regras de assinatura salvas em %{path}
-  ja: 署名ルールを %{path} に保存しました
+  ja: サインオフのルールを %{path} に保存しました
   ru: Правила подписи сохранены в %{path}
   fr: Règles de signature enregistrées dans %{path}
   ko: 서명 규칙을 %{path}에 저장했습니다
@@ -4385,12 +4419,12 @@ project.sign_rules_exported:
 
 project.sign_rules_bad:
   en: That file is not a sign-off rule set.
-  zh-TW: 這個檔案不是簽署規則。
-  zh-CN: 这个文件不是签署规则。
-  de: Diese Datei ist kein Satz von Unterschriftsregeln.
+  zh-TW: 這個檔案不是簽核規則。
+  zh-CN: 这个文件不是签核规则。
+  de: Diese Datei ist kein Satz von Abzeichnungsregeln.
   es: Ese archivo no es un conjunto de reglas de firma.
   pt-BR: Esse arquivo não é um conjunto de regras de assinatura.
-  ja: そのファイルは署名ルールではありません。
+  ja: そのファイルはサインオフのルールではありません。
   ru: Этот файл не является набором правил подписи.
   fr: Ce fichier n’est pas un jeu de règles de signature.
   ko: 그 파일은 서명 규칙이 아닙니다.
@@ -4624,7 +4658,7 @@ project.role_add:
   zh-CN: 添加角色
   de: Rolle hinzufügen
   es: Añadir rol
-  pt-BR: Adicionar papel
+  pt-BR: Adicionar função
   ja: 役割を追加
   ru: Добавить роль
   fr: Ajouter un rôle
@@ -4660,7 +4694,7 @@ project.role_new:
   zh-CN: 新角色
   de: Neue Rolle
   es: Rol nuevo
-  pt-BR: Novo papel
+  pt-BR: Nova função
   ja: 新しい役割
   ru: Новая роль
   fr: Nouveau rôle
@@ -4674,12 +4708,12 @@ project.role_new:
 
 project.role_can:
   en: Who may sign as this role
-  zh-TW: 誰可以擔任此角色簽署
-  zh-CN: 谁可以担任此角色签署
-  de: Wer in dieser Rolle unterschreiben darf
+  zh-TW: 誰可以擔任此角色簽核
+  zh-CN: 谁可以担任此角色签核
+  de: Wer in dieser Rolle abzeichnen darf
   es: Quién puede firmar con este rol
-  pt-BR: Quem pode assinar neste papel
-  ja: この役割で署名できる人
+  pt-BR: Quem pode assinar nesta função
+  ja: この役割でサインオフできる人
   ru: Кто может подписывать в этой роли
   fr: Qui peut signer dans ce rôle
   ko: 이 역할로 서명할 수 있는 사람
@@ -4697,10 +4731,10 @@ project.author_mode:
   de: "Autorenmodus"
   es: "Modo de autor"
   pt-BR: "Modo de autor"
-  ja: "作成者モード"
+  ja: "著者モード"
   ru: "Режим автора"
   fr: "Mode auteur"
-  ko: "작성자 모드"
+  ko: "저자 모드"
   th: "โหมดผู้เขียน"
   vi: "Chế độ tác giả"
   it: "Modalità autore"
@@ -4714,15 +4748,15 @@ project.author_mode_needed:
   de: "Schalten Sie den Autorenmodus ein, um diese Checkliste zu ändern."
   es: "Active el modo de autor para cambiar esta lista."
   pt-BR: "Ative o modo de autor para alterar esta lista."
-  ja: "このチェックリストを変更するには作成者モードをオンにしてください。"
-  ru: "Включите режим автора, чтобы изменить этот чек-лист."
-  fr: "Activez le mode auteur pour modifier cette checklist."
-  ko: "이 체크리스트를 변경하려면 작성자 모드를 켜세요."
+  ja: "このチェックリストを変更するには著者モードをオンにしてください。"
+  ru: "Включите режим автора, чтобы изменить этот контрольный список."
+  fr: "Activez le mode auteur pour modifier cette liste."
+  ko: "이 체크리스트를 변경하려면 저자 모드를 켜세요."
   th: "เปิดโหมดผู้เขียนเพื่อเปลี่ยนเช็คลิสต์นี้"
-  vi: "Bật chế độ tác giả để thay đổi checklist này."
+  vi: "Bật chế độ tác giả để thay đổi danh sách kiểm tra này."
   it: "Attiva la modalità autore per modificare questa checklist."
   pl: "Włącz tryb autora, aby zmienić tę listę."
-  uk: "Увімкніть режим автора, щоб змінити цей чекліст."
+  uk: "Увімкніть режим автора, щоб змінити цей контрольний список."
   el-GR: "Ενεργοποιήστε τη λειτουργία συντάκτη για να αλλάξετε αυτή τη λίστα."
 project.answer_locked:
   en: "Your role cannot answer steps in this project."
@@ -4766,14 +4800,14 @@ project.rights_title:
   es: "Qué puede hacer cada rol en las listas"
   pt-BR: "O que cada função pode fazer nas listas"
   ja: "チェックリストで各役割ができること"
-  ru: "Что каждая роль может делать в чек-листах"
-  fr: "Ce que chaque rôle peut faire dans les checklists"
+  ru: "Что каждая роль может делать в контрольных списках"
+  fr: "Ce que chaque rôle peut faire dans les listes"
   ko: "체크리스트에서 각 역할이 할 수 있는 일"
   th: "สิ่งที่แต่ละบทบาททำได้ในเช็คลิสต์"
-  vi: "Mỗi vai trò có thể làm gì trong checklist"
+  vi: "Mỗi vai trò có thể làm gì trong danh sách kiểm tra"
   it: "Cosa può fare ogni ruolo nelle checklist"
   pl: "Co każda rola może robić na listach"
-  uk: "Що кожна роль може робити в чеклістах"
+  uk: "Що кожна роль може робити в контрольних списках"
   el-GR: "Τι μπορεί να κάνει κάθε ρόλος στις λίστες"
 project.rights_desc:
   en: "Administrators can do everything. The indented permissions work only in author mode."
@@ -4782,10 +4816,10 @@ project.rights_desc:
   de: "Administratoren dürfen alles. Die eingerückten Berechtigungen gelten nur im Autorenmodus."
   es: "Los administradores pueden hacer todo. Los permisos con sangría solo funcionan en el modo de autor."
   pt-BR: "Administradores podem fazer tudo. As permissões recuadas só funcionam no modo de autor."
-  ja: "管理者はすべての操作ができます。字下げされた権限は作成者モードでのみ有効です。"
+  ja: "管理者はすべての操作ができます。字下げされた権限は著者モードでのみ有効です。"
   ru: "Администраторы могут всё. Разрешения с отступом действуют только в режиме автора."
   fr: "Les administrateurs peuvent tout faire. Les autorisations en retrait ne s'appliquent qu'en mode auteur."
-  ko: "관리자는 모든 작업을 할 수 있습니다. 들여쓴 권한은 작성자 모드에서만 적용됩니다."
+  ko: "관리자는 모든 작업을 할 수 있습니다. 들여쓴 권한은 저자 모드에서만 적용됩니다."
   th: "ผู้ดูแลทำได้ทุกอย่าง สิทธิ์ที่เยื้องเข้าไปใช้ได้เฉพาะในโหมดผู้เขียน"
   vi: "Quản trị viên có thể làm mọi việc. Các quyền thụt lề chỉ có tác dụng trong chế độ tác giả."
   it: "Gli amministratori possono fare tutto. Le autorizzazioni rientrate valgono solo in modalità autore."
@@ -4799,10 +4833,10 @@ project.right_author:
   de: "Autorenmodus verwenden"
   es: "Usar el modo de autor"
   pt-BR: "Usar o modo de autor"
-  ja: "作成者モードを使用"
+  ja: "著者モードを使用"
   ru: "Использовать режим автора"
   fr: "Utiliser le mode auteur"
-  ko: "작성자 모드 사용"
+  ko: "저자 모드 사용"
   th: "ใช้โหมดผู้เขียน"
   vi: "Dùng chế độ tác giả"
   it: "Usare la modalità autore"
@@ -4866,7 +4900,7 @@ project.right_rules:
   zh-CN: "更改规则和标签"
   de: "Regeln und Tags ändern"
   es: "Cambiar reglas y etiquetas"
-  pt-BR: "Alterar regras e marcas"
+  pt-BR: "Alterar regras e etiquetas"
   ja: "ルールとタグの変更"
   ru: "Изменять правила и метки"
   fr: "Modifier les règles et les étiquettes"
@@ -4935,13 +4969,13 @@ project.list_signed:
   de: Diese Checkliste ist abgezeichnet. Entsperren Sie sie, um sie zu ändern.
   es: Esta lista está firmada. Desbloquéela para hacer cambios.
   pt-BR: Esta lista está assinada. Desbloqueie-a para fazer alterações.
-  ja: このチェックリストは承認済みです。変更するにはロックを解除してください。
+  ja: このチェックリストはサインオフ済みです。変更するにはロックを解除してください。
   ru: Этот список подписан. Разблокируйте его, чтобы вносить изменения.
   fr: Cette liste est signée. Déverrouillez-la pour la modifier.
   ko: 이 체크리스트는 서명되었습니다. 변경하려면 잠금을 해제하세요.
-  th: รายการตรวจสอบนี้ลงนามแล้ว ปลดล็อกเพื่อแก้ไข
-  vi: Danh sách này đã được ký duyệt. Hãy mở khóa để thay đổi.
-  it: Questa lista è firmata. Sbloccala per modificarla.
+  th: เช็คลิสต์นี้ลงนามแล้ว ปลดล็อกเพื่อแก้ไข
+  vi: Danh sách này đã được ký. Hãy mở khóa để thay đổi.
+  it: Questa checklist è firmata. Sbloccala per modificarla.
   pl: Ta lista jest podpisana. Odblokuj ją, aby wprowadzić zmiany.
   uk: Цей список підписано. Розблокуйте його, щоб вносити зміни.
   el-GR: Αυτή η λίστα έχει υπογραφεί. Ξεκλειδώστε τη για να κάνετε αλλαγές.
@@ -4952,7 +4986,7 @@ project.signed_stays:
   de: "%{name} ist abgezeichnet, und Abzeichnungen bleiben in ihrem Projekt. Kopieren Sie es, statt es zu verschieben, oder entfernen Sie zuerst die Abzeichnungen."
   es: "%{name} está firmado y las firmas se quedan en su proyecto. Cópielo en lugar de moverlo, o quite antes sus firmas."
   pt-BR: "%{name} está assinado, e as assinaturas ficam no projeto. Copie em vez de mover, ou remova antes as assinaturas."
-  ja: "%{name} は承認済みで、承認は元のプロジェクトに残ります。移動せずにコピーするか、先に承認を取り消してください。"
+  ja: "%{name} はサインオフ済みで、サインオフは元のプロジェクトに残ります。移動せずにコピーするか、先にサインオフを取り消してください。"
   ru: "%{name}: подписано, а подписи остаются в своём проекте. Скопируйте вместо перемещения или сначала снимите подписи."
   fr: "%{name} est signé, et les signatures restent dans leur projet. Copiez-le au lieu de le déplacer, ou retirez d’abord ses signatures."
   ko: "%{name}은(는) 서명되었으며, 서명은 해당 프로젝트에 남습니다. 이동하지 말고 복사하거나 먼저 서명을 지우세요."
@@ -4995,7 +5029,7 @@ project.unlock_reason:
   it: Motivo dello sblocco
   pl: Powód odblokowania
   uk: Причина розблокування
-  el-GR: Λόγος ξεκλειδώματος
+  el-GR: Αιτιολογία ξεκλειδώματος
 project.unlock_reason_needed:
   en: Give a reason to unlock this checklist
   zh-TW: 請填寫解除鎖定此檢查清單的原因
@@ -5007,26 +5041,26 @@ project.unlock_reason_needed:
   ru: Укажите причину разблокировки этого списка
   fr: Indiquez un motif pour déverrouiller cette liste
   ko: 이 체크리스트의 잠금을 해제하는 이유를 입력하세요
-  th: ระบุเหตุผลเพื่อปลดล็อกรายการตรวจสอบนี้
+  th: ระบุเหตุผลเพื่อปลดล็อกเช็คลิสต์นี้
   vi: Hãy nêu lý do để mở khóa danh sách này
-  it: Indica un motivo per sbloccare questa lista
+  it: Indica un motivo per sbloccare questa checklist
   pl: Podaj powód odblokowania tej listy
   uk: Укажіть причину розблокування цього списку
-  el-GR: Δώστε έναν λόγο για να ξεκλειδώσετε αυτή τη λίστα
+  el-GR: Δώστε μια αιτιολογία για να ξεκλειδώσετε αυτή τη λίστα
 project.unlock_refused:
   en: "Only an administrator or someone who signed this checklist can unlock it. Anyone who may sign it off can do so first."
-  zh-TW: "只有管理員或已簽核此檢查清單的人可以解除鎖定。可以簽核的人也可先行簽核。"
+  zh-TW: "只有系統管理員或已簽核此檢查清單的人可以解除鎖定。可以簽核的人也可先行簽核。"
   zh-CN: "只有管理员或已签核此检查清单的人可以解锁。可以签核的人也可先行签核。"
   de: "Nur ein Administrator oder jemand, der diese Checkliste abgezeichnet hat, kann sie entsperren. Wer sie abzeichnen darf, kann das zuerst tun."
   es: "Solo un administrador o alguien que firmó esta lista puede desbloquearla. Quien pueda firmarla puede hacerlo antes."
   pt-BR: "Somente um administrador ou quem assinou esta lista pode desbloqueá-la. Quem pode assiná-la pode fazer isso antes."
-  ja: "ロックを解除できるのは、管理者またはこのチェックリストの承認者だけです。承認できる人は、先に承認することもできます。"
+  ja: "ロックを解除できるのは、管理者またはこのチェックリストにサインオフした人だけです。サインオフできる人は、先にサインオフすることもできます。"
   ru: "Разблокировать этот список может только администратор или тот, кто его подписал. Кто вправе подписать, может сначала сделать это."
   fr: "Seul un administrateur ou un signataire de cette liste peut la déverrouiller. Toute personne autorisée à la signer peut d’abord le faire."
   ko: "관리자 또는 이 체크리스트에 서명한 사람만 잠금을 해제할 수 있습니다. 서명할 수 있는 사람은 먼저 서명하면 됩니다."
-  th: "เฉพาะผู้ดูแลระบบหรือผู้ที่ลงนามในรายการนี้เท่านั้นที่ปลดล็อกได้ ผู้ที่มีสิทธิ์ลงนามสามารถลงนามก่อนได้"
+  th: "เฉพาะผู้ดูแลหรือผู้ที่ลงนามในเช็คลิสต์นี้เท่านั้นที่ปลดล็อกได้ ผู้ที่มีสิทธิ์ลงนามสามารถลงนามก่อนได้"
   vi: "Chỉ quản trị viên hoặc người đã ký danh sách này mới có thể mở khóa. Ai được phép ký thì có thể ký trước."
-  it: "Solo un amministratore o chi ha firmato questa lista può sbloccarla. Chi può firmarla può farlo prima."
+  it: "Solo un amministratore o chi ha firmato questa checklist può sbloccarla. Chi può firmarla può farlo prima."
   pl: "Tę listę może odblokować tylko administrator lub osoba, która ją podpisała. Kto może ją podpisać, może najpierw to zrobić."
   uk: "Розблокувати цей список може лише адміністратор або той, хто його підписав. Хто має право підписати, може спершу це зробити."
   el-GR: "Μόνο ένας διαχειριστής ή κάποιος που υπέγραψε αυτή τη λίστα μπορεί να την ξεκλειδώσει. Όποιος μπορεί να την υπογράψει μπορεί να το κάνει πρώτα."
@@ -5037,25 +5071,25 @@ project.same_person:
   de: "In diesem Projekt kann dieselbe Person ein Element nicht als Ersteller und als Prüfer abzeichnen"
   es: "En este proyecto, la misma persona no puede firmar un elemento como preparador y como revisor"
   pt-BR: "Neste projeto, a mesma pessoa não pode assinar um item como preparador e como revisor"
-  ja: "このプロジェクトでは、同じ人が作成者とレビュー担当の両方として項目にサインオフすることはできません"
+  ja: "このプロジェクトでは、同じ人が作成者とレビュー担当者の両方として項目にサインオフすることはできません"
   ru: "В этом проекте один человек не может подписать элемент и как исполнитель, и как проверяющий"
   fr: "Dans ce projet, une même personne ne peut pas signer un élément comme préparateur et comme réviseur"
   ko: "이 프로젝트에서는 같은 사람이 한 항목에 작성자와 검토자로 모두 서명할 수 없습니다"
-  th: "ในโครงการนี้ บุคคลเดียวกันไม่สามารถลงนามรายการเดียวกันทั้งในฐานะผู้จัดทำและผู้ตรวจทานได้"
-  vi: "Trong dự án này, một người không thể ký cùng một mục với cả hai vai trò người lập và người soát"
+  th: "ในโปรเจกต์นี้ บุคคลเดียวกันไม่สามารถลงนามรายการเดียวกันทั้งในฐานะผู้จัดทำและผู้สอบทานได้"
+  vi: "Trong dự án này, một người không thể ký cùng một mục với cả hai vai trò người lập và người soát xét"
   it: "In questo progetto la stessa persona non può firmare un elemento sia come preparatore sia come revisore"
-  pl: "W tym projekcie ta sama osoba nie może podpisać elementu jako przygotowujący i jako recenzent"
+  pl: "W tym projekcie ta sama osoba nie może podpisać elementu jako przygotowujący i jako sprawdzający"
   uk: "У цьому проєкті одна особа не може підписати елемент і як виконавець, і як перевіряльник"
   el-GR: "Σε αυτό το έργο, το ίδιο άτομο δεν μπορεί να υπογράψει ένα στοιχείο και ως προετοιμαστής και ως ελεγκτής"
 project.preparer_first:
   en: The preparer must sign off this item, as it is now, before the reviewer
-  zh-TW: 編製者必須先簽核此項目的目前內容，複核者才能簽核
+  zh-TW: 編製者必須先簽核此項目的目前內容，覆核者才能簽核
   zh-CN: 编制者必须先签核此项目的当前内容，复核者才能签核
   de: Der Ersteller muss dieses Element im jetzigen Stand vor dem Prüfer abzeichnen
   es: El preparador debe firmar este elemento, tal como está ahora, antes que el revisor
   pt-BR: O preparador deve assinar este item, como está agora, antes do revisor
-  ja: 確認者の前に、作成者がこの項目の現在の内容を承認する必要があります
-  ru: Подготовивший должен подписать элемент в его нынешнем виде раньше проверяющего
+  ja: レビュー担当者より先に、作成者がこの項目の現在の内容にサインオフする必要があります
+  ru: Исполнитель должен подписать элемент в его нынешнем виде раньше проверяющего
   fr: Le préparateur doit signer cet élément, dans son état actuel, avant le réviseur
   ko: 검토자보다 먼저 작성자가 이 항목의 현재 내용에 서명해야 합니다
   th: ผู้จัดทำต้องลงนามในรายการนี้ตามเนื้อหาปัจจุบันก่อนผู้สอบทาน
@@ -5075,9 +5109,9 @@ project.library_empty:
   ru: "В %{name} нет списков"
   fr: "%{name} ne contient aucune liste"
   ko: "%{name}에 체크리스트가 없습니다"
-  th: "%{name} ไม่มีรายการตรวจสอบ"
+  th: "%{name} ไม่มีเช็คลิสต์"
   vi: "%{name} không có danh sách nào"
-  it: "%{name} non contiene liste"
+  it: "%{name} non contiene checklist"
   pl: "%{name} nie zawiera list"
   uk: "У %{name} немає списків"
   el-GR: "Το %{name} δεν έχει λίστες"
@@ -5092,7 +5126,7 @@ project.archive:
   ru: Архивировать проект
   fr: Archiver le projet
   ko: 프로젝트 보관
-  th: เก็บโครงการถาวร
+  th: เก็บโปรเจกต์ถาวร
   vi: Lưu trữ dự án
   it: Archivia progetto
   pl: Zarchiwizuj projekt
@@ -5109,7 +5143,7 @@ project.archive_confirm:
   ru: "Архивировать %{name}? Slide никому не даст ничего в нём изменить и не сможет это отменить. Сами файлы не защищены."
   fr: "Archiver %{name} ? Slide ne laissera plus personne y modifier quoi que ce soit et ne pourra pas l’annuler. Les fichiers eux-mêmes ne sont pas protégés."
   ko: "%{name}을(를) 보관할까요? 이후 Slide에서는 아무도 내용을 변경할 수 없으며 되돌릴 수 없습니다. 파일 자체는 보호되지 않습니다."
-  th: "เก็บ %{name} ถาวรหรือไม่ Slide จะไม่ให้ใครแก้ไขสิ่งใดในโครงการ และเลิกทำไม่ได้ ตัวไฟล์เองไม่ได้รับการปกป้อง"
+  th: "เก็บ %{name} ถาวรหรือไม่ Slide จะไม่ให้ใครแก้ไขสิ่งใดในโปรเจกต์ และเลิกทำไม่ได้ ตัวไฟล์เองไม่ได้รับการปกป้อง"
   vi: "Lưu trữ %{name}? Slide sẽ không cho ai thay đổi gì trong đó và không thể hoàn tác. Bản thân các tệp không được bảo vệ."
   it: "Archiviare %{name}? Slide non lascerà modificare nulla a nessuno e non potrà annullare l’operazione. I file in sé non sono protetti."
   pl: "Zarchiwizować %{name}? Slide nikomu nie pozwoli niczego w nim zmienić i nie może tego cofnąć. Same pliki nie są chronione."
@@ -5126,7 +5160,7 @@ project.archived:
   ru: "В архиве: %{who}, %{when}. Slide больше ничего в нём не меняет. Чтобы защитить файлы, сделайте папку доступной только для чтения в Windows."
   fr: "Archivé par %{who}, %{when}. Slide n’y modifie plus rien. Pour protéger les fichiers, mettez le dossier en lecture seule dans Windows."
   ko: "%{who}이(가) %{when}에 보관했습니다. Slide는 더 이상 내용을 변경하지 않습니다. 파일을 보호하려면 Windows에서 폴더를 읽기 전용으로 만드세요."
-  th: "เก็บถาวรโดย %{who} เมื่อ %{when} Slide จะไม่แก้ไขสิ่งใดในโครงการนี้อีก หากต้องการปกป้องไฟล์ ให้ตั้งโฟลเดอร์เป็นอ่านอย่างเดียวใน Windows"
+  th: "เก็บถาวรโดย %{who} เมื่อ %{when} Slide จะไม่แก้ไขสิ่งใดในโปรเจกต์นี้อีก หากต้องการปกป้องไฟล์ ให้ตั้งโฟลเดอร์เป็นอ่านอย่างเดียวใน Windows"
   vi: "Được %{who} lưu trữ, %{when}. Slide không còn thay đổi gì trong đó. Để bảo vệ tệp, hãy đặt thư mục thành chỉ đọc trong Windows."
   it: "Archiviato da %{who}, %{when}. Slide non vi modifica più nulla. Per proteggere i file, rendi la cartella di sola lettura in Windows."
   pl: "W archiwum: %{who}, %{when}. Slide niczego już w nim nie zmienia. Aby chronić pliki, ustaw folder w systemie Windows jako tylko do odczytu."
@@ -5156,7 +5190,7 @@ project.missing_accept:
   de: Akzeptieren
   es: Aceptar
   pt-BR: Aceitar
-  ja: 承認
+  ja: 受け入れる
   ru: Принять
   fr: Accepter
   ko: 수락
@@ -5177,7 +5211,7 @@ project.checks_lost:
   ru: Запись о файлах проекта утеряна или повреждена, поэтому изменения вне Slide нельзя распознать
   fr: Le registre des fichiers de ce projet est absent ou endommagé ; les modifications faites hors de Slide ne peuvent pas être distinguées
   ko: 이 프로젝트의 파일 기록이 없거나 손상되어 Slide 밖에서 이루어진 변경을 구분할 수 없습니다
-  th: บันทึกไฟล์ของโครงการนี้หายไปหรือเสียหาย จึงแยกแยะการเปลี่ยนแปลงนอก Slide ไม่ได้
+  th: บันทึกไฟล์ของโปรเจกต์นี้หายไปหรือเสียหาย จึงแยกแยะการเปลี่ยนแปลงนอก Slide ไม่ได้
   vi: Bản ghi tệp của dự án này bị mất hoặc hỏng nên không thể phân biệt các thay đổi bên ngoài Slide
   it: Il registro dei file di questo progetto manca o è danneggiato, quindi non si distinguono le modifiche fatte fuori da Slide
   pl: Brakuje zapisu plików tego projektu lub jest uszkodzony, więc nie można rozpoznać zmian poza Slide
@@ -5190,7 +5224,7 @@ project.checks_accept:
   de: Dateien im jetzigen Stand akzeptieren
   es: Aceptar los archivos como están
   pt-BR: Aceitar os arquivos como estão
-  ja: 現在のファイルを承認
+  ja: 現在のファイルを受け入れる
   ru: Принять файлы как есть
   fr: Accepter les fichiers en l'état
   ko: 현재 파일 상태 수락
@@ -5220,7 +5254,7 @@ project.rule_need_value:
 project.rule_find:
   en: "Find a step, group or checklist"
   zh-TW: "尋找步驟、群組或檢查清單"
-  zh-CN: "查找步骤、组或清单"
+  zh-CN: "查找步骤、分组或检查清单"
   de: "Schritt, Gruppe oder Checkliste suchen"
   es: "Buscar un paso, grupo o lista"
   pt-BR: "Localizar etapa, grupo ou lista"
@@ -5228,9 +5262,9 @@ project.rule_find:
   ru: "Найти шаг, группу или список"
   fr: "Rechercher une étape, un groupe ou une liste"
   ko: "단계, 그룹 또는 체크리스트 찾기"
-  th: "ค้นหาขั้นตอน กลุ่ม หรือรายการตรวจสอบ"
+  th: "ค้นหาขั้นตอน กลุ่ม หรือเช็คลิสต์"
   vi: "Tìm bước, nhóm hoặc danh sách"
-  it: "Trova un passaggio, un gruppo o una lista"
+  it: "Trova un passaggio, un gruppo o una checklist"
   pl: "Znajdź krok, grupę lub listę"
   uk: "Знайти крок, групу або список"
   el-GR: "Εύρεση βήματος, ομάδας ή λίστας"
@@ -5291,7 +5325,7 @@ project.tag_delete:
   zh-CN: "删除标签"
   de: "Tag löschen"
   es: "Eliminar etiqueta"
-  pt-BR: "Excluir marca"
+  pt-BR: "Excluir etiqueta"
   ja: "タグを削除"
   ru: "Удалить метку"
   fr: "Supprimer l’étiquette"
@@ -5307,8 +5341,8 @@ project.tag_delete_ask:
   zh-TW: "要從專案刪除標籤「%{name}」嗎？"
   zh-CN: "要从项目中删除标签“%{name}”吗？"
   de: "Das Tag „%{name}“ aus dem Projekt löschen?"
-  es: "¿Eliminar la etiqueta «%{name}» del proyecto?"
-  pt-BR: "Excluir a marca “%{name}” do projeto?"
+  es: "¿Eliminar la etiqueta “%{name}” del proyecto?"
+  pt-BR: "Excluir a etiqueta “%{name}” do projeto?"
   ja: "タグ「%{name}」をプロジェクトから削除しますか？"
   ru: "Удалить метку «%{name}» из проекта?"
   fr: "Supprimer l’étiquette « %{name} » du projet ?"
@@ -5322,15 +5356,15 @@ project.tag_delete_ask:
 project.tag_delete_items:
   en: "Files, folders, checklists, groups, steps and cells that have it: %{count}. They lose it."
   zh-TW: "有此標籤的檔案、資料夾、檢查清單、群組、步驟和儲存格：%{count}。標籤會從中移除。"
-  zh-CN: "有此标签的文件、文件夹、检查清单、组、步骤和单元格：%{count}。标签会从中移除。"
+  zh-CN: "有此标签的文件、文件夹、检查清单、分组、步骤和单元格：%{count}。标签会从中移除。"
   de: "Dateien, Ordner, Checklisten, Gruppen, Schritte und Zellen mit diesem Tag: %{count}. Sie verlieren es."
   es: "Archivos, carpetas, listas, grupos, pasos y celdas que la tienen: %{count}. La pierden."
   pt-BR: "Arquivos, pastas, listas, grupos, etapas e células que a têm: %{count}. Eles a perdem."
-  ja: "このタグが付いたファイル、フォルダー、チェックリスト、グループ、ステップ、セル：%{count}。タグが外されます。"
+  ja: "このタグが付いたファイル、フォルダー、チェックリスト、グループ、手順、セル：%{count}。タグが外されます。"
   ru: "Файлы, папки, списки, группы, шаги и ячейки с этой меткой: %{count}. Метка будет снята."
   fr: "Fichiers, dossiers, listes, groupes, étapes et cellules qui la portent : %{count}. Ils la perdent."
   ko: "이 태그가 있는 파일, 폴더, 체크리스트, 그룹, 단계, 셀: %{count}. 태그가 제거됩니다."
-  th: "ไฟล์ โฟลเดอร์ เช็คลิสต์ กลุ่ม ขั้นตอน และเซลล์ที่มีแท็กนี้: %{count} แท็กจะถูกนำออก"
+  th: "ไฟล์ โฟลเดอร์ เช็คลิสต์ กลุ่ม ขั้นตอน และเซลล์ที่มีแท็กนี้: %{count} (แท็กจะถูกนำออก)"
   vi: "Tệp, thư mục, danh sách, nhóm, bước và ô có thẻ này: %{count}. Thẻ sẽ bị gỡ khỏi chúng."
   it: "File, cartelle, checklist, gruppi, passaggi e celle che lo hanno: %{count}. Lo perdono."
   pl: "Pliki, foldery, listy, grupy, kroki i komórki z tym tagiem: %{count}. Stracą go."
@@ -5347,7 +5381,7 @@ project.tag_delete_rules:
   ru: "Правила, скрывающие по ней: %{count}. Они больше ничего по ней не скроют."
   fr: "Règles qui masquent d’après elle : %{count}. Elles ne masquent plus rien d’après elle."
   ko: "이 태그로 숨기는 규칙: %{count}. 더 이상 이 태그로 아무것도 숨기지 않습니다."
-  th: "กฎที่ซ่อนตามแท็กนี้: %{count} กฎจะไม่ซ่อนสิ่งใดตามแท็กนี้อีก"
+  th: "กฎที่ซ่อนตามแท็กนี้: %{count} (กฎเหล่านี้จะไม่ซ่อนสิ่งใดตามแท็กนี้อีก)"
   vi: "Quy tắc ẩn theo thẻ này: %{count}. Chúng không còn ẩn gì theo thẻ này nữa."
   it: "Regole che nascondono in base a esso: %{count}. Non nascondono più nulla in base a esso."
   pl: "Reguły ukrywające według niego: %{count}. Nie ukryją już nic według niego."
@@ -5364,7 +5398,7 @@ project.tag_delete_formulas:
   ru: "Формулы, которые её используют: %{count}. Они покажут #REF!."
   fr: "Formules qui l’utilisent : %{count}. Elles affichent #REF!."
   ko: "이 태그를 사용하는 수식: %{count}. #REF!가 표시됩니다."
-  th: "สูตรที่ใช้แท็กนี้: %{count} สูตรจะแสดง #REF!"
+  th: "สูตรที่ใช้แท็กนี้: %{count} (สูตรเหล่านี้จะแสดง #REF!)"
   vi: "Công thức dùng thẻ này: %{count}. Chúng hiển thị #REF!."
   it: "Formule che lo usano: %{count}. Mostrano #REF!."
   pl: "Formuły, które go używają: %{count}. Pokażą #REF!."
@@ -5377,7 +5411,7 @@ project.tag_delete_signed:
   de: "Die Ergebnisse in abgezeichneten Checklisten bleiben bis zum Entsperren, wie sie abgezeichnet wurden. Das lässt sich nicht rückgängig machen."
   es: "Los resultados de las listas firmadas quedan como se firmaron hasta que se desbloqueen. Esto no se puede deshacer."
   pt-BR: "Os resultados das listas assinadas ficam como foram assinados até elas serem desbloqueadas. Isto não pode ser desfeito."
-  ja: "承認済みのチェックリストの結果は、ロックを解除するまで承認時のままです。この操作は元に戻せません。"
+  ja: "サインオフ済みのチェックリストの結果は、ロックを解除するまでサインオフ時のままです。この操作は元に戻せません。"
   ru: "Результаты в подписанных списках остаются такими, как были подписаны, пока списки не разблокируют. Это нельзя отменить."
   fr: "Les résultats des listes signées restent tels qu’ils ont été signés jusqu’à leur déverrouillage. Cette action est irréversible."
   ko: "서명된 체크리스트의 결과는 잠금을 해제할 때까지 서명된 그대로 유지됩니다. 이 작업은 되돌릴 수 없습니다."
@@ -5393,7 +5427,7 @@ project.tag_exists:
   zh-CN: "项目中已有同名的标签。"
   de: "Im Projekt gibt es bereits ein Tag mit diesem Namen."
   es: "El proyecto ya tiene una etiqueta con este nombre."
-  pt-BR: "O projeto já tem uma marca com este nome."
+  pt-BR: "O projeto já tem uma etiqueta com este nome."
   ja: "この名前のタグはすでにプロジェクトにあります。"
   ru: "В проекте уже есть метка с таким именем."
   fr: "Le projet a déjà une étiquette de ce nom."
@@ -5442,9 +5476,9 @@ project.scope_pc_hint:
   en: "Opens the search in a new tab"
   zh-TW: "在新分頁中開啟搜尋"
   zh-CN: "在新标签页中打开搜索"
-  de: "Öffnet die Suche in einem neuen Tab"
+  de: "Öffnet die Suche in einer neuen Registerkarte"
   es: "Abre la búsqueda en una pestaña nueva"
-  pt-BR: "Abre a pesquisa em uma nova aba"
+  pt-BR: "Abre a pesquisa em uma nova guia"
   ja: "新しいタブで検索を開きます"
   ru: "Открывает поиск в новой вкладке"
   fr: "Ouvre la recherche dans un nouvel onglet"
@@ -5488,11 +5522,11 @@ project.rule_circle_line:
   it: "%{from} nasconde %{to} con la regola %{rule}"
   pl: "%{from} ukrywa %{to} przez regułę %{rule}"
   uk: "%{from} приховує %{to} за правилом %{rule}"
-  el-GR: "%{from} κρύβει το %{to} με τον κανόνα %{rule}"
+  el-GR: "Το %{from} κρύβει το %{to} με τον κανόνα %{rule}"
 project.rule_circle_effect:
   en: "When all rules of a circle apply, the steps and groups in it stay visible. To break the circle, change or remove one of its rules."
   zh-TW: "當循環中的所有規則都成立時，其中的步驟和群組會保持顯示。若要打破循環，請變更或移除其中一條規則。"
-  zh-CN: "当循环中的所有规则都成立时，其中的步骤和组会保持显示。要打破循环，请更改或移除其中一条规则。"
+  zh-CN: "当循环中的所有规则都成立时，其中的步骤和分组会保持显示。要打破循环，请更改或移除其中一条规则。"
   de: "Wenn alle Regeln eines Kreises zutreffen, bleiben seine Schritte und Gruppen sichtbar. Um den Kreis aufzulösen, ändern oder entfernen Sie eine seiner Regeln."
   es: "Cuando se cumplen todas las reglas de un círculo, sus pasos y grupos siguen visibles. Para romper el círculo, cambie o quite una de sus reglas."
   pt-BR: "Quando todas as regras de um círculo se aplicam, suas etapas e grupos continuam visíveis. Para quebrar o círculo, altere ou remova uma das regras."
@@ -5613,14 +5647,14 @@ project.answer_first:
   zh-TW: "請先回答此步驟，再標記為完成。"
   zh-CN: "请先回答此步骤，再标记为完成。"
   de: "Beantworten Sie den Schritt, bevor Sie ihn als abgeschlossen markieren."
-  es: "Responda al paso antes de marcarlo como completo."
+  es: "Responda al paso antes de marcarlo como completado."
   pt-BR: "Responda à etapa antes de marcá-la como concluída."
   ja: "完了にする前に、この手順に回答してください。"
-  ru: "Ответьте на шаг, прежде чем отмечать его завершённым."
+  ru: "Ответьте на шаг, прежде чем отмечать его выполненным."
   fr: "Répondez à l'étape avant de la marquer comme terminée."
   ko: "단계를 완료로 표시하기 전에 답변하세요."
   th: "ตอบขั้นตอนนี้ก่อนทำเครื่องหมายว่าเสร็จ"
-  vi: "Hãy trả lời bước này trước khi đánh dấu hoàn thành."
+  vi: "Hãy trả lời bước này trước khi đánh dấu hoàn tất."
   it: "Rispondi al passaggio prima di segnarlo come completato."
   pl: "Odpowiedz na krok, zanim oznaczysz go jako ukończony."
   uk: "Дайте відповідь на крок, перш ніж позначати його завершеним."
@@ -5637,7 +5671,7 @@ project.left_hidden:
   fr: "Non terminées, car une réponse qui vient d'être donnée les masque : %{count}."
   ko: "방금 한 답변으로 숨겨져 완료하지 않은 단계: %{count}."
   th: "ไม่ได้ทำเครื่องหมายว่าเสร็จเพราะคำตอบที่เพิ่งให้ซ่อนไว้: %{count}"
-  vi: "Chưa hoàn thành vì một câu trả lời vừa đưa ra đã ẩn chúng: %{count}."
+  vi: "Chưa hoàn tất vì một câu trả lời vừa đưa ra đã ẩn chúng: %{count}."
   it: "Non completati perché una risposta appena data li nasconde: %{count}."
   pl: "Nieukończone, bo ukryła je właśnie udzielona odpowiedź: %{count}."
   uk: "Не завершено, бо їх приховала щойно надана відповідь: %{count}."
@@ -5654,7 +5688,7 @@ project.left_unanswered:
   fr: "Non terminées, car elles n'ont pas encore de réponse : %{count}."
   ko: "아직 답변이 없어 완료하지 않은 단계: %{count}."
   th: "ไม่ได้ทำเครื่องหมายว่าเสร็จเพราะยังไม่มีคำตอบ: %{count}"
-  vi: "Chưa hoàn thành vì chưa có câu trả lời: %{count}."
+  vi: "Chưa hoàn tất vì chưa có câu trả lời: %{count}."
   it: "Non completati perché non hanno ancora una risposta: %{count}."
   pl: "Nieukończone, bo nie mają jeszcze odpowiedzi: %{count}."
   uk: "Не завершено, бо на них ще немає відповіді: %{count}."
@@ -5663,50 +5697,50 @@ project.signs_unread:
   en: "The sign-offs cannot be read, so all checklists are locked until they can be: %{why}"
   zh-TW: "無法讀取簽核，因此在可讀取之前所有檢查清單都會鎖定：%{why}"
   zh-CN: "无法读取签核，因此在可读取之前所有检查清单都会锁定：%{why}"
-  de: "Die Freigaben können nicht gelesen werden, daher sind bis dahin alle Checklisten gesperrt: %{why}"
-  es: "No se pueden leer las aprobaciones, así que todas las listas quedan bloqueadas hasta entonces: %{why}"
-  pt-BR: "Não é possível ler as aprovações; todas as listas ficam bloqueadas até lá: %{why}"
-  ja: "承認を読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
-  ru: "Не удаётся прочитать подписи, поэтому до тех пор все чек-листы заблокированы: %{why}"
-  fr: "Les validations sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
+  de: "Die Abzeichnungen können nicht gelesen werden, daher sind bis dahin alle Checklisten gesperrt: %{why}"
+  es: "No se pueden leer las firmas, así que todas las listas quedan bloqueadas hasta entonces: %{why}"
+  pt-BR: "Não é possível ler as assinaturas; todas as listas ficam bloqueadas até lá: %{why}"
+  ja: "サインオフを読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
+  ru: "Не удаётся прочитать подписи, поэтому до тех пор все контрольные списки заблокированы: %{why}"
+  fr: "Les signatures sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
   ko: "서명을 읽을 수 없어 읽을 수 있을 때까지 모든 체크리스트가 잠깁니다: %{why}"
-  th: "อ่านการลงนามไม่ได้ รายการตรวจสอบทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
+  th: "อ่านการลงนามไม่ได้ เช็คลิสต์ทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các chữ ký, nên mọi danh sách kiểm tra bị khóa cho đến khi đọc được: %{why}"
-  it: "Impossibile leggere le approvazioni: tutte le liste restano bloccate fino ad allora: %{why}"
-  pl: "Nie można odczytać zatwierdzeń, więc do tego czasu wszystkie listy są zablokowane: %{why}"
+  it: "Impossibile leggere le firme: tutte le checklist restano bloccate fino ad allora: %{why}"
+  pl: "Nie można odczytać podpisów, więc do tego czasu wszystkie listy są zablokowane: %{why}"
   uk: "Не вдається прочитати підписи, тому доти всі контрольні списки заблоковано: %{why}"
   el-GR: "Δεν είναι δυνατή η ανάγνωση των υπογραφών, οπότε έως τότε όλες οι λίστες είναι κλειδωμένες: %{why}"
 project.signs_unknown:
   en: "This checklist is locked because the project's sign-offs cannot be read."
   zh-TW: "此檢查清單已鎖定，因為無法讀取專案的簽核。"
   zh-CN: "此检查清单已锁定，因为无法读取项目的签核。"
-  de: "Diese Checkliste ist gesperrt, weil die Freigaben des Projekts nicht gelesen werden können."
-  es: "Esta lista está bloqueada porque no se pueden leer las aprobaciones del proyecto."
-  pt-BR: "Esta lista está bloqueada porque não é possível ler as aprovações do projeto."
-  ja: "プロジェクトの承認を読み取れないため、このチェックリストはロックされています。"
-  ru: "Этот чек-лист заблокирован, так как не удаётся прочитать подписи проекта."
-  fr: "Cette liste est verrouillée, car les validations du projet sont illisibles."
+  de: "Diese Checkliste ist gesperrt, weil die Abzeichnungen des Projekts nicht gelesen werden können."
+  es: "Esta lista está bloqueada porque no se pueden leer las firmas del proyecto."
+  pt-BR: "Esta lista está bloqueada porque não é possível ler as assinaturas do projeto."
+  ja: "プロジェクトのサインオフを読み取れないため、このチェックリストはロックされています。"
+  ru: "Этот контрольный список заблокирован, так как не удаётся прочитать подписи проекта."
+  fr: "Cette liste est verrouillée, car les signatures du projet sont illisibles."
   ko: "프로젝트의 서명을 읽을 수 없어 이 체크리스트가 잠겼습니다."
-  th: "รายการตรวจสอบนี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
+  th: "เช็คลิสต์นี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
   vi: "Danh sách kiểm tra này bị khóa vì không đọc được các chữ ký của dự án."
-  it: "Questa lista è bloccata perché non è possibile leggere le approvazioni del progetto."
-  pl: "Ta lista jest zablokowana, bo nie można odczytać zatwierdzeń projektu."
+  it: "Questa checklist è bloccata perché non è possibile leggere le firme del progetto."
+  pl: "Ta lista jest zablokowana, bo nie można odczytać podpisów projektu."
   uk: "Цей контрольний список заблоковано, бо не вдається прочитати підписи проєкту."
   el-GR: "Αυτή η λίστα είναι κλειδωμένη, επειδή δεν είναι δυνατή η ανάγνωση των υπογραφών του έργου."
 project.results_unread:
   en: "The results that signed checklists keep cannot be read, so their formulas show none until they can be: %{why}"
   zh-TW: "無法讀取已簽核檢查清單所保留的結果，因此在可讀取之前，其公式不會顯示結果：%{why}"
   zh-CN: "无法读取已签核检查清单所保留的结果，因此在可读取之前，其公式不会显示结果：%{why}"
-  de: "Die Ergebnisse, die freigegebene Checklisten behalten, können nicht gelesen werden, daher zeigen ihre Formeln bis dahin keine an: %{why}"
+  de: "Die Ergebnisse, die abgezeichnete Checklisten behalten, können nicht gelesen werden, daher zeigen ihre Formeln bis dahin keine an: %{why}"
   es: "No se pueden leer los resultados que conservan las listas firmadas, así que hasta entonces sus fórmulas no muestran ninguno: %{why}"
   pt-BR: "Não é possível ler os resultados que as listas assinadas guardam; até lá, suas fórmulas não mostram nenhum: %{why}"
-  ja: "承認済みのチェックリストが保持している結果を読み取れないため、読み取れるまでその数式の結果は表示されません：%{why}"
-  ru: "Не удаётся прочитать результаты, сохранённые в подписанных чек-листах, поэтому до тех пор их формулы ничего не показывают: %{why}"
+  ja: "サインオフ済みのチェックリストが保持している結果を読み取れないため、読み取れるまでその数式の結果は表示されません：%{why}"
+  ru: "Не удаётся прочитать результаты, сохранённые в подписанных контрольных списках, поэтому до тех пор их формулы ничего не показывают: %{why}"
   fr: "Les résultats conservés par les listes signées sont illisibles ; leurs formules n'en affichent aucun jusque-là : %{why}"
   ko: "서명된 체크리스트가 보관하는 결과를 읽을 수 없어, 읽을 수 있을 때까지 해당 수식에 결과가 표시되지 않습니다: %{why}"
-  th: "อ่านผลลัพธ์ที่รายการตรวจสอบที่ลงนามแล้วเก็บไว้ไม่ได้ สูตรในรายการเหล่านั้นจึงไม่แสดงผลลัพธ์จนกว่าจะอ่านได้: %{why}"
+  th: "อ่านผลลัพธ์ที่เช็คลิสต์ที่ลงนามแล้วเก็บไว้ไม่ได้ สูตรในรายการเหล่านั้นจึงไม่แสดงผลลัพธ์จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các kết quả mà danh sách kiểm tra đã ký lưu giữ, nên công thức của chúng không hiện kết quả cho đến khi đọc được: %{why}"
-  it: "Impossibile leggere i risultati conservati dalle liste firmate: fino ad allora le loro formule non ne mostrano: %{why}"
+  it: "Impossibile leggere i risultati conservati dalle checklist firmate: fino ad allora le loro formule non ne mostrano: %{why}"
   pl: "Nie można odczytać wyników zachowanych w podpisanych listach, więc do tego czasu ich formuły nie pokazują żadnych: %{why}"
   uk: "Не вдається прочитати результати, збережені в підписаних контрольних списках, тому доти їхні формули нічого не показують: %{why}"
   el-GR: "Δεν είναι δυνατή η ανάγνωση των αποτελεσμάτων που κρατούν οι υπογεγραμμένες λίστες, οπότε έως τότε οι τύποι τους δεν δείχνουν κανένα: %{why}"
@@ -5718,12 +5752,12 @@ project.library_unread:
   es: "Estas listas de la biblioteca no se pueden leer y se omitieron: %{names}"
   pt-BR: "Estas listas da biblioteca não podem ser lidas e foram ignoradas: %{names}"
   ja: "ライブラリの次のチェックリストは読み取れないため省きました：%{names}"
-  ru: "Эти чек-листы библиотеки не удалось прочитать, они пропущены: %{names}"
+  ru: "Эти контрольные списки библиотеки не удалось прочитать, они пропущены: %{names}"
   fr: "Ces listes de la bibliothèque sont illisibles et ont été omises : %{names}"
   ko: "라이브러리의 다음 체크리스트는 읽을 수 없어 제외했습니다: %{names}"
-  th: "อ่านรายการตรวจสอบเหล่านี้ของไลบรารีไม่ได้ จึงข้ามไป: %{names}"
+  th: "อ่านเช็คลิสต์เหล่านี้ของไลบรารีไม่ได้ จึงข้ามไป: %{names}"
   vi: "Không đọc được các danh sách kiểm tra này của thư viện nên đã bỏ qua: %{names}"
-  it: "Queste liste della libreria non sono leggibili e sono state escluse: %{names}"
+  it: "Queste checklist della libreria non sono leggibili e sono state escluse: %{names}"
   pl: "Tych list z biblioteki nie można odczytać, więc je pominięto: %{names}"
   uk: "Ці контрольні списки бібліотеки не вдалося прочитати, їх пропущено: %{names}"
   el-GR: "Αυτές οι λίστες της βιβλιοθήκης δεν διαβάζονται και παραλείφθηκαν: %{names}"
@@ -5762,22 +5796,22 @@ project.busy:
   uk: "Зараз проєкт змінює хтось інший. Нічого не змінено; спробуйте ще раз за мить."
   el-GR: "Κάποιος άλλος αλλάζει το έργο αυτή τη στιγμή. Δεν άλλαξε τίποτα· δοκιμάστε ξανά σε λίγο."
 project.archive_refused:
-  en: "Your role cannot archive this project or open it again."
-  zh-TW: "你的角色無法封存或重新開啟此專案。"
-  zh-CN: "你的角色无法归档或重新打开此项目。"
-  de: "Ihre Rolle darf dieses Projekt nicht archivieren oder wieder öffnen."
-  es: "Su función no puede archivar este proyecto ni volver a abrirlo."
-  pt-BR: "Sua função não pode arquivar este projeto nem reabri-lo."
-  ja: "あなたの役割では、このプロジェクトのアーカイブや再開はできません。"
-  ru: "Ваша роль не может архивировать этот проект или открыть его снова."
-  fr: "Votre rôle ne peut pas archiver ce projet ni le rouvrir."
-  ko: "현재 역할로는 이 프로젝트를 보관하거나 다시 열 수 없습니다."
-  th: "บทบาทของคุณเก็บถาวรหรือเปิดโปรเจกต์นี้อีกครั้งไม่ได้"
-  vi: "Vai trò của bạn không thể lưu trữ hoặc mở lại dự án này."
-  it: "Il tuo ruolo non può archiviare questo progetto né riaprirlo."
-  pl: "Twoja rola nie może zarchiwizować tego projektu ani otworzyć go ponownie."
-  uk: "Ваша роль не може архівувати цей проєкт або відкрити його знову."
-  el-GR: "Ο ρόλος σας δεν μπορεί να αρχειοθετήσει αυτό το έργο ούτε να το ανοίξει ξανά."
+  en: "Your role cannot archive this project."
+  zh-TW: "你的角色無法封存此專案。"
+  zh-CN: "你的角色无法归档此项目。"
+  de: "Ihre Rolle darf dieses Projekt nicht archivieren."
+  es: "Su rol no puede archivar este proyecto."
+  pt-BR: "Sua função não pode arquivar este projeto."
+  ja: "あなたの役割では、このプロジェクトをアーカイブできません。"
+  ru: "Ваша роль не может архивировать этот проект."
+  fr: "Votre rôle ne peut pas archiver ce projet."
+  ko: "현재 역할로는 이 프로젝트를 보관할 수 없습니다."
+  th: "บทบาทของคุณเก็บโปรเจกต์นี้ถาวรไม่ได้"
+  vi: "Vai trò của bạn không thể lưu trữ dự án này."
+  it: "Il tuo ruolo non può archiviare questo progetto."
+  pl: "Twoja rola nie może zarchiwizować tego projektu."
+  uk: "Ваша роль не може архівувати цей проєкт."
+  el-GR: "Ο ρόλος σας δεν μπορεί να αρχειοθετήσει αυτό το έργο."
 project.codes_menu:
   en: "Renumber…"
   zh-TW: "重新編號…"
@@ -5874,9 +5908,9 @@ project.codes_is_recommended:
   ru: "Рекомендуется по названию этого списка"
   fr: "Recommandé d'après le titre de cette liste"
   ko: "이 체크리스트 제목에 따른 권장 값"
-  th: "แนะนำตามชื่อของรายการตรวจสอบนี้"
+  th: "แนะนำตามชื่อของเช็คลิสต์นี้"
   vi: "Đề xuất theo tiêu đề danh sách này"
-  it: "Consigliato in base al titolo di questa lista"
+  it: "Consigliato in base al titolo di questa checklist"
   pl: "Zalecane według tytułu tej listy"
   uk: "Рекомендовано за назвою цього списку"
   el-GR: "Προτείνεται από τον τίτλο αυτής της λίστας"
@@ -5976,15 +6010,15 @@ project.codes_follow:
   ru: "Формулы и правила, в том числе в других списках, по-прежнему указывают на те же шаги и показывают новые коды."
   fr: "Les formules et les règles, y compris celles d'autres listes, désignent toujours les mêmes étapes et affichent les nouveaux codes."
   ko: "수식과 규칙은 다른 체크리스트에 있는 것도 계속 같은 단계를 가리키며 새 코드를 표시합니다."
-  th: "สูตรและกฎ รวมถึงที่อยู่ในรายการอื่น ยังชี้ไปที่ขั้นตอนเดิมและแสดงรหัสใหม่"
+  th: "สูตรและกฎ รวมถึงที่อยู่ในเช็คลิสต์อื่น ยังชี้ไปที่ขั้นตอนเดิมและแสดงรหัสใหม่"
   vi: "Công thức và quy tắc, kể cả trong danh sách khác, vẫn trỏ đến đúng các bước đó và hiện mã mới."
-  it: "Formule e regole, anche quelle di altre liste, indicano ancora gli stessi passaggi e mostrano i nuovi codici."
+  it: "Formule e regole, anche quelle di altre checklist, indicano ancora gli stessi passaggi e mostrano i nuovi codici."
   pl: "Formuły i reguły, także z innych list, nadal wskazują te same kroki i pokazują nowe kody."
   uk: "Формули та правила, також в інших списках, і далі вказують на ті самі кроки й показують нові коди."
   el-GR: "Οι τύποι και οι κανόνες, και αυτοί σε άλλες λίστες, δείχνουν πάντα στα ίδια βήματα και εμφανίζουν τους νέους κωδικούς."
 project.codes_library:
   en: "Steps here came from a library. If a later version changes the same codes, the update asks which to keep."
-  zh-TW: "這裡的步驟來自程式庫。若之後的版本變更相同的代碼，更新時會詢問要保留哪一個。"
+  zh-TW: "這裡的步驟來自資料庫。若之後的版本變更相同的代碼，更新時會詢問要保留哪一個。"
   zh-CN: "这里的步骤来自库。如果以后的版本更改了相同的代码，更新时会询问保留哪一个。"
   de: "Schritte hier stammen aus einer Bibliothek. Ändert eine spätere Version dieselben Codes, fragt die Aktualisierung, welche bleiben."
   es: "Hay pasos que vienen de una biblioteca. Si una versión posterior cambia los mismos códigos, la actualización pregunta cuáles conservar."

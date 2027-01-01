@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    DATA_DIR, Error, FileLock, LOCKS_DIR, PROJECT_STATE, append_history, load_writable,
-    require_identity, write_json,
+    DATA_DIR, Error, FileLock, LOCKS_DIR, append_history, load_writable, require_identity,
+    write_project_state,
 };
 use crate::table::answer_figure;
 use crate::{Actor, Checklist, MemberStatus, NumberStyle, ProjectState, Role};
@@ -83,6 +83,9 @@ pub fn save_numbers(
             "only an administrator can change how numbers are written",
         ));
     }
+    if project.state.library.is_some() {
+        return Err(refuse("a library leaves it to the projects"));
+    }
     if numbers.is_some_and(|style| !style.is_sound()) {
         return Err(refuse("numbers cannot be told apart like this"));
     }
@@ -90,7 +93,7 @@ pub fn save_numbers(
         return Ok(project.state);
     }
     project.state.numbers = numbers;
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
+    write_project_state(root, &project.state)?;
     let sample = numbers.map_or_default(|style| style.sample());
     append_history(
         root,

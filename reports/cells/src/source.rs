@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use arke_project::{
     AnswerType, AnswerValue, Book, CellId, Checklist, DATA_DIR, Error, FORMAT_VERSION, Fault,
-    Figure, Grid, GridCell, Group, Hidden, NumberStyle, OpenProject, PROJECT_STATE, Placed,
-    ProjectTag, Results, Shape, Step, TreeItem, Verdict, attach_signed, choice_word, column_name,
-    docs_dir, first_come, is_formula, is_list_path, is_truth, list_tree, load_project, read_list,
-    slide_file, tags_over, was_checklist,
+    Figure, Grid, GridCell, Group, Hidden, NumberStyle, OpenProject, PROJECT_FORMAT, PROJECT_STATE,
+    Placed, ProjectTag, Results, Shape, Step, TreeItem, Verdict, attach_signed, choice_word,
+    column_name, docs_dir, first_come, is_formula, is_list_path, is_truth, list_tree, load_project,
+    read_list, slide_file, tags_over, was_checklist,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -126,7 +126,7 @@ fn is_newer(root: &Path) -> bool {
     let state = root.join(DATA_DIR).join(PROJECT_STATE);
     let state = read_json::<Format>(&state).map(|state| state.format);
     let own = head(root).map(|head| head.format);
-    own.max(state) > Some(FORMAT_VERSION)
+    own > Some(PROJECT_FORMAT) || state > Some(FORMAT_VERSION)
 }
 
 /// Why the project with this id cannot be read, if it is there: around one of `places`, or at
@@ -357,7 +357,7 @@ impl Snapshot {
             // It had an answer when it was linked.
             None if step.answer_type == AnswerType::Table => return Err(Gone::Cell),
             None => Read {
-                held: answer(step),
+                held: answer(list, step),
                 hidden: false,
             },
         };
@@ -614,9 +614,9 @@ fn tags_now(book: &Book, tags: &[ProjectTag], verdict: &Verdict) -> Vec<Tag> {
     tags.collect()
 }
 
-/// The answer of a step without a table. One that reads as a number is one for formulas, and keeps
-/// its words, such as `€ 1.500`.
-pub(crate) fn answer(step: &Step) -> Held {
+/// The answer of a step of `list` without a table. One that reads as a number is one for formulas,
+/// the same as in Slide, and keeps its words, such as `€ 1.500`.
+pub(crate) fn answer(list: &Checklist, step: &Step) -> Held {
     let text = match &step.answer.value {
         None | Some(AnswerValue::Table(_)) => return Held::default(),
         Some(AnswerValue::Choice(choice)) => {
@@ -628,7 +628,7 @@ pub(crate) fn answer(step: &Step) -> Held {
         }
         Some(AnswerValue::Text(text)) => text,
     };
-    let figure = Figure::answered(text);
+    let figure = Figure::answered_in(text, list.numbers.as_ref());
     Held {
         words: matches!(figure, Figure::Number(_, shape) if shape != Shape::Date)
             .then(|| text.trim().to_owned()),
@@ -643,6 +643,7 @@ pub(crate) fn cell_value(cell: &GridCell) -> Value {
         // A text without letters is something for formulas.
         (Figure::Empty, _) if is_made => Value::Text(String::new()),
         (Figure::Text(text), _) if is_made && is_truth(text) => Value::Truth(text == truth(true)),
+        (Figure::Text(_), _) if let Some(is) = cell.typed_truth() => Value::Truth(is),
         (Figure::Number(number, _), Some(shape)) if shape.is_number() => {
             Value::Number(*number, shape)
         }

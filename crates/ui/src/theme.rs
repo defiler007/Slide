@@ -1257,6 +1257,80 @@ fn contrast(fg: Rgba, bg: Rgba) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
+/// White or black on a fill that somebody picked: white where it can be read, or else black, which
+/// then always can.
+#[must_use]
+pub fn ink_on(fill: Rgba) -> Rgba {
+    let white = hex(0xff_ffff);
+    if contrast(white, fill) >= 4.5 {
+        white
+    } else {
+        hex(0x00_0000)
+    }
+}
+
+/// What the marks of a project (the names of its tags, the ticks of who signed) are on: the page,
+/// what floats over it, and both washed or selected.
+fn behind_marks() -> [Rgba; 11] {
+    let over = |under: Rgba, wash: Rgba| mix(under, Rgba { a: 1., ..wash }, wash.a);
+    let (paper, floating) = (surface(), overlay());
+    [
+        paper,
+        floating,
+        p().ground,
+        over(paper, card()),
+        over(paper, wash()),
+        over(paper, signal_wash()),
+        over(paper, list_selection(true)),
+        over(paper, list_selection(false)),
+        over(floating, card()),
+        over(floating, wash()),
+        over(floating, signal_wash()),
+    ]
+}
+
+/// A color that somebody picked, for a text anywhere on a page. Only its lightness changes, and no
+/// more than it has to.
+pub fn mark_text(color: Rgba) -> Rgba {
+    seen_on_page(color, 4.5)
+}
+
+/// [`mark_text`] for a sign, which needs less: it stays nearer to what was picked, and so apart
+/// from the others.
+pub fn mark_sign(color: Rgba) -> Rgba {
+    seen_on_page(color, 3.)
+}
+
+fn seen_on_page(color: Rgba, least: f32) -> Rgba {
+    type Asked = (u32, u32, [u32; 11]);
+    thread_local! {
+        static FOUND: RefCell<HashMap<Asked, Rgba>> = RefCell::default();
+    }
+    let behind = behind_marks();
+    let asked = (pack(color), least.to_bits(), behind.map(pack));
+    FOUND.with_borrow_mut(|found| {
+        *found.entry(asked).or_insert_with(|| {
+            let is_seen = |color: Rgba| behind.iter().all(|under| contrast(color, *under) >= least);
+            let (from, chroma, hue) = to_oklch(color);
+            let step = if is_dark() { 0.005 } else { -0.005 };
+            // Black on a dark page would end as the same gray as a dark blue-gray: it turns light.
+            let is_lost = if is_dark() { from < 0.35 } else { from > 0.8 };
+            let from = if chroma < 0.03 && is_lost {
+                (1. - from).clamp(0.15, 0.85)
+            } else {
+                from
+            };
+            let mut lightness = from.clamp(0.05, 0.98);
+            let mut now = Rgba { a: 1., ..color };
+            while !is_seen(now) && (0.05..=0.98).contains(&lightness) {
+                now = in_gamut(lightness, chroma, hue);
+                lightness += step;
+            }
+            now
+        })
+    })
+}
+
 /// Whether Mica is available (Windows 11 and not disabled by environment variable). Set once at startup.
 static MICA_AVAILABLE: AtomicBool = AtomicBool::new(false);
 
@@ -2067,7 +2141,16 @@ fn accent_over(slots: &[AtomicU32; 2], slide: f32) -> Rgba {
 /// The keyboard cursor of the list and the tree, and a focused text box's edge. A control with
 /// the keyboard focus shows [`focus_ring`] instead.
 pub fn signal_line() -> Rgba {
-    alpha(signal(), 0.55)
+    let paper = surface();
+    let selected = list_selection(true);
+    let selected = mix(paper, Rgba { a: 1., ..selected }, selected.a);
+    let behind = [paper, overlay(), selected];
+    // As faint as it can be and still be seen on each of them.
+    let mut line = alpha(signal(), 0.55);
+    while line.a < 1. && behind.iter().any(|under| contrast(line, *under) < 3.) {
+        line.a = (line.a + 0.05).min(1.);
+    }
+    line
 }
 /// A faint wash of the accent over controls that stay readable through it (the layout
 /// editor's regions): fainter than a selection, so it doesn't read as one.
@@ -2138,6 +2221,10 @@ pub fn over_lights() -> OverLights {
 /// Text on the signal color.
 pub fn on_signal() -> Rgba {
     accent(1).unwrap_or_else(|| p().on_signal)
+}
+/// Text on the danger color, which is the theme's own whatever the accent is.
+pub fn on_danger() -> Rgba {
+    p().on_signal
 }
 /// Only for destructive actions and errors, always paired with an icon.
 pub fn danger() -> Rgba {
@@ -2304,17 +2391,22 @@ pub fn text_on_disabled() -> Rgba {
 
 /// The keyboard focus ring: a line in the text color just inside the control's edge, as Windows
 /// draws it. The text color, not the accent, so it shows on what the accent fills (a switch that
-/// is on, the picked tile). Inside, drawn over the control, so it moves nothing; a shadow outside
+/// is on, the picked tile). Within it is a thin line in the color of the page: where the text
+/// color is as light as the fill (the accent and the danger color of the dark theme), that line is
+/// what shows. Inside, drawn over the control, so it moves nothing; a shadow outside
 /// would show through the translucent fill of dropdowns and selected rows and tint them whole.
 /// For controls only: the list's and tree's cursor and a focused text box use [`signal_line`].
 pub fn focus_ring() -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: text().into(),
-        offset: point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(2.),
-        inset: true,
-    }]
+    // The first is below the others.
+    [(surface(), 3.), (text(), 2.)]
+        .map(|(color, width)| BoxShadow {
+            color: color.into(),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(width),
+            inset: true,
+        })
+        .into()
 }
 
 // --- Shadows ---
@@ -2770,6 +2862,116 @@ pub(crate) fn to_oklch(color: Rgba) -> (f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Any color can be picked for a cell of a table, and its text is read on it.
+    #[test]
+    fn the_ink_on_any_fill_can_be_read() {
+        for red in (0..=255).step_by(15) {
+            for green in (0..=255).step_by(15) {
+                for blue in (0..=255).step_by(15) {
+                    let fill = hex((red << 16) | (green << 8) | blue);
+                    let ratio = contrast(ink_on(fill), fill);
+                    assert!(ratio >= 4.5, "{fill:?}: {ratio:.2}");
+                }
+            }
+        }
+    }
+
+    /// Runs `check` in each theme with each accent.
+    fn in_every_look(check: impl Fn(&str)) {
+        for (dark, style) in [
+            (false, DarkStyle::Black),
+            (true, DarkStyle::Black),
+            (true, DarkStyle::Gray),
+            (true, DarkStyle::Pure),
+        ] {
+            set_dark_style(style);
+            set_dark(dark);
+            let accents = ACCENT_PRESETS.iter().map(|(_, rgb)| Some(*rgb));
+            for accent in std::iter::once(None).chain(accents) {
+                set_accent(accent);
+                check(&format!("dark {dark} {style:?}, accent {accent:06x?}"));
+            }
+        }
+        set_accent(None);
+        set_dark_style(DarkStyle::Black);
+        set_dark(false);
+    }
+
+    const PICKED: [u32; 10] = [
+        0x00_0000, 0xff_ffff, 0xc6_2828, 0xe6_5100, 0xf9_a825, 0x2e_7d32, 0x00_838f, 0x15_65c0,
+        0x6a_1b9a, 0x54_6e7a,
+    ];
+
+    #[test]
+    fn marks_in_any_color_are_seen_on_a_page() {
+        in_every_look(|look| {
+            for rgb in PICKED {
+                for under in behind_marks() {
+                    let text = contrast(mark_text(hex(rgb)), under);
+                    let sign = contrast(mark_sign(hex(rgb)), under);
+                    assert!(text >= 4.5, "{look}: text {rgb:06x} has {text:.2}");
+                    assert!(sign >= 3., "{look}: sign {rgb:06x} has {sign:.2}");
+                }
+            }
+        });
+    }
+
+    /// Who signed is told by color: what makes a color seen leaves it apart from the others.
+    #[test]
+    fn the_signs_of_roles_stay_apart() {
+        let place = |rgb: u32| {
+            let (light, chroma, hue) = to_oklch(mark_sign(hex(rgb)));
+            let (sin, cos) = hue.to_radians().sin_cos();
+            [light, chroma * cos, chroma * sin]
+        };
+        in_every_look(|look| {
+            for (ix, one) in PICKED.iter().enumerate() {
+                for other in &PICKED[ix + 1..] {
+                    let pairs = place(*one).into_iter().zip(place(*other));
+                    let far = pairs.map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt();
+                    // The three that a project begins with are far apart; red and orange are never.
+                    let begins = [0xc6_2828, 0x2e_7d32, 0x15_65c0];
+                    let least = if begins.contains(one) && begins.contains(other) {
+                        0.2
+                    } else {
+                        0.04
+                    };
+                    assert!(
+                        far >= least,
+                        "{look}: {one:06x} and {other:06x} are {far:.3} apart"
+                    );
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn where_the_keyboard_is_shows_on_everything() {
+        in_every_look(|look| {
+            for fill in [signal(), danger(), surface(), overlay()] {
+                let best = focus_ring()
+                    .iter()
+                    .map(|ring| contrast(ring.color.into(), fill))
+                    .fold(0., f32::max);
+                assert!(best >= 3., "{look}: {best:.2} on {fill:?}");
+            }
+            let selected = list_selection(true);
+            let selected = mix(surface(), Rgba { a: 1., ..selected }, selected.a);
+            for under in [surface(), overlay(), selected] {
+                let line = contrast(signal_line(), under);
+                assert!(line >= 3., "{look}: the line has {line:.2}");
+            }
+        });
+    }
+
+    #[test]
+    fn the_text_on_red_is_read_with_any_accent() {
+        in_every_look(|look| {
+            let ratio = contrast(on_danger(), danger());
+            assert!(ratio >= 4.5, "{look}: {ratio:.2}");
+        });
+    }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with
     /// it; and a dialog's button bar, with the space above it, keeps the dialog's padding.

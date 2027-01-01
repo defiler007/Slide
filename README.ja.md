@@ -241,3 +241,5 @@ Slide は、Zed エディターの UI フレームワークである [GPUI](http
 [AGPL-3.0](LICENSE)。サードパーティの通知は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) に、依存関係のライセンス全文は [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) にあります。
 
 Copyright © 2026 Koimsurai ([NOTICE](NOTICE))。このツリーは Arke の**改変版**です。[defiler007/Slide](https://github.com/defiler007/Slide/releases) のリリースは、対応する Git タグからビルドしています。バイナリを再配布する場合は `LICENSE`、`NOTICE`、`THIRD_PARTY_*.md` を残し、そのビルドの対応するソースを提供してください（このリポジトリが公開されているときはタグで足ります）。
+
+Slide は Microsoft とは関係ありません。Windows は Microsoft グループの企業の商標です。

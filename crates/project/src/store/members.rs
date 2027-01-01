@@ -6,7 +6,7 @@
 //! leaves it.
 
 use super::{
-    Actor, Error, Member, MemberStatus, PROJECT_LOCK, Path, ProjectState, Role, append_history,
+    Actor, Error, Member, MemberStatus, PROJECT_LOCK, Path, ProjectState, Role, append_history_now,
     load_history, load_project, lock_shared, project_state_path, require_identity, write_told,
 };
 
@@ -104,8 +104,8 @@ pub fn set_member_role(
             ("remove_member", format!("removed {}", who(&was)))
         }
     };
-    write_told(&project_state_path(root), &state, || {
-        append_history(root, admin, action, &was.account, &detail)
+    write_told(root, &project_state_path(root), &state, || {
+        append_history_now(root, admin, action, &was.account, &detail)
     })?;
     Ok(state)
 }

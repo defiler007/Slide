@@ -1,3 +1,4 @@
+// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
 use crate::{
     App, Bounds, DevicePixels, Half, Hsla, LineLayout, Pixels, Point, RenderGlyphParams, Result,
     SharedString, StrikethroughStyle, TextAlign, UnderlineStyle, Window, WrapBoundary,

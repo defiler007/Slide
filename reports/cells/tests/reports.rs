@@ -31,7 +31,8 @@ use arke_project::{
     Actor, AnswerType, AnswerValue, Book, Checklist, DateOrder, Renumber, RuleWhen, SaveOutcome,
     Step, StepPatch, StepRule, TableEdit, add_step, add_table_step, create_checklist,
     create_project, delete_steps, docs_dir, edit_table, load_checklist, load_project, rename_item,
-    renumber_steps, save_answers, save_project_tag, set_cell_tags, set_step_rules, update_step,
+    renumber_steps, save_answers, save_numbers, save_project_tag, set_cell_tags, set_step_rules,
+    update_step,
 };
 use reports_cells::{
     BadEntry, BadFormula, Cell, CellId, ColorRule, Figure, Gone, Kind, Live, Names, NumberStyle,
@@ -237,6 +238,37 @@ fn links_show_answers_and_cells_of_tables() {
     ];
     assert_eq!(texts(&shown), want);
     assert!(shown.iter().all(|cell| cell.gone.is_none() && !cell.hidden));
+}
+
+#[test]
+fn answers_are_the_same_numbers_as_in_slide() {
+    let english = NumberStyle {
+        decimal: '.',
+        group: ',',
+        ..GREEK
+    };
+    // The report writes them in its own way, with the words around them.
+    for (numbers, typed, text, double) in [
+        (Some(GREEK), "1,500", "1,500", "3"),
+        (Some(GREEK), "1.500", "1.500", "3000"),
+        (Some(english), "1.500", "1,500", "3"),
+        (Some(english), "1,500", "1.500", "3000"),
+        (Some(english), "€ 1,500.25 ", "€ 1.500,25", "3000,5"),
+        (Some(english), "(2,400)", "(2.400)", "-4800"),
+        (Some(english), "12.5 %", "12,5 %", "0,25"),
+        (Some(english), "12", "12", "24"),
+        (Some(english), "1,500 people", "1,500 people", "#VALUE!"),
+        // Nobody knows who wrote it.
+        (None, "1,500", "1.500", "3000"),
+    ] {
+        let client = Client::new();
+        save_numbers(&client.root, &me(), numbers).unwrap();
+        client.say(typed);
+        let mut report = client.report(vec![client.link("a", &client.text, None)]);
+        formula(&mut report, "b", "=R1*2");
+        let shown = client.shown(&report);
+        assert_eq!(texts(&shown), [text, double], "{typed} in {numbers:?}");
+    }
 }
 
 #[test]

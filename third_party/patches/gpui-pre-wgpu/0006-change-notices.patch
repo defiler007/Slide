@@ -1,0 +1,21 @@
+Says in the files that they are changed, as the Apache License 2.0, section 4(b), asks (the others
+say it where the change is).
+
+diff --git a/src/wgpu_atlas.rs b/src/wgpu_atlas.rs
+index 3583113d3c8e73e6c38610743a7311294b4f5001..aba07190a79744251333e20037065f1e0da823a5 100644
+--- a/src/wgpu_atlas.rs
++++ b/src/wgpu_atlas.rs
+@@ -1,3 +1,4 @@
++// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
+ // Modified for gpui-pre (snapshot of zed@f126950): adapt device queues and sRGB detection to wgpu 30.0.1.
+ use anyhow::{Context as _, Result};
+ use etagere::{AtlasAllocator, size2};
+diff --git a/src/wgpu_context.rs b/src/wgpu_context.rs
+index 0f413cae167bbb7964e6e3f6e40a4c3b72d75c90..c346332065c2c2fc3144526afba665e9849b10b9 100644
+--- a/src/wgpu_context.rs
++++ b/src/wgpu_context.rs
+@@ -1,3 +1,4 @@
++// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
+ // Modified for gpui-pre (snapshot of zed@f126950): adapt device queues and sRGB detection to wgpu 30.0.1.
+ #[cfg(not(target_family = "wasm"))]
+ use crate::{WgpuRenderer, WgpuSurfaceConfig};

@@ -202,7 +202,7 @@ compression.store:
   it: "Senza compressione"
   pl: "Bez kompresji"
   uk: "Без стиснення"
-  el-GR: Αποθήκευση
+  el-GR: Χωρίς συμπίεση
 compression.compatibility:
   en: "Some archive tools can’t open 7z files with this method."
   zh-TW: "部分解壓縮工具無法開啟使用此方法壓縮的 7z 檔案。"

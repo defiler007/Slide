@@ -55,7 +55,7 @@ drive.network:
   fr: "Lecteur réseau"
   ko: "네트워크 드라이브"
   th: "ไดรฟ์เครือข่าย"
-  vi: Ổ đĩa mạng
+  vi: Ổ đĩa mạng
   it: Disco di Rete
   pl: Dysk sieciowy
   uk: Мережевий диск
@@ -93,7 +93,7 @@ drive.floppy:
   fr: "Lecteur de disquette"
   ko: "플로피 디스크 드라이브"
   th: "ไดรฟ์ฟลอปปีดิสก์"
-  vi: Ổ đĩa mềm
+  vi: Ổ đĩa mềm
   it: Disco Floppy
   pl: Stacja dyskietek
   uk: Дисковод гнучких дисків
@@ -306,7 +306,7 @@ confirm.ext_body:
   it: Dopo la ridenominazione in “%{name}”, il file potrebbe non aprirsi più con la solita app.
   pl: Po zmianie nazwy na „%{name}” plik może nie otwierać się w swojej zwykłej aplikacji.
   uk: Після перейменування на «%{name}» файл може не відкриватися у звичній програмі.
-  el-GR: Μετά τη μετονομασία σε «%{name}», το αρχείο μπορεί να μην ανοίγει στην συνηθισμένη εφαρμογή του.
+  el-GR: Μετά τη μετονομασία σε «%{name}», το αρχείο μπορεί να μην ανοίγει στη συνηθισμένη εφαρμογή του.
   sk: Po premenovaní na „%{name}“ sa súbor nemusí otvoriť vo svojej obvyklej aplikácii.
   cs: Po přejmenování na „%{name}“ se soubor nemusí otevřít ve své obvyklé aplikaci.
 confirm.ext_ok:
@@ -321,7 +321,7 @@ confirm.ext_ok:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -2857,7 +2857,7 @@ ops.failed:
   it: "Operazione non riuscita (%{op}): %{error}"
   pl: "Operacja „%{op}” nie powiodła się: %{error}"
   uk: "Помилка операції «%{op}»: %{error}"
-  el-GR: "Η %{op} απέτυχε: %{error}"
+  el-GR: "Αποτυχία (%{op}): %{error}"
   sk: "Operácia „%{op}“ zlyhala: %{error}"
   cs: "Operace „%{op}“ se nezdařila: %{error}"
 ops.cancelled:
@@ -2876,7 +2876,7 @@ ops.cancelled:
   it: "Operazione annullata: %{op}"
   pl: Operacja „%{op}” została anulowana
   uk: Операцію «%{op}» скасовано
-  el-GR: Η %{op} ακυρώθηκε
+  el-GR: "Ακυρώθηκε: %{op}"
   sk: Operácia „%{op}“ bola zrušená
   cs: Operace „%{op}“ byla zrušena
 undo.nothing:
@@ -3288,7 +3288,7 @@ op.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -3539,7 +3539,7 @@ toast.retry:
   it: Riprova
   pl: Spróbuj ponownie
   uk: Повторити
-  el-GR: Επανάληψη
+  el-GR: Δοκιμή ξανά
   sk: Skúsiť znova
   cs: Zkusit znovu
 toast.failures_show:
@@ -5167,7 +5167,7 @@ ops.state_asking:
   en: "Waiting for your choice"
   zh-TW: "等待你的選擇"
   zh-CN: "等待你的选择"
-  de: Wartet auf deine Auswahl
+  de: Wartet auf Ihre Auswahl
   es: Esperando su elección
   pt-BR: Aguardando sua escolha
   ja: 選択を待っています
@@ -5311,7 +5311,7 @@ ops.pause:
   vi: Tạm dừng
   it: Pausa
   pl: Wstrzymaj
-  uk: Pause
+  uk: Призупинити
   el-GR: Παύση
   sk: Pozastaviť
   cs: Pozastavit
@@ -5652,10 +5652,10 @@ cloud.syncing:
   fr: "Synchronisation"
   ko: "동기화하는 중"
   th: "กำลังซิงค์"
-  vi: Đang đồng bộ hóa
+  vi: Đang đồng bộ hóa
   it: In sincronizzazione
   pl: Synchronizowanie
-  uk: Синхронізація…
+  uk: Синхронізація
   el-GR: Συγχρονισμός
   sk: Synchronizuje sa
   cs: Synchronizace
@@ -5975,7 +5975,7 @@ shelf.move_here:
   fr: "Déplacer ici"
   ko: "여기로 이동"
   th: "ย้ายมาที่นี่"
-  vi: Di chuyển đến đây
+  vi: Di chuyển đến đây
   it: Sposta qui
   pl: Przenieś tutaj
   uk: Перемістити

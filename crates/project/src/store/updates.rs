@@ -31,8 +31,8 @@ use super::{
     ADOPT_LOCK, Actor, Checklist, DATA_DIR, Error, LibraryStock, NEW_STEP_TEXT, PROJECT_LOCK, Path,
     PathBuf, ProjectState, Stamping, adopt_all_lists, append_history, docs_dir, hash_file_sha256,
     item_is_busy, key_name, list_checklists, load_checklist, load_project, load_signoffs,
-    load_writable, lock_checklist, lock_shared, read_library, replace_same, require_identity,
-    signoff_key, stamp_files, write_list, write_project_state,
+    load_writable, lock_checklist, lock_shared, new_names, read_library, replace_same,
+    require_identity, signoff_key, split_name, stamp_files, write_list, write_project_state,
 };
 use crate::format::{
     AnswerType, ItemOrigin, LibraryOrigin, ListVersion, PartVersion, Release, Step, StepRule,
@@ -2462,13 +2462,16 @@ impl Writer<'_> {
             }
             if new.contains(&ix) {
                 let into = self.folder(path.parent().unwrap_or(self.root))?;
-                let to = free_name(&into, path);
-                super::forget_former(self.root, &to)?;
+                let name = key_name(path);
+                let to = new_names::make_new(self.root, &into, split_name(&name), |to| {
+                    new_names::put_new(to, |tmp| write_list(self.root, tmp, list))
+                })?;
                 let key = signoff_key(self.root, path);
                 self.moved.insert(key, signoff_key(self.root, &to));
                 *path = to;
+            } else {
+                write_list(self.root, path, list)?;
             }
-            write_list(self.root, path, list)?;
             self.written.push(path.clone());
             // Nothing points at them any more.
             if let Some((_, was)) = before.lists.get(ix) {
@@ -2483,10 +2486,10 @@ impl Writer<'_> {
 
     /// Puts the fetched file `held` into the folder `into`, under the name it has in the library.
     fn place(&self, held: &Path, from: &Path, into: &Path) -> Result<PathBuf, Error> {
-        let to = free_name(into, from);
-        super::forget_former(self.root, &to)?;
-        fs::rename(held, &to).map_err(|e| Error::io(&to, e))?;
-        Ok(to)
+        let name = key_name(from);
+        new_names::make_new(self.root, into, split_name(&name), |to| {
+            new_names::rename_new(held, to).map_err(|e| Error::io(to, e))
+        })
     }
 
     /// Writes down the tags and origins of what came. With `all`, how far the library was taken.

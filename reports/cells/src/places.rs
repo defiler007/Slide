@@ -139,7 +139,7 @@ impl Snapshot {
             if step.answer_type == AnswerType::Table {
                 return Err(Gone::Cell);
             }
-            (ANSWER.to_owned(), vec![vec![answer(step).value]])
+            (ANSWER.to_owned(), vec![vec![answer(list, step).value]])
         } else {
             self.cells_at(step, cells)?
         };
@@ -219,7 +219,7 @@ impl Snapshot {
         // Also says that a step that now has a table has no answer.
         let held = self.place(&link, None).ok()?;
         let text = if place.at == ANSWER {
-            text(&answer(step), None, style)
+            text(&answer(list, step), None, style)
         } else {
             words_of(held.rows.iter().flatten(), style)
         };

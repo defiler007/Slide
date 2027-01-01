@@ -26,9 +26,9 @@ pub use error::Error;
 pub use format::{
     Answer, AnswerType, AnswerValue, Archived, Checklist, ChecklistRight, ChecklistRights,
     FORMAT_VERSION, Group, ItemOrigin, LibraryInfo, LibraryOrigin, ListVersion, Member,
-    MemberStatus, NO_EXCEPTIONS, Origins, PartVersion, Password, ProjectDetails, ProjectFile,
-    ProjectPolicies, ProjectState, ProjectTag, Release, Role, RuleWhen, SEE_COMMENT, SignOff,
-    SignRole, SignRules, Step, StepRule, TagOrigin,
+    MemberStatus, NO_EXCEPTIONS, Origins, PROJECT_FORMAT, PartVersion, Password, ProjectDetails,
+    ProjectFile, ProjectPolicies, ProjectState, ProjectTag, Release, Role, RuleWhen, SEE_COMMENT,
+    SignOff, SignRole, SignRules, Step, StepRule, TagOrigin,
 };
 pub use rules::{
     CircleLink, Placed, Reason, Shown, Verdict, can_match, circles, for_groups, reasons,
@@ -90,9 +90,9 @@ pub use table::{
     DateOrder, Fault, Figure, FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf,
     Lost, LostCell, MAX_COLUMNS, MAX_ROWS, Moved, NumberStyle, OpenCell, Paint, Part, Pasted,
     Preset, Results, Setup, Shape, Spot, Table, TableCell, TableColumn, TableEdit, TableEntries,
-    TableRow, TagFigures, Tagged, Token, Went, answer_cell, choice_word, clipboard_cells,
-    clipboard_text, column_name, goes_by_time, in_latin, is_before_tag, is_formula, is_truth,
-    outline, tags_in,
+    TableRow, TagFigures, Tagged, Token, Went, answer_cell, answer_figure, choice_word,
+    clipboard_cells, clipboard_text, column_name, goes_by_time, in_latin, is_before_tag,
+    is_formula, is_truth, outline, tags_in,
 };
 pub use version::{NotVersion, Version};
 

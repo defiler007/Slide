@@ -31,6 +31,8 @@ use crate::theme;
 
 /// The most columns and rows that the squares offer. More are added in the table.
 const SQUARES: usize = 10;
+/// How wide the names are beside the choices of looks, at the usual text size.
+const NAME_WIDTH: f32 = 72.;
 
 /// The open menu of the picked cells.
 pub(super) struct CellMenu {
@@ -665,7 +667,7 @@ impl ProjectPane {
             .gap(theme::s_4())
             .child(
                 div()
-                    .w(theme::scaled_px(72.))
+                    .w(theme::width_for_text(NAME_WIDTH))
                     .flex_none()
                     .min_h(theme::scaled_px(26.))
                     .flex()
@@ -729,7 +731,8 @@ impl ProjectPane {
                 })
             })
             .occlude()
-            .w(theme::scaled_px(420.))
+            // The names are wider with larger text, and the choices keep their room beside them.
+            .w(theme::scaled_px(420. - NAME_WIDTH) + theme::width_for_text(NAME_WIDTH))
             .p(theme::s_12())
             .flex()
             .flex_col()

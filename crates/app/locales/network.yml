@@ -1148,7 +1148,7 @@ redirect.title:
 redirect.body:
   en: "The server sends “%{name}” on to %{host}. Slide goes there without your user name and password, and won't ask again for this location."
   zh-TW: "伺服器把「%{name}」轉到 %{host}。前往時不會帶上你的帳號密碼，這個位置之後不會再問。"
-  zh-CN: "服务器把「%{name}」转到 %{host}。前往时不会带上你的账号密码，此位置之后不会再问。"
+  zh-CN: "服务器把“%{name}”转到 %{host}。前往时不会带上你的账号密码，此位置之后不会再问。"
   de: "Der Server leitet „%{name}“ an %{host} weiter. Slide ruft es dort ohne Ihren Benutzernamen und Ihr Kennwort ab und fragt für diesen Ort nicht erneut."
   es: "El servidor redirige “%{name}” a %{host}. Slide irá allí sin su nombre de usuario ni contraseña y no volverá a preguntar para esta ubicación."
   pt-BR: "O servidor encaminha “%{name}” para %{host}. O Slide vai até lá sem seu nome de usuário e senha e não perguntará de novo para este local."

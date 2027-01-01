@@ -33,7 +33,7 @@ impl FileLock {
     /// Creates `path` exclusively, waiting briefly if another save holds it.
     pub(crate) fn acquire(path: &Path) -> Result<Self, Error> {
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
+            crate::store::make_inside(parent)?;
         }
         let mut refused = None;
         let stamp = format!("{}-{}", std::process::id(), crate::ids::new_id());

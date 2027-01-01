@@ -35,7 +35,8 @@ use image::{Rgba, RgbaImage};
 use parking_lot::Mutex;
 
 use self::letters::Letters;
-use self::paint::{Painted, Painter, Seen, What};
+pub(super) use self::paint::{Ink, What};
+use self::paint::{Painted, Painter, Seen};
 
 /// Set to draw the pictures anew instead of comparing with them.
 const RENEW: &str = "SLIDE_RENEW_PICTURES";
@@ -239,6 +240,12 @@ impl Eye {
         let all = Area::new(0., 0., f32::MAX, f32::MAX);
         let window = self.draw(cx, Some(all));
         panic!("{card} is not drawn: {}", keep(&window, name, "window"));
+    }
+
+    /// The letters and icons of the whole window, each with its color on what is behind it.
+    pub(super) fn inks(&self, cx: &mut VisualTestContext) -> Vec<Ink> {
+        self.draw(cx, Some(Area::new(0., 0., f32::MAX, f32::MAX)));
+        std::mem::take(&mut self.seen.lock().inks)
     }
 
     /// What is wrong with the dialog at `dialog` that can be told without knowing how it should

@@ -44,6 +44,17 @@ where
     all
 }
 
+/// `style` with the usual sign in dates if this computer has one that not everyone can write.
+fn everyones(style: NumberStyle) -> NumberStyle {
+    if style.is_sound() {
+        return style;
+    }
+    NumberStyle {
+        date: NumberStyle::default().date,
+        ..style
+    }
+}
+
 impl ProjectPane {
     /// Writes numbers as the project does by now. Not while something is typed that was begun in
     /// the other way: that is read as it was begun.
@@ -60,7 +71,7 @@ impl ProjectPane {
             return None;
         }
         let [_, now] = self.setup_numbers;
-        let base = now.unwrap_or_else(|| self.tables.sheet());
+        let base = now.unwrap_or_else(|| everyones(self.tables.sheet()));
         let muted = |text: String| div().text_color(theme::text_muted()).child(text);
         let own = now.is_none();
         let row = div().flex().flex_wrap().gap(theme::s_4());
@@ -107,8 +118,9 @@ impl ProjectPane {
             form = form.child(muted(name.into_owned())).child(dates);
         }
         let about = t!("project.setup_numbers_desc").to_string();
-        let about = div().text_color(theme::text_subtle()).child(about);
-        Some(form.child(about).into_any_element())
+        let line = div().text_color(theme::text_subtle()).child(about.clone());
+        let line = spoken::text_line("setup-numbers-about", line, about);
+        Some(form.child(line).into_any_element())
     }
 
     fn format_choice(

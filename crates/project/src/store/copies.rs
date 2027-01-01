@@ -10,9 +10,8 @@ use super::{
     new_id, project_target_ids, read_list, stamp_path, write_list,
 };
 use super::{PROJECT_LOCK, load_writable, lock_shared, write_project_state};
-use crate::format::AnswerValue;
-use crate::format::{TagLook, TagSource};
-use crate::table::{Spot, aim_list, by_mother, retag_table, table_tags};
+use crate::format::{AnswerValue, RuleWhen, TagLook, TagSource};
+use crate::table::{Figure, NumberStyle, Spot, aim_list, by_mother, retag_table, table_tags};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The ids of a set of copied checklists, old to new.
@@ -436,11 +435,40 @@ pub(super) fn reidentify_all(
         if source_root != Some(root) {
             translate_tags(list, here.as_ref(), there.as_ref());
         }
+        if let (Some(here), Some(there)) = (&here, &there) {
+            translate_numbers(list, there.numbers.as_ref(), here.numbers.as_ref());
+        }
         ids.aim(list, own, &known);
         write_list(root, path, list)?;
         stamp_path(root, path, actor.unwrap_or(&Actor::nobody()));
     }
     Ok(())
+}
+
+/// Writes the answers that are numbers as the project does that the copy is in, `here`, and not as
+/// the one it is from, `there`: to formulas they are the same numbers then.
+fn translate_numbers(
+    list: &mut Checklist,
+    there: Option<&NumberStyle>,
+    here: Option<&NumberStyle>,
+) {
+    for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
+        if let Some(AnswerValue::Text(text)) = &mut step.answer.value {
+            translate(text, there, here);
+        }
+        // What is asked of the answer is written like it.
+        for rule in step.rules.iter_mut().filter(|rule| rule.cell.is_none()) {
+            if let RuleWhen::Equals(text) = &mut rule.when {
+                translate(text, there, here);
+            }
+        }
+    }
+}
+
+fn translate(text: &mut String, there: Option<&NumberStyle>, here: Option<&NumberStyle>) {
+    if let Some(other) = Figure::answer_rewritten(text, there, here) {
+        *text = other;
+    }
 }
 
 /// Gives a copy the tags of the project `here` that are called as its own are in the project

@@ -13,9 +13,9 @@ use std::path::{Path, PathBuf};
 
 use super::copies::{drop_tags, used_tags};
 use super::{
-    Actor, Checklist, Error, PROJECT_LOCK, ProjectState, append_history, frozen, list_checklists,
-    load_checklist, load_project, load_writable, lock_checklist, lock_shared, locked_lists,
-    require_project_edit, signing, signoff_key, stamp_path, write_list, write_project_state,
+    Actor, Checklist, Error, PROJECT_LOCK, ProjectState, append_history, frozen, load_checklist,
+    load_project, load_writable, lock_checklist, lock_shared, locked_lists, require_project_edit,
+    signing, signoff_key, stamp_path, write_list, write_project_state,
 };
 use crate::format::{AnswerType, StepRule};
 use crate::table::{Book, tags_in};
@@ -83,7 +83,7 @@ pub fn delete_project_tag(root: &Path, id: u64, actor: &Actor) -> Result<Project
     let Some(tag) = state.tags.iter().find(|tag| tag.id == id) else {
         return Ok(state);
     };
-    let lists = list_checklists(root);
+    let lists = frozen::lists_with_results(root)?;
     let locked = locked_lists(root)?;
     let is_open = |path: &Path| !signing::holds_key(&locked, &signoff_key(root, path));
     let changes: Vec<(PathBuf, Option<Checklist>)> = lists

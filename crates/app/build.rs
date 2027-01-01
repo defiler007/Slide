@@ -281,6 +281,16 @@ fn delay_load() {
     println!("cargo:rustc-link-arg-bin=slide=delayimp.lib");
 }
 
+/// Windows looks for the DLLs the program is linked to in System32 only, where all of them are
+/// (0x800, `LOAD_LIBRARY_SEARCH_SYSTEM32`), not first in the folder of the program: the portable
+/// one is often started from Downloads, where anyone's file may lie. Not for the delay-loaded ones,
+/// which the linker's helper loads by name.
+fn system_dlls_only() {
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bin=slide=/DEPENDENTLOADFLAG:0x800");
+    }
+}
+
 /// The checkout's git directory: `.git` itself, or in a linked worktree the folder its `.git` file
 /// names (`gitdir: ...`), which holds that worktree's own HEAD. `None` outside a checkout (a source
 /// archive).
@@ -365,6 +375,7 @@ fn main() {
     pack_documents(&manifest.join("../.."));
     pack_interface_texts(&manifest);
     delay_load();
+    system_dlls_only();
 
     println!("cargo:rerun-if-changed=slide.rc");
     println!("cargo:rerun-if-changed=assets/brand/slide.ico");

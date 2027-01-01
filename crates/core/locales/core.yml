@@ -50,7 +50,7 @@ type.file:
   fr: "Fichier"
   ko: "파일"
   th: "ไฟล์"
-  vi: Tệp
+  vi: Tệp
   it: File
   pl: Plik
   uk: Файл
@@ -126,7 +126,7 @@ type.exe:
   fr: "Application"
   ko: "응용 프로그램"
   th: "แอปพลิเคชัน"
-  vi: Ứng dụng
+  vi: Ứng dụng
   it: Applicazione
   pl: Aplikacja
   uk: За замовчуванням
@@ -183,7 +183,7 @@ type.lnk:
   fr: "Raccourci"
   ko: "바로 가기"
   th: "ทางลัด"
-  vi: Lối tắt
+  vi: Lối tắt
   it: Collegamento
   pl: Skrót
   uk: Ярлик
@@ -1045,7 +1045,7 @@ archive.folder_fallback:
   it: Estratto
   pl: Wypakowano
   uk: Видобуто
-  el-GR: Εξαγμένα
+  el-GR: Αποσυμπιεσμένα
   sk: Extrahované
   cs: Extrahováno
 archive.exists:
@@ -1286,7 +1286,7 @@ archive.locked:
   ja: "Slide ではパスワード付きの %{format} ファイルを解除できません"
   ru: "Slide не может открыть файлы %{format}, защищенные паролем"
   fr: "Slide ne peut pas déverrouiller les fichiers %{format} protégés par mot de passe"
-  ko: "Arke에서는 암호가 걸린 %{format} 파일을 풀 수 없습니다"
+  ko: "Slide에서는 암호가 걸린 %{format} 파일을 풀 수 없습니다"
   th: "Slide ปลดล็อกไฟล์ %{format} ที่มีรหัสผ่านไม่ได้"
   vi: "Slide không thể mở khóa tệp %{format} có mật khẩu"
   it: "Slide non può sbloccare i file %{format} protetti da password"
@@ -1305,7 +1305,7 @@ archive.unreadable:
   ja: "Slide ではこの %{format} ファイルを読み取れません"
   ru: "Slide не может прочитать этот файл %{format}"
   fr: "Slide ne peut pas lire ce fichier %{format}"
-  ko: "Arke에서는 이 %{format} 파일을 읽을 수 없습니다"
+  ko: "Slide에서는 이 %{format} 파일을 읽을 수 없습니다"
   th: "Slide อ่านไฟล์ %{format} นี้ไม่ได้"
   vi: "Slide không thể đọc tệp %{format} này"
   it: "Slide non può leggere questo file %{format}"
@@ -1508,7 +1508,7 @@ archive.declined:
   en: The archive's password is needed
   zh-TW: 需要這個壓縮檔的密碼
   zh-CN: 需要此压缩文件的密码
-  de: Das Passwort des Archivs wird benötigt
+  de: Das Kennwort des Archivs wird benötigt
   es: Se necesita la contraseña del archivo comprimido
   pt-BR: A senha do arquivo compactado é necessária
   ja: アーカイブのパスワードが必要です

@@ -7,7 +7,7 @@
 //! The people of a project may write numbers in different ways, so a file has them in one:
 //! `1234.5`, `5%`, `2026-12-31`. What looks like one of these and is a text starts with `'`.
 
-use super::Fault;
+use super::{Fault, is_truth};
 use serde::{Deserialize, Serialize};
 
 /// How numbers and dates are written: by the people of a project, or by the one at this computer.
@@ -277,6 +277,44 @@ impl Figure {
         }
     }
 
+    /// The answer `text` of a project that writes numbers as in `was`, as it is to be written where
+    /// they are as in `next`, for it to stay the same number. `None` if it stays as it is, is no
+    /// number, or cannot be written there.
+    #[must_use]
+    pub fn answer_rewritten(
+        text: &str,
+        was: Option<&NumberStyle>,
+        next: Option<&NumberStyle>,
+    ) -> Option<String> {
+        let figure = Self::answered_in(text, was);
+        let Self::Number(number, shape) = figure else {
+            return None;
+        };
+        let is_same = |text: &str| Self::answered_in(text, next) == figure;
+        let styled = was
+            .zip(next)
+            .and_then(|(was, next)| was.rewritten(text, next));
+        if let Some(styled) = styled.filter(|text| is_same(text)) {
+            return (styled != text).then_some(styled);
+        }
+        if is_same(text) {
+            None
+        } else {
+            // Without what parts thousands everyone reads the same.
+            let is_digit = |c: char| c.is_ascii_digit();
+            let (first, last) = (text.find(is_digit)?, text.rfind(is_digit)?);
+            let hundredths = if matches!(shape, Shape::Percent(_)) {
+                100.
+            } else {
+                1.
+            };
+            let point = next.map_or('.', |next| next.decimal).to_string();
+            let digits = plain(number.abs() * hundredths).replace('.', &point);
+            let out = format!("{}{digits}{}", &text[..first], &text[last + 1..]);
+            is_same(&out).then_some(out)
+        }
+    }
+
     /// What is stored in a cell.
     #[must_use]
     pub fn read(stored: &str) -> Self {
@@ -336,7 +374,7 @@ fn is_plain_number(text: &str) -> bool {
     all(whole)
         && all(after)
         && (whole == "0" || !whole.starts_with('0'))
-        && kept_digits(whole, after) <= DIGITS
+        && kept_digits(whole, if digits.contains('.') { after } else { "" }) <= DIGITS
 }
 
 /// How many digits of a number count: zeros in front of it say only how small it is.
@@ -538,6 +576,10 @@ impl NumberStyle {
             let bare = matches!(shape, Some(Shape::Percent(_))) && !number.ends_with('%');
             return if bare { format!("{number}%") } else { number };
         }
+        let truth = ["TRUE", "FALSE"];
+        if let Some(truth) = truth.iter().find(|truth| truth.eq_ignore_ascii_case(text)) {
+            return (*truth).to_owned();
+        }
         self.typed_date(text).unwrap_or_else(|| as_text(text))
     }
 
@@ -550,7 +592,8 @@ impl NumberStyle {
             Figure::Number(..) => stored.replace('.', &self.decimal.to_string()),
             Figure::Text(text) => {
                 // The mark only shows where the text would be taken for something else.
-                if Figure::read(&self.stored(&text, None)) == Figure::Text(text.clone()) {
+                let same = Figure::read(&self.stored(&text, None)) == Figure::Text(text.clone());
+                if same && !(is_truth(&text) && stored.starts_with('\'')) {
                     text
                 } else {
                     format!("'{text}")
@@ -579,9 +622,17 @@ impl NumberStyle {
                     let marks = || text.rfind(['.', ',']);
                     stored.contains('.').then(marks).flatten()
                 });
+                // A space that was typed is a usual one, whatever is between groups here.
+                let is_digit = |c: char| c.is_ascii_digit();
+                let is_space = |at: usize, c: char| {
+                    self.group.is_whitespace()
+                        && c.is_whitespace()
+                        && text[..at].ends_with(is_digit)
+                        && text[at + c.len_utf8()..].starts_with(is_digit)
+                };
                 let signs = text.char_indices().map(|(at, c)| match c {
                     _ if Some(at) == decimals => next.decimal,
-                    _ if c == self.group => next.group,
+                    _ if self.is_group(c) || is_space(at, c) => next.group,
                     _ => c,
                 });
                 signs.collect()
@@ -591,8 +642,36 @@ impl NumberStyle {
         (next.stored(&out, None) == stored).then(|| typed.replacen(text, &out, 1))
     }
 
+    /// Whether `sign` parts thousands. Keyboards have only one of the two that look alike.
+    fn is_group(&self, sign: char) -> bool {
+        sign == self.group
+            || [sign, self.group]
+                .iter()
+                .all(|sign| matches!(sign, '\'' | '’'))
+    }
+
+    /// A number or date with a comparison before it, such as `>0,5`, as it is stored: `>0.5`.
+    pub(super) fn stored_criterion(&self, typed: &str) -> Option<String> {
+        let (sign, rest) = criterion_parts(typed);
+        let rest = rest.trim();
+        let value = self.typed_number(rest).or_else(|| self.typed_date(rest))?;
+        Some(format!("{sign}{value}"))
+    }
+
+    /// [`Self::stored_criterion`] as it is typed.
+    pub(super) fn typed_criterion(&self, stored: &str) -> Option<String> {
+        let (sign, rest) = criterion_parts(stored);
+        matches!(Figure::read(rest), Figure::Number(..))
+            .then(|| format!("{sign}{}", self.typed(rest)))
+    }
+
     fn typed_number(&self, text: &str) -> Option<String> {
         let text = text.replace('\u{2212}', "-").replace(['€', '$', '£'], "");
+        // A space behind the sign says nothing.
+        let text = match text.strip_prefix(['-', '+']) {
+            Some(rest) => format!("{}{}", &text[..1], rest.trim_start()),
+            None => text,
+        };
         // As many countries write it: 5 %.
         let text = text.split_once('%').map_or_else(
             || text.clone(),
@@ -651,7 +730,7 @@ impl NumberStyle {
         let mut parts = text.split(self.decimal);
         let (whole, after) = (parts.next()?, parts.next());
         if parts.next().is_none() && after.is_none_or(digits) {
-            let groups: Vec<&str> = whole.split(self.group).collect();
+            let groups: Vec<&str> = whole.split(|c| self.is_group(c)).collect();
             let fits = |(ix, group): (usize, &&str)| {
                 digits(group) && (ix == 0 && (1..=3).contains(&group.len()) || group.len() == 3)
             };
@@ -699,10 +778,17 @@ impl NumberStyle {
     }
 }
 
+/// The comparison that a criterion begins with, if any, and what is behind it.
+pub(super) fn criterion_parts(text: &str) -> (&str, &str) {
+    let signs = ["<=", ">=", "<>", "<", ">", "="];
+    let sign = signs.into_iter().find(|sign| text.starts_with(sign));
+    text.split_at(sign.map_or(0, str::len))
+}
+
 /// `text` as it is stored when it is a text, whatever it looks like.
 fn as_text(text: &str) -> String {
     let same = Figure::read(text) == Figure::Text(text.to_owned());
-    if same && !text.starts_with('=') {
+    if same && !text.starts_with('=') && !is_truth(text) {
         text.to_owned()
     } else {
         format!("'{text}")

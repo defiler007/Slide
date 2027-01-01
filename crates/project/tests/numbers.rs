@@ -9,10 +9,12 @@
 use std::path::{Path, PathBuf};
 
 use arke_project::{
-    Actor, AnswerType, AnswerValue, Book, CellId, Checklist, DateOrder, Hidden, NumberStyle, Role,
-    StepPatch, TableEdit, add_step, add_table_step, create_checklist, create_project_with,
+    Actor, AnswerType, AnswerValue, Book, CellId, Checklist, DATA_DIR, DateOrder, Hidden,
+    NumberStyle, PROJECT_STATE, Placed, Role, RuleWhen, StepPatch, StepRule, TableEdit, Verdict,
+    add_step, add_table_step, copy_items, create_checklist, create_library, create_project_with,
     docs_dir, edit_table, list_checklists, load_checklist, load_history, load_project,
-    other_numbers, request_role, save_answers, save_numbers, set_sign_mark, update_step,
+    other_numbers, request_role, save_answers, save_numbers, set_sign_mark, set_step_rules,
+    update_step,
 };
 
 const fn style(decimal: char, group: char) -> NumberStyle {
@@ -219,7 +221,7 @@ fn only_administrators_choose_it_and_only_what_everyone_can_write() {
 
     // Someone wrote that in the file by hand.
     save_numbers(&place.root, &me(), Some(GREEK)).unwrap();
-    let file = place.root.join(arke_project::DATA_DIR).join("project.json");
+    let file = place.root.join(DATA_DIR).join(PROJECT_STATE);
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.contains("\"day_month_year\""), "{text}");
     let bad = text.replacen("\"group\": \".\"", "\"group\": \",\"", 1);
@@ -273,4 +275,158 @@ fn a_typed_number_is_the_same_one_in_another_style() {
             assert_eq!(next.rewritten(&now, &next), Some(now));
         }
     }
+}
+
+#[test]
+fn kept_results_that_cannot_be_read_do_not_change_how_numbers_are_read() {
+    let place = Place::new(Some(GREEK));
+    place.say("1,500");
+    let sums = place.double();
+    assert_eq!(place.shown(&sums), "3");
+    let data = place.root.join(DATA_DIR);
+    std::fs::write(data.join(arke_project::FROZEN_FILE), "{").unwrap();
+    assert_eq!(place.shown(&sums), "3");
+}
+
+/// A virus scanner or a sync program has the file for itself.
+#[cfg(windows)]
+#[test]
+fn a_held_project_file_does_not_change_figures() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let place = Place::new(Some(GREEK));
+    place.say("1,500");
+    let sums = place.double();
+    let file = place.root.join(DATA_DIR).join(PROJECT_STATE);
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(file)
+        .unwrap();
+    let free = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        drop(held);
+    });
+    let list = load_checklist(&sums).unwrap();
+    free.join().unwrap();
+    assert_eq!(list.numbers, Some(GREEK), "and nobody is told");
+}
+
+/// An answer that is 2400 in one project is that in another too, which writes it `2,400`.
+#[test]
+fn a_checklist_copied_to_a_project_with_another_format_keeps_its_figures() {
+    let from = Place::new(Some(GREEK));
+    from.say("2.400");
+    let sums = from.double();
+    assert_eq!(from.shown(&sums), "4800");
+    let to = Place::new(Some(ENGLISH));
+    let docs = docs_dir(&to.root);
+    let items = [
+        (from.list.as_path(), docs.as_path()),
+        (sums.as_path(), docs.as_path()),
+    ];
+    let (made, failed) = copy_items(&to.root, &items, &me(), || {}).unwrap();
+    assert!(failed.is_none());
+    assert_eq!(to.shown(&made[1]), "4800");
+}
+
+/// A project that groups thousands with ’ gets ' from the keyboard, as no keyboard has the other.
+#[test]
+fn the_apostrophe_of_the_keyboard_groups_thousands_too() {
+    let swiss = style('.', '’');
+    assert!(swiss.is_sound());
+    assert_eq!(swiss.stored("1’234.50", None), "1234.50");
+    assert_eq!(swiss.stored("1'234.50", None), "1234.50");
+}
+
+/// What a rule looks for in a date is what the project shows.
+#[test]
+fn a_rule_finds_part_of_a_date_as_the_project_writes_it() {
+    for (order, sign, part) in [
+        (DateOrder::DayMonthYear, '/', "12/2026"),
+        (DateOrder::YearMonthDay, '-', "2026-12"),
+        (DateOrder::MonthDayYear, '/', "12/31"),
+    ] {
+        let numbers = NumberStyle {
+            order,
+            date: sign,
+            ..ENGLISH
+        };
+        let place = Place::new(Some(numbers));
+        let made = add_table_step(&place.list, None, 2, 1, &me()).unwrap();
+        let step = made.groups.last().unwrap().steps.last().unwrap().clone();
+        let cell = step.grid(None).unwrap().rows[0].cells[0].id.clone();
+        let spot = Book::of_lists([&made]).spot(&step.id, "B1").unwrap();
+        let edit = TableEdit::Write(vec![(cell.clone(), "2026-12-31".into())]);
+        edit_table(&place.list, &step.id, &[edit], &me()).unwrap();
+        let shown = numbers.number(46387., arke_project::Shape::Date);
+        assert!(shown.contains(part), "{shown} is on the screen");
+        let rule = StepRule {
+            id: String::new(),
+            when: RuleWhen::Contains(numbers.stored(part, None)),
+            targets: Vec::new(),
+            tags: Vec::new(),
+            cell: Some(cell),
+            spots: vec![spot],
+        };
+        set_step_rules(&place.list, &step.id, &[], vec![rule], &me()).unwrap();
+        let held = load_checklist(&place.list).unwrap();
+        let verdict = Verdict::of(&[Placed::untagged(&held)]);
+        assert!(!verdict.cells().is_empty(), "{part} is in {shown}");
+    }
+}
+
+/// Libraries leave it to the projects.
+#[test]
+fn a_library_takes_no_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = create_library(dir.path(), "Audit", &me()).unwrap();
+    assert!(save_numbers(&root, &me(), Some(GREEK)).is_err());
+}
+
+#[test]
+fn a_copied_answer_is_the_same_number_however_both_projects_write() {
+    for (from, to, was, is) in [
+        (Some(GREEK), Some(ENGLISH), "€ 1.234,50", "€ 1,234.50"),
+        (Some(GREEK), Some(ENGLISH), "(2.400)", "(2,400)"),
+        (Some(GREEK), Some(ENGLISH), "1,500%", "1.500%"),
+        (Some(GREEK), Some(ENGLISH), "03.100", "03.100"),
+        (Some(GREEK), Some(ENGLISH), "see 2.400", "see 2.400"),
+        (Some(GREEK), None, "1,500", "1.5"),
+        (None, Some(ENGLISH), "1.500", "1500"),
+        (None, Some(GREEK), "€ 1,500", "€ 1500"),
+        (None, Some(GREEK), "1.500", "1.500"),
+        (Some(ENGLISH), Some(ENGLISH), "1,500", "1,500"),
+    ] {
+        let (place, other) = (Place::new(from), Place::new(to));
+        place.say(was);
+        let docs = docs_dir(&other.root);
+        let items = [(place.list.as_path(), docs.as_path())];
+        let (made, _) = copy_items(&other.root, &items, &me(), || {}).unwrap();
+        let list = load_checklist(&made[0]).unwrap();
+        let mut steps = list.groups.iter().flat_map(|group| &group.steps);
+        let step = steps.find(|step| step.code == "LOA-9").unwrap();
+        let text = AnswerValue::Text(is.into());
+        assert_eq!(step.answer.value, Some(text), "{from:?} {to:?} {was}");
+    }
+}
+
+/// A Slide of before 0.21 would lose how numbers are written as it saves.
+#[test]
+fn a_project_says_that_no_slide_of_before_is_to_open_it() {
+    let place = Place::new(None);
+    let slide = place.root.join("Client.slide");
+    let format = || {
+        let text = std::fs::read_to_string(&slide).unwrap();
+        text.contains("\"format\": 2")
+    };
+    assert!(format(), "a new one");
+    let text = std::fs::read_to_string(&slide).unwrap();
+    std::fs::write(&slide, text.replace("\"format\": 2", "\"format\": 1")).unwrap();
+    load_project(&place.root).unwrap();
+    assert!(!format(), "looking changes nothing");
+    save_numbers(&place.root, &me(), Some(GREEK)).unwrap();
+    assert!(format());
+    std::fs::write(&slide, text.replace("\"format\": 2", "\"format\": 1")).unwrap();
+    place.say("2");
+    assert!(format());
 }

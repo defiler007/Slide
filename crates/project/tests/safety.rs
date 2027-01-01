@@ -11,11 +11,12 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use arke_project::{
-    Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies,
-    StepPatch, adopt_dropped_lists, copy_item, create_checklist, create_file, create_project,
-    docs_dir, import_items, load_checklist, load_project, load_signoffs, name_stem, note_deleted,
-    rename_item, restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity,
-    set_file_tags, set_sign_mark, stamp_new_files,
+    Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, Role,
+    StepPatch, add_file, adopt_dropped_lists, copy_item, create_checklist, create_file,
+    create_library, create_project, docs_dir, import_items, load_checklist, load_project,
+    load_signoffs, move_item, name_stem, note_deleted, rename_item, request_role, restore_deleted,
+    save_answers, save_project_tag, save_setup, scan_integrity, set_file_tags, set_sign_mark,
+    stamp_new_files,
 };
 
 struct Held {
@@ -345,4 +346,175 @@ fn a_report_keeps_both_parts_of_its_extension() {
     let marks = scan_integrity(root);
     let mark = marks.iter().find(|(key, _)| key.contains("v1.2")).unwrap();
     assert_eq!(*mark.1, ItemIntegrity::Clean);
+}
+
+/// Each of these does something of the same name as the other, at the same moment.
+fn both<T: Send>(work: impl Fn(usize) -> T + Sync) -> [T; 2] {
+    let begin = std::sync::Barrier::new(2);
+    thread::scope(|scope| {
+        let one = |nr| {
+            let (begin, work) = (&begin, &work);
+            scope.spawn(move || {
+                begin.wait();
+                work(nr)
+            })
+        };
+        [one(0), one(1)].map(|one| one.join().unwrap())
+    })
+}
+
+#[test]
+fn what_two_add_by_the_same_name_at_once_is_all_there() {
+    let held = held();
+    let (root, docs, me) = (&held.root, &held.docs, &held.me);
+    for n in 0..15 {
+        let sources = [0, 1].map(|nr| {
+            let from = held.dir.path().join(format!("from {nr}"));
+            fs::create_dir_all(from.join("Folder")).unwrap();
+            fs::write(from.join("Folder").join("in it.txt"), format!("{nr}")).unwrap();
+            fs::write(from.join("Bank.txt"), format!("{nr}")).unwrap();
+            from
+        });
+        let into = docs.join(format!("{n}"));
+        fs::create_dir(&into).unwrap();
+        let added = both(|nr| add_file(root, &into, &sources[nr].join("Bank.txt"), me).unwrap());
+        let made = both(|nr| create_file(root, &into, "Memo.txt", &[48 + nr as u8], me).unwrap());
+        let copied = both(|nr| copy_item(root, &sources[nr].join("Folder"), &into, me).unwrap());
+        let copied = copied.map(|path| path.join("in it.txt"));
+        for two in [added, made, copied] {
+            for (nr, path) in two.iter().enumerate() {
+                let text = fs::read_to_string(path).unwrap();
+                assert_eq!(text, nr.to_string(), "{}", path.display());
+            }
+        }
+        let lists = both(|_| create_checklist(root, &into, "New", me).unwrap());
+        assert_ne!(lists[0], lists[1]);
+        for list in &lists {
+            let title = load_checklist(list).unwrap().title;
+            assert_eq!(title, name_stem(list));
+        }
+    }
+}
+
+#[test]
+fn what_two_move_to_the_same_place_at_once_is_all_there() {
+    let held = held();
+    let (root, docs, me) = (&held.root, &held.docs, &held.me);
+    let to = docs.join("To");
+    fs::create_dir(&to).unwrap();
+    for n in 0..15 {
+        let sources = [0, 1].map(|nr| {
+            let from = docs.join(format!("From {nr}"));
+            fs::create_dir_all(&from).unwrap();
+            let from = from.join(format!("{n}.txt"));
+            fs::write(&from, format!("{nr}")).unwrap();
+            from
+        });
+        let moved = both(|nr| move_item(root, &sources[nr], &to, me));
+        assert_eq!(moved.iter().filter(|moved| moved.is_ok()).count(), 1);
+        for (from, moved) in sources.iter().zip(&moved) {
+            assert_eq!(from.exists(), moved.is_err(), "the other one stays");
+        }
+    }
+}
+
+#[test]
+fn a_project_that_is_away_is_not_begun_anew_in_its_old_place() {
+    let held = held();
+    let away = held.dir.path().join("Moved");
+    fs::rename(&held.root, &away).unwrap();
+    let (root, me) = (&held.root, &held.me);
+    assert!(save_setup(root, me, ProjectPolicies::default()).is_err());
+    assert!(request_role(root, me, Role::Author).is_err());
+    assert!(create_checklist(root, &held.docs, "New", me).is_err());
+    assert!(comment(&held.list, "Late", false, me).is_err());
+    assert!(arke_project::mark_list_open(&held.list, me).is_err());
+    stamp_new_files(root, me);
+    assert!(!root.exists());
+    fs::rename(&away, root).unwrap();
+    comment(&held.list, "Back", false, me).unwrap();
+}
+
+#[test]
+fn two_who_make_the_same_project_at_once_do_not_get_one_together() {
+    let held = held();
+    for n in 0..10 {
+        let name = format!("New {n}");
+        let made = both(|_| create_project(held.dir.path(), &name, &held.me).map(|_| ()));
+        assert_eq!(
+            made.iter().filter(|made| made.is_ok()).count(),
+            1,
+            "{made:?}"
+        );
+        let library = both(|_| create_library(&held.dir.path().join("Libraries"), &name, &held.me));
+        assert_eq!(library.iter().filter(|made| made.is_ok()).count(), 1);
+    }
+}
+
+/// As another program that lets nobody else at a file.
+#[cfg(windows)]
+fn hold(path: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let mut held = fs::OpenOptions::new();
+    held.read(true).share_mode(0).open(path).unwrap()
+}
+
+#[cfg(windows)]
+#[test]
+fn what_is_saved_while_the_checks_are_held_is_not_altered_later() {
+    let held = held();
+    assert!(!altered(&held, &held.list));
+    let checks = held.root.join(DATA_DIR).join("checksums.json");
+    let other = hold(&checks);
+    comment(&held.list, "Saved", false, &held.me).unwrap();
+    drop(other);
+    assert!(!altered(&held, &held.list));
+    // What others do to it after that still shows.
+    let other = hold(&checks);
+    comment(&held.list, "Once more", false, &held.me).unwrap();
+    let text = fs::read_to_string(&held.list).unwrap();
+    fs::write(&held.list, text.replace("Once more", "Another")).unwrap();
+    drop(other);
+    assert!(altered(&held, &held.list));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_that_is_held_for_a_moment_is_waited_for() {
+    let held = held();
+    for path in [
+        held.list.clone(),
+        held.root.join(DATA_DIR).join("project.json"),
+    ] {
+        let other = hold(&path);
+        thread::scope(|scope| {
+            scope.spawn(move || {
+                thread::sleep(std::time::Duration::from_millis(120));
+                drop(other);
+            });
+            comment(&held.list, "Saved", false, &held.me).unwrap();
+        });
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_move_that_fails_signs_nothing_at_the_new_place() {
+    let held = held();
+    let (root, me) = (&held.root, &held.me);
+    let signed = create_checklist(root, &held.docs, "Signed", me).unwrap();
+    set_sign_mark(root, &signed, me, "preparer", true).unwrap();
+    let before = load_signoffs(root);
+    let to = held.docs.join("To");
+    fs::create_dir(&to).unwrap();
+    let other = hold(&signed);
+    assert!(move_item(root, &signed, &to, me).is_err());
+    drop(other);
+    assert!(signed.exists());
+    assert_eq!(load_signoffs(root), before);
+    // Without Slide, so nothing is forgotten about that place first.
+    fs::copy(&held.list, to.join("Signed.list")).unwrap();
+    assert!(!arke_project::list_is_locked(root, &to.join("Signed.list")));
+    move_item(root, &signed, &held.docs.join("Planning"), me).unwrap();
+    assert_eq!(load_signoffs(root).len(), before.len());
 }

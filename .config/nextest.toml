@@ -23,8 +23,8 @@ filter = 'package(arke-core) & test(overflowing_watch_asks_for_a_rescan_and_keep
 test-group = 'heavy'
 slow-timeout = { period = "30s", terminate-after = 4 }
 
-# Opens every Settings page and searches each of its words: ~12 s alone, near 30 s under the full
-# suite, where it isn't stuck but waiting for a CPU.
+# Types the title of every row of every page into the search box, a key at a time, and searches
+# again at each key: some 80 searches, ~12 s alone and near 30 s under the full suite.
 [[profile.default.overrides]]
 filter = 'test(=tests::settings_search::every_page_is_searched)'
 slow-timeout = { period = "30s", terminate-after = 3 }
@@ -56,7 +56,7 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 # Many changes one after another, each saved to disk and compared: seconds alone, much more when
 # all tests run at once.
 [[profile.default.overrides]]
-filter = 'test(/random_changes_of_tables|the_screen_follows_all_work/) | binary(damaged_files)'
+filter = 'test(/random_changes_of_tables|the_screen_follows_all_work|random_clicks_all_over_a_project|what_an_author_does_is_undone|tables_and_codes/) | binary(/damaged_files|stopped/)'
 slow-timeout = { period = "30s", terminate-after = 4 }
 
 # Benchmarks, only run by hand: they take as long as they take.
@@ -68,10 +68,4 @@ slow-timeout = { period = "120s", terminate-after = 10 }
 # and reads the whole accessibility tree at every step; over Settings that adds up.
 [[profile.default.overrides]]
 filter = 'test(/^tests::keyboard_reach::/)'
-slow-timeout = { period = "30s", terminate-after = 3 }
-
-# Types the title of every row of every page into the search box, a key at a time, and searches
-# again at each key: some 80 searches of a few dozen keys each.
-[[profile.default.overrides]]
-filter = 'test(=tests::settings_search::every_page_is_searched)'
 slow-timeout = { period = "30s", terminate-after = 3 }

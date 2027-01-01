@@ -258,6 +258,8 @@ pub(crate) struct ProjectPane {
     /// What was read of the history, so that a reload only opens the files that are new.
     history_cache: Arc<parking_lot::Mutex<arke_project::HistoryCache>>,
     history_read: history::Read,
+    /// What of the history cannot be read, in words.
+    history_lack: Option<String>,
     loading: bool,
     shell: Arc<dyn Shell>,
     fs: Arc<dyn Fs>,
@@ -364,6 +366,8 @@ pub(crate) struct ProjectPane {
     opens_settled: bool,
     reload_token: u64,
     reload_applied: u64,
+    /// The last time that only the checklists were read again.
+    refresh_token: u64,
     /// Reloads up to this one began before the last save here, so their checklist is older.
     list_saved_at: u64,
     /// How many codes and texts of steps are being saved.
@@ -1520,7 +1524,10 @@ impl Workspace {
         body.push(
             div()
                 .text_color(theme::text_subtle())
-                .child(t!("project.template_desc").to_string())
+                .child(readable(
+                    "words-template-desc",
+                    t!("project.template_desc").to_string(),
+                ))
                 .into_any_element(),
         );
         body.push(labelled(
@@ -1612,6 +1619,7 @@ impl ProjectPane {
             history: Vec::new(),
             history_cache: Arc::default(),
             history_read: history::Read::default(),
+            history_lack: None,
             loading: true,
             shell,
             fs,
@@ -1763,6 +1771,7 @@ impl ProjectPane {
             watch_wait: false,
             reload_token: 0,
             reload_applied: 0,
+            refresh_token: 0,
             list_saved_at: 0,
             wording_saves: 0,
             open_token: 0,
@@ -1814,7 +1823,9 @@ impl ProjectPane {
                     pane.release_list_open(cx);
                 }),
                 cx.on_app_quit(|pane, cx| {
-                    pane.save_before_closing(cx);
+                    if let Some(left) = pane.save_before_closing(cx) {
+                        left.save_now();
+                    }
                     if let Some(path) = pane.checklist_path.take() {
                         arke_project::clear_list_open(&path, &actor(cx));
                     }
@@ -2217,7 +2228,11 @@ impl ProjectPane {
             self.follow_moved(&path, &next, cx);
             return;
         }
-        // There is no file left to save into.
+        // There is no file left to save into, unless it is back in a moment, as a program that
+        // keeps folders the same on several computers does it.
+        if let Some(left) = self.save_before_closing(cx) {
+            left.save_later(cx);
+        }
         self.checklist = None;
         self.close_checklist(cx);
         self.list_gone_error(&path);
@@ -3052,12 +3067,14 @@ impl ProjectPane {
         let left = unsaved.path.clone();
         let saving = self.begin_change();
         cx.spawn(async move |this, cx| {
-            let (mut tables, (others, change), mut unsaved) = cx
+            let (change, mut why, mut unsaved) = cx
                 .background_spawn(async move {
-                    let tables = unsaved.save_tables();
+                    let mut why = closing::Why::default();
+                    unsaved.save_waiting_tables(&mut why);
                     let path = unsaved.path.clone();
-                    let others = arke_project::recorded(&path, || unsaved.save_others());
-                    (tables, others, unsaved)
+                    let others = || unsaved.save_waiting_others(&mut why);
+                    let ((), change) = arke_project::recorded(&path, others);
+                    (change, why, unsaved)
                 })
                 .await;
             let _ = this.update(cx, |pane, _| {
@@ -3065,23 +3082,21 @@ impl ProjectPane {
             });
             // Nobody sees them any more to make them again.
             for _ in 0..LEFT_TRIES {
-                if unsaved.tables.is_empty() {
+                if !why.waits() {
                     break;
                 }
                 cx.background_executor().timer(tables::RETRY).await;
-                let again;
-                (again, unsaved) = cx
-                    .background_spawn(async move { (unsaved.save_tables(), unsaved) })
+                (why, unsaved) = cx
+                    .background_spawn(async move {
+                        unsaved.save_what_waits(&mut why);
+                        (why, unsaved)
+                    })
                     .await;
-                // One that was given up is still to be told.
-                if tables.as_ref().err().is_none_or(tables::may_pass) {
-                    tables = again;
-                }
             }
-            if let Err(error) = tables.and(others) {
+            if let Some(why) = why.told() {
                 let _ = this.update(cx, |pane, cx| {
                     // Another checklist is open by now: say which one it is about.
-                    pane.error = Some(format!("{}: {}", item_name(&left), error_text(&error)));
+                    pane.error = Some(format!("{}: {why}", item_name(&left)));
                     cx.notify();
                 });
             }
@@ -3556,7 +3571,7 @@ impl ProjectPane {
         let split = (!self.alone).then(|| self.render_tree_split(cx));
         let filling = self.file_preview_open(cx);
         let content = self.render_content(window, cx);
-        let parts: Vec<AnyElement> = self
+        let mut parts: Vec<AnyElement> = self
             .project_warnings(cx)
             .into_iter()
             .chain(self.trial_line(cx))
@@ -3567,7 +3582,17 @@ impl ProjectPane {
         let menu = self.render_tree_menu(cx);
         let flyout = self.render_tree_flyout(cx);
         let history_footer = self.checklist.is_some().then(|| self.history_footer(cx));
-        let close = self.close_bar(cx);
+        let mut below = vec![];
+        below.extend(history_footer);
+        below.push(self.close_bar(cx));
+        // With large text it would leave the steps hardly any room. The lowest window there can be
+        // has enough for text of the usual size.
+        let height = theme::scaled_px(480.) * (theme::text_size_pct() as f32 / 100.);
+        if self.checklist.is_some() && !filling && window.viewport_size().height < height {
+            let below = std::mem::take(&mut below);
+            let below = div().flex_none().mx(-theme::s_16()).children(below);
+            parts.push(below.into_any_element());
+        }
 
         body = body.child(self.menu_bar(cx)).child(
             div()
@@ -3592,6 +3617,7 @@ impl ProjectPane {
                             div()
                                 .id("project-body")
                                 .debug_selector(|| "project-body".to_owned())
+                                .capture_any_mouse_down(cx.listener(Self::went_to_steps))
                                 .when_some(
                                     self.destination().filter(|_| !self.alone),
                                     |body, dest| {
@@ -3649,8 +3675,7 @@ impl ProjectPane {
                                         ))
                                 }),
                         )
-                        .children(history_footer)
-                        .child(close),
+                        .children(below),
                 )
                 .children(split),
         );
@@ -3747,7 +3772,9 @@ impl ProjectPane {
                                 set(&mut pane.setup, on);
                                 cx.notify();
                             });
-                        }),
+                        })
+                        .into_div()
+                        .aria_description(desc.clone()),
                 )
                 .child(
                     div()
@@ -3829,7 +3856,7 @@ impl ProjectPane {
             .flex()
             .flex_col()
             .gap(theme::s_8())
-            .child(t!("project.setup_title").to_string())
+            .child(readable("words-setup-title", t!("project.setup_title").to_string()))
             // What a new project begins with, and that nothing here is for good. Not for one that
             // is long at work, where it would stand above every part.
             .when(is_new, |form| {
@@ -3918,7 +3945,7 @@ impl ProjectPane {
                         .child(
                             div()
                                 .text_color(theme::text_muted())
-                                .child(t!("project.setup_roles").to_string()),
+                                .child(readable("words-setup-roles", t!("project.setup_roles").to_string())),
                         )
                         .child(toggle(
                             "setup-role-admin",
@@ -3955,7 +3982,7 @@ impl ProjectPane {
                 form.child(
                     div()
                         .text_color(theme::text_muted())
-                        .child(t!("project.setup_library_roles").to_string()),
+                        .child(readable("words-setup-library-roles", t!("project.setup_library_roles").to_string())),
                 )
                 .child(toggle(
                     "setup-library-author",
@@ -3981,7 +4008,7 @@ impl ProjectPane {
                 .child(
                     div()
                         .text_color(theme::text_muted())
-                        .child(t!("library.setup_update_roles").to_string()),
+                        .child(readable("words-setup-update-roles", t!("library.setup_update_roles").to_string())),
                 )
                 .child(toggle(
                     "setup-update-author",
@@ -4410,6 +4437,9 @@ impl ProjectPane {
                 Ok(()) => {
                     pane.setup_needed = false;
                     pane.setup_open = false;
+                    // Escape came meanwhile: there is nothing to ask any more.
+                    pane.leaving = false;
+                    pane.other_numbers.clear();
                     pane.reload(window, cx);
                 }
                 Err(error) => {
@@ -4646,11 +4676,10 @@ impl ProjectPane {
             .gap(theme::s_8())
             .pt(theme::s_8())
             .child(t!("project.rights_title").to_string())
-            .child(
-                div()
-                    .text_color(theme::text_muted())
-                    .child(t!("project.rights_desc").to_string()),
-            )
+            .child(div().text_color(theme::text_muted()).child(readable(
+                "words-rights-desc",
+                t!("project.rights_desc").to_string(),
+            )))
             .child(table)
             .into_any_element()
     }
@@ -4671,7 +4700,10 @@ impl ProjectPane {
             div()
                 .pt(theme::s_8())
                 .text_color(theme::text_muted())
-                .child(t!("project.sign_rules_desc").to_string())
+                .child(readable(
+                    "words-sign-rules-desc",
+                    t!("project.sign_rules_desc").to_string(),
+                ))
                 .into_any_element(),
             div()
                 .flex()
@@ -4712,7 +4744,7 @@ impl ProjectPane {
                             gpui::svg()
                                 .path(Icon::Signature.path())
                                 .size(theme::scaled_px(16.))
-                                .text_color(tag_color(shown)),
+                                .text_color(sign_ink(shown)),
                         )
                         .child(grown_project_field(input, false, 200., 360., window, cx))
                         .child(
@@ -4733,20 +4765,29 @@ impl ProjectPane {
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_muted())
-                        .child(t!("project.sign_color").to_string()),
+                        .child(readable(
+                            "words-sign-color",
+                            t!("project.sign_color").to_string(),
+                        )),
                 )
                 .child(
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_muted())
-                        .child(t!("project.sign_theme_colors").to_string()),
+                        .child(readable(
+                            "words-sign-theme-colors",
+                            t!("project.sign_theme_colors").to_string(),
+                        )),
                 )
                 .child(sign_swatches("theme", ix, shown, &theme_colors, cx))
                 .child(
                     div()
                         .text_size(theme::fs_12())
                         .text_color(theme::text_muted())
-                        .child(t!("project.sign_basic_colors").to_string()),
+                        .child(readable(
+                            "words-sign-basic-colors",
+                            t!("project.sign_basic_colors").to_string(),
+                        )),
                 )
                 .child(sign_swatches("basic", ix, shown, &BASIC_COLORS, cx));
             if !recent.is_empty() {
@@ -4755,7 +4796,10 @@ impl ProjectPane {
                         div()
                             .text_size(theme::fs_12())
                             .text_color(theme::text_muted())
-                            .child(t!("project.sign_recent_colors").to_string()),
+                            .child(readable(
+                                "words-sign-recent-colors",
+                                t!("project.sign_recent_colors").to_string(),
+                            )),
                     )
                     .child(sign_swatches("recent", ix, shown, &recent, cx));
             }
@@ -4777,7 +4821,10 @@ impl ProjectPane {
                 div()
                     .text_size(theme::fs_12())
                     .text_color(theme::text_muted())
-                    .child(t!("project.role_can").to_string()),
+                    .child(readable(
+                        "words-role-can",
+                        t!("project.role_can").to_string(),
+                    )),
             );
             let ticks = div()
                 .id(("sign-allows", ix))
@@ -4943,6 +4990,12 @@ impl ProjectPane {
                         .child(readable("project-history-waits", waits)),
                 );
             }
+            lines = lines.children(self.history_lack.clone().map(|lack| {
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::danger())
+                    .child(readable("project-history-lack", lack))
+            }));
             for (ix, event) in self.history.iter().rev().take(12).enumerate() {
                 let when = format_unix(&*self.shell, event.at);
                 let line = history::history_line(event, &when, &self.project_steps);
@@ -6091,7 +6144,7 @@ impl ProjectPane {
                 ..
             }) => (
                 "!".to_owned(),
-                theme::uac_gold(),
+                theme::diff_changed(),
                 t!(
                     "project.status_results_after",
                     who = sign.name,
@@ -6227,7 +6280,7 @@ impl ProjectPane {
                             .w(theme::scaled_px(8.))
                             .h(theme::scaled_px(8.))
                             .rounded(theme::r_8())
-                            .bg(tag_color(tag.color)),
+                            .bg(tag_ink(tag.color)),
                     )
                     .child(project_tag(&tag)),
             );
@@ -6267,6 +6320,8 @@ impl ProjectPane {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
         };
+        self.refresh_token = self.refresh_token.wrapping_add(1);
+        let (token, began) = (self.refresh_token, self.reload_token);
         cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn({
@@ -6279,6 +6334,10 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
+                // What began later and is there already, or will be, is newer.
+                if token != pane.refresh_token || pane.reload_applied > began {
+                    return;
+                }
                 let changed = pane.lists.set(loaded.0);
                 pane.project_steps = loaded.1;
                 if let (Some(project), Some(fresh)) = (&mut pane.project, loaded.2) {
@@ -6299,13 +6358,17 @@ impl ProjectPane {
         }
         let tags = self.project.as_ref()?;
         let mut row = div().flex().flex_wrap().gap(theme::s_4());
+        let mut names = Vec::new();
         for id in &step.tags {
             if let Some(tag) = tags.state.tags.iter().find(|tag| tag.id == *id) {
+                names.push(tag.name.as_str());
                 let look = project_tag(tag);
                 row = row.child(look.px(theme::s_6()).text_size(theme::fs_12()));
             }
         }
-        Some(row.into_any_element())
+        let said = format!("{}: {}", column_label("tags"), names.join(", "));
+        let id = format!("step-tags-{}", step.id);
+        Some(spoken::text_line(id, row, said))
     }
 
     fn open_tag_dialog(&mut self, target: TagTarget, window: &mut Window, cx: &mut Context<Self>) {
@@ -6564,11 +6627,10 @@ impl ProjectPane {
             );
         if let Some(project) = &self.project {
             if project.state.tags.is_empty() {
-                card = card.child(
-                    div()
-                        .text_color(theme::text_muted())
-                        .child(t!("project.tags_empty").to_string()),
-                );
+                card = card.child(div().text_color(theme::text_muted()).child(readable(
+                    "words-tags-empty",
+                    t!("project.tags_empty").to_string(),
+                )));
             }
             let mut tags = div()
                 .flex()
@@ -7515,7 +7577,7 @@ impl ProjectPane {
             let role = sign_name(&rules, mark);
             who.push(format!("{} ({role})", mark.name));
         }
-        let color = blend_sign_colors(&colors).map_or_else(theme::text, tag_color);
+        let color = blend_sign_colors(&colors).map_or_else(theme::text, sign_ink);
         (
             "✓".into(),
             color,
@@ -8839,6 +8901,8 @@ impl ProjectPane {
                     .collect::<Vec<_>>()
                     .join(", ")
             });
+        // The initials say little to who cannot point at them for the name.
+        let said = who.clone().or_else(|| stamp.clone());
         div()
             .flex()
             .flex_none()
@@ -8882,6 +8946,7 @@ impl ProjectPane {
                     })
                     .text_size(theme::fs_12())
                     .text_color(theme::text_muted())
+                    .when_some(said, |d, said| d.a11y_text_only(move || said))
                     .when_some(who, super::tooltips::TooltipBelowExt::tooltip_below)
                     .children(stamp.map(|text| div().debug_selector(move || selector).child(text))),
             )
@@ -9812,7 +9877,9 @@ impl ProjectPane {
             return;
         }
         if key.eq_ignore_ascii_case("f2") && !mods.modified() {
-            if let Some(path) = self.selected.clone() {
+            if self.acts_on_item(window)
+                && let Some(path) = self.selected.clone()
+            {
                 self.start_rename(path, window, cx);
             }
             return;
@@ -9826,7 +9893,7 @@ impl ProjectPane {
         // On a button it presses that.
         if key == "enter"
             && !mods.modified()
-            && self.on_page(window)
+            && self.acts_on_item(window)
             && let Some(path) = self.selected.clone()
         {
             let is_dir = self.path_is_dir(&path);
@@ -10996,7 +11063,7 @@ impl ProjectPane {
                     gpui::svg()
                         .path(Icon::Signature.path())
                         .size(theme::scaled_px(16.))
-                        .text_color(tag_color(color)),
+                        .text_color(sign_ink(color)),
                 )
                 .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
                     if let Some(path) = target_click.clone() {
@@ -14730,7 +14797,7 @@ fn sign_swatches(
 fn project_tag(tag: &ProjectTag) -> gpui::Div {
     div()
         .min_w_0()
-        .text_color(tag_color(tag.color))
+        .text_color(tag_ink(tag.color))
         .child(format!("{} {}", tag.emoji, tag.name))
 }
 
@@ -14741,7 +14808,7 @@ fn tag_mark(tag: &ProjectTag, side: f32) -> AnyElement {
         return gpui::svg()
             .path(Icon::Tag.path())
             .size(theme::scaled_px(side))
-            .text_color(tag_color(tag.color))
+            .text_color(tag_ink(tag.color))
             .into_any_element();
     }
     let selector = format!("tag-mark-{}", tag.id);
@@ -14816,6 +14883,16 @@ fn remember_color(rgb: u32, cx: &mut App) {
 fn parse_hex(raw: &str) -> Option<u32> {
     let hex = raw.trim().trim_start_matches('#');
     u32::from_str_radix(hex, 16).ok().filter(|_| hex.len() == 6)
+}
+
+/// The color of a tag as its name and its mark have it, which are read in any theme.
+fn tag_ink(rgb: u32) -> gpui::Rgba {
+    theme::mark_text(tag_color(rgb))
+}
+
+/// The color of a role that signs, as its tick has it.
+fn sign_ink(rgb: u32) -> gpui::Rgba {
+    theme::mark_sign(tag_color(rgb))
 }
 
 fn tag_color(rgb: u32) -> gpui::Rgba {

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use arke_project::{ChecklistRight, HistoryEvent, Role, StepRef};
 use gpui::{AppContext as _, Context};
 
-use super::{ProjectPane, right_label, role_label};
+use super::{ProjectPane, error_text, right_label, role_label};
 
 /// How many of the codes that changed are listed with a change.
 const CODES_TOLD: usize = 4;
@@ -38,11 +38,28 @@ impl ProjectPane {
         }
         self.history_read = Read::Now;
         let cache = Arc::clone(&self.history_cache);
-        let read = cx.background_spawn(async move { cache.lock().load(&root).unwrap_or_default() });
+        let read = cx.background_spawn(async move {
+            let mut cache = cache.lock();
+            let history = cache.load(&root);
+            (history, cache.unread())
+        });
         cx.spawn(async move |this, cx| {
-            let history = read.await;
+            let (history, unread) = read.await;
             let _ = this.update(cx, |pane, cx| {
-                pane.history = history;
+                // Nothing to read and nothing that was done must not look the same.
+                pane.history_lack = match &history {
+                    Err(error) => {
+                        let why = error_text(error);
+                        Some(t!("project.history_failed", why = why).into_owned())
+                    }
+                    Ok(_) if unread > 0 => {
+                        Some(t!("project.history_unread", count = unread).into_owned())
+                    }
+                    Ok(_) => None,
+                };
+                if let Ok(history) = history {
+                    pane.history = history;
+                }
                 if std::mem::take(&mut pane.history_read) == Read::Again {
                     pane.read_history(cx);
                 }

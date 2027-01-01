@@ -9,17 +9,7 @@
 # Run it again to update or repair; Arke also updates itself from the same tarball (Settings ›
 # Updates). `sh install.sh --uninstall` takes all of it away again (settings stay).
 #
-# Or, with --package, for the whole system through its package manager (apt, dnf, zypper or
-# pacman, with sudo), which then keeps Arke up to date:
-#
-#   curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh -s -- --package
-#
-# That adds Arke's signed package repository (github.com/Koimsurai/arke-packages), trusting its
-# key only if it is the one named below, and installs the package `slide`.
-#
 # ARKE_VERSION=0.13.0-rc.1  install that release instead of the newest one with Linux files
-# ARKE_CHANNEL=stable|rc    with --package: the repository's channel (stable once it has Arke for
-#                           Linux, else rc)
 # ARKE_BUNDLE_PATH=<file>   install this tarball (slide-<version>-linux-<arch>.tar.gz) instead of
 #                           downloading one
 #
@@ -28,11 +18,6 @@ set -eu
 
 repo=defiler007/Slide
 app_id=io.github.defiler007.Slide
-packages_site=https://koimsurai.github.io/arke-packages
-# The key the package repositories are signed with (Koimsurai/arke-packages' README), and the
-# SHA-256 of its file there (arke-packages.asc), checked before the key is trusted.
-packages_key=2FFEA06ABAA89FB7BBD3D4A1279086394A167098
-packages_key_sha256=429e128ad2ec9f062f946633089797b7e72fe87c088e31dcec64c68c1cf578b2
 
 main() {
     if [ "$(uname -s)" != Linux ]; then
@@ -52,17 +37,16 @@ main() {
             return
             ;;
         --package)
-            install_package
-            return
+            fail "Slide has no package repository of its own, so nothing was installed: download the .deb, .rpm or Arch package from https://github.com/$repo/releases and install it with your package manager, or run this without --package to install for yourself"
             ;;
         "") ;;
-        *) fail "unknown option $1 (they are --package and --uninstall)" ;;
+        *) fail "unknown option $1 (there is only --uninstall)" ;;
     esac
 
     case "$(uname -m)" in
         x86_64 | amd64) arch=x86_64 ;;
         aarch64 | arm64) arch=aarch64 ;;
-        *) fail "Arke isn't built for $(uname -m) yet (x86_64 and aarch64 are)" ;;
+        *) fail "Slide isn't built for $(uname -m) yet (x86_64 and aarch64 are)" ;;
     esac
 
     mkdir -p "$local_dir"
@@ -88,7 +72,7 @@ main() {
     fi
     if ! mv "$work/unpacked/slide.app" "$app"; then
         [ -e "$work/previous" ] && mv "$work/previous" "$app"
-        fail "could not put Arke in $app"
+        fail "could not put Slide in $app"
     fi
 
     mkdir -p "$bin_dir"
@@ -96,9 +80,9 @@ main() {
     install_menu_entry
 
     if version=$("$app/bin/slide" --version 2>/dev/null); then
-        echo "Installed ${version#arke } in $app"
+        echo "Installed Slide ${version#slide } in $app"
     else
-        echo "Installed Arke in $app, but it doesn't start here yet: it needs libraries every" >&2
+        echo "Installed Slide in $app, but it doesn't start here yet: it needs libraries every" >&2
         echo "desktop has (xcb, xkbcommon, xkbcommon-x11; see" >&2
         echo "https://github.com/$repo/blob/main/packaging/linux/README.md)." >&2
     fi
@@ -106,7 +90,7 @@ main() {
         *":$bin_dir:"*) echo "Start it from the application menu, or run: slide" ;;
         *)
             echo "Start it from the application menu, or run: $bin_dir/slide"
-            echo "($bin_dir isn't on your PATH; add it there to run plain \`arke\`.)"
+            echo "($bin_dir isn't on your PATH; add it there to run plain \`slide\`.)"
             ;;
     esac
 }
@@ -166,7 +150,7 @@ fetch() {
     elif command -v wget >/dev/null 2>&1; then
         wget -q --https-only -O "$2" "$1" || fail "downloading $1 failed"
     else
-        fail "curl or wget is needed to download Arke"
+        fail "curl or wget is needed to download Slide"
     fi
 }
 
@@ -217,82 +201,6 @@ exec_word() {
     esac
 }
 
-# --package: adds Arke's package repository for the system's package manager and installs `slide`
-# from it, so the package manager updates it from then on.
-install_package() {
-    if [ "$(id -u)" -eq 0 ]; then
-        sudo=
-    elif command -v sudo >/dev/null 2>&1; then
-        sudo=sudo
-    else
-        fail "--package installs for the whole system: run it as root, or install sudo"
-    fi
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT INT TERM
-
-    # Which channels have Arke, before anything on the system changes.
-    fetch "$packages_site/state.txt" "$work/state.txt"
-    channel=${ARKE_CHANNEL:-}
-    case "$channel" in
-        "")
-            if grep -q '^stable v' "$work/state.txt"; then
-                channel=stable
-            else
-                echo "Linux is in preview: using the release candidates' channel" >&2
-                channel=rc
-            fi
-            ;;
-        stable | rc) ;;
-        *) fail "ARKE_CHANNEL is stable or rc, not $channel" ;;
-    esac
-    if ! grep -q "^$channel v" "$work/state.txt"; then
-        if [ "$channel" = stable ]; then
-            fail "the stable channel has no Arke for Linux yet (it is in preview): use ARKE_CHANNEL=rc"
-        fi
-        fail "the package repositories have no Arke for Linux yet"
-    fi
-
-    key="$work/arke-packages.asc"
-    fetch "$packages_site/arke-packages.asc" "$key"
-    [ "$(sha256_of "$key")" = "$packages_key_sha256" ] ||
-        fail "the repository's key isn't the one this script trusts; not adding it"
-
-    if command -v apt-get >/dev/null 2>&1; then
-        $sudo install -d -m 755 /etc/apt/keyrings
-        $sudo install -m 644 "$key" /etc/apt/keyrings/slide.asc
-        printf 'Types: deb\nURIs: %s/deb\nSuites: %s\nComponents: main\nSigned-By: /etc/apt/keyrings/slide.asc\n' \
-            "$packages_site" "$channel" | $sudo tee /etc/apt/sources.list.d/slide.sources >/dev/null
-        $sudo apt-get update
-        $sudo apt-get install -y slide
-    elif command -v zypper >/dev/null 2>&1; then
-        $sudo rpm --import "$key"
-        $sudo zypper --non-interactive removerepo "slide-$channel" >/dev/null 2>&1 || true
-        $sudo zypper --non-interactive addrepo "$packages_site/rpm/slide-$channel.repo"
-        $sudo zypper --non-interactive refresh "slide-$channel"
-        $sudo zypper --non-interactive install slide
-    elif command -v dnf >/dev/null 2>&1; then
-        $sudo rpm --import "$key"
-        fetch "$packages_site/rpm/slide-$channel.repo" "$work/slide.repo"
-        $sudo install -m 644 "$work/slide.repo" "/etc/yum.repos.d/slide-$channel.repo"
-        $sudo dnf install -y slide
-    elif command -v pacman >/dev/null 2>&1; then
-        $sudo pacman-key --add "$key"
-        $sudo pacman-key --lsign-key "$packages_key"
-        if ! grep -q 'arke-packages' /etc/pacman.conf; then
-            printf '\n[slide]\nServer = %s/arch/%s/$arch\n' "$packages_site" "$channel" |
-                $sudo tee -a /etc/pacman.conf >/dev/null
-        fi
-        $sudo pacman -Sy --noconfirm slide
-    else
-        fail "found no apt, dnf, zypper or pacman; run this without --package to install for yourself"
-    fi
-
-    echo "Installed Arke through the package manager, from the $channel channel; it updates Arke from now on."
-    if [ -e "$HOME/.local/slide.app" ]; then
-        echo "An Arke installed for you alone is still in ~/.local/slide.app: \`sh install.sh --uninstall\` removes it."
-    fi
-}
-
 uninstall() {
     if [ -L "$bin_dir/slide" ] && [ "$(readlink "$bin_dir/slide")" = "$app/bin/slide" ]; then
         rm -f "$bin_dir/slide"
@@ -304,7 +212,7 @@ uninstall() {
         update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
     fi
     refresh_icon_cache
-    echo "Removed Arke from $app (your settings in ~/.config/slide stay)"
+    echo "Removed Slide from $app (your settings in ~/.config/slide stay)"
 }
 
 main "$@"

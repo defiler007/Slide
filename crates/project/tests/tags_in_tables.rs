@@ -762,3 +762,46 @@ fn an_update_leaves_signed_results_as_they_were() {
         ("LOA", "3")
     );
 }
+
+#[test]
+fn tags_add_up_to_what_their_cells_do() {
+    let dir = tempfile::tempdir().unwrap();
+    let place = Place::project(dir.path(), 2);
+    let tag = place.tag("Cash");
+    let cells = [
+        ("A1", "0.1"),
+        ("A2", "0.2"),
+        ("A3", "-0.3"),
+        ("A4", "text"),
+        ("A5", "5%"),
+        ("B1", "2026-12-31"),
+        ("B2", "TRUE"),
+        ("B3", "'100"),
+        ("B4", "=0.1+0.2"),
+        ("B5", "=\"\""),
+        ("C1", "1234567.89"),
+    ];
+    for (cell, text) in cells {
+        place.write(0, cell, text);
+    }
+    place.put_tags(0, &cells.map(|(cell, _)| cell), &[tag]);
+    let name = &place.steps()[0].code;
+    for (row, ours, theirs) in [
+        (
+            1,
+            "=SUMTAG(\"Cash\")",
+            format!("=SUM('{name}'!A1:B5,'{name}'!C1)"),
+        ),
+        (
+            2,
+            "=COUNTTAG(\"Cash\")",
+            format!("=COUNTA('{name}'!A1:B5,'{name}'!C1)"),
+        ),
+    ] {
+        place.write(1, &format!("A{row}"), ours);
+        place.write(1, &format!("B{row}"), &theirs);
+        let figure = |column| place.figure(1, &format!("{column}{row}"), &Hidden::default());
+        assert!(matches!(figure('A'), Figure::Number(..)));
+        assert_eq!(figure('A'), figure('B'), "{ours}");
+    }
+}

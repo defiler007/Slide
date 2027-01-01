@@ -1,5 +1,5 @@
 # Pushing a v* tag publishes a release: v0.2.0-rc.1 is an RC, v0.2.0 is stable.
-# The test job and one build job per architecture (Windows and Linux) run side by side with a
+# The test jobs and one build job per architecture (Windows and Linux) run side by side with a
 # read-only token, the Linux builds' installs are tried on each supported distribution; only the
 # publish job can write to the repo, and it only uploads what the build jobs made.
 # Linux is in preview: its jobs run for RC tags only, until the repository variable LINUX_STABLE
@@ -45,6 +45,32 @@ jobs:
         shell: bash
         run: bash .github/release-tag.sh
       - name: test
+        run: cargo nextest run --locked --workspace --profile ci
+
+  # Slide Reports, which the installers have: the tests of ci.yml's job of that name, with its
+  # settings and its cache.
+  test-reports:
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: reports
+          shared-key: reports
+          save-if: false # zizmor: ignore[cache-poisoning] restore only; caches are saved from main only
+      - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        with:
+          tool: cargo-nextest
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11 # zizmor: ignore[cache-poisoning] nothing this job builds is published; it only runs the tests
+      - name: test
+        working-directory: reports
         run: cargo nextest run --locked --workspace --profile ci
 
   # The release has slide-<version>.exe (x64) and slide-<version>-arm64.exe, their installers
@@ -245,7 +271,7 @@ jobs:
         run: sh packaging/linux/smoke-test.sh dist "" "$ARCH"
 
   publish:
-    needs: [test, build, build-linux, smoke-linux]
+    needs: [test, test-reports, build, build-linux, smoke-linux]
     # The Linux jobs skipped (a stable tag during the preview) don't stop it; any job failing does.
     if: ${{ !cancelled() && !failure() }}
     runs-on: windows-latest

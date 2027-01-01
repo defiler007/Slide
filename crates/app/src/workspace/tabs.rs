@@ -529,9 +529,27 @@ impl Workspace {
         self.close_tab(ix, window, cx);
     }
 
+    /// Whether the project in tab `ix` has a changed setup that would be lost. The tab is shown
+    /// then, and asks.
+    pub(super) fn asks_about_setup(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(project) = self.tabs.get(ix).and_then(|tab| tab.project.clone()) else {
+            return false;
+        };
+        let asks = project.update(cx, super::project::ProjectPane::ask_before_leaving);
+        if asks {
+            self.activate(ix, window, cx);
+        }
+        asks
+    }
+
     /// Closes a tab (both panes in dual pane). Closing the last tab closes the window.
     pub(crate) fn close_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if ix >= self.tabs.len() {
+        if ix >= self.tabs.len() || self.asks_about_setup(ix, window, cx) {
             return;
         }
         if self.tabs.len() == 1 {
@@ -1110,12 +1128,25 @@ impl Workspace {
         {
             return;
         }
+        let asks = |ws: &Self, cx: &mut Context<Self>, id: u64| {
+            let tab = ws.tabs.iter().find(|tab| tab.id == id && !tab.pinned);
+            let project = tab.and_then(|tab| tab.project.clone());
+            project.is_some_and(|pane| {
+                pane.update(cx, super::project::ProjectPane::ask_before_leaving)
+            })
+        };
+        // These stay, and ask once they are looked at.
+        let stay: Vec<u64> = doomed
+            .iter()
+            .copied()
+            .filter(|id| asks(self, cx, *id))
+            .collect();
         let active_id = self.tabs[self.active].id;
         let return_to = self.tabs[self.active].opened_from;
         // Close from the back so indices stay valid; the first closed is restored last.
         for ix in (0..self.tabs.len()).rev() {
             let tab = &self.tabs[ix];
-            if !tab.pinned && doomed.contains(&tab.id) {
+            if !tab.pinned && doomed.contains(&tab.id) && !stay.contains(&tab.id) {
                 self.settle_tab_opens(ix, cx);
                 self.release_pdf_at(ix, window, cx);
                 self.remember_closed(ix, cx);

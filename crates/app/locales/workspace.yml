@@ -843,7 +843,7 @@ sidebar.duplicate_tab:
   it: Duplica scheda
   pl: Duplikuj kartę
   uk: Дублювати вкладку
-  el-GR: Διπλασιασμός καρτέλας
+  el-GR: Δημιουργία αντιγράφου καρτέλας
   sk: Duplikovať kartu
   cs: Duplikovat kartu
 sidebar.close_other_tabs:
@@ -1048,7 +1048,7 @@ home.drives:
   fr: "Lecteurs"
   ko: "드라이브"
   th: "ไดรฟ์"
-  vi: Ổ lưu trữ
+  vi: Ổ lưu trữ
   it: Dischi
   pl: Dyski
   uk: Диски
@@ -1524,7 +1524,7 @@ sidebar.network:
   fr: "Réseau"
   ko: "네트워크"
   th: "เครือข่าย"
-  vi: Mạng
+  vi: Mạng
   it: Rete
   pl: Sieć
   uk: Мережа
@@ -1566,7 +1566,7 @@ sidebar.disconnect_drive:
   it: Disconnetti unità di rete
   pl: Odłącz dysk sieciowy
   uk: Відключити мережевий диск
-  el-GR: Αποσύνδεση δίσκου δικτύου
+  el-GR: Αποσύνδεση μονάδας δικτύου
   sk: Odpojiť sieťovú jednotku
   cs: Odpojit síťovou jednotku
 sidebar.drive_unconnected:
@@ -2324,7 +2324,7 @@ workspaces.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -2612,7 +2612,7 @@ a11y.address:
   fr: "Adresse"
   ko: "주소"
   th: "ที่อยู่"
-  vi: Địa chỉ
+  vi: Địa chỉ
   it: Indirizzo
   pl: Adres
   uk: Адреса
@@ -2936,7 +2936,7 @@ cmd.duplicate_tab:
   it: Duplica scheda
   pl: Duplikuj kartę
   uk: Дублювати вкладку
-  el-GR: Διπλασιασμός καρτέλας
+  el-GR: Δημιουργία αντιγράφου καρτέλας
   sk: Duplikovať kartu
   cs: Duplikovat kartu
 cmd.open_terminal:
@@ -2970,7 +2970,7 @@ cmd.new_window:
   fr: "Nouvelle fenêtre"
   ko: "새 창"
   th: "หน้าต่างใหม่"
-  vi: Cửa sổ mới
+  vi: Cửa sổ mới
   it: Nuova finestra
   pl: Nowe okno
   uk: Створити вікно
@@ -4205,7 +4205,7 @@ cmd.delete:
   fr: "Supprimer"
   ko: "삭제"
   th: "ลบ"
-  vi: Xóa bỏ
+  vi: Xóa bỏ
   it: Elimina
   pl: Usuń
   uk: Видалити
@@ -4243,7 +4243,7 @@ cmd.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -5748,7 +5748,7 @@ layout.region_foot:
   it: "Riga inferiore della barra laterale"
   pl: "Dolny wiersz paska bocznego"
   uk: "Нижній рядок бічної панелі"
-  el-GR: "Κάτω γραμμή πλαϊνής γραμμής"
+  el-GR: "Κάτω γραμμή πλευρικής γραμμής"
   sk: "Spodný riadok bočného panela"
   cs: "Spodní řádek bočního panelu"
 layout.to_foot:
@@ -5966,7 +5966,7 @@ palette.filter_archives:
   it: Archivi
   pl: Archiwa
   uk: Архіви
-  el-GR: Αρχεία συμπίεσης
+  el-GR: Αρχειοθήκες
 palette.filter_folders:
   en: Folders
   zh-TW: 資料夾

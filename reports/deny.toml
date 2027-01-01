@@ -1,0 +1,52 @@
+# cargo deny check for Slide Reports, as deny.toml in the root for Slide. Only what ships: Windows.
+[graph]
+targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+
+[licenses]
+# As in the root, also in about.toml.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "bzip2-1.0.6",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+exceptions = [
+  # The fonts in egui.
+  { crate = "epaint_default_fonts", allow = ["OFL-1.1", "Ubuntu-font-1.0"] },
+  # HarfBuzz, which makes fonts smaller while WordCraft is built.
+  { crate = "harfbuzz-subset-sys", allow = ["MIT-Modern-Variant"] },
+  # Pictures in exported files.
+  { crate = "jpeg-encoder", allow = ["IJG"] },
+]
+private = { ignore = true }
+
+[advisories]
+version = 2
+unmaintained = "workspace"
+ignore-expiry = "P30D"
+patched = "deny"
+
+[bans]
+multiple-versions = "allow"
+# WordCraft names its own crates by revision alone.
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+# WordCraft and what it is built from (Cargo.toml has each revision).
+[sources.allow-org]
+github = ["storytold"]

@@ -16,7 +16,7 @@ use reports_cells::{
     Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, ReadLast, Report,
     Shown, Tag, Update, Value, may_read, read_last, share_of,
 };
-use wordcraft_doc::{CharProps, Document, PartKind, Pos, StoryRef};
+use wordcraft_doc::{CharProps, Document, InlineObject, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
 use wordcraft_engine::layout::ViewMode;
 use wordcraft_engine::layout::hit::Caret;
@@ -26,11 +26,13 @@ use wordcraft_ui_egui::{WordApp, canvas};
 use crate::dialogs::NumbersDialog;
 use crate::known::Known;
 use crate::numbers::{Check, Typed};
+use crate::spoken::Told;
+use crate::totals::Left;
 use crate::{commands, doc_cells, network, opened, totals};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
-const OLD: Color32 = Color32::from_rgba_premultiplied(74, 48, 0, 80);
+pub(crate) const OLD: Color32 = Color32::from_rgba_premultiplied(74, 48, 0, 80);
 
 /// The border of each cell, of one that must be filled in or has no result, and of one with an old
 /// value. That one is dashed too, for who does not see the colors.
@@ -124,6 +126,8 @@ pub(crate) struct Overview {
     pub(crate) others: Option<NumberStyle>,
     /// The numbers in the text that nobody looked at since the report was switched.
     pub(crate) to_check: usize,
+    /// Those in tables that were written anew then, and may be codes.
+    pub(crate) codes: usize,
 }
 
 /// The project that a report lies in, but that its cells do not come from.
@@ -146,6 +150,8 @@ pub(crate) struct Look {
     pub(crate) why: String,
     /// The cells of checklists that it is about and that are gone, unless it is locked.
     pub(crate) lost: Vec<Lost>,
+    /// Where it is, if it is no cell but a total in a table.
+    pub(crate) total: Option<Pos>,
 }
 
 /// Why a cell of a checklist is no longer there.
@@ -183,6 +189,16 @@ struct Marks {
     cells: Vec<Mark>,
 }
 
+/// How numbers were written before the report was switched, and which of them are to be looked at.
+/// One that was written anew since is not among them.
+struct Before {
+    style: NumberStyle,
+    /// Those in the text, which were left.
+    left: HashSet<String>,
+    /// Those in tables that may be codes, as they are now.
+    codes: HashSet<String>,
+}
+
 /// Joins one document to a thread that follows its project.
 struct Tied {
     live: Live,
@@ -208,16 +224,13 @@ struct Tied {
     numbers: Option<NumberStyle>,
     /// The style that someone was asked about, or chose, while the document is open.
     asked: Option<NumberStyle>,
-    /// How numbers were written before the report was switched, and those in the text that were
-    /// left. One that was written anew since is not among them.
-    before: Option<(NumberStyle, HashSet<String>)>,
+    before: Option<Before>,
     /// Why the project was not read, and the checklists in it that were not.
     away: Option<Gone>,
     damaged: Vec<String>,
     /// The project that the report lies in, if that is another one.
     elsewhere: Option<Elsewhere>,
-    /// It was said that some cells have an old value.
-    has_old: bool,
+    said: Said,
     /// Something in `now` is not in the document yet.
     is_fresh: bool,
     /// What was said of the file, as it cannot hold all of the cells.
@@ -228,6 +241,17 @@ struct Tied {
     trouble: Option<String>,
     /// The look that waits for what is typed beside a cell.
     waiting: Option<CharProps>,
+    /// The totals in tables that were left as they were.
+    left: Vec<Left>,
+}
+
+/// What was said of the document already.
+#[derive(Default)]
+struct Said {
+    /// Some cells have an old value.
+    has_old: bool,
+    /// Some totals were left as they were.
+    has_left: bool,
 }
 
 /// The marks of a further window. What is drawn there is over once this program gets to draw, so
@@ -247,6 +271,9 @@ pub(crate) struct Joint {
     /// The shares of servers that all of them may look at.
     shares: Vec<String>,
     read_last: ReadLast,
+    told: Told,
+    /// Nobody types now, so that a key that is meant for the text answers no question.
+    pub(crate) is_quiet: bool,
 }
 
 impl Joint {
@@ -274,6 +301,8 @@ impl Joint {
             further,
             shares: Vec::new(),
             read_last,
+            told: Told::default(),
+            is_quiet: true,
         }
     }
 
@@ -299,22 +328,27 @@ impl Joint {
             return Overview::default();
         };
         let numbers = tied.style(&self.style);
+        let (left, codes) = self.to_check(doc, &numbers);
         Overview {
             numbers,
             others: tied.numbers.filter(|others| *others != numbers),
-            to_check: self.to_check(doc, &numbers).len(),
+            to_check: left.len(),
+            codes: codes.len(),
             ..tied.overview(&self.places)
         }
     }
 
-    /// The numbers in the text that mean something else since the report was switched to `now`.
-    pub(crate) fn to_check(&self, doc: &Document, now: &NumberStyle) -> Vec<Check> {
-        let Some((before, left)) = self.here().and_then(|tied| tied.before.as_ref()) else {
-            return Vec::new();
+    /// The numbers in the text that mean something else since the report was switched to `now`, and
+    /// those in tables that were written anew but may be codes.
+    pub(crate) fn to_check(&self, doc: &Document, now: &NumberStyle) -> (Vec<Check>, Vec<Check>) {
+        let Some(before) = self.here().and_then(|tied| tied.before.as_ref()) else {
+            return (Vec::new(), Vec::new());
         };
-        let mut checks = Typed::new(doc, before, now).checks;
-        checks.retain(|check| left.contains(&check.text));
-        checks
+        let mut left = Typed::new(doc, &before.style, now).checks;
+        left.retain(|check| before.left.contains(&check.text));
+        let mut codes = Typed::switched_codes(doc, &before.style, now);
+        codes.retain(|check| before.codes.contains(&check.text));
+        (left, codes)
     }
 
     /// What to ask if the project of the document in use writes numbers and dates in another way
@@ -331,13 +365,20 @@ impl Joint {
         let tied = self.tied.get_mut(&id)?;
         let wanted = tied.numbers?;
         let now = tied.style(&self.style);
-        if now == wanted || (tied.asked == Some(wanted) && !again) {
+        let is_asked = tied.asked == Some(wanted);
+        // In one that is protected nobody could agree.
+        let is_closed = session.doc.settings.protection.is_some();
+        if now == wanted || ((is_asked || is_closed) && !again) {
             return None;
         }
-        tied.asked = Some(wanted);
-        let (.., report) = tied.followed.as_ref()?;
+        // It says how since it was saved, which is no change that is followed.
+        let report = doc_cells::report(&session.doc).ok()?;
+        let waits = !self.is_quiet && !again;
+        if waits && report.numbers.is_some() {
+            return None;
+        }
         let typed = Typed::new(&session.doc, &now, &wanted);
-        // Nothing in it is written in one way or the other yet.
+        // Nothing in it is written in one way or the other yet. An undo may take that back.
         if report.numbers.is_none() && typed.is_empty() {
             if let Err(why) = doc_cells::keep_numbers(&mut session.doc, wanted) {
                 log::warn!("numbers: {why}");
@@ -345,6 +386,10 @@ impl Joint {
             self.seen = None;
             return None;
         }
+        if waits {
+            return None;
+        }
+        tied.asked = Some(wanted);
         let project = tied.project().map_or("", |project| project.name.as_str());
         Some(NumbersDialog::new(project, &now, wanted, &typed))
     }
@@ -360,8 +405,12 @@ impl Joint {
         if let Some((id, _)) = self.seen
             && let Some(tied) = self.tied.get_mut(&id)
         {
-            let left = Typed::new(doc, &before, &now).checks.into_iter();
-            tied.before = Some((before, left.map(|check| check.text).collect()));
+            let texts = |checks: Vec<Check>| checks.into_iter().map(|check| check.text).collect();
+            tied.before = Some(Before {
+                style: before,
+                left: texts(Typed::new(doc, &before, &now).checks),
+                codes: texts(Typed::switched_codes(doc, &before, &now)),
+            });
             tied.asked = Some(now);
         }
     }
@@ -455,7 +504,9 @@ impl Joint {
             said = loss.filter(|_| !is_first && !is_told).map(str::to_owned);
         }
         doc_cells::keep_plain(session, &mut tied.waiting);
-        said = said.or_else(|| tied.news(&self.places));
+        said = said
+            .or_else(|| tied.news(&self.places))
+            .or_else(|| tied.left_news());
         self.seen = Some((here, session.rev()));
         // Another document may have the same trouble.
         if was != (Some(here), tied.trouble.clone()) && tied.trouble.is_some() {
@@ -464,6 +515,24 @@ impl Joint {
         if let Some(said) = said {
             app.status_long(said);
         }
+    }
+
+    /// Once after each frame: tells assistive programs of the cell that the caret came to.
+    pub(crate) fn tell(&mut self, app: &WordApp, ctx: &egui::Context) {
+        if app.active_viewport() != ctx.viewport_id() {
+            return;
+        }
+        let session = &app.session;
+        let now = (session.document_id(), session.rev());
+        let at = match self.seen {
+            // While it is typed in, and what the cells are is of before that, nothing is new.
+            Some(seen) if seen.0 == now.0 && seen != now => return,
+            Some(seen) if seen == now => doc_cells::at_caret(session),
+            _ => None,
+        };
+        let tied = self.tied.get(&now.0);
+        let at = at.map(|id| (now.0, id));
+        self.told.tell(ctx, at, |id| tied?.told(id));
     }
 
     /// Once after each frame: marks the cells on the page. Nothing of it is in the document.
@@ -489,6 +558,7 @@ impl Joint {
         }
     }
 
+    /// The marks in `window`.
     fn marks(&self, app: &mut WordApp, ctx: &egui::Context, window: ViewportId) -> Option<Marks> {
         // Then something else is drawn in the place of the page.
         let is_covered = app.ui.backstage || app.session.md_source.is_some();
@@ -500,7 +570,10 @@ impl Joint {
         let is_old = rev != app.session.rev();
         let now = is_old.then(|| doc_cells::shown_places(&app.session.doc));
         let places = now.as_ref().unwrap_or(&self.places);
-        if places.is_empty() {
+        let tied = self.here()?;
+        let doc = &app.session.doc;
+        let left = tied.left_in(doc);
+        if places.is_empty() && left.is_empty() {
             return None;
         }
         let view = app.canvas.view_rect()?;
@@ -509,26 +582,19 @@ impl Joint {
         let mouse = mouse.filter(|_| !app.canvas.context_menu_open);
         // With the white space hidden, headers are not on the page, though they have a place there.
         let look = &app.session.view;
-        let parts = &app.session.doc.parts;
-        let is_edge = |story: StoryRef| match story {
-            StoryRef::Part(id) => parts
-                .get(&id)
-                .is_some_and(|part| matches!(part.kind, PartKind::Header | PartKind::Footer)),
-            StoryRef::Body => false,
-        };
         let is_cut = look.hide_white_space
             && look.mode == ViewMode::Print
             && app.session.sel.focus.story == StoryRef::Body;
-        let hidden: Vec<bool> = places
-            .iter()
-            .map(|(_, at)| is_cut && is_edge(at.story))
+        let places = places.iter().map(|(id, at)| (at, Ok(id)));
+        let left = left.iter().map(|left| (&left.at, Err(*left)));
+        let shown: Vec<_> = places
+            .chain(left)
+            .filter(|(at, _)| !(is_cut && is_edge(doc, at.story)))
             .collect();
         let layout = app.session.layout();
         let pages: Vec<usize> = app.canvas.page_rects().map(|(page, _)| page).collect();
         let mut cells = Vec::new();
-        let tied = self.here()?;
-        let shown = places.iter().zip(hidden).filter(|(_, hidden)| !hidden);
-        for ((id, from), _) in shown {
+        for (from, what) in shown {
             let mut to = from.clone();
             to.off += doc_cells::MARK;
             let doc = &app.session.doc;
@@ -558,7 +624,10 @@ impl Joint {
                 };
                 pages.iter().flat_map(on).collect()
             };
-            let (fill, border, least) = tied.look_of(id);
+            let (fill, border, least) = match what {
+                Ok(id) => tied.look_of(id),
+                Err(_) => (OLD, OLD_BORDER, LEAST),
+            };
             let mut previous: Option<usize> = None;
             for (page, rect) in rects {
                 let corners = [(rect.x, rect.y), (rect.x + rect.w, rect.y + rect.h)];
@@ -583,7 +652,13 @@ impl Joint {
                         fill,
                         border,
                         is_dashed: fill == OLD,
-                        said: said.and_then(|_| tied.about(id)),
+                        said: said.and_then(|_| match what {
+                            Ok(id) => tied.about(id),
+                            Err(left) => {
+                                let (what, why) = about_left(left);
+                                Some((what, Some(why)))
+                            }
+                        }),
                     });
                 }
             }
@@ -592,7 +667,27 @@ impl Joint {
     }
 }
 
+/// Whether `story` is a header or a footer.
+fn is_edge(doc: &Document, story: StoryRef) -> bool {
+    let StoryRef::Part(id) = story else {
+        return false;
+    };
+    let part = doc.parts.get(&id);
+    part.is_some_and(|part| matches!(part.kind, PartKind::Header | PartKind::Footer))
+}
+
 impl Tied {
+    /// The totals that were left, where they were a moment ago, unless there is something else now.
+    fn left_in(&self, doc: &Document) -> Vec<&Left> {
+        let is_there = |left: &&Left| {
+            let object = doc
+                .para_at(&left.at)
+                .and_then(|para| para.object_at(left.at.off));
+            matches!(object, Some(InlineObject::Field { instr, .. }) if *instr == left.formula)
+        };
+        self.left.iter().filter(is_there).collect()
+    }
+
     fn new(ctx: &egui::Context, style: NumberStyle, read_last: ReadLast) -> std::io::Result<Self> {
         let (tell, updates) = channel();
         let ctx = ctx.clone();
@@ -620,12 +715,13 @@ impl Tied {
             away: None,
             damaged: Vec::new(),
             elsewhere: None,
-            has_old: false,
+            said: Said::default(),
             is_fresh: false,
             loss: None,
             formulas: HashMap::new(),
             trouble: None,
             waiting: None,
+            left: Vec::new(),
         })
     }
 
@@ -726,7 +822,7 @@ impl Tied {
         let is_in = |cell: &&Shown| places.iter().any(|(id, _)| *id == cell.id);
         let old = self.now.iter().filter(|cell| cell.gone.is_some());
         let count = old.filter(is_in).count();
-        if std::mem::replace(&mut self.has_old, count > 0) || count == 0 {
+        if std::mem::replace(&mut self.said.has_old, count > 0) || count == 0 {
             return None;
         }
         let (cells, show) = if count == 1 {
@@ -747,6 +843,22 @@ impl Tied {
         Some(format!(
             "{count} {cells} {show} {what}.{network} On the Slide tab, click the project to see \
              more."
+        ))
+    }
+
+    /// What to say once a total could not be worked out.
+    fn left_news(&mut self) -> Option<String> {
+        let count = self.left.len();
+        if std::mem::replace(&mut self.said.has_left, count > 0) || count == 0 {
+            return None;
+        }
+        let what = if count == 1 {
+            "1 total in a table keeps its last value, as it".to_owned()
+        } else {
+            format!("{count} totals in tables keep their last value, as they")
+        };
+        Some(format!(
+            "{what} cannot be worked out here. On the Slide tab, click the project to see more."
         ))
     }
 
@@ -796,13 +908,24 @@ impl Tied {
                 what,
                 why: why.unwrap_or_default(),
                 lost: if self.is_locked(id) { Vec::new() } else { lost },
+                total: None,
             })
+        });
+        let left = self.left.iter().map(|left| {
+            let (what, why) = about_left(left);
+            Look {
+                id: String::new(),
+                what,
+                why,
+                lost: Vec::new(),
+                total: Some(left.at.clone()),
+            }
         });
         Overview {
             project: self.project().cloned(),
             is_read: self.now.len() == self.formulas.len(),
             cells: ids.len(),
-            look_at: look_at.collect(),
+            look_at: look_at.chain(left).collect(),
             is_away: matches!(self.away, Some(Gone::Project | Gone::Remote))
                 && self.project().is_some(),
             share: self.share(),
@@ -859,6 +982,20 @@ impl Tied {
             None => None,
         };
         Some((named(shown, name_of), why))
+    }
+
+    /// What a cell is for who does not see its border: what it is made of, whether it is locked, and
+    /// what is wrong with it. `None` as long as that is not known.
+    fn told(&self, id: &str) -> Option<String> {
+        let (what, why) = self.about(id)?;
+        let is_of = match self.formulas.get(id) {
+            Some(true) => "Formula cell: ",
+            Some(false) => "Linked cell: ",
+            None => "",
+        };
+        let locked = if self.is_locked(id) { ". Locked" } else { "" };
+        let why = why.map_or_else(String::new, |why| format!(". {why}"));
+        Some(format!("{is_of}{what}{locked}{why}"))
     }
 
     fn why(&self, shown: &Shown, gone: Gone, name_of: &dyn Fn(&str) -> Option<String>) -> String {
@@ -940,7 +1077,7 @@ impl Tied {
             self.tags.as_deref(),
             self.named.as_deref(),
         );
-        totals::show(session);
+        self.left = totals::show_all(session).1;
         let Some(root) = &self.root else {
             return;
         };
@@ -989,6 +1126,16 @@ impl Tied {
         self.number = self.live.follow(report, places);
         self.followed = Some(followed);
     }
+}
+
+/// What there is to say about a total that was left: what it is, and why.
+fn about_left(left: &Left) -> (String, String) {
+    let what = format!("The total {}", left.formula.trim());
+    let why = format!(
+        "This is its last value. It does not follow the table, as {}.",
+        left.why
+    );
+    (what, why)
 }
 
 /// Where each cell is among those that are shown.

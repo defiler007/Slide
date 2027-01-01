@@ -5,9 +5,9 @@ One program, several wrappers. Each Linux release has, per architecture (`x86_64
 | File | Installs | Updates |
 | --- | --- | --- |
 | `slide-<version>-linux-<arch>.tar.gz` | `install.sh`, per user in `~/.local`, no root | Slide itself (signed, like the Windows exe) |
-| `slide-<version>-linux-<arch>.deb` | `apt install ./slide-….deb` | the package manager |
-| `slide-<version>-linux-<arch>.rpm` | `dnf install` / `zypper install` | the package manager |
-| `slide-<version>-linux-<arch>.pkg.tar.zst` | `pacman -U` | the package manager |
+| `slide-<version>-linux-<arch>.deb` | `apt install ./slide-….deb` | the package of a new version, by hand |
+| `slide-<version>-linux-<arch>.rpm` | `dnf install` / `zypper install` | the same |
+| `slide-<version>-linux-<arch>.pkg.tar.zst` | `pacman -U` | the same |
 
 Every release, Linux or not, has `install.sh` itself, so Slide installs with
 
@@ -22,19 +22,8 @@ again updates or repairs the install; `sh install.sh --uninstall` removes it.
 `ARKE_VERSION=<version>` picks a release, `ARKE_BUNDLE_PATH=<tarball>` installs a file you already
 have.
 
-With `--package` it installs for the whole system through the package manager instead, which
-then keeps Slide up to date:
-
-```sh
-curl -fsSL https://github.com/defiler007/Slide/releases/latest/download/install.sh | sh -s -- --package
-```
-
-It finds apt, zypper, dnf or pacman, adds Slide's signed repository for it (see [Updates](#updates))
-with sudo, and installs the package `slide`. The repository's key is trusted only if its file's
-SHA-256 is the one `install.sh` names (no gpg needed; pacman's `--lsign-key` takes the
-fingerprint as well). The channel is stable once that has Slide for Linux, else rc;
-`ARKE_CHANNEL=stable|rc` picks one, and a channel with no Slide yet stops it before anything on
-the system changes.
+Slide has no package repository (see [Updates](#updates)), so `--package`, which adds one in Arke's
+script, stops at once and says where the packages are.
 
 ## Preview
 
@@ -63,10 +52,6 @@ it). To end the preview, set `LINUX_STABLE` to `true` before tagging the stable 
 - `smoke-test.sh`: installs a package and the tarball in a container and checks they start
   (release.yml's `smoke-linux` job: Debian 12, Ubuntu 22.04 and 24.04, Fedora, AlmaLinux 9,
   Arch, openSUSE Tumbleweed).
-
-The AUR package's recipe and the Nix flake are in
-[Koimsurai/arke-packages](https://github.com/Koimsurai/arke-packages) with the repositories, as
-they are made from a release after it is out.
 
 The menu entry comes from the program (`slide --desktop-entry`), in all of Slide's languages, so
 `bundle.sh` runs the program it packages: build each architecture on its own kind of machine.
@@ -107,25 +92,16 @@ desktop has no video thumbnailer.
 Slide's updater takes the tarball for its architecture from the release, checks its minisign
 signature and SHA-256 as it does the Windows exe, and swaps in the program and its video host
 from it (`crates/app/src/update.rs`). A program a package installed doesn't update itself: the package's
-`/usr/share/slide/packaged-by` (`deb`, `rpm` or `archlinux`) makes Settings › Updates point at
-the package manager instead. A distribution that builds Slide from source says the same at build
-time with `ARKE_PACKAGED_BY=deb|rpm|archlinux|apt|dnf|zypper|pacman|aur|nix`. A program in the Nix
+`/usr/share/slide/packaged-by` (`deb`, `rpm` or `archlinux`) makes Settings › Updates say
+so, with a button to the releases. A distribution that builds Slide from source names
+its package manager at build time with `ARKE_PACKAGED_BY=deb|rpm|archlinux|apt|dnf|zypper|pacman|aur|nix`, and the page then shows its
+command. A program in the Nix
 store (`/nix/store/...`) is always left to Nix, which keeps it read-only: a Nix package needs
 neither.
 
-The package manager sees new versions through Slide's signed package repositories
-([Koimsurai/arke-packages](https://github.com/Koimsurai/arke-packages)): APT, RPM (dnf and
-zypper) and pacman, a `stable` and an `rc` channel each. Within three hours of a release that
-has Linux packages, that repository's workflow downloads them, checks their SHA-256, signs and
-indexes them, and publishes them on GitHub Pages; its README has what users add. The signing
-key lives only in that repository's secrets (and the maintainer's offline backup), never in
-Slide's. A package installed from a release with no repository set up gets a line in Settings ›
-Updates saying how to add one.
-
-The same workflow keeps the official Nix flake (`nix profile install
-github:Koimsurai/arke-packages`) on each channel's newest release, after building it. Once
-Slide has an AUR account it also publishes each stable release there as `slide-bin` (its
-`packaged-by` says `aur`); until then nothing on the AUR is Slide's.
+There is no package repository, Nix flake or AUR package of Slide: whoever installed a package installs
+that of a new version over it. Those of
+[Koimsurai/arke-packages](https://github.com/Koimsurai/arke-packages) have Arke, not Slide.
 
 ## Official channels
 
@@ -138,8 +114,7 @@ from.
 
 ## Still to do (maintainer)
 
-- **AUR**: an AUR account for `slide-bin` (new accounts are paused for now), then its SSH key as
-  arke-packages' `AUR_SSH_KEY` secret; until then that job skips.
+- **Package repositories** of Slide's own, if the packages are to update by themselves.
 - **Flathub**: a manifest, and Flatpak's sandbox worked out (the whole file system, the file
   manager's bus name, administrator operations); the metainfo it needs is here already.
 - **aarch64**: built and smoke-tested only in CI (`ubuntu-24.04-arm` runners).

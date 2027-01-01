@@ -9,7 +9,7 @@ use super::{
     Actor, BTreeMap, CHECKSUM_LOCK, ChecksumFile, Error, FileFacts, MemberStatus, PROJECT_LOCK,
     Path, PathBuf, Records, Role, SealedChecksums, append_history, checksum_path, collect_files,
     docs_dir, every_file, file_facts, file_was_opened, fs, hash_file, inside_project, load_project,
-    load_writable, lock_shared, new_stamp, open_checksums, place_in, read_checksums,
+    load_writable, lock_shared, new_stamp, open_checksums, place_in, read_checksums, read_soon,
     require_structure, signoff_key, stamp_fresh, stamp_matches_file, write_checksums,
     write_project_state,
 };
@@ -68,6 +68,8 @@ pub(super) fn changed_outside(root: &Path, path: &Path) -> Vec<String> {
     if !path.exists() {
         return Vec::new();
     }
+    // What was saved here and could not be recorded yet is no change from outside.
+    super::late_stamps::catch_up(root);
     let (file, trusted) = read_checksums(root);
     if !trusted {
         return Vec::new();
@@ -134,7 +136,7 @@ pub(super) enum Record {
 }
 
 pub(super) fn read_record(root: &Path) -> Record {
-    let bytes = match fs::read(checksum_path(root)) {
+    let bytes = match read_soon(&checksum_path(root)) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return if checks_were_kept(root) {

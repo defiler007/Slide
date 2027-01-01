@@ -1,3 +1,4 @@
+// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
 mod dispatcher;
 mod display_connection;
 #[cfg(any(feature = "wayland", feature = "x11"))]

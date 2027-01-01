@@ -14,7 +14,8 @@ use gpui::{
 };
 
 use super::library::muted;
-use super::{ProjectPane, actor, error_text, menu_split, project_menu, role_label};
+use super::{ProjectPane, actor, error_text, menu_split, project_menu, role_label, spoken};
+use crate::a11y::readable;
 use crate::assets::Icon;
 use crate::components::{Button, ButtonSize, ButtonVariant, MenuRow};
 use crate::theme;
@@ -117,12 +118,18 @@ impl ProjectPane {
         let mut col = div().flex().flex_col().gap(theme::s_8()).child(
             div()
                 .text_color(theme::text_muted())
-                .child(t!("project.pending_members").to_string())
+                .child(readable(
+                    "words-pending-members",
+                    t!("project.pending_members").to_string(),
+                ))
                 .child(
                     div()
                         .text_color(theme::text_subtle())
                         .text_size(theme::fs_12())
-                        .child(t!("project.pending_members_desc").to_string()),
+                        .child(readable(
+                            "words-pending-members-desc",
+                            t!("project.pending_members_desc").to_string(),
+                        )),
                 ),
         );
         for member in waiting {
@@ -183,6 +190,15 @@ impl ProjectPane {
             } else {
                 muted(role_label(member.role))
             };
+            let who = format!("{} ({})", member.name, member.initials);
+            let said = format!("{who}, {}, {}", member.account, role_label(member.role));
+            let who = div().flex_1().min_w_0().child(who).child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_subtle())
+                    .child(member.account.clone()),
+            );
+            let who = spoken::text_line(format!("member-who-{}", member.account), who, said);
             let account = member.account.clone();
             table = table.child(
                 div()
@@ -193,21 +209,11 @@ impl ProjectPane {
                     .min_h(theme::h_row())
                     .px(theme::s_12())
                     .when(ix > 0, |row| row.border_t_1().border_color(theme::line()))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(format!("{} ({})", member.name, member.initials))
-                            .child(
-                                div()
-                                    .text_size(theme::fs_12())
-                                    .text_color(theme::text_subtle())
-                                    .child(member.account.clone()),
-                            ),
-                    )
+                    .child(who)
                     .child(role),
             );
         }
+        let about = t!("project.members_desc").into_owned();
         Some(
             div()
                 .flex()
@@ -215,8 +221,15 @@ impl ProjectPane {
                 .gap(theme::s_8())
                 .pt(theme::s_8())
                 .children(self.pending_block(cx))
-                .child(t!("project.members_title").to_string())
-                .child(muted(t!("project.members_desc").into_owned()))
+                .child(readable(
+                    "words-members-title",
+                    t!("project.members_title").to_string(),
+                ))
+                .child(spoken::text_line(
+                    "members-about",
+                    div().child(muted(about.clone())),
+                    about,
+                ))
                 .child(table)
                 .into_any_element(),
         )
@@ -287,7 +300,10 @@ impl ProjectPane {
             .flex()
             .flex_col()
             .gap(theme::s_8())
-            .child(t!("project.pick_role").to_string())
+            .child(readable(
+                "words-pick-role",
+                t!("project.pick_role").to_string(),
+            ))
             .child(
                 div()
                     .flex()

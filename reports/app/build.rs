@@ -17,6 +17,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     std::fs::write(Path::new(&out).join("icon.png"), largest(&icon)?)?;
     // Slide's, whose setup it comes with (`cargo xtask build`).
     println!("cargo:rerun-if-env-changed=SLIDE_VERSION");
+    // DLLs of Windows come from System32 only, as in `crates/app/build.rs`.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut resource = winresource::WindowsResource::new();
         if let Ok(version) = std::env::var("SLIDE_VERSION") {
