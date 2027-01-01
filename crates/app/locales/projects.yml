@@ -216,7 +216,7 @@ project.role_reviewer:
   ru: Проверяющий
   fr: Réviseur
   ko: 검토자
-  th: ผู้ตรวจทาน
+  th: ผู้สอบทาน
   vi: Người soát
   it: Revisore
   pl: Sprawdzający
@@ -1015,7 +1015,7 @@ project.setup_same_person:
   ru: Один человек может готовить и проверять
   fr: La même personne peut préparer et réviser
   ko: 같은 사람이 작성과 검토를 할 수 있음
-  th: คนเดียวกันสามารถจัดทำและตรวจทานได้
+  th: คนเดียวกันสามารถจัดทำและสอบทานได้
   vi: Cùng một người có thể lập và soát xét
   it: La stessa persona può preparare e revisionare
   pl: Ta sama osoba może przygotować i sprawdzić
@@ -1032,7 +1032,7 @@ project.setup_order:
   ru: Исполнитель должен подписать раньше проверяющего
   fr: Le préparateur doit signer avant le réviseur
   ko: 작성자가 검토자보다 먼저 서명해야 함
-  th: ผู้จัดทำต้องลงนามก่อนผู้ตรวจทาน
+  th: ผู้จัดทำต้องลงนามก่อนผู้สอบทาน
   vi: Người lập phải ký trước người soát xét
   it: Il preparatore deve firmare prima del revisore
   pl: Przygotowujący musi podpisać przed sprawdzającym
@@ -1185,7 +1185,7 @@ project.setup_same_person_desc:
   ru: Один человек может и подготовить список, и проверить его.
   fr: Une même personne peut préparer une liste et la réviser.
   ko: 한 사람이 체크리스트를 작성하고 검토할 수 있습니다.
-  th: คนเดียวกันสามารถจัดทำและตรวจทานเช็คลิสต์เดียวกันได้
+  th: คนเดียวกันสามารถจัดทำและสอบทานเช็คลิสต์เดียวกันได้
   vi: Một người có thể vừa lập vừa soát xét một danh sách kiểm tra.
   it: La stessa persona può preparare e revisionare una checklist.
   pl: Ta sama osoba może przygotować i sprawdzić listę.
@@ -1202,7 +1202,7 @@ project.setup_order_desc:
   ru: Проверяющий не может подписать, пока не подпишет исполнитель.
   fr: Le réviseur ne peut signer qu'après le préparateur.
   ko: 검토자는 작성자가 서명한 뒤에만 서명할 수 있습니다.
-  th: ผู้ตรวจทานจะลงนามไม่ได้จนกว่าผู้จัดทำจะลงนามก่อน
+  th: ผู้สอบทานจะลงนามไม่ได้จนกว่าผู้จัดทำจะลงนามก่อน
   vi: Người soát xét không thể ký cho đến khi người lập đã ký.
   it: Chi revisiona non può firmare prima di chi prepara.
   pl: Sprawdzający nie może podpisać, zanim nie podpisze przygotowujący.
@@ -1406,7 +1406,7 @@ project.setup_role_reviewer_desc:
   ru: Проверяющие могут менять дерево при заблокированной структуре.
   fr: Les réviseurs peuvent modifier l'arbre pendant le verrouillage.
   ko: 구조가 잠겨 있어도 검토자는 트리를 바꿀 수 있습니다.
-  th: ผู้ตรวจทานเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
+  th: ผู้สอบทานเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
   vi: Người soát xét có thể đổi cây khi cấu trúc bị khóa.
   it: Chi revisiona può cambiare l'albero mentre la struttura è bloccata.
   pl: Sprawdzający mogą zmieniać drzewo, gdy struktura jest zablokowana.
@@ -2137,7 +2137,7 @@ project.setup_numbers_desc:
   ru: "Все в проекте видят и вводят их так, что бы ни было настроено на их компьютере. Отчёт проекта спрашивает, прежде чем измениться. Копии для электронной таблицы записываются как на вашем компьютере."
   fr: "Tous les membres du projet les voient et les saisissent ainsi, quel que soit leur ordinateur. Un rapport du projet demande avant de changer. Les copies pour un tableur suivent votre ordinateur."
   ko: "컴퓨터 설정과 관계없이 프로젝트의 모든 사람이 이 방식으로 보고 입력합니다. 프로젝트의 보고서는 바뀌기 전에 먼저 묻습니다. 스프레드시트용 복사본은 내 컴퓨터의 방식으로 기록됩니다."
-  th: "ทุกคนในโครงการเห็นและพิมพ์แบบนี้ ไม่ว่าคอมพิวเตอร์ของตนจะตั้งไว้อย่างไร รายงานของโครงการจะถามก่อนเปลี่ยน ส่วนสำเนาสำหรับสเปรดชีตจะเขียนตามคอมพิวเตอร์ของคุณ"
+  th: "ทุกคนในโปรเจกต์เห็นและพิมพ์แบบนี้ ไม่ว่าคอมพิวเตอร์ของตนจะตั้งไว้อย่างไร รายงานของโปรเจกต์จะถามก่อนเปลี่ยน ส่วนสำเนาสำหรับสเปรดชีตจะเขียนตามคอมพิวเตอร์ของคุณ"
   vi: "Mọi người trong dự án đều xem và nhập theo cách này, bất kể máy tính của họ dùng gì. Báo cáo của dự án sẽ hỏi trước khi thay đổi. Bản sao cho bảng tính được viết theo máy tính của bạn."
   it: "Tutti nel progetto li vedono e li scrivono così, qualunque cosa usi il loro computer. Un rapporto del progetto chiede prima di cambiare. Le copie per un foglio di calcolo seguono il tuo computer."
   pl: "Wszyscy w projekcie widzą je i wpisują w ten sposób, niezależnie od ustawień komputera. Raport projektu pyta przed zmianą. Kopie do arkusza kalkulacyjnego są zapisywane jak na twoim komputerze."
@@ -2256,7 +2256,7 @@ project.setup_library_reviewer_desc:
   ru: "Проверяющие могут добавлять контрольные списки из библиотеки."
   fr: "Les réviseurs peuvent ajouter des listes de bibliothèque."
   ko: "검토자는 라이브러리 체크리스트를 추가할 수 있습니다."
-  th: "ผู้ตรวจทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
+  th: "ผู้สอบทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
   vi: "Người duyệt có thể thêm checklist thư viện."
   it: "I revisori possono aggiungere checklist dalla libreria."
   pl: "Sprawdzający mogą dodawać listy z biblioteki."
@@ -2664,7 +2664,7 @@ project.see_comment:
   ru: "Выполнено, см. комментарий"
   fr: "Terminé, voir commentaire"
   ko: "완료, 메모 참조"
-  th: "เสร็จสิ้น ดูความคิดเห็น"
+  th: "เสร็จสิ้น ดูความเห็น"
   vi: "Hoàn tất, xem nhận xét"
   it: "Completo, vedi commento"
   pl: "Ukończone, zob. komentarz"
@@ -2681,7 +2681,7 @@ project.type_completion:
   ru: "Выполнено, без исключений / Выполнено, см. комментарий / Н/Д"
   fr: "Terminé, sans exception / Terminé, voir commentaire / S.O."
   ko: "완료, 예외 없음 / 완료, 메모 참조 / 해당 없음"
-  th: "เสร็จสิ้น ไม่มีข้อยกเว้น / เสร็จสิ้น ดูความคิดเห็น / ไม่เกี่ยวข้อง"
+  th: "เสร็จสิ้น ไม่มีข้อยกเว้น / เสร็จสิ้น ดูความเห็น / ไม่เกี่ยวข้อง"
   vi: "Hoàn tất, không có ngoại lệ / Hoàn tất, xem nhận xét / Không áp dụng"
   it: "Completo, nessuna eccezione / Completo, vedi commento / N/D"
   pl: "Ukończone, bez wyjątków / Ukończone, zob. komentarz / Nd."
@@ -4871,7 +4871,7 @@ project.list_signed:
   ru: Этот список подписан. Разблокируйте его, чтобы вносить изменения.
   fr: Cette liste est signée. Déverrouillez-la pour la modifier.
   ko: 이 체크리스트는 서명되었습니다. 변경하려면 잠금을 해제하세요.
-  th: รายการตรวจสอบนี้ลงนามแล้ว ปลดล็อกเพื่อแก้ไข
+  th: เช็คลิสต์นี้ลงนามแล้ว ปลดล็อกเพื่อแก้ไข
   vi: Danh sách này đã được ký duyệt. Hãy mở khóa để thay đổi.
   it: Questa checklist è firmata. Sbloccala per modificarla.
   pl: Ta lista jest podpisana. Odblokuj ją, aby wprowadzić zmiany.
@@ -4922,7 +4922,7 @@ project.unlock_reason_needed:
   ru: Укажите причину разблокировки этого списка
   fr: Indiquez un motif pour déverrouiller cette liste
   ko: 이 체크리스트의 잠금을 해제하는 이유를 입력하세요
-  th: ระบุเหตุผลเพื่อปลดล็อกรายการตรวจสอบนี้
+  th: ระบุเหตุผลเพื่อปลดล็อกเช็คลิสต์นี้
   vi: Hãy nêu lý do để mở khóa danh sách này
   it: Indica un motivo per sbloccare questa checklist
   pl: Podaj powód odblokowania tej listy
@@ -4939,7 +4939,7 @@ project.unlock_refused:
   ru: Разблокировать этот список может только администратор или тот, кто его подписал
   fr: Seul un administrateur ou un signataire de cette liste peut la déverrouiller
   ko: 관리자 또는 이 체크리스트에 서명한 사람만 잠금을 해제할 수 있습니다
-  th: เฉพาะผู้ดูแลระบบหรือผู้ที่ลงนามในรายการนี้เท่านั้นที่ปลดล็อกได้
+  th: เฉพาะผู้ดูแลหรือผู้ที่ลงนามในเช็คลิสต์นี้เท่านั้นที่ปลดล็อกได้
   vi: Chỉ quản trị viên hoặc người đã ký danh sách này mới có thể mở khóa
   it: Solo un amministratore o chi ha firmato questa checklist può sbloccarla
   pl: Tę listę może odblokować tylko administrator lub osoba, która ją podpisała
@@ -4956,7 +4956,7 @@ project.same_person:
   ru: В этом проекте один человек не может и подготовить, и проверить элемент
   fr: Dans ce projet, une même personne ne peut pas préparer et réviser un élément
   ko: 이 프로젝트에서는 같은 사람이 한 항목을 작성하고 검토할 수 없습니다
-  th: ในโครงการนี้ บุคคลเดียวกันไม่สามารถจัดทำและสอบทานรายการเดียวกันได้
+  th: ในโปรเจกต์นี้ บุคคลเดียวกันไม่สามารถจัดทำและสอบทานรายการเดียวกันได้
   vi: Trong dự án này, một người không thể vừa lập vừa soát xét cùng một mục
   it: In questo progetto la stessa persona non può preparare e revisionare un elemento
   pl: W tym projekcie ta sama osoba nie może przygotować i sprawdzić elementu
@@ -4990,7 +4990,7 @@ project.library_empty:
   ru: "В %{name} нет списков"
   fr: "%{name} ne contient aucune liste"
   ko: "%{name}에 체크리스트가 없습니다"
-  th: "%{name} ไม่มีรายการตรวจสอบ"
+  th: "%{name} ไม่มีเช็คลิสต์"
   vi: "%{name} không có danh sách nào"
   it: "%{name} non contiene checklist"
   pl: "%{name} nie zawiera list"
@@ -5007,7 +5007,7 @@ project.archive:
   ru: Архивировать проект
   fr: Archiver le projet
   ko: 프로젝트 보관
-  th: เก็บโครงการถาวร
+  th: เก็บโปรเจกต์ถาวร
   vi: Lưu trữ dự án
   it: Archivia progetto
   pl: Zarchiwizuj projekt
@@ -5024,7 +5024,7 @@ project.archive_confirm:
   ru: "Архивировать %{name}? Никто не сможет ничего в нём изменить, и отменить это нельзя."
   fr: "Archiver %{name} ? Plus personne ne pourra rien y modifier, et cette action est irréversible."
   ko: "%{name}을(를) 보관할까요? 이후 아무도 내용을 변경할 수 없으며 되돌릴 수 없습니다."
-  th: "เก็บ %{name} ถาวรหรือไม่ จะไม่มีใครแก้ไขสิ่งใดในโครงการได้ และไม่สามารถเลิกทำได้"
+  th: "เก็บ %{name} ถาวรหรือไม่ จะไม่มีใครแก้ไขสิ่งใดในโปรเจกต์ได้ และไม่สามารถเลิกทำได้"
   vi: "Lưu trữ %{name}? Sẽ không ai có thể thay đổi gì trong đó và không thể hoàn tác."
   it: "Archiviare %{name}? Nessuno potrà più modificarne il contenuto e l'operazione non si può annullare."
   pl: "Zarchiwizować %{name}? Nikt nie będzie mógł niczego w nim zmienić i nie można tego cofnąć."
@@ -5041,7 +5041,7 @@ project.archived:
   ru: "В архиве: %{who}, %{when}. В этом проекте ничего нельзя изменить."
   fr: "Archivé par %{who}, %{when}. Rien ne peut être modifié dans ce projet."
   ko: "%{who}이(가) %{when}에 보관했습니다. 이 프로젝트의 내용은 변경할 수 없습니다."
-  th: "เก็บถาวรโดย %{who} เมื่อ %{when} ไม่สามารถแก้ไขสิ่งใดในโครงการนี้ได้"
+  th: "เก็บถาวรโดย %{who} เมื่อ %{when} ไม่สามารถแก้ไขสิ่งใดในโปรเจกต์นี้ได้"
   vi: "Được %{who} lưu trữ, %{when}. Không thể thay đổi gì trong dự án này."
   it: "Archiviato da %{who}, %{when}. Non si può modificare nulla in questo progetto."
   pl: "W archiwum: %{who}, %{when}. W tym projekcie nie można niczego zmienić."
@@ -5092,7 +5092,7 @@ project.checks_lost:
   ru: Запись о файлах проекта утеряна или повреждена, поэтому изменения вне Slide нельзя распознать
   fr: Le registre des fichiers de ce projet est absent ou endommagé ; les modifications faites hors de Slide ne peuvent pas être distinguées
   ko: 이 프로젝트의 파일 기록이 없거나 손상되어 Slide 밖에서 이루어진 변경을 구분할 수 없습니다
-  th: บันทึกไฟล์ของโครงการนี้หายไปหรือเสียหาย จึงแยกแยะการเปลี่ยนแปลงนอก Slide ไม่ได้
+  th: บันทึกไฟล์ของโปรเจกต์นี้หายไปหรือเสียหาย จึงแยกแยะการเปลี่ยนแปลงนอก Slide ไม่ได้
   vi: Bản ghi tệp của dự án này bị mất hoặc hỏng nên không thể phân biệt các thay đổi bên ngoài Slide
   it: Il registro dei file di questo progetto manca o è danneggiato, quindi non si distinguono le modifiche fatte fuori da Slide
   pl: Brakuje zapisu plików tego projektu lub jest uszkodzony, więc nie można rozpoznać zmian poza Slide
@@ -5143,7 +5143,7 @@ project.rule_find:
   ru: "Найти шаг, группу или список"
   fr: "Rechercher une étape, un groupe ou une liste"
   ko: "단계, 그룹 또는 체크리스트 찾기"
-  th: "ค้นหาขั้นตอน กลุ่ม หรือรายการตรวจสอบ"
+  th: "ค้นหาขั้นตอน กลุ่ม หรือเช็คลิสต์"
   vi: "Tìm bước, nhóm hoặc danh sách"
   it: "Trova un passaggio, un gruppo o una checklist"
   pl: "Znajdź krok, grupę lub listę"
@@ -5245,7 +5245,7 @@ project.tag_delete_items:
   ru: "Файлы, папки, списки, группы, шаги и ячейки с этой меткой: %{count}. Метка будет снята."
   fr: "Fichiers, dossiers, listes, groupes, étapes et cellules qui la portent : %{count}. Ils la perdent."
   ko: "이 태그가 있는 파일, 폴더, 체크리스트, 그룹, 단계, 셀: %{count}. 태그가 제거됩니다."
-  th: "ไฟล์ โฟลเดอร์ เช็คลิสต์ กลุ่ม ขั้นตอน และเซลล์ที่มีแท็กนี้: %{count} แท็กจะถูกนำออก"
+  th: "ไฟล์ โฟลเดอร์ เช็คลิสต์ กลุ่ม ขั้นตอน และเซลล์ที่มีแท็กนี้: %{count} (แท็กจะถูกนำออก)"
   vi: "Tệp, thư mục, danh sách, nhóm, bước và ô có thẻ này: %{count}. Thẻ sẽ bị gỡ khỏi chúng."
   it: "File, cartelle, checklist, gruppi, passaggi e celle che lo hanno: %{count}. Lo perdono."
   pl: "Pliki, foldery, listy, grupy, kroki i komórki z tym tagiem: %{count}. Stracą go."
@@ -5262,7 +5262,7 @@ project.tag_delete_rules:
   ru: "Правила, скрывающие по ней: %{count}. Они больше ничего по ней не скроют."
   fr: "Règles qui masquent d’après elle : %{count}. Elles ne masquent plus rien d’après elle."
   ko: "이 태그로 숨기는 규칙: %{count}. 더 이상 이 태그로 아무것도 숨기지 않습니다."
-  th: "กฎที่ซ่อนตามแท็กนี้: %{count} กฎจะไม่ซ่อนสิ่งใดตามแท็กนี้อีก"
+  th: "กฎที่ซ่อนตามแท็กนี้: %{count} (กฎเหล่านี้จะไม่ซ่อนสิ่งใดตามแท็กนี้อีก)"
   vi: "Quy tắc ẩn theo thẻ này: %{count}. Chúng không còn ẩn gì theo thẻ này nữa."
   it: "Regole che nascondono in base a esso: %{count}. Non nascondono più nulla in base a esso."
   pl: "Reguły ukrywające według niego: %{count}. Nie ukryją już nic według niego."
@@ -5279,7 +5279,7 @@ project.tag_delete_formulas:
   ru: "Формулы, которые её используют: %{count}. Они покажут #REF!."
   fr: "Formules qui l’utilisent : %{count}. Elles affichent #REF!."
   ko: "이 태그를 사용하는 수식: %{count}. #REF!가 표시됩니다."
-  th: "สูตรที่ใช้แท็กนี้: %{count} สูตรจะแสดง #REF!"
+  th: "สูตรที่ใช้แท็กนี้: %{count} (สูตรเหล่านี้จะแสดง #REF!)"
   vi: "Công thức dùng thẻ này: %{count}. Chúng hiển thị #REF!."
   it: "Formule che lo usano: %{count}. Mostrano #REF!."
   pl: "Formuły, które go używają: %{count}. Pokażą #REF!."
@@ -5585,7 +5585,7 @@ project.signs_unread:
   ru: "Не удаётся прочитать подписи, поэтому до тех пор все контрольные списки заблокированы: %{why}"
   fr: "Les signatures sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
   ko: "서명을 읽을 수 없어 읽을 수 있을 때까지 모든 체크리스트가 잠깁니다: %{why}"
-  th: "อ่านการลงนามไม่ได้ รายการตรวจสอบทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
+  th: "อ่านการลงนามไม่ได้ เช็คลิสต์ทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các chữ ký, nên mọi danh sách kiểm tra bị khóa cho đến khi đọc được: %{why}"
   it: "Impossibile leggere le firme: tutte le checklist restano bloccate fino ad allora: %{why}"
   pl: "Nie można odczytać podpisów, więc do tego czasu wszystkie listy są zablokowane: %{why}"
@@ -5602,7 +5602,7 @@ project.signs_unknown:
   ru: "Этот контрольный список заблокирован, так как не удаётся прочитать подписи проекта."
   fr: "Cette liste est verrouillée, car les signatures du projet sont illisibles."
   ko: "프로젝트의 서명을 읽을 수 없어 이 체크리스트가 잠겼습니다."
-  th: "รายการตรวจสอบนี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
+  th: "เช็คลิสต์นี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
   vi: "Danh sách kiểm tra này bị khóa vì không đọc được các chữ ký của dự án."
   it: "Questa checklist è bloccata perché non è possibile leggere le firme del progetto."
   pl: "Ta lista jest zablokowana, bo nie można odczytać podpisów projektu."
@@ -5619,7 +5619,7 @@ project.results_unread:
   ru: "Не удаётся прочитать результаты, сохранённые в подписанных контрольных списках, поэтому до тех пор их формулы ничего не показывают: %{why}"
   fr: "Les résultats conservés par les listes signées sont illisibles ; leurs formules n'en affichent aucun jusque-là : %{why}"
   ko: "서명된 체크리스트가 보관하는 결과를 읽을 수 없어, 읽을 수 있을 때까지 해당 수식에 결과가 표시되지 않습니다: %{why}"
-  th: "อ่านผลลัพธ์ที่รายการตรวจสอบที่ลงนามแล้วเก็บไว้ไม่ได้ สูตรในรายการเหล่านั้นจึงไม่แสดงผลลัพธ์จนกว่าจะอ่านได้: %{why}"
+  th: "อ่านผลลัพธ์ที่เช็คลิสต์ที่ลงนามแล้วเก็บไว้ไม่ได้ สูตรในรายการเหล่านั้นจึงไม่แสดงผลลัพธ์จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các kết quả mà danh sách kiểm tra đã ký lưu giữ, nên công thức của chúng không hiện kết quả cho đến khi đọc được: %{why}"
   it: "Impossibile leggere i risultati conservati dalle checklist firmate: fino ad allora le loro formule non ne mostrano: %{why}"
   pl: "Nie można odczytać wyników zachowanych w podpisanych listach, więc do tego czasu ich formuły nie pokazują żadnych: %{why}"
@@ -5636,7 +5636,7 @@ project.library_unread:
   ru: "Эти контрольные списки библиотеки не удалось прочитать, они пропущены: %{names}"
   fr: "Ces listes de la bibliothèque sont illisibles et ont été omises : %{names}"
   ko: "라이브러리의 다음 체크리스트는 읽을 수 없어 제외했습니다: %{names}"
-  th: "อ่านรายการตรวจสอบเหล่านี้ของไลบรารีไม่ได้ จึงข้ามไป: %{names}"
+  th: "อ่านเช็คลิสต์เหล่านี้ของไลบรารีไม่ได้ จึงข้ามไป: %{names}"
   vi: "Không đọc được các danh sách kiểm tra này của thư viện nên đã bỏ qua: %{names}"
   it: "Queste checklist della libreria non sono leggibili e sono state escluse: %{names}"
   pl: "Tych list z biblioteki nie można odczytać, więc je pominięto: %{names}"
@@ -5789,7 +5789,7 @@ project.codes_is_recommended:
   ru: "Рекомендуется по названию этого списка"
   fr: "Recommandé d'après le titre de cette liste"
   ko: "이 체크리스트 제목에 따른 권장 값"
-  th: "แนะนำตามชื่อของรายการตรวจสอบนี้"
+  th: "แนะนำตามชื่อของเช็คลิสต์นี้"
   vi: "Đề xuất theo tiêu đề danh sách này"
   it: "Consigliato in base al titolo di questa checklist"
   pl: "Zalecane według tytułu tej listy"
@@ -5891,7 +5891,7 @@ project.codes_follow:
   ru: "Формулы и правила, в том числе в других списках, по-прежнему указывают на те же шаги и показывают новые коды."
   fr: "Les formules et les règles, y compris celles d'autres listes, désignent toujours les mêmes étapes et affichent les nouveaux codes."
   ko: "수식과 규칙은 다른 체크리스트에 있는 것도 계속 같은 단계를 가리키며 새 코드를 표시합니다."
-  th: "สูตรและกฎ รวมถึงที่อยู่ในรายการอื่น ยังชี้ไปที่ขั้นตอนเดิมและแสดงรหัสใหม่"
+  th: "สูตรและกฎ รวมถึงที่อยู่ในเช็คลิสต์อื่น ยังชี้ไปที่ขั้นตอนเดิมและแสดงรหัสใหม่"
   vi: "Công thức và quy tắc, kể cả trong danh sách khác, vẫn trỏ đến đúng các bước đó và hiện mã mới."
   it: "Formule e regole, anche quelle di altre checklist, indicano ancora gli stessi passaggi e mostrano i nuovi codici."
   pl: "Formuły i reguły, także z innych list, nadal wskazują te same kroki i pokazują nowe kody."
