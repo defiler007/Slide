@@ -1061,7 +1061,7 @@ mod tests {
         frame();
         let shapes = frame();
         let is_frame = |shape: &&egui::epaint::ClippedShape| matches!(&shape.shape, egui::Shape::Rect(held) if held.rect.min == egui::pos2(47., 47.));
-        let frame = shapes.iter().find(is_frame).expect("the frame");
+        let frame = shapes.iter().find(is_frame).unwrap();
         let drawn = frame.shape.visual_bounding_rect();
         assert!(frame.clip_rect.contains_rect(drawn), "{frame:?}");
     }
