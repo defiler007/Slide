@@ -2222,6 +2222,10 @@ pub fn over_lights() -> OverLights {
 pub fn on_signal() -> Rgba {
     accent(1).unwrap_or_else(|| p().on_signal)
 }
+/// Text on the danger color, which is the theme's own whatever the accent is.
+pub fn on_danger() -> Rgba {
+    p().on_signal
+}
 /// Only for destructive actions and errors, always paired with an icon.
 pub fn danger() -> Rgba {
     p().danger
@@ -2958,6 +2962,14 @@ mod tests {
                 let line = contrast(signal_line(), under);
                 assert!(line >= 3., "{look}: the line has {line:.2}");
             }
+        });
+    }
+
+    #[test]
+    fn the_text_on_red_is_read_with_any_accent() {
+        in_every_look(|look| {
+            let ratio = contrast(on_danger(), danger());
+            assert!(ratio >= 4.5, "{look}: {ratio:.2}");
         });
     }
 
