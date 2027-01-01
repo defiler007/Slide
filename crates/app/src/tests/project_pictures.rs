@@ -12,6 +12,7 @@ use super::kit::{bounds, change, settle};
 use super::pictures::Eye;
 use super::project_import::{opened, shelf};
 use super::project_library::{library, open_design, right_click};
+use super::project_numbers::{answer_in_text, choose, set_up};
 use super::project_password::type_in;
 use super::project_rules::{audit, open_rules};
 use super::project_tables::Sheet;
@@ -398,5 +399,30 @@ fn new_and_the_menus_of_the_tree(cx: &mut TestAppContext) {
         };
         sign(cx);
         look_at(eye, cx, "sign-menu", "project-sign-submenu", sign);
+    });
+}
+
+#[gpui::test]
+fn how_a_project_writes_numbers(cx: &mut TestAppContext) {
+    Eye::open(cx, |eye, cx| {
+        let sheet = Sheet::new();
+        answer_in_text(&sheet);
+        let (_ws, _view, _shell, cx) = sheet.open(cx);
+        set_up(cx);
+        let mut wrong = Vec::new();
+        cx.simulate_scale_factor_change(1.);
+        cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+        settle(cx);
+        for (theme, mode) in [("light", ThemeMode::Light), ("dark", ThemeMode::Dark)] {
+            change(cx, |settings| settings.theme = mode);
+            settle(cx);
+            let name = format!("number-format-{theme}");
+            let at = eye.find(cx, &name, "setup-number-format");
+            wrong.extend(eye.compare(cx, &name, at).err());
+        }
+        assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+        choose(cx, "1.234,50");
+        press_drawn(cx, "project-setup-save".into());
+        look(eye, cx, "number-format-ask", "setup-numbers-card");
     });
 }

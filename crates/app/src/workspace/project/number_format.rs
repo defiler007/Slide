@@ -81,6 +81,7 @@ impl ProjectPane {
             numbers = numbers.choice(chip, on);
         }
         let mut form = div()
+            .debug_selector(|| "setup-number-format".to_owned())
             .flex()
             .flex_col()
             .gap(theme::s_4())

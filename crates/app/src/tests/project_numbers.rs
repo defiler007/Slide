@@ -49,7 +49,7 @@ fn wait_cell(cx: &mut VisualTestContext, name: &str) {
 }
 
 /// Closes the checklist and opens the setup.
-fn set_up(cx: &mut VisualTestContext) {
+pub(super) fn set_up(cx: &mut VisualTestContext) {
     press_drawn(cx, "project-close-corner".into());
     let_refresh(cx);
     press_drawn(cx, "bar-setup".into());
@@ -57,7 +57,7 @@ fn set_up(cx: &mut VisualTestContext) {
 }
 
 /// Chooses the format by what it looks like, on the page of the setup.
-fn choose(cx: &mut VisualTestContext, look: &str) {
+pub(super) fn choose(cx: &mut VisualTestContext, look: &str) {
     screen::connect(cx);
     screen::click(cx, look);
     cx.run_until_parked();
@@ -138,13 +138,11 @@ fn an_open_cell_is_read_as_it_was_begun(cx: &mut TestAppContext) {
     wait_cell(cx, "B2 1.234,00");
 }
 
-/// An answer that was typed as a text means another number then, which has to be seen first.
-#[gpui::test]
-fn answers_that_change_their_meaning_are_told_first(cx: &mut TestAppContext) {
-    let sheet = Sheet::new();
-    let root = sheet.project.root.clone();
+/// Has the project write numbers as this computer, and answers a step with a number in a text.
+pub(super) fn answer_in_text(sheet: &Sheet) -> String {
     let me = project_actor();
-    arke_project::save_numbers(&root, &me, Some(NumberStyle::default())).unwrap();
+    let root = &sheet.project.root;
+    arke_project::save_numbers(root, &me, Some(NumberStyle::default())).unwrap();
     let made = arke_project::add_step(&sheet.list, None, &me).unwrap();
     let steps = made.groups.iter().flat_map(|group| &group.steps);
     let step = steps.last().unwrap().id.clone();
@@ -167,6 +165,15 @@ fn answers_that_change_their_meaning_are_told_first(cx: &mut TestAppContext) {
         comment: String::new(),
     };
     arke_project::save_answers(&sheet.list, &[answer], &me).unwrap();
+    step
+}
+
+/// An answer that was typed as a text means another number then, which has to be seen first.
+#[gpui::test]
+fn answers_that_change_their_meaning_are_told_first(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let root = sheet.project.root.clone();
+    let step = answer_in_text(&sheet);
 
     let (_ws, _view, _shell, cx) = sheet.open(cx);
     set_up(cx);
