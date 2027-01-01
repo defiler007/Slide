@@ -13,8 +13,8 @@ use gpui::{ClipboardItem, Modifiers, MouseButton};
 use super::project_library::{library, open_design, open_row, right_click};
 use super::projects::{
     answer_all, colleague, drawn, first_step, let_refresh, open_planning, open_ready_project,
-    open_sign_menu, planning_list, press_drawn, project_actor, ready_project, wait_for,
-    wait_for_row,
+    open_sign_menu, planning_list, press_drawn, project_actor, ready_project, type_comment,
+    wait_for, wait_for_row,
 };
 use super::*;
 
@@ -988,6 +988,24 @@ fn a_change_that_waits_goes_along_when_the_checklist_moves(cx: &mut TestAppConte
     wait_for(cx, "the checklist is moved", || sheet.list.exists());
     let_refresh(cx);
     sheet.wait(cx, "B2", "5");
+}
+
+/// What was typed beside an answer waits just as a change of a table does.
+#[gpui::test]
+fn a_comment_is_kept_when_its_checklist_was_closed(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    type_comment(cx, &sheet.step, "Seen");
+    while_away(cx, &sheet.list, |cx| {
+        press_drawn(cx, "project-close-corner".into());
+    });
+    let comment = || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        list.step(&sheet.step).unwrap().answer.comment.clone()
+    };
+    assert_eq!(comment(), "");
+    let_refresh(cx);
+    wait_for(cx, "the comment is saved", || comment() == "Seen");
 }
 
 #[gpui::test]

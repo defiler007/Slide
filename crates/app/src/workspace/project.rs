@@ -3052,12 +3052,14 @@ impl ProjectPane {
         let left = unsaved.path.clone();
         let saving = self.begin_change();
         cx.spawn(async move |this, cx| {
-            let (mut tables, (others, change), mut unsaved) = cx
+            let (change, mut why, mut unsaved) = cx
                 .background_spawn(async move {
-                    let tables = unsaved.save_tables();
+                    let mut why = closing::Why::default();
+                    unsaved.save_waiting_tables(&mut why);
                     let path = unsaved.path.clone();
-                    let others = arke_project::recorded(&path, || unsaved.save_others());
-                    (tables, others, unsaved)
+                    let others = || unsaved.save_waiting_others(&mut why);
+                    let ((), change) = arke_project::recorded(&path, others);
+                    (change, why, unsaved)
                 })
                 .await;
             let _ = this.update(cx, |pane, _| {
@@ -3065,23 +3067,21 @@ impl ProjectPane {
             });
             // Nobody sees them any more to make them again.
             for _ in 0..LEFT_TRIES {
-                if unsaved.tables.is_empty() {
+                if !why.waits() {
                     break;
                 }
                 cx.background_executor().timer(tables::RETRY).await;
-                let again;
-                (again, unsaved) = cx
-                    .background_spawn(async move { (unsaved.save_tables(), unsaved) })
+                (why, unsaved) = cx
+                    .background_spawn(async move {
+                        unsaved.save_what_waits(&mut why);
+                        (why, unsaved)
+                    })
                     .await;
-                // One that was given up is still to be told.
-                if tables.as_ref().err().is_none_or(tables::may_pass) {
-                    tables = again;
-                }
             }
-            if let Err(error) = tables.and(others) {
+            if let Some(why) = why.told() {
                 let _ = this.update(cx, |pane, cx| {
                     // Another checklist is open by now: say which one it is about.
-                    pane.error = Some(format!("{}: {}", item_name(&left), error_text(&error)));
+                    pane.error = Some(format!("{}: {why}", item_name(&left)));
                     cx.notify();
                 });
             }
