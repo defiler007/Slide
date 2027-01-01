@@ -5,7 +5,7 @@
 //! A project as a screen reader has it: what each part of the page is called, the state it is in,
 //! and that it can be used from there.
 
-use arke_project::RuleWhen;
+use arke_project::{Change, Part, RuleWhen, TableEdit};
 
 use super::kit::press;
 use super::project_rules::{audit, open_rules};
@@ -416,6 +416,32 @@ fn a_table_is_read_and_used_cell_by_cell(cx: &mut TestAppContext) {
     press_drawn(cx, format!("table-formula-text-{}", sheet.step));
     let screen = read(cx, "writing in the formula bar");
     assert_eq!(screen.focused().unwrap().label(), "B2");
+}
+
+/// What else only the star, the color and the tip of a cell say.
+#[gpui::test]
+fn a_cell_says_what_is_wanted_and_what_is_wrong(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    sheet.edit(&[
+        TableEdit::Write(vec![(sheet.id("A3"), "=1/0".into())]),
+        TableEdit::Set(Part::Cells(vec![sheet.id("B2")]), Change::Required(true)),
+    ]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(1000.)));
+    screen::connect(cx);
+    let_refresh(cx);
+    let screen = read(cx, "a table with a fault");
+    let cell = |name: &str| {
+        let mut cells = screen.with_role("Cell");
+        let found = cells.find(|cell| cell.label().starts_with(name));
+        found.unwrap().label().to_owned()
+    };
+    let fault = cell("A3 ");
+    assert!(fault.contains(&*t!("table.fault_zero")), "{fault}");
+    let wanted = cell("B2");
+    assert!(wanted.contains(&*t!("table.required")), "{wanted}");
+    let other = cell("A2");
+    assert!(!other.contains(&*t!("table.required")), "{other}");
 }
 
 #[gpui::test]

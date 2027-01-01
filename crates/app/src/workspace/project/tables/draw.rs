@@ -68,6 +68,28 @@ fn wanted_sign() -> impl IntoElement {
         .child("*")
 }
 
+/// What is wrong with a cell, as its tip says it: a color and a tip are not for everyone.
+fn cell_state(cell: &GridCell, unread: bool) -> Option<String> {
+    if unread {
+        return Some(t!("table.frozen_unread").into_owned());
+    }
+    if cell.is_misfit() {
+        return Some(t!("table.not_number").into_owned());
+    }
+    match cell.figure {
+        Figure::Fault(fault) => Some(fault_text(fault)),
+        _ => None,
+    }
+}
+
+/// What the star, the color and the tip of a cell say, for who sees none of them. `frozen` is what is
+/// said of a result that a signature keeps.
+fn cell_words(cell: &GridCell, wanted: bool, unread: bool, frozen: Option<String>) -> Vec<String> {
+    let wanted = wanted.then(|| t!("table.required").into_owned());
+    let state = frozen.or_else(|| cell_state(cell, unread));
+    wanted.into_iter().chain(state).collect()
+}
+
 impl Look {
     fn of(cell: &GridCell) -> Self {
         if cell.hidden {
@@ -857,12 +879,14 @@ impl ProjectPane {
         let style = self.tables.style;
         let (figure, shape) = (cell.figure.clone(), cell.setup.shape);
         let why = frozen.map(|(frozen, now)| self.frozen_text(frozen, &now.shown(shape, &style)));
-        let said = why.clone();
+        let unread = !cell.hidden && worked.is_unread(frame.step, &cell.id);
+        let said = a11y::active().then(|| cell_words(cell, wanted, unread, why.clone()));
         let out = self
             .cell_mouse(id, out, frame.step, cell, cx)
             .a11y_lazy(Role::Cell, move || {
-                let text = format!("{name} {}", figure.shown(shape, &style));
-                said.map_or_else(|| text.clone(), |why| format!("{text}\n{why}"))
+                let mut lines = vec![format!("{name} {}", figure.shown(shape, &style))];
+                lines.extend(said.into_iter().flatten());
+                lines.join("\n")
             })
             .aria_selected(within)
             // The arrow keys go from cell to cell while the page has the keyboard.
@@ -872,7 +896,7 @@ impl ProjectPane {
         if let Some(why) = why {
             return out.tooltip_below(why).into_any_element();
         }
-        if !cell.hidden && worked.is_unread(frame.step, &cell.id) {
+        if unread {
             let why = t!("table.frozen_unread").into_owned();
             return out.tooltip_below(why).into_any_element();
         }
