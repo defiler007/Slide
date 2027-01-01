@@ -43,6 +43,8 @@ pub(in crate::workspace::project) struct Worked {
     hidden: Hidden,
     /// When they were worked out, if they ask for the time.
     minute: Option<u64>,
+    /// Whether there is a checklist that could not be read.
+    lacks: bool,
 }
 
 impl Worked {
@@ -54,6 +56,10 @@ impl Worked {
             return None;
         }
         let now = self.live.as_ref()?.figure(step, cell)?;
+        // Nobody knows what it is now.
+        if *now == Figure::Fault(Fault::ListUnread) {
+            return None;
+        }
         (!held.signed || !held.is_as(now)).then_some((held, now))
     }
 
@@ -227,6 +233,7 @@ pub(super) fn fault_text(fault: Fault) -> String {
         Fault::Circle => t!("table.fault_circle"),
         Fault::CellGone => t!("table.fault_cell"),
         Fault::NoTable => t!("table.fault_table"),
+        Fault::ListUnread => t!("table.fault_list_unread"),
         Fault::Value => t!("table.fault_value"),
         Fault::Number => t!("table.fault_number"),
         Fault::TooMuch => t!("table.fault_too_much"),
@@ -258,6 +265,7 @@ pub(super) fn bad_text(bad: &BadFormula) -> String {
         BadFormula::NoFunction => t!("table.bad_function"),
         BadFormula::ManyValues => t!("table.bad_many"),
         BadFormula::TooLong => t!("table.bad_long"),
+        BadFormula::ListUnread => t!("table.bad_list_unread"),
     }
     .into_owned()
 }
@@ -364,6 +372,7 @@ impl ProjectPane {
             self.judged().cells().clone()
         };
         let steps: Vec<&str> = self.checklist.iter().flat_map(table_steps).collect();
+        let lacks = !self.lists_unread.is_empty();
         if let Some(held) = &sums.held[at]
             && held.steps == steps
             && held.hidden == hidden
@@ -377,6 +386,7 @@ impl ProjectPane {
                     .iter()
                     .map(|tag| (tag.id, tag.name.as_str())))
             && held.made_of == numbers
+            && held.lacks == lacks
             && match (&held.open, &open) {
                 (Some(was), Some((open, leaves))) => was.is(open, leaves),
                 (was, now) => was.is_none() && now.is_none(),
@@ -386,7 +396,9 @@ impl ProjectPane {
         }
         // Not that of the minute it ends in.
         let minute = this_minute();
-        let book = Book::new(self.leaves(defines)).with_tags(self.project_tags());
+        let book = Book::new(self.leaves(defines))
+            .with_tags(self.project_tags())
+            .with_unread(lacks);
         let mut by_time = book.goes_by_time(&steps);
         let results = book.work_out(&steps, &hidden);
         let keeps = self.checklist.as_ref();
@@ -407,6 +419,7 @@ impl ProjectPane {
             live,
             hidden,
             minute: by_time.then_some(minute),
+            lacks,
         });
         sums.held[at] = Some(Rc::clone(&worked));
         worked

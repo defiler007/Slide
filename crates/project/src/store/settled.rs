@@ -91,7 +91,10 @@ fn comes_from_elsewhere(mut list: Checklist, state: &ProjectState, new_here: boo
 #[cfg(test)]
 #[expect(clippy::unwrap_used, reason = "a failing test should stop right there")]
 mod tests {
-    use super::super::{ADOPT_LOCK, Actor, adopt_all_lists, adopt_dropped_lists, lock_shared};
+    use super::super::{
+        ADOPT_LOCK, Actor, adopt_all_lists, adopt_dropped_lists, lock_list_id, lock_shared,
+        write_list,
+    };
     use super::*;
     use crate::{add_step, create_checklist, create_project, stamp_new_files};
 
@@ -165,5 +168,36 @@ mod tests {
         std::fs::remove_file(&dropped).unwrap();
         assert!(is_settled(&root));
         assert!(!ids(&root).contains_key(&dropped));
+    }
+
+    /// A copy can be open already while it is taken up.
+    #[test]
+    fn what_is_saved_in_a_copy_as_it_is_taken_up_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let me = Actor {
+            account: "maria".into(),
+            name: "Maria".into(),
+            initials: "MA".into(),
+        };
+        let root = create_project(dir.path(), "Client", &me).unwrap().root;
+        let one = create_checklist(&root, &docs_dir(&root), "One", &me).unwrap();
+        add_step(&one, None, &me).unwrap();
+        let copy = docs_dir(&root).join("Copy.list");
+        std::fs::copy(&one, &copy).unwrap();
+        let id = read_list(&one).unwrap().id;
+        let save = lock_list_id(&root, &id).unwrap();
+        std::thread::scope(|scope| {
+            let adopted = scope.spawn(|| adopt_all_lists(&root));
+            let mut list = read_list(&copy).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            list.groups[0].steps[0].answer.comment = "Seen".into();
+            write_list(&root, &copy, &mut list).unwrap();
+            drop(save);
+            adopted.join().unwrap().unwrap();
+        });
+        let list = read_list(&copy).unwrap();
+        assert_eq!(list.groups[0].steps[0].answer.comment, "Seen");
+        assert_ne!(list.id, id);
+        assert_eq!(read_list(&one).unwrap().id, id);
     }
 }

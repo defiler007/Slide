@@ -40,7 +40,9 @@ mod frozen;
 mod groups;
 mod history;
 mod import;
+mod late_history;
 mod late_stamps;
+mod leftovers;
 mod library;
 mod limits;
 mod links;
@@ -72,6 +74,8 @@ pub use import::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
     cut_rules, import_items, import_library, item_origin, read_library,
 };
+pub use late_history::{late_history, write_late_history};
+pub use leftovers::clear_leftovers;
 pub use library::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
     Published, check_library_name, create_library, duplicate_library, item_version, join_library,
@@ -1387,6 +1391,17 @@ fn lock_checklist(path: &Path, root: &Path) -> Result<FileLock, Error> {
 
 fn lock_list_id(root: &Path, id: &str) -> Result<FileLock, Error> {
     lock_shared(root, &format!("{}.lock", id_name(id)))
+}
+
+/// Holds all of these checklists. Everyone takes them in the same order, and after [`ADOPT_LOCK`], so
+/// that nobody waits for another who waits for them.
+fn lock_list_ids<'a>(
+    root: &Path,
+    ids: impl Iterator<Item = &'a str>,
+) -> Result<Vec<crate::lock::KeptLock>, Error> {
+    let ids: std::collections::BTreeSet<&str> = ids.collect();
+    let locks = ids.into_iter().map(|id| lock_list_id(root, id));
+    locks.map(|lock| Ok(lock?.kept())).collect()
 }
 
 /// Holds one of the files every checklist shares, such as the sign-offs, for a read and a write.
@@ -3252,7 +3267,8 @@ impl<'a> Records<'a> {
         {
             if let Some(before) = before {
                 let path = signoff_path(root);
-                fs::write(&path, before).map_err(|e| Error::io(&path, e))?;
+                // Whole or not at all: whatever stops this must not leave half of them.
+                replace_file(&path, &before)?;
             }
             return Err(error);
         }
@@ -4144,24 +4160,37 @@ pub fn list_checklists(root: &Path) -> Vec<(PathBuf, Checklist)> {
 /// The checklists among the items of `tree`, as [`list_checklists`] reads them.
 #[must_use]
 pub fn checklists_in(tree: &TreeItem) -> Vec<(PathBuf, Checklist)> {
-    checklists_with_results(tree).0
+    checklists_with_results(tree).lists
 }
 
-/// As [`checklists_in`], with why the results that the signed ones keep cannot be read, if they
-/// cannot: their formulas have none then.
-pub fn checklists_with_results(tree: &TreeItem) -> (Vec<(PathBuf, Checklist)>, Result<(), Error>) {
-    let mut out = Vec::new();
-    collect_checklists(tree, &mut out);
-    let root = find_project_root(&tree.path).filter(|_| !out.is_empty());
-    let read = root.map_or(Ok(()), |root| attach_signed(&root, &mut out));
-    (out, read)
+/// The checklists of a project as far as they can be read.
+#[derive(Debug)]
+pub struct Checklists {
+    /// Each with its path.
+    pub lists: Vec<(PathBuf, Checklist)>,
+    /// Those that cannot be read. Files of other programs are not among them.
+    pub unread: Vec<PathBuf>,
+    /// Why the results that the signed ones keep cannot be read, if they cannot: their formulas have
+    /// none then.
+    pub results: Result<(), Error>,
+}
+
+/// As [`checklists_in`], with what is missing.
+#[must_use]
+pub fn checklists_with_results(tree: &TreeItem) -> Checklists {
+    let (mut lists, unread) = collect_checklists(tree);
+    let root = find_project_root(&tree.path).filter(|_| !lists.is_empty());
+    let results = root.map_or(Ok(()), |root| attach_signed(&root, &mut lists));
+    Checklists {
+        lists,
+        unread,
+        results,
+    }
 }
 
 /// As [`list_checklists`], without the results that signed ones keep.
 fn read_lists(root: &Path) -> Result<Vec<(PathBuf, Checklist)>, Error> {
-    let mut out = Vec::new();
-    collect_checklists(&list_tree(root)?, &mut out);
-    Ok(out)
+    Ok(collect_checklists(&list_tree(root)?).0)
 }
 
 /// Every step in every checklist of the project.
@@ -4190,31 +4219,55 @@ pub fn steps_in(lists: &[(PathBuf, Checklist)]) -> Vec<StepRef> {
     out
 }
 
-fn collect_checklists(item: &TreeItem, out: &mut Vec<(PathBuf, Checklist)>) {
-    if !item.is_dir
-        && is_list_path(&item.path)
-        && let Ok(list) = read_list(&item.path)
-    {
-        out.push((item.path.clone(), list));
+/// The checklists among the items of `tree`, and those that cannot be read.
+fn collect_checklists(tree: &TreeItem) -> (Vec<(PathBuf, Checklist)>, Vec<PathBuf>) {
+    let (mut lists, mut unread) = (Vec::new(), Vec::new());
+    let mut tries = 5;
+    for_each_list(tree, &mut |path| {
+        let mut read = read_list(path);
+        // Another program replacing the file takes it away for a moment.
+        while tries > 0 && matches!(read, Err(Error::Io { .. })) {
+            tries -= 1;
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            read = read_list(path);
+        }
+        match read {
+            Ok(list) => lists.push((path.to_path_buf(), list)),
+            // One that is not there any more lacks nothing.
+            Err(error) if path.exists() && is_damaged(path, &error) => {
+                unread.push(path.to_path_buf());
+            }
+            Err(_) => {}
+        }
+        Ok(())
+    })
+    .unwrap_or_default();
+    (lists, unread)
+}
+
+fn for_each_list(
+    item: &TreeItem,
+    each: &mut impl FnMut(&Path) -> Result<(), Error>,
+) -> Result<(), Error> {
+    if !item.is_dir && is_list_path(&item.path) {
+        each(&item.path)?;
     }
-    for child in &item.children {
-        collect_checklists(child, out);
-    }
+    item.children
+        .iter()
+        .try_for_each(|child| for_each_list(child, each))
 }
 
 /// Checks that every checklist of the project can be read. The error is about one that cannot.
 fn lists_are_whole(root: &Path) -> Result<(), Error> {
-    fn look(item: &TreeItem) -> Result<(), Error> {
-        if !item.is_dir
-            && is_list_path(&item.path)
-            && let Err(error) = read_list(&item.path)
-            && (!matches!(error, Error::Format { .. }) || was_checklist(&item.path))
-        {
-            return Err(error);
-        }
-        item.children.iter().try_for_each(look)
-    }
-    look(&list_tree(root)?)
+    for_each_list(&list_tree(root)?, &mut |path| match read_list(path) {
+        Err(error) if is_damaged(path, &error) => Err(error),
+        _ => Ok(()),
+    })
+}
+
+/// Whether the file at `path`, which `error` came of, may be a checklist all the same.
+fn is_damaged(path: &Path, error: &Error) -> bool {
+    !matches!(error, Error::Format { .. }) || was_checklist(path)
 }
 
 /// Whether a file that cannot be read as a checklist may be a damaged one, and not that of another
@@ -5053,7 +5106,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     let mut failed = None;
     let mut state = load_project(root).map(|project| project.state);
     // Those copied together get new ids together, so that rules between them act on the copies.
-    let mut together: BTreeMap<(PathBuf, usize), Vec<PathBuf>> = BTreeMap::new();
+    let mut together: BTreeMap<(PathBuf, usize), Vec<(PathBuf, String)>> = BTreeMap::new();
     let mut times = std::collections::HashMap::<(PathBuf, String), usize>::new();
     for path in lists {
         let Ok(mut list) = read_list(&path) else {
@@ -5072,7 +5125,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
             }
             let answered = state.library.is_some() && library::holds_answers(&list);
             if (copies::take_tags(&mut list, state, !known(&path)) || answered)
-                && let Err(error) = write_list(root, &path, &mut list)
+                && let Err(error) = adopt_tags(root, &path, &list.id, state, !known(&path))
             {
                 failed.get_or_insert(error);
             }
@@ -5084,18 +5137,39 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
             std::collections::hash_map::Entry::Occupied(first) => {
                 let folder = copied_folder(first.get(), &path);
                 // The same one twice is two copies, not one of them both.
-                let nth = times.entry((folder.clone(), list.id)).or_default();
-                together.entry((folder, *nth)).or_default().push(path);
+                let nth = times.entry((folder.clone(), list.id.clone())).or_default();
+                let same = together.entry((folder, *nth)).or_default();
+                same.push((path, list.id));
                 *nth += 1;
             }
         }
     }
     for paths in together.into_values() {
-        if let Err(error) = copies::reidentify_all(root, paths, Some(root), None) {
+        // Someone may have one open already and type in it: that is waited for, and comes along.
+        let locks = lock_list_ids(root, paths.iter().map(|(_, id)| id.as_str()));
+        let paths = paths.into_iter().map(|(path, _)| path).collect();
+        if let Err(error) =
+            locks.and_then(|_locks| copies::reidentify_all(root, paths, Some(root), None))
+        {
             failed.get_or_insert(error);
         }
     }
     failed.map_or(Ok(()), Err)
+}
+
+/// Gives the checklist at `path` the tags of this project, as it is in the file now: someone may have
+/// saved it since it was read.
+fn adopt_tags(
+    root: &Path,
+    path: &Path,
+    id: &str,
+    state: &ProjectState,
+    is_new: bool,
+) -> Result<(), Error> {
+    let _lock = lock_list_id(root, id)?;
+    let mut list = read_list(path)?;
+    copies::take_tags(&mut list, state, is_new);
+    write_list(root, path, &mut list)
 }
 
 /// The folder that was copied when `copy` came of `first`: without what both paths end in.
@@ -5384,6 +5458,7 @@ pub(crate) fn make_inside(dir: &Path) -> Result<(), Error> {
     }
 }
 
+/// Notes what was done. If that cannot be written now, it is later: the change itself is made.
 fn append_history(
     root: &Path,
     actor: &Actor,
@@ -5391,8 +5466,17 @@ fn append_history(
     target: &str,
     detail: &str,
 ) -> Result<(), Error> {
-    let dir = root.join(DATA_DIR).join(HISTORY_DIR);
-    make_inside(&dir)?;
+    let (name, event) = history_entry(actor, action, target, detail);
+    late_history::note(root, name, event)
+}
+
+/// An entry of the history for what is done now, with the name of its file.
+fn history_entry(
+    actor: &Actor,
+    action: &str,
+    target: &str,
+    detail: &str,
+) -> (String, HistoryEvent) {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default();
     let event = HistoryEvent {
@@ -5406,6 +5490,5 @@ fn append_history(
     };
     // They are read in the order of their names, and several things are done in one second.
     let name = format!("{}-{:09}-{}.json", event.at, now.subsec_nanos(), new_id());
-    let path = dir.join(name);
-    write_json(&path, &event)
+    (name, event)
 }

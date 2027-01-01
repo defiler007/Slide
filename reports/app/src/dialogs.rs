@@ -227,6 +227,7 @@ fn say(why: &BadEntry, has_project: bool) -> String {
         BadFormula::NoTag(_) | BadFormula::NoTable(_) if !has_project => {
             "No project is open here. Choose its folder first.".into()
         }
+        BadFormula::ListUnread => "A checklist of the project cannot be read now.".into(),
         BadFormula::NoTag(name) => format!("The project has no tag “{name}”."),
         BadFormula::Unreadable => {
             "This formula cannot be read. Check its brackets and signs.".into()

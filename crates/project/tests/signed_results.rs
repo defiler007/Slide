@@ -837,7 +837,11 @@ fn results_that_cannot_be_read_are_not_replaced_by_those_of_now() {
     let kept = fs::read(place.frozen_file()).unwrap();
     fs::write(place.frozen_file(), &kept[..kept.len() / 2]).unwrap();
     let tree = arke_project::list_tree(&place.root).unwrap();
-    let (lists, read) = arke_project::checklists_with_results(&tree);
+    let arke_project::Checklists {
+        lists,
+        results: read,
+        ..
+    } = arke_project::checklists_with_results(&tree);
     assert_eq!(lists.len(), place.lists().len());
     assert!(read.unwrap_err().to_string().contains("frozen.json"));
     assert!(place.frozen("A1").unwrap().is_unread());

@@ -61,6 +61,7 @@ pub use store::{
     item_version, join_library, libraries, library_changes, publish_library, release_trial,
     rename_library, save_library_info, set_up_library, show_trial,
 };
+pub use store::{Checklists, clear_leftovers, late_history, write_late_history};
 pub use store::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
     cut_rules, import_items, import_library, item_origin, read_library,
