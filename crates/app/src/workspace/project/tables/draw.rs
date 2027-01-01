@@ -57,13 +57,6 @@ fn tint(rgb: u32, strength: f32) -> Rgba {
     }
 }
 
-/// Black or white, whichever can be read on `rgb`.
-fn ink_on(rgb: u32) -> Rgba {
-    let part = |shift: u32| f32::from(((rgb >> shift) & 0xff) as u8) / 255.;
-    let light = 0.299_f32.mul_add(part(16), 0.587_f32.mul_add(part(8), 0.114 * part(0)));
-    tag_color(if light > 0.55 { 0x00_0000 } else { 0xff_ffff })
-}
-
 /// The star of a cell that has to be filled in.
 fn wanted_sign() -> impl IntoElement {
     div()
@@ -111,7 +104,7 @@ impl Look {
                 theme::danger()
             }
             (Some(Paint::Rgb(rgb)), _) => tag_color(rgb),
-            (_, Some(Paint::Rgb(rgb))) => ink_on(rgb),
+            (_, Some(Paint::Rgb(rgb))) => theme::ink_on(tag_color(rgb)),
             _ => theme::text(),
         };
         let side = match setup.align {

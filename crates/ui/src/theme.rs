@@ -1257,6 +1257,18 @@ fn contrast(fg: Rgba, bg: Rgba) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
+/// White or black on a fill that somebody picked: white where it can be read, or else black, which
+/// then always can.
+#[must_use]
+pub fn ink_on(fill: Rgba) -> Rgba {
+    let white = hex(0xff_ffff);
+    if contrast(white, fill) >= 4.5 {
+        white
+    } else {
+        hex(0x00_0000)
+    }
+}
+
 /// Whether Mica is available (Windows 11 and not disabled by environment variable). Set once at startup.
 static MICA_AVAILABLE: AtomicBool = AtomicBool::new(false);
 
@@ -2770,6 +2782,20 @@ pub(crate) fn to_oklch(color: Rgba) -> (f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Any color can be picked for a cell of a table, and its text is read on it.
+    #[test]
+    fn the_ink_on_any_fill_can_be_read() {
+        for red in (0..=255).step_by(15) {
+            for green in (0..=255).step_by(15) {
+                for blue in (0..=255).step_by(15) {
+                    let fill = hex((red << 16) | (green << 8) | blue);
+                    let ratio = contrast(ink_on(fill), fill);
+                    assert!(ratio >= 4.5, "{fill:?}: {ratio:.2}");
+                }
+            }
+        }
+    }
 
     /// Inner corners follow the outer ones: a menu's rows, inset from its sides, round off with
     /// it; and a dialog's button bar, with the space above it, keeps the dialog's padding.
