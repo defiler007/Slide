@@ -1955,6 +1955,7 @@ fn undoing_a_delete_in_the_project_brings_its_sign_off_back(cx: &mut TestAppCont
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     let deadline = Instant::now() + Duration::from_secs(20);
     while !arke_project::load_signoffs(&project.root).is_empty()
         || cx.debug_bounds("project-row-signed.txt").is_some()
@@ -2490,7 +2491,7 @@ fn history_lines_tell_from_what_to_what() {
     let client = "updated project details: client: Ionian: old → Ionian SA; period: – → 2026";
     assert_eq!(
         said("details", "History", client),
-        "Now  TU  changed the details: Client: Ionian: old → Ionian SA; Period: – → 2026"
+        "Now  TU  changed the project's details: Client: Ionian: old → Ionian SA; Period: – → 2026"
     );
     let policies = "changed the rules of the project: unlock_anyone: on → off; \
                  structure_author: off → on; complete: Author, Preparer → –; later: 1 → 2";
@@ -2948,6 +2949,7 @@ fn a_file_that_was_not_deleted_after_all_keeps_its_sign_off(cx: &mut TestAppCont
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     wait_for(cx, "the delete is asked for", || {
         !shell.ops.lock().is_empty()
     });
@@ -3155,6 +3157,7 @@ fn an_undo_that_failed_can_be_tried_again(cx: &mut TestAppContext) {
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     wait_for(cx, "the file is deleted", || {
         arke_project::load_signoffs(&project.root).is_empty()
     });
@@ -4113,6 +4116,7 @@ fn ctrl_z_brings_a_file_back_after_a_closed_checklist_lost_a_step(cx: &mut TestA
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     wait_for(cx, "the file is deleted", || {
         arke_project::load_signoffs(&project.root).is_empty()
     });
