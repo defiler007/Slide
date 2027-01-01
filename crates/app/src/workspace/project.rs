@@ -8811,6 +8811,8 @@ impl ProjectPane {
                     .collect::<Vec<_>>()
                     .join(", ")
             });
+        // The initials say little to who cannot point at them for the name.
+        let said = who.clone().or_else(|| stamp.clone());
         div()
             .flex()
             .flex_none()
@@ -8854,6 +8856,7 @@ impl ProjectPane {
                     })
                     .text_size(theme::fs_12())
                     .text_color(theme::text_muted())
+                    .when_some(said, |d, said| d.a11y_text_only(move || said))
                     .when_some(who, super::tooltips::TooltipBelowExt::tooltip_below)
                     .children(stamp.map(|text| div().debug_selector(move || selector).child(text))),
             )

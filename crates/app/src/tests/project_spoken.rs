@@ -475,6 +475,25 @@ fn a_step_says_its_tags_and_what_is_to_fill_in(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_complete_step_says_who_completed_it(cx: &mut TestAppContext) {
+    let audit = audit();
+    let cx = audit.open(cx);
+    screen::connect(cx);
+    let me = super::projects::project_actor();
+    let said = |cx: &mut VisualTestContext| {
+        let screen = Screen::read(cx);
+        let mut labels = screen.with_role("Label");
+        labels.any(|label| label.value().starts_with(&format!("{}, ", me.name)))
+    };
+    assert!(!said(cx));
+    screen::click(cx, &format!("{}: S-0", t!("project.yes")));
+    press_drawn(cx, format!("done-{}", audit.ask));
+    let_refresh(cx);
+    wait_for_row(cx, drawn(format!("project-step-stamp-{}", audit.ask)));
+    assert!(said(cx));
+}
+
+#[gpui::test]
 fn the_looks_of_cells_and_the_size_of_a_table_are_read(cx: &mut TestAppContext) {
     let sheet = Sheet::new();
     let (_ws, _view, _shell, cx) = sheet.open(cx);
