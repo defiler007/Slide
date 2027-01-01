@@ -91,7 +91,9 @@ fn body(ui: &mut Ui, size: Vec2, show: impl FnOnce(&mut Ui)) {
             && at.interact_rect.is_positive()
             && !ui.ctx().text_edit_focused()
         {
-            ring(ui.painter(), ui.visuals(), at.interact_rect.expand(3.));
+            // It goes around a control at the edge too.
+            let painter = ui.painter().with_clip_rect(ui.clip_rect().expand(5.));
+            ring(&painter, ui.visuals(), at.interact_rect.expand(3.));
         }
     });
 }
