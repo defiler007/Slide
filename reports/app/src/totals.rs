@@ -6,27 +6,31 @@
 //!
 //! `WordCraft` works them out when someone asks for it, and reads numbers by the language of the
 //! text. Here they follow the cells above them at once, and read numbers as the cells write them.
+//! One that cannot be worked out with certainty keeps what it showed, and is listed.
 
 use std::cell::Cell as Waiting;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use reports_cells::{NumberStyle, Value as Figure};
 use serde_json::{Value, json};
 use wordcraft_doc::{Cell, Document, InlineObject, Paragraph, Path, Pos, StoryRef, Table};
-use wordcraft_engine::cmd::table_formula::{evaluate_field_with, split_switch};
+use wordcraft_engine::cmd::table_formula::{evaluate_field_with, parse_number, split_switch};
 use wordcraft_engine::{CmdError, CmdResult, Session};
 
 use crate::{commands, doc_cells};
 
+mod formula;
+
 pub(crate) const INSERT: &str = "table.formula";
 pub(crate) const UPDATE: &str = "references.updateFields";
 
-/// What stands for a cell without a result, to see which totals go by it.
+/// What stands for a cell without a result, to see whether a total goes by it.
 const TRIALS: [&str; 2] = ["987654321987", "-987654321987"];
-/// The functions that an empty cell makes no difference to if it counts as 0.
-const OTHERS: [&str; 5] = ["AVERAGE", "COUNT", "MAX", "MIN", "PRODUCT"];
 const CIRCLE: &str = "#CIRC!";
+/// Of a formula with a number such as 1,240 where that can be two things.
+const TWO_WAYS: &str = "its formula can mean two things, as a point and a comma change places \
+                        between countries";
 
 thread_local! {
     /// How numbers are written here. Commands are plain functions, so it waits here.
@@ -46,15 +50,57 @@ pub(crate) fn style_of(doc: &Document) -> Option<NumberStyle> {
     Some(report.style(&here))
 }
 
+/// The number that `WordCraft` reads in a text, where numbers are written in `style`.
+pub(crate) fn number_in(text: &str, style: &NumberStyle) -> Option<f64> {
+    parse_number(text, Some(language(style)))
+}
+
+/// Any language that writes numbers as `style`.
+const fn language(style: &NumberStyle) -> &'static str {
+    if style.decimal == ',' { "el" } else { "en" }
+}
+
+/// A cell of a table.
+type Place = (StoryRef, Path, usize, usize);
+
 /// A formula in a cell of a table.
 struct Total {
     at: Pos,
     instr: String,
+    /// The same as `WordCraft` reads it, if it can mean only one thing.
+    code: Option<String>,
     table: Path,
     row: usize,
     cell: usize,
     /// Whether large numbers are written in groups of three digits around it.
     groups: bool,
+}
+
+/// What a total shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Shows {
+    Result(String),
+    /// What stands for a result, as there is none.
+    Error(String),
+    /// What it showed before, as nobody can tell here what it comes to. This says why.
+    Old(String),
+}
+
+/// Why there is no result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Wrong {
+    /// There is none. This is shown.
+    Error(String),
+    /// It is not known here.
+    Unclear(String),
+}
+
+/// A total that was left as it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Left {
+    pub(crate) at: Pos,
+    pub(crate) formula: String,
+    pub(crate) why: String,
 }
 
 impl Total {
@@ -65,6 +111,7 @@ impl Total {
         Some(Self {
             at,
             instr,
+            code: None,
             table,
             row,
             cell,
@@ -72,26 +119,8 @@ impl Total {
         })
     }
 
-    fn place(&self) -> (StoryRef, Path, usize, usize) {
+    fn place(&self) -> Place {
         (self.at.story, self.table.clone(), self.row, self.cell)
-    }
-
-    /// Whether it is nothing but sums.
-    fn adds(&self) -> bool {
-        let formula = split_switch(&self.instr).0.to_ascii_uppercase();
-        formula.contains("SUM") && !OTHERS.iter().any(|other| formula.contains(other))
-    }
-
-    /// What it comes to in `doc`, or why it comes to nothing.
-    fn work_out(&self, doc: &Document, style: &NumberStyle) -> Result<String, CmdError> {
-        let table = doc.table(self.at.story, &self.table);
-        let table = table.ok_or_else(|| CmdError::Failed("no table".into()))?;
-        // Any language that writes them like this.
-        let lang = Some(if style.decimal == ',' { "el" } else { "en" });
-        let run = |doc| evaluate_field_with(table, doc, lang, self.row, self.cell, &self.instr);
-        // With the document the languages of the text count, but only it knows its bookmarks.
-        let text = run(None).or_else(|why| run(Some(doc)).map_err(|_| why))?;
-        Ok(self.written(&text, style))
     }
 
     /// Writes a result as the other numbers in the table are written.
@@ -211,136 +240,381 @@ pub(crate) fn set(doc: &mut Document, at: &Pos, text: &str) {
     }
 }
 
-/// `WordCraft` does not know this sign between groups of digits, which is the one of Switzerland.
-fn readable(text: &str) -> String {
-    text.replace('’', "'")
+/// Takes what is struck out from a paragraph. What only marks a place stays, such as the end of a
+/// bookmark.
+fn drop_struck_out(para: &mut Paragraph) {
+    let struck = para.deleted_ranges();
+    let letters = para.text.char_indices();
+    let gone: Vec<(usize, usize)> = letters
+        .filter(|(at, _)| struck.iter().any(|range| range.contains(at)))
+        .filter(|(at, _)| {
+            let object = para.object_at(*at);
+            object.is_none_or(|object| !object.plain_text().is_empty())
+        })
+        .map(|(at, letter)| (at, at + letter.len_utf8()))
+        .collect();
+    for (from, to) in gone.into_iter().rev() {
+        // It was just found there.
+        let _ = para.delete(from, to);
+    }
 }
 
-/// A document in which totals are worked out.
-#[derive(Clone)]
-struct Work {
+/// A copy of a document in which totals are worked out.
+struct Work<'a> {
     doc: Document,
-    /// The same with a 0 in each cell that is empty now. Sums with a direction end at a cell without
-    /// a number, and would leave out all that is behind it.
-    filled: Document,
+    style: &'a NumberStyle,
+    totals: Vec<Total>,
+    /// What each of them showed.
+    before: Vec<String>,
+    /// The cells with a total, and those that show a cell of a checklist. They are part of a row of
+    /// numbers also while there is none in them: in Word a sum would end there, and leave out all
+    /// that is behind.
+    own: HashSet<Place>,
+    linked: HashSet<Place>,
+    /// The cells without a result, with what is wrong.
+    faults: HashMap<Place, (Pos, Wrong)>,
 }
 
-impl Work {
-    fn new(doc: &Document, totals: &mut [Total], style: &NumberStyle) -> Self {
+impl<'a> Work<'a> {
+    fn new(doc: &Document, style: &'a NumberStyle) -> Self {
         let mut doc = doc.clone();
-        // What they showed before must not count, or one that needs itself would grow each time.
-        for total in &*totals {
-            set(&mut doc, &total.at, "");
+        // What is struck out is no longer there, but for who looks at the changes.
+        for story in doc_cells::stories(&doc) {
+            for path in doc.para_paths(story) {
+                let has_struck = || {
+                    let para = doc.para(story, &path);
+                    para.is_some_and(|para| !para.deleted_ranges().is_empty())
+                };
+                if path.cell().is_some()
+                    && has_struck()
+                    && let Ok(para) = doc.para_mut(story, &path)
+                {
+                    drop_struck_out(para);
+                }
+            }
         }
-        let own: HashSet<(StoryRef, Path, usize, usize)> =
-            totals.iter().map(Total::place).collect();
-        for total in totals {
-            let story = total.at.story;
-            let Ok(table) = doc.table_mut(story, &total.table) else {
+        let mut totals = totals(&doc);
+        let before = totals
+            .iter()
+            .map(|total| shown(&doc, &total.at).to_owned())
+            .collect();
+        let mut tables: HashMap<(StoryRef, Path), bool> = HashMap::new();
+        for total in &mut totals {
+            // What it showed must not count, or one that needs itself would grow each time.
+            set(&mut doc, &total.at, "");
+            total.code = formula::read(&total.instr, style);
+            tables
+                .entry((total.at.story, total.table.clone()))
+                .or_default();
+        }
+        for ((story, path), groups) in &mut tables {
+            let table = doc.table(*story, path);
+            *groups = table.is_none_or(|table| has_groups(table, style.group));
+        }
+        for total in &mut totals {
+            let table = (total.at.story, total.table.clone());
+            total.groups = tables.get(&table).is_none_or(|groups| *groups);
+        }
+        let own = totals.iter().map(Total::place).collect();
+        let (mut linked, mut faults) = (HashSet::new(), HashMap::new());
+        // One that cannot be read has no cells to tell of.
+        let report = doc_cells::report(&doc).unwrap_or_default();
+        for (id, at) in doc_cells::places(&doc) {
+            let Some((table, row, cell)) = at.path.cell() else {
                 continue;
             };
-            total.groups = has_groups(table, style.group);
-            for (row, line) in table.rows.iter_mut().enumerate() {
-                for (ix, cell) in line.cells.iter_mut().enumerate() {
-                    let text = text_of(cell);
-                    let is_own = || own.contains(&(story, total.table.clone(), row, ix));
-                    if text.contains('’') && !is_own() {
-                        *cell = Cell::with_text(&readable(&text));
-                    }
-                }
+            let place = (at.story, table, row, cell);
+            if let Some(Figure::Fault(sign)) = report.cell(&id).map(|cell| &cell.last.value) {
+                let wrong = Wrong::Error(sign.clone());
+                faults.insert(place.clone(), (at, wrong));
             }
+            linked.insert(place);
         }
-        let mut filled = doc.clone();
-        for (_, at) in doc_cells::places(&doc) {
-            if let Some((table, row, cell)) = at.path.cell()
-                && let Some(table) = doc.table(at.story, &table)
-                && let Some(cell) = table.rows.get(row).and_then(|row| row.cells.get(cell))
-                && text_of(cell).trim().is_empty()
-            {
-                set(&mut filled, &at, "0");
-            }
-        }
-        Self { doc, filled }
-    }
-
-    fn set(&mut self, at: &Pos, text: &str) {
-        let text = readable(text);
-        set(&mut self.doc, at, &text);
-        set(&mut self.filled, at, &text);
-    }
-
-    /// Works them all out. One can go by another, so that is done until nothing changes.
-    fn run(&mut self, totals: &[Total], style: &NumberStyle) -> Vec<String> {
-        let mut out = vec![String::new(); totals.len()];
-        let mut moving = Vec::new();
-        for _ in 0..=totals.len() {
-            moving.clear();
-            for (ix, total) in totals.iter().enumerate() {
-                let doc = if total.adds() {
-                    &self.filled
-                } else {
-                    &self.doc
-                };
-                let text = total.work_out(doc, style);
-                let text = text.unwrap_or_else(|why| format!("!{why}"));
-                if out[ix] != text {
-                    self.set(&total.at, &text);
-                    out[ix] = text;
-                    moving.push(ix);
-                }
-            }
-            if moving.is_empty() {
-                return out;
-            }
-        }
-        for ix in moving {
-            CIRCLE.clone_into(&mut out[ix]);
+        let mut out = Self {
+            doc,
+            style,
+            totals,
+            before,
+            own,
+            linked,
+            faults,
+        };
+        let codes = out.totals.iter().filter_map(|total| total.code.as_deref());
+        let is_named = |code| !formula::names(code).bookmarks.is_empty();
+        if codes.into_iter().any(is_named) {
+            out.speak();
         }
         out
     }
-}
 
-/// The cells in tables that have no result, with the sign that they show.
-fn faults(doc: &Document) -> Vec<(Pos, String)> {
-    let Ok(report) = doc_cells::report(doc) else {
-        return Vec::new();
-    };
-    let places = doc_cells::places(doc).into_iter();
-    let places = places.filter(|(_, at)| at.path.cell().is_some());
-    let faults = places.filter_map(|(id, at)| match &report.cell(&id)?.last.value {
-        Figure::Fault(sign) => Some((at, sign.clone())),
-        _ => None,
-    });
-    faults.collect()
-}
-
-/// What all totals of `doc` show now.
-fn worked_out(doc: &Document, totals: &mut [Total], style: &NumberStyle) -> Vec<String> {
-    let work = Work::new(doc, totals, style);
-    let faults = faults(doc);
-    let mut out = work.clone().run(totals, style);
-    if faults.is_empty() {
-        return out;
-    }
-    let trials = TRIALS.map(|text| {
-        let mut work = work.clone();
-        for (at, _) in &faults {
-            work.set(at, text);
+    /// Has the tables be in a language that writes numbers as the report does. What is at a bookmark
+    /// is only read with the document, and then by the language of the text.
+    fn speak(&mut self) {
+        let lang = language(self.style);
+        for story in doc_cells::stories(&self.doc) {
+            for path in self.doc.para_paths(story) {
+                if path.cell().is_some()
+                    && let Ok(para) = self.doc.para_mut(story, &path)
+                {
+                    let end = para.len();
+                    // From its begin to its end.
+                    let _ = para.format(0, end, &|look| look.lang = Some(lang.to_owned()));
+                    para.mark.lang = Some(lang.to_owned());
+                }
+            }
         }
-        work.run(totals, style)
-    });
-    for (ix, total) in totals.iter().enumerate() {
-        // It would be something else if one of them had a result, so there is none for it either.
-        if trials.iter().any(|trial| trial[ix] != out[ix]) {
-            let is_near = |(at, _): &&(Pos, String)| {
-                let table = at.path.cell().map(|(table, ..)| table);
-                at.story == total.at.story && table.as_ref() == Some(&total.table)
+    }
+
+    fn table(&self, total: &Total) -> Option<&Table> {
+        self.doc.table(total.at.story, &total.table)
+    }
+
+    /// The cells in one direction that a total adds up, as a range. None if there are no numbers.
+    fn run_of(&self, table: &Table, total: &Total, name: &str) -> Option<String> {
+        let column = table.grid_col(total.row, total.cell);
+        let above = |row: usize| Some((row, table.cell_at_grid(row, column)?));
+        let beside = |cell: usize| Some((total.row, cell));
+        let cells: Vec<Option<(usize, usize)>> = match name.to_ascii_uppercase().as_str() {
+            "ABOVE" => (0..total.row).rev().map(above).collect(),
+            "BELOW" => (total.row + 1..table.rows.len()).map(above).collect(),
+            "LEFT" => (0..total.cell).rev().map(beside).collect(),
+            "RIGHT" => {
+                let count = table.rows.get(total.row)?.cells.len();
+                (total.cell + 1..count).map(beside).collect()
+            }
+            _ => return None,
+        };
+        let is_upright = ["ABOVE", "BELOW"]
+            .iter()
+            .any(|side| name.eq_ignore_ascii_case(side));
+        let mut ends = None;
+        for at in cells {
+            let held = at.and_then(|(row, cell)| {
+                let text = text_of(table.rows.get(row)?.cells.get(cell)?);
+                let place = (total.at.story, total.table.clone(), row, cell);
+                let has_one = number_in(&text, self.style).is_some();
+                Some(((row, cell), has_one, place))
+            });
+            let Some((at, has_one, place)) = held else {
+                if ends.is_some() {
+                    break;
+                }
+                continue;
             };
-            let sign = faults.iter().find(is_near).map(|(_, sign)| sign.as_str());
-            sign.unwrap_or("#VALUE!").clone_into(&mut out[ix]);
+            if has_one || self.faults.contains_key(&place) {
+                let (from, _) = ends.unwrap_or((at, at));
+                ends = Some((from, at));
+            } else if ends.is_some() && !self.own.contains(&place) && !self.linked.contains(&place)
+            {
+                break;
+            }
+        }
+        let (from, to) = ends?;
+        let named = |(row, cell): (usize, usize)| {
+            let column = if is_upright {
+                column
+            } else {
+                table.grid_col(row, cell)
+            };
+            format!("R{}C{}", row + 1, column + 1)
+        };
+        Some(format!("{}:{}", named(from), named(to)))
+    }
+
+    /// The text in the cell of `table` in this row and column, if there is one.
+    fn text_at(table: &Table, (row, column): (usize, usize)) -> Option<(usize, String)> {
+        let cell = table.cell_at_grid(row, column)?;
+        Some((cell, text_of(table.rows.get(row)?.cells.get(cell)?)))
+    }
+
+    /// What a total comes to now.
+    fn work_out(&self, total: &Total) -> Result<String, Wrong> {
+        let unclear = |why: &str| Wrong::Unclear(why.to_owned());
+        let code = total.code.as_ref().ok_or_else(|| unclear(TWO_WAYS))?;
+        let table = self.table(total);
+        let table = table.ok_or_else(|| unclear("it is in no table"))?;
+        let place = |cell: usize, row: usize| (total.at.story, total.table.clone(), row, cell);
+        let listed = formula::names(code).cells;
+        // In a spreadsheet and in Word nothing is a 0, but WordCraft has no result then.
+        let is_nothing = |name: &str| {
+            let mut all = listed.iter().filter(|(held, ..)| *held == name).peekable();
+            all.peek().is_some()
+                && all.all(|(_, at, as_zero)| {
+                    let text = Self::text_at(table, *at);
+                    *as_zero
+                        && text.is_some_and(|(cell, text)| {
+                            text.trim().is_empty() && !self.own.contains(&place(cell, at.0))
+                        })
+                })
+        };
+        let code = formula::replaced(code, |name| {
+            let run = self.run_of(table, total, name);
+            run.or_else(|| is_nothing(name).then(|| "0".to_owned()))
+        });
+        let names = formula::names(&code);
+        let out = self.evaluate(&self.doc, total, &code, &names);
+        let read: Vec<&(Pos, Wrong)> = self.faults_in(total, table, &names);
+        if !read.is_empty() {
+            // It would be something else if one of them had a result, so there is none for it.
+            let is_other = TRIALS.iter().any(|text| {
+                let mut doc = self.doc.clone();
+                for (at, _) in &read {
+                    set(&mut doc, at, text);
+                }
+                self.evaluate(&doc, total, &code, &names) != out
+            });
+            if is_other {
+                return Err(match &read[0].1 {
+                    Wrong::Error(sign) => Wrong::Error(sign.clone()),
+                    Wrong::Unclear(_) => unclear("it works with a total that is not worked out"),
+                });
+            }
+        }
+        out.map_err(|why| {
+            let why = why.to_string();
+            let is_strange = |(_, at, _): &(&str, (usize, usize), bool)| {
+                let text = Self::text_at(table, *at);
+                text.is_some_and(|(_, text)| {
+                    text.contains(|c: char| c.is_ascii_digit())
+                        && number_in(&text, self.style).is_none()
+                })
+            };
+            let is_cell = why.contains("doesn't hold a number") && !why.starts_with("Bookmark");
+            if is_cell && let Some((name, ..)) = names.cells.iter().find(|cell| is_strange(cell)) {
+                return Wrong::Unclear(format!("the number in {name} cannot be read"));
+            }
+            let is_known = is_cell
+                || ["division by zero", "the result is not a number"].contains(&why.as_str())
+                || why.contains("has no numbers");
+            if is_known {
+                Wrong::Error(format!("!{why}"))
+            } else {
+                Wrong::Unclear(format!("its formula cannot be read: {why}"))
+            }
+        })
+    }
+
+    fn evaluate(
+        &self,
+        doc: &Document,
+        total: &Total,
+        code: &str,
+        names: &formula::Names<'_>,
+    ) -> Result<String, CmdError> {
+        let table = doc.table(total.at.story, &total.table);
+        let table = table.ok_or_else(|| CmdError::Failed("no table".into()))?;
+        let lang = Some(language(self.style));
+        // Only the document knows its bookmarks.
+        let doc = (!names.bookmarks.is_empty()).then_some(doc);
+        let text = evaluate_field_with(table, doc, lang, total.row, total.cell, code)?;
+        Ok(total.written(&text, self.style))
+    }
+
+    /// The cells without a result that a formula reads, but for its own.
+    fn faults_in(
+        &self,
+        total: &Total,
+        table: &Table,
+        names: &formula::Names<'_>,
+    ) -> Vec<&(Pos, Wrong)> {
+        if self.faults.is_empty() {
+            return Vec::new();
+        }
+        let marked: Vec<Place> = if names.bookmarks.is_empty() {
+            Vec::new()
+        } else {
+            let all = self.doc.bookmarks().into_iter();
+            let wanted = all.filter(|(name, _)| {
+                let mut wanted = names.bookmarks.iter();
+                wanted.any(|held| held.eq_ignore_ascii_case(name))
+            });
+            let places = wanted.filter_map(|(_, at)| {
+                let (table, row, cell) = at.path.cell()?;
+                Some((at.story, table, row, cell))
+            });
+            places.collect()
+        };
+        let own = total.place();
+        let mut out: Vec<(&Place, &(Pos, Wrong))> = self.faults.iter().collect();
+        out.retain(|(place, _)| {
+            let (story, path, row, cell) = place;
+            let is_here = (*story, path) == (total.at.story, &total.table);
+            let from = table.grid_col(*row, *cell);
+            let held = table.rows.get(*row).and_then(|row| row.cells.get(*cell));
+            let to = from + held.map_or(1, Cell::span);
+            let is_in = |rows: [usize; 2], columns: [usize; 2]| {
+                (rows[0]..=rows[1]).contains(row) && columns[0] < to && from <= columns[1]
+            };
+            let mut cells = names.cells.iter().map(|(_, at, _)| at);
+            let mut ranges = names.ranges.iter();
+            **place != own
+                && (marked.contains(place)
+                    || is_here
+                        && (cells.any(|at| is_in([at.0; 2], [at.1; 2]))
+                            || ranges.any(|[a, b]| is_in([a.0, b.0], [a.1, b.1]))))
+        });
+        out.sort_by_key(|(place, _)| (place.2, place.3));
+        out.into_iter().map(|(_, fault)| fault).collect()
+    }
+
+    /// Has the total `ix` show this.
+    fn take(&mut self, ix: usize, now: &Shows) {
+        let (place, at) = (self.totals[ix].place(), self.totals[ix].at.clone());
+        let (text, wrong) = match now {
+            Shows::Result(text) => (text.clone(), None),
+            Shows::Error(sign) => (String::new(), Some(Wrong::Error(sign.clone()))),
+            Shows::Old(why) => {
+                let before = &self.before[ix];
+                let is_number = number_in(before, self.style).is_some();
+                (
+                    before.clone(),
+                    (!is_number).then(|| Wrong::Unclear(why.clone())),
+                )
+            }
+        };
+        set(&mut self.doc, &at, &text);
+        match wrong {
+            Some(wrong) => self.faults.insert(place, (at, wrong)),
+            None => self.faults.remove(&place),
+        };
+    }
+
+    /// Works them all out. One can go by another, so that is done until nothing changes.
+    fn run(&mut self) -> Vec<Shows> {
+        let count = self.totals.len();
+        let mut out = vec![Shows::Result(String::new()); count];
+        let mut stuck = HashSet::new();
+        loop {
+            let mut moving = Vec::new();
+            for _ in 0..=count {
+                moving.clear();
+                for ix in (0..count).filter(|ix| !stuck.contains(ix)) {
+                    let before = &self.before[ix];
+                    let has_old = !before.is_empty() && !before.starts_with(['!', '#']);
+                    let now = match self.work_out(&self.totals[ix]) {
+                        Ok(text) => Shows::Result(text),
+                        Err(Wrong::Unclear(why)) if has_old => Shows::Old(why),
+                        Err(Wrong::Unclear(why)) => Shows::Error(format!("!{why}")),
+                        Err(Wrong::Error(sign)) => Shows::Error(sign),
+                    };
+                    if out[ix] != now {
+                        self.take(ix, &now);
+                        out[ix] = now;
+                        moving.push(ix);
+                    }
+                }
+                if moving.is_empty() {
+                    return out;
+                }
+            }
+            for ix in moving {
+                let now = Shows::Error(CIRCLE.to_owned());
+                self.take(ix, &now);
+                out[ix] = now;
+                stuck.insert(ix);
+            }
         }
     }
-    out
 }
 
 /// Whether totals follow in this document: one with cells, or that is a report by its name. In
@@ -357,21 +631,38 @@ pub(crate) fn is_report(session: &Session) -> bool {
 /// Shows what the totals in tables come to now. As with the cells, that is no change of the
 /// document. Whether anything else showed before.
 pub(crate) fn show(session: &mut Session) -> bool {
+    show_all(session).0
+}
+
+/// As [`show`], with those that were left as they were.
+pub(crate) fn show_all(session: &mut Session) -> (bool, Vec<Left>) {
+    let none = (false, Vec::new());
     if !is_report(session) {
-        return false;
+        return none;
     }
-    let mut totals = totals(&session.doc);
+    let totals = totals(&session.doc);
     if totals.is_empty() {
-        return false;
+        return none;
     }
     let Some(style) = style_of(&session.doc) else {
-        return false;
+        return none;
     };
-    let texts = worked_out(&session.doc, &mut totals, &style);
-    let mut changed = false;
-    for (total, text) in totals.iter().zip(&texts) {
+    let now = Work::new(&session.doc, &style).run();
+    let (mut changed, mut left) = none;
+    for (total, now) in totals.iter().zip(now) {
+        let text = match now {
+            Shows::Result(text) | Shows::Error(text) => text,
+            Shows::Old(why) => {
+                left.push(Left {
+                    at: total.at.clone(),
+                    formula: total.instr.clone(),
+                    why,
+                });
+                continue;
+            }
+        };
         if shown(&session.doc, &total.at) != text {
-            set(&mut session.doc, &total.at, text);
+            set(&mut session.doc, &total.at, &text);
             changed = true;
         }
     }
@@ -380,7 +671,7 @@ pub(crate) fn show(session: &mut Session) -> bool {
         session.touch();
         session.dirty = unsaved;
     }
-    changed
+    (changed, left)
 }
 
 /// Updates the fields with `WordCraft`'s own command, and then the totals: printing does both at
@@ -388,7 +679,26 @@ pub(crate) fn show(session: &mut Session) -> bool {
 pub(crate) fn update(session: &mut Session, params: &Value) -> CmdResult {
     static OWN: LazyLock<Option<commands::Run>> = LazyLock::new(|| commands::own(UPDATE));
     let own = OWN.ok_or_else(|| CmdError::Failed("this program cannot update fields".into()))?;
+    let held = |session: &Session| {
+        let all = totals(&session.doc).into_iter();
+        let all = all.map(|total| {
+            let text = shown(&session.doc, &total.at).to_owned();
+            (total.at, total.instr, text)
+        });
+        all.collect::<Vec<_>>()
+    };
+    let before = held(session);
     let done = own(session, params)?;
+    if is_report(session) {
+        // It reads numbers by the language of the text. What one showed is not lost to that.
+        let now = held(session);
+        let is_same = now.len() == before.len();
+        for ((at, instr, _), (_, was, text)) in now.iter().zip(&before).filter(|_| is_same) {
+            if instr == was {
+                set(&mut session.doc, at, text);
+            }
+        }
+    }
     show(session);
     Ok(done)
 }
@@ -398,28 +708,51 @@ pub(crate) fn update(session: &mut Session, params: &Value) -> CmdResult {
 pub(crate) fn insert(session: &mut Session, params: &Value) -> CmdResult {
     static OWN: LazyLock<Option<commands::Run>> = LazyLock::new(|| commands::own(INSERT));
     let own = OWN.ok_or_else(|| CmdError::Failed("this program cannot add totals".into()))?;
-    let why = match own(session, params) {
-        Ok(done) => {
-            show(session);
-            return Ok(done);
+    let style = style_of(&session.doc);
+    let typed = params["formula"].as_str().map(str::trim);
+    let code = style.zip(typed).map(|(style, typed)| {
+        let code = formula::read(typed, &style);
+        code.map(|code| (code == typed, code))
+    });
+    if code == Some(None) && is_report(session) {
+        return Err(CmdError::Failed(
+            "a number in this formula can be read in two ways. Write ; between two values, and \
+             leave out the signs between groups of digits"
+                .into(),
+        ));
+    }
+    let is_usual = code.is_none_or(|code| code.is_none_or(|(is_same, _)| is_same));
+    let why = if is_usual || !is_report(session) {
+        match own(session, params) {
+            Ok(done) => {
+                show(session);
+                return Ok(done);
+            }
+            Err(why) => why,
         }
-        Err(why) => why,
+    } else {
+        CmdError::Failed("this formula cannot be worked out".into())
     };
-    let (Some(style), Some(typed)) = (style_of(&session.doc), params["formula"].as_str()) else {
+    let (Some(style), Some(typed)) = (style, typed) else {
         return Err(why);
     };
-    let (formula, switch) = split_switch(typed.trim());
+    let (formula, switch) = split_switch(typed);
     let mut instr = formula.to_uppercase();
     if let Some(switch) = switch {
         instr = format!("{instr} {switch}");
     }
-    let Some(total) = Total::new(session.sel.focus.clone(), &instr) else {
+    let Some(mut total) = Total::new(session.sel.focus.clone(), &instr) else {
         return Err(why);
     };
-    let mut all = totals(&session.doc);
-    let mut work = Work::new(&session.doc, &mut all, &style);
-    work.run(&all, &style);
-    let text = total.work_out(&work.doc, &style).map_err(|_| why)?;
+    total.code = formula::read(&instr, &style);
+    let mut work = Work::new(&session.doc, &style);
+    work.run();
+    let text = work.work_out(&total).map_err(|wrong| match wrong {
+        Wrong::Error(_) | Wrong::Unclear(_) if is_usual => why,
+        Wrong::Error(why) | Wrong::Unclear(why) => {
+            CmdError::Failed(why.trim_start_matches('!').to_owned())
+        }
+    })?;
     own(session, &json!({"formula": "=0"}))?;
     let end = &session.sel.focus;
     let at = Pos::new(

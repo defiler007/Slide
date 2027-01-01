@@ -216,6 +216,7 @@ impl App {
             }
             // The command also scrolls there.
             Chosen::Go(id) => ("caret.set", doc_cells::to_go(doc, id).ok_or_else(gone)?),
+            Chosen::GoTo(at) => ("caret.set", serde_json::json!({"pos": at})),
             Chosen::Relink { cell, lost, now } => {
                 let mut report = doc_cells::report(doc)?;
                 report.relink(cell, lost, now);

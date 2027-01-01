@@ -16,7 +16,7 @@ use reports_cells::{
     Elsewhere, Gone, Held, Kind, Live, Lost, NumberStyle, Place, ProjectRef, ReadLast, Report,
     Shown, Tag, Update, Value, may_read, read_last, share_of,
 };
-use wordcraft_doc::{CharProps, Document, PartKind, Pos, StoryRef};
+use wordcraft_doc::{CharProps, Document, InlineObject, PartKind, Pos, StoryRef};
 use wordcraft_engine::Session;
 use wordcraft_engine::layout::ViewMode;
 use wordcraft_engine::layout::hit::Caret;
@@ -26,11 +26,12 @@ use wordcraft_ui_egui::{WordApp, canvas};
 use crate::dialogs::NumbersDialog;
 use crate::known::Known;
 use crate::numbers::{Check, Typed};
+use crate::totals::Left;
 use crate::{commands, doc_cells, network, opened, totals};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
-const OLD: Color32 = Color32::from_rgba_premultiplied(74, 48, 0, 80);
+pub(crate) const OLD: Color32 = Color32::from_rgba_premultiplied(74, 48, 0, 80);
 
 /// The border of each cell, of one that must be filled in or has no result, and of one with an old
 /// value. That one is dashed too, for who does not see the colors.
@@ -146,6 +147,8 @@ pub(crate) struct Look {
     pub(crate) why: String,
     /// The cells of checklists that it is about and that are gone, unless it is locked.
     pub(crate) lost: Vec<Lost>,
+    /// Where it is, if it is no cell but a total in a table.
+    pub(crate) total: Option<Pos>,
 }
 
 /// Why a cell of a checklist is no longer there.
@@ -228,6 +231,10 @@ struct Tied {
     trouble: Option<String>,
     /// The look that waits for what is typed beside a cell.
     waiting: Option<CharProps>,
+    /// The totals in tables that were left as they were.
+    left: Vec<Left>,
+    /// It was said that there are some.
+    has_left: bool,
 }
 
 /// The marks of a further window. What is drawn there is over once this program gets to draw, so
@@ -455,7 +462,9 @@ impl Joint {
             said = loss.filter(|_| !is_first && !is_told).map(str::to_owned);
         }
         doc_cells::keep_plain(session, &mut tied.waiting);
-        said = said.or_else(|| tied.news(&self.places));
+        said = said
+            .or_else(|| tied.news(&self.places))
+            .or_else(|| tied.left_news());
         self.seen = Some((here, session.rev()));
         // Another document may have the same trouble.
         if was != (Some(here), tied.trouble.clone()) && tied.trouble.is_some() {
@@ -500,7 +509,17 @@ impl Joint {
         let is_old = rev != app.session.rev();
         let now = is_old.then(|| doc_cells::shown_places(&app.session.doc));
         let places = now.as_ref().unwrap_or(&self.places);
-        if places.is_empty() {
+        let tied = self.here()?;
+        let doc = &app.session.doc;
+        // Where they were a moment ago, unless there is something else now.
+        let left = tied.left.iter().filter(|left| {
+            let object = doc
+                .para_at(&left.at)
+                .and_then(|para| para.object_at(left.at.off));
+            matches!(object, Some(InlineObject::Field { instr, .. }) if *instr == left.formula)
+        });
+        let left: Vec<(Pos, &Left)> = left.map(|left| (left.at.clone(), left)).collect();
+        if places.is_empty() && left.is_empty() {
             return None;
         }
         let view = app.canvas.view_rect()?;
@@ -519,16 +538,16 @@ impl Joint {
         let is_cut = look.hide_white_space
             && look.mode == ViewMode::Print
             && app.session.sel.focus.story == StoryRef::Body;
-        let hidden: Vec<bool> = places
-            .iter()
-            .map(|(_, at)| is_cut && is_edge(at.story))
+        let places = places.iter().map(|(id, at)| (at, Ok(id)));
+        let left = left.iter().map(|(at, left)| (at, Err(*left)));
+        let shown: Vec<_> = places
+            .chain(left)
+            .filter(|(at, _)| !(is_cut && is_edge(at.story)))
             .collect();
         let layout = app.session.layout();
         let pages: Vec<usize> = app.canvas.page_rects().map(|(page, _)| page).collect();
         let mut cells = Vec::new();
-        let tied = self.here()?;
-        let shown = places.iter().zip(hidden).filter(|(_, hidden)| !hidden);
-        for ((id, from), _) in shown {
+        for (from, what) in shown {
             let mut to = from.clone();
             to.off += doc_cells::MARK;
             let doc = &app.session.doc;
@@ -558,7 +577,10 @@ impl Joint {
                 };
                 pages.iter().flat_map(on).collect()
             };
-            let (fill, border, least) = tied.look_of(id);
+            let (fill, border, least) = match what {
+                Ok(id) => tied.look_of(id),
+                Err(_) => (OLD, OLD_BORDER, LEAST),
+            };
             let mut previous: Option<usize> = None;
             for (page, rect) in rects {
                 let corners = [(rect.x, rect.y), (rect.x + rect.w, rect.y + rect.h)];
@@ -583,7 +605,13 @@ impl Joint {
                         fill,
                         border,
                         is_dashed: fill == OLD,
-                        said: said.and_then(|_| tied.about(id)),
+                        said: said.and_then(|_| match what {
+                            Ok(id) => tied.about(id),
+                            Err(left) => {
+                                let (what, why) = about_left(left);
+                                Some((what, Some(why)))
+                            }
+                        }),
                     });
                 }
             }
@@ -626,6 +654,8 @@ impl Tied {
             formulas: HashMap::new(),
             trouble: None,
             waiting: None,
+            left: Vec::new(),
+            has_left: false,
         })
     }
 
@@ -750,6 +780,22 @@ impl Tied {
         ))
     }
 
+    /// What to say once a total could not be worked out.
+    fn left_news(&mut self) -> Option<String> {
+        let count = self.left.len();
+        if std::mem::replace(&mut self.has_left, count > 0) || count == 0 {
+            return None;
+        }
+        let what = if count == 1 {
+            "1 total in a table keeps its last value, as it".to_owned()
+        } else {
+            format!("{count} totals in tables keep their last value, as they")
+        };
+        Some(format!(
+            "{what} cannot be worked out here. On the Slide tab, click the project to see more."
+        ))
+    }
+
     /// The project that the report lies in, if its cells at `ids` come from another.
     fn around(&self, ids: &[&String]) -> Option<Around> {
         let around = self.elsewhere.as_ref()?;
@@ -796,13 +842,24 @@ impl Tied {
                 what,
                 why: why.unwrap_or_default(),
                 lost: if self.is_locked(id) { Vec::new() } else { lost },
+                total: None,
             })
+        });
+        let left = self.left.iter().map(|left| {
+            let (what, why) = about_left(left);
+            Look {
+                id: String::new(),
+                what,
+                why,
+                lost: Vec::new(),
+                total: Some(left.at.clone()),
+            }
         });
         Overview {
             project: self.project().cloned(),
             is_read: self.now.len() == self.formulas.len(),
             cells: ids.len(),
-            look_at: look_at.collect(),
+            look_at: look_at.chain(left).collect(),
             is_away: matches!(self.away, Some(Gone::Project | Gone::Remote))
                 && self.project().is_some(),
             share: self.share(),
@@ -940,7 +997,7 @@ impl Tied {
             self.tags.as_deref(),
             self.named.as_deref(),
         );
-        totals::show(session);
+        self.left = totals::show_all(session).1;
         let Some(root) = &self.root else {
             return;
         };
@@ -989,6 +1046,16 @@ impl Tied {
         self.number = self.live.follow(report, places);
         self.followed = Some(followed);
     }
+}
+
+/// What there is to say about a total that was left: what it is, and why.
+fn about_left(left: &Left) -> (String, String) {
+    let what = format!("The total {}", left.formula.trim());
+    let why = format!(
+        "This is its last value. It does not follow the table, as {}.",
+        left.why
+    );
+    (what, why)
 }
 
 /// Where each cell is among those that are shown.
