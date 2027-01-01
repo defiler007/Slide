@@ -1707,7 +1707,7 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
         .and_then(|name| name.to_str())
         .unwrap_or("");
     let before = hash_file(&dest);
-    if sync_renamed_list_title(&dest, old_stem)
+    if sync_renamed_list_title(root, &dest, old_stem)
         && let (Some(before), Some(after)) = (before, hash_file(&dest))
     {
         carry_checks(root, &dest, &before, &after);
@@ -1743,11 +1743,13 @@ pub fn set_checklist_title(path: &Path, title: &str, actor: &Actor) -> Result<()
 /// After a rename, a title that still matches the old file name follows the new name.
 /// A title the user typed stays as it is. Empty titles take the new file name. Whether the file
 /// was changed.
-fn sync_renamed_list_title(path: &Path, old_stem: &str) -> bool {
+fn sync_renamed_list_title(root: &Path, path: &Path, old_stem: &str) -> bool {
     if !crate::is_list_path(path) {
         return false;
     }
-    let Ok(mut list) = load_checklist(path) else {
+    // Whoever has it open can be saving an answer now.
+    let lock = read_list(path).and_then(|list| lock_list_id(root, &list.id));
+    let (Ok(_lock), Ok(mut list)) = (lock, load_checklist(path)) else {
         return false;
     };
     let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
