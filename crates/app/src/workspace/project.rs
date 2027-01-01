@@ -2219,7 +2219,11 @@ impl ProjectPane {
             self.follow_moved(&path, &next, cx);
             return;
         }
-        // There is no file left to save into.
+        // There is no file left to save into, unless it is back in a moment, as a program that
+        // keeps folders the same on several computers does it.
+        if let Some(left) = self.save_before_closing(cx) {
+            left.save_later(cx);
+        }
         self.checklist = None;
         self.close_checklist(cx);
         self.list_gone_error(&path);

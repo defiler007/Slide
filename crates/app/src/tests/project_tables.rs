@@ -1008,6 +1008,31 @@ fn a_comment_is_kept_when_its_checklist_was_closed(cx: &mut TestAppContext) {
     wait_for(cx, "the comment is saved", || comment() == "Seen");
 }
 
+/// A program that keeps folders the same on several computers can take a file away and put it back.
+#[gpui::test]
+fn what_was_typed_is_saved_once_a_checklist_that_was_gone_is_back(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    type_comment(cx, &sheet.step, "Seen");
+    while_away(cx, &sheet.list, |cx| {
+        let docs = arke_project::docs_dir(&sheet.project.root);
+        std::fs::write(docs.join("later.txt"), "later").unwrap();
+        let until = Instant::now() + Duration::from_secs(20);
+        let step = drawn(format!("project-step-{}", sheet.step));
+        while cx.debug_bounds(step).is_some() {
+            assert!(Instant::now() < until, "it is still open");
+            cx.executor().advance_clock(Duration::from_millis(400));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let_refresh(cx);
+    wait_for(cx, "the comment is saved", || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        list.step(&sheet.step).unwrap().answer.comment == "Seen"
+    });
+}
+
 /// Nothing can be saved later once Slide has quit, so it waits for a moment.
 #[gpui::test]
 fn what_was_typed_is_saved_as_slide_quits_though_its_file_is_in_use(cx: &mut TestAppContext) {
