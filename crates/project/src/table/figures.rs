@@ -591,6 +591,21 @@ impl NumberStyle {
         (next.stored(&out, None) == stored).then(|| typed.replacen(text, &out, 1))
     }
 
+    /// A number or date with a comparison before it, such as `>0,5`, as it is stored: `>0.5`.
+    pub(super) fn stored_criterion(&self, typed: &str) -> Option<String> {
+        let (sign, rest) = criterion_parts(typed);
+        let rest = rest.trim();
+        let value = self.typed_number(rest).or_else(|| self.typed_date(rest))?;
+        Some(format!("{sign}{value}"))
+    }
+
+    /// [`Self::stored_criterion`] as it is typed.
+    pub(super) fn typed_criterion(&self, stored: &str) -> Option<String> {
+        let (sign, rest) = criterion_parts(stored);
+        matches!(Figure::read(rest), Figure::Number(..))
+            .then(|| format!("{sign}{}", self.typed(rest)))
+    }
+
     fn typed_number(&self, text: &str) -> Option<String> {
         let text = text.replace('\u{2212}', "-").replace(['€', '$', '£'], "");
         // A space behind the sign says nothing.
@@ -702,6 +717,13 @@ impl NumberStyle {
         };
         is_date(year, month, day).then(|| format!("{year:04}-{month:02}-{day:02}"))
     }
+}
+
+/// The comparison that a criterion begins with, if any, and what is behind it.
+fn criterion_parts(text: &str) -> (&str, &str) {
+    let signs = ["<=", ">=", "<>", "<", ">", "="];
+    let sign = signs.into_iter().find(|sign| text.starts_with(sign));
+    text.split_at(sign.map_or(0, str::len))
 }
 
 /// `text` as it is stored when it is a text, whatever it looks like.

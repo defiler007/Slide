@@ -976,6 +976,48 @@ fn a_formula_that_takes_too_much_is_a_fault_and_the_others_go_on() {
 }
 
 #[test]
+fn what_functions_look_for_is_typed_like_in_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let list = list(&root, "Audit", &["A-1"]);
+    let greek = NumberStyle {
+        decimal: ',',
+        group: '.',
+        ..NumberStyle::default()
+    };
+    let held = load_checklist(&list).unwrap();
+    let step = step(&held, "A-1");
+    let (book, cell) = (Book::of_lists([&held]), id(&step, "C1"));
+    for (written, stored, again) in [
+        ("=COUNTIF(A1:A3;\">0,5\")", ">0.5", ">0,5"),
+        ("=COUNTIF(A1:A3;\">= 1.234,5\")", ">=1234.5", ">=1234,5"),
+        ("=SUMIF(A1:A3;\"<>5,5%\";B1:B3)", "<>5.5%", "<>5,5%"),
+        (
+            "=COUNTIF(A1:A3;\"<1/2/2026\")",
+            "<2026-02-01",
+            "<01/02/2026",
+        ),
+        ("=YEAR(\"31/12/2026\")", "2026-12-31", "31/12/2026"),
+        // These are no numbers, or for a function that only takes texts.
+        ("=COUNTIF(A1:A3;\"0,5 \"\"\")", "0,5 ", "0,5 "),
+        ("=COUNTIF(A1:A3;\">007\")", ">007", ">007"),
+        ("=IF(COUNTIF(A1:A3;1)=1;\"0,5\";\"1/2/2026\")", "0,5", "0,5"),
+    ] {
+        let read = book.read(&step.id, &cell, written, &greek).unwrap();
+        assert!(read.contains(&format!("\"{stored}\"")), "{read}");
+        let shown = book.typed(&step.id, &cell, &read, &greek);
+        assert!(shown.contains(&format!("\"{again}\"")), "{shown}");
+        // Opened and left, it stays as it is.
+        let read_again = book.read(&step.id, &cell, &shown, &greek);
+        assert_eq!(read_again.as_ref(), Ok(&read));
+        // Others see it as they write.
+        let shown = book.typed(&step.id, &cell, &read, &NumberStyle::default());
+        let other = book.read(&step.id, &cell, &shown, &NumberStyle::default());
+        assert_eq!(other, Ok(read));
+    }
+}
+
+#[test]
 fn true_that_is_typed_counts_as_true() {
     let dir = tempfile::tempdir().unwrap();
     let root = root(dir.path());

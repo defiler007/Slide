@@ -1657,6 +1657,7 @@ impl Book {
             style,
             text: typed.trim().chars().collect(),
             ix: 0,
+            within: Within::default(),
             out: String::new(),
         };
         reader.run()?;
@@ -2048,7 +2049,9 @@ pub(super) fn result(
 
 /// Writes the plain parts of a formula as the user does: where numbers have a comma, `;` is between
 /// values.
-struct Local {
+struct Local<'a> {
+    style: &'a NumberStyle,
+    within: Within,
     comma: bool,
     quoted: bool,
     depth: usize,
@@ -2064,9 +2067,11 @@ enum Before {
     Other,
 }
 
-impl Local {
-    fn new(style: &NumberStyle) -> Self {
+impl<'a> Local<'a> {
+    fn new(style: &'a NumberStyle) -> Self {
         Self {
+            style,
+            within: Within::default(),
             comma: style.decimal == ',',
             quoted: false,
             depth: 0,
@@ -2074,9 +2079,48 @@ impl Local {
         }
     }
 
+    /// Writes the numbers and dates that functions take as texts: they are stored in one way, as in
+    /// cells.
+    fn values<'t>(&self, text: &'t str) -> Cow<'t, str> {
+        let style = self.style;
+        let mut within = self.within.clone();
+        let mut out = String::new();
+        let parts: Vec<&str> = text.split('"').collect();
+        // Every second part is between quotation marks. One without an end is none.
+        if parts.len() < 3 || self.quoted {
+            return Cow::Borrowed(text);
+        }
+        for (ix, part) in parts.iter().enumerate() {
+            if ix > 0 {
+                out.push('"');
+            }
+            if ix % 2 == 0 {
+                part.chars().for_each(|c| within.goes_by(c));
+            }
+            // Two marks together are one within the text.
+            let alone = |at: Option<usize>| {
+                at.and_then(|at| parts.get(at))
+                    .is_none_or(|part| !part.is_empty())
+            };
+            let shown = (ix % 2 == 1
+                && within.takes_texts()
+                && alone(ix.checked_sub(1))
+                && alone(Some(ix + 1)))
+            .then(|| style.typed_criterion(part))
+            .flatten()
+            .filter(|shown| style.stored_criterion(shown).as_deref() == Some(part));
+            out.push_str(shown.as_deref().unwrap_or(part));
+        }
+        Cow::Owned(out)
+    }
+
     fn put(&mut self, text: &str, out: &mut String) {
+        let text = self.values(text);
         let mut chars = text.chars().peekable();
         while let Some(c) = chars.next() {
+            if !self.quoted {
+                self.within.goes_by(c);
+            }
             match c {
                 '"' => self.quoted = !self.quoted,
                 '{' if !self.quoted => self.depth += 1,
@@ -2114,6 +2158,69 @@ impl Local {
     }
 }
 
+/// Functions that take numbers and dates as texts.
+const TAKES_TEXTS: &[&str] = &[
+    "AVERAGEIF",
+    "AVERAGEIFS",
+    "COUNTIF",
+    "COUNTIFS",
+    "DATEDIF",
+    "DATEVALUE",
+    "DAY",
+    "DAYS",
+    "EDATE",
+    "EOMONTH",
+    "MAXIFS",
+    "MINIFS",
+    "MONTH",
+    "NETWORKDAYS",
+    "SUMIF",
+    "SUMIFS",
+    "VALUE",
+    "WEEKDAY",
+    "WEEKNUM",
+    "WORKDAY",
+    "YEAR",
+    "YEARFRAC",
+];
+
+/// Which functions a part of a formula is within.
+#[derive(Clone, Default)]
+struct Within {
+    word: String,
+    takes: Vec<bool>,
+}
+
+impl Within {
+    /// The next character, outside of a text.
+    fn goes_by(&mut self, c: char) {
+        match c {
+            '(' => self.takes.push(TAKES_TEXTS.contains(&&*self.word)),
+            ')' => {
+                self.takes.pop();
+            }
+            _ => {}
+        }
+        if is_word(c) {
+            self.word.extend(c.to_uppercase());
+        } else {
+            self.word.clear();
+        }
+    }
+
+    /// A bracket that opens behind `before`.
+    fn opens(&mut self, before: &str) {
+        let name = before.trim_end().rsplit(|c| !is_word(c)).next();
+        name.unwrap_or_default().clone_into(&mut self.word);
+        self.goes_by('(');
+    }
+
+    /// Whether a text here may be a number or a date for the function.
+    fn takes_texts(&self) -> bool {
+        self.takes.last() == Some(&true)
+    }
+}
+
 /// Reads a formula as it was typed.
 struct Reader<'a> {
     book: &'a Book,
@@ -2121,6 +2228,7 @@ struct Reader<'a> {
     style: &'a NumberStyle,
     text: Vec<char>,
     ix: usize,
+    within: Within,
     out: String,
 }
 
@@ -2159,8 +2267,14 @@ impl Reader<'_> {
                     continue;
                 }
                 '[' | ']' | OPEN | CLOSE | '@' => return Err(BadFormula::Unreadable),
-                '(' => depth += 1,
-                ')' => depth = depth.checked_sub(1).ok_or(BadFormula::Unreadable)?,
+                '(' => {
+                    depth += 1;
+                    self.within.opens(&self.out);
+                }
+                ')' => {
+                    depth = depth.checked_sub(1).ok_or(BadFormula::Unreadable)?;
+                    self.within.goes_by(c);
+                }
                 '{' => braces += 1,
                 '}' => braces = braces.saturating_sub(1),
                 ';' if braces == 0 => {
@@ -2203,9 +2317,14 @@ impl Reader<'_> {
         let rest = &self.text[from + 1..];
         let end = rest.iter().position(|c| *c == '"');
         let end = from + 1 + end.ok_or(BadFormula::Unreadable)?;
-        let inside = self.text[from..=end].iter();
-        self.out
-            .extend(inside.filter(|c| !matches!(**c, OPEN | CLOSE)));
+        let inside = self.text[from + 1..end].iter();
+        let inside: String = inside.filter(|c| !matches!(**c, OPEN | CLOSE)).collect();
+        // Two marks together are one within the text.
+        let alone = !self.out.ends_with('"') && self.text.get(end + 1) != Some(&'"');
+        let stored = (alone && self.within.takes_texts())
+            .then(|| self.style.stored_criterion(&inside))
+            .flatten();
+        let _ = write!(self.out, "\"{}\"", stored.unwrap_or(inside));
         self.ix = end + 1;
         Ok(())
     }
