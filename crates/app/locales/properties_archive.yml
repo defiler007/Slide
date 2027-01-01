@@ -230,7 +230,7 @@ props_tip.locked:
   ja: "暗号化された項目にアクセスするにはパスワードが必要です。"
   ru: "Для доступа к зашифрованным элементам нужен пароль."
   fr: "Un mot de passe est nécessaire pour accéder aux éléments chiffrés."
-  ko: "암호화된 항목에 접근하려면 비밀번호가 필요합니다."
+  ko: "암호화된 항목에 접근하려면 암호가 필요합니다."
   th: "ต้องใช้รหัสผ่านเพื่อเข้าถึงรายการที่เข้ารหัส"
   vi: "Cần có mật khẩu để truy cập các mục đã mã hóa."
   it: "Per accedere agli elementi cifrati è necessaria una password."

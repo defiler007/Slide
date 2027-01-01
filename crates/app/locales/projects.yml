@@ -1031,7 +1031,7 @@ project.setup_order:
   ja: 作成者はレビュー担当者より先にサインオフする
   ru: Исполнитель должен подписать раньше проверяющего
   fr: Le préparateur doit signer avant le réviseur
-  ko: 작성자가 검토자보다 먼저 승인해야 함
+  ko: 작성자가 검토자보다 먼저 서명해야 함
   th: ผู้จัดทำต้องลงนามก่อนผู้ตรวจทาน
   vi: Người lập phải ký trước người soát xét
   it: Il preparatore deve firmare prima del revisore
@@ -1048,7 +1048,7 @@ project.setup_warn:
   ja: サインオフ後の変更は警告を表示する
   ru: Изменение после утверждения показывает предупреждение
   fr: Une modification après signature affiche un avertissement
-  ko: 승인 후 변경 시 경고 표시
+  ko: 서명 후 변경 시 경고 표시
   th: การเปลี่ยนแปลงหลังลงนามจะแสดงคำเตือน
   vi: Thay đổi sau khi ký sẽ hiện cảnh báo
   it: Una modifica dopo la firma mostra un avviso
@@ -1065,7 +1065,7 @@ project.setup_unlock:
   ja: 誰でもサインオフ済みチェックリストのロックを解除できる
   ru: Любой может разблокировать утверждённый список
   fr: Tout le monde peut déverrouiller une liste signée
-  ko: 누구나 승인된 체크리스트의 잠금을 해제할 수 있음
+  ko: 누구나 서명된 체크리스트의 잠금을 해제할 수 있음
   th: ทุกคนสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้ว
   vi: Bất kỳ ai cũng có thể mở khóa danh sách đã ký
   it: Chiunque può sbloccare una checklist firmata
@@ -2221,7 +2221,7 @@ project.setup_library_author_desc:
   ja: "著者はライブラリのチェックリストを追加できます。"
   ru: "Авторы могут добавлять контрольные списки из библиотеки."
   fr: "Les auteurs peuvent ajouter des listes de bibliothèque."
-  ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
+  ko: "저자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้เขียนสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
   vi: "Tác giả có thể thêm checklist thư viện."
   it: "Gli autori possono aggiungere checklist dalla libreria."
@@ -2238,7 +2238,7 @@ project.setup_library_preparer_desc:
   ja: "作成者はライブラリのチェックリストを追加できます。"
   ru: "Исполнители могут добавлять контрольные списки из библиотеки."
   fr: "Les préparateurs peuvent ajouter des listes de bibliothèque."
-  ko: "작성 담당자는 라이브러리 체크리스트를 추가할 수 있습니다."
+  ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้จัดทำสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
   vi: "Người lập có thể thêm checklist thư viện."
   it: "I preparatori possono aggiungere checklist dalla libreria."
@@ -2663,7 +2663,7 @@ project.see_comment:
   ja: "完了、コメント参照"
   ru: "Выполнено, см. комментарий"
   fr: "Terminé, voir commentaire"
-  ko: "완료, 의견 참조"
+  ko: "완료, 메모 참조"
   th: "เสร็จสิ้น ดูความคิดเห็น"
   vi: "Hoàn tất, xem nhận xét"
   it: "Completo, vedi commento"
@@ -2680,7 +2680,7 @@ project.type_completion:
   ja: "完了、例外なし / 完了、コメント参照 / 該当なし"
   ru: "Выполнено, без исключений / Выполнено, см. комментарий / Н/Д"
   fr: "Terminé, sans exception / Terminé, voir commentaire / S.O."
-  ko: "완료, 예외 없음 / 완료, 의견 참조 / 해당 없음"
+  ko: "완료, 예외 없음 / 완료, 메모 참조 / 해당 없음"
   th: "เสร็จสิ้น ไม่มีข้อยกเว้น / เสร็จสิ้น ดูความคิดเห็น / ไม่เกี่ยวข้อง"
   vi: "Hoàn tất, không có ngoại lệ / Hoàn tất, xem nhận xét / Không áp dụng"
   it: "Completo, nessuna eccezione / Completo, vedi commento / N/D"
@@ -4632,7 +4632,7 @@ project.author_mode:
   ja: "著者モード"
   ru: "Режим автора"
   fr: "Mode auteur"
-  ko: "작성자 모드"
+  ko: "저자 모드"
   th: "โหมดผู้เขียน"
   vi: "Chế độ tác giả"
   it: "Modalità autore"
@@ -4649,7 +4649,7 @@ project.author_mode_needed:
   ja: "このチェックリストを変更するには著者モードをオンにしてください。"
   ru: "Включите режим автора, чтобы изменить этот контрольный список."
   fr: "Activez le mode auteur pour modifier cette liste."
-  ko: "이 체크리스트를 변경하려면 작성자 모드를 켜세요."
+  ko: "이 체크리스트를 변경하려면 저자 모드를 켜세요."
   th: "เปิดโหมดผู้เขียนเพื่อเปลี่ยนเช็คลิสต์นี้"
   vi: "Bật chế độ tác giả để thay đổi checklist này."
   it: "Attiva la modalità autore per modificare questa checklist."
@@ -4717,7 +4717,7 @@ project.rights_desc:
   ja: "管理者はすべての操作ができます。字下げされた権限は著者モードでのみ有効です。"
   ru: "Администраторы могут всё. Разрешения с отступом действуют только в режиме автора."
   fr: "Les administrateurs peuvent tout faire. Les autorisations en retrait ne s'appliquent qu'en mode auteur."
-  ko: "관리자는 모든 작업을 할 수 있습니다. 들여쓴 권한은 작성자 모드에서만 적용됩니다."
+  ko: "관리자는 모든 작업을 할 수 있습니다. 들여쓴 권한은 저자 모드에서만 적용됩니다."
   th: "ผู้ดูแลทำได้ทุกอย่าง สิทธิ์ที่เยื้องเข้าไปใช้ได้เฉพาะในโหมดผู้เขียน"
   vi: "Quản trị viên có thể làm mọi việc. Các quyền thụt lề chỉ có tác dụng trong chế độ tác giả."
   it: "Gli amministratori possono fare tutto. Le autorizzazioni rientrate valgono solo in modalità autore."
@@ -4734,7 +4734,7 @@ project.right_author:
   ja: "著者モードを使用"
   ru: "Использовать режим автора"
   fr: "Utiliser le mode auteur"
-  ko: "작성자 모드 사용"
+  ko: "저자 모드 사용"
   th: "ใช้โหมดผู้เขียน"
   vi: "Dùng chế độ tác giả"
   it: "Usare la modalità autore"

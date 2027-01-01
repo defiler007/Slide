@@ -196,7 +196,7 @@ props.pdf_encryption_tip:
   ja: 暗号化された PDF はパスワードなしで開ける場合でも、印刷やコピーが制限されていることがあります。
   ru: Зашифрованный PDF может открываться без пароля, но при этом ограничивать печать или копирование.
   fr: Un PDF chiffré peut s’ouvrir sans mot de passe tout en limitant l’impression ou la copie.
-  ko: 암호화된 PDF는 비밀번호 없이 열리더라도 인쇄나 복사가 제한될 수 있습니다.
+  ko: 암호화된 PDF는 암호 없이 열리더라도 인쇄나 복사가 제한될 수 있습니다.
   th: PDF ที่เข้ารหัสอาจเปิดได้โดยไม่ต้องใช้รหัสผ่าน แต่ยังจำกัดการพิมพ์หรือการคัดลอก
   vi: PDF đã mã hóa có thể mở mà không cần mật khẩu nhưng vẫn hạn chế in hoặc sao chép.
   it: Un PDF crittografato può aprirsi senza password ma limitare comunque la stampa o la copia.

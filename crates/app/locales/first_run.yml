@@ -661,7 +661,7 @@ update.canceled:
   ja: "%{version} はまだインストールされていません"
   ru: "Версия %{version} ещё не установлена"
   fr: "%{version} n'est pas encore installée"
-  ko: "%{version}이(가) 설치되지 않았습니다. 설치하기 전에 설치 프로그램이 중지되었습니다(예: Windows 승인 창을 거부함). Slide는 현재 버전을 유지합니다."
+  ko: "%{version}이(가) 아직 설치되지 않았습니다"
   th: "ยังไม่ได้ติดตั้ง %{version}"
   vi: "%{version} chưa được cài đặt"
   it: "%{version} non è ancora installata"
