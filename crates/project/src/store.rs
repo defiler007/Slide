@@ -40,6 +40,7 @@ mod frozen;
 mod groups;
 mod history;
 mod import;
+mod late_stamps;
 mod library;
 mod limits;
 mod links;
@@ -2963,7 +2964,8 @@ fn open_checksums(sealed: &SealedChecksums) -> Option<ChecksumFile> {
     serde_json::from_slice(&blob).ok()
 }
 
-fn write_checksums(root: &Path, file: &mut ChecksumFile) {
+/// Writes the record of checksums, and says whether it could.
+fn write_checksums(root: &Path, file: &mut ChecksumFile) -> bool {
     if !file.sealed {
         for stamp in file.items.values_mut() {
             stamp.hash = seal_hash(&stamp.hash);
@@ -2971,7 +2973,7 @@ fn write_checksums(root: &Path, file: &mut ChecksumFile) {
         file.sealed = true;
     }
     let Ok(plain) = serde_json::to_vec(file) else {
-        return;
+        return false;
     };
     let key = checksum_key();
     let nonce_src = Sha256::digest(
@@ -2992,7 +2994,7 @@ fn write_checksums(root: &Path, file: &mut ChecksumFile) {
         mac: hex_bytes(&hmac_sha256(&key, &mac_data)),
         blob: hex_bytes(&blob),
     };
-    let _ = write_json(&checksum_path(root), &sealed);
+    write_json(&checksum_path(root), &sealed).is_ok()
 }
 
 /// Records the checksum of the file at `path`, or of every file in that folder, as it is now.
@@ -3033,23 +3035,24 @@ fn stamp_files(root: &Path, paths: &[PathBuf], actor: &Actor, replace: bool) {
         if read.is_empty() {
             continue;
         }
-        let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
-            continue;
-        };
+        let lock = lock_shared(root, CHECKSUM_LOCK);
         let (mut file, trusted) = read_checksums(root);
-        if !trusted {
-            return;
+        if lock.is_err() || !trusted {
+            if replace {
+                late_stamps::keep(root, read, actor);
+            }
+            continue;
         }
         let mut any = false;
-        for (key, (hash, facts)) in read {
-            if replace || !file.items.contains_key(&key) {
-                let stamp = stamp_of(facts, &hash, Some(actor), file.sealed);
-                file.items.insert(key, stamp);
+        for (key, (hash, facts)) in &read {
+            if replace || !file.items.contains_key(key) {
+                let stamp = stamp_of(*facts, hash, Some(actor), file.sealed);
+                file.items.insert(key.clone(), stamp);
                 any = true;
             }
         }
-        if any {
-            write_checksums(root, &mut file);
+        if any && !late_stamps::write_with(root, &mut file) && replace {
+            late_stamps::keep(root, read, actor);
         }
     }
 }
@@ -3455,6 +3458,7 @@ pub fn scan_integrity_counted(
 )]
 pub fn scan_documents(root: &Path, progress: &mut dyn FnMut(u64, u64)) -> DocumentScan {
     let _ = ensure_docs(root);
+    late_stamps::catch_up(root);
     let (mut file, trusted) = read_checksums(root);
     let mut documents = collect_documents(root);
     let fingerprint = fingerprint_of(root, &mut documents);
@@ -5201,8 +5205,22 @@ fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// Reads the file at `path`. A virus scanner or a program that keeps folders the same on several
+/// computers can hold one that is new for a moment.
+fn read_soon(path: &Path) -> std::io::Result<Vec<u8>> {
+    for _ in 0..10 {
+        match fs::read(path) {
+            Err(error) if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) => {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+            done => return done,
+        }
+    }
+    fs::read(path)
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
-    let bytes = fs::read(path).map_err(|e| Error::io(path, e))?;
+    let bytes = read_soon(path).map_err(|e| Error::io(path, e))?;
     // All of these files hold an object. A list would be read as one too, with everything it lacks
     // left out, and then be written over.
     if bytes

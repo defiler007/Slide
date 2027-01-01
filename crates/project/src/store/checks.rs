@@ -9,7 +9,8 @@ use super::{
     Actor, BTreeMap, CHECKSUM_LOCK, ChecksumFile, Error, MemberStatus, PROJECT_LOCK, Path, PathBuf,
     Records, Role, SealedChecksums, append_history, checksum_path, collect_files, docs_dir, fs,
     hash_file, load_project, load_writable, lock_shared, new_stamp, open_checksums, place_in,
-    read_checksums, require_structure, signoff_key, write_checksums, write_project_state,
+    read_checksums, read_soon, require_structure, signoff_key, write_checksums,
+    write_project_state,
 };
 
 /// Documents Slide knows that are no longer there, though nobody moved or deleted them in Slide.
@@ -72,7 +73,7 @@ pub(super) enum Record {
 }
 
 pub(super) fn read_record(root: &Path) -> Record {
-    let bytes = match fs::read(checksum_path(root)) {
+    let bytes = match read_soon(&checksum_path(root)) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return if checks_were_kept(root) {

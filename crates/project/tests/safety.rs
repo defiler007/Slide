@@ -363,3 +363,49 @@ fn a_project_that_is_away_is_not_begun_anew_in_its_old_place() {
     fs::rename(&away, root).unwrap();
     comment(&held.list, "Back", false, me).unwrap();
 }
+
+/// As another program that lets nobody else at a file.
+#[cfg(windows)]
+fn hold(path: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let mut held = fs::OpenOptions::new();
+    held.read(true).share_mode(0).open(path).unwrap()
+}
+
+#[cfg(windows)]
+#[test]
+fn what_is_saved_while_the_checks_are_held_is_not_altered_later() {
+    let held = held();
+    assert!(!altered(&held, &held.list));
+    let checks = held.root.join(DATA_DIR).join("checksums.json");
+    let other = hold(&checks);
+    comment(&held.list, "Saved", false, &held.me).unwrap();
+    drop(other);
+    assert!(!altered(&held, &held.list));
+    // What others do to it after that still shows.
+    let other = hold(&checks);
+    comment(&held.list, "Once more", false, &held.me).unwrap();
+    let text = fs::read_to_string(&held.list).unwrap();
+    fs::write(&held.list, text.replace("Once more", "Another")).unwrap();
+    drop(other);
+    assert!(altered(&held, &held.list));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_that_is_held_for_a_moment_is_waited_for() {
+    let held = held();
+    for path in [
+        held.list.clone(),
+        held.root.join(DATA_DIR).join("project.json"),
+    ] {
+        let other = hold(&path);
+        thread::scope(|scope| {
+            scope.spawn(move || {
+                thread::sleep(std::time::Duration::from_millis(120));
+                drop(other);
+            });
+            comment(&held.list, "Saved", false, &held.me).unwrap();
+        });
+    }
+}
