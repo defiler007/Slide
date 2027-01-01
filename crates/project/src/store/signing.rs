@@ -9,9 +9,9 @@ use super::members::known;
 use super::{
     Actor, BTreeMap, DATA_DIR, Deserialize, Error, ItemSignOff, MemberStatus, PROJECT_LOCK, Path,
     ProjectState, Role, SIGNOFF_LOCK, Serialize, append_history, collect_files, find_project_root,
-    hash_file, load_project, load_writable, lock_shared, read_signoffs, require_identity,
-    seal_hash, sign_matches_file, signoff_key, signoff_path, unix_now, write_json,
-    write_project_state,
+    hash_file, load_project, load_writable, lock_shared, project_state_path, read_signoffs,
+    require_identity, seal_hash, sign_matches_file, signoff_key, signoff_path, unix_now,
+    write_told,
 };
 use std::collections::BTreeSet;
 
@@ -123,17 +123,19 @@ pub fn unlock_checklist(path: &Path, reason: &str, actor: &Actor) -> Result<(), 
             reason: reason.to_owned(),
         },
     );
-    write_json(&signoff_path(&root), &file)?;
-    drop(lock);
-    // Only tidied up: signing it again does so too.
-    let _ = super::frozen::thaw(&root, path);
-    let _ = super::tags::catch_up(&root, path, actor);
     let detail = if reason.is_empty() {
         "unlocked a signed checklist".to_owned()
     } else {
         format!("unlocked a signed checklist: {reason}")
     };
-    append_history(&root, actor, "unlock", &key, &detail)
+    write_told(&signoff_path(&root), &file, || {
+        append_history(&root, actor, "unlock", &key, &detail)
+    })?;
+    drop(lock);
+    // Only tidied up: signing it again does so too.
+    let _ = super::frozen::thaw(&root, path);
+    let _ = super::tags::catch_up(&root, path, actor);
+    Ok(())
 }
 
 /// Checks the project's rules on who signs, and in what order, before `actor` signs `path`.
@@ -261,8 +263,9 @@ pub fn archive_project(root: &Path, actor: &Actor) -> Result<ProjectState, Error
         name: actor.name.clone(),
         at: unix_now(),
     });
-    write_project_state(root, &project.state)?;
-    append_history(root, actor, "archive", "", "archived the project")?;
+    write_told(&project_state_path(root), &project.state, || {
+        append_history(root, actor, "archive", "", "archived the project")
+    })?;
     Ok(project.state)
 }
 

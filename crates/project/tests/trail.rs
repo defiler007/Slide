@@ -715,16 +715,36 @@ fn the_history_says_from_where_an_item_went() {
 }
 
 #[test]
-fn nothing_is_unlocked_that_the_history_cannot_tell() {
+fn nothing_is_signed_unlocked_or_allowed_that_the_history_cannot_tell() {
     let held = held();
     held.sign(&held.list, &held.maria, "preparer").unwrap();
     let folder = held.data(HISTORY_DIR);
     fs::rename(&folder, held.data("put aside")).unwrap();
     fs::write(&folder, "no folder").unwrap();
-    let unlocked = unlock_checklist(&held.list, "", &held.eleni);
-    assert!(unlocked.is_err());
-    assert!(
-        list_is_locked(&held.root, &held.list),
-        "it was unlocked all the same, and there is no line about it"
-    );
+    let was = [held.data("signoff.json"), held.data("project.json")].map(|file| {
+        let bytes = fs::read(&file).unwrap();
+        (file, bytes)
+    });
+    let root = &held.root;
+    let rules = load_project(root).unwrap().state.sign_rules;
+    let eleni = &held.eleni.account;
+    let refused = [
+        unlock_checklist(&held.list, "", &held.eleni),
+        held.sign(&held.list, &held.eleni, "reviewer"),
+        set_sign_mark(root, &held.list, &held.maria, "preparer", false).map(|_| ()),
+        save_sign_rules(root, &held.maria, rules).map(|_| ()),
+        set_member_role(root, &held.maria, eleni, Some(Role::Admin)).map(|_| ()),
+        set_member_role(root, &held.maria, eleni, None).map(|_| ()),
+        archive_project(root, &held.maria).map(|_| ()),
+    ];
+    assert!(refused.iter().all(Result::is_err), "{refused:?}");
+    for (file, bytes) in was {
+        let same = fs::read(&file).unwrap() == bytes;
+        assert!(same, "{} changed all the same", file.display());
+    }
+    assert!(list_is_locked(root, &held.list));
+    let first = held.docs.join("Planning").join("Other.list");
+    fs::copy(&held.list, &first).unwrap();
+    assert!(held.sign(&first, &held.maria, "preparer").is_err());
+    assert!(!list_is_locked(root, &first));
 }

@@ -611,8 +611,11 @@ pub fn approve_member(root: &Path, admin: &Actor, account: &str) -> Result<Proje
         .find(|member| member.account.eq_ignore_ascii_case(account))
         .ok_or(Error::NotMember)?;
     member.status = MemberStatus::Approved;
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
-    append_history(root, admin, "approve_member", account, "approved a member")?;
+    let (who, role) = (members::who(member), members::role_name(member.role));
+    let detail = format!("approved {who} as {role}");
+    write_told(&project_state_path(root), &project.state, || {
+        append_history(root, admin, "approve_member", account, &detail)
+    })?;
     Ok(project.state)
 }
 
@@ -2528,6 +2531,7 @@ pub fn set_sign_mark(
         }
     }
     marks.retain(|mark| !is_own(mark));
+    checks::note_outside(root, &outside)?;
     if on {
         marks.push(ItemSignOff {
             role: member.role,
@@ -2551,7 +2555,14 @@ pub fn set_sign_mark(
     } else {
         file.items.insert(key.clone(), StoredMarks::Many(marks));
     }
-    write_json(&signoff_path(root), &file)?;
+    let (action, detail) = if on {
+        ("sign_off", "signed off an item")
+    } else {
+        ("unsign", "cleared a sign-off")
+    };
+    write_told(&signoff_path(root), &file, || {
+        append_history(root, actor, action, &key, detail)
+    })?;
     if is_open {
         // Only tidied up: they count for signed checklists alone.
         let _ = frozen::thaw(root, path);
@@ -2560,13 +2571,6 @@ pub fn set_sign_mark(
     if is_open {
         let _ = tags::catch_up(root, path, actor);
     }
-    checks::note_outside(root, &outside)?;
-    let (action, detail) = if on {
-        ("sign_off", "signed off an item")
-    } else {
-        ("unsign", "cleared a sign-off")
-    };
-    append_history(root, actor, action, &key, detail)?;
     Ok(load_signoffs(root))
 }
 
@@ -2594,8 +2598,9 @@ pub fn save_sign_rules(
         });
     }
     project.state.sign_rules = rules;
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
-    append_history(root, actor, "sign_rules", "", "changed sign-off rules")?;
+    write_told(&project_state_path(root), &project.state, || {
+        append_history(root, actor, "sign_rules", "", "changed sign-off rules")
+    })?;
     Ok(project.state)
 }
 
@@ -4465,7 +4470,11 @@ fn require_project_edit(root: &Path, actor: &Actor) -> Result<(), Error> {
 }
 
 fn write_project_state(root: &Path, state: &ProjectState) -> Result<(), Error> {
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), state)
+    write_json(&project_state_path(root), state)
+}
+
+fn project_state_path(root: &Path) -> PathBuf {
+    root.join(DATA_DIR).join(PROJECT_STATE)
 }
 
 /// Adds a project tag, or updates the tag with `id`.
@@ -5393,6 +5402,23 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<(), Error> {
         message: e.to_string(),
     })?;
     replace_file(path, &bytes)
+}
+
+/// Writes `value` to the file at `path`, whose lock is held, and the `line` about it in the history.
+/// Without the line the file is as it was: what the history cannot tell is not done.
+fn write_told(
+    path: &Path,
+    value: &impl Serialize,
+    line: impl FnOnce() -> Result<(), Error>,
+) -> Result<(), Error> {
+    let before = fs::read(path).ok();
+    write_json(path, value)?;
+    line().inspect_err(|_| {
+        let _ = match before {
+            Some(before) => replace_file(path, &before),
+            None => fs::remove_file(path).map_err(|e| Error::io(path, e)),
+        };
+    })
 }
 
 /// Replaces a document of the user's, unless it is no longer what `same` knows or stays in use.

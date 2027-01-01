@@ -7,7 +7,7 @@
 
 use super::{
     Actor, Error, Member, MemberStatus, PROJECT_LOCK, Path, ProjectState, Role, append_history,
-    load_history, load_project, lock_shared, require_identity, write_project_state,
+    load_history, load_project, lock_shared, project_state_path, require_identity, write_told,
 };
 
 /// How the history names a role.
@@ -39,7 +39,7 @@ pub(super) fn known_in(root: &Path, actor: &Actor) -> Actor {
     load_project(root).map_or_else(|_| actor.clone(), |project| known(&project.state, actor))
 }
 
-fn who(member: &Member) -> String {
+pub(super) fn who(member: &Member) -> String {
     format!("{} ({})", member.name, member.initials)
 }
 
@@ -104,8 +104,9 @@ pub fn set_member_role(
             ("remove_member", format!("removed {}", who(&was)))
         }
     };
-    write_project_state(root, &state)?;
-    append_history(root, admin, action, &was.account, &detail)?;
+    write_told(&project_state_path(root), &state, || {
+        append_history(root, admin, action, &was.account, &detail)
+    })?;
     Ok(state)
 }
 
