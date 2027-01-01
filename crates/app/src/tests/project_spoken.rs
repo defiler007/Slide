@@ -313,7 +313,7 @@ fn the_tag_window_tells_emojis_and_colors_apart(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_history_opens_from_its_heading(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();
-    let project = ready_project(dir.path(), "History");
+    let project = ready_project(dir.path(), "Past");
     let step = first_step(&planning_list(&project)).id;
     let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
     open_planning(cx, &step);

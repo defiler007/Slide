@@ -5,8 +5,8 @@
 //! The projects that were used last, to choose from for a report that has none.
 //!
 //! Those of reports are kept in `projects.json` in the settings folder, the newest first. Slide
-//! keeps the folders that were visited in its `session.json`, which is only read: the projects of
-//! those come after. What is damaged in either counts for nothing.
+//! keeps the projects that were opened and the folders that were visited in its `session.json`,
+//! which is only read: those come after. What is damaged in either counts for nothing.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -114,13 +114,17 @@ pub(crate) fn list(path: Option<&Path>, shares: &[String]) -> Vec<ProjectRef> {
     out
 }
 
-/// The folders on a drive, or on the network, that Slide was in last. It also has places in archives
+/// The projects that Slide had open last, and the folders on a drive, or on the network, that it was
+/// in last. It also has places in archives
 /// and on servers there.
 fn visited(text: &[u8]) -> Vec<PathBuf> {
     let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(text);
     let held: Value = serde_json::from_slice(text).unwrap_or_default();
+    // The projects that were opened in it come before the folders that were only visited.
+    let projects = held["projects"].as_array().into_iter().flatten();
+    let projects = projects.map(|project| &project["path"]);
     let recent = held["recent"].as_array().into_iter().flatten();
-    let recent = recent.filter_map(|place| place.as_str());
+    let recent = projects.chain(recent).filter_map(|place| place.as_str());
     let places = recent.filter(|place| !place.contains("://"));
     places
         .map(PathBuf::from)
@@ -175,6 +179,12 @@ mod tests {
         // The one that the report lies in comes before all others.
         let all = list(Some(&two.path.join("Letter.slidereport")), &[]);
         assert_eq!(paths(&all), [&*two.path, &*one.path, &*three.path]);
+        // One that was opened in Slide comes before the folders that were only visited there.
+        let opened = serde_json::json!({
+            "recent": [two.path, one.path],
+            "projects": [{"path": three.path, "name": "Three"}, 5, {"name": "No place"}],
+        });
+        assert_eq!(visited(opened.to_string().as_bytes())[0], three.path);
         std::fs::remove_dir_all(&one.path).unwrap();
         // One on the network is not looked for, and still there to choose.
         let far = ProjectRef {

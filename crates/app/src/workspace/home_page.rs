@@ -183,6 +183,7 @@ impl Workspace {
             }
             Target::Home => self.open_home_as(false, true, window, cx),
             Target::RecycleBin => self.open_recycle(false, window, cx),
+            Target::Projects => self.open_projects(false, window, cx),
         }
     }
 
@@ -532,7 +533,7 @@ impl Workspace {
             return;
         }
         if matches!(event, HomeEvent::OpenSlideProject) {
-            self.open_current_project(window, cx);
+            self.pick_project(window, cx);
             return;
         }
         if self.home_opens_elsewhere(event, window, cx) {

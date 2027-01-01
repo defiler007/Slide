@@ -337,6 +337,10 @@ pub fn run() -> std::process::ExitCode {
                 args.path = None;
                 args.page = Some(Page::RecycleBin);
             }
+            arke_core::takeover::Route::Arke(Target::Projects) => {
+                args.path = None;
+                args.page = Some(Page::Projects);
+            }
             // A server's URI from the desktop, in Arke's own spelling (`route_desktop_uri`), or a
             // place in an archive.
             arke_core::takeover::Route::Arke(Target::Folder(folder))

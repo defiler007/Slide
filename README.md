@@ -154,9 +154,10 @@ for SMB compression, which helps text most; already compressed files gain less.<
 
 Both downloads are the same Slide, with the same features and updates:
 
-- **Installer**: adds Slide to the Start menu and to Settings › Apps, for your account without
-  administrator approval, or for all users. It also has Slide Reports, for documents that show what is
-  in Slide's checklists.
+- **Installer**: adds Slide to Settings › Apps, for your account without administrator approval, or
+  for all users. It also has Slide Reports, for documents that show what is in Slide's checklists.
+  You choose which shortcuts Slide, Slide Projects (the start page with your recent projects) and
+  Slide Reports get in the Start menu and on the desktop.
 - **Portable**: a single exe that runs from any folder. Settings › About and updates › **Remove Slide
   from this PC** removes it.
 

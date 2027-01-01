@@ -701,6 +701,7 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
         st.tab_layout = TabLayout::Horizontal;
         for section in [
             SidebarSection::Home,
+            SidebarSection::Projects,
             SidebarSection::Favorites,
             SidebarSection::RecycleBin,
             SidebarSection::Shelf,

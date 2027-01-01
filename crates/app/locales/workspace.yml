@@ -2920,6 +2920,23 @@ cmd.open_slide_project:
   pl: Otwórz projekt Slide
   uk: Відкрити проєкт Slide
   el-GR: Άνοιγμα έργου Slide
+cmd.slide_projects:
+  en: Slide Projects start page
+  zh-TW: Slide 專案首頁
+  zh-CN: Slide 项目首页
+  de: Startseite der Slide-Projekte
+  es: Página de inicio de Proyectos de Slide
+  pt-BR: Página inicial dos Projetos do Slide
+  ja: Slide プロジェクトのスタートページ
+  ru: Начальная страница проектов Slide
+  fr: Page d’accueil des projets Slide
+  ko: Slide 프로젝트 시작 페이지
+  th: หน้าเริ่มต้นของโปรเจกต์ Slide
+  vi: Trang bắt đầu của Dự án Slide
+  it: Pagina iniziale di Progetti Slide
+  pl: Strona startowa projektów Slide
+  uk: Початкова сторінка проєктів Slide
+  el-GR: Αρχική σελίδα έργων Slide
 cmd.duplicate_tab:
   en: Duplicate tab
   zh-TW: 複製分頁

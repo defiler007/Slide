@@ -112,6 +112,7 @@ impl Render for Workspace {
         self.sync_history_pages(cx);
         self.whats_new_follow_navigation(cx);
         self.welcome_follow_navigation(cx);
+        self.projects_follow_navigation(cx);
         // Once the pages followed the navigation: what the tab shows now is settled.
         self.keys_follow_content(window, cx);
         self.run_kept_searches(cx);
@@ -185,6 +186,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &super::OpenSlideProject, window, cx| {
                 this.open_current_project(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &super::ShowSlideProjects, window, cx| {
+                this.open_projects(false, window, cx);
             }))
             .on_action(cx.listener(|this, _: &DuplicateTab, window, cx| {
                 this.duplicate_tab(this.active, window, cx);
@@ -593,6 +597,8 @@ impl Workspace {
                             if let Some(page) = self.render_whats_new_page(window, cx) {
                                 self.over_covered_pane(page, cx)
                             } else if let Some(page) = self.render_welcome_page(window, cx) {
+                                self.over_covered_pane(page, cx)
+                            } else if let Some(page) = self.render_projects_page(window, cx) {
                                 self.over_covered_pane(page, cx)
                             } else {
                                 self.hand_start_clock(start_clock, cx);

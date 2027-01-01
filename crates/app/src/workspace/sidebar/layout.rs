@@ -302,6 +302,8 @@ impl Sidebar {
         let network_hidden = settings.is_hidden(SidebarSection::Network);
         let tags_collapsed = settings.is_collapsed(SidebarSection::Tags);
         let tags_hidden = settings.is_hidden(SidebarSection::Tags);
+        let projects_collapsed = settings.is_collapsed(SidebarSection::Projects);
+        let projects_hidden = settings.is_hidden(SidebarSection::Projects);
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
@@ -345,6 +347,13 @@ impl Sidebar {
                         items.push(row.into_any_element());
                     } else if editing {
                         items.push(hidden_section_row(Item::Home));
+                    }
+                }
+                Item::Projects => {
+                    if !projects_hidden {
+                        self.render_projects(projects_collapsed, rule, &mut items, cx);
+                    } else if editing {
+                        items.push(hidden_section_row(Item::Projects));
                     }
                 }
                 Item::Favorites => {

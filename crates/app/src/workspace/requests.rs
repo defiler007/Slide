@@ -56,6 +56,7 @@ impl Workspace {
                 }
             }
             Target::RecycleBin => self.open_recycle(true, window, cx),
+            Target::Projects => self.open_projects(true, window, cx),
             Target::Home => self.open_home(true, window, cx),
         }
     }
@@ -91,7 +92,7 @@ impl Workspace {
                     page.early = Some(mark);
                 }
             }
-            Target::Home => {}
+            Target::Home | Target::Projects => {}
         }
     }
 
@@ -108,7 +109,7 @@ impl Workspace {
                 .as_ref()
                 .filter(|page| self.tab_of(&page.owner).is_some())
                 .and_then(|page| page.early),
-            Target::Home => None,
+            Target::Home | Target::Projects => None,
         }
     }
 
@@ -150,7 +151,7 @@ impl Workspace {
                 let owner = page.owner.clone();
                 self.go_to_page(Some(&owner), window, cx)
             }
-            Target::Home => false,
+            Target::Home | Target::Projects => false,
         }
     }
 

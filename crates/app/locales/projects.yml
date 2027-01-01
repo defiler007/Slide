@@ -613,6 +613,91 @@ project.cancel:
   pl: Anuluj
   uk: Скасувати
   el-GR: Άκυρο
+projects.start_page:
+  en: Start page
+  zh-TW: 首頁
+  zh-CN: 首页
+  de: Startseite
+  es: Página de inicio
+  pt-BR: Página inicial
+  ja: スタートページ
+  ru: Начальная страница
+  fr: Page d’accueil
+  ko: 시작 페이지
+  th: หน้าเริ่มต้น
+  vi: Trang bắt đầu
+  it: Pagina iniziale
+  pl: Strona startowa
+  uk: Початкова сторінка
+  el-GR: Αρχική σελίδα
+projects.recent:
+  en: Recent projects
+  zh-TW: 最近使用的專案
+  zh-CN: 最近使用的项目
+  de: Zuletzt geöffnete Projekte
+  es: Proyectos recientes
+  pt-BR: Projetos recentes
+  ja: 最近使ったプロジェクト
+  ru: Недавние проекты
+  fr: Projets récents
+  ko: 최근 프로젝트
+  th: โปรเจกต์ล่าสุด
+  vi: Dự án gần đây
+  it: Progetti recenti
+  pl: Ostatnie projekty
+  uk: Нещодавні проєкти
+  el-GR: Πρόσφατα έργα
+projects.none:
+  en: Projects you open are listed here.
+  zh-TW: 您開啟的專案會列在這裡。
+  zh-CN: 您打开的项目会列在这里。
+  de: Hier stehen die Projekte, die Sie öffnen.
+  es: Los proyectos que abra aparecerán aquí.
+  pt-BR: Os projetos que você abrir aparecem aqui.
+  ja: 開いたプロジェクトがここに表示されます。
+  ru: Здесь появятся проекты, которые вы открываете.
+  fr: Les projets que vous ouvrez s’affichent ici.
+  ko: 열어 본 프로젝트가 여기에 표시됩니다.
+  th: โปรเจกต์ที่คุณเปิดจะแสดงที่นี่
+  vi: Các dự án bạn mở sẽ được liệt kê ở đây.
+  it: I progetti aperti vengono elencati qui.
+  pl: Tutaj pojawią się otwierane projekty.
+  uk: Тут з’являться проєкти, які ви відкриваєте.
+  el-GR: Εδώ εμφανίζονται τα έργα που ανοίγετε.
+projects.gone:
+  en: Not found
+  zh-TW: 找不到
+  zh-CN: 找不到
+  de: Nicht gefunden
+  es: No encontrado
+  pt-BR: Não encontrado
+  ja: 見つかりません
+  ru: Не найден
+  fr: Introuvable
+  ko: 찾을 수 없음
+  th: ไม่พบ
+  vi: Không tìm thấy
+  it: Non trovato
+  pl: Nie znaleziono
+  uk: Не знайдено
+  el-GR: Δεν βρέθηκε
+projects.forget:
+  en: Remove from this list
+  zh-TW: 從這個清單移除
+  zh-CN: 从此列表中移除
+  de: Aus dieser Liste entfernen
+  es: Quitar de esta lista
+  pt-BR: Remover desta lista
+  ja: このリストから削除
+  ru: Убрать из этого списка
+  fr: Retirer de cette liste
+  ko: 이 목록에서 제거
+  th: นำออกจากรายการนี้
+  vi: Xóa khỏi danh sách này
+  it: Rimuovi da questo elenco
+  pl: Usuń z tej listy
+  uk: Прибрати з цього списку
+  el-GR: Αφαίρεση από αυτή τη λίστα
 settings.page_projects:
   en: Slide Projects
   zh-TW: Slide 專案

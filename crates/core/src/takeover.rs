@@ -32,6 +32,8 @@ pub enum Target {
     Home,
     /// The Recycle Bin page.
     RecycleBin,
+    /// The start page of Slide Projects. File Explorer has none, so only Slide asks for it.
+    Projects,
 }
 
 /// Shell attributes of the folder an Explorer window shows.
@@ -286,7 +288,7 @@ fn inside_archive(name: &str) -> bool {
 /// stays; Win+E reaches Arke through the folder handler instead. Folders and the Recycle Bin, which
 /// some program asked Explorer to show, are moved.
 pub const fn watcher_takes(target: &Target) -> bool {
-    !matches!(target, Target::Home)
+    !matches!(target, Target::Home | Target::Projects)
 }
 
 /// What `explorer.exe <arguments>` asks File Explorer to show (#285: read from the launcher process
@@ -926,6 +928,7 @@ pub fn target_key(target: &Target) -> String {
         Target::Folder(path) => path.to_string_lossy().into_owned(),
         Target::Home => HOME.to_owned(),
         Target::RecycleBin => RECYCLE_BIN.to_owned(),
+        Target::Projects => "projects".to_owned(),
     }
 }
 

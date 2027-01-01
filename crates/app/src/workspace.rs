@@ -54,6 +54,7 @@ pub(crate) mod pdf;
 pub(crate) mod pindrop;
 mod place_rename;
 pub(crate) mod project;
+mod projects_page;
 mod rail;
 mod recycle_page;
 mod render;
@@ -171,7 +172,9 @@ actions!(
         /// Creates a Slide project folder in the current folder.
         NewSlideProject,
         /// Opens the current folder as a Slide project, or the selected `.slide` / `.list`.
-        OpenSlideProject
+        OpenSlideProject,
+        /// Opens the start page of Slide Projects.
+        ShowSlideProjects
     ]
 );
 

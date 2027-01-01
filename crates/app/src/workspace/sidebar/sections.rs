@@ -62,9 +62,9 @@ impl Sidebar {
             .id(id)
             .debug_selector(move || id.to_owned())
             .a11y_button(title.clone())
-            .a11y_open_close(!collapsed, cx.entity().downgrade(), move |this, _, cx| {
-                this.toggle_section(section, cx);
-            })
+            // What opens and closes it for a screen reader is `nav_row`'s, below: one of the two
+            // would undo the other.
+            .aria_expanded(!collapsed)
             .group(id)
             // Where the layout editor finds the section (`layout/marks.rs`).
             .map(|d| crate::layout::marks::mark(d, Mark::Item(Item::of_section(section))))
@@ -228,6 +228,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
     let (id, title) = match section {
         // Home has its row, not a heading.
         SidebarSection::Home => ("open-home", t!("home.title")),
+        SidebarSection::Projects => ("projects-header", t!("settings.page_projects")),
         // Kept from when the heading only labelled the pinned list.
         SidebarSection::Favorites => ("pin-list-label", t!("sidebar.favorites")),
         SidebarSection::ThisPc => ("this-pc-header", t!("sidebar.this_pc")),
@@ -246,6 +247,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
 const fn section_icon(section: SidebarSection) -> Icon {
     match section {
         SidebarSection::Home => Icon::KfHome,
+        SidebarSection::Projects => Icon::SlideProject,
         SidebarSection::Favorites => Icon::Pin,
         SidebarSection::ThisPc => Icon::Drive,
         SidebarSection::Network => Icon::Globe,

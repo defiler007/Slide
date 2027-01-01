@@ -75,6 +75,7 @@ fn open_line(
     let what = match (page, path) {
         (Some(Page::Home), _) => "Home".to_owned(),
         (Some(Page::RecycleBin), _) => "the Recycle Bin".to_owned(),
+        (Some(Page::Projects), _) => "Slide Projects".to_owned(),
         (None, Some(path)) => path.display().to_string(),
         (None, None) => "no folder".to_owned(),
     };

@@ -439,6 +439,7 @@ fn open(
         }
         Route::Arke(Target::Home) => (None, None),
         Route::Arke(Target::RecycleBin) => (None, Some(Page::RecycleBin)),
+        Route::Arke(Target::Projects) => (None, Some(Page::Projects)),
         // A drive Arke handed to File Explorer (a blank disc it burns, #470) stays there.
         Route::Arke(Target::Folder(path))
             if crate::platform::windows::takeover::handed_to_explorer(&path) =>

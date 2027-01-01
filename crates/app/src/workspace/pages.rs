@@ -51,6 +51,8 @@ pub(super) struct Pages {
     pub(super) home_off: bool,
     /// Open What's new page.
     pub(super) whats_new: Option<super::whats_new_page::WhatsNewView>,
+    /// Open start page of the projects.
+    pub(super) projects: Option<super::projects_page::ProjectsView>,
     /// Open welcome page (`welcome.rs`).
     pub(super) welcome: Option<super::welcome::WelcomeView>,
     /// The note after a first run's Get started, saying where the welcome page is found again.
@@ -69,6 +71,7 @@ pub(super) enum PageKind {
     Home,
     WhatsNew,
     Welcome,
+    Projects,
 }
 
 impl PageKind {
@@ -79,6 +82,7 @@ impl PageKind {
             Self::Home => t!("home.title"),
             Self::WhatsNew => t!("whats_new.title"),
             Self::Welcome => t!("onboarding.welcome"),
+            Self::Projects => t!("settings.page_projects"),
         };
         title.into_owned()
     }
@@ -90,6 +94,7 @@ impl PageKind {
             Self::Home => Icon::KfHome,
             Self::WhatsNew => Icon::Bolt,
             Self::Welcome => Icon::SlideApp,
+            Self::Projects => Icon::SlideProject,
         }
     }
 }
@@ -112,6 +117,9 @@ impl Pages {
         }
         if self.welcome.as_ref().is_some_and(|p| owns(&p.owner)) {
             return Some(PageKind::Welcome);
+        }
+        if self.projects.as_ref().is_some_and(|p| owns(&p.owner)) {
+            return Some(PageKind::Projects);
         }
         None
     }
@@ -140,6 +148,7 @@ impl Pages {
         if self.welcome.as_ref().is_some_and(|p| p.owner.view == view) {
             self.welcome = None;
         }
+        self.projects.take_if(|p| p.owner.view == view);
     }
 
     /// The pages `view` owns stay open over `path`, the folder it was moved to. Returns whether
@@ -151,6 +160,7 @@ impl Pages {
             self.recycle.as_mut().map(|p| &mut p.owner),
             self.whats_new.as_mut().map(|p| &mut p.owner),
             self.welcome.as_mut().map(|p| &mut p.owner),
+            self.projects.as_mut().map(|p| &mut p.owner),
         ];
         let mut covered = false;
         for owner in homes.chain(owners.into_iter().flatten()) {
@@ -349,6 +359,8 @@ impl Workspace {
             self.pages.whats_new.take().map(|p| p.owner)
         } else if self.welcome_open() {
             self.pages.welcome.take().map(|p| p.owner)
+        } else if self.projects_open() {
+            self.pages.projects.take().map(|p| p.owner)
         } else {
             None
         }
@@ -363,6 +375,7 @@ impl Workspace {
             || self.recycle_open()
             || self.whats_new_open()
             || self.welcome_open()
+            || self.projects_open()
     }
 
     /// Whether the page is visible, i.e. the active tab owns it.
@@ -426,6 +439,9 @@ impl Workspace {
         }
         if self.welcome_open() {
             return self.welcome_focus(cx);
+        }
+        if self.projects_open() {
+            return self.projects_focus(cx);
         }
         None
     }
@@ -531,6 +547,7 @@ impl Workspace {
                 PageKind::Home => self.open_home_fresh(true, true, window, cx),
                 PageKind::Settings => self.open_settings(&super::OpenSettings, window, cx),
                 PageKind::Recycle => self.open_recycle(true, window, cx),
+                PageKind::Projects => self.open_projects(true, window, cx),
                 PageKind::WhatsNew | PageKind::Welcome => {}
             }
             return;
@@ -538,6 +555,7 @@ impl Workspace {
         let existing = match kind {
             PageKind::Settings => self.pages.settings.as_ref().map(|p| &p.owner),
             PageKind::Recycle => self.pages.recycle.as_ref().map(|p| &p.owner),
+            PageKind::Projects => self.pages.projects.as_ref().map(|p| &p.owner),
             PageKind::Home | PageKind::WhatsNew | PageKind::Welcome => None,
         };
         if let Some(ix) = existing.and_then(|owner| self.tab_of(owner)) {
@@ -551,6 +569,7 @@ impl Workspace {
             PageKind::Home => self.open_home_fresh(true, true, window, cx),
             PageKind::Settings => self.open_settings(&super::OpenSettings, window, cx),
             PageKind::Recycle => self.open_recycle(true, window, cx),
+            PageKind::Projects => self.open_projects(true, window, cx),
             PageKind::WhatsNew | PageKind::Welcome => return,
         }
         // The page took the tab it opened as the active one: the tab that was shown comes back.
@@ -623,6 +642,7 @@ impl Workspace {
                     || self.recycle_open()
                     || self.whats_new_open()
                     || self.welcome_open()
+                    || self.projects_open()
             })
             .map(|(title, _)| title);
         if let Some(page) = page {

@@ -346,7 +346,7 @@ pub(crate) fn open_explorer_window(
     if let Some(asked) = asked {
         let path = match &asked.target {
             Target::Folder(path) => path.clone(),
-            Target::Home | Target::RecycleBin => home_folder(),
+            Target::Home | Target::RecycleBin | Target::Projects => home_folder(),
         };
         let restored = place
             .and_then(|p| restored_bounds(p, cx))
@@ -361,7 +361,7 @@ pub(crate) fn open_explorer_window(
             asked: match asked.target {
                 Target::Folder(_) if asked.select.is_empty() => AskedFolder::Plain,
                 Target::Folder(_) => AskedFolder::Selecting,
-                Target::Home | Target::RecycleBin => AskedFolder::None,
+                Target::Home | Target::RecycleBin | Target::Projects => AskedFolder::None,
             },
         };
         let wait_for_session = first_window && !loaded && bench.is_none();

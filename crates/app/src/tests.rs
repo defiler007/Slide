@@ -141,6 +141,7 @@ mod project_search;
 mod project_seen;
 mod project_sequences;
 mod project_spoken;
+mod project_start;
 mod project_tables;
 mod project_undo;
 mod project_update;

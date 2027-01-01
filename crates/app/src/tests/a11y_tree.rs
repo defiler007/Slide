@@ -184,7 +184,11 @@ fn every_control_is_named(cx: &mut TestAppContext) {
     let mut opened = Vec::new();
     for page in &pages {
         let t = tree(cx);
-        cx.simulate_a11y_action(node_id(&t, page), gpui::AccessibleAction::Click);
+        // A section of the sidebar may have the same name.
+        let tab = nodes(&t).find(|n| role(n) == "Tab" && label(n) == page);
+        let tab = tab.expect("the page's tab")["accesskit_id"].as_str();
+        let tab = accesskit::NodeId(tab.unwrap().parse().unwrap());
+        cx.simulate_a11y_action(tab, gpui::AccessibleAction::Click);
         let mut seen = std::collections::HashSet::new();
         for _ in 0..30 {
             let settings = tree(cx);

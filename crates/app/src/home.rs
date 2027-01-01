@@ -2359,6 +2359,7 @@ impl Render for HomePage {
                                             "home-open-project",
                                             t!("cmd.open_slide_project").into_owned(),
                                         )
+                                        .selector("home-open-project")
                                         .on_click(cx.listener(
                                             |_, _: &ClickEvent, _, cx| {
                                                 cx.emit(HomeEvent::OpenSlideProject);

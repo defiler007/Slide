@@ -1340,6 +1340,13 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["tags", "labels"]),
     Row::new(
+        (P::SidebarHome, G::Sidebar, 35),
+        "projects-shown",
+        "settings.page_projects",
+        tabs_sidebar::projects_shown,
+    )
+    .words(&["projects", "hide", "sections"]),
+    Row::new(
         (P::SidebarHome, G::Sidebar, 40),
         "recycle-pinned",
         "settings.recycle_pinned",

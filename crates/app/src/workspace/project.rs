@@ -334,6 +334,8 @@ pub(crate) struct ProjectPane {
     pending_open: Option<PathBuf>,
     /// The page of one checklist, without the tree of its project.
     alone: bool,
+    /// What the recent projects were told of this one.
+    remembered: Option<crate::session_state::RecentProject>,
     /// Why such a page has no checklist to show.
     alone_note: Option<String>,
     /// The checklist this page is counted for, among those that show it.
@@ -882,21 +884,26 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(ix) = self.project_tab(&path, cx) {
+            self.activate(ix, window, cx);
+            return;
+        }
+        self.add_project_tab(opener, path, false, window, cx);
+    }
+
+    /// The tab that shows the project or checklist `path`.
+    pub(super) fn project_tab(&self, path: &Path, cx: &App) -> Option<usize> {
         // A folder holds one project: its file may have been renamed since the tab was opened.
         let place = |path: &Path| {
             let folder = path.parent().filter(|_| arke_project::is_slide_path(path));
             arke_core::path::key(folder.unwrap_or(path))
         };
-        let wanted = place(&path);
-        if let Some(ix) = self.tabs.iter().position(|tab| {
+        let wanted = place(path);
+        self.tabs.iter().position(|tab| {
             tab.project
                 .as_ref()
                 .is_some_and(|pane| place(&pane.read(cx).path) == wanted)
-        }) {
-            self.activate(ix, window, cx);
-            return;
-        }
-        self.add_project_tab(opener, path, false, window, cx);
+        })
     }
 
     /// Shows the project page of `path` in a new tab beside tab `opener`: with `alone` that of
@@ -1366,7 +1373,8 @@ impl Workspace {
         }
     }
 
-    /// Opens the selected `.slide` / `.list`, or the current folder as a project.
+    /// Opens the selected `.slide` / `.list`, or the current folder as a project. Asks for one if
+    /// there is none.
     pub(super) fn open_current_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let selected = self.active_view().read(cx).selected_project_document();
         let folder = self
@@ -1394,6 +1402,8 @@ impl Workspace {
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Some(path) = found {
                     this.open_project_here(this.active, path, window, cx);
+                } else {
+                    this.pick_project(window, cx);
                 }
             });
         })
@@ -1718,6 +1728,7 @@ impl ProjectPane {
             pending_scroll: None,
             pending_open: None,
             alone: false,
+            remembered: None,
             alone_note: None,
             list_held: None,
             rename_starting: false,
@@ -2160,7 +2171,7 @@ impl ProjectPane {
                 self.setup_needed =
                     !self.setup_put_off && wants_setup(&loaded.project.state, &actor.account);
                 self.clear_leftovers(&loaded.project.root, actor);
-                self.project = Some(loaded.project);
+                self.take_project(loaded.project, cx);
                 self.sync_numbers();
                 self.read_history(cx);
                 self.guard_library(window, cx);
@@ -10540,6 +10551,24 @@ impl ProjectPane {
             });
         })
         .detach();
+    }
+
+    /// Shows `project` from now on. One just opened, or renamed, goes first in the recent ones,
+    /// unless it is a library.
+    fn take_project(&mut self, project: arke_project::OpenProject, cx: &mut Context<Self>) {
+        let held = self.project.insert(project);
+        let library = held.state.library.is_some();
+        let held = crate::session_state::RecentProject {
+            path: held.root.clone(),
+            name: held.file.name.clone(),
+        };
+        if library || self.remembered.as_ref() == Some(&held) {
+            return;
+        }
+        self.remembered = Some(held.clone());
+        if let Some(store) = SettingsStore::try_global(cx) {
+            store.update(cx, |store, cx| store.remember_project(held, cx));
+        }
     }
 
     fn add_file_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {

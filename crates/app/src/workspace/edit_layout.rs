@@ -97,6 +97,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Preview => Icon::Preview,
         Item::Split => Icon::Split,
         Item::Home => Icon::KfHome,
+        Item::Projects => Icon::SlideProject,
         Item::Favorites => Icon::Pin,
         Item::Shelf => Icon::Shelf,
         Item::ThisPc => Icon::Drive,

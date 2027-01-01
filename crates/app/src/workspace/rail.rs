@@ -737,6 +737,7 @@ impl Sidebar {
         if props.settings_open
             || props.whats_new_open
             || props.welcome_open
+            || props.projects_open
             || ((props.recycle_open || props.home_open) && !can_back)
         {
             // With Settings open, or a page with nothing before it, back closes
@@ -759,6 +760,7 @@ impl Sidebar {
                     this.close_recycle(window, cx);
                     this.close_home(window, cx);
                     this.close_whats_new(window, cx);
+                    this.close_projects(window, cx);
                 }),
             );
             // The layout editor arranges it here too: over Home it found no Back (#1690).
@@ -1013,6 +1015,9 @@ impl Sidebar {
                 Item::Home if !super::sidebar::section_hidden(SidebarSection::Home, cx) => {
                     places.push(self.rail_home(home_open));
                 }
+                Item::Projects if !super::sidebar::section_hidden(SidebarSection::Projects, cx) => {
+                    places.push(self.rail_projects());
+                }
                 Item::Favorites => {
                     let tiles = self.rail_tiles(cx);
                     let pins = self.rail_pins(cx);
@@ -1063,6 +1068,31 @@ impl Sidebar {
             }
         }
         places
+    }
+
+    /// The projects' start page: open (Ctrl or the middle button: in a new tab behind).
+    fn rail_projects(&self) -> AnyElement {
+        use super::pages::PageKind;
+        let open = self.props.projects_open;
+        rail_button(
+            "rail-projects",
+            icon(Icon::SlideProject, open),
+            &t!("settings.page_projects"),
+            open,
+        )
+        .on_click(self.on_window(|this, e: &ClickEvent, window, cx| {
+            if !this.ctrl_clicked_page(PageKind::Projects, e.modifiers(), window, cx) {
+                this.open_projects(false, window, cx);
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Middle,
+            self.on_window(|this, e: &MouseDownEvent, window, cx| {
+                let front = e.modifiers.control;
+                this.open_page_in_background(PageKind::Projects, front, window, cx);
+            }),
+        )
+        .into_any_element()
     }
 
     /// Home: open (Ctrl: in a new tab behind); while it is shown it stays, closing no tab (#581).

@@ -25,8 +25,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use gpui::App;
 use parking_lot::{Mutex, MutexGuard};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::json_store::{self, Parsed};
 use crate::settings::{
@@ -60,11 +60,31 @@ pub(crate) fn in_old_settings(bytes: &[u8]) -> bool {
 /// How many times a drag is told of the shelf ([`SessionState::shelf_hints`]).
 pub(crate) const SHELF_HINTS_MAX: u8 = 3;
 
+/// How many projects are kept.
+const PROJECTS_MAX: usize = 30;
+
+/// A Slide project that was opened.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct RecentProject {
+    /// Its folder.
+    pub(crate) path: PathBuf,
+    /// Its name when it was last read.
+    pub(crate) name: String,
+}
+
 /// What is kept of how Arke was last used.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub(crate) struct SessionState {
     /// Folders visited, newest first (the path bar's list, Ctrl+T, the palette, the jump list).
     pub(crate) recent: Vec<PathBuf>,
+    /// Slide projects opened, the one used last first (the sidebar's Slide Projects section and its
+    /// start page).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) projects: Vec<RecentProject>,
+    /// Folders of projects that were taken out of that list, the last first: a folder visited in one
+    /// of them doesn't bring it back, only opening it does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) projects_removed: Vec<PathBuf>,
     /// Network shares opened (`\\server\share`), the one used last first, at most
     /// [`NET_PLACES_MAX`]: the sidebar's Network section, Home's network cards, and what global
     /// search's auto mode indexes. The ones the user took out of the list are a setting
@@ -108,6 +128,8 @@ impl SessionState {
     fn from_keys(mut keys: serde_json::Map<String, serde_json::Value>) -> Self {
         let mut state = Self::default();
         take(&mut keys, "recent", &mut state.recent);
+        take(&mut keys, "projects", &mut state.projects);
+        take(&mut keys, "projects_removed", &mut state.projects_removed);
         take(&mut keys, "net_places", &mut state.net_places);
         take(&mut keys, "session_windows", &mut state.session_windows);
         take(&mut keys, "window", &mut state.window);
@@ -199,8 +221,33 @@ impl SessionState {
         true
     }
 
-    /// Arke renamed items: the recent folders that are one of them, or inside one, go on to the
-    /// new path (#3045), once each. Returns whether that changed them.
+    /// Puts `project` first in the recent projects, unless remembering folders is off (`on`).
+    /// Returns whether that changed them.
+    pub(crate) fn remember_project(&mut self, project: RecentProject, on: bool) -> bool {
+        if !on || self.projects.first() == Some(&project) {
+            return false;
+        }
+        self.projects
+            .retain(|held| !arke_core::path::same(&held.path, &project.path));
+        self.projects_removed
+            .retain(|path| !arke_core::path::same(path, &project.path));
+        self.projects.insert(0, project);
+        self.projects.truncate(PROJECTS_MAX);
+        true
+    }
+
+    /// Takes the project in the folder `path` out of the recent ones.
+    pub(crate) fn forget_project(&mut self, path: &Path) {
+        self.projects
+            .retain(|held| !arke_core::path::same(&held.path, path));
+        self.projects_removed
+            .retain(|held| !arke_core::path::same(held, path));
+        self.projects_removed.insert(0, path.to_path_buf());
+        self.projects_removed.truncate(PROJECTS_MAX);
+    }
+
+    /// Arke renamed items: the recent folders and projects that are one of them, or inside one, go
+    /// on to the new path (#3045), once each. Returns whether that changed them.
     pub(crate) fn follow_renames(&mut self, renames: &crate::workspace::Renames) -> bool {
         let mut followed = false;
         for path in &mut self.recent {
@@ -212,6 +259,12 @@ impl SessionState {
         if followed {
             let mut seen = std::collections::HashSet::new();
             self.recent.retain(|p| seen.insert(arke_core::path::key(p)));
+        }
+        for project in &mut self.projects {
+            if let Some(new) = renames.rebased(&project.path) {
+                project.path = new;
+                followed = true;
+            }
         }
         followed
     }
@@ -491,6 +544,9 @@ impl SessionKeeper {
         for path in current.recent.iter().rev() {
             changed |= state.remember(path, remember_on);
         }
+        for project in current.projects.iter().rev() {
+            changed |= state.remember_project(project.clone(), remember_on);
+        }
         *current = state;
         drop(current);
         *self.0.written.lock() = written;
@@ -620,13 +676,17 @@ pub(crate) fn save_soon(cx: &mut App) {
     crate::follow_settings::update_jump_list(cx);
 }
 
-/// "Clear history" (the path bar's list and its menu): the recent folders are forgotten, and
-/// written so at once, as any choice the user makes, the jump list's too.
+/// "Clear history" (the path bar's list and its menu): the recent folders and projects are
+/// forgotten, and written so at once, as any choice the user makes, the jump list's too.
 pub(crate) fn clear_recent_folders(cx: &mut App) {
-    SettingsStore::global(cx)
-        .read(cx)
-        .state
-        .change(|st| st.recent.clear());
+    SettingsStore::global(cx).update(cx, |store, cx| {
+        store.state.change(|st| {
+            st.recent.clear();
+            st.projects.clear();
+            st.projects_removed.clear();
+        });
+        cx.notify();
+    });
     save_soon(cx);
 }
 
@@ -1076,6 +1136,31 @@ mod tests {
             !s.remember_share(Path::new(r"\\other\x"), false, &none),
             "off"
         );
+    }
+
+    #[test]
+    fn projects_are_kept_once_with_the_last_first_and_follow_renames() {
+        let named = |path: &str, name: &str| RecentProject {
+            path: p(path),
+            name: name.to_owned(),
+        };
+        let mut s = SessionState::default();
+        assert!(s.remember_project(named(r"C:\a", "A"), true));
+        assert!(s.remember_project(named(r"C:\b", "B"), true));
+        assert!(s.remember_project(named(r"C:\A", "A2"), true));
+        assert_eq!(s.projects, [named(r"C:\A", "A2"), named(r"C:\b", "B")]);
+        assert!(!s.remember_project(named(r"C:\A", "A2"), true), "the same");
+        assert!(!s.remember_project(named(r"C:\c", "C"), false), "off");
+        s.forget_project(Path::new(r"C:\a"));
+        assert_eq!(s.projects, [named(r"C:\b", "B")]);
+        assert_eq!(s.projects_removed, [p(r"C:\a")]);
+        s.remember_project(named(r"C:\a", "A"), true);
+        assert!(s.projects_removed.is_empty(), "opened again");
+        for n in 0..PROJECTS_MAX {
+            s.remember_project(named(&format!(r"C:\{n}"), ""), true);
+        }
+        assert_eq!(s.projects.len(), PROJECTS_MAX);
+        assert!(!s.projects.contains(&named(r"C:\b", "B")));
     }
 
     #[test]

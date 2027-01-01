@@ -81,6 +81,8 @@ pub(crate) struct OpenRequest {
 pub(crate) enum Page {
     Home,
     RecycleBin,
+    /// The start page of Slide Projects.
+    Projects,
 }
 
 impl Page {
@@ -88,6 +90,7 @@ impl Page {
         match self {
             Self::Home => arke_core::takeover::Target::Home,
             Self::RecycleBin => arke_core::takeover::Target::RecycleBin,
+            Self::Projects => arke_core::takeover::Target::Projects,
         }
     }
 }
@@ -209,6 +212,7 @@ pub(crate) fn encode(req: &Request) -> Vec<u8> {
                 None => "",
                 Some(Page::Home) => "home",
                 Some(Page::RecycleBin) => "recycle",
+                Some(Page::Projects) => "projects",
             };
             push_field(&mut w, &utf16(page));
             push_field(&mut w, &utf16(if open.new_window { "new" } else { "" }));
@@ -250,6 +254,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<Request> {
             let page = match fields.next().and_then(as_string).as_deref() {
                 Some("home") => Some(Page::Home),
                 Some("recycle") => Some(Page::RecycleBin),
+                Some("projects") => Some(Page::Projects),
                 _ => None,
             };
             // Absent from older Arkes too.
@@ -409,7 +414,7 @@ mod tests {
                 bench: None,
                 bench_out: None,
                 launched_unix_ms: 0,
-                page: None,
+                page: Some(Page::Projects),
                 new_window: false,
                 from_handler: false,
             }),

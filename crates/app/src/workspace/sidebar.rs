@@ -55,6 +55,7 @@ mod groups;
 mod layout;
 mod menu;
 mod pin_drag;
+mod projects;
 mod sections;
 mod submenu;
 mod tabs;
@@ -352,6 +353,8 @@ pub(super) struct SidebarProps {
     pub(super) whats_new_open: bool,
     /// The welcome page is showing in the active tab: Back closes it, changing nothing.
     pub(super) welcome_open: bool,
+    /// The projects' start page is showing in the active tab: its row is marked, Back closes it.
+    pub(super) projects_open: bool,
     /// A reader covers this tab's folder.
     pub(super) pdf_open: bool,
     /// The open project's folder, whose tree the sidebar follows.
@@ -377,6 +380,7 @@ impl SidebarProps {
             || self.recycle_open
             || self.whats_new_open
             || self.welcome_open
+            || self.projects_open
             || self.pdf_open
     }
 }
@@ -1308,6 +1312,7 @@ impl Workspace {
             settings_open: self.settings_open(),
             whats_new_open: self.whats_new_open(),
             welcome_open: self.welcome_open(),
+            projects_open: self.projects_open(),
             pdf_open: self.pdf_open(),
             project_root: self.project_root(cx),
             view: Some(self.active_view().clone()),

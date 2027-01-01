@@ -134,6 +134,8 @@ pub(crate) fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) 
                     args.own_place = true;
                 }
             }
+            // The start page of Slide Projects: the shortcut the installer makes.
+            Some("--projects") => args.page = Some(Page::Projects),
             // Text to search for; a missing or empty one is ignored.
             Some("--search") => {
                 args.search = it
@@ -327,6 +329,17 @@ mod arg_tests {
         assert_eq!(parse(&["--search"]).search, None);
         assert_eq!(parse(&["--search", " "]).search, None);
         assert_eq!(parse(&[r"C:\work"]).search, None);
+    }
+
+    #[test]
+    fn projects_opens_their_start_page() {
+        let args = parse(&["--projects"]);
+        assert_eq!(args.page, Some(Page::Projects));
+        assert!(args.path.is_none() && !args.new_window);
+        // The installer's shortcuts, one in the Start menu and one on the desktop.
+        let setup = include_str!("../../../installer/slide.iss");
+        let made = setup.matches(r#"Parameters: "--projects""#);
+        assert_eq!(made.count(), 2);
     }
 
     #[test]

@@ -452,12 +452,70 @@ cs.SearchTask=Indexovat názvy souborů a okamžitě najít soubory kdekoli v to
 cs.AddingSearch=Nastavuje se hledání v tomto počítači...
 #endif
 
+; The tasks that make a shortcut in the Start menu; Inno Setup only has words for the desktop.
+en.StartIcon=Create a Start menu shortcut
+#if ZhTw
+zhtw.StartIcon=建立「開始」功能表捷徑
+#endif
+#if ZhCn
+zhcn.StartIcon=创建“开始”菜单快捷方式
+#endif
+#if LangJa
+ja.StartIcon=スタート メニューにショートカットを作成する
+#endif
+#if LangDe
+de.StartIcon=Verknüpfung im Startmenü erstellen
+#endif
+#if LangEs
+es.StartIcon=Crear un acceso directo en el menú Inicio
+#endif
+#if LangPtBr
+ptbr.StartIcon=Criar um atalho no menu Iniciar
+#endif
+#if LangRu
+ru.StartIcon=Создать ярлык в меню «Пуск»
+#endif
+#if LangFr
+fr.StartIcon=Créer un raccourci dans le menu Démarrer
+#endif
+#if LangKo
+ko.StartIcon=시작 메뉴에 바로 가기 만들기
+#endif
+#if LangTh
+th.StartIcon=สร้างทางลัดในเมนูเริ่ม
+#endif
+#if LangVi
+vi.StartIcon=Tạo lối tắt trong menu Start
+#endif
+#if LangIt
+it.StartIcon=Crea un collegamento nel menu Start
+#endif
+#if LangPl
+pl.StartIcon=Utwórz skrót w menu Start
+#endif
+#if LangUk
+uk.StartIcon=Створити ярлик у меню «Пуск»
+#endif
+#if LangSk
+sk.StartIcon=Vytvoriť odkaz v ponuke Štart
+#endif
+#if LangCs
+cs.StartIcon=Vytvořit zástupce v nabídce Start
+#endif
+
 [Tasks]
 ; On a first install only, as the shortcuts: later it is turned on and off under Settings > Search.
-Name: "searchservice"; Description: "{cm:SearchTask}"; Flags: unchecked
-; Shortcuts are made on a first install only (`Updating`, #1712): Setup would otherwise tick this
-; again as the last install left it and bring back a shortcut the user deleted or moved.
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "searchservice"; Description: "{cm:SearchTask}"; Flags: unchecked; Check: OffersSlide
+; Shortcuts are made on a first install only (`Updating`, #1712): Setup would otherwise tick these
+; again as the last install left them and bring back a shortcut the user deleted or moved. Those of
+; Slide Projects and Slide Reports, which are as old as each other, are also asked for on the update
+; that brings them to a Slide without them; one that runs unseen takes them as they are here.
+Name: "starticon"; Description: "{cm:StartIcon}"; GroupDescription: "Slide"; Check: OffersSlide
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "Slide"; Flags: unchecked; Check: OffersSlide
+Name: "projectsstarticon"; Description: "{cm:StartIcon}"; GroupDescription: "Slide Projects"; Check: OffersReports
+Name: "projectsdesktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "Slide Projects"; Flags: unchecked; Check: OffersReports
+Name: "reportsstarticon"; Description: "{cm:StartIcon}"; GroupDescription: "Slide Reports"; Check: OffersReports
+Name: "reportsdesktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "Slide Reports"; Flags: unchecked; Check: OffersReports
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "slide.exe.new"; Flags: ignoreversion; AfterInstall: PutNewIn
@@ -481,11 +539,16 @@ Type: dirifempty; Name: "{app}"
 ; these, Arke shares the taskbar button of its windows (#589).
 ; An update makes none (`Updating`): one the user deleted stays deleted, one they moved stays where
 ; it is, and one that is there isn't touched (it points at the same slide.exe).
-Name: "{autoprograms}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defiler007.Slide"; Check: IsFirstInstall
+Name: "{autoprograms}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defiler007.Slide"; Tasks: starticon; Check: IsFirstInstall
 Name: "{autodesktop}\Slide"; Filename: "{app}\slide.exe"; AppUserModelID: "defiler007.Slide"; Tasks: desktopicon; Check: IsFirstInstall
+; Slide on the start page of its projects, with the second icon of slide.exe. It has no id of its own:
+; with Slide's, Windows could take it for the shortcut of Slide's windows.
+Name: "{autoprograms}\Slide Projects"; Filename: "{app}\slide.exe"; Parameters: "--projects"; IconFilename: "{app}\slide.exe"; IconIndex: 1; Tasks: projectsstarticon; Check: BringsProjects
+Name: "{autodesktop}\Slide Projects"; Filename: "{app}\slide.exe"; Parameters: "--projects"; IconFilename: "{app}\slide.exe"; IconIndex: 1; Tasks: projectsdesktopicon; Check: BringsProjects
 ; Also on the update that brings Slide Reports to a Slide without it. Its id is `APP_ID` in
 ; reports/app/src/main.rs.
-Name: "{autoprograms}\Slide Reports"; Filename: "{app}\slide-reports.exe"; AppUserModelID: "slide.reports"; Check: BringsReports
+Name: "{autoprograms}\Slide Reports"; Filename: "{app}\slide-reports.exe"; AppUserModelID: "slide.reports"; Tasks: reportsstarticon; Check: BringsReports
+Name: "{autodesktop}\Slide Reports"; Filename: "{app}\slide-reports.exe"; AppUserModelID: "slide.reports"; Tasks: reportsdesktopicon; Check: BringsReports
 
 [Registry]
 ; All users only (#451): "Open folders in Arke" points folders at Arke's COM class from HKCU, but a
@@ -675,6 +738,12 @@ begin
   Result := NewReports and FileExists(Reports);
 end;
 
+{ For [Icons]. }
+function BringsProjects: Boolean;
+begin
+  Result := IsFirstInstall or BringsReports;
+end;
+
 { For [Run]: the tasks of the first install come back on an update. }
 function AddsSearch: Boolean;
 begin
@@ -697,13 +766,25 @@ begin
     or not RegKeyExists(HKCR, Owner);
 end;
 
-{ An update has nothing to ask on the tasks page: its tasks are for a first install only. The page
-  would offer the boxes ticked as the last install left them (#1712). Nor does it ask for
-  the folder: Setup itself leaves that page out only when the id is the same. }
+{ For [Tasks], which are listed before `Updating` is known. }
+function OffersSlide: Boolean;
+begin
+  Result := not RegKeyExists(HKA, UninstallKey) and (OldFolder(HKA) = '');
+end;
+
+{ For [Tasks]. }
+function OffersReports: Boolean;
+begin
+  Result := OffersSlide or not FileExists(AddBackslash(WizardDirValue) + 'slide-reports.exe');
+end;
+
+{ An update has nothing to ask on the tasks page, unless it brings Slide Reports: the tasks are for a
+  first install only. The page would offer the boxes ticked as the last install left them (#1712).
+  Nor does it ask for the folder: Setup itself leaves that page out only when the id is the same. }
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := (PageID = wpSelectTasks) and RegKeyExists(HKA, UninstallKey)
-    or ((PageID = wpSelectTasks) or (PageID = wpSelectDir)) and (OldFolder(HKA) <> '');
+  Result := (PageID = wpSelectTasks) and not OffersReports
+    or (PageID = wpSelectDir) and (OldFolder(HKA) <> '');
 end;
 
 { Arke's updater passes /LAUNCH so the new version starts when the silent update is done. }
@@ -929,7 +1010,10 @@ begin
   if not NewReports then
     Exit;
   ForgetFileType('{#ReportClass}', '.slidereport');
+  DeleteFile(ExpandConstant('{autoprograms}\Slide Projects.lnk'));
+  DeleteFile(ExpandConstant('{autodesktop}\Slide Projects.lnk'));
   DeleteFile(ExpandConstant('{autoprograms}\Slide Reports.lnk'));
+  DeleteFile(ExpandConstant('{autodesktop}\Slide Reports.lnk'));
   DeleteFile(ExpandConstant('{app}\slide-reports-licenses.md'));
   DeleteFile(Reports);
 end;

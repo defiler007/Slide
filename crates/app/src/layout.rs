@@ -106,6 +106,8 @@ pub(crate) enum Item {
     Preview,
     Split,
     Home,
+    /// Slide's projects: their start page, and the ones used last.
+    Projects,
     /// The favorites: their tiles and their list.
     Favorites,
     /// The Recycle Bin's row, under the favorites as built (#1026).
@@ -145,6 +147,7 @@ impl Region {
             ],
             Self::Sidebar => &[
                 Item::Home,
+                Item::Projects,
                 Item::Favorites,
                 Item::RecycleBin,
                 Item::Shelf,
@@ -204,7 +207,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 27] = [
+    pub(crate) const ALL: [Self; 28] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -225,6 +228,7 @@ impl Item {
         Self::Preview,
         Self::Split,
         Self::Home,
+        Self::Projects,
         Self::Favorites,
         Self::RecycleBin,
         Self::Shelf,
@@ -257,6 +261,7 @@ impl Item {
             Self::Preview => "preview",
             Self::Split => "split",
             Self::Home => "home",
+            Self::Projects => "projects",
             Self::Favorites => "favorites",
             Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
@@ -285,6 +290,7 @@ impl Item {
                 Region::PaneTools
             }
             Self::Home
+            | Self::Projects
             | Self::Favorites
             | Self::RecycleBin
             | Self::Shelf
@@ -333,6 +339,7 @@ impl Item {
             Self::Preview => t!("layout.preview"),
             Self::Split => t!("layout.split"),
             Self::Home => t!("home.title"),
+            Self::Projects => t!("settings.page_projects"),
             Self::Favorites => t!("sidebar.favorites"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
@@ -347,6 +354,7 @@ impl Item {
     pub(crate) const fn section(self) -> Option<SidebarSection> {
         Some(match self {
             Self::Home => SidebarSection::Home,
+            Self::Projects => SidebarSection::Projects,
             Self::Favorites => SidebarSection::Favorites,
             Self::RecycleBin => SidebarSection::RecycleBin,
             Self::Shelf => SidebarSection::Shelf,
@@ -361,6 +369,7 @@ impl Item {
     pub(crate) const fn of_section(section: SidebarSection) -> Self {
         match section {
             SidebarSection::Home => Self::Home,
+            SidebarSection::Projects => Self::Projects,
             SidebarSection::Favorites => Self::Favorites,
             SidebarSection::RecycleBin => Self::RecycleBin,
             SidebarSection::Shelf => Self::Shelf,
@@ -1055,6 +1064,7 @@ mod tests {
             sections(&s),
             [
                 Item::Home,
+                Item::Projects,
                 Item::ThisPc,
                 Item::Favorites,
                 Item::Network,
@@ -1109,13 +1119,14 @@ mod tests {
             ],
             ..Settings::default()
         };
-        // Home, Favorites, the Recycle Bin, the Shelf, This PC and Tags weren't
+        // Home, Slide Projects, Favorites, the Recycle Bin, the Shelf, This PC and Tags weren't
         // named: Home goes first (nothing before it), the others after the one before them in
         // the built-in order (as an order stored before 0.13 brings the new sections in).
         assert_eq!(
             keys(&order(Region::Sidebar, &s)),
             [
                 "home",
+                "projects",
                 "favorites",
                 "recycle_bin",
                 "shelf",
@@ -1239,7 +1250,7 @@ mod tests {
         );
         assert_eq!(
             keys(&order(Region::Sidebar, &s))[..3],
-            ["home", "shelf", "favorites"]
+            ["home", "projects", "shelf"]
         );
         // What screen readers are told.
         assert_eq!(

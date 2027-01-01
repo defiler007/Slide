@@ -265,6 +265,12 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::OpenSlideProject
     ),
     command!(
+        "slide_projects",
+        WORKSPACE,
+        [],
+        crate::workspace::ShowSlideProjects
+    ),
+    command!(
         "duplicate_tab",
         WORKSPACE,
         [],

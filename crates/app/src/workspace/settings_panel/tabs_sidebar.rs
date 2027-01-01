@@ -211,6 +211,22 @@ pub(super) fn home_shown(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
     )
 }
 
+pub(super) fn projects_shown(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::SlideProject,
+        t!("settings.page_projects"),
+        None,
+        switch(
+            "projects-shown",
+            !p.s.is_hidden(SidebarSection::Projects),
+            |st| {
+                let hidden = st.is_hidden(SidebarSection::Projects);
+                st.set_hidden(SidebarSection::Projects, !hidden);
+            },
+        ),
+    )
+}
+
 /// One part's switch under [`home_shown`]: dimmed while Home is off, which switching the last part
 /// off does too. Switching on a part the sidebar hides shows it there again
 /// (`Settings::set_home_shows`).

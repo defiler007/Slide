@@ -2243,7 +2243,7 @@ fn reopen_in_explorer(target: &Target, select: &[String]) {
             None => (folder.clone(), false),
         },
         Target::RecycleBin => (PathBuf::from("shell:RecycleBinFolder"), false),
-        Target::Home => return,
+        Target::Home | Target::Projects => return,
     };
     if let Err(err) = reveal_in_explorer(&path, select) {
         log::info!("takeover: early: File Explorer did not start either: {err}");

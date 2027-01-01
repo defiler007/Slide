@@ -226,6 +226,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
         current(cx).sidebar_order,
         [
             "home",
+            "projects",
             "this_pc",
             "favorites",
             "recycle_bin",
@@ -238,7 +239,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     assert_eq!(cursor(cx).as_deref(), Some("section-this-pc-header"));
 
     // The Shelf and the Recycle Bin, in the bottom row, aren't among them.
-    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 1, 6)));
+    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 2, 7)));
     assert!(drawn(cx, "sidebar-foot") && current(cx).sidebar_foot.is_none());
     // Back down: the built-in order again, nothing stored.
     cx.simulate_keystrokes("alt-shift-down");
@@ -256,6 +257,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
         current(cx).sidebar_order,
         [
             "home",
+            "projects",
             "favorites",
             "recycle_bin",
             "shelf",
@@ -265,7 +267,7 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "tags"
         ]
     );
-    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 4, 6)));
+    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 5, 7)));
     assert!(drawn(cx, "sidebar-places-below"));
     assert!(bounds(cx, "tags-header").top() > bounds(cx, "tabs-header").top());
     // Right under the tabs, with the free room below it (#1091).

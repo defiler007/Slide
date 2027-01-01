@@ -107,7 +107,7 @@ pub(crate) struct RemovedFavorite {
     default_tiles: bool,
 }
 
-/// A sidebar section. Favorites, This PC, Network and Tags collapse to their
+/// A sidebar section. Slide Projects, Favorites, This PC, Network and Tags collapse to their
 /// heading; Home and the Recycle Bin (their rows) never collapse, nor do the tabs. Every one but
 /// the tabs can be hidden (#323); the tiles belong to Favorites. The Shelf hides but doesn't
 /// collapse here: its own row opens and closes its items.
@@ -115,6 +115,8 @@ pub(crate) struct RemovedFavorite {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SidebarSection {
     Home,
+    /// Slide's projects: their start page, and the ones used last.
+    Projects,
     Favorites,
     ThisPc,
     Network,
@@ -2249,6 +2251,25 @@ impl SettingsStore {
         {
             cx.notify();
         }
+    }
+
+    /// A Slide project was opened: it goes first in the recent ones, in the session state (written
+    /// with the session, not now). What shows them is notified when that changed them.
+    pub(crate) fn remember_project(
+        &mut self,
+        project: crate::session_state::RecentProject,
+        cx: &mut Context<Self>,
+    ) {
+        let on = self.settings.remember_folders;
+        if self.state.change_if(|st| st.remember_project(project, on)) {
+            cx.notify();
+        }
+    }
+
+    /// Takes the Slide project in the folder `path` out of the recent ones.
+    pub(crate) fn forget_project(&self, path: &Path, cx: &mut Context<Self>) {
+        self.state.change(|st| st.forget_project(path));
+        cx.notify();
     }
 
     /// Takes a share out of the Network list for good: out of the list (the session's) and into
