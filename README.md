@@ -42,7 +42,7 @@ Not sure which one? Most PCs are x64. Needs Windows 10 version 1809, Windows Ser
 </div>
 
 > [!IMPORTANT]
-> Slide is published only on [GitHub Releases](https://github.com/defiler007/Slide/releases) from this repository. It is a modified distribution of [Arke](https://github.com/Koimsurai/Arke), not the official Koimsurai release. Other download sites are not run from here. `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/defiler007/Slide/issues/1034) aimed at the upstream project. Every release lists SHA-256 checksums to check against, and Slide never asks for administrator rights when it first starts.
+> Slide is published only on [GitHub Releases](https://github.com/defiler007/Slide/releases) from this repository and on [igtoolbox.com](https://igtoolbox.com). It is a modified distribution of [Arke](https://github.com/Koimsurai/Arke), not the official Koimsurai release. Other download sites are not run from here. `arke-explorer.com` and `github.com/arke-file-explorer` [serve malware](https://github.com/defiler007/Slide/issues/1034) aimed at the upstream project. Every release lists SHA-256 checksums to check against, and Slide never asks for administrator rights when it first starts.
 
 <table align="center">
   <tr>
@@ -242,7 +242,8 @@ products Windows Security lists and whether they are on, the antivirus file syst
 drive's type, file system, Dev Drive, BitLocker lock and free space (labels hidden). You see the exact
 text before anything is sent. If Slide won't start, the log is `%LOCALAPPDATA%\Slide\slide.log` (on
 Linux, `~/.local/state/slide/slide.log`). Ideas and wording corrections are welcome as
-[issues](https://github.com/defiler007/Slide/issues) too.
+[issues](https://github.com/defiler007/Slide/issues) too. Without a GitHub account, write to
+[support@igtoolbox.com](mailto:support@igtoolbox.com).
 
 ## Supporting the project
 

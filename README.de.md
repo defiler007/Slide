@@ -42,7 +42,7 @@ Nicht sicher, welche Version? Die meisten PCs sind x64. Erforderlich ist Windows
 </div>
 
 > [!IMPORTANT]
-> Slide wird nur auf den [GitHub Releases](https://github.com/defiler007/Slide/releases) dieses Repositorys veröffentlicht. Es ist eine veränderte Ausgabe von [Arke](https://github.com/Koimsurai/Arke), nicht die offizielle Koimsurai-Version. Andere Download-Seiten werden von hier aus nicht betrieben. `arke-explorer.com` und `github.com/arke-file-explorer` [verbreiten Schadsoftware](https://github.com/defiler007/Slide/issues/1034), die sich gegen das Ursprungsprojekt richtet. Zu jedem Release gibt es SHA-256-Prüfsummen zum Abgleichen, und Slide verlangt beim ersten Start nie Administratorrechte.
+> Slide wird nur auf den [GitHub Releases](https://github.com/defiler007/Slide/releases) dieses Repositorys und auf [igtoolbox.com](https://igtoolbox.com) veröffentlicht. Es ist eine veränderte Ausgabe von [Arke](https://github.com/Koimsurai/Arke), nicht die offizielle Koimsurai-Version. Andere Download-Seiten werden von hier aus nicht betrieben. `arke-explorer.com` und `github.com/arke-file-explorer` [verbreiten Schadsoftware](https://github.com/defiler007/Slide/issues/1034), die sich gegen das Ursprungsprojekt richtet. Zu jedem Release gibt es SHA-256-Prüfsummen zum Abgleichen, und Slide verlangt beim ersten Start nie Administratorrechte.
 
 <table align="center">
   <tr>

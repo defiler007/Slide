@@ -251,6 +251,13 @@ fn about_legal() -> AnyElement {
                 ))),
         )
         .child(
+            crate::components::Link::new("about-website", crate::build_info::WEBSITE.0)
+                .key_stop()
+                .on_click(|_, _, cx| {
+                    super::super::update_page::open_url(crate::build_info::WEBSITE.1, cx);
+                }),
+        )
+        .child(
             crate::components::Link::new("about-source", t!("settings.source_code").into_owned())
                 .key_stop()
                 .on_click(|_, _, cx| {

@@ -42,7 +42,7 @@ Vous hésitez ? La plupart des PC sont en x64. Il faut Windows 10 version 1809, 
 </div>
 
 > [!IMPORTANT]
-> Slide n'est publié que sur les [GitHub Releases](https://github.com/defiler007/Slide/releases) de ce dépôt. C'est une distribution modifiée d'[Arke](https://github.com/Koimsurai/Arke), pas la version officielle de Koimsurai. Les autres sites de téléchargement ne sont pas gérés depuis ici. `arke-explorer.com` et `github.com/arke-file-explorer` [diffusent des logiciels malveillants](https://github.com/defiler007/Slide/issues/1034) visant le projet d'origine. Chaque version est accompagnée de sommes de contrôle SHA-256 pour vérifier, et Slide ne demande jamais les droits d'administrateur au premier lancement.
+> Slide n'est publié que sur les [GitHub Releases](https://github.com/defiler007/Slide/releases) de ce dépôt et sur [igtoolbox.com](https://igtoolbox.com). C'est une distribution modifiée d'[Arke](https://github.com/Koimsurai/Arke), pas la version officielle de Koimsurai. Les autres sites de téléchargement ne sont pas gérés depuis ici. `arke-explorer.com` et `github.com/arke-file-explorer` [diffusent des logiciels malveillants](https://github.com/defiler007/Slide/issues/1034) visant le projet d'origine. Chaque version est accompagnée de sommes de contrôle SHA-256 pour vérifier, et Slide ne demande jamais les droits d'administrateur au premier lancement.
 
 <table align="center">
   <tr>

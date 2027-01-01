@@ -42,7 +42,7 @@ Renderizado por GPU, escrito en Rust, un único exe pequeño.</p>
 </div>
 
 > [!IMPORTANT]
-> Slide solo se publica en [GitHub Releases](https://github.com/defiler007/Slide/releases) de este repositorio. Es una distribución modificada de [Arke](https://github.com/Koimsurai/Arke), no la versión oficial de Koimsurai. Los demás sitios de descarga no se gestionan desde aquí. `arke-explorer.com` y `github.com/arke-file-explorer` [distribuyen malware](https://github.com/defiler007/Slide/issues/1034) dirigido al proyecto original. Cada versión incluye sumas SHA-256 para comprobarlo, y Slide nunca pide permisos de administrador al abrirse por primera vez.
+> Slide solo se publica en [GitHub Releases](https://github.com/defiler007/Slide/releases) de este repositorio y en [igtoolbox.com](https://igtoolbox.com). Es una distribución modificada de [Arke](https://github.com/Koimsurai/Arke), no la versión oficial de Koimsurai. Los demás sitios de descarga no se gestionan desde aquí. `arke-explorer.com` y `github.com/arke-file-explorer` [distribuyen malware](https://github.com/defiler007/Slide/issues/1034) dirigido al proyecto original. Cada versión incluye sumas SHA-256 para comprobarlo, y Slide nunca pide permisos de administrador al abrirse por primera vez.
 
 <table align="center">
   <tr>

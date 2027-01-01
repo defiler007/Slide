@@ -12,6 +12,8 @@ pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
 pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
 /// Where Arke's source code is published (Settings › About › Source code).
 pub(crate) const SOURCE_URL: &str = "https://github.com/defiler007/Slide";
+/// Slide's own page, and what Settings › About calls it.
+pub(crate) const WEBSITE: (&str, &str) = ("igtoolbox.com", "https://igtoolbox.com");
 /// Whose Arke is, in Settings › About; the same words in every language (NOTICE, section 7(b)).
 pub(crate) const COPYRIGHT: &str = "Copyright (C) 2026 Koimsurai";
 /// Whose the changes are that make Slide of it.

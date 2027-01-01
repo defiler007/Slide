@@ -866,6 +866,11 @@ fn the_about_star_button_only_opens_github(cx: &mut TestAppContext) {
 
     click(cx, "about-star");
     assert_eq!(opened_urls(cx), [crate::build_info::SOURCE_URL]);
+    click(cx, "about-website");
+    assert_eq!(
+        opened_urls(cx).last().map(String::as_str),
+        Some("https://igtoolbox.com")
+    );
     assert_eq!(settings(cx), before, "no setting changes");
 }
 

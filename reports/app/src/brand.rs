@@ -110,6 +110,7 @@ fn info() -> AboutInfo {
                 Built on WordCraft, the word processor of the ArtCraft team.";
     AboutInfo::new(NAME, what, VERSION)
         .links([
+            AboutLink::new("igtoolbox.com", "https://igtoolbox.com"),
             AboutLink::new(
                 "Slide: github.com/defiler007/Slide",
                 "https://github.com/defiler007/Slide",

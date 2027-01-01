@@ -12,7 +12,7 @@ Only the latest release is supported.
 ## Official downloads
 
 Slide is published only on [GitHub Releases](https://github.com/defiler007/Slide/releases) from
-this repository. It is a modified distribution of [Arke](https://github.com/Koimsurai/Arke), not
+this repository and on [igtoolbox.com](https://igtoolbox.com). It is a modified distribution of [Arke](https://github.com/Koimsurai/Arke), not
 the official Koimsurai release. Other sites and repositories that offer Slide aren't run from
 here, and their packages don't match these releases. The ones at
 `arke-explorer.com` and `github.com/arke-file-explorer`

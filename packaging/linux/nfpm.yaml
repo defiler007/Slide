@@ -17,13 +17,13 @@ version_schema: semver
 release: "1"
 section: utils
 priority: optional
-maintainer: Koimsurai <132542914+Koimsurai@users.noreply.github.com>
+maintainer: Slide contributors <support@igtoolbox.com>
 description: |-
   A file manager that never freezes
   GPU-rendered and written in Rust, with tabs, a preview pane and fast search;
   disks, networks and big folders never hold up the window.
-vendor: Koimsurai
-homepage: https://github.com/defiler007/Slide
+vendor: igtoolbox.com
+homepage: https://igtoolbox.com
 license: AGPL-3.0-only
 
 contents:
@@ -194,4 +194,4 @@ overrides:
       - "gst-libav: playing more kinds of video (H.264, H.265...)"
 
 archlinux:
-  packager: Koimsurai <132542914+Koimsurai@users.noreply.github.com>
+  packager: Slide contributors <support@igtoolbox.com>

@@ -42,7 +42,7 @@ GPU レンダリング、Rust 製、小さな exe 1 つ。</p>
 </div>
 
 > [!IMPORTANT]
-> Slide は、このリポジトリの [GitHub Releases](https://github.com/defiler007/Slide/releases) だけで公開しています。[Arke](https://github.com/Koimsurai/Arke) を改変した配布物で、Koimsurai の公式リリースではありません。ほかのダウンロードサイトはここでは運営していません。`arke-explorer.com` と `github.com/arke-file-explorer` は、上流プロジェクトを狙った[マルウェアを配布しています](https://github.com/defiler007/Slide/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、Slide が初回起動時に管理者権限を求めることはありません。
+> Slide は、このリポジトリの [GitHub Releases](https://github.com/defiler007/Slide/releases) と [igtoolbox.com](https://igtoolbox.com) だけで公開しています。[Arke](https://github.com/Koimsurai/Arke) を改変した配布物で、Koimsurai の公式リリースではありません。ほかのダウンロードサイトはここでは運営していません。`arke-explorer.com` と `github.com/arke-file-explorer` は、上流プロジェクトを狙った[マルウェアを配布しています](https://github.com/defiler007/Slide/issues/1034)。各リリースには確認用の SHA-256 チェックサムがあります。また、Slide が初回起動時に管理者権限を求めることはありません。
 
 <table align="center">
   <tr>

@@ -43,7 +43,7 @@ const LOG_BYTES: usize = 128 * 1024;
 const MAX_PASTE: usize = 55_000;
 
 /// Where a report can also be sent, for people without a GitHub account.
-const SUPPORT_EMAIL: &str = "service@koimsurai.com";
+const SUPPORT_EMAIL: &str = "support@igtoolbox.com";
 
 /// Result of the last action, shown in the card: a message or the error text.
 #[derive(Clone, Default)]
