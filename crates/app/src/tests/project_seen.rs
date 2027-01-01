@@ -6,10 +6,12 @@
 
 use super::kit::{bounds, change, settle};
 use super::pictures::{Eye, What};
+use super::project_key_windows::go;
 use super::project_library::right_click;
 use super::project_tables::Sheet;
 use super::projects::{
-    let_refresh, open_ready_project, press_drawn, project_actor, ready_project, wait_for_row,
+    first_step, let_refresh, open_planning, open_ready_project, planning_list, press_drawn,
+    project_actor, ready_project, wait_for_row,
 };
 use super::*;
 use crate::settings::{DarkShade, ThemeMode};
@@ -180,4 +182,34 @@ fn the_tick_of_who_signed_is_seen(cx: &mut TestAppContext) {
         press_drawn(cx, "project-row-marked.txt".into());
         is_seen_in_the_tree(eye, cx, (1, 3.), is_tick);
     });
+}
+
+/// What is below the steps goes along with them where it would leave them no room.
+#[gpui::test]
+fn large_text_leaves_the_steps_their_room(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let project = ready_project(dir.path(), "Large");
+    let step = first_step(&planning_list(&project)).id;
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+    cx.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(700.)));
+    open_planning(cx, &step);
+    let fixed = bounds(cx, "project-body");
+    assert!(bounds(cx, "project-history").top() >= fixed.bottom());
+    theme::set_text_size(Some(200));
+    cx.update(|window, _| window.refresh());
+    settle(cx);
+    let (body, history) = (bounds(cx, "project-body"), bounds(cx, "project-history"));
+    let close = bounds(cx, "project-close-corner");
+    cx.update(|window, _| window.activate_window());
+    go(cx, "project-close-corner");
+    settle(cx);
+    let reached = bounds(cx, "project-close-corner");
+    theme::set_text_size(None);
+    assert!(body.bottom() > gpui::px(650.), "{body:?}");
+    assert!(close.top() > history.top());
+    assert!(
+        reached.bottom() <= body.bottom(),
+        "the keyboard is out of view"
+    );
+    assert_eq!(history.left(), close.left(), "both begin at the edge");
 }

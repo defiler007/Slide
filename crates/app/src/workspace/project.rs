@@ -3565,7 +3565,7 @@ impl ProjectPane {
         let split = (!self.alone).then(|| self.render_tree_split(cx));
         let filling = self.file_preview_open(cx);
         let content = self.render_content(window, cx);
-        let parts: Vec<AnyElement> = self
+        let mut parts: Vec<AnyElement> = self
             .project_warnings(cx)
             .into_iter()
             .chain(self.trial_line(cx))
@@ -3576,7 +3576,17 @@ impl ProjectPane {
         let menu = self.render_tree_menu(cx);
         let flyout = self.render_tree_flyout(cx);
         let history_footer = self.checklist.is_some().then(|| self.history_footer(cx));
-        let close = self.close_bar(cx);
+        let mut below = vec![];
+        below.extend(history_footer);
+        below.push(self.close_bar(cx));
+        // With large text it would leave the steps hardly any room. The lowest window there can be
+        // has enough for text of the usual size.
+        let height = theme::scaled_px(480.) * (theme::text_size_pct() as f32 / 100.);
+        if self.checklist.is_some() && !filling && window.viewport_size().height < height {
+            let below = std::mem::take(&mut below);
+            let below = div().flex_none().mx(-theme::s_16()).children(below);
+            parts.push(below.into_any_element());
+        }
 
         body = body.child(self.menu_bar(cx)).child(
             div()
@@ -3659,8 +3669,7 @@ impl ProjectPane {
                                         ))
                                 }),
                         )
-                        .children(history_footer)
-                        .child(close),
+                        .children(below),
                 )
                 .children(split),
         );
