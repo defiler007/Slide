@@ -141,6 +141,8 @@ struct Search {
     hidden_steps: HashSet<String>,
     /// What rules hide in tables.
     hidden_cells: arke_project::Hidden,
+    /// A checklist cannot be read.
+    lacks: bool,
     /// What rules hide is not to be found.
     hides: bool,
     /// How the numbers of tables are written.
@@ -197,6 +199,7 @@ impl Search {
             .flat_map(|(_, list)| table_steps(list))
             .collect();
         arke_project::Book::of_lists(lists.iter().map(|(_, list)| *list))
+            .with_unread(self.lacks)
             .work_out(&steps, &self.hidden_cells)
     }
 
@@ -469,6 +472,7 @@ impl ProjectPane {
             },
             hidden_steps,
             hidden_cells: judged.cells().clone(),
+            lacks: !self.lists_unread.is_empty(),
             hides: hide,
             numbers: self.tables.numbers(),
             fs: Arc::clone(&self.fs),

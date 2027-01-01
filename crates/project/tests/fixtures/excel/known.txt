@@ -208,34 +208,12 @@ shown	1E21	general	1000000000000000000000
 shown	3.14159265358979	general	3.1415926536
 shown	99999999999.5	general	99999999999.5
 #
-# FAULT: COUNTIF and the other functions with criteria go by the last bits of a number that is worked
-# out: 4.35*100 is less than 435 for them. It would have to be changed in the engine.
-AGREE	=COUNTIF(A10:A11,"<435")	n 1.0
-AGREE	=COUNTIF(A10:A11,">=435")	n 1.0
-AGREE	=COUNTIF(A1:A26,1.21)	n 1.0
-AGREE	=COUNTIF(A1:A26,435)	n 1.0
-AGREE	=COUNTIF(A1:A26,99.9)	n 1.0
-AGREE	=COUNTIF(A25:A26,"<"&A26)	n 1.0
-AGREE	=COUNTIF(A25:A26,"<99.9")	n 1.0
-AGREE	=COUNTIF(A25:A26,">=99.9")	n 1.0
-AGREE	=SUMIFS(A10:A11,A10:A11,435)	n 435.0
-AGREE	=XLOOKUP(1.21,A12:A13,A17:A18)	n 5e-17
-#
-# FAULT: a place or a length that is worked out is cut off by its last bits: (0.1+0.7)*10 is 7 and not
-# 8.
-AGREE	=DATE(2026,1,A10)-DATE(2025,12,31)	n 434.0
-AGREE	=INDEX(A1:A26,(0.1+0.7)*10)=A8	b FALSE
-AGREE	=LEFT("abcdefghij",(0.1+0.7)*10)	t abcdefg
-#
-# FAULT: CONCAT and TEXTJOIN write the numbers of a range with more digits than they have.
-AGREE	=CONCAT(A10:A11)	t 434.99999999999994435
-AGREE	=TEXTJOIN(",",TRUE,A8:A11)	t 0.30000000000000004,0.3,434.99999999999994,435
-#
 # Numbers within a text have a point, whatever the style of the one who looks: the same for
 # everyone.
 AGREE	="is "&A12&"!"	t is 1.21!
 AGREE	=A8&""	t 0.3
 AGREE	=CONCAT(A8,A10)	t 0.3435
+AGREE	=TEXTJOIN(",",TRUE,A8:A11)	t 0.3,0.3,435,435
 #
 # Nothing or nearly nothing: the last bits of a sum, which a cell shows as 0 and which are 0 in a
 # comparison.
@@ -263,6 +241,7 @@ SUMS	=SUMIF(E1:E6,0)	n 5.55111512312578e-17
 SUMS	=VAR(B1:B3)	n 0.0
 #
 # A search finds 0.1+0.2 as 0.3, by the 15 digits of a number. Excel does not find it.
+AGREE	=XLOOKUP(1.21,A12:A13,A17:A18)	n 5e-17
 SUMS	=1E308*10	e #NUM!
 SUMS	=MATCH(0.1+0.2,D4:D10,0)	n 4.0
 SUMS	=MATCH(0.3,E1:E5,0)	n 1.0
@@ -281,25 +260,13 @@ ROUNDING	=MOD(A1,0.1)	n 0.0
 ROUNDING	=MROUND(A39,5)	n 0.0
 SCALAR	=MOD(7,A5)	n 0.0
 #
-# FAULT: XLOOKUP for the next smaller or larger value takes empty cells for 0.
-NEAREST	=XLOOKUP("",G1:G9,F1:F9,"none",-1)	n 6.0
-NEAREST	=XLOOKUP("0",G1:G9,F1:F9,"none",-1)	n 6.0
-NEAREST	=XLOOKUP(-1,E1:E9,F1:F9,"none",1)	n 7.0
-NEAREST	=XLOOKUP(0,E1:E9,F1:F9,"none",-1)	n 7.0
-NEAREST	=XLOOKUP(0,E1:E9,F1:F9,"none",1)	n 7.0
-NEAREST	=XLOOKUP(1000,E1:E9,F1:F9,"none",1)	t none
-NEAREST	=XLOOKUP(10000,E1:E9,F1:F9,"none",1)	t none
-NEAREST	=XLOOKUP(1000000,E1:E9,F1:F9,"none",1)	t none
-NEAREST	=XLOOKUP(4999.99,E1:E9,F1:F9,"none",1)	t none
-NEAREST	=XLOOKUP(5,G1:G9,F1:F9,"none",-1)	n 6.0
-NEAREST	=XLOOKUP(500,E1:E9,F1:F9,"none",1)	t none
-NEAREST	=XLOOKUP(5000,E1:E9,F1:F9,"none",1)	t none
-NEAREST	=XLOOKUP(9999,E1:E9,F1:F9,"none",1)	t none
-#
-# FAULT: XLOOKUP and MATCH with an empty cell or an empty text as what is looked for.
-FIND	=XLOOKUP("",A1:A9,B1:B9)	n 400.0
-NEAREST	=MATCH(A9,A1:A9,0)	e #N/A
-NEAREST	=XLOOKUP(A9,A1:A9,B1:B9,"none")	n 0.01
+# The nearest value to an empty text is none, and not the empty text of a formula. It is seen.
+KINDS	=LOOKUP("",F1:F4)	e #N/A
+KINDS	=LOOKUP(A5,F1:F4)	e #N/A
+KINDS	=MATCH("",F1:F4,1)	e #N/A
+KINDS	=MATCH(A5,F1:F4,1)	e #N/A
+KINDS	=VLOOKUP("",F1:F4,1)	e #N/A
+KINDS	=VLOOKUP(A5,F1:F4,1)	e #N/A
 #
 # The nearest value in a list that is in no order: Excel too says that this cannot be told.
 FIND	=MATCH(3,E1:E5)	n 5.0
@@ -308,7 +275,7 @@ FIND	=MATCH(3,E1:E5,1)	n 5.0
 FIND	=MATCH(6,C1:C5,-1)	n 5.0
 FIND	=VLOOKUP(3,E1:G5,3,TRUE)	n 50.0
 #
-# FAULT: an error among the values of a list ends a search for the nearest one. It is seen.
+# An error beside the last name that is not after the one that is looked for, in a list without order.
 FIND	=VLOOKUP("Cash",A1:B9,2)	e #DIV/0!
 #
 # Not taken: the one who types it is told.
@@ -335,15 +302,11 @@ TEXT	=TEXTJOIN({"-","/"},TRUE,B1:B6)	x NoFunction
 #
 # An error that is seen, where Excel has a result: texts such as "1,5" in a sum, TRUE as a length,
 # values that are worked out in NPV, an empty range in MINA and MAXA.
-DATES	="31/12/2026"+0	e #VALUE!
 DATES	=A14-A1	e #VALUE!
 DATES	=DAY(A14)	e #VALUE!
 DATES	=YEAR(A14)	e #VALUE!
 DATES	=YEARFRAC(A11,A3,1)	e #NUM!
 FIND	=SUM(INDEX(G1:G5,2):INDEX(G1:G5,4))	e #VALUE!
-GREEK	="0,5"*2	e #VALUE!
-GREEK	="1,5"+1	e #VALUE!
-GREEK	="5,5%"*1	e #VALUE!
 GREEK	=A8+1	e #VALUE!
 LISTS	=NPV(5%,B1:B3*2)	e #VALUE!
 RANGES	=MAXA(A2)	e #VALUE!
@@ -363,11 +326,6 @@ TEXT	=SEARCH("σ",A4)	e #VALUE!
 TEXT	=TEXT(5,"")	e #VALUE!
 TEXT	=VALUE("12:00")	e #VALUE!
 #
-# FAULT: "1/2/2026"+0 has the month first, whatever the style. DATEVALUE and the other functions with
-# dates go by the style.
-DATES	="1/2/2026"+0	n 46024.0
-GREEK	="1/2/2026"+0	n 46024.0
-#
 # DATEVALUE takes a date with the month first where the day cannot be first.
 DATES	=DATEVALUE("2/13/2026")	n 46066.0
 #
@@ -376,21 +334,6 @@ GREEK	=COUNTIF(A1:A13;"1,5")	n 1.0
 GREEK	=COUNTIF(A1:A13;"=1,5")	n 1.0
 GREEK	=SUMIF(A1:A13;"1,5";B1:B13)	n 2.0
 GREEK	=SUMIF(A1:A13;"=1,5";B1:B13)	n 2.0
-#
-# FAULT: "=" as a criterion counts empty texts as well as empty cells.
-CRITERIA	=AVERAGEIF(A1:A34,"="&A5,B1:B34)	n 4.5
-CRITERIA	=AVERAGEIF(A1:A34,"=",B1:B34)	n 4.5
-CRITERIA	=COUNTIF(A1:A34,"="&A5)	n 2.0
-CRITERIA	=COUNTIF(A1:A34,"=")	n 2.0
-CRITERIA	=COUNTIFS(A1:A34,"="&A5)	n 2.0
-CRITERIA	=COUNTIFS(A1:A34,"="&A5,B1:B34,"<20")	n 2.0
-CRITERIA	=COUNTIFS(A1:A34,"=")	n 2.0
-CRITERIA	=COUNTIFS(A1:A34,"=",B1:B34,"<20")	n 2.0
-CRITERIA	=SUMIF(A1:A34,"="&A5,B1:B34)	n 9.0
-CRITERIA	=SUMIF(A1:A34,"=",B1:B34)	n 9.0
-CRITERIA	=SUMIFS(B1:B34,A1:A34,"="&A5)	n 9.0
-CRITERIA	=SUMIFS(B1:B34,A1:A34,"=")	n 9.0
-RANGES	=COUNTIF(E1:E6,"=")	n 1.0
 #
 # A dollar before a number is left out, as in a cell. This Excel is Greek and takes it for a text.
 CRITERIA	=AVERAGEIF(A1:A34,"$100",B1:B34)	n 5.0
@@ -432,21 +375,6 @@ ORDER	="a-b"<"ab"	b TRUE
 ORDER	=B4<B7	b TRUE
 ORDER	=B4>B7	b FALSE
 #
-# FAULT: AND and OR stop at the first value that decides, and do not see an error behind it.
-LOGIC	=AND(FALSE,1/0)	b FALSE
-LOGIC	=OR(TRUE,1/0)	b TRUE
-RANGES	=OR(C1:C3)	b TRUE
-RANGES	=OR(C3:C4)	b TRUE
-#
-# FAULT: LARGE takes the 2nd for 1.5, and Excel the 1st.
-RANGES	=LARGE(A1:A1,1.5)	n 10.0
-RANGES	=LARGE(A1:A9,1.5)	n 46387.0
-RANGES	=LARGE(A1:B9,1.5)	n 46387.0
-RANGES	=LARGE(A9:A1,1.5)	n 46387.0
-RANGES	=LARGE(B1:B9,1.5)	n 9.0
-RANGES	=LARGE(B9:A1,1.5)	n 46387.0
-RANGES	=LARGE(E1:E6,1.5)	n 10.0
-#
 # SUMPRODUCT of one empty cell is 0.
 RANGES	=SUMPRODUCT(A2)	n 0.0
 RANGES	=SUMPRODUCT(A2,A2)	n 0.0
@@ -455,15 +383,8 @@ RANGES	=SUMPRODUCT(A2:A2,A2:A2)	n 0.0
 SCALAR	=SUMPRODUCT(A7)	n 0.0
 SCALAR	=SUMPRODUCT(A7,A7)	n 0.0
 #
-# FAULT: TEXTJOIN does not leave out cells with an empty text.
-RANGES	=TEXTJOIN("-",TRUE,E1:E6)	t -4-TRUE-FALSE-10-ABC
-SCALAR	=TEXTJOIN(",",TRUE,A9,"x")	t ,x
+# TEXTJOIN without a text, which Excel does not take, is nothing.
 TEXT	=TEXTJOIN(",",TRUE)	t 
-#
-# FAULT: NPV leaves out texts and TRUE that are written in the formula.
-MONEY	=NPV(10%,100,"5")	n 90.9090909090909
-MONEY	=NPV(10%,100,"abc")	n 90.9090909090909
-MONEY	=NPV(10%,100,TRUE)	n 90.9090909090909
 #
 # Payments at a rate of a billionth, and a rate of return to 8 digits: parts of a cent.
 MONEY	=FV(1E-9,360,-10000)	n 3600000.94401514

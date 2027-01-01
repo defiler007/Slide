@@ -10,6 +10,7 @@ use arke_project::{
 };
 use gpui::{ClipboardItem, Modifiers, MouseButton};
 
+use super::project_damaged::wait_for_word;
 use super::project_library::{library, open_design, open_row, right_click};
 use super::projects::{
     answer_all, colleague, drawn, first_step, let_refresh, open_planning, open_ready_project,
@@ -1050,6 +1051,103 @@ fn what_was_typed_is_saved_as_slide_quits_though_its_file_is_in_use(cx: &mut Tes
     });
     let list = arke_project::load_checklist(&sheet.list).unwrap();
     assert_eq!(list.step(&sheet.step).unwrap().answer.comment, "Seen");
+}
+
+/// A checklist that cannot be read is named, and what takes from it says so.
+#[gpui::test]
+fn a_formula_says_that_what_it_takes_from_cannot_be_read(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let me = project_actor();
+    let root = &sheet.project.root;
+    let docs = arke_project::docs_dir(root);
+    let other = arke_project::create_checklist(root, &docs, "Other", &me).unwrap();
+    let list = arke_project::add_table_step(&other, None, 1, 1, &me).unwrap();
+    let taken = list.groups.last().unwrap().steps.last().unwrap();
+    let cell = taken.grid(None).unwrap().rows[0].cells[0].id.clone();
+    let amount = TableEdit::Write(vec![(cell.clone(), "5".into())]);
+    arke_project::edit_table(&other, &taken.id, &[amount], &me).unwrap();
+    let formula = format!("=IFERROR(⟦{}!{}.{}⟧,0)", taken.id, cell.row, cell.column);
+    sheet.edit(&[TableEdit::Write(vec![(sheet.id("B2"), formula)])]);
+
+    let (ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "bar-author-mode".into());
+    assert_eq!(sheet.shown(cx, "B2"), "5.00");
+    let whole = std::fs::read(&other).unwrap();
+    std::fs::write(&other, &whole[..whole.len() / 2]).unwrap();
+    wait_for_word(&ws, cx, "Other.list", true);
+    assert_eq!(sheet.shown(cx, "B2"), "#N/A");
+    std::fs::write(&other, whole).unwrap();
+    wait_for_word(&ws, cx, "Other.list", false);
+    assert_eq!(sheet.shown(cx, "B2"), "5.00");
+}
+
+/// Runs `doing` while nothing can be written to the history of the project.
+fn without_history(root: &Path, doing: impl FnOnce()) {
+    let history = root.join(arke_project::DATA_DIR).join("history");
+    let away = history.with_file_name("history-away");
+    std::fs::rename(&history, &away).unwrap();
+    std::fs::write(&history, "").unwrap();
+    doing();
+    std::fs::remove_file(&history).unwrap();
+    std::fs::rename(&away, &history).unwrap();
+}
+
+/// Waits until the page says that the history lacks something, or no longer does.
+fn wait_for_lack(cx: &mut VisualTestContext, lacks: bool) {
+    let until = Instant::now() + Duration::from_secs(20);
+    while cx.debug_bounds("project-history-lack").is_some() != lacks {
+        assert!(Instant::now() < until, "lacks something: {}", !lacks);
+        std::thread::sleep(Duration::from_millis(10));
+        cx.executor().advance_clock(Duration::from_millis(400));
+        cx.run_until_parked();
+    }
+}
+
+fn in_history(root: &Path) -> usize {
+    arke_project::load_history(root).unwrap().len()
+}
+
+#[gpui::test]
+fn what_the_history_could_not_take_is_told_and_written_later(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let root = sheet.project.root.clone();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    press_drawn(cx, "project-history".into());
+    press_drawn(cx, "bar-author-mode".into());
+    sheet.click(cx, "B2");
+    write(cx, "5");
+    let was = in_history(&root);
+    without_history(&root, || {
+        keys(cx, "enter");
+        sheet.wait(cx, "B2", "5");
+        wait_for_lack(cx, true);
+    });
+    assert_eq!(in_history(&root), was);
+    let_refresh(cx);
+    wait_for(cx, "it is in the history", || in_history(&root) > was);
+    wait_for_lack(cx, false);
+}
+
+#[gpui::test]
+fn what_the_history_could_not_take_is_written_as_slide_quits(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let root = sheet.project.root.clone();
+    let (_ws, _view, _shell, window) = sheet.open(cx);
+    let was = in_history(&root);
+    type_comment(window, &sheet.step, "Seen");
+    std::thread::scope(|scope| {
+        let (tell, told) = std::sync::mpsc::channel();
+        let root = &root;
+        scope.spawn(move || {
+            without_history(root, || {
+                tell.send(()).unwrap();
+                std::thread::sleep(Duration::from_millis(1000));
+            });
+        });
+        told.recv().unwrap();
+        window.quit();
+    });
+    assert!(in_history(&root) > was);
 }
 
 #[gpui::test]

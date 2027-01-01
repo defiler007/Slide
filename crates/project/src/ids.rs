@@ -44,6 +44,15 @@ pub(crate) fn new_id() -> String {
     .join("-")
 }
 
+/// Whether `text` is an id as [`new_id`] makes them.
+pub(crate) fn is_made(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('-').collect();
+    let hex = |part: &&str| part.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+    parts.iter().map(|part| part.len()).eq([8, 4, 4, 4, 12])
+        && parts.iter().all(hex)
+        && parts[2].starts_with('8')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,9 +63,18 @@ mod tests {
         assert_eq!(made.len(), 1000);
         for id in made {
             let lengths: Vec<usize> = id.split('-').map(str::len).collect();
+            assert!(is_made(&id), "{id}");
             assert_eq!(lengths, [8, 4, 4, 4, 12], "{id}");
             assert_eq!(&id[14..15], "8", "{id}");
             assert!(id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()));
+        }
+        for other in [
+            "",
+            "a",
+            "8-4-4-4-12",
+            "d41d8cd9-8f00-3204-a980-0998ecf8427e",
+        ] {
+            assert!(!is_made(other), "{other}");
         }
     }
 }

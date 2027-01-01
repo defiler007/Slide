@@ -13,6 +13,8 @@
 //! - `⟦#12⟧` is a tag of the project, by its id, for the functions that go by one: see `tagged`.
 //! - The step in `⟦step!…⟧` can also be a library's: it stands for the step that came from it. So a
 //!   library's formulas need no change in a project, whichever of its checklists come first.
+//! - Days before March 1900 have other numbers than in Excel, which has a 29 February 1900 that never
+//!   was, and day 0 is no date: `YEAR` of an empty cell is a fault, and not 1900.
 //! - A [`Book`] has the tables of a project as they are at the moment, and works out the formulas.
 
 use std::borrow::Cow;
@@ -72,6 +74,8 @@ pub enum Fault {
     CellGone,
     /// It is about a table that the project does not have.
     NoTable,
+    /// It takes something from a checklist that cannot be read now, or may.
+    ListUnread,
     /// It works with something that is no number.
     Value,
     /// A number is too large, or there is no such number.
@@ -101,7 +105,7 @@ impl Fault {
             Self::CellGone | Self::NoTable | Self::TagGone => GONE,
             Self::Value | Self::ManyTagged => "#VALUE!",
             Self::Number | Self::TooMuch => "#NUM!",
-            Self::NotAvailable | Self::NoneTagged => "#N/A",
+            Self::NotAvailable | Self::NoneTagged | Self::ListUnread => "#N/A",
             Self::Unreadable => "#NAME?",
         }
     }
@@ -146,6 +150,8 @@ pub enum BadFormula {
     ManyValues,
     /// It is too long.
     TooLong,
+    /// What `#REF!` stands for in it is in a checklist that cannot be read now, and would be lost.
+    ListUnread,
 }
 
 /// One end of what a formula points at.
@@ -828,6 +834,9 @@ struct Plain {
     why: Option<Fault>,
 }
 
+/// A cell by its table, row and column.
+type CellAt = (usize, usize, usize);
+
 /// The tables of a project as they are at the moment.
 #[derive(Clone, Default)]
 pub struct Book {
@@ -836,6 +845,8 @@ pub struct Book {
     /// By the library step that they came from.
     mothers: HashMap<String, Vec<usize>>,
     pub(super) tags: Tags,
+    /// A checklist of the project is not here, as it cannot be read.
+    lacks: bool,
 }
 
 impl std::fmt::Debug for Book {
@@ -898,6 +909,15 @@ impl Book {
         }
         out.settle_frozen();
         out
+    }
+
+    /// Says whether checklists of the project are not here because they cannot be read. What may take
+    /// something from them has no result then, as one without them would be wrong: see
+    /// [`Self::may_lack`].
+    #[must_use]
+    pub const fn with_unread(mut self, lacks: bool) -> Self {
+        self.lacks = lacks;
+        self
     }
 
     /// The table of a step.
@@ -1012,7 +1032,12 @@ impl Book {
                 Piece::Link(link) => link,
             };
             let Some(target) = self.target(at, &link) else {
-                why = why.or(Some(Fault::NoTable));
+                let gone = if self.lacks {
+                    Fault::ListUnread
+                } else {
+                    Fault::NoTable
+                };
+                why = why.or(Some(gone));
                 out.push_str(GONE);
                 continue;
             };
@@ -1084,12 +1109,23 @@ impl Book {
         let needed = self.needed(steps);
         let mut formulas = needed.iter().flat_map(|ix| self.sheets[*ix].formulas());
         let any = formulas.next().is_some();
+        let mut figures = if any {
+            self.run(&needed, hidden, None, &[]).0
+        } else {
+            HashMap::new()
+        };
+        if self.lacks {
+            for (ix, row, column) in self.lacking(&needed) {
+                let sheet = &self.sheets[ix];
+                let cell = &sheet.grid.rows[row].cells[column].id;
+                let figures = figures.get_mut(&sheet.step);
+                if let Some(figure) = figures.and_then(|held| held.get_mut(cell)) {
+                    *figure = Figure::Fault(Fault::ListUnread);
+                }
+            }
+        }
         Results {
-            figures: if any {
-                self.run(&needed, hidden, None, &[]).0
-            } else {
-                HashMap::new()
-            },
+            figures,
             hidden: hidden.clone(),
         }
     }
@@ -1336,7 +1372,7 @@ impl Book {
 
     /// The cells that the result of a cell depends on, with itself.
     pub(crate) fn needs(&self, step: &str, cell: &CellId) -> Vec<Look> {
-        let name = |(ix, row, column): (usize, usize, usize)| {
+        let name = |(ix, row, column): CellAt| {
             let sheet = &self.sheets[ix];
             let line = &sheet.grid.rows[row];
             Look {
@@ -1351,19 +1387,14 @@ impl Book {
 
     /// As [`Self::needs`], by their places. With `signed`, a result that stays as it was signed
     /// needs no others.
-    fn needs_until(
-        &self,
-        step: &str,
-        cells: &[&CellId],
-        signed: bool,
-    ) -> HashSet<(usize, usize, usize)> {
+    fn needs_until(&self, step: &str, cells: &[&CellId], signed: bool) -> HashSet<CellAt> {
         let mut seen = HashSet::new();
         let start = cells.iter().filter_map(|cell| {
             let ix = *self.steps.get(step)?;
             let place = self.sheets[ix].grid.place(cell)?;
             Some((ix, place.0, place.1))
         });
-        let mut wait: Vec<(usize, usize, usize)> = start.collect();
+        let mut wait: Vec<CellAt> = start.collect();
         while let Some(at) = wait.pop() {
             if !seen.insert(at) {
                 continue;
@@ -1375,27 +1406,34 @@ impl Book {
             for tag in tags_in(&line.cells[at.2].text) {
                 wait.extend(self.tags.places(tag));
             }
-            for link in links(&line.cells[at.2].text) {
-                let Some(target) = self.target(at.0, &link) else {
-                    continue;
-                };
-                let own = (target == at.0).then_some(line.id.as_str());
-                if let Area::Cells {
-                    top,
-                    bottom,
-                    left,
-                    right,
-                } = self.sheets[target].area(&link, own)
-                {
-                    wait.extend(
-                        (top..=bottom).flat_map(|row| {
-                            (left..=right).map(move |column| (target, row, column))
-                        }),
-                    );
-                }
-            }
+            wait.extend(self.linked(at));
         }
         seen
+    }
+
+    /// The cells that the formula in the cell `at` has links to.
+    fn linked(&self, at: CellAt) -> Vec<CellAt> {
+        let line = &self.sheets[at.0].grid.rows[at.1];
+        let mut out = Vec::new();
+        for link in links(&line.cells[at.2].text) {
+            let Some(target) = self.target(at.0, &link) else {
+                continue;
+            };
+            let own = (target == at.0).then_some(line.id.as_str());
+            if let Area::Cells {
+                top,
+                bottom,
+                left,
+                right,
+            } = self.sheets[target].area(&link, own)
+            {
+                out.extend(
+                    (top..=bottom)
+                        .flat_map(|row| (left..=right).map(move |column| (target, row, column))),
+                );
+            }
+        }
+        out
     }
 
     /// Whether what one of `cells` comes to can be something else once other checklists are there
@@ -1405,10 +1443,51 @@ impl Book {
         self.needs_until(step, cells, true).into_iter().any(|at| {
             let sheet = &self.sheets[at.0];
             let held = &sheet.grid.rows[at.1].cells[at.2];
-            !sheet.frozen.contains_key(&held.id)
-                && (tags_in(&held.text).next().is_some()
-                    || links(&held.text).any(|link| self.target(at.0, &link).is_none()))
+            !sheet.frozen.contains_key(&held.id) && self.lacks_itself(at.0, &held.text)
         })
+    }
+
+    /// Whether a formula of the table `at` takes from one that is not here, or goes by a tag.
+    fn lacks_itself(&self, at: usize, formula: &str) -> bool {
+        tags_in(formula).next().is_some()
+            || links(formula).any(|link| self.target(at, &link).is_none())
+    }
+
+    /// The cells of these tables that [`Self::may_lack`] is so for.
+    fn lacking(&self, needed: &[usize]) -> HashSet<CellAt> {
+        let made = |(ix, row, column): CellAt| {
+            let sheet = &self.sheets[ix];
+            let cell = &sheet.grid.rows[row].cells[column];
+            let is_made = is_formula(&cell.text) && !sheet.frozen.contains_key(&cell.id);
+            is_made.then_some(cell.text.as_str())
+        };
+        let mut wait = Vec::new();
+        let mut users: HashMap<CellAt, Vec<CellAt>> = HashMap::new();
+        for ix in needed {
+            for (row, line) in self.sheets[*ix].grid.rows.iter().enumerate() {
+                for at in (0..line.cells.len()).map(|column| (*ix, row, column)) {
+                    let Some(formula) = made(at) else {
+                        continue;
+                    };
+                    if self.lacks_itself(*ix, formula) {
+                        wait.push(at);
+                        continue;
+                    }
+                    for from in self.linked(at) {
+                        if made(from).is_some() {
+                            users.entry(from).or_default().push(at);
+                        }
+                    }
+                }
+            }
+        }
+        let mut out = HashSet::new();
+        while let Some(at) = wait.pop() {
+            if out.insert(at) {
+                wait.extend(users.remove(&at).unwrap_or_default());
+            }
+        }
+        out
     }
 
     /// The steps whose tables that of `step` needs, itself with them.
@@ -1633,6 +1712,9 @@ impl Book {
         style: &NumberStyle,
     ) -> Result<String, BadFormula> {
         let at = *self.steps.get(step).ok_or(BadFormula::Unreadable)?;
+        if self.lacks && typed.contains(GONE) {
+            return Err(BadFormula::ListUnread);
+        }
         let out = self.stored(at, typed, style)?;
         if out.chars().count() > LONGEST
             || self
@@ -1679,7 +1761,7 @@ impl Book {
                 model.add_sheet(&name)?;
             }
             model.set_user_input(0, 1, 1, whole(&plain.text))?;
-            guard(&mut model, false);
+            guard(&mut model, false)?;
             model.evaluate();
             let more = [(1, 2), (2, 1)].into_iter().any(|(row, column)| {
                 let value = model.get_cell_value_by_index(0, row, column);
@@ -1994,7 +2076,7 @@ fn engine(asked: &Asked, which: Run) -> Result<Vec<Figure>, Failed> {
             Put::Text(text) => model.update_cell_with_text(*page, *row, *column, text)?,
         }
     }
-    let left_out = guard(&mut model, which != Run::All);
+    let left_out = guard(&mut model, which != Run::All)?;
     if which == Run::LightOnly && !left_out {
         return Err(Failed::TooMuch);
     }
@@ -2092,14 +2174,17 @@ impl<'a> Local<'a> {
                 part.chars().for_each(|c| within.goes_by(c));
             }
             // Two marks together are one within the text.
-            let alone = |at: Option<usize>| {
-                at.and_then(|at| parts.get(at))
-                    .is_none_or(|part| !part.is_empty())
+            let alone = |at: usize| at == 0 || at + 1 >= parts.len() || !parts[at].is_empty();
+            let before = ix.checked_sub(1).and_then(|ix| parts.get(ix));
+            let after = parts.get(ix + 1);
+            let counts = || {
+                before.is_some_and(|text| ends_in_sum(text))
+                    || after.is_some_and(|text| begins_sum(text))
             };
             let shown = (ix % 2 == 1
-                && within.takes_texts()
-                && alone(ix.checked_sub(1))
-                && alone(Some(ix + 1)))
+                && (within.takes_texts() || counts())
+                && alone(ix - 1)
+                && alone(ix + 1))
             .then(|| style.typed_criterion(part))
             .flatten()
             .filter(|shown| style.stored_criterion(shown).as_deref() == Some(part));
@@ -2177,6 +2262,18 @@ const TAKES_TEXTS: &[&str] = &[
     "YEAR",
     "YEARFRAC",
 ];
+
+/// Whether a text behind this is added, or something else that needs a number.
+fn ends_in_sum(before: &str) -> bool {
+    before.trim_end().ends_with(['+', '-', '*', '/', '^'])
+}
+
+/// As [`ends_in_sum`], for what comes after the text.
+fn begins_sum(after: &str) -> bool {
+    after
+        .trim_start()
+        .starts_with(['+', '-', '*', '/', '^', '%'])
+}
 
 /// Which functions a part of a formula is within.
 #[derive(Clone, Default)]
@@ -2315,7 +2412,9 @@ impl Reader<'_> {
         let inside: String = inside.filter(|c| !matches!(**c, OPEN | CLOSE)).collect();
         // Two marks together are one within the text.
         let alone = !self.out.ends_with('"') && self.text.get(end + 1) != Some(&'"');
-        let stored = (alone && self.within.takes_texts())
+        let after: String = self.text[end + 1..].iter().take(20).collect();
+        let counts = || ends_in_sum(&self.out) || begins_sum(&after);
+        let stored = (alone && (self.within.takes_texts() || counts()))
             .then(|| self.style.stored_criterion(&inside))
             .flatten();
         let _ = write!(self.out, "\"{}\"", stored.unwrap_or(inside));

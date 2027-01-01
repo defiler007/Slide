@@ -1917,6 +1917,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "a quit waiting for file operations; nothing draws from it",
     ),
     (
+        "workspace/project/closing.rs Waiting",
+        "whether late lines of the history are being tried again; the History part asks the store \
+         itself how many wait",
+    ),
+    (
         "explorer/top_bar.rs AdminAlone",
         "set before the first window opens, if at all, and never changed",
     ),

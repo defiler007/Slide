@@ -2376,7 +2376,9 @@ impl Writer<'_> {
     /// drive, stops the update before it begins.
     fn fetch(&mut self, files: &[(FileOp, String)]) -> Result<(), Error> {
         let data = self.root.join(DATA_DIR);
-        let store = tempfile::Builder::new().prefix("update-").tempdir_in(&data);
+        let store = tempfile::Builder::new()
+            .prefix(super::leftovers::FETCHED)
+            .tempdir_in(&data);
         let store = store.map_err(|e| Error::io(&data, e))?;
         for (ix, (op, _)) in files.iter().enumerate() {
             let (FileOp::New { from, .. }

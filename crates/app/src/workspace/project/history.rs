@@ -11,7 +11,8 @@ use std::sync::Arc;
 use arke_project::{ChecklistRight, HistoryEvent, Role, StepRef};
 use gpui::{AppContext as _, Context};
 
-use super::{ProjectPane, error_text, right_label, role_label};
+use super::tables::RETRY;
+use super::{ProjectPane, closing, error_text, right_label, role_label};
 
 /// How many of the codes that changed are listed with a change.
 const CODES_TOLD: usize = 4;
@@ -39,15 +40,16 @@ impl ProjectPane {
         self.history_read = Read::Now;
         let cache = Arc::clone(&self.history_cache);
         let read = cx.background_spawn(async move {
+            let late = arke_project::write_late_history(&root);
             let mut cache = cache.lock();
             let history = cache.load(&root);
-            (history, cache.unread())
+            (history, cache.unread(), late)
         });
         cx.spawn(async move |this, cx| {
-            let (history, unread) = read.await;
+            let (history, unread, late) = read.await;
             let _ = this.update(cx, |pane, cx| {
                 // Nothing to read and nothing that was done must not look the same.
-                pane.history_lack = match &history {
+                let lack = match &history {
                     Err(error) => {
                         let why = error_text(error);
                         Some(t!("project.history_failed", why = why).into_owned())
@@ -57,6 +59,17 @@ impl ProjectPane {
                     }
                     Ok(_) => None,
                 };
+                let waits =
+                    (late > 0).then(|| t!("project.history_late", count = late).into_owned());
+                let lacks: Vec<String> = lack.into_iter().chain(waits).collect();
+                pane.history_lack = (!lacks.is_empty()).then(|| lacks.join("\n"));
+                pane.history_again = (late > 0).then(|| {
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(RETRY).await;
+                        let _ = this.update(cx, Self::read_history);
+                    })
+                });
+                closing::keep_history(cx);
                 if let Ok(history) = history {
                     pane.history = history;
                 }

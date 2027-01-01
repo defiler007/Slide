@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 
 use arke_project::{
     Actor, BadFormula, Book, CellId, DateOrder, Figure, Grid, Hidden, NumberStyle, Shape,
-    TableEdit, add_table_step, create_checklist, create_project, docs_dir, edit_table,
+    TableEdit, add_table_step, create_checklist, create_project, docs_dir, edit_table, is_truth,
     load_checklist, update_step,
 };
 
@@ -103,7 +103,18 @@ fn is_same(slide: &str, excel: &str, exact: f64) -> bool {
     }
 }
 
-fn compare(name: &str) {
+/// A formula that comes to what is typed in a cell.
+fn formula_for(typed: &str) -> Option<String> {
+    match Figure::read(typed) {
+        Figure::Number(number, _) => Some(format!("={number}")),
+        Figure::Text(text) if !is_truth(typed) && !typed.starts_with('=') => {
+            Some(format!("=\"{}\"", text.replace('"', "\"\"")))
+        }
+        _ => None,
+    }
+}
+
+fn compare(name: &str, worked_out: bool) {
     let asked = asked(&format!("calc {name}"));
     let me = Actor {
         account: "maria".into(),
@@ -131,7 +142,10 @@ fn compare(name: &str) {
     for line in cells.iter().filter(|line| !line.starts_with('=')) {
         let (at, text) = line.split_once(": ").unwrap();
         let cell = place(&grid, at);
-        let text = if text.starts_with('=') {
+        let as_formula = worked_out.then(|| formula_for(text)).flatten();
+        let text = if let Some(text) = as_formula {
+            text
+        } else if text.starts_with('=') {
             read(&cell, text).unwrap()
         } else {
             (*text).to_owned()
@@ -198,7 +212,9 @@ macro_rules! compares {
     ($($test:ident: $name:literal;)*) => {
         $(#[test]
         fn $test() {
-            compare($name);
+            compare($name, false);
+            // The same where formulas give what is in the cells.
+            compare($name, true);
         })*
     };
 }
@@ -220,6 +236,8 @@ compares! {
     lists: "LISTS";
     nearest: "NEAREST";
     agreeing: "AGREE";
+    lists_of_all_kinds: "KINDS";
+    last_digits: "LAST";
     greek: "GREEK";
 }
 
