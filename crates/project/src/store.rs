@@ -1393,6 +1393,17 @@ fn lock_list_id(root: &Path, id: &str) -> Result<FileLock, Error> {
     lock_shared(root, &format!("{}.lock", id_name(id)))
 }
 
+/// Holds all of these checklists. Everyone takes them in the same order, and after [`ADOPT_LOCK`], so
+/// that nobody waits for another who waits for them.
+fn lock_list_ids<'a>(
+    root: &Path,
+    ids: impl Iterator<Item = &'a str>,
+) -> Result<Vec<crate::lock::KeptLock>, Error> {
+    let ids: std::collections::BTreeSet<&str> = ids.collect();
+    let locks = ids.into_iter().map(|id| lock_list_id(root, id));
+    locks.map(|lock| Ok(lock?.kept())).collect()
+}
+
 /// Holds one of the files every checklist shares, such as the sign-offs, for a read and a write.
 fn lock_shared(root: &Path, name: &str) -> Result<FileLock, Error> {
     FileLock::acquire(&root.join(DATA_DIR).join(LOCKS_DIR).join(name))
@@ -5095,7 +5106,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     let mut failed = None;
     let mut state = load_project(root).map(|project| project.state);
     // Those copied together get new ids together, so that rules between them act on the copies.
-    let mut together: BTreeMap<(PathBuf, usize), Vec<PathBuf>> = BTreeMap::new();
+    let mut together: BTreeMap<(PathBuf, usize), Vec<(PathBuf, String)>> = BTreeMap::new();
     let mut times = std::collections::HashMap::<(PathBuf, String), usize>::new();
     for path in lists {
         let Ok(mut list) = read_list(&path) else {
@@ -5114,7 +5125,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
             }
             let answered = state.library.is_some() && library::holds_answers(&list);
             if (copies::take_tags(&mut list, state, !known(&path)) || answered)
-                && let Err(error) = write_list(root, &path, &mut list)
+                && let Err(error) = adopt_tags(root, &path, &list.id, state, !known(&path))
             {
                 failed.get_or_insert(error);
             }
@@ -5126,18 +5137,39 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
             std::collections::hash_map::Entry::Occupied(first) => {
                 let folder = copied_folder(first.get(), &path);
                 // The same one twice is two copies, not one of them both.
-                let nth = times.entry((folder.clone(), list.id)).or_default();
-                together.entry((folder, *nth)).or_default().push(path);
+                let nth = times.entry((folder.clone(), list.id.clone())).or_default();
+                let same = together.entry((folder, *nth)).or_default();
+                same.push((path, list.id));
                 *nth += 1;
             }
         }
     }
     for paths in together.into_values() {
-        if let Err(error) = copies::reidentify_all(root, paths, Some(root), None) {
+        // Someone may have one open already and type in it: that is waited for, and comes along.
+        let locks = lock_list_ids(root, paths.iter().map(|(_, id)| id.as_str()));
+        let paths = paths.into_iter().map(|(path, _)| path).collect();
+        if let Err(error) =
+            locks.and_then(|_locks| copies::reidentify_all(root, paths, Some(root), None))
+        {
             failed.get_or_insert(error);
         }
     }
     failed.map_or(Ok(()), Err)
+}
+
+/// Gives the checklist at `path` the tags of this project, as it is in the file now: someone may have
+/// saved it since it was read.
+fn adopt_tags(
+    root: &Path,
+    path: &Path,
+    id: &str,
+    state: &ProjectState,
+    is_new: bool,
+) -> Result<(), Error> {
+    let _lock = lock_list_id(root, id)?;
+    let mut list = read_list(path)?;
+    copies::take_tags(&mut list, state, is_new);
+    write_list(root, path, &mut list)
 }
 
 /// The folder that was copied when `copy` came of `first`: without what both paths end in.
