@@ -112,7 +112,7 @@ settings.theme_system:
   fr: "Système"
   ko: "시스템"
   th: "ระบบ"
-  vi: Hệ thống
+  vi: Hệ thống
   it: Sistema
   pl: Systemowy
   uk: Система
@@ -491,7 +491,7 @@ tint.none:
   fr: "Par défaut"
   ko: "기본값"
   th: "ค่าเริ่มต้น"
-  vi: Mặc định
+  vi: Mặc định
   it: Predefinito
   pl: Domyślny
   uk: За замовчуванням
@@ -776,7 +776,7 @@ material.solid:
   fr: "Uni"
   ko: "단색"
   th: "ทึบ"
-  vi: Màu đơn
+  vi: Màu đơn
   it: Pieno
   pl: Jednolity
   uk: Цільний
@@ -890,7 +890,7 @@ accent.red:
   fr: "Rouge"
   ko: "빨강"
   th: "แดง"
-  vi: Đỏ
+  vi: Đỏ
   it: Rosso
   pl: Czerwony
   uk: Червоний
@@ -1023,7 +1023,7 @@ settings.font_default:
   fr: "Par défaut"
   ko: "기본값"
   th: "ค่าเริ่มต้น"
-  vi: Mặc định
+  vi: Mặc định
   it: Predefinito
   pl: Domyślny
   uk: За замовчуванням
@@ -3861,7 +3861,7 @@ settings.single_click:
   fr: "Ouvrir les éléments d'un seul clic"
   ko: "한 번 클릭하여 항목 열기"
   th: "เปิดรายการด้วยการคลิกครั้งเดียว"
-  vi: Mở khoản mục bằng một lần nhấp
+  vi: Mở khoản mục bằng một lần nhấp
   it: Apri gli elementi con un solo click
   pl: Otwórz elementy jednym kliknięciem
   uk: Відкривати елементи одним клацанням
@@ -4465,7 +4465,7 @@ settings.sort_by:
   fr: "Trier par"
   ko: "정렬 기준"
   th: "เรียงลำดับตาม"
-  vi: Sắp xếp theo
+  vi: Sắp xếp theo
   it: Ordina per
   pl: Sortuj według
   uk: Сортування
@@ -4826,7 +4826,7 @@ settings.ascending:
   fr: "Croissant"
   ko: "오름차순"
   th: "จากน้อยไปมาก"
-  vi: Tăng dần
+  vi: Tăng dần
   it: Crescente
   pl: Rosnąco
   uk: За зростанням
@@ -4959,7 +4959,7 @@ settings.language_system:
   fr: "Système"
   ko: "시스템"
   th: "ระบบ"
-  vi: Hệ thống
+  vi: Hệ thống
   it: Sistema
   pl: Systemowy
   uk: Система
@@ -7224,7 +7224,7 @@ settings.search_scope:
   fr: "Lecteurs"
   ko: "드라이브"
   th: "ไดรฟ์"
-  vi: Ổ lưu trữ
+  vi: Ổ lưu trữ
   it: Dischi
   pl: Dyski
   uk: Диски

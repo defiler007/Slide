@@ -1048,7 +1048,7 @@ home.drives:
   fr: "Lecteurs"
   ko: "드라이브"
   th: "ไดรฟ์"
-  vi: Ổ lưu trữ
+  vi: Ổ lưu trữ
   it: Dischi
   pl: Dyski
   uk: Диски
@@ -1524,7 +1524,7 @@ sidebar.network:
   fr: "Réseau"
   ko: "네트워크"
   th: "เครือข่าย"
-  vi: Mạng
+  vi: Mạng
   it: Rete
   pl: Sieć
   uk: Мережа
@@ -2324,7 +2324,7 @@ workspaces.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -2612,7 +2612,7 @@ a11y.address:
   fr: "Adresse"
   ko: "주소"
   th: "ที่อยู่"
-  vi: Địa chỉ
+  vi: Địa chỉ
   it: Indirizzo
   pl: Adres
   uk: Адреса
@@ -2970,7 +2970,7 @@ cmd.new_window:
   fr: "Nouvelle fenêtre"
   ko: "새 창"
   th: "หน้าต่างใหม่"
-  vi: Cửa sổ mới
+  vi: Cửa sổ mới
   it: Nuova finestra
   pl: Nowe okno
   uk: Створити вікно
@@ -4205,7 +4205,7 @@ cmd.delete:
   fr: "Supprimer"
   ko: "삭제"
   th: "ลบ"
-  vi: Xóa bỏ
+  vi: Xóa bỏ
   it: Elimina
   pl: Usuń
   uk: Видалити
@@ -4243,7 +4243,7 @@ cmd.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати

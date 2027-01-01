@@ -55,7 +55,7 @@ drive.network:
   fr: "Lecteur réseau"
   ko: "네트워크 드라이브"
   th: "ไดรฟ์เครือข่าย"
-  vi: Ổ đĩa mạng
+  vi: Ổ đĩa mạng
   it: Disco di Rete
   pl: Dysk sieciowy
   uk: Мережевий диск
@@ -93,7 +93,7 @@ drive.floppy:
   fr: "Lecteur de disquette"
   ko: "플로피 디스크 드라이브"
   th: "ไดรฟ์ฟลอปปีดิสก์"
-  vi: Ổ đĩa mềm
+  vi: Ổ đĩa mềm
   it: Disco Floppy
   pl: Stacja dyskietek
   uk: Дисковод гнучких дисків
@@ -321,7 +321,7 @@ confirm.ext_ok:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -3288,7 +3288,7 @@ op.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -5652,7 +5652,7 @@ cloud.syncing:
   fr: "Synchronisation"
   ko: "동기화하는 중"
   th: "กำลังซิงค์"
-  vi: Đang đồng bộ hóa
+  vi: Đang đồng bộ hóa
   it: In sincronizzazione
   pl: Synchronizowanie
   uk: Синхронізація
@@ -5975,7 +5975,7 @@ shelf.move_here:
   fr: "Déplacer ici"
   ko: "여기로 이동"
   th: "ย้ายมาที่นี่"
-  vi: Di chuyển đến đây
+  vi: Di chuyển đến đây
   it: Sposta qui
   pl: Przenieś tutaj
   uk: Перемістити

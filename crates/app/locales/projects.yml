@@ -47,7 +47,7 @@ project.changed_before_tick:
   fr: "Quelqu'un d'autre a modifié cette étape juste avant que vous la marquiez comme terminée. Vérifiez-la, puis marquez-la."
   ko: "완료로 표시하기 직전에 다른 사람이 이 단계를 변경했습니다. 다시 확인한 후 표시하세요."
   th: "มีคนอื่นแก้ไขขั้นตอนนี้ก่อนที่คุณจะทำเครื่องหมายว่าเสร็จ ตรวจดูอีกครั้งแล้วจึงทำเครื่องหมาย"
-  vi: "Người khác đã thay đổi bước này ngay trước khi bạn đánh dấu hoàn thành. Hãy xem lại rồi đánh dấu."
+  vi: "Người khác đã thay đổi bước này ngay trước khi bạn đánh dấu hoàn tất. Hãy xem lại rồi đánh dấu."
   it: "Qualcun altro ha modificato questo passaggio poco prima che lo segnassi come completato. Ricontrollalo, poi segnalo."
   pl: "Ktoś inny zmienił ten krok tuż przed oznaczeniem go jako ukończony. Sprawdź go ponownie, a potem oznacz."
   uk: "Хтось змінив цей крок безпосередньо перед тим, як ви позначили його виконаним. Перегляньте його ще раз і тоді позначте."
@@ -217,7 +217,7 @@ project.role_reviewer:
   fr: Réviseur
   ko: 검토자
   th: ผู้สอบทาน
-  vi: Người soát
+  vi: Người soát xét
   it: Revisore
   pl: Sprawdzający
   uk: Перевіряльник
@@ -1849,7 +1849,7 @@ project.step_complete:
   fr: "Cette étape est terminée. Décochez-la avant de la modifier."
   ko: "이 단계가 완료되었습니다. 변경하기 전에 완료를 해제하세요."
   th: "ขั้นตอนนี้เสร็จแล้ว ยกเลิกการทำเครื่องหมายก่อนจึงจะแก้ไขได้"
-  vi: "Bước này đã hoàn thành. Hãy bỏ đánh dấu trước khi sửa."
+  vi: "Bước này đã hoàn tất. Hãy bỏ đánh dấu trước khi sửa."
   it: "Questo passaggio è completato. Togli il segno prima di modificarlo."
   pl: "Ten krok jest ukończony. Odznacz go przed zmianą."
   uk: "Цей крок завершено. Зніміть позначку, перш ніж змінювати його."
@@ -1866,7 +1866,7 @@ project.open_list_move:
   fr: "Une liste ouverte ne peut pas être déplacée. Fermez-la, puis déplacez-la."
   ko: "열린 체크리스트는 이동할 수 없습니다. 닫은 다음 이동하세요."
   th: "ไม่สามารถย้ายเช็คลิสต์ที่เปิดอยู่ได้ ปิดแล้วจึงย้าย"
-  vi: "Không thể di chuyển checklist đang mở. Hãy đóng rồi mới di chuyển."
+  vi: "Không thể di chuyển danh sách kiểm tra đang mở. Hãy đóng rồi mới di chuyển."
   it: "Una checklist aperta non può essere spostata. Chiudila e poi spostala."
   pl: "Otwartej listy kontrolnej nie można przenieść. Zamknij ją, a potem przenieś."
   uk: "Відкритий контрольний список не можна перемістити. Закрийте його, а потім перемістіть."
@@ -1883,7 +1883,7 @@ project.close_checklist:
   fr: "Fermer la liste"
   ko: "체크리스트 닫기"
   th: "ปิดเช็คลิสต์"
-  vi: "Đóng checklist"
+  vi: "Đóng danh sách kiểm tra"
   it: "Chiudi checklist"
   pl: "Zamknij listę"
   uk: "Закрити контрольний список"
@@ -2223,7 +2223,7 @@ project.setup_library_author_desc:
   fr: "Les auteurs peuvent ajouter des listes de bibliothèque."
   ko: "저자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้เขียนสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
-  vi: "Tác giả có thể thêm checklist thư viện."
+  vi: "Tác giả có thể thêm danh sách kiểm tra thư viện."
   it: "Gli autori possono aggiungere checklist dalla libreria."
   pl: "Autorzy mogą dodawać listy z biblioteki."
   uk: "Автори можуть додавати контрольні списки з бібліотеки."
@@ -2240,7 +2240,7 @@ project.setup_library_preparer_desc:
   fr: "Les préparateurs peuvent ajouter des listes de bibliothèque."
   ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้จัดทำสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
-  vi: "Người lập có thể thêm checklist thư viện."
+  vi: "Người lập có thể thêm danh sách kiểm tra thư viện."
   it: "I preparatori possono aggiungere checklist dalla libreria."
   pl: "Przygotowujący mogą dodawać listy z biblioteki."
   uk: "Виконавці можуть додавати контрольні списки з бібліотеки."
@@ -2257,7 +2257,7 @@ project.setup_library_reviewer_desc:
   fr: "Les réviseurs peuvent ajouter des listes de bibliothèque."
   ko: "검토자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้สอบทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
-  vi: "Người duyệt có thể thêm checklist thư viện."
+  vi: "Người soát xét có thể thêm danh sách kiểm tra thư viện."
   it: "I revisori possono aggiungere checklist dalla libreria."
   pl: "Sprawdzający mogą dodawać listy z biblioteki."
   uk: "Перевіряльники можуть додавати контрольні списки з бібліотеки."
@@ -2393,7 +2393,7 @@ project.checklist_locked:
   fr: "Votre rôle ne peut pas modifier cette liste."
   ko: "이 역할은 이 체크리스트를 편집할 수 없습니다."
   th: "บทบาทของคุณแก้ไขเช็คลิสต์นี้ไม่ได้"
-  vi: "Vai trò của bạn không thể sửa checklist này."
+  vi: "Vai trò của bạn không thể sửa danh sách kiểm tra này."
   it: "Il tuo ruolo non può modificare questa checklist."
   pl: "Twoja rola nie może edytować tej listy."
   uk: "Ваша роль не може редагувати цей контрольний список."
@@ -2665,7 +2665,7 @@ project.see_comment:
   fr: "Terminé, voir commentaire"
   ko: "완료, 메모 참조"
   th: "เสร็จสิ้น ดูความเห็น"
-  vi: "Hoàn tất, xem nhận xét"
+  vi: "Hoàn tất, xem ghi chú"
   it: "Completo, vedi commento"
   pl: "Ukończone, zob. komentarz"
   uk: "Виконано, див. коментар"
@@ -2682,7 +2682,7 @@ project.type_completion:
   fr: "Terminé, sans exception / Terminé, voir commentaire / S.O."
   ko: "완료, 예외 없음 / 완료, 메모 참조 / 해당 없음"
   th: "เสร็จสิ้น ไม่มีข้อยกเว้น / เสร็จสิ้น ดูความเห็น / ไม่เกี่ยวข้อง"
-  vi: "Hoàn tất, không có ngoại lệ / Hoàn tất, xem nhận xét / Không áp dụng"
+  vi: "Hoàn tất, không có ngoại lệ / Hoàn tất, xem ghi chú / Không áp dụng"
   it: "Completo, nessuna eccezione / Completo, vedi commento / N/D"
   pl: "Ukończone, bez wyjątków / Ukończone, zob. komentarz / Nd."
   uk: "Виконано, без винятків / Виконано, див. коментар / Н/З"
@@ -3465,7 +3465,7 @@ project.rule_incomplete:
   fr: Incomplet
   ko: 미완료
   th: ยังไม่เสร็จ
-  vi: Chưa hoàn thành
+  vi: Chưa hoàn tất
   it: Incompleto
   pl: Nieukończone
   uk: Не завершено
@@ -4651,7 +4651,7 @@ project.author_mode_needed:
   fr: "Activez le mode auteur pour modifier cette liste."
   ko: "이 체크리스트를 변경하려면 저자 모드를 켜세요."
   th: "เปิดโหมดผู้เขียนเพื่อเปลี่ยนเช็คลิสต์นี้"
-  vi: "Bật chế độ tác giả để thay đổi checklist này."
+  vi: "Bật chế độ tác giả để thay đổi danh sách kiểm tra này."
   it: "Attiva la modalità autore per modificare questa checklist."
   pl: "Włącz tryb autora, aby zmienić tę listę."
   uk: "Увімкніть режим автора, щоб змінити цей контрольний список."
@@ -4702,7 +4702,7 @@ project.rights_title:
   fr: "Ce que chaque rôle peut faire dans les listes"
   ko: "체크리스트에서 각 역할이 할 수 있는 일"
   th: "สิ่งที่แต่ละบทบาททำได้ในเช็คลิสต์"
-  vi: "Mỗi vai trò có thể làm gì trong checklist"
+  vi: "Mỗi vai trò có thể làm gì trong danh sách kiểm tra"
   it: "Cosa può fare ogni ruolo nelle checklist"
   pl: "Co każda rola może robić na listach"
   uk: "Що кожна роль може робити в контрольних списках"
@@ -4872,7 +4872,7 @@ project.list_signed:
   fr: Cette liste est signée. Déverrouillez-la pour la modifier.
   ko: 이 체크리스트는 서명되었습니다. 변경하려면 잠금을 해제하세요.
   th: เช็คลิสต์นี้ลงนามแล้ว ปลดล็อกเพื่อแก้ไข
-  vi: Danh sách này đã được ký duyệt. Hãy mở khóa để thay đổi.
+  vi: Danh sách này đã được ký. Hãy mở khóa để thay đổi.
   it: Questa checklist è firmata. Sbloccala per modificarla.
   pl: Ta lista jest podpisana. Odblokuj ją, aby wprowadzić zmiany.
   uk: Цей список підписано. Розблокуйте його, щоб вносити зміни.
@@ -5535,7 +5535,7 @@ project.answer_first:
   fr: "Répondez à l'étape avant de la marquer comme terminée."
   ko: "단계를 완료로 표시하기 전에 답변하세요."
   th: "ตอบขั้นตอนนี้ก่อนทำเครื่องหมายว่าเสร็จ"
-  vi: "Hãy trả lời bước này trước khi đánh dấu hoàn thành."
+  vi: "Hãy trả lời bước này trước khi đánh dấu hoàn tất."
   it: "Rispondi al passaggio prima di segnarlo come completato."
   pl: "Odpowiedz na krok, zanim oznaczysz go jako ukończony."
   uk: "Дайте відповідь на крок, перш ніж позначати його завершеним."
@@ -5552,7 +5552,7 @@ project.left_hidden:
   fr: "Non terminées, car une réponse qui vient d'être donnée les masque : %{count}."
   ko: "방금 한 답변으로 숨겨져 완료하지 않은 단계: %{count}."
   th: "ไม่ได้ทำเครื่องหมายว่าเสร็จเพราะคำตอบที่เพิ่งให้ซ่อนไว้: %{count}"
-  vi: "Chưa hoàn thành vì một câu trả lời vừa đưa ra đã ẩn chúng: %{count}."
+  vi: "Chưa hoàn tất vì một câu trả lời vừa đưa ra đã ẩn chúng: %{count}."
   it: "Non completati perché una risposta appena data li nasconde: %{count}."
   pl: "Nieukończone, bo ukryła je właśnie udzielona odpowiedź: %{count}."
   uk: "Не завершено, бо їх приховала щойно надана відповідь: %{count}."
@@ -5569,7 +5569,7 @@ project.left_unanswered:
   fr: "Non terminées, car elles n'ont pas encore de réponse : %{count}."
   ko: "아직 답변이 없어 완료하지 않은 단계: %{count}."
   th: "ไม่ได้ทำเครื่องหมายว่าเสร็จเพราะยังไม่มีคำตอบ: %{count}"
-  vi: "Chưa hoàn thành vì chưa có câu trả lời: %{count}."
+  vi: "Chưa hoàn tất vì chưa có câu trả lời: %{count}."
   it: "Non completati perché non hanno ancora una risposta: %{count}."
   pl: "Nieukończone, bo nie mają jeszcze odpowiedzi: %{count}."
   uk: "Не завершено, бо на них ще немає відповіді: %{count}."

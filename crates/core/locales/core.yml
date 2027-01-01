@@ -50,7 +50,7 @@ type.file:
   fr: "Fichier"
   ko: "파일"
   th: "ไฟล์"
-  vi: Tệp
+  vi: Tệp
   it: File
   pl: Plik
   uk: Файл
@@ -126,7 +126,7 @@ type.exe:
   fr: "Application"
   ko: "응용 프로그램"
   th: "แอปพลิเคชัน"
-  vi: Ứng dụng
+  vi: Ứng dụng
   it: Applicazione
   pl: Aplikacja
   uk: За замовчуванням
@@ -183,7 +183,7 @@ type.lnk:
   fr: "Raccourci"
   ko: "바로 가기"
   th: "ทางลัด"
-  vi: Lối tắt
+  vi: Lối tắt
   it: Collegamento
   pl: Skrót
   uk: Ярлик

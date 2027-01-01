@@ -1435,7 +1435,7 @@ table.rule_at_once:
   fr: "Dans ce tableau, la règle agit aussitôt ; ailleurs, quand l'étape est terminée."
   ko: "이 표에서는 바로, 그 밖에는 단계가 완료되면 적용됩니다."
   th: "ในตารางนี้กฎมีผลทันที ส่วนอื่นมีผลเมื่อขั้นตอนเสร็จ"
-  vi: "Trong bảng này quy tắc có hiệu lực ngay, với phần khác thì khi bước hoàn thành."
+  vi: "Trong bảng này quy tắc có hiệu lực ngay, với phần khác thì khi bước hoàn tất."
   it: "In questa tabella la regola agisce subito, sul resto quando il passaggio è completo."
   pl: "W tej tabeli reguła działa od razu, na resztę — gdy krok jest ukończony."
   uk: "У цій таблиці правило діє одразу, на решту — коли крок виконано."

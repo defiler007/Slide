@@ -323,7 +323,7 @@ openwith.title:
   fr: "Ouvrir avec"
   ko: "연결 프로그램"
   th: "เปิดด้วย"
-  vi: Mở bằng
+  vi: Mở bằng
   it: Apri con
   pl: Otwórz za pomocą
   uk: Відкрити за допомогою
@@ -1389,7 +1389,7 @@ menu.new_shortcut:
   fr: "Raccourci"
   ko: "바로 가기"
   th: "ทางลัด"
-  vi: Lối tắt
+  vi: Lối tắt
   it: Collegamento
   pl: Skrót
   uk: Ярлик
@@ -1788,7 +1788,7 @@ menu.open:
   fr: "Ouvrir"
   ko: "열기"
   th: "เปิด"
-  vi: Mở
+  vi: Mở
   it: Apri
   pl: Otwórz
   uk: Відкрити
@@ -1997,7 +1997,7 @@ menu.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -2016,7 +2016,7 @@ menu.delete:
   fr: "Supprimer"
   ko: "삭제"
   th: "ลบ"
-  vi: Xóa bỏ
+  vi: Xóa bỏ
   it: Elimina
   pl: Usuń
   uk: Видалити
@@ -2208,7 +2208,7 @@ menu.open_with_menu:
   fr: "Ouvrir avec"
   ko: "연결 프로그램"
   th: "เปิดด้วย"
-  vi: Mở bằng
+  vi: Mở bằng
   it: Apri con
   pl: Otwórz za pomocą
   uk: Відкрити за допомогою
@@ -2512,7 +2512,7 @@ tray.open:
   fr: "Nouvelle fenêtre"
   ko: "새 창"
   th: "หน้าต่างใหม่"
-  vi: Cửa sổ mới
+  vi: Cửa sổ mới
   it: Nuova finestra
   pl: Nowe okno
   uk: Створити вікно
