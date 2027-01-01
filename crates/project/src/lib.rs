@@ -10,6 +10,7 @@
 //! editing different steps both keep their work; the same step changed under a save is a
 //! conflict and the caller's draft is left untouched.
 
+mod account;
 mod changed;
 mod error;
 mod format;
@@ -20,6 +21,7 @@ mod store;
 mod table;
 mod version;
 
+pub use account::account_name;
 pub use error::Error;
 pub use format::{
     Answer, AnswerType, AnswerValue, Archived, Checklist, ChecklistRight, ChecklistRights,
@@ -36,8 +38,8 @@ pub use store::ItemSignOff;
 pub use store::StepRef;
 pub use store::TABLE_TOO_LARGE;
 pub use store::{
-    Actor, LIBRARY_EXT, OpenProject, SaveOutcome, StepPatch, TagUses, account_name, add_file,
-    add_group, add_step, add_table_step, adopt_dropped_lists, approve_member, attach_signed,
+    Actor, LIBRARY_EXT, OpenProject, SaveOutcome, StepPatch, TagUses, add_file, add_group,
+    add_step, add_table_step, adopt_dropped_lists, approve_member, attach_signed,
     can_change_structure, can_edit_checklist, can_use_library, check_delete, check_leaving,
     check_password, checklists_in, checklists_with_results, clear_list_open, clear_open_for_pid,
     copy_checklist, copy_item, copy_items, create_checklist, create_file, create_folder,
@@ -51,9 +53,8 @@ pub use store::{
     reseal_project_open, reseal_project_opens, restore_deleted, restore_steps, save_answers,
     save_details, save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
     scan_integrity_counted, scan_integrity_progress, set_checklist_title, set_file_tags,
-    set_group_rules, set_group_tags, set_member_initials, set_member_role, set_password,
-    set_sign_mark, set_signoff, set_step_rules, set_step_tags, slide_file, stamp_new_files,
-    steps_in, tag_uses, update_step,
+    set_group_rules, set_group_tags, set_member_role, set_password, set_sign_mark, set_signoff,
+    set_step_rules, set_step_tags, slide_file, stamp_new_files, steps_in, tag_uses, update_step,
 };
 pub use store::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,
@@ -66,7 +67,9 @@ pub use store::{
     Cut, CutRule, ImportInto, Imported, LeftBehind, LibraryStock, Need, Pick, add_missing,
     cut_rules, import_items, import_library, item_origin, read_library,
 };
-pub use store::{DeletedMarks, DeletedStep, DocumentScan, HistoryCache, ItemIntegrity, TreeItem};
+pub use store::{
+    DeletedMarks, DeletedStep, DocumentScan, HistoryCache, HowChanged, ItemIntegrity, TreeItem,
+};
 pub use store::{Edited, edit_table, keep_before_delete, replace_table, set_cell_tags, set_table};
 pub use store::{
     Field, FieldNews, Held, ItemNews, LibraryNews, PartNews, Picks, RuleAt, RuleIssue, Take,

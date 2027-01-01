@@ -6,8 +6,8 @@
 //! leaves it.
 
 use super::{
-    Actor, Error, Member, MemberStatus, PROJECT_LOCK, Path, ProjectState, Role, append_history,
-    load_history, load_project, lock_shared, require_identity, write_project_state,
+    Actor, Error, Member, MemberStatus, PROJECT_LOCK, Path, ProjectState, Role, append_history_now,
+    load_history, load_project, lock_shared, project_state_path, require_identity, write_told,
 };
 
 /// How the history names a role.
@@ -21,7 +21,25 @@ pub(super) const fn role_name(role: Role) -> &'static str {
     }
 }
 
-fn who(member: &Member) -> String {
+/// The person as the project knows them: under the name and the initials they came in with. What
+/// someone has in their settings by now could be anybody's.
+pub(super) fn known(state: &ProjectState, actor: &Actor) -> Actor {
+    state.member(&actor.account).map_or_else(
+        || actor.clone(),
+        |member| Actor {
+            account: actor.account.clone(),
+            name: member.name.clone(),
+            initials: member.initials.clone(),
+        },
+    )
+}
+
+/// [`known`] in the project at `root`, or as they are if that cannot be read.
+pub(super) fn known_in(root: &Path, actor: &Actor) -> Actor {
+    load_project(root).map_or_else(|_| actor.clone(), |project| known(&project.state, actor))
+}
+
+pub(super) fn who(member: &Member) -> String {
     format!("{} ({})", member.name, member.initials)
 }
 
@@ -86,8 +104,9 @@ pub fn set_member_role(
             ("remove_member", format!("removed {}", who(&was)))
         }
     };
-    write_project_state(root, &state)?;
-    append_history(root, admin, action, &was.account, &detail)?;
+    write_told(root, &project_state_path(root), &state, || {
+        append_history_now(root, admin, action, &was.account, &detail)
+    })?;
     Ok(state)
 }
 

@@ -29,7 +29,7 @@ use super::places::{document_in, place_in, stays_in};
 use super::signing::{holds_key, locked_lists};
 use super::{
     ADOPT_LOCK, Actor, Checklist, DATA_DIR, Error, LibraryStock, NEW_STEP_TEXT, PROJECT_LOCK, Path,
-    PathBuf, ProjectState, adopt_all_lists, append_history, docs_dir, hash_file_sha256,
+    PathBuf, ProjectState, Stamping, adopt_all_lists, append_history, docs_dir, hash_file_sha256,
     item_is_busy, key_name, list_checklists, load_checklist, load_project, load_signoffs,
     load_writable, lock_checklist, lock_shared, new_names, read_library, replace_same,
     require_identity, signoff_key, split_name, stamp_files, write_list, write_project_state,
@@ -2343,7 +2343,7 @@ pub fn apply_update(
     // What is in place is written down even if the rest failed, or it would be offered again.
     let noted = writer.note(&plan, done.is_ok());
     drop(locks);
-    stamp_files(root, &writer.written, actor, true);
+    stamp_files(root, &writer.written, actor, Stamping::Saved);
     done.and(noted)?;
     let detail = format!("version {}", depot.stock.version);
     append_history(root, actor, "library_update", &depot.stock.name, &detail)?;
@@ -2633,7 +2633,7 @@ pub fn link_by_name(
     }
     write_project_state(root, &state)?;
     drop(lock);
-    stamp_files(root, &written, actor, true);
+    stamp_files(root, &written, actor, Stamping::Saved);
     if !pairs.is_empty() {
         append_history(
             root,

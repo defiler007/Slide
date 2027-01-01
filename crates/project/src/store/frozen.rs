@@ -14,7 +14,8 @@ use super::{
 };
 use crate::NumberStyle;
 use crate::table::{
-    Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, hide_results, lost_between, reaches_out,
+    Book, CellId, Figure, FrozenCell, Hidden, Lost, Moved, Went, hide_results, lost_between,
+    reaches_out,
 };
 use std::collections::{BTreeSet, HashSet};
 
@@ -183,6 +184,52 @@ fn attach_results(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(),
     Ok(())
 }
 
+/// What tells results from others, for a sign-off to say which ones it is about. Empty if there are
+/// none. As with [`Figure::says`], how a number is written is no part of it, nor is what is left over
+/// from adding up in another order.
+fn told_apart(frozen: &[FrozenCell]) -> String {
+    if frozen.is_empty() {
+        return String::new();
+    }
+    let mut parts = Vec::new();
+    for held in frozen {
+        let result = match held.figure() {
+            Figure::Empty => "empty".to_owned(),
+            Figure::Text(text) => format!("text {text}"),
+            Figure::Number(number, _) if number.abs() < 1e-9 => "0".to_owned(),
+            Figure::Number(number, _) => format!("{number:.9e}"),
+            Figure::Fault(fault) => format!("{fault:?}"),
+        };
+        parts.extend([
+            held.step.clone(),
+            held.cell.row.clone(),
+            held.cell.column.clone(),
+            result,
+        ]);
+    }
+    let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
+    super::library::hash_of(&parts)
+}
+
+/// What the formulas of the unlocked checklists at `paths` come to now, as [`told_apart`]. Those
+/// that cannot be worked out are left out.
+pub(super) fn results_now(root: &Path, paths: &[PathBuf]) -> BTreeMap<PathBuf, String> {
+    if paths.is_empty() {
+        return BTreeMap::new();
+    }
+    let Ok(state) = load_project(root).map(|project| project.state) else {
+        return BTreeMap::new();
+    };
+    let Ok(lists) = lists_with_results(root) else {
+        return BTreeMap::new();
+    };
+    let now = Outcome::of(root, &state.file_tags, &lists);
+    let asked = lists.iter().filter(|(path, _)| paths.contains(path));
+    asked
+        .map(|(path, list)| (path.clone(), told_apart(&now.signed(list))))
+        .collect()
+}
+
 /// Every checklist of the project at `root`, to work out what signed ones keep.
 ///
 /// # Errors
@@ -206,24 +253,30 @@ pub(super) struct AtSigning {
 impl AtSigning {
     /// Works them out, for the checklist at `path`, which nobody else writes meanwhile. `None` if
     /// it is signed and has them.
-    pub(super) fn of(root: &Path, path: &Path) -> Result<Option<Self>, Error> {
+    ///
+    /// Beside them is what tells these results from others.
+    pub(super) fn of(root: &Path, path: &Path) -> Result<(Option<Self>, String), Error> {
         let was_signed = Signed::read(root)?.of(root, path).is_some();
         let mut one = [(path.to_path_buf(), super::read_list(path)?)];
         attach_signed(root, &mut one)?;
         let [(_, list)] = one;
         if list.frozen.iter().any(|held| held.signed) {
-            return Ok(None);
+            return Ok((None, told_apart(&list.frozen)));
         }
-        let made = |frozen| Self {
-            list: list.id.clone(),
-            revision: list.revision,
-            was_signed,
-            frozen,
+        let made = |frozen: Vec<FrozenCell>| {
+            let told = told_apart(&frozen);
+            let made = Self {
+                list: list.id.clone(),
+                revision: list.revision,
+                was_signed,
+                frozen,
+            };
+            (Some(made), told)
         };
         let alone = Book::of_lists([&list]);
         let mut formulas = alone.formulas_of(&list).peekable();
         if formulas.peek().is_none() {
-            return Ok(Some(made(Vec::new())));
+            return Ok(made(Vec::new()));
         }
         // What it signs would lack what is in such a file, also once that can be read again.
         if formulas.any(|(_, _, formula)| reaches_out(formula, &list)) {
@@ -237,20 +290,7 @@ impl AtSigning {
             None => lists.push((path.to_path_buf(), list.clone())),
         }
         let now = Outcome::of(root, &load_project(root)?.state.file_tags, &lists);
-        let cells: Vec<(&str, &CellId, &str)> = now.book.formulas_of(&list).collect();
-        let wanted: Vec<(&str, &CellId)> =
-            cells.iter().map(|(step, cell, _)| (*step, *cell)).collect();
-        let figures = now.book.figures(&wanted, &now.hidden);
-        let kept = cells.iter().zip(&figures);
-        let frozen = kept
-            .filter_map(|((step, cell, formula), figure)| {
-                let mut made = FrozenCell::at_signing(step, cell, formula, figure)?;
-                let kept = now.book.frozen(step, cell);
-                made.lost = kept.map_or_default(|held| held.lost.clone());
-                Some(made)
-            })
-            .collect();
-        Ok(Some(made(frozen)))
+        Ok(made(now.signed(&list)))
     }
 }
 
@@ -333,8 +373,9 @@ pub(super) fn before_write(
 ///
 /// # Errors
 ///
-/// Fails when the project's files cannot be read or written.
+/// Fails when `actor` does not work in the project or its files cannot be read or written.
 pub fn keep_before_delete(root: &Path, paths: &[PathBuf], actor: &Actor) -> Result<(), Error> {
+    super::require_worker(root, actor)?;
     if locked_lists(root)?.is_empty() {
         return Ok(());
     }
@@ -381,6 +422,22 @@ impl Outcome {
             hidden: Verdict::of(&placed).cells().clone(),
             book: Book::of_lists(lists.iter().map(|(_, list)| list)),
         }
+    }
+
+    /// What `list` is signed with if it is signed now.
+    fn signed(&self, list: &Checklist) -> Vec<FrozenCell> {
+        let cells: Vec<(&str, &CellId, &str)> = self.book.formulas_of(list).collect();
+        let wanted: Vec<(&str, &CellId)> =
+            cells.iter().map(|(step, cell, _)| (*step, *cell)).collect();
+        let figures = self.book.figures(&wanted, &self.hidden);
+        let kept = cells.iter().zip(&figures);
+        kept.filter_map(|((step, cell, formula), figure)| {
+            let mut made = FrozenCell::at_signing(step, cell, formula, figure)?;
+            let kept = self.book.frozen(step, cell);
+            made.lost = kept.map_or_default(|held| held.lost.clone());
+            Some(made)
+        })
+        .collect()
     }
 }
 

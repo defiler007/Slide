@@ -429,10 +429,7 @@ pub(super) fn reidentify_all(
         list.library = None;
         list.taken.clear();
         for step in list.groups.iter_mut().flat_map(|group| &mut group.steps) {
-            step.answer.complete = false;
-            step.answer.initials = None;
-            step.answer.completed_by = None;
-            step.answer.completed_at = None;
+            step.answer.unmark();
             step.answer.revision = 0;
         }
         if source_root != Some(root) {

@@ -563,8 +563,8 @@ fn what_the_history_could_not_take_at_once_is_in_it_later_at_its_own_time() {
         .iter()
         .map(|one| one.action.as_str())
         .collect();
-    assert_eq!(last, ["save_answers", "save_answers", "rename"]);
-    assert!(events[was].at <= done && done < events[was + 2].at);
+    assert_eq!(last, ["save_answers", "save_answers", "found", "rename"]);
+    assert!(events[was].at <= done && done < events[was + 3].at);
 }
 
 fn unix_now() -> u64 {

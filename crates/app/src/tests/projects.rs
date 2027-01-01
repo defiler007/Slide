@@ -1953,6 +1953,7 @@ fn undoing_a_delete_in_the_project_brings_its_sign_off_back(cx: &mut TestAppCont
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     let deadline = Instant::now() + Duration::from_secs(20);
     while !arke_project::load_signoffs(&project.root).is_empty()
         || cx.debug_bounds("project-row-signed.txt").is_some()
@@ -2444,6 +2445,15 @@ fn history_lines_can_be_read() {
         said("member_role", "PC\\eleni", role),
         "Now  TU  changed the role of a member: Eleni P. (EP), Author → Reviewer"
     );
+    let open = "changed while Eleni P. (EP) had it open";
+    assert_eq!(
+        said("changed_open", ".slide-docs/Bank.xlsx", open),
+        "Now  TU  changed while someone had it open: Bank.xlsx, Eleni P. (EP)"
+    );
+    assert_eq!(
+        said("found", ".slide-docs/Bank", "found new files: 30"),
+        "Now  TU  found a new file in the folder: Bank (30)"
+    );
     let gone = said("remove_member", "PC\\eleni", "removed Eleni P. (EP)");
     assert_eq!(gone, "Now  TU  removed a member: Eleni P. (EP)");
     let joined = said(
@@ -2458,6 +2468,66 @@ fn history_lines_can_be_read() {
     assert_eq!(
         said("later", "Loans", "did more"),
         "Now  TU  did more: Loans"
+    );
+}
+
+/// What was before and after, in the words that the settings have for it.
+#[test]
+fn history_lines_tell_from_what_to_what() {
+    let said = |action: &str, target: &str, detail: &str| {
+        let event = arke_project::HistoryEvent {
+            at: 1,
+            account: "PC\\test".into(),
+            name: "Test User".into(),
+            initials: "TU".into(),
+            action: action.into(),
+            target: target.into(),
+            detail: detail.into(),
+        };
+        crate::workspace::project::history::history_line(&event, "Now", &[])
+    };
+    let client = "updated project details: client: Ionian: old → Ionian SA; period: – → 2026";
+    assert_eq!(
+        said("details", "History", client),
+        "Now  TU  changed the project's details: Client: Ionian: old → Ionian SA; Period: – → 2026"
+    );
+    let policies = "changed the rules of the project: unlock_anyone: on → off; \
+                 structure_author: off → on; complete: Author, Preparer → –; later: 1 → 2";
+    let rules = said("policies", "History", policies);
+    assert!(
+        rules.contains("Anyone may unlock a signed checklist: On → Off; "),
+        "{rules}"
+    );
+    assert!(rules.contains(" (Author): Off → On; "), "{rules}");
+    assert!(
+        rules.ends_with("Complete and reopen steps: Author, Preparer → –; later: 1 → 2"),
+        "{rules}"
+    );
+    let signing = "changed sign-off rules: Partner → In charge; + Second (Author → Viewer)";
+    let signers = said("sign_rules", "", signing);
+    assert!(
+        signers.ends_with(": Partner → In charge; + Second (Author → Viewer)"),
+        "{signers}"
+    );
+    let moved = said(
+        "move",
+        ".slide-docs/Loans/Memo.txt",
+        "moved an item: Planning/Memo.txt",
+    );
+    assert!(
+        moved.ends_with(": Planning/Memo.txt → Loans/Memo.txt"),
+        "{moved}"
+    );
+    let signed = said("sign_off", "Loans.list", "signed off an item as Partner");
+    assert!(signed.ends_with(": Loans.list (Partner)"), "{signed}");
+    let gone = said(
+        "delete",
+        ".slide-docs/Loans.list",
+        "deleted an item, signed off by Eleni P. (EP)",
+    );
+    assert_eq!(
+        gone,
+        "Now  TU  deleted an item: Loans.list (signed off by Eleni P. (EP))"
     );
 }
 
@@ -2877,6 +2947,7 @@ fn a_file_that_was_not_deleted_after_all_keeps_its_sign_off(cx: &mut TestAppCont
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     wait_for(cx, "the delete is asked for", || {
         !shell.ops.lock().is_empty()
     });
@@ -3084,6 +3155,7 @@ fn an_undo_that_failed_can_be_tried_again(cx: &mut TestAppContext) {
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     wait_for(cx, "the file is deleted", || {
         arke_project::load_signoffs(&project.root).is_empty()
     });
@@ -4042,6 +4114,7 @@ fn ctrl_z_brings_a_file_back_after_a_closed_checklist_lost_a_step(cx: &mut TestA
     wait_for_row(cx, "project-row-signed.txt");
     press_drawn(cx, "project-row-signed.txt".into());
     cx.simulate_keystrokes("delete");
+    press_drawn(cx, "project-delete-yes".into());
     wait_for(cx, "the file is deleted", || {
         arke_project::load_signoffs(&project.root).is_empty()
     });

@@ -6,10 +6,11 @@
 //! that is itself missing or damaged.
 
 use super::{
-    Actor, BTreeMap, CHECKSUM_LOCK, ChecksumFile, Error, MemberStatus, PROJECT_LOCK, Path, PathBuf,
-    Records, Role, SealedChecksums, append_history, checksum_path, collect_files, docs_dir, fs,
-    hash_file, load_project, load_writable, lock_shared, new_stamp, open_checksums, place_in,
-    read_checksums, read_soon, require_structure, signoff_key, write_checksums,
+    Actor, BTreeMap, CHECKSUM_LOCK, ChecksumFile, Error, FileFacts, MemberStatus, PROJECT_LOCK,
+    Path, PathBuf, Records, Role, SealedChecksums, append_history, checksum_path, collect_files,
+    docs_dir, every_file, file_facts, file_was_opened, fs, hash_file, inside_project, load_project,
+    load_writable, lock_shared, new_stamp, open_checksums, place_in, read_checksums, read_soon,
+    require_structure, signoff_key, stamp_fresh, stamp_matches_file, write_checksums,
     write_project_state,
 };
 
@@ -50,16 +51,78 @@ pub fn forget_missing(root: &Path, paths: &[PathBuf], actor: &Actor) -> Result<(
         if !matches!(path.try_exists(), Ok(false)) {
             continue;
         }
-        Records::hold(root)?.relocate(path, None)?;
-        append_history(
-            root,
-            actor,
-            "missing",
-            &signoff_key(root, path),
-            "removed outside Slide",
-        )?;
+        let marks = Records::hold(root)?.relocate(path, None)?;
+        let key = signoff_key(root, path);
+        let detail = match super::told::signed_by(&marks.signoffs, &key) {
+            Some(who) => format!("removed outside Slide, signed off by {who}"),
+            None => "removed outside Slide".to_owned(),
+        };
+        append_history(root, actor, "missing", &key, &detail)?;
     }
     Ok(())
+}
+
+/// The keys of the files at `path` that are not as they were recorded, and that nobody has open from
+/// the project: whoever that is accounts for theirs later.
+pub(super) fn changed_outside(root: &Path, path: &Path) -> Vec<String> {
+    if !path.exists() {
+        return Vec::new();
+    }
+    // What was saved here and could not be recorded yet is no change from outside.
+    super::late_stamps::catch_up(root);
+    let (file, trusted) = read_checksums(root);
+    if !trusted {
+        return Vec::new();
+    }
+    let mut paths = Vec::new();
+    every_file(path, &mut paths);
+    paths.retain(|path| inside_project(root, path));
+    let changed = |path: PathBuf| {
+        let key = signoff_key(root, &path);
+        let stamp = file.items.get(&key)?;
+        let FileFacts { size, mtime, ctime } = file_facts(&path);
+        if stamp_fresh(stamp, size, mtime, ctime) {
+            return None;
+        }
+        let same = stamp_matches_file(&path, stamp, &hash_file(&path)?, file.sealed, &mut |_| {});
+        (!same && !file_was_opened(root, &key)).then_some(key)
+    };
+    paths.into_iter().filter_map(changed).collect()
+}
+
+/// Says in the history that these were changed by nobody knows whom. What covers the change, such as
+/// a save over it, takes its warning away.
+pub(super) fn note_outside(root: &Path, keys: &[String]) -> Result<(), Error> {
+    for key in keys {
+        let nobody = Actor::nobody();
+        append_history(root, &nobody, "outside", key, "changed outside Slide")?;
+    }
+    Ok(())
+}
+
+/// Of how many new files in a folder each has a line of its own in the history.
+const TOLD_ALONE: usize = 20;
+
+/// Says in the history that `who` found these new files.
+pub(super) fn note_found(root: &Path, keys: &[String], who: &Actor) {
+    let mut folders: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
+    for key in keys {
+        let folder = key.rsplit_once('/').map_or("", |(folder, _)| folder);
+        folders.entry(folder).or_default().push(key);
+    }
+    let say = |target: &str, detail: &str| {
+        // They are recorded by now, and stay so.
+        let _ = append_history(root, who, "found", target, detail);
+    };
+    for (folder, keys) in folders {
+        if keys.len() > TOLD_ALONE {
+            say(folder, &format!("found new files: {}", keys.len()));
+        } else {
+            for key in keys {
+                say(key, "found a new file");
+            }
+        }
+    }
 }
 
 /// The recorded checksums as they are on disk.

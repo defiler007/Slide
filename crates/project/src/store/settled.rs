@@ -39,7 +39,9 @@ pub(super) fn is_settled(root: &Path) -> bool {
     let state = project.state;
     let mut lists = Vec::new();
     collect_list_paths(&docs_dir(root), &mut lists);
-    let stamps = read_checksums(root).0.items;
+    let (record, whole) = read_checksums(root);
+    let whole = whole && record.inventoried;
+    let stamps = record.items;
     let is_library = state.library.is_some();
     // Not locked while files are read: another thread that comes meanwhile reads them, too.
     let held = SETTLED.lock().remove(root);
@@ -63,7 +65,8 @@ pub(super) fn is_settled(root: &Path) -> bool {
                 continue;
             };
             let id = list.id.clone();
-            if comes_from_elsewhere(list, &state, !known) {
+            let foreign = whole && !known && super::is_done_elsewhere(root, &list);
+            if foreign || comes_from_elsewhere(list, &state, !known) {
                 settled = false;
                 continue;
             }

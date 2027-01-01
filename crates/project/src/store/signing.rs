@@ -5,12 +5,13 @@
 //! What a sign-off means: a signed checklist is locked until someone unlocks it, the project's
 //! sign-off policies, and archiving.
 
+use super::members::known;
 use super::{
     Actor, BTreeMap, DATA_DIR, Deserialize, Error, ItemSignOff, MemberStatus, PROJECT_LOCK, Path,
-    ProjectState, Role, SIGNOFF_LOCK, Serialize, append_history, collect_files, find_project_root,
-    hash_file, load_project, load_writable, lock_shared, read_signoffs, require_identity,
-    seal_hash, sign_matches_file, signoff_key, signoff_path, unix_now, write_json,
-    write_project_state,
+    ProjectState, Role, SIGNOFF_LOCK, Serialize, append_history_now, collect_files,
+    find_project_root, hash_file, load_project, load_writable, lock_shared, project_state_path,
+    read_signoffs, require_identity, seal_hash, sign_matches_file, signoff_key, signoff_path,
+    unix_now, write_told,
 };
 use std::collections::BTreeSet;
 
@@ -84,6 +85,25 @@ pub fn may_unlock(state: &ProjectState, actor: &Actor, marks: &[ItemSignOff]) ->
                 .any(|mark| mark.account.eq_ignore_ascii_case(&actor.account)))
 }
 
+/// Whether `actor` may open a checklist with these sign-offs where nobody asks for a reason.
+///
+/// # Errors
+///
+/// Fails when `actor` may not unlock it, or the project wants to know why.
+pub(super) fn may_open_unasked(
+    state: &ProjectState,
+    actor: &Actor,
+    marks: &[ItemSignOff],
+) -> Result<(), Error> {
+    if !may_unlock(state, actor, marks) {
+        return Err(Error::UnlockRefused);
+    }
+    if state.policies.unlock_needs_reason {
+        return Err(Error::SignedLocked);
+    }
+    Ok(())
+}
+
 /// Opens a signed checklist for changes. Its sign-offs stay; signing it again locks it again.
 ///
 /// # Errors
@@ -112,6 +132,7 @@ pub fn unlock_checklist(path: &Path, reason: &str, actor: &Actor) -> Result<(), 
     if marks.is_empty() {
         return Ok(());
     }
+    let actor = &known(&state, actor);
     file.unlocked.insert(
         key.clone(),
         Unlock {
@@ -121,17 +142,19 @@ pub fn unlock_checklist(path: &Path, reason: &str, actor: &Actor) -> Result<(), 
             reason: reason.to_owned(),
         },
     );
-    write_json(&signoff_path(&root), &file)?;
-    drop(lock);
-    // Only tidied up: signing it again does so too.
-    let _ = super::frozen::thaw(&root, path);
-    let _ = super::tags::catch_up(&root, path, actor);
     let detail = if reason.is_empty() {
         "unlocked a signed checklist".to_owned()
     } else {
         format!("unlocked a signed checklist: {reason}")
     };
-    append_history(&root, actor, "unlock", &key, &detail)
+    write_told(&root, &signoff_path(&root), &file, || {
+        append_history_now(&root, actor, "unlock", &key, &detail)
+    })?;
+    drop(lock);
+    // Only tidied up: signing it again does so too.
+    let _ = super::frozen::thaw(&root, path);
+    let _ = super::tags::catch_up(&root, path, actor);
+    Ok(())
 }
 
 /// Checks the project's rules on who signs, and in what order, before `actor` signs `path`.
@@ -179,9 +202,11 @@ pub(super) fn sign_role_of(mark: &ItemSignOff) -> &str {
 
 /// Whether what `mark` signed is what is there now. `digest` is the item's own, not sealed.
 fn sign_is_current(path: &Path, mark: &ItemSignOff, digest: &str) -> bool {
-    if mark.hash.is_empty() {
-        return true;
-    }
+    mark.hash.is_empty() || (!mark.outdated && is_about(path, mark, digest))
+}
+
+/// Whether `mark` signed the item with this `digest`, which is not sealed.
+pub(super) fn is_about(path: &Path, mark: &ItemSignOff, digest: &str) -> bool {
     if path.is_dir() {
         mark.hash == seal_hash(digest)
     } else {
@@ -251,13 +276,15 @@ pub fn archive_project(root: &Path, actor: &Actor) -> Result<ProjectState, Error
             Some(_) => Error::ArchiveRefused,
         });
     }
+    let actor = &known(&project.state, actor);
     project.state.archived = Some(crate::Archived {
         account: actor.account.clone(),
         name: actor.name.clone(),
         at: unix_now(),
     });
-    write_project_state(root, &project.state)?;
-    append_history(root, actor, "archive", "", "archived the project")?;
+    write_told(root, &project_state_path(root), &project.state, || {
+        append_history_now(root, actor, "archive", "", "archived the project")
+    })?;
     Ok(project.state)
 }
 

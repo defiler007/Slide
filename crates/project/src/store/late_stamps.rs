@@ -17,6 +17,8 @@ struct Late {
     facts: FileFacts,
     actor: Actor,
     at: u64,
+    /// It changed while that person had it open.
+    open: bool,
 }
 
 /// By project and then by file.
@@ -28,6 +30,7 @@ pub(super) fn keep(
     root: &Path,
     saved: impl IntoIterator<Item = (String, (String, FileFacts))>,
     actor: &Actor,
+    open: bool,
 ) {
     let saved = saved.into_iter().map(|(key, (hash, facts))| {
         let late = Late {
@@ -35,6 +38,7 @@ pub(super) fn keep(
             facts,
             actor: actor.clone(),
             at: unix_now(),
+            open,
         };
         (key, late)
     });
@@ -55,6 +59,7 @@ pub(super) fn write_with(root: &Path, file: &mut ChecksumFile) -> bool {
         if is_newer && place_in(root, key).is_some_and(|path| path.is_file()) {
             let mut stamp = stamp_of(late.facts, &late.hash, Some(&late.actor), file.sealed);
             stamp.at = late.at;
+            stamp.open = late.open;
             file.items.insert(key.clone(), stamp);
         }
     }

@@ -3915,7 +3915,12 @@ impl ProjectPane {
                     .children(self.number_format_rows(cx))
             })
             .when(tab == SetupTab::Roles, |form| {
-                form.children(self.member_rows(cx))
+                let trust = div()
+                    .debug_selector(|| "roles-are-trust".to_owned())
+                    .text_color(theme::text_muted())
+                    .child(t!("project.roles_are_trust").to_string());
+                form.child(trust)
+                    .children(self.member_rows(cx))
                     .child(self.checklist_rights_table(cx))
                     .children(self.sign_rule_rows(window, cx))
                     .child(toggle(
@@ -6181,27 +6186,54 @@ impl ProjectPane {
         Some(match mark {
             Some(arke_project::ItemIntegrity::AlteredAfterSignOff {
                 sign,
-                at,
-                name,
-                changed_at,
+                how: arke_project::HowChanged::Results,
                 ..
             }) => (
                 "!".to_owned(),
                 theme::diff_changed(),
                 t!(
-                    "project.status_altered_after",
+                    "project.status_results_after",
                     who = sign.name,
-                    signed = format_unix(&*self.shell, sign.at),
-                    changer = if name.trim().is_empty() {
-                        t!("project.status_unknown").to_string()
-                    } else {
-                        name
-                    },
-                    changed =
-                        format_unix(&*self.shell, if changed_at == 0 { at } else { changed_at })
+                    signed = format_unix(&*self.shell, sign.at)
                 )
                 .into_owned(),
             ),
+            Some(arke_project::ItemIntegrity::AlteredAfterSignOff {
+                sign,
+                at,
+                name,
+                changed_at,
+                how,
+                ..
+            }) => {
+                let who = sign.name;
+                let signed = format_unix(&*self.shell, sign.at);
+                let changer = if name.trim().is_empty() {
+                    t!("project.status_unknown").to_string()
+                } else {
+                    name
+                };
+                let since =
+                    format_unix(&*self.shell, if changed_at == 0 { at } else { changed_at });
+                let said = if how == arke_project::HowChanged::WhileOpen {
+                    t!(
+                        "project.status_open_after",
+                        who = who,
+                        signed = signed,
+                        changer = changer,
+                        changed = since
+                    )
+                } else {
+                    t!(
+                        "project.status_altered_after",
+                        who = who,
+                        signed = signed,
+                        changer = changer,
+                        changed = since
+                    )
+                };
+                ("!".to_owned(), theme::diff_changed(), said.into_owned())
+            }
             Some(arke_project::ItemIntegrity::Altered {
                 at, modified, name, ..
             }) => (
@@ -10574,6 +10606,7 @@ impl ProjectPane {
         // What nobody can see is not to go without a word.
         let ask = !recycle
             || self.hidden_inside(&path) > 0
+            || !self.signed_by(&path).is_empty()
             || SettingsStore::try_global(cx)
                 .is_some_and(|store| store.read(cx).settings.confirm_recycle);
         if ask {
@@ -13101,6 +13134,7 @@ impl ProjectPane {
                         .gap(theme::s_8())
                         .child(asked)
                         .children(self.hidden_inside_line(&path))
+                        .children(self.signed_by_line(&path))
                         .child(
                             div()
                                 .flex()
@@ -13798,6 +13832,7 @@ fn error_text(error: &arke_project::Error) -> String {
         }
         Error::ProjectExists(_) => t!("project.exists").to_string(),
         Error::SignedLocked => t!("project.list_signed").to_string(),
+        Error::SignedStays(path) => t!("project.signed_stays", name = item_name(path)).into_owned(),
         Error::UnlockRefused => t!("project.unlock_refused").to_string(),
         Error::ReasonRequired => t!("project.unlock_reason_needed").to_string(),
         Error::SamePerson => t!("project.same_person").to_string(),

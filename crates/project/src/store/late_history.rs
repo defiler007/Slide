@@ -32,7 +32,7 @@ pub(super) fn note(root: &Path, name: String, event: HistoryEvent) -> Result<(),
 }
 
 /// Writes an entry into the file `name`, or fails.
-fn write(root: &Path, name: &str, event: &HistoryEvent) -> Result<(), Error> {
+pub(super) fn write(root: &Path, name: &str, event: &HistoryEvent) -> Result<(), Error> {
     let dir = root.join(DATA_DIR).join(HISTORY_DIR);
     make_inside(&dir)?;
     write_json(&dir.join(name), event)

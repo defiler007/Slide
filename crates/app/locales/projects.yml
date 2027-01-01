@@ -665,22 +665,22 @@ settings.project_user_name:
   uk: Ім’я
   el-GR: Όνομα
 settings.project_user_name_desc:
-  en: Written on steps you mark complete
-  zh-TW: 寫在你標為完成的步驟上
-  zh-CN: 写在你标为完成的步骤上
-  de: Wird auf Schritte geschrieben, die Sie als abgeschlossen markieren
-  es: Se escribe en los pasos que marca como completados
-  pt-BR: Gravado nas etapas que você marca como concluídas
-  ja: 完了にした手順に記録されます
-  ru: Записывается на шагах, которые вы отмечаете выполненными
-  fr: Inscrit sur les étapes que vous marquez comme terminées
-  ko: 완료로 표시한 단계에 기록됩니다
-  th: เขียนบนขั้นตอนที่คุณทำเครื่องหมายว่าเสร็จ
-  vi: Ghi trên các bước bạn đánh dấu hoàn tất
-  it: Scritto sui passaggi che segni come completati
-  pl: Zapisywane na krokach oznaczonych jako ukończone
-  uk: Записується на кроках, які ви позначаєте виконаними
-  el-GR: Γράφεται στα βήματα που σημειώνετε ως ολοκληρωμένα
+  en: Written on what you complete and sign in the projects that you join from then on
+  zh-TW: 寫在你之後加入的專案中由你完成及簽核的內容上
+  zh-CN: 写在你之后加入的项目中由你完成及签核的内容上
+  de: Steht in Projekten, denen Sie ab dann beitreten, auf allem, was Sie erledigen und abzeichnen
+  es: Se escribe en lo que completa y firma en los proyectos a los que se una a partir de entonces
+  pt-BR: Gravado no que você conclui e assina nos projetos em que entrar a partir de então
+  ja: 以後に参加するプロジェクトで、完了・サインオフしたものに記録されます
+  ru: Записывается на том, что вы выполняете и подписываете в проектах, в которые вступите после этого
+  fr: Inscrit sur ce que vous terminez et signez dans les projets que vous rejoignez ensuite
+  ko: 이후 참여하는 프로젝트에서 완료하거나 서명한 항목에 기록됩니다
+  th: เขียนบนสิ่งที่คุณทำเสร็จและลงนามในโปรเจกต์ที่คุณเข้าร่วมหลังจากนั้น
+  vi: Ghi trên những gì bạn hoàn tất và ký trong các dự án bạn tham gia từ đó về sau
+  it: Scritto su ciò che completi e firmi nei progetti a cui partecipi da quel momento
+  pl: Zapisywane na tym, co ukończysz i podpiszesz w projektach, do których dołączysz od tej pory
+  uk: Записується на тому, що ви виконуєте й підписуєте в проєктах, до яких приєднаєтеся відтоді
+  el-GR: Γράφεται σε ό,τι ολοκληρώνετε και υπογράφετε στα έργα στα οποία μπαίνετε από εκεί και πέρα
 settings.project_initials:
   en: Initials
   zh-TW: 縮寫
@@ -699,22 +699,22 @@ settings.project_initials:
   uk: Ініціали
   el-GR: Αρχικά
 settings.project_initials_desc:
-  en: Unique in each project; shown on completed steps
-  zh-TW: 在每個專案中必須唯一，並顯示在已完成的步驟上
-  zh-CN: 在每个项目中必须唯一，并显示在已完成的步骤上
-  de: In jedem Projekt eindeutig; erscheint auf abgeschlossenen Schritten
-  es: Únicas en cada proyecto; se muestran en los pasos completados
-  pt-BR: Únicas em cada projeto; aparecem nas etapas concluídas
-  ja: 各プロジェクトで一意。完了した手順に表示されます
-  ru: Уникальны в каждом проекте; показываются на выполненных шагах
-  fr: Uniques dans chaque projet ; affichées sur les étapes terminées
-  ko: 각 프로젝트에서 고유하며 완료한 단계에 표시됩니다
-  th: ต้องไม่ซ้ำในแต่ละโปรเจกต์ และแสดงบนขั้นตอนที่ทำเสร็จ
-  vi: Duy nhất trong mỗi dự án; hiện trên các bước đã hoàn tất
-  it: Univoche in ogni progetto; mostrate sui passaggi completati
-  pl: Unikalne w każdym projekcie; widoczne na ukończonych krokach
-  uk: Унікальні в кожному проєкті; показуються на виконаних кроках
-  el-GR: Μοναδικά σε κάθε έργο· εμφανίζονται στα ολοκληρωμένα βήματα
+  en: Shown on completed steps; checked when you join a project
+  zh-TW: 顯示在已完成的步驟上；加入專案時會檢查是否重複
+  zh-CN: 显示在已完成的步骤上；加入项目时会检查是否重复
+  de: Erscheinen auf erledigten Schritten; werden geprüft, wenn Sie einem Projekt beitreten
+  es: Se muestran en los pasos completados; se comprueban al unirse a un proyecto
+  pt-BR: Aparecem nas etapas concluídas; são verificadas quando você entra em um projeto
+  ja: 完了した手順に表示されます。プロジェクトへの参加時に重複が確認されます
+  ru: Показываются на выполненных шагах; проверяются, когда вы вступаете в проект
+  fr: Affichées sur les étapes terminées ; vérifiées quand vous rejoignez un projet
+  ko: 완료한 단계에 표시되며, 프로젝트에 참여할 때 중복 여부를 확인합니다
+  th: แสดงบนขั้นตอนที่ทำเสร็จ และตรวจสอบเมื่อคุณเข้าร่วมโปรเจกต์
+  vi: Hiện trên các bước đã hoàn tất; được kiểm tra khi bạn tham gia dự án
+  it: Mostrate sui passaggi completati; controllate quando partecipi a un progetto
+  pl: Widoczne na ukończonych krokach; sprawdzane, gdy dołączasz do projektu
+  uk: Показуються на виконаних кроках; перевіряються, коли ви приєднуєтеся до проєкту
+  el-GR: Εμφανίζονται στα ολοκληρωμένα βήματα· ελέγχονται όταν μπαίνετε σε ένα έργο
 settings.project_libraries:
   en: Libraries folder
   zh-TW: 資料庫資料夾
@@ -1260,39 +1260,39 @@ project.setup_order_desc:
   uk: Перевіряльник не може підписати, доки не підпише виконавець.
   el-GR: Ο ελεγκτής δεν μπορεί να υπογράψει πριν τον προετοιμαστή.
 project.setup_warn_desc:
-  en: A change after sign-off warns you and keeps the earlier sign-off visible.
-  zh-TW: 簽核後再變更會提出警告，並保留先前的簽核紀錄。
-  zh-CN: 签核后再更改会提出警告，并保留先前的签核记录。
-  de: Eine Änderung nach dem Abzeichnen warnt und lässt das frühere Abzeichnen sichtbar.
-  es: Un cambio después de la firma avisa y deja visible la firma anterior.
-  pt-BR: Uma alteração depois da assinatura avisa e mantém a assinatura anterior visível.
-  ja: サインオフ後の変更は警告し、以前のサインオフを表示したままにします。
-  ru: Изменение после подписи предупреждает и оставляет прежнюю подпись видимой.
-  fr: Une modification après signature avertit et laisse la signature précédente visible.
-  ko: 서명 뒤의 변경은 경고하고 이전 서명을 그대로 보여 줍니다.
-  th: การเปลี่ยนแปลงหลังลงนามจะเตือนและยังแสดงการลงนามเดิม
-  vi: Thay đổi sau khi ký sẽ cảnh báo và giữ chữ ký trước đó hiển thị.
-  it: Una modifica dopo la firma avvisa e lascia visibile la firma precedente.
-  pl: Zmiana po podpisie ostrzega i zostawia wcześniejszy podpis widoczny.
-  uk: Зміна після підпису попереджає і лишає попередній підпис видимим.
-  el-GR: Μια αλλαγή μετά την υπογραφή προειδοποιεί και κρατά ορατή την προηγούμενη υπογραφή.
+  en: "A change after sign-off warns you and keeps the earlier sign-off visible. If this is off, a change made in Slide hides the earlier sign-off without a warning."
+  zh-TW: "簽核後再變更會提出警告，並保留先前的簽核紀錄。若關閉，在 Slide 中所做的變更會隱藏先前的簽核，且不提出警告。"
+  zh-CN: "签核后再更改会提出警告，并保留先前的签核记录。若关闭，在 Slide 中所做的更改会隐藏先前的签核，且不提出警告。"
+  de: "Eine Änderung nach dem Abzeichnen warnt und lässt das frühere Abzeichnen sichtbar. Ist dies aus, blendet eine Änderung in Slide das frühere Abzeichnen ohne Warnung aus."
+  es: "Un cambio después de la firma avisa y deja visible la firma anterior. Si está desactivado, un cambio hecho en Slide oculta la firma anterior sin avisar."
+  pt-BR: "Uma alteração depois da assinatura avisa e mantém a assinatura anterior visível. Se estiver desativado, uma alteração feita no Slide oculta a assinatura anterior sem aviso."
+  ja: "サインオフ後の変更は警告し、以前のサインオフを表示したままにします。オフの場合、Slide での変更は警告なしに以前のサインオフを隠します。"
+  ru: "Изменение после подписи предупреждает и оставляет прежнюю подпись видимой. Если выключено, изменение в Slide скрывает прежнюю подпись без предупреждения."
+  fr: "Une modification après signature avertit et laisse la signature précédente visible. Si cette option est désactivée, une modification faite dans Slide masque la signature précédente sans avertir."
+  ko: "서명 뒤의 변경은 경고하고 이전 서명을 그대로 보여 줍니다. 꺼져 있으면 Slide에서 한 변경이 경고 없이 이전 서명을 숨깁니다."
+  th: "การเปลี่ยนแปลงหลังลงนามจะเตือนและยังแสดงการลงนามเดิม หากปิดไว้ การเปลี่ยนแปลงใน Slide จะซ่อนการลงนามเดิมโดยไม่เตือน"
+  vi: "Thay đổi sau khi ký sẽ cảnh báo và giữ chữ ký trước đó hiển thị. Nếu tắt, thay đổi trong Slide sẽ ẩn chữ ký trước đó mà không cảnh báo."
+  it: "Una modifica dopo la firma avvisa e lascia visibile la firma precedente. Se è disattivato, una modifica fatta in Slide nasconde la firma precedente senza avvisare."
+  pl: "Zmiana po podpisie ostrzega i zostawia wcześniejszy podpis widoczny. Gdy to wyłączone, zmiana w Slide ukrywa wcześniejszy podpis bez ostrzeżenia."
+  uk: "Зміна після підпису попереджає і лишає попередній підпис видимим. Якщо вимкнено, зміна у Slide приховує попередній підпис без попередження."
+  el-GR: "Μια αλλαγή μετά την υπογραφή προειδοποιεί και κρατά ορατή την προηγούμενη υπογραφή. Αν είναι ανενεργό, μια αλλαγή μέσα στο Slide κρύβει την προηγούμενη υπογραφή χωρίς προειδοποίηση."
 project.setup_unlock_desc:
-  en: Any member may unlock a signed checklist.
-  zh-TW: 任何成員都可以解除已簽核檢查清單的鎖定。
-  zh-CN: 任何成员都可以解除已签核检查清单的锁定。
-  de: Jedes Mitglied darf eine abgezeichnete Checkliste entsperren.
-  es: Cualquier miembro puede desbloquear una lista firmada.
-  pt-BR: Qualquer membro pode desbloquear uma lista assinada.
-  ja: どのメンバーでもサインオフ済みチェックリストのロックを解除できます。
-  ru: Любой участник может снять блокировку с подписанного списка.
-  fr: Tout membre peut déverrouiller une liste signée.
-  ko: 모든 구성원이 서명된 체크리스트의 잠금을 풀 수 있습니다.
-  th: สมาชิกทุกคนสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้วได้
-  vi: Mọi thành viên đều có thể mở khóa một danh sách đã ký.
-  it: Qualsiasi membro può sbloccare una checklist firmata.
-  pl: Każdy członek może odblokować podpisaną listę.
-  uk: Будь-який учасник може зняти блокування з підписаного списку.
-  el-GR: Κάθε μέλος μπορεί να ξεκλειδώσει μια υπογεγραμμένη λίστα.
+  en: "Any member except viewers may unlock a signed checklist."
+  zh-TW: "除檢視者外，任何成員都可以解除已簽核檢查清單的鎖定。"
+  zh-CN: "除查看者外，任何成员都可以解除已签核检查清单的锁定。"
+  de: "Jedes Mitglied außer Betrachtern darf eine abgezeichnete Checkliste entsperren."
+  es: "Cualquier miembro, salvo los lectores, puede desbloquear una lista firmada."
+  pt-BR: "Qualquer membro, exceto visualizadores, pode desbloquear uma lista assinada."
+  ja: "閲覧者以外のメンバーは、サインオフ済みチェックリストのロックを解除できます。"
+  ru: "Любой участник, кроме наблюдателей, может снять блокировку с подписанного списка."
+  fr: "Tout membre, sauf les lecteurs, peut déverrouiller une liste signée."
+  ko: "열람자를 제외한 모든 구성원이 서명된 체크리스트의 잠금을 풀 수 있습니다."
+  th: "สมาชิกทุกคนยกเว้นผู้ดูสามารถปลดล็อกเช็คลิสต์ที่ลงนามแล้วได้"
+  vi: "Mọi thành viên, trừ người xem, đều có thể mở khóa một danh sách đã ký."
+  it: "Qualsiasi membro, tranne i visualizzatori, può sbloccare una checklist firmata."
+  pl: "Każdy członek oprócz przeglądających może odblokować podpisaną listę."
+  uk: "Будь-який учасник, крім переглядачів, може зняти блокування з підписаного списку."
+  el-GR: "Κάθε μέλος εκτός από τους θεατές μπορεί να ξεκλειδώσει μια υπογεγραμμένη λίστα."
 project.setup_reason_desc:
   en: Unlocking asks for a short reason.
   zh-TW: 解除鎖定時需要填寫簡短原因。
@@ -1787,22 +1787,22 @@ project.locked:
   uk: Структуру проєкту заблоковано для вашої ролі.
   el-GR: Η δομή του έργου είναι κλειδωμένη για τον ρόλο σας.
 project.is_archived:
-  en: "This project is archived. Nothing in it can be changed."
-  zh-TW: "此專案已封存，其中的內容無法變更。"
-  zh-CN: "此项目已归档，其中的内容无法更改。"
-  de: "Dieses Projekt ist archiviert. Darin kann nichts geändert werden."
-  es: "Este proyecto está archivado. No se puede cambiar nada en él."
-  pt-BR: "Este projeto está arquivado. Nada nele pode ser alterado."
-  ja: "このプロジェクトはアーカイブ済みです。内容は変更できません。"
-  ru: "Этот проект в архиве. В нём ничего нельзя изменить."
-  fr: "Ce projet est archivé. Rien ne peut y être modifié."
-  ko: "이 프로젝트는 보관되었습니다. 내용은 변경할 수 없습니다."
-  th: "โปรเจกต์นี้ถูกเก็บถาวรแล้ว แก้ไขสิ่งใดในโปรเจกต์ไม่ได้"
-  vi: "Dự án này đã được lưu trữ. Không thể thay đổi gì trong đó."
-  it: "Questo progetto è archiviato. Non vi si può modificare nulla."
-  pl: "Ten projekt jest w archiwum. Nie można w nim niczego zmienić."
-  uk: "Цей проєкт в архіві. У ньому нічого не можна змінити."
-  el-GR: "Αυτό το έργο έχει αρχειοθετηθεί. Τίποτα σε αυτό δεν μπορεί να αλλάξει."
+  en: "This project is archived. Slide changes nothing in it."
+  zh-TW: "此專案已封存，Slide 不會變更其中的內容。"
+  zh-CN: "此项目已归档，Slide 不会更改其中的内容。"
+  de: "Dieses Projekt ist archiviert. Slide ändert darin nichts."
+  es: "Este proyecto está archivado. Slide no cambia nada en él."
+  pt-BR: "Este projeto está arquivado. O Slide não altera nada nele."
+  ja: "このプロジェクトはアーカイブ済みです。Slide は内容を変更しません。"
+  ru: "Этот проект в архиве. Slide ничего в нём не меняет."
+  fr: "Ce projet est archivé. Slide n’y modifie rien."
+  ko: "이 프로젝트는 보관되었습니다. Slide는 내용을 변경하지 않습니다."
+  th: "โปรเจกต์นี้ถูกเก็บถาวรแล้ว Slide จะไม่แก้ไขสิ่งใดในโปรเจกต์"
+  vi: "Dự án này đã được lưu trữ. Slide không thay đổi gì trong đó."
+  it: "Questo progetto è archiviato. Slide non vi modifica nulla."
+  pl: "Ten projekt jest w archiwum. Slide niczego w nim nie zmienia."
+  uk: "Цей проєкт в архіві. Slide нічого в ньому не змінює."
+  el-GR: "Αυτό το έργο έχει αρχειοθετηθεί. Το Slide δεν αλλάζει τίποτα σε αυτό."
 project.own_role:
   en: "You can't change your own role. Another administrator has to do it."
   zh-TW: "你無法變更自己的角色，必須由另一位系統管理員變更。"
@@ -3025,22 +3025,56 @@ project.status_altered:
   el-GR: "Αυτό το στοιχείο άλλαξε. Ποιος: %{who}. Πότε: %{when}."
 
 project.status_altered_after:
-  en: "Signed off by %{who} at %{signed}. Changed afterwards by %{changer} at %{changed}."
-  zh-TW: "由%{who}於%{signed}簽核。之後由%{changer}於%{changed}變更。"
-  zh-CN: "由%{who}于%{signed}签核。之后由%{changer}于%{changed}更改。"
-  de: "Abgezeichnet von %{who} am %{signed}. Danach geändert von %{changer} am %{changed}."
-  es: "Firmado por %{who} (%{signed}). Modificado después por %{changer} (%{changed})."
-  pt-BR: "Assinado por %{who} (%{signed}). Alterado depois por %{changer} (%{changed})."
-  ja: "%{who}が%{signed}にサインオフ。その後%{changer}が%{changed}に変更。"
-  ru: "Подписано: %{who}, %{signed}. Затем изменено: %{changer}, %{changed}."
-  fr: "Visé par %{who} (%{signed}). Modifié ensuite par %{changer} (%{changed})."
-  ko: "%{who} 서명(%{signed}). 이후 %{changer} 변경(%{changed})."
-  th: "ลงนามโดย %{who} เมื่อ %{signed} จากนั้นเปลี่ยนแปลงโดย %{changer} เมื่อ %{changed}"
-  vi: "Đã ký bởi %{who} lúc %{signed}. Sau đó bị thay đổi bởi %{changer} lúc %{changed}."
-  it: "Firmato da %{who} (%{signed}). Modificato in seguito da %{changer} (%{changed})."
-  pl: "Podpisane przez: %{who} (%{signed}). Później zmienione przez: %{changer} (%{changed})."
-  uk: "Підписано: %{who}, %{signed}. Згодом змінено: %{changer}, %{changed}."
-  el-GR: "Υπογράφηκε από %{who} (%{signed}). Άλλαξε στη συνέχεια από %{changer} (%{changed})."
+  en: "Signed off by %{who} at %{signed}. Changed afterwards, last saved by %{changer} at %{changed}."
+  zh-TW: "由%{who}於%{signed}簽核。之後有變更，最後由%{changer}於%{changed}儲存。"
+  zh-CN: "由%{who}于%{signed}签核。之后有更改，最后由%{changer}于%{changed}保存。"
+  de: "Abgezeichnet von %{who} am %{signed}. Danach geändert, zuletzt gespeichert von %{changer} am %{changed}."
+  es: "Firmado por %{who} (%{signed}). Modificado después; guardado por última vez por %{changer} (%{changed})."
+  pt-BR: "Assinado por %{who} (%{signed}). Alterado depois; salvo por último por %{changer} (%{changed})."
+  ja: "%{who}が%{signed}にサインオフ。その後変更され、最後に%{changer}が%{changed}に保存。"
+  ru: "Подписано: %{who}, %{signed}. Затем изменено, последнее сохранение: %{changer}, %{changed}."
+  fr: "Signé par %{who} (%{signed}). Modifié ensuite, enregistré en dernier par %{changer} (%{changed})."
+  ko: "%{who} 서명(%{signed}). 이후 변경됨, 마지막 저장: %{changer}(%{changed})."
+  th: "ลงนามโดย %{who} เมื่อ %{signed} จากนั้นมีการเปลี่ยนแปลง บันทึกล่าสุดโดย %{changer} เมื่อ %{changed}"
+  vi: "Đã ký bởi %{who} lúc %{signed}. Sau đó bị thay đổi, lưu lần cuối bởi %{changer} lúc %{changed}."
+  it: "Firmato da %{who} (%{signed}). Modificato in seguito, salvato per ultimo da %{changer} (%{changed})."
+  pl: "Podpisane przez: %{who} (%{signed}). Później zmienione, ostatni zapis: %{changer} (%{changed})."
+  uk: "Підписано: %{who}, %{signed}. Згодом змінено, останнє збереження: %{changer}, %{changed}."
+  el-GR: "Υπογράφηκε από %{who} (%{signed}). Άλλαξε στη συνέχεια, τελευταία αποθήκευση από %{changer} (%{changed})."
+project.status_open_after:
+  en: "Signed off by %{who} at %{signed}. Changed afterwards, while %{changer} had it open (%{changed})."
+  zh-TW: "由%{who}於%{signed}簽核。之後在%{changer}開啟期間有變更（%{changed}）。"
+  zh-CN: "由%{who}于%{signed}签核。之后在%{changer}打开期间有更改（%{changed}）。"
+  de: "Abgezeichnet von %{who} am %{signed}. Danach geändert, während %{changer} es geöffnet hatte (%{changed})."
+  es: "Firmado por %{who} (%{signed}). Modificado después, mientras %{changer} lo tenía abierto (%{changed})."
+  pt-BR: "Assinado por %{who} (%{signed}). Alterado depois, enquanto %{changer} o tinha aberto (%{changed})."
+  ja: "%{who}が%{signed}にサインオフ。その後、%{changer}が開いている間に変更（%{changed}）。"
+  ru: "Подписано: %{who}, %{signed}. Затем изменено, пока было открыто у %{changer} (%{changed})."
+  fr: "Signé par %{who} (%{signed}). Modifié ensuite, pendant que %{changer} l’avait ouvert (%{changed})."
+  ko: "%{who} 서명(%{signed}). 이후 %{changer}이(가) 열어 둔 동안 변경됨(%{changed})."
+  th: "ลงนามโดย %{who} เมื่อ %{signed} จากนั้นมีการเปลี่ยนแปลงขณะ %{changer} เปิดอยู่ (%{changed})"
+  vi: "Đã ký bởi %{who} lúc %{signed}. Sau đó bị thay đổi trong khi %{changer} đang mở (%{changed})."
+  it: "Firmato da %{who} (%{signed}). Modificato in seguito, mentre %{changer} lo aveva aperto (%{changed})."
+  pl: "Podpisane przez: %{who} (%{signed}). Później zmienione, gdy otwarte było u: %{changer} (%{changed})."
+  uk: "Підписано: %{who}, %{signed}. Згодом змінено, поки було відкрито в: %{changer} (%{changed})."
+  el-GR: "Υπογράφηκε από %{who} (%{signed}). Άλλαξε στη συνέχεια, ενώ το είχε ανοιχτό: %{changer} (%{changed})."
+project.status_results_after:
+  en: "Signed off by %{who} at %{signed}. Formulas in it have come to other results since."
+  zh-TW: "由%{who}於%{signed}簽核。之後其中的公式得出了不同的結果。"
+  zh-CN: "由%{who}于%{signed}签核。之后其中的公式得出了不同的结果。"
+  de: "Abgezeichnet von %{who} am %{signed}. Formeln darin haben seitdem andere Ergebnisse."
+  es: "Firmado por %{who} (%{signed}). Desde entonces sus fórmulas dan otros resultados."
+  pt-BR: "Assinado por %{who} (%{signed}). Desde então, as fórmulas nele dão outros resultados."
+  ja: "%{who}が%{signed}にサインオフ。その後、数式の結果が変わっています。"
+  ru: "Подписано: %{who}, %{signed}. С тех пор формулы в нём дают другие результаты."
+  fr: "Signé par %{who} (%{signed}). Depuis, ses formules donnent d’autres résultats."
+  ko: "%{who} 서명(%{signed}). 그 이후 수식의 결과가 달라졌습니다."
+  th: "ลงนามโดย %{who} เมื่อ %{signed} หลังจากนั้นสูตรในเช็คลิสต์นี้ให้ผลลัพธ์ต่างไป"
+  vi: "Đã ký bởi %{who} lúc %{signed}. Từ đó các công thức trong đó cho kết quả khác."
+  it: "Firmato da %{who} (%{signed}). Da allora le sue formule danno altri risultati."
+  pl: "Podpisane przez: %{who} (%{signed}). Od tego czasu formuły dają inne wyniki."
+  uk: "Підписано: %{who}, %{signed}. Відтоді формули в ньому дають інші результати."
+  el-GR: "Υπογράφηκε από %{who} (%{signed}). Από τότε οι τύποι του δίνουν άλλα αποτελέσματα."
 
 
 project.title:
@@ -3317,6 +3351,23 @@ project.delete_confirm:
   pl: "Przenieść %{name} do Kosza?"
   uk: "Перемістити %{name} в кошик?"
   el-GR: "Μετακίνηση του %{name} στον Κάδο Ανακύκλωσης;"
+project.delete_signed:
+  en: "Signed off by %{who}. The sign-offs go with it."
+  zh-TW: "簽核者：%{who}。簽核會一併刪除。"
+  zh-CN: "签核者：%{who}。签核会一并删除。"
+  de: "Abgezeichnet von %{who}. Die Abzeichnungen werden mit gelöscht."
+  es: "Firmado por %{who}. Las firmas se borran con ello."
+  pt-BR: "Assinado por %{who}. As assinaturas são excluídas junto."
+  ja: "サインオフ: %{who}。サインオフも一緒に削除されます。"
+  ru: "Подписали: %{who}. Подписи удаляются вместе с элементом."
+  fr: "Signé par %{who}. Les signatures sont supprimées avec lui."
+  ko: "서명: %{who}. 서명도 함께 삭제됩니다."
+  th: "ลงนามโดย %{who} การลงนามจะถูกลบไปด้วย"
+  vi: "Ký bởi %{who}. Chữ ký sẽ bị xóa cùng."
+  it: "Firmato da %{who}. Le firme vengono eliminate insieme."
+  pl: "Podpisali: %{who}. Podpisy zostaną usunięte razem z tym elementem."
+  uk: "Підписали: %{who}. Підписи видаляються разом з елементом."
+  el-GR: "Υπογραφή από %{who}. Οι υπογραφές διαγράφονται μαζί του."
 project.delete_yes:
   en: Move to Recycle Bin
   zh-TW: 移到資源回收筒
@@ -4274,6 +4325,23 @@ project.sign_rules_desc:
   pl: Dodawaj, usuwaj lub zmieniaj nazwy ról. Każda rola ma kolor podpisu i określa, kto może jej używać.
   uk: Додавайте, видаляйте або перейменовуйте ролі. Для кожної ролі задаються колір підпису і ті, хто може нею користуватися.
   el-GR: Προσθέστε, αφαιρέστε ή μετονομάστε ρόλους. Για κάθε ρόλο ορίζετε το χρώμα υπογραφής και ποιος μπορεί να τον χρησιμοποιήσει.
+project.roles_are_trust:
+  en: "Sign-offs and roles are a record for a team that trusts each other. Anyone who can write to the project folder can change them outside Slide. Windows folder permissions decide who can."
+  zh-TW: "簽核與角色是互信團隊的紀錄。任何能寫入專案資料夾的人，都能在 Slide 之外變更它們。誰能寫入由 Windows 資料夾權限決定。"
+  zh-CN: "签核与角色是互信团队的记录。任何能写入项目文件夹的人，都能在 Slide 之外更改它们。谁能写入由 Windows 文件夹权限决定。"
+  de: "Abzeichnungen und Rollen sind Aufzeichnungen für ein Team, das einander vertraut. Wer in den Projektordner schreiben kann, kann sie außerhalb von Slide ändern. Wer das kann, entscheiden die Ordnerberechtigungen in Windows."
+  es: "Las firmas y los roles son un registro para un equipo que confía entre sí. Quien pueda escribir en la carpeta del proyecto puede cambiarlos fuera de Slide. Los permisos de carpeta de Windows deciden quién puede."
+  pt-BR: "Assinaturas e papéis são um registro para uma equipe que confia entre si. Quem pode gravar na pasta do projeto pode alterá-los fora do Slide. As permissões de pasta do Windows decidem quem pode."
+  ja: "サインオフと役割は、互いに信頼するチームのための記録です。プロジェクトのフォルダーに書き込める人は、Slide の外で変更できます。誰が書き込めるかは Windows のフォルダーのアクセス許可で決まります。"
+  ru: "Подписи и роли — это записи для команды, где доверяют друг другу. Любой, кто может писать в папку проекта, может изменить их вне Slide. Кто может, решают разрешения папки в Windows."
+  fr: "Les signatures et les rôles sont un registre pour une équipe qui se fait confiance. Quiconque peut écrire dans le dossier du projet peut les modifier hors de Slide. Les autorisations de dossier de Windows décident qui le peut."
+  ko: "서명과 역할은 서로 신뢰하는 팀을 위한 기록입니다. 프로젝트 폴더에 쓸 수 있는 사람은 누구나 Slide 밖에서 변경할 수 있습니다. 누가 쓸 수 있는지는 Windows 폴더 권한이 정합니다."
+  th: "การลงนามและบทบาทเป็นบันทึกสำหรับทีมที่ไว้วางใจกัน ใครที่เขียนลงโฟลเดอร์โปรเจกต์ได้ก็เปลี่ยนสิ่งเหล่านี้นอก Slide ได้ สิทธิ์ของโฟลเดอร์ใน Windows เป็นตัวกำหนดว่าใครทำได้"
+  vi: "Chữ ký và vai trò là bản ghi cho một nhóm tin tưởng lẫn nhau. Ai ghi được vào thư mục dự án đều có thể thay đổi chúng bên ngoài Slide. Quyền thư mục của Windows quyết định ai làm được."
+  it: "Le firme e i ruoli sono una registrazione per un gruppo che si fida. Chiunque possa scrivere nella cartella del progetto può cambiarli fuori da Slide. Chi può farlo lo decidono le autorizzazioni della cartella in Windows."
+  pl: "Podpisy i role to zapis dla zespołu, który sobie ufa. Każdy, kto może zapisywać w folderze projektu, może je zmienić poza Slide. O tym, kto może, decydują uprawnienia folderu w systemie Windows."
+  uk: "Підписи та ролі — це записи для команди, де довіряють одне одному. Кожен, хто може писати в папку проєкту, може змінити їх поза Slide. Хто може, вирішують дозволи папки у Windows."
+  el-GR: "Οι υπογραφές και οι ρόλοι είναι καταγραφή για μια ομάδα που εμπιστεύεται ο ένας τον άλλον. Όποιος μπορεί να γράψει στον φάκελο του έργου μπορεί να τα αλλάξει εκτός του Slide. Το ποιος μπορεί το ορίζουν τα δικαιώματα του φακέλου στα Windows."
 
 
 project.sign_color:
@@ -4928,6 +4996,23 @@ project.list_signed:
   pl: Ta lista jest podpisana. Odblokuj ją, aby wprowadzić zmiany.
   uk: Цей список підписано. Розблокуйте його, щоб вносити зміни.
   el-GR: Αυτή η λίστα έχει υπογραφεί. Ξεκλειδώστε τη για να κάνετε αλλαγές.
+project.signed_stays:
+  en: "%{name} is signed off, and sign-offs stay with their project. Copy it instead of moving it, or clear its sign-offs first."
+  zh-TW: "%{name} 已簽核，而簽核會留在原專案中。請改用複製，或先清除其簽核。"
+  zh-CN: "%{name} 已签核，而签核会留在原项目中。请改用复制，或先清除其签核。"
+  de: "%{name} ist abgezeichnet, und Abzeichnungen bleiben in ihrem Projekt. Kopieren Sie es, statt es zu verschieben, oder entfernen Sie zuerst die Abzeichnungen."
+  es: "%{name} está firmado y las firmas se quedan en su proyecto. Cópielo en lugar de moverlo, o quite antes sus firmas."
+  pt-BR: "%{name} está assinado, e as assinaturas ficam no projeto. Copie em vez de mover, ou remova antes as assinaturas."
+  ja: "%{name} はサインオフ済みで、サインオフは元のプロジェクトに残ります。移動せずにコピーするか、先にサインオフを取り消してください。"
+  ru: "%{name}: подписано, а подписи остаются в своём проекте. Скопируйте вместо перемещения или сначала снимите подписи."
+  fr: "%{name} est signé, et les signatures restent dans leur projet. Copiez-le au lieu de le déplacer, ou retirez d’abord ses signatures."
+  ko: "%{name}은(는) 서명되었으며, 서명은 해당 프로젝트에 남습니다. 이동하지 말고 복사하거나 먼저 서명을 지우세요."
+  th: "%{name} ลงนามแล้ว และการลงนามจะอยู่กับโปรเจกต์เดิม ให้คัดลอกแทนการย้าย หรือล้างการลงนามก่อน"
+  vi: "%{name} đã được ký, và chữ ký ở lại với dự án của nó. Hãy sao chép thay vì di chuyển, hoặc xóa chữ ký trước."
+  it: "%{name} è firmato e le firme restano nel loro progetto. Copialo invece di spostarlo, oppure togli prima le firme."
+  pl: "%{name}: podpisano, a podpisy zostają w swoim projekcie. Skopiuj zamiast przenosić albo najpierw usuń podpisy."
+  uk: "%{name}: підписано, а підписи залишаються у своєму проєкті. Скопіюйте замість переміщення або спершу зніміть підписи."
+  el-GR: "Το %{name} έχει υπογραφεί και οι υπογραφές μένουν στο έργο τους. Αντιγράψτε το αντί να το μετακινήσετε ή αφαιρέστε πρώτα τις υπογραφές του."
 project.unlock:
   en: Unlock
   zh-TW: 解除鎖定
@@ -4980,39 +5065,39 @@ project.unlock_reason_needed:
   uk: Укажіть причину розблокування цього списку
   el-GR: Δώστε μια αιτιολογία για να ξεκλειδώσετε αυτή τη λίστα
 project.unlock_refused:
-  en: Only an administrator or someone who signed this checklist can unlock it
-  zh-TW: 只有系統管理員或已簽核此檢查清單的人可以解除鎖定
-  zh-CN: 只有管理员或已签核此检查清单的人可以解锁
-  de: Nur ein Administrator oder jemand, der diese Checkliste abgezeichnet hat, kann sie entsperren
-  es: Solo un administrador o alguien que firmó esta lista puede desbloquearla
-  pt-BR: Somente um administrador ou quem assinou esta lista pode desbloqueá-la
-  ja: ロックを解除できるのは、管理者またはこのチェックリストにサインオフした人だけです
-  ru: Разблокировать этот список может только администратор или тот, кто его подписал
-  fr: Seul un administrateur ou un signataire de cette liste peut la déverrouiller
-  ko: 관리자 또는 이 체크리스트에 서명한 사람만 잠금을 해제할 수 있습니다
-  th: เฉพาะผู้ดูแลหรือผู้ที่ลงนามในเช็คลิสต์นี้เท่านั้นที่ปลดล็อกได้
-  vi: Chỉ quản trị viên hoặc người đã ký danh sách này mới có thể mở khóa
-  it: Solo un amministratore o chi ha firmato questa checklist può sbloccarla
-  pl: Tę listę może odblokować tylko administrator lub osoba, która ją podpisała
-  uk: Розблокувати цей список може лише адміністратор або той, хто його підписав
-  el-GR: Μόνο ένας διαχειριστής ή κάποιος που υπέγραψε αυτή τη λίστα μπορεί να την ξεκλειδώσει
+  en: "Only an administrator or someone who signed this checklist can unlock it. Anyone who may sign it off can do so first."
+  zh-TW: "只有系統管理員或已簽核此檢查清單的人可以解除鎖定。可以簽核的人也可先行簽核。"
+  zh-CN: "只有管理员或已签核此检查清单的人可以解锁。可以签核的人也可先行签核。"
+  de: "Nur ein Administrator oder jemand, der diese Checkliste abgezeichnet hat, kann sie entsperren. Wer sie abzeichnen darf, kann das zuerst tun."
+  es: "Solo un administrador o alguien que firmó esta lista puede desbloquearla. Quien pueda firmarla puede hacerlo antes."
+  pt-BR: "Somente um administrador ou quem assinou esta lista pode desbloqueá-la. Quem pode assiná-la pode fazer isso antes."
+  ja: "ロックを解除できるのは、管理者またはこのチェックリストにサインオフした人だけです。サインオフできる人は、先にサインオフすることもできます。"
+  ru: "Разблокировать этот список может только администратор или тот, кто его подписал. Кто вправе подписать, может сначала сделать это."
+  fr: "Seul un administrateur ou un signataire de cette liste peut la déverrouiller. Toute personne autorisée à la signer peut d’abord le faire."
+  ko: "관리자 또는 이 체크리스트에 서명한 사람만 잠금을 해제할 수 있습니다. 서명할 수 있는 사람은 먼저 서명하면 됩니다."
+  th: "เฉพาะผู้ดูแลหรือผู้ที่ลงนามในเช็คลิสต์นี้เท่านั้นที่ปลดล็อกได้ ผู้ที่มีสิทธิ์ลงนามสามารถลงนามก่อนได้"
+  vi: "Chỉ quản trị viên hoặc người đã ký danh sách này mới có thể mở khóa. Ai được phép ký thì có thể ký trước."
+  it: "Solo un amministratore o chi ha firmato questa checklist può sbloccarla. Chi può firmarla può farlo prima."
+  pl: "Tę listę może odblokować tylko administrator lub osoba, która ją podpisała. Kto może ją podpisać, może najpierw to zrobić."
+  uk: "Розблокувати цей список може лише адміністратор або той, хто його підписав. Хто має право підписати, може спершу це зробити."
+  el-GR: "Μόνο ένας διαχειριστής ή κάποιος που υπέγραψε αυτή τη λίστα μπορεί να την ξεκλειδώσει. Όποιος μπορεί να την υπογράψει μπορεί να το κάνει πρώτα."
 project.same_person:
-  en: In this project, the same person cannot prepare and review an item
-  zh-TW: 在此專案中，同一人不能既編製又覆核同一項目
-  zh-CN: 在此项目中，同一人不能既编制又复核同一项目
-  de: In diesem Projekt kann dieselbe Person ein Element nicht erstellen und prüfen
-  es: En este proyecto, la misma persona no puede preparar y revisar un elemento
-  pt-BR: Neste projeto, a mesma pessoa não pode preparar e revisar um item
-  ja: このプロジェクトでは、同じ人が項目の作成とレビューの両方を行うことはできません
-  ru: В этом проекте один человек не может и подготовить, и проверить элемент
-  fr: Dans ce projet, une même personne ne peut pas préparer et réviser un élément
-  ko: 이 프로젝트에서는 같은 사람이 한 항목을 작성하고 검토할 수 없습니다
-  th: ในโปรเจกต์นี้ บุคคลเดียวกันไม่สามารถจัดทำและสอบทานรายการเดียวกันได้
-  vi: Trong dự án này, một người không thể vừa lập vừa soát xét cùng một mục
-  it: In questo progetto la stessa persona non può preparare e revisionare un elemento
-  pl: W tym projekcie ta sama osoba nie może przygotować i sprawdzić elementu
-  uk: У цьому проєкті одна особа не може і підготувати, і перевірити елемент
-  el-GR: Σε αυτό το έργο, το ίδιο άτομο δεν μπορεί να προετοιμάσει και να ελέγξει ένα στοιχείο
+  en: "In this project, the same person cannot sign off an item as both preparer and reviewer"
+  zh-TW: "在此專案中，同一人不能同時以編製者和覆核者身分簽核同一項目"
+  zh-CN: "在此项目中，同一人不能同时以编制者和复核者身份签核同一项目"
+  de: "In diesem Projekt kann dieselbe Person ein Element nicht als Ersteller und als Prüfer abzeichnen"
+  es: "En este proyecto, la misma persona no puede firmar un elemento como preparador y como revisor"
+  pt-BR: "Neste projeto, a mesma pessoa não pode assinar um item como preparador e como revisor"
+  ja: "このプロジェクトでは、同じ人が作成者とレビュー担当者の両方として項目にサインオフすることはできません"
+  ru: "В этом проекте один человек не может подписать элемент и как исполнитель, и как проверяющий"
+  fr: "Dans ce projet, une même personne ne peut pas signer un élément comme préparateur et comme réviseur"
+  ko: "이 프로젝트에서는 같은 사람이 한 항목에 작성자와 검토자로 모두 서명할 수 없습니다"
+  th: "ในโปรเจกต์นี้ บุคคลเดียวกันไม่สามารถลงนามรายการเดียวกันทั้งในฐานะผู้จัดทำและผู้สอบทานได้"
+  vi: "Trong dự án này, một người không thể ký cùng một mục với cả hai vai trò người lập và người soát xét"
+  it: "In questo progetto la stessa persona non può firmare un elemento sia come preparatore sia come revisore"
+  pl: "W tym projekcie ta sama osoba nie może podpisać elementu jako przygotowujący i jako sprawdzający"
+  uk: "У цьому проєкті одна особа не може підписати елемент і як виконавець, і як перевіряльник"
+  el-GR: "Σε αυτό το έργο, το ίδιο άτομο δεν μπορεί να υπογράψει ένα στοιχείο και ως προετοιμαστής και ως ελεγκτής"
 project.preparer_first:
   en: The preparer must sign off this item, as it is now, before the reviewer
   zh-TW: 編製者必須先簽核此項目的目前內容，覆核者才能簽核
@@ -5065,39 +5150,39 @@ project.archive:
   uk: Архівувати проєкт
   el-GR: Αρχειοθέτηση έργου
 project.archive_confirm:
-  en: "Archive %{name}? No one will be able to change anything in it, and this cannot be undone."
-  zh-TW: "要封存 %{name} 嗎？之後任何人都無法變更其中的內容，且無法復原。"
-  zh-CN: "要归档 %{name} 吗？之后任何人都无法更改其中的内容，且无法撤销。"
-  de: "%{name} archivieren? Danach kann niemand mehr etwas darin ändern. Das lässt sich nicht rückgängig machen."
-  es: "¿Archivar %{name}? Nadie podrá cambiar nada en él y no se puede deshacer."
-  pt-BR: "Arquivar %{name}? Ninguém poderá alterar nada nele, e isso não pode ser desfeito."
-  ja: "%{name} をアーカイブしますか？以後は誰も内容を変更できず、元に戻すこともできません。"
-  ru: "Архивировать %{name}? Никто не сможет ничего в нём изменить, и отменить это нельзя."
-  fr: "Archiver %{name} ? Plus personne ne pourra rien y modifier, et cette action est irréversible."
-  ko: "%{name}을(를) 보관할까요? 이후 아무도 내용을 변경할 수 없으며 되돌릴 수 없습니다."
-  th: "เก็บ %{name} ถาวรหรือไม่ จะไม่มีใครแก้ไขสิ่งใดในโปรเจกต์ได้ และไม่สามารถเลิกทำได้"
-  vi: "Lưu trữ %{name}? Sẽ không ai có thể thay đổi gì trong đó và không thể hoàn tác."
-  it: "Archiviare %{name}? Nessuno potrà più modificarne il contenuto e l'operazione non si può annullare."
-  pl: "Zarchiwizować %{name}? Nikt nie będzie mógł niczego w nim zmienić i nie można tego cofnąć."
-  uk: "Архівувати %{name}? Ніхто не зможе нічого в ньому змінити, і скасувати це неможливо."
-  el-GR: "Αρχειοθέτηση του %{name}; Κανείς δεν θα μπορεί να αλλάξει κάτι σε αυτό και δεν αναιρείται."
+  en: "Archive %{name}? Slide will let no one change anything in it, and cannot undo this. The files themselves are not protected."
+  zh-TW: "要封存 %{name} 嗎？Slide 將不再讓任何人變更其中的內容，且無法復原。檔案本身不受保護。"
+  zh-CN: "要归档 %{name} 吗？Slide 将不再让任何人更改其中的内容，且无法撤销。文件本身不受保护。"
+  de: "%{name} archivieren? Slide lässt dann niemanden mehr etwas darin ändern und kann das nicht rückgängig machen. Die Dateien selbst sind nicht geschützt."
+  es: "¿Archivar %{name}? Slide no dejará que nadie cambie nada en él y no podrá deshacerlo. Los archivos en sí no quedan protegidos."
+  pt-BR: "Arquivar %{name}? O Slide não deixará ninguém alterar nada nele e não poderá desfazer isso. Os arquivos em si não ficam protegidos."
+  ja: "%{name} をアーカイブしますか？以後 Slide では誰も内容を変更できず、元に戻せません。ファイル自体は保護されません。"
+  ru: "Архивировать %{name}? Slide никому не даст ничего в нём изменить и не сможет это отменить. Сами файлы не защищены."
+  fr: "Archiver %{name} ? Slide ne laissera plus personne y modifier quoi que ce soit et ne pourra pas l’annuler. Les fichiers eux-mêmes ne sont pas protégés."
+  ko: "%{name}을(를) 보관할까요? 이후 Slide에서는 아무도 내용을 변경할 수 없으며 되돌릴 수 없습니다. 파일 자체는 보호되지 않습니다."
+  th: "เก็บ %{name} ถาวรหรือไม่ Slide จะไม่ให้ใครแก้ไขสิ่งใดในโปรเจกต์ และเลิกทำไม่ได้ ตัวไฟล์เองไม่ได้รับการปกป้อง"
+  vi: "Lưu trữ %{name}? Slide sẽ không cho ai thay đổi gì trong đó và không thể hoàn tác. Bản thân các tệp không được bảo vệ."
+  it: "Archiviare %{name}? Slide non lascerà modificare nulla a nessuno e non potrà annullare l’operazione. I file in sé non sono protetti."
+  pl: "Zarchiwizować %{name}? Slide nikomu nie pozwoli niczego w nim zmienić i nie może tego cofnąć. Same pliki nie są chronione."
+  uk: "Архівувати %{name}? Slide нікому не дасть нічого в ньому змінити й не зможе це скасувати. Самі файли не захищені."
+  el-GR: "Αρχειοθέτηση του %{name}; Το Slide δεν θα αφήνει κανέναν να αλλάξει κάτι σε αυτό και δεν μπορεί να το αναιρέσει. Τα ίδια τα αρχεία δεν προστατεύονται."
 project.archived:
-  en: "Archived by %{who}, %{when}. Nothing in this project can be changed."
-  zh-TW: "由 %{who} 於 %{when} 封存。此專案中的內容無法變更。"
-  zh-CN: "由 %{who} 于 %{when} 归档。此项目中的内容无法更改。"
-  de: "Archiviert von %{who}, %{when}. In diesem Projekt kann nichts geändert werden."
-  es: "Archivado por %{who}, %{when}. No se puede cambiar nada en este proyecto."
-  pt-BR: "Arquivado por %{who}, %{when}. Nada neste projeto pode ser alterado."
-  ja: "%{who} が %{when} にアーカイブしました。このプロジェクトの内容は変更できません。"
-  ru: "В архиве: %{who}, %{when}. В этом проекте ничего нельзя изменить."
-  fr: "Archivé par %{who}, %{when}. Rien ne peut être modifié dans ce projet."
-  ko: "%{who}이(가) %{when}에 보관했습니다. 이 프로젝트의 내용은 변경할 수 없습니다."
-  th: "เก็บถาวรโดย %{who} เมื่อ %{when} ไม่สามารถแก้ไขสิ่งใดในโปรเจกต์นี้ได้"
-  vi: "Được %{who} lưu trữ, %{when}. Không thể thay đổi gì trong dự án này."
-  it: "Archiviato da %{who}, %{when}. Non si può modificare nulla in questo progetto."
-  pl: "W archiwum: %{who}, %{when}. W tym projekcie nie można niczego zmienić."
-  uk: "В архіві: %{who}, %{when}. У цьому проєкті нічого не можна змінити."
-  el-GR: "Αρχειοθετήθηκε από %{who}, %{when}. Τίποτα σε αυτό το έργο δεν μπορεί να αλλάξει."
+  en: "Archived by %{who}, %{when}. Slide no longer changes anything in it. To protect the files, make the folder read-only in Windows."
+  zh-TW: "由 %{who} 於 %{when} 封存。Slide 不再變更其中的內容。若要保護檔案，請在 Windows 中將資料夾設為唯讀。"
+  zh-CN: "由 %{who} 于 %{when} 归档。Slide 不再更改其中的内容。若要保护文件，请在 Windows 中将文件夹设为只读。"
+  de: "Archiviert von %{who}, %{when}. Slide ändert darin nichts mehr. Um die Dateien zu schützen, geben Sie den Ordner in Windows nur zum Lesen frei."
+  es: "Archivado por %{who}, %{when}. Slide ya no cambia nada en él. Para proteger los archivos, haga que la carpeta sea de solo lectura en Windows."
+  pt-BR: "Arquivado por %{who}, %{when}. O Slide não altera mais nada nele. Para proteger os arquivos, torne a pasta somente leitura no Windows."
+  ja: "%{who} が %{when} にアーカイブしました。Slide は今後内容を変更しません。ファイルを保護するには、Windows でフォルダーを読み取り専用にしてください。"
+  ru: "В архиве: %{who}, %{when}. Slide больше ничего в нём не меняет. Чтобы защитить файлы, сделайте папку доступной только для чтения в Windows."
+  fr: "Archivé par %{who}, %{when}. Slide n’y modifie plus rien. Pour protéger les fichiers, mettez le dossier en lecture seule dans Windows."
+  ko: "%{who}이(가) %{when}에 보관했습니다. Slide는 더 이상 내용을 변경하지 않습니다. 파일을 보호하려면 Windows에서 폴더를 읽기 전용으로 만드세요."
+  th: "เก็บถาวรโดย %{who} เมื่อ %{when} Slide จะไม่แก้ไขสิ่งใดในโปรเจกต์นี้อีก หากต้องการปกป้องไฟล์ ให้ตั้งโฟลเดอร์เป็นอ่านอย่างเดียวใน Windows"
+  vi: "Được %{who} lưu trữ, %{when}. Slide không còn thay đổi gì trong đó. Để bảo vệ tệp, hãy đặt thư mục thành chỉ đọc trong Windows."
+  it: "Archiviato da %{who}, %{when}. Slide non vi modifica più nulla. Per proteggere i file, rendi la cartella di sola lettura in Windows."
+  pl: "W archiwum: %{who}, %{when}. Slide niczego już w nim nie zmienia. Aby chronić pliki, ustaw folder w systemie Windows jako tylko do odczytu."
+  uk: "В архіві: %{who}, %{when}. Slide більше нічого в ньому не змінює. Щоб захистити файли, зробіть папку доступною лише для читання у Windows."
+  el-GR: "Αρχειοθετήθηκε από %{who}, %{when}. Το Slide δεν αλλάζει πια τίποτα σε αυτό. Για να προστατεύσετε τα αρχεία, κάντε τον φάκελο μόνο για ανάγνωση στα Windows."
 project.missing:
   en: "Moved or deleted outside Slide: %{names}"
   zh-TW: "在 Slide 外移動或刪除：%{names}"
@@ -5337,22 +5422,22 @@ project.tag_delete_formulas:
   uk: "Формули, які її використовують: %{count}. Вони покажуть #REF!."
   el-GR: "Τύποι που τη χρησιμοποιούν: %{count}. Εμφανίζουν #REF!."
 project.tag_delete_signed:
-  en: "Signed checklists stay as they were signed until they are unlocked. This cannot be undone."
-  zh-TW: "已簽核的檢查清單在解除鎖定前會維持簽核時的樣子。此操作無法復原。"
-  zh-CN: "已签核的检查清单在解锁前会保持签核时的样子。此操作无法撤销。"
-  de: "Abgezeichnete Checklisten bleiben bis zum Entsperren, wie sie abgezeichnet wurden. Das lässt sich nicht rückgängig machen."
-  es: "Las listas firmadas quedan como se firmaron hasta que se desbloqueen. Esto no se puede deshacer."
-  pt-BR: "As listas assinadas ficam como foram assinadas até serem desbloqueadas. Isto não pode ser desfeito."
-  ja: "サインオフ済みのチェックリストは、ロックを解除するまでサインオフ時のままです。この操作は元に戻せません。"
-  ru: "Подписанные списки остаются такими, как были подписаны, пока их не разблокируют. Это нельзя отменить."
-  fr: "Les listes signées restent telles qu’elles ont été signées jusqu’à leur déverrouillage. Cette action est irréversible."
-  ko: "서명된 체크리스트는 잠금을 해제할 때까지 서명된 그대로 유지됩니다. 이 작업은 되돌릴 수 없습니다."
-  th: "เช็คลิสต์ที่ลงนามแล้วจะคงอยู่ตามที่ลงนามจนกว่าจะปลดล็อก การดำเนินการนี้ย้อนกลับไม่ได้"
-  vi: "Danh sách đã ký giữ nguyên như khi ký cho đến khi được mở khóa. Không thể hoàn tác thao tác này."
-  it: "Le checklist firmate restano come sono state firmate finché non vengono sbloccate. L’operazione non può essere annullata."
-  pl: "Podpisane listy pozostają takie, jak je podpisano, do czasu odblokowania. Tego nie można cofnąć."
-  uk: "Підписані списки залишаються такими, як їх підписали, доки їх не розблокують. Це не можна скасувати."
-  el-GR: "Οι υπογεγραμμένες λίστες μένουν όπως υπογράφηκαν μέχρι να ξεκλειδωθούν. Αυτό δεν αναιρείται."
+  en: "The results in signed checklists stay as they were signed until they are unlocked. This cannot be undone."
+  zh-TW: "已簽核檢查清單中的結果在解除鎖定前會維持簽核時的樣子。此操作無法復原。"
+  zh-CN: "已签核检查清单中的结果在解锁前会保持签核时的样子。此操作无法撤销。"
+  de: "Die Ergebnisse in abgezeichneten Checklisten bleiben bis zum Entsperren, wie sie abgezeichnet wurden. Das lässt sich nicht rückgängig machen."
+  es: "Los resultados de las listas firmadas quedan como se firmaron hasta que se desbloqueen. Esto no se puede deshacer."
+  pt-BR: "Os resultados das listas assinadas ficam como foram assinados até elas serem desbloqueadas. Isto não pode ser desfeito."
+  ja: "サインオフ済みのチェックリストの結果は、ロックを解除するまでサインオフ時のままです。この操作は元に戻せません。"
+  ru: "Результаты в подписанных списках остаются такими, как были подписаны, пока списки не разблокируют. Это нельзя отменить."
+  fr: "Les résultats des listes signées restent tels qu’ils ont été signés jusqu’à leur déverrouillage. Cette action est irréversible."
+  ko: "서명된 체크리스트의 결과는 잠금을 해제할 때까지 서명된 그대로 유지됩니다. 이 작업은 되돌릴 수 없습니다."
+  th: "ผลลัพธ์ในเช็คลิสต์ที่ลงนามแล้วจะคงอยู่ตามที่ลงนามจนกว่าจะปลดล็อก การดำเนินการนี้ย้อนกลับไม่ได้"
+  vi: "Kết quả trong các danh sách đã ký giữ nguyên như khi ký cho đến khi được mở khóa. Không thể hoàn tác thao tác này."
+  it: "I risultati nelle checklist firmate restano come sono stati firmati finché non vengono sbloccate. L’operazione non può essere annullata."
+  pl: "Wyniki w podpisanych listach pozostają takie, jak je podpisano, do czasu odblokowania. Tego nie można cofnąć."
+  uk: "Результати в підписаних списках залишаються такими, як їх підписали, доки списки не розблокують. Це не можна скасувати."
+  el-GR: "Τα αποτελέσματα στις υπογεγραμμένες λίστες μένουν όπως υπογράφηκαν μέχρι να ξεκλειδωθούν. Αυτό δεν αναιρείται."
 project.tag_exists:
   en: "The project already has a tag with this name."
   zh-TW: "專案中已有同名的標籤。"
