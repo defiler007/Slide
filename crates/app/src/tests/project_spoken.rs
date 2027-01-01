@@ -223,6 +223,29 @@ fn the_pages_of_the_setup_are_tabs(cx: &mut TestAppContext) {
     assert_eq!(now.toggled(), Some("True"));
 }
 
+/// What a choice does is written under it, such as that it cannot be undone.
+#[gpui::test]
+fn what_is_explained_in_the_setup_is_read(cx: &mut TestAppContext) {
+    let audit = audit();
+    let (_ws, _view, _shell, cx) = open_ready_project(cx, audit.dir.path(), &audit.project);
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(1000.)));
+    screen::connect(cx);
+    let_refresh(cx);
+    press_drawn(cx, "bar-setup".into());
+    press_drawn(cx, "setup-tab-access".into());
+    let screen = read(cx, "who may do what");
+    let archive = node(&screen, "CheckBox", &t!("project.setup_archive"));
+    assert_eq!(archive.description(), t!("project.setup_archive_desc"));
+    drop(screen);
+    press_drawn(cx, "setup-tab-sign".into());
+    let screen = read(cx, "the people");
+    assert!(says(&screen, &t!("project.members_desc")));
+    let me = super::projects::project_actor();
+    let who = format!("{} ({}), {}", me.name, me.initials, me.account);
+    let mut labels = screen.with_role("Label");
+    assert!(labels.any(|label| label.value().starts_with(&who)));
+}
+
 #[gpui::test]
 fn the_tag_window_tells_emojis_and_colors_apart(cx: &mut TestAppContext) {
     let dir = tempfile::tempdir().unwrap();

@@ -107,8 +107,9 @@ impl ProjectPane {
             form = form.child(muted(name.into_owned())).child(dates);
         }
         let about = t!("project.setup_numbers_desc").to_string();
-        let about = div().text_color(theme::text_subtle()).child(about);
-        Some(form.child(about).into_any_element())
+        let line = div().text_color(theme::text_subtle()).child(about.clone());
+        let line = spoken::text_line("setup-numbers-about", line, about);
+        Some(form.child(line).into_any_element())
     }
 
     fn format_choice(

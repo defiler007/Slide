@@ -3747,7 +3747,9 @@ impl ProjectPane {
                                 set(&mut pane.setup, on);
                                 cx.notify();
                             });
-                        }),
+                        })
+                        .into_div()
+                        .aria_description(desc.clone()),
                 )
                 .child(
                     div()
