@@ -2637,7 +2637,7 @@ project.type_yes_no_na:
   uk: "Так / Ні / Н/З"
   el-GR: "Ναι / Όχι / Δ/Υ"
 project.no_exceptions:
-  en: "Complete no exceptions"
+  en: "Complete, no exceptions"
   zh-TW: "完成，無例外"
   zh-CN: "完成，无例外"
   de: "Abgeschlossen, keine Ausnahmen"
@@ -2654,7 +2654,7 @@ project.no_exceptions:
   uk: "Виконано, без винятків"
   el-GR: "Ολοκληρώθηκε χωρίς εξαιρέσεις"
 project.see_comment:
-  en: "Complete see comment"
+  en: "Complete, see comment"
   zh-TW: "完成，請見註解"
   zh-CN: "完成，请见注释"
   de: "Abgeschlossen, siehe Kommentar"
@@ -2671,7 +2671,7 @@ project.see_comment:
   uk: "Виконано, див. коментар"
   el-GR: "Ολοκληρώθηκε, δείτε το σχόλιο"
 project.type_completion:
-  en: "Complete no exceptions / Complete see comment / N/A"
+  en: "Complete, no exceptions / Complete, see comment / N/A"
   zh-TW: "完成，無例外 / 完成，請見註解 / 不適用"
   zh-CN: "完成，无例外 / 完成，请见注释 / 不适用"
   de: "Abgeschlossen, keine Ausnahmen / Abgeschlossen, siehe Kommentar / Entfällt"
