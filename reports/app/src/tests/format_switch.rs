@@ -6,7 +6,7 @@
 
 use reports_cells::NumberStyle;
 use serde_json::json;
-use wordcraft_doc::{Document, InlineObject, Pos, StoryRef};
+use wordcraft_doc::{CharProps, Document, InlineObject, Pos, StoryRef};
 use wordcraft_engine::Selection;
 
 use super::tables::{ENGLISH, at, cell_text, report, switch};
@@ -227,4 +227,23 @@ fn each_part_of_a_number_keeps_its_look() {
             .enumerate()
             .all(|(at, bold)| *bold == is_bold(at))
     );
+}
+
+/// It tells what was there, as in a comparison of two reports, and nobody works it out again.
+#[test]
+fn a_cell_that_is_struck_out_keeps_its_text() {
+    let mut session = report(GREEK, &[&["x", "y"]]);
+    for (cell, is_struck) in [(0, true), (1, false)] {
+        let para = session.doc.para_mut(StoryRef::Body, &at(0, cell).path);
+        let para = para.unwrap();
+        let object = super::tables::field("DOCPROPERTY \"Slide.a\"", "1234,5");
+        para.insert_object(0, object, &CharProps::default())
+            .unwrap();
+        let change = is_struck.then_some(1);
+        para.format(0, para.len(), &|look| look.del = change)
+            .unwrap();
+    }
+    switch(&mut session, ENGLISH);
+    let now = [0, 1].map(|cell| cell_text(&session, 0, cell));
+    assert_eq!(now, ["1234,5x", "1234.5y"]);
 }
