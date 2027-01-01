@@ -13,8 +13,8 @@ use gpui::{ClipboardItem, Modifiers, MouseButton};
 use super::project_library::{library, open_design, open_row, right_click};
 use super::projects::{
     answer_all, colleague, drawn, first_step, let_refresh, open_planning, open_ready_project,
-    open_sign_menu, planning_list, press_drawn, project_actor, ready_project, wait_for,
-    wait_for_row,
+    open_sign_menu, planning_list, press_drawn, project_actor, ready_project, type_comment,
+    wait_for, wait_for_row,
 };
 use super::*;
 
@@ -988,6 +988,68 @@ fn a_change_that_waits_goes_along_when_the_checklist_moves(cx: &mut TestAppConte
     wait_for(cx, "the checklist is moved", || sheet.list.exists());
     let_refresh(cx);
     sheet.wait(cx, "B2", "5");
+}
+
+/// What was typed beside an answer waits just as a change of a table does.
+#[gpui::test]
+fn a_comment_is_kept_when_its_checklist_was_closed(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    type_comment(cx, &sheet.step, "Seen");
+    while_away(cx, &sheet.list, |cx| {
+        press_drawn(cx, "project-close-corner".into());
+    });
+    let comment = || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        list.step(&sheet.step).unwrap().answer.comment.clone()
+    };
+    assert_eq!(comment(), "");
+    let_refresh(cx);
+    wait_for(cx, "the comment is saved", || comment() == "Seen");
+}
+
+/// A program that keeps folders the same on several computers can take a file away and put it back.
+#[gpui::test]
+fn what_was_typed_is_saved_once_a_checklist_that_was_gone_is_back(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    type_comment(cx, &sheet.step, "Seen");
+    while_away(cx, &sheet.list, |cx| {
+        let docs = arke_project::docs_dir(&sheet.project.root);
+        std::fs::write(docs.join("later.txt"), "later").unwrap();
+        let until = Instant::now() + Duration::from_secs(20);
+        let step = drawn(format!("project-step-{}", sheet.step));
+        while cx.debug_bounds(step).is_some() {
+            assert!(Instant::now() < until, "it is still open");
+            cx.executor().advance_clock(Duration::from_millis(400));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let_refresh(cx);
+    wait_for(cx, "the comment is saved", || {
+        let list = arke_project::load_checklist(&sheet.list).unwrap();
+        list.step(&sheet.step).unwrap().answer.comment == "Seen"
+    });
+}
+
+/// Nothing can be saved later once Slide has quit, so it waits for a moment.
+#[gpui::test]
+fn what_was_typed_is_saved_as_slide_quits_though_its_file_is_in_use(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, window) = sheet.open(cx);
+    type_comment(window, &sheet.step, "Seen");
+    let away = sheet.list.with_extension("away");
+    std::fs::rename(&sheet.list, &away).unwrap();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            std::fs::rename(&away, &sheet.list).unwrap();
+        });
+        window.quit();
+    });
+    let list = arke_project::load_checklist(&sheet.list).unwrap();
+    assert_eq!(list.step(&sheet.step).unwrap().answer.comment, "Seen");
 }
 
 #[gpui::test]

@@ -332,7 +332,11 @@ pub fn create_library(folder: &Path, name: &str, actor: &Actor) -> Result<PathBu
     if root.exists() {
         return Err(Error::ProjectExists(root));
     }
-    fs::create_dir_all(&root).map_err(|e| Error::io(&root, e))?;
+    fs::create_dir_all(folder).map_err(|e| Error::io(folder, e))?;
+    fs::create_dir(&root).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists => Error::ProjectExists(root.clone()),
+        _ => Error::io(&root, error),
+    })?;
     found(&root, &name, actor)?;
     Ok(root)
 }

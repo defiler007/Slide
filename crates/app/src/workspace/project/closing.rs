@@ -8,6 +8,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use arke_project::{Actor, Error};
 use gpui::App;
@@ -20,6 +21,9 @@ use crate::shell::OpOutcome;
 /// How the list of operations calls it.
 const VERB: &str = "op.save_changes";
 
+/// How long Slide goes on trying as it quits. Windows gives a program five seconds as it shuts down.
+const QUITTING: Duration = Duration::from_secs(3);
+
 /// What could not be saved as a checklist was closed.
 pub(super) struct Left {
     /// The name of the checklist.
@@ -29,10 +33,41 @@ pub(super) struct Left {
     why: Why,
 }
 
+/// Why some of what was typed is not saved.
 #[derive(Default)]
-struct Why {
+pub(super) struct Why {
     lost: Option<String>,
     waits: Option<String>,
+}
+
+impl Why {
+    /// Whether some of it can still be saved later.
+    pub(super) const fn waits(&self) -> bool {
+        self.waits.is_some()
+    }
+
+    /// What to say, if anything is lost by now.
+    pub(super) fn told(self) -> Option<String> {
+        self.lost.or(self.waits)
+    }
+
+    /// Notes what came of an edit. Returns whether it can be saved later.
+    fn note(&mut self, error: &Error) -> bool {
+        log::warn!("saving a checklist after it was closed: {error}");
+        let waits = may_pass(error);
+        let text = if matches!(error, Error::Conflict { .. }) {
+            t!("project.closed_conflict").to_string()
+        } else {
+            error_text(error)
+        };
+        let told = if waits {
+            &mut self.waits
+        } else {
+            &mut self.lost
+        };
+        told.get_or_insert(text);
+        waits
+    }
 }
 
 impl ProjectPane {
@@ -77,23 +112,19 @@ impl Unsaved {
     }
 
     /// Saves every edit on its own and keeps only those that can be saved later.
-    fn save_what_waits(&mut self, why: &mut Why) {
+    pub(super) fn save_what_waits(&mut self, why: &mut Why) {
         why.waits = None;
-        let mut tell = |error: &Error| {
-            log::warn!("saving a checklist after it was closed: {error}");
-            let waits = may_pass(error);
-            let text = if matches!(error, Error::Conflict { .. }) {
-                t!("project.closed_conflict").to_string()
-            } else {
-                error_text(error)
-            };
-            let told = if waits { &mut why.waits } else { &mut why.lost };
-            told.get_or_insert(text);
-            waits
-        };
+        self.save_waiting_tables(why);
+        self.save_waiting_others(why);
+    }
+
+    pub(super) fn save_waiting_tables(&mut self, why: &mut Why) {
         if let Err(error) = self.save_tables() {
-            tell(&error);
+            why.note(&error);
         }
+    }
+
+    pub(super) fn save_waiting_others(&mut self, why: &mut Why) {
         let one = || Self::none(self.path.clone(), self.who.clone());
         let answers = std::mem::take(&mut self.answers).into_iter();
         let wording = std::mem::take(&mut self.wording).into_iter();
@@ -115,7 +146,7 @@ impl Unsaved {
                 ..one()
             }));
         let waiting: Vec<Self> = edits
-            .filter(|edit| edit.save_others().is_err_and(|error| tell(&error)))
+            .filter(|edit| edit.save_others().is_err_and(|error| why.note(&error)))
             .collect();
         for edit in waiting {
             self.answers.extend(edit.answers);
@@ -127,6 +158,18 @@ impl Unsaved {
 }
 
 impl Left {
+    /// Tries again at once, as Slide itself is about to end and can do nothing later.
+    pub(super) fn save_now(mut self) {
+        let begun = Instant::now();
+        while self.why.waits() && begun.elapsed() < QUITTING {
+            std::thread::sleep(QUITTING / 20);
+            self.waiting.save_what_waits(&mut self.why);
+        }
+        if let Some(why) = self.why.told() {
+            log::error!("{}: not saved as Slide was quit: {why}", self.name);
+        }
+    }
+
     /// Tries again for a while, and tells what is lost.
     pub(super) fn save_later(self, cx: &mut App) {
         let Self {
@@ -137,7 +180,7 @@ impl Left {
         let (job, progress) = OpCenter::begin(cx, VERB, Some((name, 1)));
         cx.spawn(async move |cx| {
             for _ in 0..LEFT_TRIES {
-                if why.waits.is_none() {
+                if !why.waits() {
                     break;
                 }
                 cx.background_executor().timer(RETRY).await;
@@ -154,8 +197,7 @@ impl Left {
                     })
                     .await;
             }
-            let lost = why.lost.or(why.waits);
-            let result = lost.map_or(Ok(OpOutcome::Done), Err);
+            let result = why.told().map_or(Ok(OpOutcome::Done), Err);
             cx.update(|cx| OpCenter::finish(cx, job, VERB, &result));
         })
         .detach();

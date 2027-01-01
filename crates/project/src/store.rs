@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -40,11 +40,13 @@ mod frozen;
 mod groups;
 mod history;
 mod import;
+mod late_stamps;
 mod library;
 mod limits;
 mod links;
 mod members;
 mod merge;
+mod new_names;
 mod numbers;
 mod password;
 mod places;
@@ -314,6 +316,11 @@ pub fn create_project_with(
     }
     fs::create_dir_all(&root).map_err(|e| Error::io(&root, e))?;
     let data = root.join(DATA_DIR);
+    // Someone else can be making one of this name at the same moment.
+    fs::create_dir(&data).map_err(|error| match error.kind() {
+        std::io::ErrorKind::AlreadyExists => Error::ProjectExists(root.clone()),
+        _ => Error::io(&data, error),
+    })?;
     fs::create_dir_all(data.join(HISTORY_DIR)).map_err(|e| Error::io(&data, e))?;
     fs::create_dir_all(data.join(LOCKS_DIR)).map_err(|e| Error::io(&data, e))?;
     let docs = docs_dir(&root);
@@ -1550,24 +1557,37 @@ pub fn create_checklist(
     require_structure(root, actor)?;
     let parent = parent_dir(root, parent)?;
     let title = clean_name(title)?;
-    let path = unique_child(&parent, &title, "list");
-    forget_former(root, &path)?;
     // One of several that begin with the same name is titled as its file: its title, and the code
     // of its step, follow the name it is given.
-    let title = file_stem(&path).map_or(title, ToOwned::to_owned);
-    let list = Checklist {
+    let titled = |path: &Path| file_stem(path).unwrap_or(&title).to_owned();
+    let path = new_names::make_new(root, &parent, (&title, "list"), |path| {
+        new_names::put_new(path, |tmp| write_json(tmp, &blank_checklist(&titled(path))))
+    })?;
+    stamp_path(root, &path, actor);
+    append_history(
+        root,
+        actor,
+        "create_checklist",
+        &titled(&path),
+        "created a checklist",
+    )?;
+    Ok(path)
+}
+
+fn blank_checklist(title: &str) -> Checklist {
+    Checklist {
         format: FORMAT_VERSION,
         id: new_id(),
-        title: title.clone(),
+        title: title.to_owned(),
         revision: 1,
         groups: vec![Group {
             id: new_id(),
-            title: title.clone(),
+            title: title.to_owned(),
             rules: Vec::new(),
             tags: Vec::new(),
             steps: vec![Step {
                 id: new_id(),
-                code: first_code(&title),
+                code: first_code(title),
                 text: NEW_STEP_TEXT.into(),
                 answer_type: AnswerType::Text,
                 table: None,
@@ -1584,17 +1604,7 @@ pub fn create_checklist(
         code_begin: String::new(),
         frozen: Vec::new(),
         numbers: None,
-    };
-    write_json(&path, &list)?;
-    stamp_path(root, &path, actor);
-    append_history(
-        root,
-        actor,
-        "create_checklist",
-        &title,
-        "created a checklist",
-    )?;
-    Ok(path)
+    }
 }
 
 /// Copies an ordinary file into a project folder.
@@ -1618,10 +1628,9 @@ pub fn add_file(
             message: "the file has no name".into(),
         })?;
     let name = clean_name(&name)?;
-    let (stem, ext) = split_name(&name);
-    let dest = unique_child(&parent, stem, ext);
-    forget_former(root, &dest)?;
-    fs::copy(source, &dest).map_err(|e| Error::io(&dest, e))?;
+    let dest = new_names::make_new(root, &parent, split_name(&name), |dest| {
+        new_names::copy_new(source, dest)
+    })?;
     stamp_path(root, &dest, actor);
     append_history(root, actor, "add_file", &name, "added a file")?;
     Ok(dest)
@@ -1642,12 +1651,11 @@ pub fn create_file(
     require_structure(root, actor)?;
     let parent = parent_dir(root, parent)?;
     let name = clean_name(name)?;
-    let (stem, ext) = split_name(&name);
-    let path = unique_child(&parent, stem, ext);
-    forget_former(root, &path)?;
-    let made = OpenOptions::new().write(true).create_new(true).open(&path);
-    made.and_then(|mut file| file.write_all(content))
-        .map_err(|e| Error::io(&path, e))?;
+    let path = new_names::make_new(root, &parent, split_name(&name), |path| {
+        new_names::put_new(path, |tmp| {
+            write_synced(tmp, content).map_err(|e| Error::io(path, e))
+        })
+    })?;
     stamp_path(root, &path, actor);
     append_history(root, actor, "add_file", &name, "added a file")?;
     Ok(path)
@@ -1720,7 +1728,7 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
         .and_then(|name| name.to_str())
         .unwrap_or("");
     let before = hash_file(&dest);
-    if sync_renamed_list_title(&dest, old_stem)
+    if sync_renamed_list_title(root, &dest, old_stem)
         && let (Some(before), Some(after)) = (before, hash_file(&dest))
     {
         carry_checks(root, &dest, &before, &after);
@@ -1756,11 +1764,13 @@ pub fn set_checklist_title(path: &Path, title: &str, actor: &Actor) -> Result<()
 /// After a rename, a title that still matches the old file name follows the new name.
 /// A title the user typed stays as it is. Empty titles take the new file name. Whether the file
 /// was changed.
-fn sync_renamed_list_title(path: &Path, old_stem: &str) -> bool {
+fn sync_renamed_list_title(root: &Path, path: &Path, old_stem: &str) -> bool {
     if !crate::is_list_path(path) {
         return false;
     }
-    let Ok(mut list) = load_checklist(path) else {
+    // Whoever has it open can be saving an answer now.
+    let lock = read_list(path).and_then(|list| lock_list_id(root, &list.id));
+    let (Ok(_lock), Ok(mut list)) = (lock, load_checklist(path)) else {
         return false;
     };
     let Some(stem) = path.file_stem().and_then(|name| name.to_str()) else {
@@ -2122,9 +2132,15 @@ fn copy_one(dest_root: &Path, source: &Path, dest_dir: &Path) -> Result<PathBuf,
     } else {
         split_name(&stem_ext)
     };
-    let dest = unique_child(&dest_dir, stem, ext);
-    forget_former(dest_root, &dest)?;
-    copy_tree(source, &dest)?;
+    if source.is_dir() {
+        let dest = new_names::make_new(dest_root, &dest_dir, (stem, ext), |dest| {
+            fs::create_dir(dest).map_err(|e| Error::io(dest, e))
+        })?;
+        copy_tree(source, &dest)?;
+        return Ok(dest);
+    }
+    let dest = new_names::copy_into(dest_root, source, &dest_dir)?;
+    let_write(&dest)?;
     Ok(dest)
 }
 
@@ -2175,8 +2191,12 @@ fn copy_on_way(source: &Path, dest: &Path, way: &Way<'_>) -> Result<(), Error> {
         }
         return Ok(());
     }
-    fs::copy(source, dest).map_err(|e| Error::io(dest, e))?;
-    // A copied checklist is written once more, as one of its own.
+    new_names::copy_new(source, dest)?;
+    let_write(dest)
+}
+
+/// Lets the copied checklist at `dest` be written once more, as one of its own.
+fn let_write(dest: &Path) -> Result<(), Error> {
     #[cfg(windows)]
     if is_list_path(dest) {
         let mut rights = fs::metadata(dest)
@@ -2383,7 +2403,7 @@ impl StoredMarks {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct SignOffFile {
     #[serde(default)]
     items: std::collections::BTreeMap<String, StoredMarks>,
@@ -2974,7 +2994,8 @@ fn open_checksums(sealed: &SealedChecksums) -> Option<ChecksumFile> {
     serde_json::from_slice(&blob).ok()
 }
 
-fn write_checksums(root: &Path, file: &mut ChecksumFile) {
+/// Writes the record of checksums, and says whether it could.
+fn write_checksums(root: &Path, file: &mut ChecksumFile) -> bool {
     if !file.sealed {
         for stamp in file.items.values_mut() {
             stamp.hash = seal_hash(&stamp.hash);
@@ -2982,7 +3003,7 @@ fn write_checksums(root: &Path, file: &mut ChecksumFile) {
         file.sealed = true;
     }
     let Ok(plain) = serde_json::to_vec(file) else {
-        return;
+        return false;
     };
     let key = checksum_key();
     let nonce_src = Sha256::digest(
@@ -3003,7 +3024,7 @@ fn write_checksums(root: &Path, file: &mut ChecksumFile) {
         mac: hex_bytes(&hmac_sha256(&key, &mac_data)),
         blob: hex_bytes(&blob),
     };
-    let _ = write_json(&checksum_path(root), &sealed);
+    write_json(&checksum_path(root), &sealed).is_ok()
 }
 
 /// Records the checksum of the file at `path`, or of every file in that folder, as it is now.
@@ -3044,23 +3065,24 @@ fn stamp_files(root: &Path, paths: &[PathBuf], actor: &Actor, replace: bool) {
         if read.is_empty() {
             continue;
         }
-        let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
-            continue;
-        };
+        let lock = lock_shared(root, CHECKSUM_LOCK);
         let (mut file, trusted) = read_checksums(root);
-        if !trusted {
-            return;
+        if lock.is_err() || !trusted {
+            if replace {
+                late_stamps::keep(root, read, actor);
+            }
+            continue;
         }
         let mut any = false;
-        for (key, (hash, facts)) in read {
-            if replace || !file.items.contains_key(&key) {
-                let stamp = stamp_of(facts, &hash, Some(actor), file.sealed);
-                file.items.insert(key, stamp);
+        for (key, (hash, facts)) in &read {
+            if replace || !file.items.contains_key(key) {
+                let stamp = stamp_of(*facts, hash, Some(actor), file.sealed);
+                file.items.insert(key.clone(), stamp);
                 any = true;
             }
         }
-        if any {
-            write_checksums(root, &mut file);
+        if any && !late_stamps::write_with(root, &mut file) && replace {
+            late_stamps::keep(root, read, actor);
         }
     }
 }
@@ -3116,6 +3138,8 @@ fn forget_former(root: &Path, path: &Path) -> Result<(), Error> {
         return Ok(());
     }
     match Records::hold(root) {
+        // Someone else made one of this name while this waited: what is recorded is about that.
+        Ok(_) if path.exists() => return Ok(()),
         Ok(records) => drop(records.relocate(path, None)?),
         // What cannot be read cannot be cleared either, and keeps nobody from adding items.
         Err(Error::Format { .. }) => {}
@@ -3137,8 +3161,15 @@ fn move_with_records(root: &Path, from: &Path, to: &Path) -> Result<(), Error> {
     let _saves = ids.collect::<Result<Vec<_>, _>>()?;
     // Publishing writes down where everything is: nothing may move meanwhile.
     let _items = library::lock_items(root)?;
-    let records = Records::hold(root)?;
-    fs::rename(from, to).map_err(|e| Error::io(from, e))?;
+    let mut records = Records::hold(root)?;
+    // First at the new place, too: if this is the last that Slide can do, a signed checklist is
+    // signed wherever it is then.
+    let before = (records.signoffs.clone(), records.state.file_tags.clone());
+    let moved = records.announce(from, to);
+    if let Err(error) = moved.and_then(|()| new_names::move_new(from, to)) {
+        records.take_back(before);
+        return Err(error);
+    }
     if let Err(error) = records.relocate(from, Some(to)) {
         fs::rename(to, from).map_err(|e| Error::io(to, e))?;
         return Err(error);
@@ -3168,6 +3199,31 @@ impl<'a> Records<'a> {
             state: load_project(root)?.state,
             _locks: locks,
         })
+    }
+
+    /// Says of `to` what is held about `from`, which is about to go there.
+    fn announce(&mut self, from: &Path, to: &Path) -> Result<(), Error> {
+        let root = self.root;
+        let items = copy_keys(&mut self.signoffs.items, root, from, to);
+        let unlocked = copy_keys(&mut self.signoffs.unlocked, root, from, to);
+        if items || unlocked {
+            write_json(&signoff_path(root), &self.signoffs)?;
+        }
+        if copy_keys(&mut self.state.file_tags, root, from, to) {
+            write_project_state(root, &self.state)?;
+        }
+        Ok(())
+    }
+
+    /// Writes what was held before [`Self::announce`], as nothing was moved after all. Someone
+    /// else's item can be at the new place, and is not signed by that.
+    fn take_back(&mut self, (signoffs, tags): (SignOffFile, BTreeMap<String, Vec<u64>>)) {
+        let root = self.root;
+        self.signoffs = signoffs;
+        self.state.file_tags = tags;
+        // The move failed already, and that is told. A new item there clears what is left.
+        let _ = write_json(&signoff_path(root), &self.signoffs);
+        let _ = write_project_state(root, &self.state);
     }
 
     /// Moves what is held about `from` to `to`, or takes it out and returns it. On an error all is
@@ -3204,6 +3260,27 @@ impl<'a> Records<'a> {
         marks.stamps = relocate_stamps(root, from, to);
         Ok(marks)
     }
+}
+
+/// Gives `to` the entries of `from` and everything in it, which keeps them. Whether there are any.
+fn copy_keys<V: Clone>(
+    items: &mut BTreeMap<String, V>,
+    root: &Path,
+    from: &Path,
+    to: &Path,
+) -> bool {
+    let (from_key, to_key) = (signoff_key(root, from), signoff_key(root, to));
+    let inner = |key: &String| {
+        let rest = key.strip_prefix(&from_key)?;
+        let is_it = rest.is_empty() || rest.starts_with('/');
+        is_it.then(|| format!("{to_key}{rest}"))
+    };
+    let copied = items.iter();
+    let copied = copied.filter_map(|(key, value)| Some((inner(key)?, value.clone())));
+    let copied: Vec<(String, V)> = copied.collect();
+    let any = !copied.is_empty();
+    items.extend(copied);
+    any
 }
 
 /// Splits off the entries of `from` and everything in it. With `to` they come back under that
@@ -3428,6 +3505,7 @@ pub fn scan_integrity_counted(
 )]
 pub fn scan_documents(root: &Path, progress: &mut dyn FnMut(u64, u64)) -> DocumentScan {
     let _ = ensure_docs(root);
+    late_stamps::catch_up(root);
     let (mut file, trusted) = read_checksums(root);
     let mut documents = collect_documents(root);
     let fingerprint = fingerprint_of(root, &mut documents);
@@ -5175,8 +5253,22 @@ fn unix_now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+/// Reads the file at `path`. A virus scanner or a program that keeps folders the same on several
+/// computers can hold one that is new for a moment.
+fn read_soon(path: &Path) -> std::io::Result<Vec<u8>> {
+    for _ in 0..10 {
+        match fs::read(path) {
+            Err(error) if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) => {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+            done => return done,
+        }
+    }
+    fs::read(path)
+}
+
 fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T, Error> {
-    let bytes = fs::read(path).map_err(|e| Error::io(path, e))?;
+    let bytes = read_soon(path).map_err(|e| Error::io(path, e))?;
     // All of these files hold an object. A list would be read as one too, with everything it lacks
     // left out, and then be written over.
     if bytes
@@ -5284,6 +5376,15 @@ fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
+/// Makes the folder `dir` of Slide itself, but not the one it belongs in: a project that was moved,
+/// or is away for now, must not be begun anew in its old place.
+pub(crate) fn make_inside(dir: &Path) -> Result<(), Error> {
+    match fs::create_dir(dir) {
+        Err(_) if dir.is_dir() => Ok(()),
+        made => made.map_err(|e| Error::io(dir, e)),
+    }
+}
+
 fn append_history(
     root: &Path,
     actor: &Actor,
@@ -5292,7 +5393,7 @@ fn append_history(
     detail: &str,
 ) -> Result<(), Error> {
     let dir = root.join(DATA_DIR).join(HISTORY_DIR);
-    fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
+    make_inside(&dir)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default();
     let event = HistoryEvent {
