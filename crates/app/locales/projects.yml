@@ -42,7 +42,7 @@ project.changed_before_tick:
   de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als abgeschlossen markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
   es: "Otra persona cambió este paso justo antes de que usted lo marcara como completado. Revíselo de nuevo y márquelo después."
   pt-BR: "Outra pessoa alterou esta etapa pouco antes de você marcá-la como concluída. Confira de novo e depois marque."
-  ja: "完了にする直前に、他の人がこのステップを変更しました。もう一度確認してから完了にしてください。"
+  ja: "完了にする直前に、他の人がこの手順を変更しました。もう一度確認してから完了にしてください。"
   ru: "Кто-то изменил этот шаг прямо перед тем, как вы отметили его выполненным. Просмотрите его ещё раз и затем отметьте."
   fr: "Quelqu'un d'autre a modifié cette étape juste avant que vous la marquiez comme terminée. Vérifiez-la, puis marquez-la."
   ko: "완료로 표시하기 직전에 다른 사람이 이 단계를 변경했습니다. 다시 확인한 후 표시하세요."
@@ -212,7 +212,7 @@ project.role_reviewer:
   de: Prüfer
   es: Revisor
   pt-BR: Revisor
-  ja: レビュー担当
+  ja: レビュー担当者
   ru: Проверяющий
   fr: Réviseur
   ko: 검토자
@@ -1198,7 +1198,7 @@ project.setup_order_desc:
   de: Die prüfende Person kann erst abzeichnen, wenn die erstellende Person abgezeichnet hat.
   es: Quien revisa no puede firmar hasta que quien prepara haya firmado.
   pt-BR: Quem revisa não pode assinar até que quem prepara tenha assinado.
-  ja: レビュー担当者は作成担当者がサインオフするまでサインオフできません。
+  ja: レビュー担当者は作成者がサインオフするまでサインオフできません。
   ru: Проверяющий не может подписать, пока не подпишет исполнитель.
   fr: Le réviseur ne peut signer qu'après le préparateur.
   ko: 검토자는 작성자가 서명한 뒤에만 서명할 수 있습니다.
@@ -1232,7 +1232,7 @@ project.setup_unlock_desc:
   de: Jedes Mitglied darf eine abgezeichnete Checkliste entsperren.
   es: Cualquier miembro puede desbloquear una lista firmada.
   pt-BR: Qualquer membro pode desbloquear uma lista assinada.
-  ja: どのメンバーでも署名済みチェックリストのロックを解除できます。
+  ja: どのメンバーでもサインオフ済みチェックリストのロックを解除できます。
   ru: Любой участник может снять блокировку с подписанного списка.
   fr: Tout membre peut déverrouiller une liste signée.
   ko: 모든 구성원이 서명된 체크리스트의 잠금을 풀 수 있습니다.
@@ -1385,7 +1385,7 @@ project.setup_role_preparer_desc:
   de: Ersteller dürfen den Baum bei gesperrter Struktur ändern.
   es: Quienes preparan pueden cambiar el árbol mientras la estructura está bloqueada.
   pt-BR: Preparadores podem mudar a árvore enquanto a estrutura está bloqueada.
-  ja: 構成がロックされていても、作成担当者はツリーを変更できます。
+  ja: 構成がロックされていても、作成者はツリーを変更できます。
   ru: Исполнители могут менять дерево при заблокированной структуре.
   fr: Les préparateurs peuvent modifier l'arbre pendant le verrouillage.
   ko: 구조가 잠겨 있어도 작성자는 트리를 바꿀 수 있습니다.
@@ -2218,7 +2218,7 @@ project.setup_library_author_desc:
   de: "Autoren können Bibliotheks-Checklisten hinzufügen."
   es: "Los autores pueden añadir listas de la biblioteca."
   pt-BR: "Autores podem adicionar listas da biblioteca."
-  ja: "作成者はライブラリのチェックリストを追加できます。"
+  ja: "著者はライブラリのチェックリストを追加できます。"
   ru: "Авторы могут добавлять контрольные списки из библиотеки."
   fr: "Les auteurs peuvent ajouter des listes de bibliothèque."
   ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
@@ -2235,7 +2235,7 @@ project.setup_library_preparer_desc:
   de: "Ersteller können Bibliotheks-Checklisten hinzufügen."
   es: "Los preparadores pueden añadir listas de la biblioteca."
   pt-BR: "Preparadores podem adicionar listas da biblioteca."
-  ja: "作成担当者はライブラリのチェックリストを追加できます。"
+  ja: "作成者はライブラリのチェックリストを追加できます。"
   ru: "Исполнители могут добавлять контрольные списки из библиотеки."
   fr: "Les préparateurs peuvent ajouter des listes de bibliothèque."
   ko: "작성 담당자는 라이브러리 체크리스트를 추가할 수 있습니다."
@@ -3154,7 +3154,7 @@ project.preview_open_users:
   de: Personen gerade in der Datei
   es: Personas ahora en el archivo
   pt-BR: Pessoas no arquivo agora
-  ja: 現在ファイルを開いている人数
+  ja: 現在開いている人
   ru: Сейчас в файле
   fr: Personnes actuellement dans le fichier
   ko: 지금 파일을 연 사람
@@ -4141,7 +4141,7 @@ project.menu_sign_as:
   de: Als %{role} abzeichnen
   es: Firmar como %{role}
   pt-BR: Assinar como %{role}
-  ja: "%{role}として署名"
+  ja: "%{role}としてサインオフ"
   ru: Подписать как %{role}
   fr: Signer en tant que %{role}
   ko: "%{role}(으)로 서명"
@@ -4159,7 +4159,7 @@ project.menu_unsign_as:
   de: "Abzeichnung als %{role} entfernen"
   es: Quitar la firma de %{role}
   pt-BR: Remover a assinatura de %{role}
-  ja: "%{role}の署名を解除"
+  ja: "%{role}のサインオフを取り消す"
   ru: Снять подпись %{role}
   fr: Retirer la signature %{role}
   ko: "%{role} 서명 지우기"
@@ -4177,7 +4177,7 @@ project.status_signed_by:
   de: Abgezeichnet von %{who}
   es: Firmado por %{who}
   pt-BR: Assinado por %{who}
-  ja: "%{who}が署名"
+  ja: "%{who}がサインオフ"
   ru: "Подписано: %{who}"
   fr: Signé par %{who}
   ko: "%{who} 서명"
@@ -4195,7 +4195,7 @@ project.sign_rules:
   de: Abzeichnungsregeln
   es: Reglas de firma
   pt-BR: Regras de assinatura
-  ja: 署名ルール
+  ja: サインオフのルール
   ru: Правила подписи
   fr: Règles de signature
   ko: 서명 규칙
@@ -4304,7 +4304,7 @@ project.sign_rules_exported:
   de: Abzeichnungsregeln gespeichert unter %{path}
   es: Reglas de firma guardadas en %{path}
   pt-BR: Regras de assinatura salvas em %{path}
-  ja: 署名ルールを %{path} に保存しました
+  ja: サインオフのルールを %{path} に保存しました
   ru: Правила подписи сохранены в %{path}
   fr: Règles de signature enregistrées dans %{path}
   ko: 서명 규칙을 %{path}에 저장했습니다
@@ -4322,7 +4322,7 @@ project.sign_rules_bad:
   de: Diese Datei ist kein Satz von Abzeichnungsregeln.
   es: Ese archivo no es un conjunto de reglas de firma.
   pt-BR: Esse arquivo não é um conjunto de regras de assinatura.
-  ja: そのファイルは署名ルールではありません。
+  ja: そのファイルはサインオフのルールではありません。
   ru: Этот файл не является набором правил подписи.
   fr: Ce fichier n’est pas un jeu de règles de signature.
   ko: 그 파일은 서명 규칙이 아닙니다.
@@ -4611,7 +4611,7 @@ project.role_can:
   de: Wer in dieser Rolle abzeichnen darf
   es: Quién puede firmar con este rol
   pt-BR: Quem pode assinar nesta função
-  ja: この役割で署名できる人
+  ja: この役割でサインオフできる人
   ru: Кто может подписывать в этой роли
   fr: Qui peut signer dans ce rôle
   ko: 이 역할로 서명할 수 있는 사람
@@ -4629,7 +4629,7 @@ project.author_mode:
   de: "Autorenmodus"
   es: "Modo de autor"
   pt-BR: "Modo de autor"
-  ja: "作成者モード"
+  ja: "著者モード"
   ru: "Режим автора"
   fr: "Mode auteur"
   ko: "작성자 모드"
@@ -4646,7 +4646,7 @@ project.author_mode_needed:
   de: "Schalten Sie den Autorenmodus ein, um diese Checkliste zu ändern."
   es: "Active el modo de autor para cambiar esta lista."
   pt-BR: "Ative o modo de autor para alterar esta lista."
-  ja: "このチェックリストを変更するには作成者モードをオンにしてください。"
+  ja: "このチェックリストを変更するには著者モードをオンにしてください。"
   ru: "Включите режим автора, чтобы изменить этот контрольный список."
   fr: "Activez le mode auteur pour modifier cette liste."
   ko: "이 체크리스트를 변경하려면 작성자 모드를 켜세요."
@@ -4714,7 +4714,7 @@ project.rights_desc:
   de: "Administratoren dürfen alles. Die eingerückten Berechtigungen gelten nur im Autorenmodus."
   es: "Los administradores pueden hacer todo. Los permisos con sangría solo funcionan en el modo de autor."
   pt-BR: "Administradores podem fazer tudo. As permissões recuadas só funcionam no modo de autor."
-  ja: "管理者はすべての操作ができます。字下げされた権限は作成者モードでのみ有効です。"
+  ja: "管理者はすべての操作ができます。字下げされた権限は著者モードでのみ有効です。"
   ru: "Администраторы могут всё. Разрешения с отступом действуют только в режиме автора."
   fr: "Les administrateurs peuvent tout faire. Les autorisations en retrait ne s'appliquent qu'en mode auteur."
   ko: "관리자는 모든 작업을 할 수 있습니다. 들여쓴 권한은 작성자 모드에서만 적용됩니다."
@@ -4731,7 +4731,7 @@ project.right_author:
   de: "Autorenmodus verwenden"
   es: "Usar el modo de autor"
   pt-BR: "Usar o modo de autor"
-  ja: "作成者モードを使用"
+  ja: "著者モードを使用"
   ru: "Использовать режим автора"
   fr: "Utiliser le mode auteur"
   ko: "작성자 모드 사용"
@@ -4867,7 +4867,7 @@ project.list_signed:
   de: Diese Checkliste ist abgezeichnet. Entsperren Sie sie, um sie zu ändern.
   es: Esta lista está firmada. Desbloquéela para hacer cambios.
   pt-BR: Esta lista está assinada. Desbloqueie-a para fazer alterações.
-  ja: このチェックリストは承認済みです。変更するにはロックを解除してください。
+  ja: このチェックリストはサインオフ済みです。変更するにはロックを解除してください。
   ru: Этот список подписан. Разблокируйте его, чтобы вносить изменения.
   fr: Cette liste est signée. Déverrouillez-la pour la modifier.
   ko: 이 체크리스트는 서명되었습니다. 변경하려면 잠금을 해제하세요.
@@ -4935,7 +4935,7 @@ project.unlock_refused:
   de: Nur ein Administrator oder jemand, der diese Checkliste abgezeichnet hat, kann sie entsperren
   es: Solo un administrador o alguien que firmó esta lista puede desbloquearla
   pt-BR: Somente um administrador ou quem assinou esta lista pode desbloqueá-la
-  ja: ロックを解除できるのは、管理者またはこのチェックリストの承認者だけです
+  ja: ロックを解除できるのは、管理者またはこのチェックリストにサインオフした人だけです
   ru: Разблокировать этот список может только администратор или тот, кто его подписал
   fr: Seul un administrateur ou un signataire de cette liste peut la déverrouiller
   ko: 관리자 또는 이 체크리스트에 서명한 사람만 잠금을 해제할 수 있습니다
@@ -4952,7 +4952,7 @@ project.same_person:
   de: In diesem Projekt kann dieselbe Person ein Element nicht erstellen und prüfen
   es: En este proyecto, la misma persona no puede preparar y revisar un elemento
   pt-BR: Neste projeto, a mesma pessoa não pode preparar e revisar um item
-  ja: このプロジェクトでは、同じ人が項目の作成と確認の両方を行うことはできません
+  ja: このプロジェクトでは、同じ人が項目の作成とレビューの両方を行うことはできません
   ru: В этом проекте один человек не может и подготовить, и проверить элемент
   fr: Dans ce projet, une même personne ne peut pas préparer et réviser un élément
   ko: 이 프로젝트에서는 같은 사람이 한 항목을 작성하고 검토할 수 없습니다
@@ -4969,7 +4969,7 @@ project.preparer_first:
   de: Der Ersteller muss dieses Element im jetzigen Stand vor dem Prüfer abzeichnen
   es: El preparador debe firmar este elemento, tal como está ahora, antes que el revisor
   pt-BR: O preparador deve assinar este item, como está agora, antes do revisor
-  ja: 確認者の前に、作成者がこの項目の現在の内容を承認する必要があります
+  ja: レビュー担当者より先に、作成者がこの項目の現在の内容にサインオフする必要があります
   ru: Исполнитель должен подписать элемент в его нынешнем виде раньше проверяющего
   fr: Le préparateur doit signer cet élément, dans son état actuel, avant le réviseur
   ko: 검토자보다 먼저 작성자가 이 항목의 현재 내용에 서명해야 합니다
@@ -5071,7 +5071,7 @@ project.missing_accept:
   de: Akzeptieren
   es: Aceptar
   pt-BR: Aceitar
-  ja: 承認
+  ja: 受け入れる
   ru: Принять
   fr: Accepter
   ko: 수락
@@ -5105,7 +5105,7 @@ project.checks_accept:
   de: Dateien im jetzigen Stand akzeptieren
   es: Aceptar los archivos como están
   pt-BR: Aceitar os arquivos como estão
-  ja: 現在のファイルを承認
+  ja: 現在のファイルを受け入れる
   ru: Принять файлы как есть
   fr: Accepter les fichiers en l'état
   ko: 현재 파일 상태 수락
@@ -5241,7 +5241,7 @@ project.tag_delete_items:
   de: "Dateien, Ordner, Checklisten, Gruppen, Schritte und Zellen mit diesem Tag: %{count}. Sie verlieren es."
   es: "Archivos, carpetas, listas, grupos, pasos y celdas que la tienen: %{count}. La pierden."
   pt-BR: "Arquivos, pastas, listas, grupos, etapas e células que a têm: %{count}. Eles a perdem."
-  ja: "このタグが付いたファイル、フォルダー、チェックリスト、グループ、ステップ、セル：%{count}。タグが外されます。"
+  ja: "このタグが付いたファイル、フォルダー、チェックリスト、グループ、手順、セル：%{count}。タグが外されます。"
   ru: "Файлы, папки, списки, группы, шаги и ячейки с этой меткой: %{count}. Метка будет снята."
   fr: "Fichiers, dossiers, listes, groupes, étapes et cellules qui la portent : %{count}. Ils la perdent."
   ko: "이 태그가 있는 파일, 폴더, 체크리스트, 그룹, 단계, 셀: %{count}. 태그가 제거됩니다."
@@ -5292,7 +5292,7 @@ project.tag_delete_signed:
   de: "Abgezeichnete Checklisten bleiben bis zum Entsperren, wie sie abgezeichnet wurden. Das lässt sich nicht rückgängig machen."
   es: "Las listas firmadas quedan como se firmaron hasta que se desbloqueen. Esto no se puede deshacer."
   pt-BR: "As listas assinadas ficam como foram assinadas até serem desbloqueadas. Isto não pode ser desfeito."
-  ja: "承認済みのチェックリストは、ロックを解除するまで承認時のままです。この操作は元に戻せません。"
+  ja: "サインオフ済みのチェックリストは、ロックを解除するまでサインオフ時のままです。この操作は元に戻せません。"
   ru: "Подписанные списки остаются такими, как были подписаны, пока их не разблокируют. Это нельзя отменить."
   fr: "Les listes signées restent telles qu’elles ont été signées jusqu’à leur déverrouillage. Cette action est irréversible."
   ko: "서명된 체크리스트는 잠금을 해제할 때까지 서명된 그대로 유지됩니다. 이 작업은 되돌릴 수 없습니다."
@@ -5581,7 +5581,7 @@ project.signs_unread:
   de: "Die Abzeichnungen können nicht gelesen werden, daher sind bis dahin alle Checklisten gesperrt: %{why}"
   es: "No se pueden leer las firmas, así que todas las listas quedan bloqueadas hasta entonces: %{why}"
   pt-BR: "Não é possível ler as assinaturas; todas as listas ficam bloqueadas até lá: %{why}"
-  ja: "承認を読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
+  ja: "サインオフを読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
   ru: "Не удаётся прочитать подписи, поэтому до тех пор все контрольные списки заблокированы: %{why}"
   fr: "Les signatures sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
   ko: "서명을 읽을 수 없어 읽을 수 있을 때까지 모든 체크리스트가 잠깁니다: %{why}"
@@ -5598,7 +5598,7 @@ project.signs_unknown:
   de: "Diese Checkliste ist gesperrt, weil die Abzeichnungen des Projekts nicht gelesen werden können."
   es: "Esta lista está bloqueada porque no se pueden leer las firmas del proyecto."
   pt-BR: "Esta lista está bloqueada porque não é possível ler as assinaturas do projeto."
-  ja: "プロジェクトの承認を読み取れないため、このチェックリストはロックされています。"
+  ja: "プロジェクトのサインオフを読み取れないため、このチェックリストはロックされています。"
   ru: "Этот контрольный список заблокирован, так как не удаётся прочитать подписи проекта."
   fr: "Cette liste est verrouillée, car les signatures du projet sont illisibles."
   ko: "프로젝트의 서명을 읽을 수 없어 이 체크리스트가 잠겼습니다."
@@ -5615,7 +5615,7 @@ project.results_unread:
   de: "Die Ergebnisse, die abgezeichnete Checklisten behalten, können nicht gelesen werden, daher zeigen ihre Formeln bis dahin keine an: %{why}"
   es: "No se pueden leer los resultados que conservan las listas firmadas, así que hasta entonces sus fórmulas no muestran ninguno: %{why}"
   pt-BR: "Não é possível ler os resultados que as listas assinadas guardam; até lá, suas fórmulas não mostram nenhum: %{why}"
-  ja: "承認済みのチェックリストが保持している結果を読み取れないため、読み取れるまでその数式の結果は表示されません：%{why}"
+  ja: "サインオフ済みのチェックリストが保持している結果を読み取れないため、読み取れるまでその数式の結果は表示されません：%{why}"
   ru: "Не удаётся прочитать результаты, сохранённые в подписанных контрольных списках, поэтому до тех пор их формулы ничего не показывают: %{why}"
   fr: "Les résultats conservés par les listes signées sont illisibles ; leurs formules n'en affichent aucun jusque-là : %{why}"
   ko: "서명된 체크리스트가 보관하는 결과를 읽을 수 없어, 읽을 수 있을 때까지 해당 수식에 결과가 표시되지 않습니다: %{why}"
