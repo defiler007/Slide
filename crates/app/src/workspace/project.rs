@@ -3843,7 +3843,12 @@ impl ProjectPane {
                     .children(self.number_format_rows(cx))
             })
             .when(tab == SetupTab::Roles, |form| {
-                form.children(self.member_rows(cx))
+                let trust = div()
+                    .debug_selector(|| "roles-are-trust".to_owned())
+                    .text_color(theme::text_muted())
+                    .child(t!("project.roles_are_trust").to_string());
+                form.child(trust)
+                    .children(self.member_rows(cx))
                     .child(self.checklist_rights_table(cx))
                     .children(self.sign_rule_rows(window, cx))
                     .child(toggle(

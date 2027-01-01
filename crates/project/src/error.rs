@@ -122,7 +122,7 @@ pub enum Error {
     #[error("give a reason to unlock this checklist")]
     ReasonRequired,
     /// The project does not let one person both prepare and review.
-    #[error("the same person cannot prepare and review this item")]
+    #[error("the same person cannot sign off this item as both preparer and reviewer")]
     SamePerson,
     /// The project wants the preparer to sign before the reviewer.
     #[error("the preparer must sign off this item first")]
