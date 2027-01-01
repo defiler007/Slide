@@ -22,6 +22,7 @@ use ironcalc_base::expressions::types::CellReferenceRC;
 use ironcalc_base::language::get_default_language;
 
 use super::alike::as_excel;
+use super::held::{Cells, truths};
 
 /// The error of what takes too much. The engine has it, but never gives it itself.
 const TOO_MUCH: Node = Node::ErrorKind(Error::NULL);
@@ -300,10 +301,13 @@ pub(super) fn prepare() {
     }
 }
 
-/// Puts limits in the formulas of a model. With `only_light`, those that can take much time are
-/// left out. Returns whether that was any.
-pub(super) fn guard(model: &mut Model<'_>, only_light: bool) -> bool {
+/// Has the formulas of a model come to what Excel makes of them, and puts limits in them. With
+/// `only_light`, those that can take much time are left out. Returns whether that was any.
+///
+/// What is in the other cells has to be in the model before.
+pub(super) fn guard(model: &mut Model<'_>, only_light: bool) -> Result<bool, String> {
     let mut left_out = false;
+    let cells = Cells::new(&model.workbook, truths(model));
     let formulas = model.parsed_formulas.iter_mut().flatten();
     for (formula, _) in formulas {
         if only_light && !is_light(formula) {
@@ -312,13 +316,14 @@ pub(super) fn guard(model: &mut Model<'_>, only_light: bool) -> bool {
             continue;
         }
         let mut next = Node::clone(formula);
-        as_excel(&mut next);
+        as_excel(&mut next, &cells);
         if needs_limits(&next) {
             Limiter::default().limit(&mut next, None, false);
         }
         *formula = Arc::new(next);
     }
-    left_out
+    cells.copies().put_in(model)?;
+    Ok(left_out)
 }
 
 /// The parts that a part of a formula is made of.
@@ -597,14 +602,14 @@ impl Limiter {
 }
 
 /// Has `name` be `value` in a part of a formula.
-fn let_be(node: &mut Node, name: String, value: Node) {
+pub(super) fn let_be(node: &mut Node, name: String, value: Node) {
     let inside = std::mem::replace(node, LET.clone());
     if let Node::FunctionKind { args, .. } = node {
         *args = vec![variable(&name), value, inside];
     }
 }
 
-fn variable(name: &str) -> Node {
+pub(super) fn variable(name: &str) -> Node {
     Node::NamedVariableKind {
         name: name.to_owned(),
         id: None,
