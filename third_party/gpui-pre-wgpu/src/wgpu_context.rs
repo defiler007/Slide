@@ -1,3 +1,4 @@
+// Modified for Arke and Slide: the changes are in third_party/README.md of their source.
 // Modified for gpui-pre (snapshot of zed@f126950): adapt device queues and sRGB detection to wgpu 30.0.1.
 #[cfg(not(target_family = "wasm"))]
 use crate::{WgpuRenderer, WgpuSurfaceConfig};

@@ -8,6 +8,9 @@ Reports' and are not from crates.io, see their entries). They keep their own lic
 The lists below describe each change. The changes themselves are also kept as patches against
 the pristine package, so an upgrade re-applies them and a check catches an edit nobody recorded.
 
+Each changed file says that it is changed: in a comment at the change, or else in its first line (the
+`change-notices` patches). The Apache License asks for that.
+
 ## Patch files
 
 `third_party/patches/<crate>/` holds, for each crate:
