@@ -4147,24 +4147,37 @@ pub fn list_checklists(root: &Path) -> Vec<(PathBuf, Checklist)> {
 /// The checklists among the items of `tree`, as [`list_checklists`] reads them.
 #[must_use]
 pub fn checklists_in(tree: &TreeItem) -> Vec<(PathBuf, Checklist)> {
-    checklists_with_results(tree).0
+    checklists_with_results(tree).lists
 }
 
-/// As [`checklists_in`], with why the results that the signed ones keep cannot be read, if they
-/// cannot: their formulas have none then.
-pub fn checklists_with_results(tree: &TreeItem) -> (Vec<(PathBuf, Checklist)>, Result<(), Error>) {
-    let mut out = Vec::new();
-    collect_checklists(tree, &mut out);
-    let root = find_project_root(&tree.path).filter(|_| !out.is_empty());
-    let read = root.map_or(Ok(()), |root| attach_signed(&root, &mut out));
-    (out, read)
+/// The checklists of a project as far as they can be read.
+#[derive(Debug)]
+pub struct Checklists {
+    /// Each with its path.
+    pub lists: Vec<(PathBuf, Checklist)>,
+    /// Those that cannot be read. Files of other programs are not among them.
+    pub unread: Vec<PathBuf>,
+    /// Why the results that the signed ones keep cannot be read, if they cannot: their formulas have
+    /// none then.
+    pub results: Result<(), Error>,
+}
+
+/// As [`checklists_in`], with what is missing.
+#[must_use]
+pub fn checklists_with_results(tree: &TreeItem) -> Checklists {
+    let (mut lists, unread) = collect_checklists(tree);
+    let root = find_project_root(&tree.path).filter(|_| !lists.is_empty());
+    let results = root.map_or(Ok(()), |root| attach_signed(&root, &mut lists));
+    Checklists {
+        lists,
+        unread,
+        results,
+    }
 }
 
 /// As [`list_checklists`], without the results that signed ones keep.
 fn read_lists(root: &Path) -> Result<Vec<(PathBuf, Checklist)>, Error> {
-    let mut out = Vec::new();
-    collect_checklists(&list_tree(root)?, &mut out);
-    Ok(out)
+    Ok(collect_checklists(&list_tree(root)?).0)
 }
 
 /// Every step in every checklist of the project.
@@ -4193,31 +4206,55 @@ pub fn steps_in(lists: &[(PathBuf, Checklist)]) -> Vec<StepRef> {
     out
 }
 
-fn collect_checklists(item: &TreeItem, out: &mut Vec<(PathBuf, Checklist)>) {
-    if !item.is_dir
-        && is_list_path(&item.path)
-        && let Ok(list) = read_list(&item.path)
-    {
-        out.push((item.path.clone(), list));
+/// The checklists among the items of `tree`, and those that cannot be read.
+fn collect_checklists(tree: &TreeItem) -> (Vec<(PathBuf, Checklist)>, Vec<PathBuf>) {
+    let (mut lists, mut unread) = (Vec::new(), Vec::new());
+    let mut tries = 5;
+    for_each_list(tree, &mut |path| {
+        let mut read = read_list(path);
+        // Another program replacing the file takes it away for a moment.
+        while tries > 0 && matches!(read, Err(Error::Io { .. })) {
+            tries -= 1;
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            read = read_list(path);
+        }
+        match read {
+            Ok(list) => lists.push((path.to_path_buf(), list)),
+            // One that is not there any more lacks nothing.
+            Err(error) if path.exists() && is_damaged(path, &error) => {
+                unread.push(path.to_path_buf());
+            }
+            Err(_) => {}
+        }
+        Ok(())
+    })
+    .unwrap_or_default();
+    (lists, unread)
+}
+
+fn for_each_list(
+    item: &TreeItem,
+    each: &mut impl FnMut(&Path) -> Result<(), Error>,
+) -> Result<(), Error> {
+    if !item.is_dir && is_list_path(&item.path) {
+        each(&item.path)?;
     }
-    for child in &item.children {
-        collect_checklists(child, out);
-    }
+    item.children
+        .iter()
+        .try_for_each(|child| for_each_list(child, each))
 }
 
 /// Checks that every checklist of the project can be read. The error is about one that cannot.
 fn lists_are_whole(root: &Path) -> Result<(), Error> {
-    fn look(item: &TreeItem) -> Result<(), Error> {
-        if !item.is_dir
-            && is_list_path(&item.path)
-            && let Err(error) = read_list(&item.path)
-            && (!matches!(error, Error::Format { .. }) || was_checklist(&item.path))
-        {
-            return Err(error);
-        }
-        item.children.iter().try_for_each(look)
-    }
-    look(&list_tree(root)?)
+    for_each_list(&list_tree(root)?, &mut |path| match read_list(path) {
+        Err(error) if is_damaged(path, &error) => Err(error),
+        _ => Ok(()),
+    })
+}
+
+/// Whether the file at `path`, which `error` came of, may be a checklist all the same.
+fn is_damaged(path: &Path, error: &Error) -> bool {
+    !matches!(error, Error::Format { .. }) || was_checklist(path)
 }
 
 /// Whether a file that cannot be read as a checklist may be a damaged one, and not that of another

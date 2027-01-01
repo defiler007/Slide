@@ -245,6 +245,8 @@ pub(crate) struct ProjectPane {
     clicked_row: Option<(PathBuf, bool)>,
     /// Why the project, or its sign-offs, could not be read, until they can be.
     load_error: Option<String>,
+    /// The checklists of the project that cannot be read.
+    lists_unread: Vec<PathBuf>,
     role_needed: bool,
     /// The library's password that was typed here. Another one is asked for again.
     unlocked: Option<arke_project::Password>,
@@ -764,6 +766,8 @@ struct Loaded {
     locked: Result<std::collections::BTreeSet<String>, arke_project::Error>,
     signoffs: std::collections::BTreeMap<String, Vec<arke_project::ItemSignOff>>,
     lists: Vec<(PathBuf, Checklist)>,
+    /// The checklists that cannot be read.
+    lists_unread: Vec<PathBuf>,
     /// Why the results that signed checklists keep could not be read.
     results_error: Option<arke_project::Error>,
     steps: Vec<StepRef>,
@@ -1788,6 +1792,7 @@ impl ProjectPane {
             pressed_notice: None,
             clicked_row: None,
             load_error: None,
+            lists_unread: Vec::new(),
             watch_again: false,
             title_input: None,
             title_sub: None,
@@ -2088,19 +2093,11 @@ impl ProjectPane {
                         != Some(tags(&loaded.project.state))
                     || self.skipped_hidden != Some(loaded.project.state.policies.hide_skipped);
                 self.tree = loaded.tree;
-                self.load_error = None;
                 self.signoffs = loaded.signoffs;
-                self.locked = match loaded.locked {
-                    Ok(locked) => Some(locked),
-                    Err(error) => {
-                        let why = error_text(&error);
-                        // Said for as long as it is so.
-                        let said = t!("project.signs_unread", why = why).into_owned();
-                        self.load_error = Some(said);
-                        None
-                    }
-                };
+                self.load_error = None;
+                self.apply_locked(loaded.locked);
                 self.say_results_unread(loaded.results_error.as_ref());
+                self.say_lists_unread(loaded.lists_unread);
                 self.project_steps = loaded.steps;
                 self.apply_saved_tree_layout(cx);
                 let hide = loaded.project.state.policies.hide_skipped;
@@ -2172,15 +2169,41 @@ impl ProjectPane {
         cx.notify();
     }
 
+    /// Takes over which checklists are locked, or says why nobody knows, for as long as it is so.
+    fn apply_locked(
+        &mut self,
+        locked: Result<std::collections::BTreeSet<String>, arke_project::Error>,
+    ) {
+        self.locked = match locked {
+            Ok(locked) => Some(locked),
+            Err(error) => {
+                self.add_load_error(&t!("project.signs_unread", why = error_text(&error)));
+                None
+            }
+        };
+    }
+
     /// Says why the results that signed checklists keep cannot be read, for as long as it is so.
     fn say_results_unread(&mut self, error: Option<&arke_project::Error>) {
         let Some(error) = error else {
             return;
         };
-        let said = t!("project.results_unread", why = error_text(error));
+        self.add_load_error(&t!("project.results_unread", why = error_text(error)));
+    }
+
+    /// Names the checklists that cannot be read, for as long as it is so.
+    fn say_lists_unread(&mut self, unread: Vec<PathBuf>) {
+        if !unread.is_empty() {
+            let names: Vec<String> = unread.iter().map(|path| item_name(path)).collect();
+            self.add_load_error(&t!("project.lists_unread", names = names.join(", ")));
+        }
+        self.lists_unread = unread;
+    }
+
+    fn add_load_error(&mut self, said: &str) {
         let before = self.load_error.take();
         let before = before.map(|before| format!("{before}\n"));
-        self.load_error = Some(before.unwrap_or_default() + &said);
+        self.load_error = Some(before.unwrap_or_default() + said);
     }
 
     /// Presents the selected file again after a load. A checklist is read again if the project was
@@ -13353,8 +13376,12 @@ fn load_pane(
     let tree = arke_project::list_tree(&project.root).ok();
     let signoffs = arke_project::load_signoffs(&project.root);
     let read = tree.as_ref().map(arke_project::checklists_with_results);
-    let (lists, results) = read.unwrap_or_else(|| (Vec::new(), Ok(())));
-    let lists = library::with_trials(lists);
+    let read = read.unwrap_or_else(|| arke_project::Checklists {
+        lists: Vec::new(),
+        unread: Vec::new(),
+        results: Ok(()),
+    });
+    let lists = library::with_trials(read.lists);
     let steps = arke_project::steps_in(&lists);
     let mut list_gone = false;
     let mut list_error = None;
@@ -13386,7 +13413,8 @@ fn load_pane(
         locked: arke_project::locked_lists(&project_root),
         signoffs,
         lists,
-        results_error: results.err(),
+        lists_unread: read.unread,
+        results_error: read.results.err(),
         steps,
     })
 }
@@ -13462,9 +13490,12 @@ fn results_on_disk(
     }
     let project = arke_project::find_project_root(path)
         .and_then(|root| arke_project::load_project(&root).ok());
-    let mut lists = project.as_ref().map_or_default(|project| {
-        library::with_trials(arke_project::list_checklists(&project.root))
-    });
+    let tree = project
+        .as_ref()
+        .and_then(|project| arke_project::list_tree(&project.root).ok());
+    let read = tree.as_ref().map(arke_project::checklists_with_results);
+    let lacks = read.as_ref().is_some_and(|read| !read.unread.is_empty());
+    let mut lists = read.map_or_default(|read| library::with_trials(read.lists));
     lists.retain(|(held, _)| held != path);
     let style = project.as_ref().and_then(|project| project.state.numbers);
     let mut list = list.clone();
@@ -13472,7 +13503,7 @@ fn results_on_disk(
     lists.insert(0, (path.to_path_buf(), list));
     let verdict = project.map(|project| rules::verdict_of(&project.root, &project.state, &lists));
     let hidden = verdict.map_or_default(|verdict| verdict.cells().clone());
-    let book = arke_project::Book::of_lists(lists.iter().map(|(_, list)| list));
+    let book = arke_project::Book::of_lists(lists.iter().map(|(_, list)| list)).with_unread(lacks);
     (book.work_out(&steps, &hidden), style)
 }
 

@@ -66,7 +66,12 @@ fn look_again(cx: &mut VisualTestContext) {
 
 /// Waits until the page says something about `name`, or no longer does.
 #[track_caller]
-fn wait_for_word(ws: &Entity<Workspace>, cx: &mut VisualTestContext, name: &str, on: bool) {
+pub(super) fn wait_for_word(
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    name: &str,
+    on: bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         let said = errors(ws, cx);
@@ -150,7 +155,7 @@ fn a_damaged_checklist_is_named_and_the_others_go_on(cx: &mut TestAppContext) {
     let client = client();
     let (_, left) = cut(&client.other);
     let (ws, _view, _shell, cx) = client.open(cx);
-    assert_eq!(errors(&ws, cx), Vec::<String>::new());
+    wait_for_word(&ws, cx, "Other", true);
     double_click(cx, "project-row-Other.list");
     wait_for_word(&ws, cx, "Other.list", true);
     let list = planning_list(&client.project);

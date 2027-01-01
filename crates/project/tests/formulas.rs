@@ -172,6 +172,62 @@ fn materiality_is_worked_out_and_used_in_other_tables() {
 }
 
 #[test]
+fn what_takes_from_a_checklist_that_cannot_be_read_has_no_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let planning = list(&root, "Planning", &["MAT-004"]);
+    let loans = list(&root, "Loans", &["LOA-001"]);
+    write(&[&planning], "MAT-004", &[("B1", "500")]);
+    write(
+        &[&loans, &planning],
+        "LOA-001",
+        &[
+            ("A1", "7"),
+            ("B1", "='MAT-004'!B1"),
+            ("B2", "=IFERROR('MAT-004'!B1, 0)"),
+            ("B3", "=B2+1"),
+            ("B4", "=A1+1"),
+        ],
+    );
+    // The sum of all with a tag would only be too small.
+    let step = step(&load_checklist(&loans).unwrap(), "LOA-001");
+    let sum = TableEdit::Write(vec![(id(&step, "C1"), "=SUM(⟦#1⟧)".into())]);
+    edit_table(&loans, &step.id, &[sum], &me()).unwrap();
+    let held = load_checklist(&loans).unwrap();
+    let book = Book::of_lists([&held]);
+    let all = |book: &Book| {
+        let results = book.work_out(&[&step.id], &Hidden::default());
+        let figure = |place| {
+            results
+                .figure(&step.id, &id(&step, place))
+                .cloned()
+                .unwrap()
+        };
+        ["B1", "B2", "B3", "C1", "B4"].map(figure)
+    };
+    let number = |number| Figure::Number(number, Shape::General);
+    let [gone, no_tag] = [Fault::NoTable, Fault::TagGone].map(Figure::Fault);
+    assert_eq!(
+        all(&book),
+        [gone, number(0.), number(1.), no_tag, number(8.)]
+    );
+    let book = book.with_unread(true);
+    let unread = || Figure::Fault(Fault::ListUnread);
+    assert_eq!(
+        all(&book),
+        [unread(), unread(), unread(), unread(), number(8.)]
+    );
+
+    // Nor can what it takes be lost by typing on in it.
+    let cell = id(&step, "B1");
+    let formula = grid(&step).cell(&cell).unwrap().text.clone();
+    let typed = book.typed(&step.id, &cell, &formula, &PLAIN);
+    let read = |typed: &str| book.read(&step.id, &cell, typed, &PLAIN);
+    assert_eq!(read(&format!("{typed}+1")), Err(BadFormula::ListUnread));
+    assert!(read("=A1+1").is_ok());
+}
+
+#[test]
 fn formulas_follow_their_cells() {
     let dir = tempfile::tempdir().unwrap();
     let root = root(dir.path());
