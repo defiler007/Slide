@@ -230,7 +230,7 @@ update.up_to_date:
   it: Hai la versione più recente
   pl: Masz najnowszą wersję
   uk: У вас найновіша версія
-  el-GR: Είστε ενημερωμένοι
+  el-GR: Το Slide είναι ενημερωμένο
   sk: Máte najnovšiu verziu
   cs: Máte nejnovější verzi
 update.available:
@@ -661,7 +661,7 @@ update.canceled:
   ja: "%{version} はまだインストールされていません"
   ru: "Версия %{version} ещё не установлена"
   fr: "%{version} n'est pas encore installée"
-  ko: "%{version}이(가) 설치되지 않았습니다. 설치하기 전에 설치 프로그램이 중지되었습니다(예: Windows 승인 창을 거부함). Slide는 현재 버전을 유지합니다."
+  ko: "%{version}이(가) 아직 설치되지 않았습니다"
   th: "ยังไม่ได้ติดตั้ง %{version}"
   vi: "%{version} chưa được cài đặt"
   it: "%{version} non è ancora installata"
@@ -2056,7 +2056,7 @@ welcome.source_arke_desc:
   it: "Schede nella barra laterale, date come “Oggi” e “Ieri”"
   pl: "Karty na pasku bocznym, daty jak „Dzisiaj” i „Wczoraj”"
   uk: "Вкладки на бічній панелі, дати як «Сьогодні» і «Учора»"
-  el-GR: "Καρτέλες στην πλαϊνή γραμμή, ημερομηνίες όπως «Σήμερα» και «Χθες»"
+  el-GR: "Καρτέλες στην πλευρική γραμμή, ημερομηνίες όπως «Σήμερα» και «Χθες»"
   sk: "Karty v bočnom paneli, dátumy ako „Dnes“ a „Včera“"
   cs: "Karty v bočním panelu, data jako „Dnes“ a „Včera“"
 welcome.source_explorer_desc:

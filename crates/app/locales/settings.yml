@@ -112,7 +112,7 @@ settings.theme_system:
   fr: "Système"
   ko: "시스템"
   th: "ระบบ"
-  vi: Hệ thống
+  vi: Hệ thống
   it: Sistema
   pl: Systemowy
   uk: Система
@@ -491,7 +491,7 @@ tint.none:
   fr: "Par défaut"
   ko: "기본값"
   th: "ค่าเริ่มต้น"
-  vi: Mặc định
+  vi: Mặc định
   it: Predefinito
   pl: Domyślny
   uk: За замовчуванням
@@ -776,7 +776,7 @@ material.solid:
   fr: "Uni"
   ko: "단색"
   th: "ทึบ"
-  vi: Màu đơn
+  vi: Màu đơn
   it: Pieno
   pl: Jednolity
   uk: Цільний
@@ -890,7 +890,7 @@ accent.red:
   fr: "Rouge"
   ko: "빨강"
   th: "แดง"
-  vi: Đỏ
+  vi: Đỏ
   it: Rosso
   pl: Czerwony
   uk: Червоний
@@ -1023,7 +1023,7 @@ settings.font_default:
   fr: "Par défaut"
   ko: "기본값"
   th: "ค่าเริ่มต้น"
-  vi: Mặc định
+  vi: Mặc định
   it: Predefinito
   pl: Domyślny
   uk: За замовчуванням
@@ -2707,7 +2707,7 @@ backup.export_desc:
   zh-TW: 選擇要備份的設定、最愛或檔案標籤
   zh-CN: 选择要备份的设置、收藏夹或文件标签
   de: Einstellungen, Favoriten oder Datei-Tags zum Sichern auswählen
-  es: Elige la configuración, los favoritos o las etiquetas de archivo que quieres guardar
+  es: Elija la configuración, los favoritos o las etiquetas de archivo que quiere guardar
   pt-BR: Escolha configurações, favoritos ou etiquetas de arquivos para o backup
   ja: バックアップする設定、お気に入り、ファイルタグを選択します
   ru: Выберите параметры, избранное или метки файлов для резервного копирования
@@ -2726,7 +2726,7 @@ backup.choose_export:
   zh-TW: 選擇要儲存的項目。JSON 檔可能包含私人路徑。開啟的分頁和歷程記錄會保留在此裝置。
   zh-CN: 选择要保存的内容。JSON 文件可能包含个人路径。打开的标签页和历史记录仅保留在此设备上。
   de: Wählen Sie aus, was gespeichert wird. Die JSON-Datei kann persönliche Pfade enthalten. Offene Tabs und Verlauf bleiben auf diesem Gerät.
-  es: Elige qué guardar. El archivo JSON puede incluir rutas personales. Las pestañas abiertas y el historial se quedan en este dispositivo.
+  es: Elija qué guardar. El archivo JSON puede incluir rutas personales. Las pestañas abiertas y el historial se quedan en este dispositivo.
   pt-BR: Escolha o que salvar. O arquivo JSON pode incluir caminhos pessoais. As guias abertas e o histórico ficam neste dispositivo.
   ja: 保存する項目を選択してください。JSON ファイルには個人用のパスが含まれる場合があります。開いているタブと履歴はこのデバイスに残ります。
   ru: Выберите, что сохранить. Файл JSON может содержать личные пути. Открытые вкладки и журнал останутся на этом устройстве.
@@ -2743,7 +2743,7 @@ backup.choose_import:
   zh-TW: "以「%{name}」中的資料取代選取的項目。請只匯入信任的檔案。"
   zh-CN: "用“%{name}”中的数据替换所选项目。请仅导入可信的文件。"
   de: "Ausgewählte Elemente durch Daten aus „%{name}“ ersetzen. Importieren Sie nur vertrauenswürdige Dateien."
-  es: "Reemplaza los elementos seleccionados con datos de «%{name}». Importa solo archivos de confianza."
+  es: "Reemplaza los elementos seleccionados con datos de «%{name}». Importe solo archivos de confianza."
   pt-BR: "Substitua os itens selecionados pelos dados de “%{name}”. Importe apenas arquivos confiáveis."
   ja: "選択した項目を「%{name}」のデータで置き換えます。信頼できるファイルのみインポートしてください。"
   ru: "Заменить выбранные элементы данными из «%{name}». Импортируйте только файлы, которым доверяете."
@@ -3861,7 +3861,7 @@ settings.single_click:
   fr: "Ouvrir les éléments d'un seul clic"
   ko: "한 번 클릭하여 항목 열기"
   th: "เปิดรายการด้วยการคลิกครั้งเดียว"
-  vi: Mở khoản mục bằng một lần nhấp
+  vi: Mở khoản mục bằng một lần nhấp
   it: Apri gli elementi con un solo click
   pl: Otwórz elementy jednym kliknięciem
   uk: Відкривати елементи одним клацанням
@@ -4465,7 +4465,7 @@ settings.sort_by:
   fr: "Trier par"
   ko: "정렬 기준"
   th: "เรียงลำดับตาม"
-  vi: Sắp xếp theo
+  vi: Sắp xếp theo
   it: Ordina per
   pl: Sortuj według
   uk: Сортування
@@ -4826,7 +4826,7 @@ settings.ascending:
   fr: "Croissant"
   ko: "오름차순"
   th: "จากน้อยไปมาก"
-  vi: Tăng dần
+  vi: Tăng dần
   it: Crescente
   pl: Rosnąco
   uk: За зростанням
@@ -4959,7 +4959,7 @@ settings.language_system:
   fr: "Système"
   ko: "시스템"
   th: "ระบบ"
-  vi: Hệ thống
+  vi: Hệ thống
   it: Sistema
   pl: Systemowy
   uk: Система
@@ -6454,7 +6454,7 @@ settings.details_culture:
   it: Impostazioni cultura
   pl: Kultura aplikacji
   uk: Мова програми
-  el-GR: Κουλτούρα εφαρμογής
+  el-GR: Τοπικές ρυθμίσεις εφαρμογής
 settings.details_debuggable:
   en: Debuggable
   zh-TW: 可偵錯
@@ -7224,7 +7224,7 @@ settings.search_scope:
   fr: "Lecteurs"
   ko: "드라이브"
   th: "ไดรฟ์"
-  vi: Ổ lưu trữ
+  vi: Ổ lưu trữ
   it: Dischi
   pl: Dyski
   uk: Диски
@@ -8091,8 +8091,8 @@ uninstall.step_reports:
   cs: Nastavení Slide Reports (%{path})
 uninstall.reports_kept:
   en: "your templates and recovered reports stay there"
-  zh-TW: "您的範本和復原的報告會留在該處"
-  zh-CN: "您的模板和恢复的报告会留在那里"
+  zh-TW: "你的範本和復原的報告會留在該處"
+  zh-CN: "你的模板和恢复的报告会留在那里"
   de: "Ihre Vorlagen und wiederhergestellten Berichte bleiben dort"
   es: "sus plantillas y los informes recuperados se quedan ahí"
   pt-BR: "seus modelos e os relatórios recuperados ficam lá"

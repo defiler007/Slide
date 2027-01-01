@@ -14,6 +14,7 @@ use super::{BTreeMap, DATA_DIR, Error, HISTORY_DIR, HistoryEvent, Path, PathBuf,
 pub struct HistoryCache {
     root: PathBuf,
     events: BTreeMap<OsString, Held>,
+    unread: usize,
 }
 
 /// One event and the size and time its file had. A file that differs since is read again.
@@ -94,6 +95,12 @@ fn read_all(new: &[New]) -> Vec<(OsString, Held)> {
 }
 
 impl HistoryCache {
+    /// How many events could not be read the last time and are left out.
+    #[must_use]
+    pub const fn unread(&self) -> usize {
+        self.unread
+    }
+
     /// Every event of the project at `root`, oldest first, as [`load_history`] reads them.
     ///
     /// # Errors
@@ -103,12 +110,13 @@ impl HistoryCache {
         if self.root != root {
             *self = Self {
                 root: root.to_path_buf(),
-                events: BTreeMap::new(),
+                ..Self::default()
             };
         }
         let dir = root.join(DATA_DIR).join(HISTORY_DIR);
         if !dir.is_dir() {
             self.events.clear();
+            self.unread = 0;
             return Ok(Vec::new());
         }
         let entries = fs::read_dir(&dir).map_err(|e| Error::io(&dir, e))?;
@@ -137,7 +145,9 @@ impl HistoryCache {
                 });
             }
         }
-        events.extend(read_all(&new));
+        let read = read_all(&new);
+        self.unread = new.len() - read.len();
+        events.extend(read);
         self.events = events;
         Ok(self
             .events

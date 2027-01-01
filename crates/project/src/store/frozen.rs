@@ -12,6 +12,7 @@ use super::{
     locked_lists, read_json, read_signoffs, sign_role_of, signoff_key, stamp_path, tags_over,
     unix_now, write_json, write_list,
 };
+use crate::NumberStyle;
 use crate::table::{
     Book, CellId, FrozenCell, Hidden, Lost, Moved, Went, hide_results, lost_between, reaches_out,
 };
@@ -95,20 +96,43 @@ fn frozen_path(root: &Path) -> PathBuf {
 const TRIES: u32 = 50;
 
 fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
+    match patiently(|| read_json(&frozen_path(root))) {
+        Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            Ok(FrozenFile::default())
+        }
+        read => read,
+    }
+}
+
+/// No Slide of before is to open the project then: it would not keep these results.
+fn write_frozen(root: &Path, file: &FrozenFile) -> Result<(), Error> {
+    super::raise_format(root)?;
+    write_json(&frozen_path(root), file)
+}
+
+/// Reads again what someone is just replacing, or another program has for itself for a moment.
+fn patiently<T>(read: impl Fn() -> Result<T, Error>) -> Result<T, Error> {
     let mut tries = 0;
     loop {
-        match read_json(&frozen_path(root)) {
-            Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(FrozenFile::default());
-            }
-            // Someone is just replacing it.
-            Err(Error::Io { .. }) if tries < TRIES => {
+        match read() {
+            Err(Error::Io { source, .. })
+                if tries < TRIES && source.kind() != std::io::ErrorKind::NotFound =>
+            {
                 tries += 1;
                 std::thread::sleep(std::time::Duration::from_millis(30));
             }
             read => return read,
         }
     }
+}
+
+/// How the project at `root` writes numbers.
+///
+/// # Errors
+///
+/// Fails when nobody can tell now: to guess would make other numbers of some answers.
+pub(super) fn project_numbers(root: &Path) -> Result<Option<NumberStyle>, Error> {
+    Ok(patiently(|| super::load_project(root))?.state.numbers)
 }
 
 /// Gives the signed ones among the checklists of the project at `root` the results that they keep,
@@ -119,12 +143,15 @@ fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
 /// Fails when nobody can tell now which results these are. The formulas in the signed ones then
 /// have none: see [`FrozenCell::is_unread`]. Also if the project cannot be read.
 pub fn attach_signed(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(), Error> {
-    attach_results(root, lists)?;
-    let numbers = super::load_project(root)?.state.numbers;
-    for (_, list) in lists {
-        list.numbers = numbers;
+    // First: the ones that are not signed need nothing else.
+    let numbers = project_numbers(root);
+    if let Ok(numbers) = numbers {
+        for (_, list) in &mut *lists {
+            list.numbers = numbers;
+        }
     }
-    Ok(())
+    attach_results(root, lists)?;
+    numbers.map(|_| ())
 }
 
 fn attach_results(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(), Error> {
@@ -154,6 +181,17 @@ fn attach_results(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// Every checklist of the project at `root`, to work out what signed ones keep.
+///
+/// # Errors
+///
+/// Fails when nobody can tell now what they come to: wrong results would be kept for good.
+pub(super) fn lists_with_results(root: &Path) -> Result<Vec<(PathBuf, Checklist)>, Error> {
+    let mut lists = super::read_lists(root)?;
+    attach_signed(root, &mut lists)?;
+    Ok(lists)
 }
 
 /// What the formulas of a checklist came to as it was signed.
@@ -249,7 +287,7 @@ pub(super) fn keep_signed(
             file.marks.insert(super::read_list(path)?.id, marks);
         }
     }
-    write_json(&frozen_path(root), &file)
+    write_frozen(root, &file)
 }
 
 /// The formulas of a checklist that is not signed any more come to what they come to.
@@ -262,7 +300,7 @@ pub(super) fn thaw(root: &Path, path: &Path) -> Result<(), Error> {
     let mut file = read_frozen(root)?;
     if file.lists.contains_key(&id) {
         file.take_out(&id);
-        write_json(&frozen_path(root), &file)?;
+        write_frozen(root, &file)?;
     }
     Ok(())
 }
@@ -281,7 +319,7 @@ pub(super) fn before_write(
     if lost_between(was, Some(&now), &|_| false, ("", 0)).is_empty() {
         return Ok(());
     }
-    let lists = list_checklists(root);
+    let lists = lists_with_results(root)?;
     // As the project writes its path: this one can have other capitals.
     let held = lists.iter().find(|(_, list)| list.id == was.id);
     now.numbers = held.and_then(|(_, list)| list.numbers);
@@ -300,7 +338,7 @@ pub fn keep_before_delete(root: &Path, paths: &[PathBuf], actor: &Actor) -> Resu
     if locked_lists(root)?.is_empty() {
         return Ok(());
     }
-    let lists = list_checklists(root);
+    let lists = lists_with_results(root)?;
     let name = |path: &Path| {
         let key = signoff_key(root, path);
         PathBuf::from(if cfg!(windows) {
@@ -549,7 +587,7 @@ pub(super) fn keep_results(
         let marks = marks.of(root, path).map_or_default(<[String]>::to_vec);
         file.put(&list.id, list.revision, marks, frozen.clone());
     }
-    write_json(&frozen_path(root), &file)?;
+    write_frozen(root, &file)?;
     for (path, ..) in kept.iter().filter(|(.., is_more)| *is_more) {
         let key = signoff_key(root, path);
         append_history(root, actor, "freeze_results", &key, "kept signed results")?;
@@ -660,13 +698,18 @@ fn rewrite<T>(
 }
 
 /// The checklist at `path` with what [`attach_signed`] gives it.
-pub(super) fn attach_one(path: &Path, list: Checklist) -> Checklist {
+///
+/// # Errors
+///
+/// Fails when nobody can tell now how the project writes numbers.
+pub(super) fn attach_one(path: &Path, mut list: Checklist) -> Result<Checklist, Error> {
     let Some(root) = find_project_root(path) else {
-        return list;
+        return Ok(list);
     };
+    list.numbers = project_numbers(&root)?;
     let mut lists = [(path.to_path_buf(), list)];
     // Without them it says so itself: its formulas have no results.
-    let _ = attach_signed(&root, &mut lists);
+    let _ = attach_results(&root, &mut lists);
     let [(_, list)] = lists;
-    list
+    Ok(list)
 }

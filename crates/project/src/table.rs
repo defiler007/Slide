@@ -36,10 +36,9 @@ pub(crate) use figures::sound_style;
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};
 
 pub use formula::Moved;
-pub(crate) use formula::answer_figure;
 pub use formula::{
-    ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word, goes_by_time,
-    in_latin, is_truth,
+    ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, answer_figure, choice_word,
+    goes_by_time, in_latin, is_truth,
 };
 pub(crate) use formula::{Look, aim_list, by_mother, reaches_out};
 pub use frozen::{FrozenCell, Lost, LostCell, Went};

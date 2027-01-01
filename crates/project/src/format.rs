@@ -18,10 +18,14 @@ pub const FORMAT_VERSION: u32 = 1;
 /// them as it saves, so it is not to open it.
 pub(crate) const LIST_FORMAT_TAGS: u32 = 2;
 
+/// What the `.slide` file says since projects have a number format and remember the tags that were
+/// deleted. A Slide that does not know these would lose them as it saves, so it is not to open it.
+pub const PROJECT_FORMAT: u32 = 2;
+
 /// The `.slide` entry file: enough to recognise the folder as a project.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectFile {
-    /// [`FORMAT_VERSION`].
+    /// Two since a Slide of before would lose what is in the project.
     pub format: u32,
     /// Stable project id.
     pub id: String,

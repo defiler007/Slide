@@ -28,6 +28,13 @@ impl ProjectPane {
     /// Closes the setup, or asks first if changes may be lost. Not for a new project, which begins
     /// with what is there, and not where this person could not save them.
     pub(in crate::workspace) fn leave_settings(&mut self, cx: &mut Context<Self>) {
+        if !self.ask_before_leaving(cx) {
+            self.close_settings(cx);
+        }
+    }
+
+    /// Asks about changes of the setup that would be lost now, and says whether there are any.
+    pub(in crate::workspace) fn ask_before_leaving(&mut self, cx: &mut Context<Self>) -> bool {
         let can_lose = self.setup_open
             && !self.setup_needed
             && self.is_admin(cx)
@@ -37,9 +44,8 @@ impl ProjectPane {
             self.sign_pick = None;
             self.leaving = true;
             cx.notify();
-        } else {
-            self.close_settings(cx);
         }
+        can_lose
     }
 
     /// Whether Escape is for the setup itself, and not for what is open over it.

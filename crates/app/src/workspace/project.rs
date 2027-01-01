@@ -258,6 +258,8 @@ pub(crate) struct ProjectPane {
     /// What was read of the history, so that a reload only opens the files that are new.
     history_cache: Arc<parking_lot::Mutex<arke_project::HistoryCache>>,
     history_read: history::Read,
+    /// What of the history cannot be read, in words.
+    history_lack: Option<String>,
     loading: bool,
     shell: Arc<dyn Shell>,
     fs: Arc<dyn Fs>,
@@ -364,6 +366,8 @@ pub(crate) struct ProjectPane {
     opens_settled: bool,
     reload_token: u64,
     reload_applied: u64,
+    /// The last time that only the checklists were read again.
+    refresh_token: u64,
     /// Reloads up to this one began before the last save here, so their checklist is older.
     list_saved_at: u64,
     /// How many codes and texts of steps are being saved.
@@ -1612,6 +1616,7 @@ impl ProjectPane {
             history: Vec::new(),
             history_cache: Arc::default(),
             history_read: history::Read::default(),
+            history_lack: None,
             loading: true,
             shell,
             fs,
@@ -1763,6 +1768,7 @@ impl ProjectPane {
             watch_wait: false,
             reload_token: 0,
             reload_applied: 0,
+            refresh_token: 0,
             list_saved_at: 0,
             wording_saves: 0,
             open_token: 0,
@@ -3592,6 +3598,7 @@ impl ProjectPane {
                             div()
                                 .id("project-body")
                                 .debug_selector(|| "project-body".to_owned())
+                                .capture_any_mouse_down(cx.listener(Self::went_to_steps))
                                 .when_some(
                                     self.destination().filter(|_| !self.alone),
                                     |body, dest| {
@@ -4405,6 +4412,9 @@ impl ProjectPane {
                 Ok(()) => {
                     pane.setup_needed = false;
                     pane.setup_open = false;
+                    // Escape came meanwhile: there is nothing to ask any more.
+                    pane.leaving = false;
+                    pane.other_numbers.clear();
                     pane.reload(window, cx);
                 }
                 Err(error) => {
@@ -4938,6 +4948,12 @@ impl ProjectPane {
                         .child(readable("project-history-waits", waits)),
                 );
             }
+            lines = lines.children(self.history_lack.clone().map(|lack| {
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::danger())
+                    .child(readable("project-history-lack", lack))
+            }));
             for (ix, event) in self.history.iter().rev().take(12).enumerate() {
                 let when = format_unix(&*self.shell, event.at);
                 let line = history::history_line(event, &when, &self.project_steps);
@@ -6235,6 +6251,8 @@ impl ProjectPane {
         let Some(root) = self.project.as_ref().map(|project| project.root.clone()) else {
             return;
         };
+        self.refresh_token = self.refresh_token.wrapping_add(1);
+        let (token, began) = (self.refresh_token, self.reload_token);
         cx.spawn(async move |this, cx| {
             let loaded = cx
                 .background_spawn({
@@ -6247,6 +6265,10 @@ impl ProjectPane {
                 })
                 .await;
             let _ = this.update(cx, |pane, cx| {
+                // What began later and is there already, or will be, is newer.
+                if token != pane.refresh_token || pane.reload_applied > began {
+                    return;
+                }
                 let changed = pane.lists.set(loaded.0);
                 pane.project_steps = loaded.1;
                 if let (Some(project), Some(fresh)) = (&mut pane.project, loaded.2) {
@@ -9780,7 +9802,9 @@ impl ProjectPane {
             return;
         }
         if key.eq_ignore_ascii_case("f2") && !mods.modified() {
-            if let Some(path) = self.selected.clone() {
+            if self.acts_on_item(window)
+                && let Some(path) = self.selected.clone()
+            {
                 self.start_rename(path, window, cx);
             }
             return;
@@ -9794,7 +9818,7 @@ impl ProjectPane {
         // On a button it presses that.
         if key == "enter"
             && !mods.modified()
-            && self.on_page(window)
+            && self.acts_on_item(window)
             && let Some(path) = self.selected.clone()
         {
             let is_dir = self.path_is_dir(&path);

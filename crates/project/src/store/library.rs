@@ -13,8 +13,8 @@ use super::links::{Way, is_link};
 use super::places::place_in;
 use super::{
     Actor, BTreeMap, Checklist, DATA_DIR, Deserialize, Error, FORMAT_VERSION, HISTORY_DIR,
-    LIBRARY_EXT, LOCKS_DIR, Member, MemberStatus, OpenProject, PROJECT_LOCK, Path, PathBuf,
-    ProjectDetails, ProjectFile, ProjectState, Role, Serialize, Sha256, adopt_all_lists,
+    LIBRARY_EXT, LOCKS_DIR, Member, MemberStatus, OpenProject, PROJECT_FORMAT, PROJECT_LOCK, Path,
+    PathBuf, ProjectDetails, ProjectFile, ProjectState, Role, Serialize, Sha256, adopt_all_lists,
     append_history, clean_name, collect_list_paths, copies, docs_dir, ensure_docs, fs,
     hash_file_sha256, hex_bytes, is_list_path, is_passing, load_checklist, load_project,
     lock_checklist, lock_shared, mark_inventoried, new_id, read_json, relocate_keys,
@@ -294,7 +294,7 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
     };
     write_project_state(root, &state)?;
     let slide = ProjectFile {
-        format: FORMAT_VERSION,
+        format: PROJECT_FORMAT,
         id,
         name: name.to_owned(),
     };

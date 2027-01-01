@@ -128,6 +128,7 @@ mod project_import;
 mod project_key_areas;
 mod project_key_windows;
 mod project_keys;
+mod project_late_keys;
 mod project_library;
 mod project_numbers;
 mod project_password;
