@@ -956,9 +956,9 @@ const NOT_SURFACES: &[(&str, &str)] = &[
     (
         "dialog-role:workspace/project/spoken.rs",
         "the windows and questions on a project's page: \
-         project_keys::questions_have_the_keyboard_until_they_are_answered answers the questions. \
-         In the tag window and the rules of a step, the emojis, the colors and the kinds of rule \
-         are for the pointer and screen readers",
+         project_keys::questions_have_the_keyboard_until_they_are_answered answers the questions, \
+         and project_key_windows goes through the windows. The square and the bar for a color of \
+         one's own are for the pointer: its number is typed in the field under them",
     ),
     (
         "menu:workspace/project/spoken.rs",

@@ -670,13 +670,19 @@ impl ProjectPane {
     }
 
     pub(super) fn next_cell(&mut self, _: &NextCell, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.tab_in_question(true, window, cx) && !self.step_cell(true, window, cx) {
+        if !self.tab_in_name(window, cx)
+            && !self.tab_in_question(true, window, cx)
+            && !self.step_cell(true, window, cx)
+        {
             window.dispatch_action(Box::new(FocusNextStop), cx);
         }
     }
 
     pub(super) fn prev_cell(&mut self, _: &PrevCell, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.tab_in_question(false, window, cx) && !self.step_cell(false, window, cx) {
+        if !self.tab_in_name(window, cx)
+            && !self.tab_in_question(false, window, cx)
+            && !self.step_cell(false, window, cx)
+        {
             window.dispatch_action(Box::new(FocusPrevStop), cx);
         }
     }

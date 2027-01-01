@@ -17,7 +17,7 @@ use super::projects::{
 use super::*;
 
 /// What a screen reader reads as focused: in a menu that is the row the arrow keys are on.
-fn on(cx: &mut VisualTestContext) -> String {
+pub(super) fn on(cx: &mut VisualTestContext) -> String {
     super::screen::connect(cx);
     let screen = super::screen::Screen::read(cx);
     screen
@@ -25,7 +25,7 @@ fn on(cx: &mut VisualTestContext) -> String {
         .map_or_default(|node| node.label().to_owned())
 }
 
-fn tab_to(cx: &mut VisualTestContext, label: &str) {
+pub(super) fn tab_to(cx: &mut VisualTestContext, label: &str) {
     let mut seen = Vec::new();
     for _ in 0..80 {
         if on(cx).starts_with(label) {
@@ -38,12 +38,12 @@ fn tab_to(cx: &mut VisualTestContext, label: &str) {
     panic!("Tab never reached {label}: {seen:?}");
 }
 
-fn shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+pub(super) fn shown(cx: &mut VisualTestContext, selector: &'static str) -> bool {
     cx.run_until_parked();
     cx.debug_bounds(selector).is_some()
 }
 
-fn keys(cx: &mut VisualTestContext, keys: &str) {
+pub(super) fn keys(cx: &mut VisualTestContext, keys: &str) {
     cx.simulate_keystrokes(keys);
     cx.run_until_parked();
 }

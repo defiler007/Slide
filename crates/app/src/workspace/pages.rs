@@ -393,6 +393,13 @@ impl Workspace {
             .is_some_and(|p| p.view.read(cx).display_path() == owner.path.as_deref())
     }
 
+    /// Whether `focus` is what the windows over the shown project are in.
+    pub(super) fn over_project(&self, focus: &gpui::FocusHandle, cx: &App) -> bool {
+        let tab = self.tabs.get(self.active);
+        let pane = tab.and_then(|tab| tab.project.as_ref());
+        pane.is_some_and(|pane| pane.read(cx).is_over(focus))
+    }
+
     /// Focus handle of the page the active tab shows, if one covers its list.
     pub(super) fn page_focus(&self, cx: &App) -> Option<gpui::FocusHandle> {
         if self.pdf_open() {

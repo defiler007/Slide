@@ -15,6 +15,7 @@ use gpui::{
 };
 
 use super::ProjectPane;
+use super::choices::shown_by;
 use crate::assets::Icon;
 use crate::settings::SettingsStore;
 use crate::theme;
@@ -356,7 +357,7 @@ impl ProjectPane {
                             .track_scroll(&frame.scroll)
                             .px(theme::s_16())
                             .py(theme::s_12())
-                            .child(body),
+                            .map(|area| shown_by(area, &frame.scroll, [body])),
                     )
                     .child(crate::scrollbar::scrollbar(
                         frame.scroll.clone(),

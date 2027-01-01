@@ -23,7 +23,11 @@ impl ProjectPane {
             .danger(true)
             .disabled(busy)
             .key_stop()
-            .on_click(cx.listener(move |pane, _: &ClickEvent, _, cx| pane.ask_delete_tag(id, cx)))
+            .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                pane.ask_delete_tag(id, cx);
+                // On the button that keeps it: the next Enter is not to delete it.
+                window.focus(&pane.menu_keys.first, cx);
+            }))
     }
 
     fn ask_delete_tag(&mut self, id: u64, cx: &mut Context<Self>) {
@@ -110,6 +114,7 @@ impl ProjectPane {
                     )
                     .child(
                         Button::new("tag-delete-no", t!("project.cancel").to_string())
+                            .track_focus(&self.menu_keys.first)
                             .key_stop()
                             .on_click(cx.listener(|pane, _: &ClickEvent, _, cx| {
                                 if let Some(dialog) = &mut pane.tag_dialog {

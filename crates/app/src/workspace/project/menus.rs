@@ -101,6 +101,7 @@ impl ProjectPane {
             }
         }
         self.sync_question(window, cx);
+        self.sync_window(window, cx);
         let pane = cx.entity().downgrade();
         let zones = Rc::clone(&self.menu_zones);
         canvas(

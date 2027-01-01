@@ -465,7 +465,6 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/tooltips.rs tooltip_card",
     // The choices of a project's rule: chips filled with the accent. No component has that look.
     "workspace/project/rules.rs rule_chip",
-    "workspace/project/rules.rs rule_when_chips",
     // The bar's text with its state, which opens a menu where it was pressed.
     "workspace/project/rules.rs visibility_button",
     "explorer/hover_info.rs card",
