@@ -1693,7 +1693,9 @@ pub fn rename_item(root: &Path, path: &Path, name: &str, actor: &Actor) -> Resul
         .and_then(|name| name.to_str())
         .unwrap_or("");
     let before = hash_file(&dest);
-    if sync_renamed_list_title(&dest, old_stem)
+    // What is signed stays as it was signed, its title too.
+    if !is_signed(root, &dest)
+        && sync_renamed_list_title(&dest, old_stem)
         && let (Some(before), Some(after)) = (before, hash_file(&dest))
     {
         carry_checks(root, &dest, &before, &after);
@@ -1757,44 +1759,36 @@ fn sync_renamed_list_title(path: &Path, old_stem: &str) -> bool {
 }
 
 /// Slide itself changed a file from `before` to `after` without changing what it says, such as the
-/// title that follows a new file name: a checksum or sign-off that held still holds.
+/// title that follows a new file name: a checksum that held still holds.
 fn carry_checks(root: &Path, path: &Path, before: &str, after: &str) {
-    let key = signoff_key(root, path);
-    if let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) {
-        let (mut file, trusted) = read_checksums(root);
-        let sealed = file.sealed;
-        if trusted
-            && let Some(stamp) = file.items.get_mut(&key)
-            && hashes_match(&stamp.hash, before, sealed)
-        {
-            let fresh = new_stamp(path, after, None, sealed);
-            *stamp = FileStamp {
-                account: std::mem::take(&mut stamp.account),
-                name: std::mem::take(&mut stamp.name),
-                at: stamp.at,
-                open: stamp.open,
-                ..fresh
-            };
-            write_checksums(root, &mut file);
-        }
+    let Ok(_lock) = lock_shared(root, CHECKSUM_LOCK) else {
+        return;
+    };
+    let (mut file, trusted) = read_checksums(root);
+    let sealed = file.sealed;
+    if trusted
+        && let Some(stamp) = file.items.get_mut(&signoff_key(root, path))
+        && hashes_match(&stamp.hash, before, sealed)
+    {
+        let fresh = new_stamp(path, after, None, sealed);
+        *stamp = FileStamp {
+            account: std::mem::take(&mut stamp.account),
+            name: std::mem::take(&mut stamp.name),
+            at: stamp.at,
+            open: stamp.open,
+            ..fresh
+        };
+        write_checksums(root, &mut file);
     }
-    let Ok(_lock) = lock_shared(root, SIGNOFF_LOCK) else {
-        return;
-    };
-    let Ok(mut file) = read_signoffs(root) else {
-        return;
-    };
-    let Some(held) = file.items.remove(&key) else {
-        return;
-    };
-    let mut marks = held.into_vec();
-    for mark in &mut marks {
-        if mark.hash == seal_hash(before) || mark.hash == before {
-            mark.hash = seal_hash(after);
-        }
-    }
-    file.items.insert(key, StoredMarks::Many(marks));
-    let _ = write_json(&signoff_path(root), &file);
+}
+
+/// Whether the item at `path` has sign-offs, be it unlocked or not, or may have some because they
+/// cannot be read.
+fn is_signed(root: &Path, path: &Path) -> bool {
+    read_signoffs(root).map_or(true, |file| {
+        let key = signing::held_key(&file.items, signoff_key(root, path));
+        file.items.contains_key(&key)
+    })
 }
 
 /// A checklist nobody has written in yet: the code of its one step goes with its title.
