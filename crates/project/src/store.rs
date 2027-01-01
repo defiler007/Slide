@@ -3124,7 +3124,10 @@ fn move_with_records(root: &Path, from: &Path, to: &Path) -> Result<(), Error> {
     let _saves = ids.collect::<Result<Vec<_>, _>>()?;
     // Publishing writes down where everything is: nothing may move meanwhile.
     let _items = library::lock_items(root)?;
-    let records = Records::hold(root)?;
+    let mut records = Records::hold(root)?;
+    // First at the new place, too: if this is the last that Slide can do, a signed checklist is
+    // signed wherever it is then.
+    records.announce(from, to)?;
     fs::rename(from, to).map_err(|e| Error::io(from, e))?;
     if let Err(error) = records.relocate(from, Some(to)) {
         fs::rename(to, from).map_err(|e| Error::io(to, e))?;
@@ -3155,6 +3158,20 @@ impl<'a> Records<'a> {
             state: load_project(root)?.state,
             _locks: locks,
         })
+    }
+
+    /// Says of `to` what is held about `from`, which is about to go there.
+    fn announce(&mut self, from: &Path, to: &Path) -> Result<(), Error> {
+        let root = self.root;
+        let items = copy_keys(&mut self.signoffs.items, root, from, to);
+        let unlocked = copy_keys(&mut self.signoffs.unlocked, root, from, to);
+        if items || unlocked {
+            write_json(&signoff_path(root), &self.signoffs)?;
+        }
+        if copy_keys(&mut self.state.file_tags, root, from, to) {
+            write_project_state(root, &self.state)?;
+        }
+        Ok(())
     }
 
     /// Moves what is held about `from` to `to`, or takes it out and returns it. On an error all is
@@ -3191,6 +3208,27 @@ impl<'a> Records<'a> {
         marks.stamps = relocate_stamps(root, from, to);
         Ok(marks)
     }
+}
+
+/// Gives `to` the entries of `from` and everything in it, which keeps them. Whether there are any.
+fn copy_keys<V: Clone>(
+    items: &mut BTreeMap<String, V>,
+    root: &Path,
+    from: &Path,
+    to: &Path,
+) -> bool {
+    let (from_key, to_key) = (signoff_key(root, from), signoff_key(root, to));
+    let inner = |key: &String| {
+        let rest = key.strip_prefix(&from_key)?;
+        let is_it = rest.is_empty() || rest.starts_with('/');
+        is_it.then(|| format!("{to_key}{rest}"))
+    };
+    let copied = items.iter();
+    let copied = copied.filter_map(|(key, value)| Some((inner(key)?, value.clone())));
+    let copied: Vec<(String, V)> = copied.collect();
+    let any = !copied.is_empty();
+    items.extend(copied);
+    any
 }
 
 /// Splits off the entries of `from` and everything in it. With `to` they come back under that
