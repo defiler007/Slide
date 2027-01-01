@@ -25,6 +25,8 @@ features = [
     "Win32_Foundation",
     # How the regional settings write numbers and dates (table/figures.rs)
     "Win32_Globalization",
+    # Under which account Slide runs (account.rs)
+    "Win32_Security_Authentication_Identity",
     # When a file last changed, whatever its modification time says (changed.rs)
     "Win32_Storage_FileSystem",
 ]

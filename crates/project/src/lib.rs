@@ -10,6 +10,7 @@
 //! editing different steps both keep their work; the same step changed under a save is a
 //! conflict and the caller's draft is left untouched.
 
+mod account;
 mod changed;
 mod error;
 mod format;
@@ -20,6 +21,7 @@ mod store;
 mod table;
 mod version;
 
+pub use account::account_name;
 pub use error::Error;
 pub use format::{
     Answer, AnswerType, AnswerValue, Archived, Checklist, ChecklistRight, ChecklistRights,
@@ -36,8 +38,8 @@ pub use store::ItemSignOff;
 pub use store::StepRef;
 pub use store::TABLE_TOO_LARGE;
 pub use store::{
-    Actor, LIBRARY_EXT, OpenProject, SaveOutcome, StepPatch, TagUses, account_name, add_file,
-    add_group, add_step, add_table_step, adopt_dropped_lists, approve_member, attach_signed,
+    Actor, LIBRARY_EXT, OpenProject, SaveOutcome, StepPatch, TagUses, add_file, add_group,
+    add_step, add_table_step, adopt_dropped_lists, approve_member, attach_signed,
     can_change_structure, can_edit_checklist, can_use_library, check_delete, check_leaving,
     check_password, checklists_in, checklists_with_results, clear_list_open, clear_open_for_pid,
     copy_checklist, copy_item, copy_items, create_checklist, create_file, create_folder,

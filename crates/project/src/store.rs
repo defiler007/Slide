@@ -220,18 +220,6 @@ fn ext_is(path: &Path, ext: &str) -> bool {
         .is_some_and(|held| held.eq_ignore_ascii_case(ext))
 }
 
-/// Windows account or local user name.
-#[must_use]
-pub fn account_name() -> String {
-    let user = std::env::var("USERNAME")
-        .or_else(|_| std::env::var("USER"))
-        .unwrap_or_else(|_| "user".into());
-    match std::env::var("USERDOMAIN") {
-        Ok(domain) if !domain.is_empty() => format!("{domain}\\{user}"),
-        _ => user,
-    }
-}
-
 /// Walks parents of `path` looking for a folder that holds a `.slide` file.
 #[must_use]
 pub fn find_project_root(path: &Path) -> Option<PathBuf> {
