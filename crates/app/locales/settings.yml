@@ -6454,7 +6454,7 @@ settings.details_culture:
   it: Impostazioni cultura
   pl: Kultura aplikacji
   uk: Мова програми
-  el-GR: Κουλτούρα εφαρμογής
+  el-GR: Τοπικές ρυθμίσεις εφαρμογής
 settings.details_debuggable:
   en: Debuggable
   zh-TW: 可偵錯

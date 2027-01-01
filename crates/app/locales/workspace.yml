@@ -843,7 +843,7 @@ sidebar.duplicate_tab:
   it: Duplica scheda
   pl: Duplikuj kartę
   uk: Дублювати вкладку
-  el-GR: Διπλασιασμός καρτέλας
+  el-GR: Δημιουργία αντιγράφου καρτέλας
   sk: Duplikovať kartu
   cs: Duplikovat kartu
 sidebar.close_other_tabs:
@@ -1566,7 +1566,7 @@ sidebar.disconnect_drive:
   it: Disconnetti unità di rete
   pl: Odłącz dysk sieciowy
   uk: Відключити мережевий диск
-  el-GR: Αποσύνδεση δίσκου δικτύου
+  el-GR: Αποσύνδεση μονάδας δικτύου
   sk: Odpojiť sieťovú jednotku
   cs: Odpojit síťovou jednotku
 sidebar.drive_unconnected:
@@ -2936,7 +2936,7 @@ cmd.duplicate_tab:
   it: Duplica scheda
   pl: Duplikuj kartę
   uk: Дублювати вкладку
-  el-GR: Διπλασιασμός καρτέλας
+  el-GR: Δημιουργία αντιγράφου καρτέλας
   sk: Duplikovať kartu
   cs: Duplikovat kartu
 cmd.open_terminal:
@@ -5748,7 +5748,7 @@ layout.region_foot:
   it: "Riga inferiore della barra laterale"
   pl: "Dolny wiersz paska bocznego"
   uk: "Нижній рядок бічної панелі"
-  el-GR: "Κάτω γραμμή πλαϊνής γραμμής"
+  el-GR: "Κάτω γραμμή πλευρικής γραμμής"
   sk: "Spodný riadok bočného panela"
   cs: "Spodní řádek bočního panelu"
 layout.to_foot:
@@ -5966,7 +5966,7 @@ palette.filter_archives:
   it: Archivi
   pl: Archiwa
   uk: Архіви
-  el-GR: Αρχεία συμπίεσης
+  el-GR: Αρχειοθήκες
 palette.filter_folders:
   en: Folders
   zh-TW: 資料夾

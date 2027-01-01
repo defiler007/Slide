@@ -783,7 +783,7 @@ scope.top_hits:
   it: Le prime %{count} corrispondenze
   pl: "Najlepsze dopasowania: %{count}"
   uk: "Найкращі збіги: %{count}"
-  el-GR: Κορυφαίες %{count} αντιστοιχίσεις
+  el-GR: Κορυφαίες %{count} αντιστοιχίες
   sk: "Najlepšie zhody: %{count}"
   cs: "Nejlepší shody: %{count}"
 scope.widen_computer:
@@ -1429,7 +1429,7 @@ search.content_match:
   it: "Corrispondenza nel contenuto: %{line}"
   pl: "Dopasowanie zawartości: %{line}"
   uk: "Збіг у вмісті: %{line}"
-  el-GR: "Αντιστοίχιση περιεχομένου: %{line}"
+  el-GR: "Αντιστοιχία στο περιεχόμενο: %{line}"
   sk: "Zhoda v obsahu: %{line}"
   cs: "Shoda v obsahu: %{line}"
 filter.remove_named:
@@ -2216,7 +2216,7 @@ info.matched_one:
   it: 1 corrispondenza
   pl: 1 dopasowanie
   uk: 1 збіг
-  el-GR: 1 αντιστοίχιση
+  el-GR: 1 αντιστοιχία
   sk: 1 zhoda
   cs: 1 shoda
 info.matched_other:
@@ -2235,7 +2235,7 @@ info.matched_other:
   it: "%{count} corrispondenze"
   pl: "Dopasowania: %{count}"
   uk: "Збігів: %{count}"
-  el-GR: "%{count} αντιστοιχίσεις"
+  el-GR: "%{count} αντιστοιχίες"
   sk: "Zhody: %{count}"
   cs: "Shody: %{count}"
 info.showing_first:
@@ -3703,7 +3703,7 @@ list.similar_only:
   it: "Nessuna corrispondenza esatta: vengono mostrati risultati simili"
   pl: Brak dokładnych dopasowań; pokazano podobne wyniki
   uk: Точних збігів немає; показано схожі результати
-  el-GR: Δεν υπάρχουν ακριβείς αντιστοιχίσεις· εμφανίζονται παρόμοια αποτελέσματα
+  el-GR: Δεν υπάρχουν ακριβείς αντιστοιχίες· εμφανίζονται παρόμοια αποτελέσματα
   sk: Žiadne presné zhody; zobrazené sú podobné výsledky
   cs: Žádné přesné shody; zobrazeny podobné výsledky
 list.searching:

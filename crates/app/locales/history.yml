@@ -737,7 +737,7 @@ history.checks:
   it: "file accettati così come sono, perché la registrazione dei controlli è andata persa"
   pl: "przyjęto pliki takie, jakie są, bo zapis ich kontroli zaginął"
   uk: "файли прийнято як є, бо запис про їхні перевірки втрачено"
-  el-GR: "αποδοχή των αρχείων όπως είναι, επειδή χάθηκε το αρχείο των ελέγχων τους"
+  el-GR: "αποδοχή των αρχείων όπως είναι, επειδή χάθηκε η καταγραφή των ελέγχων τους"
 
 history.renumber_steps:
   en: "renumbered steps"

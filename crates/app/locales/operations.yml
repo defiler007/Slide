@@ -306,7 +306,7 @@ confirm.ext_body:
   it: Dopo la ridenominazione in “%{name}”, il file potrebbe non aprirsi più con la solita app.
   pl: Po zmianie nazwy na „%{name}” plik może nie otwierać się w swojej zwykłej aplikacji.
   uk: Після перейменування на «%{name}» файл може не відкриватися у звичній програмі.
-  el-GR: Μετά τη μετονομασία σε «%{name}», το αρχείο μπορεί να μην ανοίγει στην συνηθισμένη εφαρμογή του.
+  el-GR: Μετά τη μετονομασία σε «%{name}», το αρχείο μπορεί να μην ανοίγει στη συνηθισμένη εφαρμογή του.
   sk: Po premenovaní na „%{name}“ sa súbor nemusí otvoriť vo svojej obvyklej aplikácii.
   cs: Po přejmenování na „%{name}“ se soubor nemusí otevřít ve své obvyklé aplikaci.
 confirm.ext_ok:
@@ -2857,7 +2857,7 @@ ops.failed:
   it: "Operazione non riuscita (%{op}): %{error}"
   pl: "Operacja „%{op}” nie powiodła się: %{error}"
   uk: "Помилка операції «%{op}»: %{error}"
-  el-GR: "Η %{op} απέτυχε: %{error}"
+  el-GR: "Αποτυχία (%{op}): %{error}"
   sk: "Operácia „%{op}“ zlyhala: %{error}"
   cs: "Operace „%{op}“ se nezdařila: %{error}"
 ops.cancelled:
@@ -2876,7 +2876,7 @@ ops.cancelled:
   it: "Operazione annullata: %{op}"
   pl: Operacja „%{op}” została anulowana
   uk: Операцію «%{op}» скасовано
-  el-GR: Η %{op} ακυρώθηκε
+  el-GR: "Ακυρώθηκε: %{op}"
   sk: Operácia „%{op}“ bola zrušená
   cs: Operace „%{op}“ byla zrušena
 undo.nothing:
@@ -3539,7 +3539,7 @@ toast.retry:
   it: Riprova
   pl: Spróbuj ponownie
   uk: Повторити
-  el-GR: Επανάληψη
+  el-GR: Δοκιμή ξανά
   sk: Skúsiť znova
   cs: Zkusit znovu
 toast.failures_show:

@@ -1037,7 +1037,7 @@ project.setup_order:
   it: Il preparatore deve firmare prima del revisore
   pl: Przygotowujący musi podpisać przed sprawdzającym
   uk: Виконавець має підписати раніше за перевіряльника
-  el-GR: Ο προετοιμαστής πρέπει να εγκρίνει πριν από τον ελεγκτή
+  el-GR: Ο προετοιμαστής πρέπει να υπογράψει πριν από τον ελεγκτή
 project.setup_warn:
   en: A change after sign-off shows a warning
   zh-TW: 簽核後的變更會顯示警告
@@ -1054,7 +1054,7 @@ project.setup_warn:
   it: Una modifica dopo la firma mostra un avviso
   pl: Zmiana po podpisaniu pokazuje ostrzeżenie
   uk: Зміна після підписання показує попередження
-  el-GR: Μια αλλαγή μετά την έγκριση εμφανίζει προειδοποίηση
+  el-GR: Μια αλλαγή μετά την υπογραφή εμφανίζει προειδοποίηση
 project.setup_unlock:
   en: Anyone may unlock a signed checklist
   zh-TW: 任何人都可以解除已簽核檢查清單的鎖定
@@ -1071,7 +1071,7 @@ project.setup_unlock:
   it: Chiunque può sbloccare una checklist firmata
   pl: Każdy może odblokować podpisaną listę
   uk: Будь-хто може розблокувати підписаний список
-  el-GR: Οποιοσδήποτε μπορεί να ξεκλειδώσει μια εγκεκριμένη λίστα
+  el-GR: Οποιοσδήποτε μπορεί να ξεκλειδώσει μια υπογεγραμμένη λίστα
 project.setup_reason:
   en: Unlocking needs a reason
   zh-TW: 解除鎖定需要填寫原因
@@ -1173,7 +1173,7 @@ project.setup_intro:
   it: Le cartelle tengono insieme checklist e file ordinari. Le checklist restano sopra gli altri file in ogni cartella. Dopo, l'albero di esempio è pronto e la pagina spiega come aggiungere il tuo.
   pl: Foldery mieszają listy kontrolne i zwykłe pliki. Listy są nad innymi plikami w każdym folderze. Po kontynuacji przykładowe drzewo jest gotowe, a strona podpowiada, jak dodać własne elementy.
   uk: Папки містять і контрольні списки, і звичайні файли. Списки стоять вище за інші файли в кожній папці. Після продовження зразок дерева готовий, і сторінка пояснює, як додати своє.
-  el-GR: Οι φάκελοι κρατούν μαζί λίστες ελέγχου και συνηθισμένα αρχεία. Οι λίστες μένουν πάνω από τα άλλα αρχεία σε κάθε φάκελο. Μετά, το δείγμα δέντρου είναι έτοιμο και η σελίδα εξηγεί πώς να προσθέσετε τα δικά σας.
+  el-GR: Οι φάκελοι κρατούν μαζί λίστες ελέγχου και συνηθισμένα αρχεία. Οι λίστες μένουν πάνω από τα άλλα αρχεία σε κάθε φάκελο. Αφού συνεχίσετε, ένα δέντρο-δείγμα είναι έτοιμο και η σελίδα εξηγεί πώς να προσθέσετε τα δικά σας.
 project.setup_same_person_desc:
   en: One person may both prepare a checklist and review it.
   zh-TW: 同一人可以同時編製並覆核一份檢查清單。
@@ -1190,7 +1190,7 @@ project.setup_same_person_desc:
   it: La stessa persona può preparare e revisionare una checklist.
   pl: Ta sama osoba może przygotować i sprawdzić listę.
   uk: Одна особа може і підготувати список, і перевірити його.
-  el-GR: Το ίδιο άτομο μπορεί να προετοιμάσει και να ελέγξει μία λίστα.
+  el-GR: Το ίδιο άτομο μπορεί να προετοιμάσει και να ελέγξει μια λίστα.
 project.setup_order_desc:
   en: The reviewer cannot sign off until the preparer has signed off.
   zh-TW: 覆核者必須等編製者簽核後才能簽核。
@@ -1258,7 +1258,7 @@ project.setup_reason_desc:
   it: Lo sblocco chiede un breve motivo.
   pl: Odblokowanie wymaga krótkiego powodu.
   uk: Для зняття блокування потрібна коротка причина.
-  el-GR: Το ξεκλείδωμα ζητά έναν σύντομο λόγο.
+  el-GR: Το ξεκλείδωμα ζητά μια σύντομη αιτιολογία.
 project.setup_archive_desc:
   en: Archiving closes the project. It cannot be undone.
   zh-TW: 封存會關閉專案，而且無法復原。
@@ -2448,7 +2448,7 @@ project.exists:
   it: "Quella cartella contiene già un progetto. Scegli un altro nome o un'altra posizione."
   pl: "Ten folder zawiera już projekt. Wybierz inną nazwę lub lokalizację."
   uk: "Ця папка вже містить проєкт. Виберіть іншу назву або розташування."
-  el-GR: "Αυτός ο φάκελος περιέχει ήδη ένα έργο. Επιλέξτε άλλο όνομα ή τοποθεσία."
+  el-GR: "Αυτός ο φάκελος περιέχει ήδη ένα έργο. Επιλέξτε άλλο όνομα ή θέση."
 project.list_open:
   en: "Someone else has this checklist open. Rename it once they have closed it."
   zh-TW: "其他人正開啟此檢查清單。請等他們關閉後再重新命名。"
@@ -3231,7 +3231,7 @@ project.deleted_recycled:
   it: Spostato nel Cestino
   pl: Przeniesiono do Kosza
   uk: Переміщено в кошик
-  el-GR: Μετακινήθηκε στον Κάδο
+  el-GR: Μετακινήθηκε στον Κάδο Ανακύκλωσης
 project.delete_undone:
   en: The deleted item is back.
   zh-TW: 已刪除的項目已還原。
@@ -3265,7 +3265,7 @@ project.delete_confirm:
   it: "Spostare %{name} nel Cestino?"
   pl: "Przenieść %{name} do Kosza?"
   uk: "Перемістити %{name} в кошик?"
-  el-GR: "Μετακίνηση του %{name} στον Κάδο;"
+  el-GR: "Μετακίνηση του %{name} στον Κάδο Ανακύκλωσης;"
 project.delete_yes:
   en: Move to Recycle Bin
   zh-TW: 移到資源回收筒
@@ -3282,7 +3282,7 @@ project.delete_yes:
   it: Sposta nel Cestino
   pl: Przenieś do Kosza
   uk: У кошик
-  el-GR: Στον Κάδο
+  el-GR: Μετακίνηση στον Κάδο Ανακύκλωσης
 project.steps_all:
   en: "Everything, hidden items too"
   zh-TW: "全部，包含隱藏的項目"
@@ -3860,7 +3860,7 @@ settings.project_tree_reset_desc:
   it: Ripristina raggruppamento, ordinamento e colonne selezionate.
   pl: Przywróć grupowanie, sortowanie i wybrane kolumny.
   uk: Повернути групування, сортування й вибрані стовпці до типових.
-  el-GR: Επαναφορά ομαδοποίησης, ταξινόμησης και επιλεγμένων στηλών.
+  el-GR: Επαναφορά ομαδοποίησης, ταξινόμησης και επιλεγμένων στηλών στις προεπιλογές.
 settings.project_group_folder:
   en: Folder
   zh-TW: 資料夾
@@ -3962,7 +3962,7 @@ project.delete_no_bin:
   it: "%{name} non può andare nel Cestino. Eliminarlo definitivamente?"
   pl: "%{name} nie może trafić do Kosza. Usunąć trwale?"
   uk: "%{name} не можна перемістити в кошик. Видалити назавжди?"
-  el-GR: "Το %{name} δεν μπορεί να πάει στον Κάδο. Οριστική διαγραφή;"
+  el-GR: "Το %{name} δεν μπορεί να πάει στον Κάδο Ανακύκλωσης. Οριστική διαγραφή;"
 project.delete_forever:
   en: Delete permanently
   zh-TW: 永久刪除
@@ -4168,7 +4168,7 @@ project.menu_unsign_as:
   it: Rimuovi la firma %{role}
   pl: Usuń podpis %{role}
   uk: Зняти підпис %{role}
-  el-GR: Κατάργηση υπογραφής %{role}
+  el-GR: "Κατάργηση υπογραφής: %{role}"
 
 project.status_signed_by:
   en: Signed by %{who}
@@ -4910,7 +4910,7 @@ project.unlock_reason:
   it: Motivo dello sblocco
   pl: Powód odblokowania
   uk: Причина розблокування
-  el-GR: Λόγος ξεκλειδώματος
+  el-GR: Αιτιολογία ξεκλειδώματος
 project.unlock_reason_needed:
   en: Give a reason to unlock this checklist
   zh-TW: 請填寫解除鎖定此檢查清單的原因
@@ -4927,7 +4927,7 @@ project.unlock_reason_needed:
   it: Indica un motivo per sbloccare questa checklist
   pl: Podaj powód odblokowania tej listy
   uk: Укажіть причину розблокування цього списку
-  el-GR: Δώστε έναν λόγο για να ξεκλειδώσετε αυτή τη λίστα
+  el-GR: Δώστε μια αιτιολογία για να ξεκλειδώσετε αυτή τη λίστα
 project.unlock_refused:
   en: Only an administrator or someone who signed this checklist can unlock it
   zh-TW: 只有系統管理員或已簽核此檢查清單的人可以解除鎖定
@@ -4961,7 +4961,7 @@ project.same_person:
   it: In questo progetto la stessa persona non può preparare e revisionare un elemento
   pl: W tym projekcie ta sama osoba nie może przygotować i sprawdzić elementu
   uk: У цьому проєкті одна особа не може і підготувати, і перевірити елемент
-  el-GR: Σε αυτό το έργο, το ίδιο άτομο δεν μπορεί να ετοιμάσει και να ελέγξει ένα στοιχείο
+  el-GR: Σε αυτό το έργο, το ίδιο άτομο δεν μπορεί να προετοιμάσει και να ελέγξει ένα στοιχείο
 project.preparer_first:
   en: The preparer must sign off this item, as it is now, before the reviewer
   zh-TW: 編製者必須先簽核此項目的目前內容，覆核者才能簽核
@@ -5403,7 +5403,7 @@ project.rule_circle_line:
   it: "%{from} nasconde %{to} con la regola %{rule}"
   pl: "%{from} ukrywa %{to} przez regułę %{rule}"
   uk: "%{from} приховує %{to} за правилом %{rule}"
-  el-GR: "%{from} κρύβει το %{to} με τον κανόνα %{rule}"
+  el-GR: "Το %{from} κρύβει το %{to} με τον κανόνα %{rule}"
 project.rule_circle_effect:
   en: "When all rules of a circle apply, the steps and groups in it stay visible. To break the circle, change or remove one of its rules."
   zh-TW: "當循環中的所有規則都成立時，其中的步驟和群組會保持顯示。若要打破循環，請變更或移除其中一條規則。"

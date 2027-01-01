@@ -230,7 +230,7 @@ update.up_to_date:
   it: Hai la versione più recente
   pl: Masz najnowszą wersję
   uk: У вас найновіша версія
-  el-GR: Είστε ενημερωμένοι
+  el-GR: Το Slide είναι ενημερωμένο
   sk: Máte najnovšiu verziu
   cs: Máte nejnovější verzi
 update.available:
@@ -2056,7 +2056,7 @@ welcome.source_arke_desc:
   it: "Schede nella barra laterale, date come “Oggi” e “Ieri”"
   pl: "Karty na pasku bocznym, daty jak „Dzisiaj” i „Wczoraj”"
   uk: "Вкладки на бічній панелі, дати як «Сьогодні» і «Учора»"
-  el-GR: "Καρτέλες στην πλαϊνή γραμμή, ημερομηνίες όπως «Σήμερα» και «Χθες»"
+  el-GR: "Καρτέλες στην πλευρική γραμμή, ημερομηνίες όπως «Σήμερα» και «Χθες»"
   sk: "Karty v bočnom paneli, dátumy ako „Dnes“ a „Včera“"
   cs: "Karty v bočním panelu, data jako „Dnes“ a „Včera“"
 welcome.source_explorer_desc:

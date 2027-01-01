@@ -89,7 +89,7 @@ library.duplicate:
   it: "Duplica"
   pl: "Duplikuj"
   uk: "Дублювати"
-  el-GR: "Διπλότυπο"
+  el-GR: "Δημιουργία αντιγράφου"
 
 library.set_up:
   en: "Set up as a library"
@@ -125,7 +125,7 @@ library.set_up_desc:
   it: "Una semplice cartella di checklist. Configurandola, i file vengono spostati nella cartella della libreria."
   pl: "Zwykły folder z listami kontrolnymi. Ustawienie przenosi jego pliki do własnego folderu biblioteki."
   uk: "Звичайна папка з контрольними списками. Після налаштування її файли перейдуть до власної папки бібліотеки."
-  el-GR: "Ένας απλός φάκελος με λίστες ελέγχου. Με τη ρύθμιση, τα αρχεία του μεταφέρονται στον δικό της φάκελο της βιβλιοθήκης."
+  el-GR: "Ένας απλός φάκελος με λίστες ελέγχου. Με τη ρύθμιση, τα αρχεία του μεταφέρονται στον φάκελο της ίδιας της βιβλιοθήκης."
 
 library.version:
   en: "Version %{version}"
@@ -1908,7 +1908,7 @@ library.match_ask:
   it: "Queste checklist hanno gli stessi nomi di quelle in %{name}. Sono state prese da lì?"
   pl: "Te listy mają takie same nazwy jak w %{name}. Czy pochodzą stamtąd?"
   uk: "Ці контрольні списки мають ті самі назви, що й у %{name}. Їх узято звідти?"
-  el-GR: "Αυτές οι λίστες έχουν τα ίδια ονόματα με της %{name}. Προέρχονται από εκεί;"
+  el-GR: "Αυτές οι λίστες έχουν τα ίδια ονόματα με λίστες της βιβλιοθήκης %{name}. Προέρχονται από εκεί;"
 
 library.match_link:
   en: "Link the ticked ones"
@@ -1980,7 +1980,7 @@ library.issue_gone:
   it: "%{from} ha una regola su qualcosa che questo aggiornamento rimuove (%{names}): %{rule}"
   pl: "%{from} ma regułę dotyczącą czegoś, co ta aktualizacja usuwa (%{names}): %{rule}"
   uk: "%{from} має правило про те, що це оновлення вилучає (%{names}): %{rule}"
-  el-GR: "%{from} έχει κανόνα για κάτι που αφαιρεί αυτή η ενημέρωση (%{names}): %{rule}"
+  el-GR: "Το %{from} έχει κανόνα για κάτι που αφαιρεί αυτή η ενημέρωση (%{names}): %{rule}"
 
 library.issue_never:
   en: "A rule of %{from} can no longer apply, because the answer type changes: %{rule}"
@@ -2016,7 +2016,7 @@ library.issue_opposed:
   it: "La tua regola e quella della libreria in %{from} insieme nascondono sempre la stessa cosa. Tua: %{own}. Libreria: %{library}"
   pl: "Twoja reguła i reguła biblioteki w %{from} razem zawsze ukrywają to samo. Twoja: %{own}. Biblioteka: %{library}"
   uk: "Ваше правило та правило бібліотеки в %{from} разом завжди приховують те саме. Ваше: %{own}. Бібліотека: %{library}"
-  el-GR: "Ο κανόνας σας και της βιβλιοθήκης στο %{from} μαζί κρύβουν πάντα το ίδιο. Δικός σας: %{own}. Βιβλιοθήκη: %{library}"
+  el-GR: "Ο κανόνας σας και ο κανόνας της βιβλιοθήκης στο %{from} μαζί κρύβουν πάντα το ίδιο. Δικός σας: %{own}. Βιβλιοθήκη: %{library}"
 
 library.issue_both:
   en: "You and the library changed the same rule of %{from}. Yours: %{own}. Library: %{library}"
@@ -2070,7 +2070,7 @@ library.issue_result_library:
   it: "Quella della libreria la sostituisce."
   pl: "Zastąpi ją reguła biblioteki."
   uk: "Його замінить правило бібліотеки."
-  el-GR: "Τον αντικαθιστά της βιβλιοθήκης."
+  el-GR: "Τον αντικαθιστά ο κανόνας της βιβλιοθήκης."
 
 library.issue_deleted:
   en: "deleted"

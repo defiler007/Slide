@@ -1045,7 +1045,7 @@ archive.folder_fallback:
   it: Estratto
   pl: Wypakowano
   uk: Видобуто
-  el-GR: Εξαγμένα
+  el-GR: Αποσυμπιεσμένα
   sk: Extrahované
   cs: Extrahováno
 archive.exists:
