@@ -1,6 +1,7 @@
 ---
 default: patch
 area: views
+behavior: true
 ---
 
 Cutting an item and pasting it into another project puts the original in the Recycle Bin instead of deleting it for good, takes hidden files along, and refuses a signed checklist, whose sign-offs would be lost
