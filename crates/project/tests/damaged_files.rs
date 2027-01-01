@@ -463,8 +463,10 @@ fn harm_project(
 ) {
     let base = Place::new();
     each(harms, |harm| {
-        // Where there is no file, none is written over.
-        let may_heal = may_heal || harm == Harm::Missing;
+        // Where there is no file, none is written over. Windows alone keeps a read-only one from
+        // being replaced: elsewhere it goes by the folder.
+        let may_be_new = harm == Harm::Missing || !cfg!(windows) && harm == Harm::ReadOnly;
+        let may_heal = may_heal || may_be_new;
         let place = base.again();
         let path = file(&place);
         let whole = fs::read(&path).unwrap();

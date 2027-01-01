@@ -53,10 +53,10 @@ filter = 'package(arke-core) & test(every_item_is_kept_and_let_go_when_the_searc
 test-group = 'heavy'
 slow-timeout = { period = "60s", terminate-after = 3 }
 
-# Many changes one after another, each saved to disk and compared: seconds alone, much more when
-# all tests run at once.
+# Many changes one after another, each saved to disk and compared, and whole windows drawn in
+# software: seconds alone, much more when all tests run at once.
 [[profile.default.overrides]]
-filter = 'test(/random_changes_of_tables|the_screen_follows_all_work|random_clicks_all_over_a_project|what_an_author_does_is_undone|tables_and_codes/) | binary(/damaged_files|stopped/)'
+filter = 'test(/random_changes_of_tables|the_screen_follows_all_work|random_clicks_all_over_a_project|what_an_author_does_is_undone|through_any_changes|any_changes_are_taken_back|no_update_loses_what_was_done|^tests::project_pictures::/) | binary(/damaged_files|stopped/)'
 slow-timeout = { period = "30s", terminate-after = 4 }
 
 # Benchmarks, only run by hand: they take as long as they take.

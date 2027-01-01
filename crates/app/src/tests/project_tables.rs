@@ -957,13 +957,15 @@ fn a_change_of_a_table_waits_until_it_can_be_written(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_checklist_that_is_back_in_a_moment_stays_open(cx: &mut TestAppContext) {
     let sheet = Sheet::new();
-    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let (ws, _view, _shell, cx) = sheet.open(cx);
     let cell = sheet.at("A1");
     let read_again = |cx: &mut VisualTestContext, name: &str| {
         let docs = arke_project::docs_dir(&sheet.project.root);
         arke_project::create_checklist(&sheet.project.root, &docs, name, &project_actor()).unwrap();
         let row = drawn(format!("project-row-{name}.list"));
-        keys(cx, "f5");
+        ws.update_in(cx, |ws, window, cx| {
+            ws.read_project_again_for_test(window, cx);
+        });
         let deadline = Instant::now() + Duration::from_secs(20);
         // The clock stands still, so the file is not away for long.
         while cx.debug_bounds(row).is_none() {

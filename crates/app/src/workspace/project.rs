@@ -1071,6 +1071,13 @@ impl Workspace {
         pane.notice.clone()
     }
 
+    /// Has the project page in front read its project again.
+    #[cfg(test)]
+    pub(crate) fn read_project_again_for_test(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let pane = self.tabs[self.active].project.as_ref().unwrap();
+        pane.update(cx, |pane, cx| pane.reload(window, cx));
+    }
+
     /// How often the rules of the project page in front were judged so far.
     #[cfg(test)]
     pub(crate) fn verdicts_made_for_test(&self, cx: &App) -> usize {

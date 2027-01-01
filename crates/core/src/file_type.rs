@@ -440,7 +440,9 @@ mod tests {
         );
     }
 
-    /// Reports open in the program beside Slide, and are only registered while it is there.
+    /// Reports open in the program beside Slide, and are only registered while it is there. Only
+    /// Windows finds the folder in these paths.
+    #[cfg(windows)]
     #[test]
     fn reports_are_registered_for_their_own_program() {
         let (user, machine) = (MemoryRegistry::default(), MemoryRegistry::default());
