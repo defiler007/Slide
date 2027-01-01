@@ -496,3 +496,25 @@ fn a_file_that_is_held_for_a_moment_is_waited_for() {
         });
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn a_move_that_fails_signs_nothing_at_the_new_place() {
+    let held = held();
+    let (root, me) = (&held.root, &held.me);
+    let signed = create_checklist(root, &held.docs, "Signed", me).unwrap();
+    set_sign_mark(root, &signed, me, "preparer", true).unwrap();
+    let before = load_signoffs(root);
+    let to = held.docs.join("To");
+    fs::create_dir(&to).unwrap();
+    let other = hold(&signed);
+    assert!(move_item(root, &signed, &to, me).is_err());
+    drop(other);
+    assert!(signed.exists());
+    assert_eq!(load_signoffs(root), before);
+    // Without Slide, so nothing is forgotten about that place first.
+    fs::copy(&held.list, to.join("Signed.list")).unwrap();
+    assert!(!arke_project::list_is_locked(root, &to.join("Signed.list")));
+    move_item(root, &signed, &held.docs.join("Planning"), me).unwrap();
+    assert_eq!(load_signoffs(root).len(), before.len());
+}

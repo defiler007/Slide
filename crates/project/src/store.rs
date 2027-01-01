@@ -2390,7 +2390,7 @@ impl StoredMarks {
     }
 }
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct SignOffFile {
     #[serde(default)]
     items: std::collections::BTreeMap<String, StoredMarks>,
@@ -3151,8 +3151,12 @@ fn move_with_records(root: &Path, from: &Path, to: &Path) -> Result<(), Error> {
     let mut records = Records::hold(root)?;
     // First at the new place, too: if this is the last that Slide can do, a signed checklist is
     // signed wherever it is then.
-    records.announce(from, to)?;
-    new_names::move_new(from, to)?;
+    let before = (records.signoffs.clone(), records.state.file_tags.clone());
+    let moved = records.announce(from, to);
+    if let Err(error) = moved.and_then(|()| new_names::move_new(from, to)) {
+        records.take_back(before);
+        return Err(error);
+    }
     if let Err(error) = records.relocate(from, Some(to)) {
         fs::rename(to, from).map_err(|e| Error::io(to, e))?;
         return Err(error);
@@ -3196,6 +3200,17 @@ impl<'a> Records<'a> {
             write_project_state(root, &self.state)?;
         }
         Ok(())
+    }
+
+    /// Writes what was held before [`Self::announce`], as nothing was moved after all. Someone
+    /// else's item can be at the new place, and is not signed by that.
+    fn take_back(&mut self, (signoffs, tags): (SignOffFile, BTreeMap<String, Vec<u64>>)) {
+        let root = self.root;
+        self.signoffs = signoffs;
+        self.state.file_tags = tags;
+        // The move failed already, and that is told. A new item there clears what is left.
+        let _ = write_json(&signoff_path(root), &self.signoffs);
+        let _ = write_project_state(root, &self.state);
     }
 
     /// Moves what is held about `from` to `to`, or takes it out and returns it. On an error all is
