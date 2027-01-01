@@ -240,10 +240,20 @@ fn what_is_explained_in_the_setup_is_read(cx: &mut TestAppContext) {
     press_drawn(cx, "setup-tab-sign".into());
     let screen = read(cx, "the people");
     assert!(says(&screen, &t!("project.members_desc")));
+    assert!(says(&screen, &t!("project.members_title")));
+    assert!(says(&screen, &t!("project.sign_rules_desc")));
+    assert!(says(&screen, &t!("project.sign_color")));
     let me = super::projects::project_actor();
     let who = format!("{} ({}), {}", me.name, me.initials, me.account);
-    let mut labels = screen.with_role("Label");
-    assert!(labels.any(|label| label.value().starts_with(&who)));
+    let is_told = screen
+        .with_role("Label")
+        .any(|label| label.value().starts_with(&who));
+    assert!(is_told);
+    drop(screen);
+    press_drawn(cx, "setup-tab-library".into());
+    let screen = read(cx, "the libraries");
+    assert!(says(&screen, &t!("project.setup_library_roles")));
+    assert!(says(&screen, &t!("library.setup_update_roles")));
 }
 
 #[gpui::test]
