@@ -77,7 +77,7 @@ project.need_identity:
   es: Indique su nombre e iniciales en Configuración › Proyectos de Slide antes de abrir un proyecto.
   pt-BR: Defina seu nome e iniciais em Configurações › Projetos do Slide antes de abrir um projeto.
   ja: プロジェクトを開く前に、設定 › Slide プロジェクトで名前とイニシャルを設定してください。
-  ru: Перед открытием проекта укажите имя и инициалы в Параметры › Проекты Slide.
+  ru: Перед открытием проекта укажите имя и инициалы в разделе Параметры › Проекты Slide.
   fr: Indiquez votre nom et vos initiales dans Paramètres › Projets Slide avant d'ouvrir un projet.
   ko: 프로젝트를 열기 전에 설정 › Slide 프로젝트에서 이름과 이니셜을 지정하세요.
   th: ตั้งชื่อและอักษรย่อใน การตั้งค่า › โปรเจกต์ Slide ก่อนเปิดโปรเจกต์
@@ -179,7 +179,7 @@ project.initials_taken:
   es: "Otra persona de este proyecto ya usa estas iniciales. Elija otras en Configuración › Proyectos de Slide."
   pt-BR: "Outra pessoa neste projeto já usa estas iniciais. Escolha outras em Configurações › Projetos do Slide."
   ja: "このイニシャルは、このプロジェクトの別の人がすでに使っています。設定 › Slide プロジェクトで別のものにしてください。"
-  ru: "Эти инициалы уже использует другой участник проекта. Выберите другие в Параметры › Проекты Slide."
+  ru: "Эти инициалы уже использует другой участник проекта. Выберите другие в разделе Параметры › Проекты Slide."
   fr: "Une autre personne de ce projet utilise déjà ces initiales. Choisissez-en d'autres dans Paramètres › Projets Slide."
   ko: "이 프로젝트의 다른 사람이 이미 이 이니셜을 쓰고 있습니다. 설정 › Slide 프로젝트에서 다른 이니셜을 선택하세요."
   th: "มีคนอื่นในโปรเจกต์นี้ใช้อักษรย่อนี้แล้ว เลือกอักษรย่ออื่นใน การตั้งค่า › โปรเจกต์ Slide"
@@ -1029,7 +1029,7 @@ project.setup_order:
   es: El preparador debe firmar antes que el revisor
   pt-BR: O preparador deve assinar antes do revisor
   ja: 作成者はレビュー担当者より先にサインオフする
-  ru: Исполнитель должен утвердить раньше проверяющего
+  ru: Исполнитель должен подписать раньше проверяющего
   fr: Le préparateur doit signer avant le réviseur
   ko: 작성자가 검토자보다 먼저 승인해야 함
   th: ผู้จัดทำต้องลงนามก่อนผู้ตรวจทาน
@@ -1199,7 +1199,7 @@ project.setup_order_desc:
   es: Quien revisa no puede firmar hasta que quien prepara haya firmado.
   pt-BR: Quem revisa não pode assinar até que quem prepara tenha assinado.
   ja: レビュー担当者は作成担当者がサインオフするまでサインオフできません。
-  ru: Проверяющий не может подписать, пока не подпишет подготовивший.
+  ru: Проверяющий не может подписать, пока не подпишет исполнитель.
   fr: Le réviseur ne peut signer qu'après le préparateur.
   ko: 검토자는 작성자가 서명한 뒤에만 서명할 수 있습니다.
   th: ผู้ตรวจทานจะลงนามไม่ได้จนกว่าผู้จัดทำจะลงนามก่อน
@@ -1250,7 +1250,7 @@ project.setup_reason_desc:
   es: Al desbloquear se pide un motivo breve.
   pt-BR: Ao desbloquear, pede-se um motivo curto.
   ja: ロック解除には短い理由が必要です。
-  ru: Для снятия блокировки нужен короткий комментарий.
+  ru: Для снятия блокировки нужно кратко указать причину.
   fr: Le déverrouillage demande un court motif.
   ko: 잠금을 풀 때 짧은 이유가 필요합니다.
   th: การปลดล็อกต้องระบุเหตุผลสั้น ๆ
@@ -1386,7 +1386,7 @@ project.setup_role_preparer_desc:
   es: Quienes preparan pueden cambiar el árbol mientras la estructura está bloqueada.
   pt-BR: Preparadores podem mudar a árvore enquanto a estrutura está bloqueada.
   ja: 構成がロックされていても、作成担当者はツリーを変更できます。
-  ru: Подготавливающие могут менять дерево при заблокированной структуре.
+  ru: Исполнители могут менять дерево при заблокированной структуре.
   fr: Les préparateurs peuvent modifier l'arbre pendant le verrouillage.
   ko: 구조가 잠겨 있어도 작성자는 트리를 바꿀 수 있습니다.
   th: ผู้จัดทำเปลี่ยนต้นไม้ได้แม้โครงสร้างถูกล็อก
@@ -1862,7 +1862,7 @@ project.open_list_move:
   es: "Una lista de comprobación abierta no se puede mover. Ciérrela y luego muévala."
   pt-BR: "Uma lista de verificação aberta não pode ser movida. Feche-a e depois mova."
   ja: "開いているチェックリストは移動できません。閉じてから移動してください。"
-  ru: "Открытый чек-лист нельзя переместить. Закройте его, затем переместите."
+  ru: "Открытый контрольный список нельзя переместить. Закройте его, затем переместите."
   fr: "Une liste ouverte ne peut pas être déplacée. Fermez-la, puis déplacez-la."
   ko: "열린 체크리스트는 이동할 수 없습니다. 닫은 다음 이동하세요."
   th: "ไม่สามารถย้ายเช็คลิสต์ที่เปิดอยู่ได้ ปิดแล้วจึงย้าย"
@@ -1879,7 +1879,7 @@ project.close_checklist:
   es: "Cerrar lista"
   pt-BR: "Fechar lista"
   ja: "チェックリストを閉じる"
-  ru: "Закрыть чек-лист"
+  ru: "Закрыть контрольный список"
   fr: "Fermer la liste"
   ko: "체크리스트 닫기"
   th: "ปิดเช็คลิสต์"
@@ -2219,7 +2219,7 @@ project.setup_library_author_desc:
   es: "Los autores pueden añadir listas de la biblioteca."
   pt-BR: "Autores podem adicionar listas da biblioteca."
   ja: "作成者はライブラリのチェックリストを追加できます。"
-  ru: "Авторы могут добавлять чек-листы из библиотеки."
+  ru: "Авторы могут добавлять контрольные списки из библиотеки."
   fr: "Les auteurs peuvent ajouter des listes de bibliothèque."
   ko: "작성자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้เขียนสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
@@ -2236,7 +2236,7 @@ project.setup_library_preparer_desc:
   es: "Los preparadores pueden añadir listas de la biblioteca."
   pt-BR: "Preparadores podem adicionar listas da biblioteca."
   ja: "作成担当者はライブラリのチェックリストを追加できます。"
-  ru: "Подготовители могут добавлять чек-листы из библиотеки."
+  ru: "Исполнители могут добавлять контрольные списки из библиотеки."
   fr: "Les préparateurs peuvent ajouter des listes de bibliothèque."
   ko: "작성 담당자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้จัดทำสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
@@ -2253,7 +2253,7 @@ project.setup_library_reviewer_desc:
   es: "Los revisores pueden añadir listas de la biblioteca."
   pt-BR: "Revisores podem adicionar listas da biblioteca."
   ja: "レビュー担当者はライブラリのチェックリストを追加できます。"
-  ru: "Проверяющие могут добавлять чек-листы из библиотеки."
+  ru: "Проверяющие могут добавлять контрольные списки из библиотеки."
   fr: "Les réviseurs peuvent ajouter des listes de bibliothèque."
   ko: "검토자는 라이브러리 체크리스트를 추가할 수 있습니다."
   th: "ผู้ตรวจทานสามารถเพิ่มเช็คลิสต์จากไลบรารีได้"
@@ -2389,7 +2389,7 @@ project.checklist_locked:
   es: "Su rol no puede editar esta lista."
   pt-BR: "Sua função não pode editar esta lista."
   ja: "あなたの役割ではこのチェックリストを編集できません。"
-  ru: "Ваша роль не может редактировать этот чек-лист."
+  ru: "Ваша роль не может редактировать этот контрольный список."
   fr: "Votre rôle ne peut pas modifier cette liste."
   ko: "이 역할은 이 체크리스트를 편집할 수 없습니다."
   th: "บทบาทของคุณแก้ไขเช็คลิสต์นี้ไม่ได้"
@@ -2423,7 +2423,7 @@ project.library_unset:
   es: "Indique una carpeta de biblioteca en Configuración › Proyectos de Slide."
   pt-BR: "Defina uma pasta de biblioteca em Configurações › Projetos do Slide."
   ja: "設定 › Slide プロジェクトでライブラリフォルダーを指定してください。"
-  ru: "Укажите папку библиотеки в Параметры › Проекты Slide."
+  ru: "Укажите папку библиотеки в разделе Параметры › Проекты Slide."
   fr: "Indiquez un dossier de bibliothèque dans Paramètres › Projets Slide."
   ko: "설정 › Slide 프로젝트에서 라이브러리 폴더를 지정하세요."
   th: "ตั้งโฟลเดอร์ไลบรารีใน การตั้งค่า › โปรเจกต์ Slide"
@@ -4647,7 +4647,7 @@ project.author_mode_needed:
   es: "Active el modo de autor para cambiar esta lista."
   pt-BR: "Ative o modo de autor para alterar esta lista."
   ja: "このチェックリストを変更するには作成者モードをオンにしてください。"
-  ru: "Включите режим автора, чтобы изменить этот чек-лист."
+  ru: "Включите режим автора, чтобы изменить этот контрольный список."
   fr: "Activez le mode auteur pour modifier cette liste."
   ko: "이 체크리스트를 변경하려면 작성자 모드를 켜세요."
   th: "เปิดโหมดผู้เขียนเพื่อเปลี่ยนเช็คลิสต์นี้"
@@ -4698,7 +4698,7 @@ project.rights_title:
   es: "Qué puede hacer cada rol en las listas"
   pt-BR: "O que cada função pode fazer nas listas"
   ja: "チェックリストで各役割ができること"
-  ru: "Что каждая роль может делать в чек-листах"
+  ru: "Что каждая роль может делать в контрольных списках"
   fr: "Ce que chaque rôle peut faire dans les listes"
   ko: "체크리스트에서 각 역할이 할 수 있는 일"
   th: "สิ่งที่แต่ละบทบาททำได้ในเช็คลิสต์"
@@ -4970,7 +4970,7 @@ project.preparer_first:
   es: El preparador debe firmar este elemento, tal como está ahora, antes que el revisor
   pt-BR: O preparador deve assinar este item, como está agora, antes do revisor
   ja: 確認者の前に、作成者がこの項目の現在の内容を承認する必要があります
-  ru: Подготовивший должен подписать элемент в его нынешнем виде раньше проверяющего
+  ru: Исполнитель должен подписать элемент в его нынешнем виде раньше проверяющего
   fr: Le préparateur doit signer cet élément, dans son état actuel, avant le réviseur
   ko: 검토자보다 먼저 작성자가 이 항목의 현재 내용에 서명해야 합니다
   th: ผู้จัดทำต้องลงนามในรายการนี้ตามเนื้อหาปัจจุบันก่อนผู้สอบทาน
@@ -5531,7 +5531,7 @@ project.answer_first:
   es: "Responda al paso antes de marcarlo como completado."
   pt-BR: "Responda à etapa antes de marcá-la como concluída."
   ja: "完了にする前に、この手順に回答してください。"
-  ru: "Ответьте на шаг, прежде чем отмечать его завершённым."
+  ru: "Ответьте на шаг, прежде чем отмечать его выполненным."
   fr: "Répondez à l'étape avant de la marquer comme terminée."
   ko: "단계를 완료로 표시하기 전에 답변하세요."
   th: "ตอบขั้นตอนนี้ก่อนทำเครื่องหมายว่าเสร็จ"
@@ -5582,7 +5582,7 @@ project.signs_unread:
   es: "No se pueden leer las firmas, así que todas las listas quedan bloqueadas hasta entonces: %{why}"
   pt-BR: "Não é possível ler as assinaturas; todas as listas ficam bloqueadas até lá: %{why}"
   ja: "承認を読み取れないため、読み取れるまですべてのチェックリストをロックします：%{why}"
-  ru: "Не удаётся прочитать подписи, поэтому до тех пор все чек-листы заблокированы: %{why}"
+  ru: "Не удаётся прочитать подписи, поэтому до тех пор все контрольные списки заблокированы: %{why}"
   fr: "Les signatures sont illisibles ; toutes les listes restent verrouillées jusque-là : %{why}"
   ko: "서명을 읽을 수 없어 읽을 수 있을 때까지 모든 체크리스트가 잠깁니다: %{why}"
   th: "อ่านการลงนามไม่ได้ รายการตรวจสอบทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
@@ -5599,7 +5599,7 @@ project.signs_unknown:
   es: "Esta lista está bloqueada porque no se pueden leer las firmas del proyecto."
   pt-BR: "Esta lista está bloqueada porque não é possível ler as assinaturas do projeto."
   ja: "プロジェクトの承認を読み取れないため、このチェックリストはロックされています。"
-  ru: "Этот чек-лист заблокирован, так как не удаётся прочитать подписи проекта."
+  ru: "Этот контрольный список заблокирован, так как не удаётся прочитать подписи проекта."
   fr: "Cette liste est verrouillée, car les signatures du projet sont illisibles."
   ko: "프로젝트의 서명을 읽을 수 없어 이 체크리스트가 잠겼습니다."
   th: "รายการตรวจสอบนี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
@@ -5616,7 +5616,7 @@ project.results_unread:
   es: "No se pueden leer los resultados que conservan las listas firmadas, así que hasta entonces sus fórmulas no muestran ninguno: %{why}"
   pt-BR: "Não é possível ler os resultados que as listas assinadas guardam; até lá, suas fórmulas não mostram nenhum: %{why}"
   ja: "承認済みのチェックリストが保持している結果を読み取れないため、読み取れるまでその数式の結果は表示されません：%{why}"
-  ru: "Не удаётся прочитать результаты, сохранённые в подписанных чек-листах, поэтому до тех пор их формулы ничего не показывают: %{why}"
+  ru: "Не удаётся прочитать результаты, сохранённые в подписанных контрольных списках, поэтому до тех пор их формулы ничего не показывают: %{why}"
   fr: "Les résultats conservés par les listes signées sont illisibles ; leurs formules n'en affichent aucun jusque-là : %{why}"
   ko: "서명된 체크리스트가 보관하는 결과를 읽을 수 없어, 읽을 수 있을 때까지 해당 수식에 결과가 표시되지 않습니다: %{why}"
   th: "อ่านผลลัพธ์ที่รายการตรวจสอบที่ลงนามแล้วเก็บไว้ไม่ได้ สูตรในรายการเหล่านั้นจึงไม่แสดงผลลัพธ์จนกว่าจะอ่านได้: %{why}"
@@ -5633,7 +5633,7 @@ project.library_unread:
   es: "Estas listas de la biblioteca no se pueden leer y se omitieron: %{names}"
   pt-BR: "Estas listas da biblioteca não podem ser lidas e foram ignoradas: %{names}"
   ja: "ライブラリの次のチェックリストは読み取れないため省きました：%{names}"
-  ru: "Эти чек-листы библиотеки не удалось прочитать, они пропущены: %{names}"
+  ru: "Эти контрольные списки библиотеки не удалось прочитать, они пропущены: %{names}"
   fr: "Ces listes de la bibliothèque sont illisibles et ont été omises : %{names}"
   ko: "라이브러리의 다음 체크리스트는 읽을 수 없어 제외했습니다: %{names}"
   th: "อ่านรายการตรวจสอบเหล่านี้ของไลบรารีไม่ได้ จึงข้ามไป: %{names}"
