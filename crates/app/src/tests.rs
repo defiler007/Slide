@@ -125,6 +125,7 @@ mod project_codes;
 mod project_damaged;
 mod project_files;
 mod project_import;
+mod project_key_areas;
 mod project_key_windows;
 mod project_keys;
 mod project_library;

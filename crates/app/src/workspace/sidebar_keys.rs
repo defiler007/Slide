@@ -577,6 +577,17 @@ impl Workspace {
     fn step_region(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let order = Region::ORDER;
         let now = self.region(window, cx);
+        // A project with an open checklist is two parts: the steps, and the tree before them.
+        let project = self
+            .tabs
+            .get(self.active)
+            .and_then(|tab| tab.project.clone());
+        if now == Region::List
+            && let Some(pane) = &project
+            && pane.update(cx, |pane, cx| pane.step_area(forward, window, cx))
+        {
+            return;
+        }
         let at = order.iter().position(|r| *r == now).unwrap_or(0);
         let sidebar = self.sidebar_takes_keys();
         // A page replaces the pane row, the search box and (but on Home, #479) the path bar
@@ -608,6 +619,12 @@ impl Workspace {
                 .update(cx, |e, cx| e.cancel_path_edit(window, cx));
         }
         self.focus_region(next, window, cx);
+        if next == Region::List
+            && !forward
+            && let Some(pane) = project
+        {
+            pane.update(cx, |pane, cx| pane.go_to_tree(window, cx));
+        }
     }
 
     pub(super) fn focus_region(

@@ -28,6 +28,7 @@ use gpui::{
 };
 
 mod alone;
+mod areas;
 mod choices;
 mod closing;
 mod codes;
@@ -48,6 +49,7 @@ mod spoken;
 pub(crate) mod tables;
 mod undo;
 
+use self::areas::{Areas, select_box};
 use self::choices::{Choices, Line, shown_by};
 use self::menu_keys::MenuButton;
 use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
@@ -380,6 +382,7 @@ pub(crate) struct ProjectPane {
     confirm_archive: bool,
     /// It is asked if the setup may close without its changes.
     leaving: bool,
+    areas: Areas,
     watch_again: bool,
     open_beat: bool,
     tree_width: Pixels,
@@ -403,6 +406,8 @@ pub(crate) struct ProjectPane {
     column_user_sized: HashSet<String>,
     /// The project has the keyboard focus: its selection is drawn like a focused list's.
     list_focused: bool,
+    /// The keyboard is in the tree beside an open checklist.
+    tree_focused: bool,
     /// Whether it is the page itself, and not something on it, that has the keyboard.
     page_focused: bool,
     column_resize: Option<(String, Pixels, f32)>,
@@ -1713,6 +1718,7 @@ impl ProjectPane {
             column_widths: HashMap::new(),
             column_user_sized: HashSet::new(),
             list_focused: false,
+            tree_focused: false,
             page_focused: false,
             column_resize: None,
             resize_content: None,
@@ -1760,6 +1766,7 @@ impl ProjectPane {
             checks_lost: false,
             confirm_archive: false,
             leaving: false,
+            areas: Areas::new(cx),
             pressed_error: None,
             pressed_notice: None,
             clicked_row: None,
@@ -2452,6 +2459,10 @@ impl ProjectPane {
                 _ if pane.open_token != token => {}
                 Ok((path, list)) => {
                     pane.show_checklist(path, list, window, cx);
+                    // Opened from the tree, the keys are for its steps now.
+                    if pane.in_tree(window) {
+                        window.focus(&pane.focus, cx);
+                    }
                     cx.notify();
                 }
                 Err(error) => {
@@ -2492,6 +2503,8 @@ impl ProjectPane {
             self.selected_steps.clear();
             self.step_anchor = None;
             self.step_cursor = None;
+            self.areas.forget_steps();
+            self.areas.on_steps = false;
         }
         let field = self.focused_field(window, cx).filter(|_| same_list);
         let mut held = self.hold_checklist_edits(&path, cx);
@@ -3399,7 +3412,9 @@ impl ProjectPane {
     )]
     fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.tree_icon_scale = window.scale_factor();
+        self.sync_area(window, cx);
         self.list_focused = self.focus.contains_focused(window, cx);
+        self.tree_focused = self.in_tree(window);
         self.page_focused = self.focus.is_focused(window);
 
         self.tree_limit = self.current_tree_limit(window);
@@ -4849,6 +4864,28 @@ impl ProjectPane {
         cx.notify();
     }
 
+    /// The keys that move through the lines of the history, while it has the keyboard.
+    fn scroll_history(&self, key: &gpui::Keystroke, cx: &mut Context<Self>) {
+        let line = theme::h_row();
+        let page = self.history_scroll.bounds().size.height - line;
+        let end = self.history_scroll.max_offset().y;
+        let mut at = self.history_scroll.offset();
+        let y = match key.key.as_str() {
+            _ if key.modifiers.modified() => return,
+            "down" => at.y - line,
+            "up" => at.y + line,
+            "pagedown" => at.y - page,
+            "pageup" => at.y + page,
+            "home" => px(0.),
+            "end" => Pixels::ZERO - end,
+            _ => return,
+        };
+        at.y = y.max(Pixels::ZERO - end).min(px(0.));
+        self.history_scroll.set_offset(at);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     fn history_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let open = self.history_open;
         let mut col = div()
@@ -4866,6 +4903,11 @@ impl ProjectPane {
                 .max_h(theme::scaled_px(160.))
                 .overflow_y_scroll()
                 .track_scroll(&self.history_scroll)
+                .a11y_lazy(gpui::Role::Group, || t!("project.history").into_owned())
+                .key_stop()
+                .on_key_down(cx.listener(|pane, event: &KeyDownEvent, _, cx| {
+                    pane.scroll_history(&event.keystroke, cx);
+                }))
                 .flex()
                 .flex_col()
                 .gap(theme::s_4());
@@ -5436,6 +5478,9 @@ impl ProjectPane {
         let mut tree_el = div()
             .id("project-tree")
             .debug_selector(|| "project-tree".to_owned())
+            .when(self.checklist.is_some(), |tree| {
+                tree.track_focus(&self.areas.tree)
+            })
             .size_full()
             .overflow_x_scroll()
             .overflow_y_scroll()
@@ -7680,7 +7725,7 @@ impl ProjectPane {
                         .right_0()
                         .bottom(theme::s_2())
                         .child(
-                            row_look(&group, selected, self.list_focused)
+                            row_look(&group, selected, self.tree_has_keys())
                                 .when(drop && !selected, |d| d.bg(theme::signal_wash())),
                         ),
                 )
@@ -7852,6 +7897,7 @@ impl ProjectPane {
             return;
         }
         self.selected = Some(path.to_path_buf());
+        self.areas.on_steps = false;
         self.presented = None;
         self.notice = None;
         if leaves {
@@ -8596,6 +8642,7 @@ impl ProjectPane {
             .id(SharedString::from(format!("step-{}", step.id)))
             .debug_selector(move || selector)
             .map(|row| self.read_step(row, step, picked))
+            .track_focus(&self.areas.step(step.id.clone(), cx).tab_stop(true))
             .key_stop()
             .relative()
             .flex()
@@ -8604,7 +8651,7 @@ impl ProjectPane {
             .py(theme::s_2())
             .rounded(theme::r_row())
             .group(group.clone())
-            .child(row_look(&group, picked, self.list_focused))
+            .child(row_look(&group, picked, self.steps_have_keys()))
             .child(self.measure_step(&step.id))
             .when(dropping && self.step_drop_before, |d| {
                 d.border_t_2().border_color(theme::signal_line())
@@ -8818,25 +8865,27 @@ impl ProjectPane {
             .items_center()
             .gap(theme::s_4())
             .child(
-                step_control(format!("project-step-select-{}", step.id)).child(
-                    Checkbox::new(
-                        SharedString::from(format!("select-{}", step.id)),
-                        format!("{}: {}", t!("project.select_step"), step.code),
-                        picked,
-                    )
-                    .key_stop()
-                    .child(div())
-                    .gap(px(0.))
-                    .on_toggle(move |_, window, cx| {
-                        let step_id = step_id.clone();
-                        let shift = window.modifiers().shift;
-                        let _ = this.update(cx, |pane, cx| {
-                            pane.step_menu = None;
-                            pane.select_step_click(step_id, true, shift);
-                            cx.notify();
-                        });
-                    }),
-                ),
+                step_control(format!("project-step-select-{}", step.id))
+                    .track_focus(&self.areas.step(select_box(&step.id), cx))
+                    .child(
+                        Checkbox::new(
+                            SharedString::from(select_box(&step.id)),
+                            format!("{}: {}", t!("project.select_step"), step.code),
+                            picked,
+                        )
+                        .key_stop()
+                        .child(div())
+                        .gap(px(0.))
+                        .on_toggle(move |_, window, cx| {
+                            let step_id = step_id.clone();
+                            let shift = window.modifiers().shift;
+                            let _ = this.update(cx, |pane, cx| {
+                                pane.step_menu = None;
+                                pane.select_step_click(step_id, true, shift);
+                                cx.notify();
+                            });
+                        }),
+                    ),
             )
             .child(step_mark(format!("step-rule-{}", step.id), rule))
             .when(self.show_all_steps, |d| {
@@ -9607,7 +9656,8 @@ impl ProjectPane {
             "down" => true,
             _ => return false,
         };
-        if self.checklist.is_none() || mods.control || mods.alt || mods.platform {
+        let tree = self.checklist.is_none() || self.in_tree(window);
+        if tree || mods.control || mods.alt || mods.platform {
             return false;
         }
         // A field in a step passes on the arrows it has no line of its own for.
@@ -9689,6 +9739,7 @@ impl ProjectPane {
         }
         if ctrl && key.eq_ignore_ascii_case("a") && self.checklist.is_some() {
             self.select_all_steps(cx);
+            self.keys_to_page(window, cx);
             return;
         }
         if let Some(way) = Way::of(event) {
@@ -9714,24 +9765,7 @@ impl ProjectPane {
             }
             return;
         }
-        if ctrl && key.eq_ignore_ascii_case("c") {
-            self.copy_selected(false, cx);
-            return;
-        }
-        if ctrl && key.eq_ignore_ascii_case("x") {
-            self.copy_selected(true, cx);
-            return;
-        }
-        if ctrl && key.eq_ignore_ascii_case("v") {
-            self.paste_clip(window, cx);
-            return;
-        }
-        if key == "delete" && !mods.modified() {
-            if self.checklist.is_some() && !self.selected_steps.is_empty() {
-                self.delete_selected_steps(window, cx);
-            } else if let Some(path) = self.selected.clone() {
-                self.delete_selected(path, window, cx);
-            }
+        if self.changing_key(event, window, cx) {
             return;
         }
         if self.item_facts_key(event, window, cx) {
@@ -9740,21 +9774,23 @@ impl ProjectPane {
         // On a button it presses that.
         if key == "enter"
             && !mods.modified()
-            && self.focus.is_focused(window)
+            && self.on_page(window)
             && let Some(path) = self.selected.clone()
         {
             let is_dir = self.path_is_dir(&path);
             self.open_tree_item(&path, is_dir, window, cx);
             return;
         }
-        let in_tree = !mods.modified() && self.checklist.is_none();
+        let in_tree = !mods.modified() && (self.checklist.is_none() || self.in_tree(window));
         if in_tree && (key == "up" || key == "down") {
-            self.keys_to_page(window, cx);
+            if !self.in_tree(window) {
+                self.keys_to_page(window, cx);
+            }
             self.move_tree_selection(key == "down", cx);
             return;
         }
         if (key == "home" || key == "end") && !mods.modified() {
-            self.select_end(key == "end", cx);
+            self.select_end(key == "end", !in_tree, cx);
             return;
         }
         if in_tree && key == "left" {
@@ -9768,6 +9804,55 @@ impl ProjectPane {
         } else if mods.control && mods.shift && !mods.alt && key.eq_ignore_ascii_case("i") {
             self.add_file_here(window, cx);
         }
+    }
+
+    /// Delete, and the keys to copy, cut and paste. They ask nothing, so they do something only
+    /// where the keyboard is. Whether it was one of them.
+    fn changing_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = event.keystroke.key.to_ascii_lowercase();
+        let mods = &event.keystroke.modifiers;
+        let ctrl = mods.control && !mods.shift && !mods.alt;
+        let on_item = self.acts_on_item(window);
+        match key.as_str() {
+            "c" | "x" if ctrl => {
+                if on_item {
+                    self.copy_selected(key == "x", cx);
+                }
+            }
+            "v" if ctrl => {
+                if on_item {
+                    self.paste_clip(window, cx);
+                }
+            }
+            "delete" if !mods.modified() => {
+                if self.acts_on_steps(window, cx) {
+                    self.delete_selected_steps(window, cx);
+                    self.areas.on_steps = true;
+                } else if let Some(path) = self.selected.clone().filter(|_| on_item)
+                    // One press is for one item: the next one is selected when it is gone.
+                    && !event.is_held
+                {
+                    self.delete_selected(path, window, cx);
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Whether the arrow keys go from row to row of the tree.
+    fn tree_has_keys(&self) -> bool {
+        self.tree_focused || (self.list_focused && self.checklist.is_none())
+    }
+
+    /// Whether they are for the steps of the open checklist.
+    const fn steps_have_keys(&self) -> bool {
+        self.list_focused && !self.tree_focused
     }
 
     /// Whether what a search found is shown in place of the open checklist: no key may reach its
@@ -9980,8 +10065,8 @@ impl ProjectPane {
     }
 
     /// Home and End: the first or last step of the open checklist, or row of the tree.
-    fn select_end(&mut self, last: bool, cx: &mut Context<Self>) {
-        if self.checklist.is_some() {
+    fn select_end(&mut self, last: bool, in_steps: bool, cx: &mut Context<Self>) {
+        if in_steps {
             self.step_cursor = None;
             self.move_step_selection(!last, false, cx);
         } else {
@@ -11599,7 +11684,11 @@ impl ProjectPane {
                         "bar-select-all",
                         t!("project.select_steps").to_string(),
                         Icon::Check,
-                        |pane, _, cx| pane.select_all_steps(cx),
+                        |pane, window, cx| {
+                            pane.select_all_steps(cx);
+                            // What comes next, such as Delete, is for the steps.
+                            pane.keys_to_page(window, cx);
+                        },
                     ))
                     .child(row(
                         "bar-clear-steps",
@@ -12755,7 +12844,7 @@ impl ProjectPane {
                         pane.checklist = None;
                         pane.conflict = None;
                     }
-                    pane.selected = None;
+                    pane.select_beside(&gone);
                     // Without a Recycle Bin it is gone, as the question before it said.
                     pane.notice = recycled.then(|| {
                         let said = t!("project.deleted_recycled");
