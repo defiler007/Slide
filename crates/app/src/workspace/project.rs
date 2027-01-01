@@ -6186,7 +6186,7 @@ impl ProjectPane {
                         changed = since
                     )
                 };
-                ("!".to_owned(), theme::uac_gold(), said.into_owned())
+                ("!".to_owned(), theme::diff_changed(), said.into_owned())
             }
             Some(arke_project::ItemIntegrity::Altered {
                 at, modified, name, ..
