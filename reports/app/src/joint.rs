@@ -125,6 +125,8 @@ pub(crate) struct Overview {
     pub(crate) others: Option<NumberStyle>,
     /// The numbers in the text that nobody looked at since the report was switched.
     pub(crate) to_check: usize,
+    /// Those in tables that were written anew then, and may be codes.
+    pub(crate) codes: usize,
 }
 
 /// The project that a report lies in, but that its cells do not come from.
@@ -186,6 +188,16 @@ struct Marks {
     cells: Vec<Mark>,
 }
 
+/// How numbers were written before the report was switched, and which of them are to be looked at.
+/// One that was written anew since is not among them.
+struct Before {
+    style: NumberStyle,
+    /// Those in the text, which were left.
+    left: HashSet<String>,
+    /// Those in tables that may be codes, as they are now.
+    codes: HashSet<String>,
+}
+
 /// Joins one document to a thread that follows its project.
 struct Tied {
     live: Live,
@@ -211,9 +223,7 @@ struct Tied {
     numbers: Option<NumberStyle>,
     /// The style that someone was asked about, or chose, while the document is open.
     asked: Option<NumberStyle>,
-    /// How numbers were written before the report was switched, and those in the text that were
-    /// left. One that was written anew since is not among them.
-    before: Option<(NumberStyle, HashSet<String>)>,
+    before: Option<Before>,
     /// Why the project was not read, and the checklists in it that were not.
     away: Option<Gone>,
     damaged: Vec<String>,
@@ -254,6 +264,8 @@ pub(crate) struct Joint {
     /// The shares of servers that all of them may look at.
     shares: Vec<String>,
     read_last: ReadLast,
+    /// Nobody types now, so that a key that is meant for the text answers no question.
+    pub(crate) is_quiet: bool,
 }
 
 impl Joint {
@@ -281,6 +293,7 @@ impl Joint {
             further,
             shares: Vec::new(),
             read_last,
+            is_quiet: true,
         }
     }
 
@@ -306,22 +319,27 @@ impl Joint {
             return Overview::default();
         };
         let numbers = tied.style(&self.style);
+        let (left, codes) = self.to_check(doc, &numbers);
         Overview {
             numbers,
             others: tied.numbers.filter(|others| *others != numbers),
-            to_check: self.to_check(doc, &numbers).len(),
+            to_check: left.len(),
+            codes: codes.len(),
             ..tied.overview(&self.places)
         }
     }
 
-    /// The numbers in the text that mean something else since the report was switched to `now`.
-    pub(crate) fn to_check(&self, doc: &Document, now: &NumberStyle) -> Vec<Check> {
-        let Some((before, left)) = self.here().and_then(|tied| tied.before.as_ref()) else {
-            return Vec::new();
+    /// The numbers in the text that mean something else since the report was switched to `now`, and
+    /// those in tables that were written anew but may be codes.
+    pub(crate) fn to_check(&self, doc: &Document, now: &NumberStyle) -> (Vec<Check>, Vec<Check>) {
+        let Some(before) = self.here().and_then(|tied| tied.before.as_ref()) else {
+            return (Vec::new(), Vec::new());
         };
-        let mut checks = Typed::new(doc, before, now).checks;
-        checks.retain(|check| left.contains(&check.text));
-        checks
+        let mut left = Typed::new(doc, &before.style, now).checks;
+        left.retain(|check| before.left.contains(&check.text));
+        let mut codes = Typed::switched_codes(doc, &before.style, now);
+        codes.retain(|check| before.codes.contains(&check.text));
+        (left, codes)
     }
 
     /// What to ask if the project of the document in use writes numbers and dates in another way
@@ -338,13 +356,16 @@ impl Joint {
         let tied = self.tied.get_mut(&id)?;
         let wanted = tied.numbers?;
         let now = tied.style(&self.style);
-        if now == wanted || (tied.asked == Some(wanted) && !again) {
+        let is_asked = tied.asked == Some(wanted);
+        // In one that is protected nobody could agree.
+        let is_closed = session.doc.settings.protection.is_some();
+        if now == wanted || ((is_asked || is_closed) && !again) {
             return None;
         }
-        tied.asked = Some(wanted);
-        let (.., report) = tied.followed.as_ref()?;
+        // It says how since it was saved, which is no change that is followed.
+        let report = doc_cells::report(&session.doc).ok()?;
         let typed = Typed::new(&session.doc, &now, &wanted);
-        // Nothing in it is written in one way or the other yet.
+        // Nothing in it is written in one way or the other yet. An undo may take that back.
         if report.numbers.is_none() && typed.is_empty() {
             if let Err(why) = doc_cells::keep_numbers(&mut session.doc, wanted) {
                 log::warn!("numbers: {why}");
@@ -352,6 +373,10 @@ impl Joint {
             self.seen = None;
             return None;
         }
+        if !self.is_quiet && !again {
+            return None;
+        }
+        tied.asked = Some(wanted);
         let project = tied.project().map_or("", |project| project.name.as_str());
         Some(NumbersDialog::new(project, &now, wanted, &typed))
     }
@@ -367,8 +392,12 @@ impl Joint {
         if let Some((id, _)) = self.seen
             && let Some(tied) = self.tied.get_mut(&id)
         {
-            let left = Typed::new(doc, &before, &now).checks.into_iter();
-            tied.before = Some((before, left.map(|check| check.text).collect()));
+            let texts = |checks: Vec<Check>| checks.into_iter().map(|check| check.text).collect();
+            tied.before = Some(Before {
+                style: before,
+                left: texts(Typed::new(doc, &before, &now).checks),
+                codes: texts(Typed::switched_codes(doc, &before, &now)),
+            });
             tied.asked = Some(now);
         }
     }

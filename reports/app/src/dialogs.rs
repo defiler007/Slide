@@ -834,8 +834,13 @@ impl ProjectDialog {
                 }
             });
         }
+        let codes = self.overview.codes;
         let button = match self.overview.to_check {
-            0 => return,
+            0 if codes == 0 => return,
+            count if codes > 0 => match count + codes {
+                1 => "1 Number to Look at…".to_owned(),
+                count => format!("{count} Numbers to Look at…"),
+            },
             1 => "1 Number in the Text to Look at…".to_owned(),
             count => format!("{count} Numbers in the Text to Look at…"),
         };
@@ -937,7 +942,7 @@ impl StackDialog for ProjectDialog {
         let has_more = self.overview.is_away
             || self.overview.around.is_some()
             || self.overview.others.is_some()
-            || self.overview.to_check > 0;
+            || self.overview.to_check + self.overview.codes > 0;
         let size = if has_more { SIZE } else { LOW };
         let mut shown = Dialog::new("Project of This Report".to_owned())
             .buttons(vec![close])

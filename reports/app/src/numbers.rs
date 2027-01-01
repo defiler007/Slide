@@ -304,7 +304,10 @@ fn is_place_of_codes(doc: &Document, at: &Pos) -> bool {
         heading.retain(char::is_alphabetic);
         HEADINGS.contains(&heading.as_str())
     };
-    column == 0 || text(row, cell).contains(char::is_alphabetic) || is_headed()
+    // In a table with one column there is nothing that a code could be of.
+    (column == 0 && table.cols() > 1)
+        || text(row, cell).contains(char::is_alphabetic)
+        || is_headed()
 }
 
 /// What may be a code in a table, which was `text` and is now `same`, with the rest of its row.

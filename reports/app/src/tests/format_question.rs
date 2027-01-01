@@ -57,7 +57,7 @@ fn the_answer_is_for_the_report_that_was_asked_about() {
     assert_eq!(lines(&window)[0], "9.100", "this one has no such project");
 }
 
-/// The question comes while someone types, and the next key answers it.
+/// The question waits for who types, and the next key does not answer it.
 #[test]
 fn a_key_that_was_meant_for_the_text_is_no_answer() {
     let client = Client::new();
@@ -67,12 +67,15 @@ fn a_key_that_was_meant_for_the_text_is_no_answer() {
     window.link("2400");
     window.run("file.save", json!({}));
     says(&client, ENGLISH);
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !window.has_dialog() {
-        assert!(std::time::Instant::now() < until);
+    // Longer than it takes for the project to be read, and for the question to come.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    while std::time::Instant::now() < until {
         window.step(vec![egui::Event::Text("x".into())]);
+        assert!(!window.has_dialog());
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    assert_eq!(window.overview().others, Some(ENGLISH));
+    wait_asked(&mut window);
     window.press(egui::Key::Enter);
     let report = doc_cells::report(&window.app.word.session.doc).unwrap();
     assert_eq!(report.numbers, Some(GREEK));
@@ -226,4 +229,40 @@ fn a_protected_report_is_not_asked_about() {
             "it was offered, so it is done"
         );
     }
+}
+
+/// Each number in a table is converted. One that may be a code is listed below its own heading.
+#[test]
+fn possible_codes_are_listed_after_a_switch() {
+    let client = Client::new();
+    let mut window = Window::new();
+    window.save_as(&client.report());
+    window.write("It costs 2.400, ");
+    window.link("2400");
+    window.run("caret.docStart", json!({}));
+    window.run("insert.table", json!({"rows": 1, "cols": 2}));
+    for (cell, text) in [(0, "3.100"), (1, "Loans")] {
+        let caret = Selection::caret(at(0, cell));
+        window.app.word.session.set_selection(caret);
+        window.write(text);
+    }
+    window.run("file.save", json!({}));
+    says(&client, ENGLISH);
+    wait_asked(&mut window);
+    assert!(window.shows("One number in a table may be a code"));
+    window.press(egui::Key::Enter);
+    assert!(window.has(SWITCH), "it takes a click, or Tab first");
+    window.click(SWITCH);
+    assert!(window.shows("In the text") && window.shows("Possible codes in tables"));
+    window.click("3.100 → 3,100  Loans");
+    let caret = window.app.word.session.sel.focus.clone();
+    assert_eq!(caret.path, at(0, 0).path);
+    let overview = window.overview();
+    assert_eq!((overview.to_check, overview.codes), (1, 1));
+    window.run("table.selectCell", json!({}));
+    window.write("3.100");
+    window.settle();
+    assert_eq!(window.overview().codes, 0);
+    window.ask("slide.project");
+    assert!(window.has("1 Number in the Text to Look at…"));
 }

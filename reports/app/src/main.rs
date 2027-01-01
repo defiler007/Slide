@@ -35,6 +35,7 @@ mod totals;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use craft::dialogs::service::{FilePanels, FileService};
 use craft::host::target::{Backend, ShellInfo};
@@ -69,6 +70,9 @@ const APP_ID: &str = "slide.reports";
 /// What is said of a cell that must stay as it is.
 const LOCKED: &str = "This cell is locked. Unlock it in Cell Properties first.";
 
+/// How long nobody has typed before a question comes by itself.
+const QUIET: Duration = Duration::from_millis(1500);
+
 struct App {
     word: WordApp,
     joint: Joint,
@@ -80,6 +84,8 @@ struct App {
     spool: Spool,
     /// None if another one runs that does not answer.
     running: Option<Running>,
+    /// When the last key was pressed.
+    typed: Option<Instant>,
 }
 
 impl App {
@@ -172,15 +178,31 @@ impl App {
     }
 
     fn list_checks(&mut self, now: NumberStyle) {
-        let checks = self.joint.to_check(&self.word.session.doc, &now);
-        if !checks.is_empty() {
-            let dialog = ChecksDialog::new(now, checks);
+        let (left, codes) = self.joint.to_check(&self.word.session.doc, &now);
+        if !left.is_empty() || !codes.is_empty() {
+            let dialog = ChecksDialog::new(now, left, codes);
             self.word.dialog_host_mut().open(dialog);
         }
     }
 
-    /// Asks whether the report is to write numbers as its project does, once nothing else is asked.
-    fn ask_numbers(&mut self) {
+    /// Asks whether the report is to write numbers as its project does, once nothing else is asked
+    /// and nobody types.
+    fn ask_numbers(&mut self, ctx: &egui::Context) {
+        let is_key = |event: &egui::Event| {
+            use egui::Event::{Ime, Key, Paste, Text};
+            matches!(event, Key { .. } | Text(_) | Paste(_) | Ime(_))
+        };
+        let window = self.word.active_viewport();
+        if ctx.input_for(window, |input| input.events.iter().any(is_key)) {
+            self.typed = Some(Instant::now());
+        }
+        let left = self
+            .typed
+            .and_then(|typed| QUIET.checked_sub(typed.elapsed()));
+        self.joint.is_quiet = left.is_none();
+        if let Some(left) = left {
+            ctx.request_repaint_after(left);
+        }
         if !self.word.dialog_host_mut().shows_modal()
             && let Some(dialog) = self.joint.ask_numbers(&mut self.word.session, false)
         {
@@ -371,7 +393,7 @@ impl eframe::App for App {
         self.word.logic(ctx);
         self.cells(ctx);
         self.joint.step(&mut self.word);
-        self.ask_numbers();
+        self.ask_numbers(ctx);
         self.show_overview();
         self.panels
             .pump_with(self.word.dialog_host_mut(), Some(&*frame));
@@ -681,6 +703,7 @@ impl Start {
             settings,
             spool,
             running: self.running,
+            typed: None,
         };
         app.open(&self.files);
         Ok(app)
