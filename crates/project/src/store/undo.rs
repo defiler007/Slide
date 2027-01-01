@@ -306,6 +306,7 @@ fn put_answer(held: &mut Answer, was: &Answer, next: &Answer) -> Result<(), Erro
         held.complete = next.complete;
         held.initials.clone_from(&next.initials);
         held.completed_by.clone_from(&next.completed_by);
+        held.completed_account.clone_from(&next.completed_account);
         held.completed_at = next.completed_at;
     }
     if !same_answer(&before, held) {

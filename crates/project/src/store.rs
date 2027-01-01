@@ -689,6 +689,7 @@ pub fn save_answers(
         Some(_) => return Err(Error::RolePending),
         None => return Err(Error::NotMember),
     }
+    let actor = &members::known(&project.state, actor);
     let may_answer = project.state.may(&actor.account, ChecklistRight::Answer);
     let may_complete = project.state.may(&actor.account, ChecklistRight::Complete);
     if !may_answer && !may_complete {
@@ -754,13 +755,12 @@ pub fn save_answers(
             continue;
         }
         if patch.complete {
-            step.answer.initials = Some(actor.initials.trim().to_owned());
+            step.answer.initials = Some(actor.initials.clone());
             step.answer.completed_by = Some(actor.name.clone());
+            step.answer.completed_account = Some(actor.account.clone());
             step.answer.completed_at = Some(now);
         } else {
-            step.answer.initials = None;
-            step.answer.completed_by = None;
-            step.answer.completed_at = None;
+            step.answer.unmark();
         }
     }
     if library {
@@ -850,10 +850,7 @@ pub fn copy_checklist(source: &Path, dest: &Path, actor: &Actor) -> Result<Check
     renew_alone(&mut list, &known);
     for group in &mut list.groups {
         for step in &mut group.steps {
-            step.answer.complete = false;
-            step.answer.initials = None;
-            step.answer.completed_by = None;
-            step.answer.completed_at = None;
+            step.answer.unmark();
             step.answer.revision = 0;
         }
     }
@@ -2455,6 +2452,7 @@ pub fn set_sign_mark(
             message: "this sign-off is not allowed for this role".into(),
         });
     }
+    let actor = &members::known(&project.state, actor);
     // Nobody saves it between what is looked at here and the sign-off.
     let _saves = if on && is_list_path(path) {
         Some(lock_list_id(root, &read_list(path)?.id)?.kept())
@@ -3010,6 +3008,7 @@ const STAMPED_AT_ONCE: usize = 200;
 
 /// Records the checksums of `paths`. A file that has one keeps it unless `replace`.
 fn stamp_files(root: &Path, paths: &[PathBuf], actor: &Actor, replace: bool) {
+    let actor = &members::known_in(root, actor);
     for some in paths.chunks(STAMPED_AT_ONCE) {
         // Reading the files can take long: nobody else waits for the record meanwhile.
         let read: Vec<_> = some
@@ -4810,6 +4809,7 @@ pub fn note_project_open(root: &Path, path: &Path, actor: &Actor) {
     if !path.is_file() || !inside_project(root, path) || is_archived(root) {
         return;
     }
+    let actor = &members::known_in(root, actor);
     edit_open_log(root, |log| {
         log.people
             .entry(actor.account.to_lowercase())
@@ -5266,6 +5266,7 @@ fn append_history(
 ) -> Result<(), Error> {
     let dir = root.join(DATA_DIR).join(HISTORY_DIR);
     fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
+    let actor = &members::known_in(root, actor);
     let event = HistoryEvent {
         at: unix_now(),
         account: actor.account.clone(),

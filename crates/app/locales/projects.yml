@@ -614,22 +614,22 @@ settings.project_user_name:
   uk: Ім’я
   el-GR: Όνομα
 settings.project_user_name_desc:
-  en: Written on steps you mark complete
-  zh-TW: 寫在你標為完成的步驟上
-  zh-CN: 写在你标为完成的步骤上
-  de: Wird auf Schritte geschrieben, die Sie als erledigt markieren
-  es: Se escribe en los pasos que marca como completados
-  pt-BR: Gravado nas etapas que você marca como concluídas
-  ja: 完了にした手順に記録されます
-  ru: Записывается на шагах, которые вы отмечаете выполненными
-  fr: Inscrit sur les étapes que vous marquez comme terminées
-  ko: 완료로 표시한 단계에 기록됩니다
-  th: เขียนบนขั้นตอนที่คุณทำเครื่องหมายว่าเสร็จ
-  vi: Ghi trên các bước bạn đánh dấu hoàn tất
-  it: Scritto sui passaggi che segni come completati
-  pl: Zapisywane na krokach oznaczonych jako ukończone
-  uk: Записується на кроках, які ви позначаєте виконаними
-  el-GR: Γράφεται στα βήματα που σημειώνετε ως ολοκληρωμένα
+  en: Written on what you complete and sign in the projects that you join from then on
+  zh-TW: 寫在你之後加入的專案中由你完成及簽核的內容上
+  zh-CN: 写在你之后加入的项目中由你完成及签核的内容上
+  de: Steht in Projekten, denen Sie ab dann beitreten, auf allem, was Sie erledigen und abzeichnen
+  es: Se escribe en lo que completa y firma en los proyectos a los que se una a partir de entonces
+  pt-BR: Gravado no que você conclui e assina nos projetos em que entrar a partir de então
+  ja: 以後に参加するプロジェクトで、完了・承認したものに記録されます
+  ru: Записывается на том, что вы выполняете и подписываете в проектах, в которые вступите после этого
+  fr: Inscrit sur ce que vous terminez et signez dans les projets que vous rejoignez ensuite
+  ko: 이후 참여하는 프로젝트에서 완료하거나 서명한 항목에 기록됩니다
+  th: เขียนบนสิ่งที่คุณทำเสร็จและลงนามในโปรเจกต์ที่คุณเข้าร่วมหลังจากนั้น
+  vi: Ghi trên những gì bạn hoàn tất và ký trong các dự án bạn tham gia từ đó về sau
+  it: Scritto su ciò che completi e firmi nei progetti a cui partecipi da quel momento
+  pl: Zapisywane na tym, co ukończysz i podpiszesz w projektach, do których dołączysz od tej pory
+  uk: Записується на тому, що ви виконуєте й підписуєте в проєктах, до яких приєднаєтеся відтоді
+  el-GR: Γράφεται σε ό,τι ολοκληρώνετε και υπογράφετε στα έργα στα οποία μπαίνετε από εκεί και πέρα
 settings.project_initials:
   en: Initials
   zh-TW: 縮寫
@@ -648,22 +648,22 @@ settings.project_initials:
   uk: Ініціали
   el-GR: Αρχικά
 settings.project_initials_desc:
-  en: Unique in each project; shown on completed steps
-  zh-TW: 在每個專案中必須唯一，並顯示在已完成的步驟上
-  zh-CN: 在每个项目中必须唯一，并显示在已完成的步骤上
-  de: In jedem Projekt eindeutig; erscheint auf erledigten Schritten
-  es: Únicas en cada proyecto; se muestran en los pasos completados
-  pt-BR: Únicas em cada projeto; aparecem nas etapas concluídas
-  ja: 各プロジェクトで一意。完了した手順に表示されます
-  ru: Уникальны в каждом проекте; показываются на выполненных шагах
-  fr: Uniques dans chaque projet ; affichées sur les étapes terminées
-  ko: 각 프로젝트에서 고유하며 완료한 단계에 표시됩니다
-  th: ต้องไม่ซ้ำในแต่ละโปรเจกต์ และแสดงบนขั้นตอนที่ทำเสร็จ
-  vi: Duy nhất trong mỗi dự án; hiện trên các bước đã hoàn tất
-  it: Univoche in ogni progetto; mostrate sui passaggi completati
-  pl: Unikalne w każdym projekcie; widoczne na ukończonych krokach
-  uk: Унікальні в кожному проєкті; показуються на виконаних кроках
-  el-GR: Μοναδικά σε κάθε έργο· εμφανίζονται στα ολοκληρωμένα βήματα
+  en: Shown on completed steps; checked when you join a project
+  zh-TW: 顯示在已完成的步驟上；加入專案時會檢查是否重複
+  zh-CN: 显示在已完成的步骤上；加入项目时会检查是否重复
+  de: Erscheinen auf erledigten Schritten; werden geprüft, wenn Sie einem Projekt beitreten
+  es: Se muestran en los pasos completados; se comprueban al unirse a un proyecto
+  pt-BR: Aparecem nas etapas concluídas; são verificadas quando você entra em um projeto
+  ja: 完了した手順に表示されます。プロジェクトへの参加時に重複が確認されます
+  ru: Показываются на выполненных шагах; проверяются, когда вы вступаете в проект
+  fr: Affichées sur les étapes terminées ; vérifiées quand vous rejoignez un projet
+  ko: 완료한 단계에 표시되며, 프로젝트에 참여할 때 중복 여부를 확인합니다
+  th: แสดงบนขั้นตอนที่ทำเสร็จ และตรวจสอบเมื่อคุณเข้าร่วมโปรเจกต์
+  vi: Hiện trên các bước đã hoàn tất; được kiểm tra khi bạn tham gia dự án
+  it: Mostrate sui passaggi completati; controllate quando partecipi a un progetto
+  pl: Widoczne na ukończonych krokach; sprawdzane, gdy dołączasz do projektu
+  uk: Показуються на виконаних кроках; перевіряються, коли ви приєднуєтеся до проєкту
+  el-GR: Εμφανίζονται στα ολοκληρωμένα βήματα· ελέγχονται όταν μπαίνετε σε ένα έργο
 settings.project_libraries:
   en: Libraries folder
   zh-TW: 程式庫資料夾

@@ -1081,9 +1081,23 @@ pub struct Answer {
     /// Display name of the person who completed it.
     #[serde(default)]
     pub completed_by: Option<String>,
+    /// Account of that person, which no one else has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_account: Option<String>,
     /// Unix seconds when it was completed.
     #[serde(default)]
     pub completed_at: Option<u64>,
+}
+
+impl Answer {
+    /// Not complete, and by nobody.
+    pub(crate) fn unmark(&mut self) {
+        self.complete = false;
+        self.initials = None;
+        self.completed_by = None;
+        self.completed_account = None;
+        self.completed_at = None;
+    }
 }
 
 /// A stored answer value.

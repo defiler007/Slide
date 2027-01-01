@@ -21,6 +21,24 @@ pub(super) const fn role_name(role: Role) -> &'static str {
     }
 }
 
+/// The person as the project knows them: under the name and the initials they came in with. What
+/// someone has in their settings by now could be anybody's.
+pub(super) fn known(state: &ProjectState, actor: &Actor) -> Actor {
+    state.member(&actor.account).map_or_else(
+        || actor.clone(),
+        |member| Actor {
+            account: actor.account.clone(),
+            name: member.name.clone(),
+            initials: member.initials.clone(),
+        },
+    )
+}
+
+/// [`known`] in the project at `root`, or as they are if that cannot be read.
+pub(super) fn known_in(root: &Path, actor: &Actor) -> Actor {
+    load_project(root).map_or_else(|_| actor.clone(), |project| known(&project.state, actor))
+}
+
 fn who(member: &Member) -> String {
     format!("{} ({})", member.name, member.initials)
 }

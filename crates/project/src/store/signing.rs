@@ -5,6 +5,7 @@
 //! What a sign-off means: a signed checklist is locked until someone unlocks it, the project's
 //! sign-off policies, and archiving.
 
+use super::members::known;
 use super::{
     Actor, BTreeMap, DATA_DIR, Deserialize, Error, ItemSignOff, MemberStatus, PROJECT_LOCK, Path,
     ProjectState, Role, SIGNOFF_LOCK, Serialize, append_history, collect_files, find_project_root,
@@ -112,6 +113,7 @@ pub fn unlock_checklist(path: &Path, reason: &str, actor: &Actor) -> Result<(), 
     if marks.is_empty() {
         return Ok(());
     }
+    let actor = &known(&state, actor);
     file.unlocked.insert(
         key.clone(),
         Unlock {
@@ -251,6 +253,7 @@ pub fn archive_project(root: &Path, actor: &Actor) -> Result<ProjectState, Error
             Some(_) => Error::ArchiveRefused,
         });
     }
+    let actor = &known(&project.state, actor);
     project.state.archived = Some(crate::Archived {
         account: actor.account.clone(),
         name: actor.name.clone(),
