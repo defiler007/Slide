@@ -96,6 +96,56 @@ impl Checkbox {
         self.on_toggle = Some(Box::new(handler));
         self
     }
+
+    /// The check box as the `div` it draws, for what the app adds itself (a focus of its own).
+    pub fn into_div(self) -> Stateful<Div> {
+        let Self {
+            id,
+            label,
+            state,
+            disabled,
+            key_stop,
+            on_toggle,
+            children,
+            refine,
+        } = self;
+        let enabled = !disabled;
+        let selector = id.to_string();
+        let group = enabled.then(|| SharedString::from(format!("checkbox-{selector}")));
+        let mut el = div()
+            .id(id)
+            .debug_selector(move || selector)
+            .a11y(Role::CheckBox, label.clone())
+            .aria_toggled(match state {
+                CheckState::Unchecked => Toggled::False,
+                CheckState::Checked => Toggled::True,
+                CheckState::Mixed => Toggled::Mixed,
+            })
+            .a11y_disabled(disabled)
+            .when(key_stop && enabled, KeyStop::key_stop)
+            .when_some(group.clone(), InteractiveElement::group)
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .when(disabled, |d| d.text_color(theme::text_disabled()))
+            .child(check_box(state, group))
+            .map(|d| {
+                if children.is_empty() {
+                    d.child(div().min_w_0().child(label))
+                } else {
+                    d.children(children)
+                }
+            })
+            .when(enabled, |d| {
+                d.cursor_pointer().when_some(on_toggle, |d, handler| {
+                    d.on_click(move |_, window, cx| {
+                        handler(state != CheckState::Checked, window, cx);
+                    })
+                })
+            });
+        el.style().refine(&refine);
+        el
+    }
 }
 
 /// The box itself, following the pointer on the check box (its `group`) while it can be used.
@@ -178,52 +228,7 @@ impl ParentElement for Checkbox {
 
 impl RenderOnce for Checkbox {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        let Self {
-            id,
-            label,
-            state,
-            disabled,
-            key_stop,
-            on_toggle,
-            children,
-            refine,
-        } = self;
-        let enabled = !disabled;
-        let selector = id.to_string();
-        let group = enabled.then(|| SharedString::from(format!("checkbox-{selector}")));
-        let mut el = div()
-            .id(id)
-            .debug_selector(move || selector)
-            .a11y(Role::CheckBox, label.clone())
-            .aria_toggled(match state {
-                CheckState::Unchecked => Toggled::False,
-                CheckState::Checked => Toggled::True,
-                CheckState::Mixed => Toggled::Mixed,
-            })
-            .a11y_disabled(disabled)
-            .when(key_stop && enabled, KeyStop::key_stop)
-            .when_some(group.clone(), InteractiveElement::group)
-            .flex()
-            .items_center()
-            .gap(theme::s_8())
-            .when(disabled, |d| d.text_color(theme::text_disabled()))
-            .child(check_box(state, group))
-            .map(|d| {
-                if children.is_empty() {
-                    d.child(div().min_w_0().child(label))
-                } else {
-                    d.children(children)
-                }
-            })
-            .when(enabled, |d| {
-                d.cursor_pointer().when_some(on_toggle, |d, handler| {
-                    d.on_click(move |_, window, cx| {
-                        handler(state != CheckState::Checked, window, cx);
-                    })
-                })
-            });
-        el.style().refine(&refine);
-        el
+        self.into_div()
     }
 }
 

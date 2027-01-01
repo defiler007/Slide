@@ -47,7 +47,7 @@ mod spoken;
 pub(crate) mod tables;
 mod undo;
 
-use self::choices::{Choices, shown_by};
+use self::choices::{Choices, Line, shown_by};
 use self::menu_keys::MenuButton;
 use self::rules::{Judged, LastFound, MarkTip, RuleEdit};
 use self::search_panel::ProjectSearch;
@@ -3724,7 +3724,7 @@ impl ProjectPane {
         let tab = self.setup_tab;
         let state = self.project.as_ref().map(|project| &project.state);
         let is_new = state.is_some_and(|state| !state.setup_done);
-        let mut tabs = div()
+        let tabs = div()
             .id("setup-tabs")
             .a11y_lazy(gpui::Role::TabList, || t!("project.setup_title").into())
             .flex()
@@ -3732,6 +3732,7 @@ impl ProjectPane {
             .gap(theme::s_4())
             .px(theme::s_16())
             .pt(theme::s_8());
+        let mut tabs = Choices::new(tabs).in_one_line();
         for (id, label, icon, which) in [
             (
                 "setup-tab-details",
@@ -3759,7 +3760,7 @@ impl ProjectPane {
             ),
         ] {
             let on = tab == which;
-            tabs = tabs.child(
+            tabs = tabs.choice(
                 div()
                     .id(id)
                     .debug_selector(move || id.to_owned())
@@ -3773,7 +3774,6 @@ impl ProjectPane {
                     .flex()
                     .items_center()
                     .gap(theme::s_4())
-                    .key_stop()
                     .child(
                         gpui::svg()
                             .path(icon.path())
@@ -3786,6 +3786,7 @@ impl ProjectPane {
                         pane.setup_scroll.set_offset(gpui::point(px(0.), px(0.)));
                         cx.notify();
                     })),
+                on,
             );
         }
         let form = div()
@@ -4550,17 +4551,19 @@ impl ProjectPane {
         for role in ROLES {
             header = header.child(column().text_center().child(role_label(role)));
         }
-        let mut table = div()
+        let table = div()
             .id("checklist-rights")
+            .a11y_lazy(gpui::Role::Group, || t!("project.rights_title").into())
             .flex()
             .flex_col()
             .overflow_x_scroll()
             .py(theme::s_4())
             .rounded(theme::r_8())
-            .bg(theme::card())
-            .child(header);
+            .bg(theme::card());
+        let mut table = Choices::new(table).other(header);
         for right in ChecklistRight::ALL {
-            let mut row = line().border_t_1().border_color(theme::line()).child(
+            let around = line().border_t_1().border_color(theme::line());
+            let mut row = Line::new(around).other(
                 div()
                     .flex_1()
                     .min_w(theme::scaled_px(180.))
@@ -4572,27 +4575,28 @@ impl ProjectPane {
                 // Without author mode the editing rights do nothing, so they can't be ticked.
                 let usable =
                     !right.needs_author_mode() || rights.ticked(ChecklistRight::AuthorMode, role);
-                row = row.child(
-                    column().child(
-                        Checkbox::new(
-                            SharedString::from(format!("right-{right:?}-{role:?}")),
-                            format!("{}: {}", right_label(right), role_label(role)),
-                            rights.ticked(right, role),
-                        )
-                        .key_stop()
-                        .disabled(!admin || role == Role::Admin || !usable)
-                        .child(div())
-                        .gap(px(0.))
-                        .on_toggle(move |on, _, cx| {
-                            let _ = this.update(cx, |pane, cx| {
-                                pane.setup.set_right(right, role, on);
-                                cx.notify();
-                            });
-                        }),
-                    ),
-                );
+                let open = admin && role != Role::Admin && usable;
+                let tick = Checkbox::new(
+                    SharedString::from(format!("right-{right:?}-{role:?}")),
+                    format!("{}: {}", right_label(right), role_label(role)),
+                    rights.ticked(right, role),
+                )
+                .disabled(!open)
+                .child(div())
+                .gap(px(0.))
+                .on_toggle(move |on, _, cx| {
+                    let _ = this.update(cx, |pane, cx| {
+                        pane.setup.set_right(right, role, on);
+                        cx.notify();
+                    });
+                });
+                row = if open {
+                    row.choice_in(column(), tick.into_div())
+                } else {
+                    row.other(column().child(tick))
+                };
             }
-            table = table.child(row);
+            table = table.line(row);
         }
         div()
             .flex()
@@ -4733,6 +4737,13 @@ impl ProjectPane {
                     .text_color(theme::text_muted())
                     .child(t!("project.role_can").to_string()),
             );
+            let ticks = div()
+                .id(("sign-allows", ix))
+                .a11y_lazy(gpui::Role::Group, || t!("project.role_can").into())
+                .flex()
+                .flex_col()
+                .gap(theme::s_8());
+            let mut ticks = Choices::new(ticks);
             for member_role in [
                 Role::Admin,
                 Role::Author,
@@ -4742,13 +4753,12 @@ impl ProjectPane {
             ] {
                 let on = role.allowed.contains(&member_role);
                 let label = role_label(member_role);
-                card = card.child(
+                ticks = ticks.choice(
                     Checkbox::new(
                         SharedString::from(format!("sign-allow-{ix}-{label}")),
                         label,
                         on,
                     )
-                    .key_stop()
                     .on_toggle({
                         let this = this.clone();
                         move |checked, _, cx| {
@@ -4764,10 +4774,12 @@ impl ProjectPane {
                                 }
                             });
                         }
-                    }),
+                    })
+                    .into_div(),
+                    false,
                 );
             }
-            rows.push(card.into_any_element());
+            rows.push(card.child(ticks).into_any_element());
         }
         rows.push(
             div()
