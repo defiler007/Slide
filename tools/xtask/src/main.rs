@@ -18,7 +18,8 @@
 //! cargo xtask status                              next version, pending changes, and what the
 //!                                                 highlights still lack; fails when a changeset
 //!                                                 can't go into the notes as it is
-//! cargo xtask version                             bump version from changesets, write the three
+//! cargo xtask version                             bump version from changesets (Cargo.toml and
+//!                                                 Cargo.lock), write the three
 //!                                                 changelogs (CHANGELOG.md, .zh-TW.md, .zh-CN.md)
 //!                                                 and move the highlights' pictures into
 //!                                                 crates/app/assets/whats_new
@@ -816,11 +817,25 @@ fn cmd_version() -> Result<()> {
     let current = fmt_triple(current_version()?);
     let next = fmt_triple(next_version(&changes)?);
     write_version(&root(), &changes, &current, &next, &today())?;
+    lock_version()?;
     println!(
-        "{current} -> {next}: updated Cargo.toml and the changelogs, used {} changesets",
+        "{current} -> {next}: updated Cargo.toml, Cargo.lock and the changelogs, used {} changesets",
         changes.len()
     );
     println!("next: git commit, git tag v{next}, cargo xtask publish stable");
+    Ok(())
+}
+
+/// Takes the version in Cargo.toml over into Cargo.lock, or the release builds, which are `--locked`,
+/// stop at once. Changes nothing else there. `reports/Cargo.lock` has no crate with this version.
+fn lock_version() -> Result<()> {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let status = Command::new(&cargo)
+        .args(["update", "--workspace", "--offline"])
+        .current_dir(root())
+        .status()
+        .with_context(|| format!("running {cargo} update"))?;
+    ensure!(status.success(), "cargo update --workspace failed");
     Ok(())
 }
 
