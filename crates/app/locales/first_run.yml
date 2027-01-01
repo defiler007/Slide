@@ -784,44 +784,44 @@ update.managed:
   el-GR: Οι ενημερώσεις έρχονται μέσω %{manager}. Εκτελέστε `%{command}` για ενημέρωση.
   sk: Aktualizácie prichádzajú cez %{manager}. Aktualizujte príkazom `%{command}`.
   cs: Aktualizace zajišťuje %{manager}. Aktualizujte příkazem `%{command}`.
-update.repository:
-  en: "%{manager} sees new versions of Slide once Slide's package repository is added."
-  zh-TW: "加入 Slide 的套件庫後，%{manager} 才會收到 Slide 的新版本。"
-  zh-CN: "添加 Slide 的软件源后，%{manager} 才会收到 Slide 的新版本。"
-  de: "%{manager} sieht neue Versionen von Slide erst, wenn die Paketquelle von Slide hinzugefügt ist."
-  es: "%{manager} verá las nuevas versiones de Slide cuando se agregue el repositorio de paquetes de Slide."
-  pt-BR: "O %{manager} só vê novas versões do Slide depois que o repositório de pacotes do Slide for adicionado."
-  ja: "Slide のパッケージリポジトリを追加すると、%{manager} で Slide の新しいバージョンを受け取れます。"
-  ru: "%{manager} увидит новые версии Slide, когда будет добавлен репозиторий пакетов Slide."
-  fr: "%{manager} voit les nouvelles versions de Slide une fois le dépôt de paquets de Slide ajouté."
-  ko: "Slide 패키지 저장소를 추가해야 %{manager}에서 Slide의 새 버전을 받을 수 있습니다."
-  th: "%{manager} จะเห็น Slide เวอร์ชันใหม่เมื่อเพิ่มที่เก็บแพ็กเกจของ Slide แล้ว"
-  vi: "%{manager} chỉ thấy các phiên bản mới của Slide sau khi kho gói của Slide được thêm vào."
-  it: "%{manager} vede le nuove versioni di Slide solo dopo aver aggiunto il repository dei pacchetti di Slide."
-  pl: "%{manager} zobaczy nowe wersje Slide po dodaniu repozytorium pakietów Slide."
-  uk: "%{manager} побачить нові версії Slide, щойно буде додано репозиторій пакетів Slide."
-  el-GR: Το %{manager} βλέπει νέες εκδόσεις του Slide μόλις προστεθεί το αποθετήριο πακέτων του Slide.
-  sk: "%{manager} uvidí nové verzie Slide po pridaní balíčkového repozitára Slide."
-  cs: "%{manager} uvidí nové verze Slide, až bude přidáno úložiště balíčků Slide."
-update.repository_how:
-  en: "How to add it"
-  zh-TW: "如何加入"
-  zh-CN: "如何添加"
-  de: "So fügen Sie sie hinzu"
-  es: "Cómo agregarlo"
-  pt-BR: "Como adicionar"
-  ja: "追加方法"
-  ru: "Как добавить"
-  fr: "Comment l'ajouter"
-  ko: "추가 방법"
-  th: "วิธีเพิ่ม"
-  vi: Cách thêm
-  it: Come aggiungerlo
-  pl: Jak je dodać
-  uk: Як додати
-  el-GR: Πώς να το προσθέσετε
-  sk: Ako ho pridať
-  cs: Jak ho přidat
+update.no_repository:
+  en: "Slide has no package repository, so %{manager} gets no new versions of it. Download the package of a new version and install it over this one."
+  zh-TW: "Slide 沒有套件庫，因此 %{manager} 不會收到新版本。請下載新版本的套件並直接覆蓋安裝。"
+  zh-CN: "Slide 没有软件源，因此 %{manager} 不会收到新版本。请下载新版本的软件包并直接覆盖安装。"
+  de: "Slide hat keine Paketquelle, daher erhält %{manager} keine neuen Versionen. Laden Sie das Paket einer neuen Version herunter und installieren Sie es über diese."
+  es: "Slide no tiene repositorio de paquetes, así que %{manager} no recibe versiones nuevas. Descargue el paquete de una versión nueva e instálelo sobre esta."
+  pt-BR: "O Slide não tem repositório de pacotes, por isso o %{manager} não recebe versões novas. Baixe o pacote de uma versão nova e instale-o sobre esta."
+  ja: "Slide にはパッケージリポジトリがないため、%{manager} に新しいバージョンは届きません。新しいバージョンのパッケージをダウンロードし、上書きインストールしてください。"
+  ru: "У Slide нет репозитория пакетов, поэтому %{manager} не получает новые версии. Скачайте пакет новой версии и установите его поверх этой."
+  fr: "Slide n'a pas de dépôt de paquets, %{manager} ne reçoit donc pas ses nouvelles versions. Téléchargez le paquet d'une nouvelle version et installez-le par-dessus celle-ci."
+  ko: "Slide에는 패키지 저장소가 없어 %{manager}에서 새 버전을 받을 수 없습니다. 새 버전의 패키지를 다운로드하여 덮어 설치하세요."
+  th: "Slide ไม่มีที่เก็บแพ็กเกจ %{manager} จึงไม่ได้รับเวอร์ชันใหม่ ดาวน์โหลดแพ็กเกจของเวอร์ชันใหม่แล้วติดตั้งทับเวอร์ชันนี้"
+  vi: "Slide không có kho gói, nên %{manager} không nhận được phiên bản mới. Hãy tải gói của phiên bản mới và cài đè lên bản này."
+  it: "Slide non ha un repository di pacchetti, quindi %{manager} non riceve le nuove versioni. Scarica il pacchetto di una nuova versione e installalo sopra questa."
+  pl: "Slide nie ma repozytorium pakietów, więc %{manager} nie otrzymuje nowych wersji. Pobierz pakiet nowej wersji i zainstaluj go na tej."
+  uk: "Slide не має репозиторію пакетів, тому %{manager} не отримує нових версій. Завантажте пакет нової версії та встановіть його поверх цієї."
+  el-GR: "Το Slide δεν έχει αποθετήριο πακέτων, οπότε το %{manager} δεν λαμβάνει νέες εκδόσεις. Κατεβάστε το πακέτο μιας νέας έκδοσης και εγκαταστήστε το πάνω από αυτήν."
+  sk: "Slide nemá balíčkový repozitár, preto %{manager} nedostáva nové verzie. Stiahnite si balík novej verzie a nainštalujte ho cez túto."
+  cs: "Slide nemá úložiště balíčků, proto %{manager} nedostává nové verze. Stáhněte balíček nové verze a nainstalujte ho přes tuto."
+update.download_page:
+  en: "Open the download page"
+  zh-TW: "開啟下載頁面"
+  zh-CN: "打开下载页面"
+  de: "Downloadseite öffnen"
+  es: "Abrir la página de descargas"
+  pt-BR: "Abrir a página de downloads"
+  ja: "ダウンロードページを開く"
+  ru: "Открыть страницу загрузки"
+  fr: "Ouvrir la page de téléchargement"
+  ko: "다운로드 페이지 열기"
+  th: "เปิดหน้าดาวน์โหลด"
+  vi: "Mở trang tải xuống"
+  it: "Apri la pagina di download"
+  pl: "Otwórz stronę pobierania"
+  uk: "Відкрити сторінку завантаження"
+  el-GR: "Άνοιγμα της σελίδας λήψεων"
+  sk: "Otvoriť stránku na stiahnutie"
+  cs: "Otevřít stránku ke stažení"
 update.no_source:
   en: "This build has no update source"
   zh-TW: "這個版本沒有設定更新來源"
