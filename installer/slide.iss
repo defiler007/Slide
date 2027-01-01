@@ -535,6 +535,8 @@ var
   Updating: Boolean;
   { That one is a Slide with the old id. }
   TakesOver: Boolean;
+  { There was an entry with the new id before this setup. }
+  HadEntry: Boolean;
   { Setup registered the COM class for all users under its own id before: each account's Slide had
     the time since to let go of the old one. }
   HadComClass: Boolean;
@@ -551,11 +553,11 @@ begin
 end;
 
 { The folder of a Slide installed with the old id, for this user (HKCU) or for all (HKLM); empty when
-  there is none, or one with an id of its own. An Arke's folder has no slide.exe. }
+  there is none. An Arke's folder has no slide.exe. There may be an entry with the new id as well: of
+  an update that broke off, or from before someone went back to an older Slide. }
 function OldFolder(Root: Integer): String;
 begin
-  if RegKeyExists(Root, UninstallKey)
-    or not RegQueryStringValue(Root, OldKey, 'InstallLocation', Result) then
+  if not RegQueryStringValue(Root, OldKey, 'InstallLocation', Result) then
     Result := '';
   if Result = '' then
     Exit;
@@ -857,31 +859,42 @@ begin
   RegDeleteKeyIncludingSubkeys(HKLM, 'Software\Classes\AppID\' + Id);
 end;
 
-{ Removes the entry and the uninstaller an older Slide had, now that the new ones are there. The old
-  uninstaller isn't run: it would undo what stays. Where an Arke is in the same folder they are its
-  as well, and stay. }
-procedure ForgetOldEntry;
+{ Removes the entry `Key` and its uninstaller, which isn't run: it would undo what stays. Only while
+  the uninstaller of `Other` is there, so that one of the two always is. }
+procedure ForgetEntry(Key, Other: String);
 var
-  Old, New: String;
+  Gone, Stays: String;
 begin
-  if FileExists(ExpandConstant('{app}\arke.exe'))
-    or not RegQueryStringValue(HKA, UninstallKey, 'UninstallString', New) then
+  if not RegQueryStringValue(HKA, Other, 'UninstallString', Stays)
+    or not FileExists(RemoveQuotes(Stays)) then
     Exit;
-  New := RemoveQuotes(New);
-  if not FileExists(New) then
-    Exit;
-  if RegQueryStringValue(HKA, OldKey, 'UninstallString', Old) then
+  if RegQueryStringValue(HKA, Key, 'UninstallString', Gone) then
   begin
-    Old := RemoveQuotes(Old);
-    if (CompareText(ExtractFileDir(Old), ExpandConstant('{app}')) = 0) and (CompareText(Old, New) <> 0) then
+    Gone := RemoveQuotes(Gone);
+    if (CompareText(ExtractFileDir(Gone), ExpandConstant('{app}')) = 0)
+      and (CompareText(Gone, RemoveQuotes(Stays)) <> 0) then
     begin
-      DeleteFile(Old);
-      DeleteFile(ChangeFileExt(Old, '.dat'));
-      DeleteFile(ChangeFileExt(Old, '.msg'));
+      DeleteFile(Gone);
+      DeleteFile(ChangeFileExt(Gone, '.dat'));
+      DeleteFile(ChangeFileExt(Gone, '.msg'));
     end;
   end;
-  RegDeleteKeyIncludingSubkeys(HKA, OldKey);
-  Log('Took the place of the Slide with the old id');
+  RegDeleteKeyIncludingSubkeys(HKA, Key);
+  Log('Removed the entry ' + Key);
+end;
+
+{ The Slide with the old id is back: it knows itself as installed by its own uninstaller, and the next
+  setup takes its place as this one was to. What this one added goes again. }
+procedure ForgetNewEntry;
+begin
+  ForgetEntry(UninstallKey, OldKey);
+  ForgetComClass(ComClass);
+  if not NewReports then
+    Exit;
+  ForgetFileType('{#ReportClass}', '.slidereport');
+  DeleteFile(ExpandConstant('{autoprograms}\Slide Reports.lnk'));
+  DeleteFile(ExpandConstant('{app}\slide-reports-licenses.md'));
+  DeleteFile(Reports);
 end;
 
 { Ask a running Arke to quit. Nothing happens when none is running. }
@@ -893,7 +906,8 @@ begin
   Exe := ExpandConstant('{app}\slide.exe');
   Kept := Exe + '.kept';
   TakesOver := CompareText(OldFolder(HKA), ExpandConstant('{app}')) = 0;
-  Updating := TakesOver or RegKeyExists(HKA, UninstallKey);
+  HadEntry := RegKeyExists(HKA, UninstallKey);
+  Updating := TakesOver or HadEntry;
   HadComClass := RegKeyExists(HKLM, 'Software\Classes\CLSID\' + ComClass);
   NewProjectType := not Updating or (IsAdminInstallMode
     and not RegKeyExists(HKLM, 'Software\Classes\{#ProjectClass}'));
@@ -1042,8 +1056,14 @@ begin
     DeleteFile(Kept);
   if not Installed or not Back then
     AfterFailure(Back);
-  if TakesOver then
-    ForgetOldEntry;
+  { Where an Arke is in the same folder the old entry is its as well, and stays. }
+  if TakesOver and Installed and Back then
+  begin
+    if not FileExists(ExpandConstant('{app}\arke.exe')) then
+      ForgetEntry(OldKey, UninstallKey);
+  end
+  else if TakesOver and not HadEntry then
+    ForgetNewEntry;
   { Not on the update that brings the new class: until Slide has started in an account, folders there
     are registered to the old one. }
   if Installed and Back and HadComClass then
