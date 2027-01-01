@@ -1061,6 +1061,8 @@ another name:
   them drawn for it: `icons/cellInsert.svg` and `icons/cellOptions.svg`.
 - `wordcraft-ui-egui`: the Formula window of a table suggests a sum over numbers with a decimal comma
   too (`src/dialogs/dialogs_layout/table.rs` `FormulaForm::read`).
+- `wordcraft-ui-egui`: `Cargo.toml` asks for zbus 5.19.3 (Linux only), as the 5.19.0 upstream names has
+  known holes (RUSTSEC-2026-0740, RUSTSEC-2026-0741, RUSTSEC-2026-0752).
 - Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
   that upstream has beside `crates/` in `assets` and `contributors`.
 
