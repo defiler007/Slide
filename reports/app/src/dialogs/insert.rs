@@ -35,6 +35,7 @@ use super::reading::{READING, Read, Reading};
 use super::source::{Source, choose_folder, take_chosen};
 use super::{Keys, Made, body, call, cut, footer, new_id, say, short};
 use crate::joint::reason;
+use crate::spoken;
 
 /// The most room it takes.
 const SIZE: Vec2 = Vec2::new(880., 580.);
@@ -608,7 +609,7 @@ impl InsertDialog {
             }
         });
         if let Some(trouble) = &self.trouble {
-            ui.colored_label(ui.visuals().error_fg_color, trouble);
+            spoken::fault(ui, trouble);
         }
         ui.separator();
         let height = bottom - ui.cursor().top() - self.below - ui.spacing().item_spacing.y;
@@ -792,7 +793,7 @@ impl InsertDialog {
                 ui.weak("There is no result yet.");
             }
             Err(why) => {
-                ui.colored_label(ui.visuals().error_fg_color, why);
+                spoken::fault(ui, why);
             }
         });
     }

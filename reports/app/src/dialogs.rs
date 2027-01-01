@@ -39,6 +39,7 @@ use self::reading::{READING, Read, Reading};
 pub(crate) use self::source::Source;
 use crate::doc_cells::COLORS;
 use crate::joint::Overview;
+use crate::spoken;
 
 const SIZE: Vec2 = Vec2::new(620., 460.);
 const LOW: Vec2 = Vec2::new(620., 307.);
@@ -568,7 +569,7 @@ impl PropertiesDialog {
                     .show(ui, |ui| ui.label(text));
             }
             Err(why) => {
-                ui.colored_label(ui.visuals().error_fg_color, why);
+                spoken::fault(ui, why);
             }
         });
         ui.separator();
@@ -853,7 +854,7 @@ impl ProjectDialog {
             ui.weak("The first cell that is linked to a checklist ties it to that project.");
         }
         if let Some(trouble) = &self.trouble {
-            ui.colored_label(ui.visuals().error_fg_color, trouble);
+            spoken::fault(ui, trouble);
         }
         self.numbers(ui);
         ui.separator();

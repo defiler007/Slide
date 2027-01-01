@@ -64,6 +64,31 @@ fn a_cell_says_what_it_is_when_the_caret_comes_to_it() {
     assert!(now.contains("the last value that was known"), "{now}");
 }
 
+/// It comes while the keys are in the field of the formula.
+#[test]
+fn what_is_wrong_with_a_formula_is_told_as_it_is_typed() {
+    let client = Client::new();
+    let mut window = Window::new();
+    window.save_as(&client.report());
+    window.ask("slide.insert");
+    for (typed, fault) in [
+        ("1+1", None),
+        (
+            "NOPE(1)",
+            Some("The formula has a function that is not known."),
+        ),
+    ] {
+        window.write_over(typed);
+        window.settle();
+        let tree = window.tree();
+        let mut said = tree.update().nodes.iter().filter_map(|(_, node)| {
+            node.live()?;
+            node.value().filter(|text| text.starts_with("The formula"))
+        });
+        assert_eq!(said.next(), fault, "{typed}");
+    }
+}
+
 #[test]
 fn a_formula_and_a_lock_are_told_of() {
     let client = Client::new();

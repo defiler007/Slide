@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! What assistive programs are told without asking. To them the value of a cell is text as any other on the page: its border, and what is
+//! What assistive programs are told without asking. A fault comes while something else has the
+//! keys. And to them the value of a cell is text as any other on the page: its border, and what is
 //! said with the mouse over it, are only for the eye.
 
 use egui::accesskit::{Live, Role};
-use egui::{Context, Id};
+use egui::{Context, Id, Ui};
 
 /// How many seconds a text stays: a screen reader comes for it after it was told of it.
 const STAYS: f64 = 3.;
@@ -58,4 +59,12 @@ impl Told {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(self.until - now));
         }
     }
+}
+
+/// Shows what is wrong, and tells of it too: it comes while something else has the keys.
+pub(crate) fn fault(ui: &mut Ui, text: &str) {
+    let shown = ui.colored_label(ui.visuals().error_fg_color, text);
+    let _ = ui
+        .ctx()
+        .accesskit_node_builder(shown.id, |node| node.set_live(Live::Polite));
 }
