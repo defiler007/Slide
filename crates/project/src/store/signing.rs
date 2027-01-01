@@ -85,6 +85,25 @@ pub fn may_unlock(state: &ProjectState, actor: &Actor, marks: &[ItemSignOff]) ->
                 .any(|mark| mark.account.eq_ignore_ascii_case(&actor.account)))
 }
 
+/// Whether `actor` may open a checklist with these sign-offs where nobody asks for a reason.
+///
+/// # Errors
+///
+/// Fails when `actor` may not unlock it, or the project wants to know why.
+pub(super) fn may_open_unasked(
+    state: &ProjectState,
+    actor: &Actor,
+    marks: &[ItemSignOff],
+) -> Result<(), Error> {
+    if !may_unlock(state, actor, marks) {
+        return Err(Error::UnlockRefused);
+    }
+    if state.policies.unlock_needs_reason {
+        return Err(Error::SignedLocked);
+    }
+    Ok(())
+}
+
 /// Opens a signed checklist for changes. Its sign-offs stay; signing it again locks it again.
 ///
 /// # Errors

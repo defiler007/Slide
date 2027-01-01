@@ -6114,7 +6114,7 @@ impl ProjectPane {
                 } else {
                     name
                 };
-                let changed =
+                let since =
                     format_unix(&*self.shell, if changed_at == 0 { at } else { changed_at });
                 let said = if how == arke_project::HowChanged::WhileOpen {
                     t!(
@@ -6122,7 +6122,7 @@ impl ProjectPane {
                         who = who,
                         signed = signed,
                         changer = changer,
-                        changed = changed
+                        changed = since
                     )
                 } else {
                     t!(
@@ -6130,7 +6130,7 @@ impl ProjectPane {
                         who = who,
                         signed = signed,
                         changer = changer,
-                        changed = changed
+                        changed = since
                     )
                 };
                 ("!".to_owned(), theme::uac_gold(), said.into_owned())

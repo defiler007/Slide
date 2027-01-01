@@ -1852,12 +1852,9 @@ pub fn check_leaving(root: &Path, path: &Path, actor: &Actor) -> Result<(), Erro
 /// Whether `actor` works in the project, which takes changes: what else they may do was asked before
 /// what they did.
 fn require_worker(root: &Path, actor: &Actor) -> Result<(), Error> {
-    let state = load_writable(root)?.state;
-    match state.member(&actor.account) {
-        None => Err(Error::NotMember),
-        Some(member) if member.status != MemberStatus::Approved => Err(Error::RolePending),
-        Some(member) if member.role == Role::Viewer => Err(Error::StructureLocked),
-        Some(_) => Ok(()),
+    match approved(&load_writable(root)?.state, actor)?.role {
+        Role::Viewer => Err(Error::StructureLocked),
+        _ => Ok(()),
     }
 }
 
@@ -2477,11 +2474,7 @@ pub fn set_sign_mark(
         });
     }
     let project = load_writable(root)?;
-    let member = match project.state.member(&actor.account) {
-        Some(member) if member.status == MemberStatus::Approved => member,
-        Some(_) => return Err(Error::RolePending),
-        None => return Err(Error::NotMember),
-    };
+    let member = approved(&project.state, actor)?;
     if !project.state.sign_rules.allows(sign_role, member.role) && on {
         return Err(Error::Format {
             path: path.to_path_buf(),
@@ -2495,12 +2488,10 @@ pub fn set_sign_mark(
     } else {
         None
     };
-    let digest = if !on {
-        String::new()
-    } else if path.is_dir() {
-        read_folder_digest(root, path)?
+    let digest = if on {
+        digest_now(root, path)?
     } else {
-        hash_file(path).ok_or(Error::Busy)?
+        String::new()
     };
     // Worked out before the lock: that can take a while, and others may be waiting to sign.
     let (results, told) = if on && is_list_path(path) {
@@ -2542,12 +2533,7 @@ pub fn set_sign_mark(
     };
     // Without its last sign-off a checklist can be changed, as if it was unlocked.
     if !on && was_locked && is_list_path(path) && marks.iter().all(is_own) {
-        if !signing::may_unlock(&project.state, actor, &marks) {
-            return Err(Error::UnlockRefused);
-        }
-        if project.state.policies.unlock_needs_reason {
-            return Err(Error::SignedLocked);
-        }
+        signing::may_open_unasked(&project.state, actor, &marks)?;
     }
     marks.retain(|mark| !is_own(mark));
     checks::note_outside(root, &outside)?;
@@ -2574,15 +2560,7 @@ pub fn set_sign_mark(
     } else {
         file.items.insert(key.clone(), StoredMarks::Many(marks));
     }
-    let (action, done) = if on {
-        ("sign_off", "signed off an item")
-    } else {
-        ("unsign", "cleared a sign-off")
-    };
-    // As that role is called now: it can have another name later.
-    let role = project.state.sign_rules.role(sign_role);
-    let role = role.map_or(sign_role, |role| role.name.as_str());
-    let detail = format!("{done} as {role}");
+    let (action, detail) = sign_line(&project.state.sign_rules, sign_role, on);
     write_told(&signoff_path(root), &file, || {
         append_history(root, actor, action, &key, &detail)
     })?;
@@ -2595,6 +2573,36 @@ pub fn set_sign_mark(
         let _ = tags::catch_up(root, path, actor);
     }
     Ok(load_signoffs(root))
+}
+
+/// The member that `actor` is, if they were let in.
+fn approved<'a>(state: &'a ProjectState, actor: &Actor) -> Result<&'a Member, Error> {
+    match state.member(&actor.account) {
+        Some(member) if member.status == MemberStatus::Approved => Ok(member),
+        Some(_) => Err(Error::RolePending),
+        None => Err(Error::NotMember),
+    }
+}
+
+/// What is signed when `path` is signed now.
+fn digest_now(root: &Path, path: &Path) -> Result<String, Error> {
+    if path.is_dir() {
+        read_folder_digest(root, path)
+    } else {
+        hash_file(path).ok_or(Error::Busy)
+    }
+}
+
+/// The action and the words of a sign-off, or of one that is cleared, for the history.
+fn sign_line(rules: &SignRules, sign_role: &str, on: bool) -> (&'static str, String) {
+    // As that role is called now: it can have another name later.
+    let role = rules.role(sign_role);
+    let role = role.map_or(sign_role, |role| role.name.as_str());
+    if on {
+        ("sign_off", format!("signed off an item as {role}"))
+    } else {
+        ("unsign", format!("cleared a sign-off as {role}"))
+    }
 }
 
 /// Saves the project's sign-off roles. An administrator only.
