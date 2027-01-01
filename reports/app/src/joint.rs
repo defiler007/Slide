@@ -370,6 +370,10 @@ impl Joint {
         }
         // It says how since it was saved, which is no change that is followed.
         let report = doc_cells::report(&session.doc).ok()?;
+        let waits = !self.is_quiet && !again;
+        if waits && report.numbers.is_some() {
+            return None;
+        }
         let typed = Typed::new(&session.doc, &now, &wanted);
         // Nothing in it is written in one way or the other yet. An undo may take that back.
         if report.numbers.is_none() && typed.is_empty() {
@@ -379,7 +383,7 @@ impl Joint {
             self.seen = None;
             return None;
         }
-        if !self.is_quiet && !again {
+        if waits {
             return None;
         }
         tied.asked = Some(wanted);
