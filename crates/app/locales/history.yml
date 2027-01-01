@@ -238,7 +238,7 @@ history.delete:
 history.undo_delete:
   en: "undid a delete"
   zh-TW: "復原刪除"
-  zh-CN: "撤消删除"
+  zh-CN: "撤销删除"
   de: "Löschen rückgängig gemacht"
   es: "eliminación deshecha"
   pt-BR: "exclusão desfeita"
@@ -310,7 +310,7 @@ history.add_step:
 history.add_group:
   en: "added a group"
   zh-TW: "新增群組"
-  zh-CN: "添加组"
+  zh-CN: "添加分组"
   de: "Gruppe hinzugefügt"
   es: "grupo añadido"
   pt-BR: "grupo adicionado"
@@ -328,7 +328,7 @@ history.add_group:
 history.rename_group:
   en: "renamed a group"
   zh-TW: "重新命名群組"
-  zh-CN: "重命名组"
+  zh-CN: "重命名分组"
   de: "Gruppe umbenannt"
   es: "grupo renombrado"
   pt-BR: "grupo renomeado"
@@ -526,7 +526,7 @@ history.move_step:
 history.move_group:
   en: "moved a group"
   zh-TW: "移動群組"
-  zh-CN: "移动组"
+  zh-CN: "移动分组"
   de: "Gruppe verschoben"
   es: "grupo movido"
   pt-BR: "grupo movido"
@@ -562,7 +562,7 @@ history.set_step_rules:
 history.set_group_rules:
   en: "changed a group's rules"
   zh-TW: "變更群組的規則"
-  zh-CN: "更改组的规则"
+  zh-CN: "更改分组的规则"
   de: "Regeln einer Gruppe geändert"
   es: "reglas de un grupo cambiadas"
   pt-BR: "regras de um grupo alteradas"
@@ -580,7 +580,7 @@ history.set_group_rules:
 history.set_group_tags:
   en: "tagged a group"
   zh-TW: "為群組加上標籤"
-  zh-CN: "为组添加标签"
+  zh-CN: "为分组添加标签"
   de: "Gruppe mit Tags versehen"
   es: "grupo etiquetado"
   pt-BR: "grupo marcado com etiquetas"
@@ -922,7 +922,7 @@ history.publish_library:
 history.take_back:
   en: "took a change back"
   zh-TW: "復原變更"
-  zh-CN: "撤消更改"
+  zh-CN: "撤销更改"
   de: "Änderung rückgängig gemacht"
   es: "cambio deshecho"
   pt-BR: "alteração desfeita"
@@ -940,7 +940,7 @@ history.take_back:
 history.delete_group:
   en: "deleted a group"
   zh-TW: "刪除群組"
-  zh-CN: "删除组"
+  zh-CN: "删除分组"
   de: "Gruppe gelöscht"
   es: "grupo eliminado"
   pt-BR: "grupo excluído"

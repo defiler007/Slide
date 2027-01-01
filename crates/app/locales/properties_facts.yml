@@ -325,7 +325,7 @@ props_tip.unreadable:
 props_tip.sharing:
   en: "Whether other people on the network can open this folder. Share opens the Windows window where you choose them."
   zh-TW: "網路上的其他人是否能開啟此資料夾。按「共用」會開啟 Windows 視窗，讓你選擇對象。"
-  zh-CN: "网络上的其他人能否打开此文件夹。点击“共享”会打开 Windows 窗口，供您选择对象。"
+  zh-CN: "网络上的其他人能否打开此文件夹。点击“共享”会打开 Windows 窗口，供你选择对象。"
   de: "Ob andere im Netzwerk diesen Ordner öffnen können. „Freigeben“ öffnet das Windows-Fenster, in dem Sie die Personen auswählen."
   es: "Indica si otras personas de la red pueden abrir esta carpeta. «Compartir» abre la ventana de Windows para elegirlas."
   pt-BR: "Indica se outras pessoas na rede podem abrir esta pasta. “Compartilhar” abre a janela do Windows para escolhê-las."

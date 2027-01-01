@@ -38,7 +38,7 @@ project.text_answer:
 project.changed_before_tick:
   en: "Someone else changed this step just before you marked it complete. Look at it again, then mark it."
   zh-TW: "在你標記完成之前，其他人剛變更了此步驟。請再次查看後再標記。"
-  zh-CN: "在您标记完成之前，其他人刚更改了此步骤。请再次查看后再标记。"
+  zh-CN: "在你标记完成之前，其他人刚更改了此步骤。请再次查看后再标记。"
   de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als abgeschlossen markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
   es: "Otra persona cambió este paso justo antes de que usted lo marcara como completado. Revíselo de nuevo y márquelo después."
   pt-BR: "Outra pessoa alterou esta etapa pouco antes de você marcá-la como concluída. Confira de novo e depois marque."
@@ -1024,7 +1024,7 @@ project.setup_same_person:
 project.setup_order:
   en: The preparer must sign off before the reviewer
   zh-TW: 編製者必須先於覆核者簽核
-  zh-CN: 编制人必须先于复核人签核
+  zh-CN: 编制者必须先于复核者签核
   de: Der Ersteller muss vor dem Prüfer abzeichnen
   es: El preparador debe firmar antes que el revisor
   pt-BR: O preparador deve assinar antes do revisor
@@ -2129,7 +2129,7 @@ project.setup_numbers_own:
 project.setup_numbers_desc:
   en: "Everyone in the project sees and types them like this, whatever their computer uses. A report of the project asks before it changes. Copies for a spreadsheet are written as on your computer."
   zh-TW: "專案中的每個人都會以這種寫法檢視和輸入，不受各自電腦設定影響。專案的報告在變更前會先詢問。複製到試算表的內容則依你電腦的寫法。"
-  zh-CN: "项目中的每个人都以这种写法查看和输入，不受各自电脑设置影响。项目的报告在更改前会先询问。复制到电子表格的内容则按您电脑的写法。"
+  zh-CN: "项目中的每个人都以这种写法查看和输入，不受各自电脑设置影响。项目的报告在更改前会先询问。复制到电子表格的内容则按你电脑的写法。"
   de: "Alle im Projekt sehen und schreiben sie so, unabhängig vom eigenen Computer. Ein Bericht des Projekts fragt, bevor er sich ändert. Kopien für eine Tabellenkalkulation folgen Ihrem Computer."
   es: "Todos en el proyecto los ven y los escriben así, use lo que use su equipo. Un informe del proyecto pregunta antes de cambiar. Las copias para una hoja de cálculo se escriben como en su equipo."
   pt-BR: "Todos no projeto os veem e digitam assim, seja qual for o padrão do computador. Um relatório do projeto pergunta antes de mudar. As cópias para uma planilha são escritas como no seu computador."
@@ -3150,7 +3150,7 @@ project.preview_members:
 project.preview_open_users:
   en: People in the file now
   zh-TW: 目前開啟檔案的人
-  zh-CN: 当前在文件中的人数
+  zh-CN: 当前打开文件的人
   de: Personen gerade in der Datei
   es: Personas ahora en el archivo
   pt-BR: Pessoas no arquivo agora
@@ -3405,7 +3405,7 @@ project.rule_action:
 project.rule_targets:
   en: "Steps and groups"
   zh-TW: "步驟與群組"
-  zh-CN: "步骤和组"
+  zh-CN: "步骤和分组"
   de: "Schritte und Gruppen"
   es: "Pasos y grupos"
   pt-BR: "Etapas e grupos"
@@ -3558,7 +3558,7 @@ project.rule_hide:
 project.rule_need_target:
   en: "Choose at least one step, group or tag for the rule."
   zh-TW: "請為規則選擇至少一個步驟、群組或標籤。"
-  zh-CN: "请为规则选择至少一个步骤、组或标签。"
+  zh-CN: "请为规则选择至少一个步骤、分组或标签。"
   de: "Wählen Sie mindestens einen Schritt, eine Gruppe oder ein Tag für die Regel."
   es: "Elija al menos un paso, grupo o etiqueta para la regla."
   pt-BR: "Escolha pelo menos uma etapa, um grupo ou uma etiqueta para a regra."
@@ -4137,7 +4137,7 @@ project.rule_tags:
 project.menu_sign_as:
   en: Sign as %{role}
   zh-TW: 以%{role}簽核
-  zh-CN: 以%{role}签署
+  zh-CN: 以%{role}签核
   de: Als %{role} abzeichnen
   es: Firmar como %{role}
   pt-BR: Assinar como %{role}
@@ -4155,7 +4155,7 @@ project.menu_sign_as:
 project.menu_unsign_as:
   en: Clear %{role} sign-off
   zh-TW: 清除%{role}簽核
-  zh-CN: 清除%{role}签署
+  zh-CN: 清除%{role}签核
   de: "Abzeichnung als %{role} entfernen"
   es: Quitar la firma de %{role}
   pt-BR: Remover a assinatura de %{role}
@@ -4173,7 +4173,7 @@ project.menu_unsign_as:
 project.status_signed_by:
   en: Signed by %{who}
   zh-TW: 由%{who}簽核
-  zh-CN: 由%{who}签署
+  zh-CN: 由%{who}签核
   de: Abgezeichnet von %{who}
   es: Firmado por %{who}
   pt-BR: Assinado por %{who}
@@ -4191,7 +4191,7 @@ project.status_signed_by:
 project.sign_rules:
   en: Sign-off rules
   zh-TW: 簽核規則
-  zh-CN: 签署规则
+  zh-CN: 签核规则
   de: Abzeichnungsregeln
   es: Reglas de firma
   pt-BR: Regras de assinatura
@@ -4300,7 +4300,7 @@ project.sign_rules_import:
 project.sign_rules_exported:
   en: Sign-off rules saved to %{path}
   zh-TW: 簽核規則已存到 %{path}
-  zh-CN: 签署规则已保存到 %{path}
+  zh-CN: 签核规则已保存到 %{path}
   de: Abzeichnungsregeln gespeichert unter %{path}
   es: Reglas de firma guardadas en %{path}
   pt-BR: Regras de assinatura salvas em %{path}
@@ -4318,7 +4318,7 @@ project.sign_rules_exported:
 project.sign_rules_bad:
   en: That file is not a sign-off rule set.
   zh-TW: 這個檔案不是簽核規則。
-  zh-CN: 这个文件不是签署规则。
+  zh-CN: 这个文件不是签核规则。
   de: Diese Datei ist kein Satz von Abzeichnungsregeln.
   es: Ese archivo no es un conjunto de reglas de firma.
   pt-BR: Esse arquivo não é um conjunto de regras de assinatura.
@@ -4607,7 +4607,7 @@ project.role_new:
 project.role_can:
   en: Who may sign as this role
   zh-TW: 誰可以擔任此角色簽核
-  zh-CN: 谁可以担任此角色签署
+  zh-CN: 谁可以担任此角色签核
   de: Wer in dieser Rolle abzeichnen darf
   es: Quién puede firmar con este rol
   pt-BR: Quem pode assinar nesta função
@@ -5135,7 +5135,7 @@ project.rule_need_value:
 project.rule_find:
   en: "Find a step, group or checklist"
   zh-TW: "尋找步驟、群組或檢查清單"
-  zh-CN: "查找步骤、组或清单"
+  zh-CN: "查找步骤、分组或检查清单"
   de: "Schritt, Gruppe oder Checkliste suchen"
   es: "Buscar un paso, grupo o lista"
   pt-BR: "Localizar etapa, grupo ou lista"
@@ -5237,7 +5237,7 @@ project.tag_delete_ask:
 project.tag_delete_items:
   en: "Files, folders, checklists, groups, steps and cells that have it: %{count}. They lose it."
   zh-TW: "有此標籤的檔案、資料夾、檢查清單、群組、步驟和儲存格：%{count}。標籤會從中移除。"
-  zh-CN: "有此标签的文件、文件夹、检查清单、组、步骤和单元格：%{count}。标签会从中移除。"
+  zh-CN: "有此标签的文件、文件夹、检查清单、分组、步骤和单元格：%{count}。标签会从中移除。"
   de: "Dateien, Ordner, Checklisten, Gruppen, Schritte und Zellen mit diesem Tag: %{count}. Sie verlieren es."
   es: "Archivos, carpetas, listas, grupos, pasos y celdas que la tienen: %{count}. La pierden."
   pt-BR: "Arquivos, pastas, listas, grupos, etapas e células que a têm: %{count}. Eles a perdem."
@@ -5407,7 +5407,7 @@ project.rule_circle_line:
 project.rule_circle_effect:
   en: "When all rules of a circle apply, the steps and groups in it stay visible. To break the circle, change or remove one of its rules."
   zh-TW: "當循環中的所有規則都成立時，其中的步驟和群組會保持顯示。若要打破循環，請變更或移除其中一條規則。"
-  zh-CN: "当循环中的所有规则都成立时，其中的步骤和组会保持显示。要打破循环，请更改或移除其中一条规则。"
+  zh-CN: "当循环中的所有规则都成立时，其中的步骤和分组会保持显示。要打破循环，请更改或移除其中一条规则。"
   de: "Wenn alle Regeln eines Kreises zutreffen, bleiben seine Schritte und Gruppen sichtbar. Um den Kreis aufzulösen, ändern oder entfernen Sie eine seiner Regeln."
   es: "Cuando se cumplen todas las reglas de un círculo, sus pasos y grupos siguen visibles. Para romper el círculo, cambie o quite una de sus reglas."
   pt-BR: "Quando todas as regras de um círculo se aplicam, suas etapas e grupos continuam visíveis. Para quebrar o círculo, altere ou remova uma das regras."

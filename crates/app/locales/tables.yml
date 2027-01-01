@@ -904,7 +904,7 @@ table.cell_locked:
 table.waits:
   en: "The checklist can't be written right now. Your change stays here, and Slide tries again by itself."
   zh-TW: "目前無法寫入檢查清單。你的變更會保留在這裡，Slide 會自動重試。"
-  zh-CN: "目前无法写入检查清单。您的更改会保留在此处，Slide 会自动重试。"
+  zh-CN: "目前无法写入检查清单。你的更改会保留在此处，Slide 会自动重试。"
   de: "Die Checkliste kann gerade nicht geschrieben werden. Ihre Änderung bleibt hier, und Slide versucht es von selbst noch einmal."
   es: "Ahora mismo no se puede escribir en la lista. Su cambio se queda aquí y Slide lo intenta de nuevo por sí solo."
   pt-BR: "Não é possível gravar a lista agora. Sua alteração fica aqui, e o Slide tenta de novo sozinho."
@@ -922,7 +922,7 @@ table.waits:
 table.cell_replaced:
   en: "The cell was changed to “%{value}” while you were writing in it. What you wrote has replaced that. Undo brings it back"
   zh-TW: "你輸入時，此儲存格已被變更為「%{value}」。你輸入的內容已取代它；使用「復原」可還原"
-  zh-CN: "您输入时，此单元格已被更改为“%{value}”。您输入的内容已替换它；使用“撤销”可恢复"
+  zh-CN: "你输入时，此单元格已被更改为“%{value}”。你输入的内容已替换它；使用“撤销”可恢复"
   de: "Die Zelle wurde auf „%{value}“ geändert, während Sie darin schrieben. Ihre Eingabe hat das ersetzt. „Rückgängig“ holt es zurück"
   es: "La celda se cambió a “%{value}” mientras usted escribía en ella. Lo que escribió lo ha reemplazado. Deshacer lo recupera"
   pt-BR: "A célula foi alterada para “%{value}” enquanto você escrevia nela. O que você escreveu substituiu esse valor. Desfazer o traz de volta"
@@ -1768,7 +1768,7 @@ table.builder_find:
 table.builder_none:
   en: "No function matches. Others that you know can still be typed."
   zh-TW: "沒有相符的函數。你仍可輸入其他已知的函數。"
-  zh-CN: "没有匹配的函数。您仍可输入其他已知的函数。"
+  zh-CN: "没有匹配的函数。你仍可输入其他已知的函数。"
   de: "Keine passende Funktion. Andere, die Sie kennen, können Sie trotzdem eintippen."
   es: "Ninguna función coincide. Puede escribir otras que conozca."
   pt-BR: "Nenhuma função corresponde. Você ainda pode digitar outras que conheça."

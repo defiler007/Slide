@@ -8092,7 +8092,7 @@ uninstall.step_reports:
 uninstall.reports_kept:
   en: "your templates and recovered reports stay there"
   zh-TW: "你的範本和復原的報告會留在該處"
-  zh-CN: "您的模板和恢复的报告会留在那里"
+  zh-CN: "你的模板和恢复的报告会留在那里"
   de: "Ihre Vorlagen und wiederhergestellten Berichte bleiben dort"
   es: "sus plantillas y los informes recuperados se quedan ahí"
   pt-BR: "seus modelos e os relatórios recuperados ficam lá"
