@@ -365,7 +365,7 @@ fn nothing_in_an_archived_project_is_changed() {
 
 #[test]
 fn each_change_is_a_line_in_the_history_with_who_did_it() {
-    for (name, work) in IN_LISTS.iter().chain(IN_PROJECT) {
+    let told = |(name, work): &Work| {
         let on = stage();
         let before = on.files();
         work(&on, &on.admin).unwrap_or_else(|error| panic!("{name}: {error:?}"));
@@ -379,7 +379,14 @@ fn each_change_is_a_line_in_the_history_with_who_did_it() {
             assert_eq!(event.name, on.admin.name, "{name}");
             assert!(event.at > 0, "{name}");
         }
-    }
+    };
+    // Each makes a project of its own: one after another they take long.
+    let works: Vec<&Work> = IN_LISTS.iter().chain(IN_PROJECT).collect();
+    std::thread::scope(|scope| {
+        for some in works.chunks(works.len().div_ceil(6)) {
+            scope.spawn(move || some.iter().for_each(|work| told(work)));
+        }
+    });
     // That these are refused above is not for what they are asked to do.
     for (name, work) in ORDER {
         let on = stage();

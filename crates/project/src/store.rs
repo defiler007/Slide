@@ -2440,6 +2440,9 @@ pub fn set_signoff(
 
 /// Adds or removes `actor`'s sign-off of role `sign_role` on `path`.
 ///
+/// The last sign-off of a locked checklist is only removed by who may unlock it. Where the project
+/// wants a reason for that it has to be unlocked first, for here nobody is asked for one.
+///
 /// # Errors
 ///
 /// Fails when the actor is not an approved member, the role is not allowed, or the file cannot be written.
@@ -2518,9 +2521,19 @@ pub fn set_sign_mark(
         // Signed again, so what was unlocked is locked again.
         file.unlocked.remove(&key);
     }
-    marks.retain(|mark| {
-        !(mark.account.eq_ignore_ascii_case(&actor.account) && sign_role_of(mark) == sign_role)
-    });
+    let is_own = |mark: &ItemSignOff| {
+        mark.account.eq_ignore_ascii_case(&actor.account) && sign_role_of(mark) == sign_role
+    };
+    // Without its last sign-off a checklist can be changed, as if it was unlocked.
+    if !on && was_locked && is_list_path(path) && marks.iter().all(is_own) {
+        if !signing::may_unlock(&project.state, actor, &marks) {
+            return Err(Error::UnlockRefused);
+        }
+        if project.state.policies.unlock_needs_reason {
+            return Err(Error::SignedLocked);
+        }
+    }
+    marks.retain(|mark| !is_own(mark));
     if on {
         marks.push(ItemSignOff {
             role: member.role,

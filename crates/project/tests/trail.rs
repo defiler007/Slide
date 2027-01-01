@@ -574,6 +574,9 @@ fn a_signed_checklist_is_not_opened_without_the_reason_that_is_asked_for() {
         cleared.is_err() || list_is_locked(&held.root, &held.list),
         "clearing the sign-off opened it, and nobody was asked why"
     );
+    unlock_checklist(&held.list, "a sum was wrong", &held.maria).unwrap();
+    set_sign_mark(&held.root, &held.list, &held.maria, "preparer", false).unwrap();
+    comment(&held.list, 0, "now it can be changed", &held.maria).unwrap();
 }
 
 #[test]
