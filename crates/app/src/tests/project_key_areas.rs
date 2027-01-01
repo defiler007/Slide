@@ -25,6 +25,12 @@ fn second_step<'a>(audit: &Audit, cx: &'a mut TestAppContext) -> &'a mut VisualT
     cx
 }
 
+/// How many steps there are, or `None` at the moment in which the file is being replaced.
+fn steps_left(list: &std::path::Path) -> Option<usize> {
+    let list = arke_project::load_checklist(list).ok()?;
+    Some(list.groups.iter().map(|group| group.steps.len()).sum())
+}
+
 fn of_setup(project: &arke_project::OpenProject) -> arke_project::ProjectPolicies {
     let project = arke_project::load_project(&project.root).unwrap();
     project.state.policies
@@ -51,7 +57,7 @@ fn delete_is_for_steps_only_where_the_keyboard_is(cx: &mut TestAppContext) {
     go(cx, &format!("step-{}", steps[1]));
     keys(cx, "delete");
     wait_for(cx, "the step is deleted", || {
-        step_ids(&audit.list).len() == steps.len() - 1
+        steps_left(&audit.list) == Some(steps.len() - 1)
     });
     assert!(!step_ids(&audit.list).contains(&steps[1]));
 }
@@ -72,7 +78,7 @@ fn delete_again_does_not_take_a_file(cx: &mut TestAppContext) {
     assert_eq!(step_ids(&audit.list), steps);
     keys(cx, "down down delete");
     wait_for(cx, "the step is deleted", || {
-        step_ids(&audit.list).len() == steps.len() - 1
+        steps_left(&audit.list) == Some(steps.len() - 1)
     });
     keys(cx, "delete");
     let_refresh(cx);

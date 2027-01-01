@@ -12769,6 +12769,7 @@ impl ProjectPane {
         };
         let who = actor(cx);
         let gone = path.clone();
+        let beside = self.row_beside(&gone);
         let shell = Arc::clone(&self.shell);
         let owner = crate::shell::window_ref(window);
         let name = item_name(&path);
@@ -12844,7 +12845,7 @@ impl ProjectPane {
                         pane.checklist = None;
                         pane.conflict = None;
                     }
-                    pane.select_beside(&gone);
+                    pane.select_beside(&gone, beside);
                     // Without a Recycle Bin it is gone, as the question before it said.
                     pane.notice = recycled.then(|| {
                         let said = t!("project.deleted_recycled");
