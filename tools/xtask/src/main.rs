@@ -568,11 +568,16 @@ fn release_version(channel: &str, args: &[String]) -> Result<String> {
             };
             Ok(format!("{next}-rc.{number}"))
         }
-        "nightly" => Ok(format!(
-            "{}-nightly.{}",
-            fmt_triple(next_version(&changes)?),
-            today()
-        )),
+        "nightly" => {
+            let next = fmt_triple(next_version(&changes)?);
+            // The day it was built, for a publish after midnight.
+            let day = value_of(args, "--number").unwrap_or_else(today);
+            ensure!(
+                day.len() == 8 && day.bytes().all(|b| b.is_ascii_digit()),
+                "invalid --number: {day} (a nightly's is its day, YYYYMMDD)"
+            );
+            Ok(format!("{next}-nightly.{day}"))
+        }
         other => bail!("unknown channel: {other} (stable, rc, nightly)"),
     }
 }
