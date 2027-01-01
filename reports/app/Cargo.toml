@@ -22,6 +22,7 @@ craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba8039
     "ui-app",
     "dialogs",
     "automation",
+    "color-ui",
     "gpu-startup",
     "print",
     "settings",

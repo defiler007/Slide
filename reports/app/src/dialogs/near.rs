@@ -26,6 +26,14 @@ pub(crate) fn open_near(
     near: &[PathBuf],
     how: &str,
 ) -> Result<Source, Option<String>> {
+    // The one that was chosen for the report comes before one that it only lies in, but as long as
+    // no cell is linked to it, any other will do.
+    let chosen = report.project.as_ref().filter(|_| tied.is_none());
+    if let Some(chosen) = chosen.filter(|chosen| near.contains(&chosen.path))
+        && let Ok(source) = Source::open(&chosen.path, Some(chosen.id.as_str()))
+    {
+        return Ok(source);
+    }
     let is_own = cell.is_some_and(Cell::is_of_project);
     let wanted = tied.or(report.project.as_ref().filter(|_| is_own));
     let found = Source::find(near, wanted.map(|project| project.id.as_str()));

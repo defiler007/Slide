@@ -458,7 +458,8 @@ impl WordApp {
         match after {
             AfterPick::OpenDocument { document } => {
                 let Some(path) = picked else { return Ok(json!({"cancelled": true})) };
-                let r = self.open_file(&path, Some(document));
+                // Changed for Slide Reports: it was `open_file`, which gives it a window of its own.
+                let r = self.open_here(&path, Some(document));
                 self.finish_document_pick(&path, r)
             }
             AfterPick::Picture => {

@@ -14,6 +14,8 @@ use crate::joint::reason;
 
 /// What a dialog says until the project is there.
 pub(super) const READING: &str = "The project is still being read.";
+/// The same of a list of projects.
+pub(super) const READING_LIST: &str = "The projects are still being looked for.";
 
 /// How long a dialog waits before it opens without the project. Most are read by then, and it does
 /// not open twice for the eye.

@@ -4,9 +4,12 @@
 
 //! The dialogs that make cells.
 
+pub(crate) mod bar;
+mod choose;
 mod field;
 mod functions;
 mod insert;
+mod looks;
 mod moved;
 mod near;
 mod numbers;
@@ -16,6 +19,7 @@ mod source;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 
+use craft::color_ui::ui::{ColorPickerDialog, ColorPickerResult};
 use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{
     Dialog, DialogId, DialogOutput, DialogResult, DialogStack, Prompt, StackDialog, dialog_id,
@@ -24,26 +28,31 @@ use craft::ui::runtime::focus::Initial;
 use craft::ui::runtime::overlay::CloseReason;
 use craft::ui::sections::{DialogRole, FooterButton};
 use egui::{
-    Color32, Id, Painter, Rect, Response, RichText, ScrollArea, Stroke, StrokeKind, Ui, Vec2,
-    Visuals,
+    Id, Painter, Rect, Response, RichText, ScrollArea, Stroke, StrokeKind, Ui, Vec2, Visuals,
 };
 use reports_cells::{
-    BadEntry, BadFormula, Cell, ColorRule, Figure, Gone, Kind, Names, NumberStyle, Place,
+    BadEntry, BadFormula, Cell, Figure, Gone, Kind, Look, LookRule, Names, NumberStyle, Place,
     ProjectRef, Report, Shape, Shown, Standing, Tag, When, places_now, work_out_one,
 };
-use wordcraft_doc::Pos;
+use wordcraft_doc::{Pos, Rgb};
+use wordcraft_ui_egui::colors::Palette;
 
+pub(crate) use self::bar::{Bar, Deed};
+use self::choose::{Choice, OTHER};
 pub(crate) use self::insert::InsertDialog;
+use self::looks::Part;
 use self::near::open_near;
 pub(crate) use self::numbers::{ChecksDialog, NumbersDialog};
 use self::reading::{READING, Read, Reading};
 pub(crate) use self::source::Source;
-use crate::doc_cells::COLORS;
 use crate::joint::Overview;
+use crate::looks::COLORS;
 use crate::spoken;
 
 const SIZE: Vec2 = Vec2::new(620., 460.);
 const LOW: Vec2 = Vec2::new(620., 307.);
+/// For the properties of a cell, with its conditions.
+const HIGH: Vec2 = Vec2::new(620., 500.);
 
 /// A cell that was made or changed in a dialog.
 #[derive(Clone, Debug)]
@@ -287,7 +296,9 @@ const DECIMALS: u8 = 6;
 struct Condition {
     when: When,
     limit: String,
-    color: [u8; 3],
+    look: Look,
+    /// A style of one's own is being chosen.
+    is_custom: bool,
     /// How the limit that is kept is typed, and that limit. It stays as it is until another one is
     /// typed: read anew it could mean something else, as 0.1 does once the cell is in hundredths.
     held: Option<(String, String)>,
@@ -328,6 +339,12 @@ pub(crate) struct PropertiesDialog {
     /// Why there is no project, and what to do about it.
     trouble: String,
     worked: Option<Judged>,
+    /// The colors that are offered.
+    palette: Palette,
+    /// The condition, and the part of its look, that any other color is being chosen for.
+    picking: Option<(usize, Part)>,
+    /// The dialog for that, until it is shown.
+    picker: Option<ColorPickerDialog>,
 }
 
 /// What comes of the choices, which is only worked out again once they are others.
@@ -345,6 +362,7 @@ impl PropertiesDialog {
         tied: Option<&ProjectRef>,
         near: &[PathBuf],
         style: NumberStyle,
+        palette: Palette,
     ) -> Option<Self> {
         let cell = report.cell(id)?.clone();
         let reading = {
@@ -361,11 +379,12 @@ impl PropertiesDialog {
         field::begin_anew(ctx);
         // What the report knows by itself is there at once.
         let names = Names::new(&report, None, &style);
-        let conditions = cell.colors.iter().map(|rule| {
+        let conditions = cell.looks.iter().map(|rule| {
             let mut condition = Condition {
                 when: rule.when,
                 limit: String::new(),
-                color: rule.color,
+                look: rule.look,
+                is_custom: looks::is_custom(rule.look),
                 held: None,
             };
             condition.hold(id, &names, rule.limit.clone());
@@ -383,11 +402,31 @@ impl PropertiesDialog {
             reading: Some(reading),
             trouble: String::new(),
             worked: None,
+            palette,
+            picking: None,
+            picker: None,
         };
         if let Some(found) = Reading::wait(&mut out.reading) {
             out.set_source(found);
         }
         Some(out)
+    }
+
+    /// The dialog with all colors, once it is asked for.
+    pub(crate) const fn take_picker(&mut self) -> Option<ColorPickerDialog> {
+        self.picker.take()
+    }
+
+    /// Takes the color that was chosen there. Returns it, to offer it again.
+    pub(crate) fn picked(&mut self, result: &ColorPickerResult) -> Option<[u8; 3]> {
+        let (ix, part) = self.picking.take()?;
+        let condition = self.conditions.get_mut(ix)?;
+        let color = looks::picked(&mut condition.look, part, result);
+        let recent = &mut self.palette.recent;
+        let chosen = Rgb(color[0], color[1], color[2]);
+        recent.retain(|other| *other != chosen);
+        recent.insert(0, chosen);
+        Some(color)
     }
 
     /// The cell and what it says that it shows.
@@ -471,7 +510,7 @@ impl PropertiesDialog {
         for cell in &mut report.cells {
             if cell.id == self.cell.id {
                 cell.clone_from(&self.cell);
-                cell.colors.clear();
+                cell.looks.clear();
             }
         }
         report
@@ -481,7 +520,7 @@ impl PropertiesDialog {
     fn make(&self) -> Result<(Cell, Shown), String> {
         let mut report = self.changed();
         let mut cell = self.cell.clone();
-        cell.colors.clear();
+        cell.looks.clear();
         let snapshot = self.source.as_ref().map(|source| &source.snapshot);
         for (ix, condition) in self.conditions.iter().enumerate() {
             let limit = if condition.when == When::Empty {
@@ -502,10 +541,10 @@ impl PropertiesDialog {
                     ix + 1
                 ));
             }
-            cell.colors.push(ColorRule {
+            cell.looks.push(LookRule {
                 when: condition.when,
                 limit,
-                color: condition.color,
+                look: condition.look,
             });
         }
         let place = report.cells.iter_mut().find(|held| held.id == cell.id);
@@ -562,16 +601,7 @@ impl PropertiesDialog {
                     short(&shown.text)
                 };
                 ui.label("Shows:");
-                // On white, as on the page.
-                let [r, g, b] = shown.color.unwrap_or_default();
-                let text = RichText::new(text)
-                    .strong()
-                    .color(Color32::from_rgb(r, g, b));
-                egui::Frame::new()
-                    .fill(Color32::WHITE)
-                    .corner_radius(2)
-                    .inner_margin(egui::Margin::symmetric(6, 1))
-                    .show(ui, |ui| ui.label(text));
+                looks::preview(ui, text, shown.look);
             }
             Err(why) => {
                 spoken::fault(ui, why);
@@ -595,23 +625,24 @@ impl PropertiesDialog {
             "Must be filled in: it is marked in red while it is empty.",
         );
         ui.separator();
-        ui.label(RichText::new("Color by condition").strong());
+        ui.label(RichText::new("Style by condition").strong());
         ui.weak(
             "The first that holds counts. Compare with a number, a text or a cell: R2, or with = \
              before a cell of a checklist, =LOA!B1.",
         );
         ScrollArea::vertical()
             .auto_shrink([false, true])
-            .max_height(110.)
+            .max_height(150.)
             .show(ui, |ui| {
-                self.colors(ui);
+                self.looks(ui);
                 follow(ui);
             });
         if ui.button("Add condition").clicked() {
             self.conditions.push(Condition {
                 when: When::Below,
                 limit: "0".into(),
-                color: COLORS[0].1,
+                look: Look::of(COLORS[0].1),
+                is_custom: false,
                 held: None,
             });
         }
@@ -662,7 +693,7 @@ impl PropertiesDialog {
         }
     }
 
-    fn colors(&mut self, ui: &mut Ui) {
+    fn looks(&mut self, ui: &mut Ui) {
         let mut gone = None;
         for (ix, condition) in self.conditions.iter_mut().enumerate() {
             ui.horizontal_wrapped(|ui| {
@@ -690,27 +721,21 @@ impl PropertiesDialog {
                     .desired_width(120.);
                 let limit = ui.add_enabled(condition.when != When::Empty, limit);
                 call(&limit, "Compare with");
-                for (name, color) in COLORS {
-                    let [r, g, b] = color;
-                    // White on the color is read in a light and in a dark window.
-                    let is_on = condition.color == color;
-                    let ring = if is_on {
-                        egui::Stroke::new(2., ui.visuals().strong_text_color())
-                    } else {
-                        egui::Stroke::NONE
-                    };
-                    let chip = egui::Button::new(RichText::new(name).color(Color32::WHITE))
-                        .fill(Color32::from_rgb(r, g, b))
-                        .stroke(ring)
-                        .selected(is_on);
-                    if ui.add(chip).clicked() {
-                        condition.color = color;
-                    }
-                }
+                looks::chips(ui, &mut condition.look, &mut condition.is_custom);
                 if ui.button("Remove").clicked() {
                     gone = Some(ix);
                 }
             });
+            if condition.is_custom {
+                let wanted = ui.push_id(("custom", ix), |ui| {
+                    let row = |ui: &mut Ui| looks::custom(ui, &mut condition.look, &self.palette);
+                    ui.horizontal_wrapped(row).inner
+                });
+                if let Some(part) = wanted.inner {
+                    self.picking = Some((ix, part));
+                    self.picker = Some(looks::all_colors(&condition.look, part));
+                }
+            }
         }
         if let Some(gone) = gone {
             self.conditions.remove(gone);
@@ -735,7 +760,7 @@ impl StackDialog for PropertiesDialog {
             .buttons(footer("Change", is_good))
             .close_on_enter(is_good)
             .initial_focus(Initial::First)
-            .show(ui, |ui, _| body(ui, SIZE, |ui| self.body(ui)));
+            .show(ui, |ui, _| body(ui, HIGH, |ui| self.body(ui)));
         keys.close(
             ui.ctx(),
             &mut shown.output,
@@ -779,6 +804,8 @@ pub(crate) enum Chosen {
     },
     /// The project of the report is there now.
     Moved(ProjectRef),
+    /// The report is to have this project.
+    Tie(ProjectRef),
     /// To link the report to this project, in which it lies.
     Link(ProjectRef),
     /// To write numbers as the project does.
@@ -797,16 +824,25 @@ pub(crate) struct ProjectDialog {
     /// Where the project is, once that was chosen.
     folder: Option<Receiver<Option<PathBuf>>>,
     trouble: Option<String>,
+    /// Where the report is.
+    path: Option<PathBuf>,
+    /// The projects that it can be tied to, while they are offered.
+    choice: Option<Choice>,
 }
 
 impl ProjectDialog {
-    pub(crate) const fn new(overview: Overview) -> Self {
+    /// For the report at `path`.
+    pub(crate) fn new(ctx: &egui::Context, overview: Overview, path: Option<PathBuf>) -> Self {
+        let choice = overview.project.is_none();
+        let choice = choice.then(|| Choice::new(ctx, path.clone()));
         Self {
             is_waiting: !overview.is_read,
             overview,
             picked: None,
             folder: None,
             trouble: None,
+            path,
+            choice,
         }
     }
 
@@ -861,9 +897,15 @@ impl ProjectDialog {
             ui.add(egui::Label::new(path).selectable(true).wrap());
             self.find(ui);
             self.link(ui);
+            // With cells of it in the text the report can have no other.
+            if self.choice.is_some() && !self.overview.is_tied {
+                self.choose(ui);
+            } else if !self.overview.is_tied && ui.button(OTHER).clicked() {
+                self.choice = Some(Choice::new(ui.ctx(), self.path.clone()));
+            }
         } else {
-            ui.label("This report is not tied to a project yet.");
-            ui.weak("The first cell that is linked to a checklist ties it to that project.");
+            ui.label("This report is not tied to a project yet. Choose the one that it is about:");
+            self.choose(ui);
         }
         if let Some(trouble) = &self.trouble {
             spoken::fault(ui, trouble);
@@ -944,7 +986,8 @@ impl StackDialog for ProjectDialog {
         let close = FooterButton::new("Close".to_owned(), DialogRole::Cancel);
         let keys = Keys::new(ui.ctx());
         // The list of the cells needs room below what there is to say of the project.
-        let has_more = self.overview.is_away
+        let has_more = self.choice.is_some()
+            || self.overview.is_away
             || self.overview.around.is_some()
             || self.overview.others.is_some()
             || self.overview.to_check + self.overview.codes > 0;
@@ -958,7 +1001,7 @@ impl StackDialog for ProjectDialog {
         if let Some(picked) = self.picked.take_if(|picked| {
             matches!(
                 picked,
-                Chosen::Go(_) | Chosen::GoTo(_) | Chosen::Switch | Chosen::Check
+                Chosen::Go(_) | Chosen::GoTo(_) | Chosen::Switch | Chosen::Check | Chosen::Tie(_)
             )
         }) {
             return Some(DialogResult::Ok(Some(picked)));

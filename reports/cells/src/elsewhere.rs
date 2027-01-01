@@ -14,7 +14,7 @@ use arke_project::{DATA_DIR, find_project_root, is_formula};
 
 use crate::links::{Piece, link_to, with_each};
 use crate::places::places_now;
-use crate::record::{ColorRule, Kind, ProjectRef, Report, Tag};
+use crate::record::{Kind, LookRule, ProjectRef, Report, Tag};
 use crate::source::{Snapshot, head};
 
 /// A tag that no project has. The number of one that is missing may be that of another tag there.
@@ -173,7 +173,7 @@ impl Report {
                     None => is_whole = false,
                 },
             }
-            for ColorRule { limit, .. } in &mut cell.colors {
+            for LookRule { limit, .. } in &mut cell.looks {
                 if is_formula(limit) {
                     let (here, is_good) = here.formula(limit);
                     *limit = here;

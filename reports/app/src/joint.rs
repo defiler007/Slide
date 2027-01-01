@@ -17,9 +17,9 @@ use reports_cells::{
     Shown, Tag, Update, Value, may_read, read_last, share_of,
 };
 use wordcraft_doc::{CharProps, Document, InlineObject, PartKind, Pos, StoryRef};
-use wordcraft_engine::Session;
 use wordcraft_engine::layout::ViewMode;
 use wordcraft_engine::layout::hit::Caret;
+use wordcraft_engine::{Selection, Session};
 use wordcraft_geom::Rect as PageRect;
 use wordcraft_ui_egui::{WordApp, canvas};
 
@@ -28,7 +28,7 @@ use crate::known::Known;
 use crate::numbers::{Check, Typed};
 use crate::spoken::Told;
 use crate::totals::Left;
-use crate::{commands, doc_cells, network, opened, totals};
+use crate::{commands, doc_cells, looks, network, opened, recent, totals};
 
 const LINKED: Color32 = Color32::from_rgba_premultiplied(8, 22, 40, 40);
 const WORKED_OUT: Color32 = Color32::from_rgba_premultiplied(8, 32, 14, 40);
@@ -110,6 +110,8 @@ type Followed = (u64, Option<PathBuf>, Report);
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Overview {
     pub(crate) project: Option<ProjectRef>,
+    /// Some of what is in the text comes from it, so the report can have no other.
+    pub(crate) is_tied: bool,
     /// All cells are worked out, so there is nothing more to come.
     pub(crate) is_read: bool,
     pub(crate) cells: usize,
@@ -168,10 +170,21 @@ pub(crate) const fn reason(gone: Gone) -> &'static str {
     }
 }
 
+/// A click on a cell of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Clicked {
+    /// It is selected now.
+    Once,
+    /// It is to be opened.
+    Twice { is_locked: bool },
+}
+
 /// A cell on the screen.
 #[derive(Clone, Debug, PartialEq)]
 struct Mark {
     rect: Rect,
+    /// Which cell it is, and where in the text. None for a total of a table.
+    cell: Option<(String, Pos)>,
     /// From where to where the lines of the same cell right above and below it go: there it has no
     /// border, so that a cell on many lines looks like one.
     joins: [Option<Rangef>; 2],
@@ -329,7 +342,9 @@ impl Joint {
         };
         let numbers = tied.style(&self.style);
         let (left, codes) = self.to_check(doc, &numbers);
+        let report = tied.followed.as_ref().map(|(.., report)| report);
         Overview {
+            is_tied: report.is_some_and(|report| doc_cells::tied(doc, report, None).is_some()),
             numbers,
             others: tied.numbers.filter(|others| *others != numbers),
             to_check: left.len(),
@@ -482,8 +497,14 @@ impl Joint {
                 .as_ref()
                 .is_some_and(|held| held.1 == session.path);
         let is_fresh = std::mem::take(&mut tied.is_fresh);
+        if let (Some(root), Some(project)) = (&tied.root, tied.project()) {
+            recent::note(&ProjectRef {
+                path: root.clone(),
+                ..project.clone()
+            });
+        }
         if is_same && !is_fresh {
-            doc_cells::keep_plain(session, &mut tied.waiting);
+            looks::keep_plain(session, &mut tied.waiting);
             return;
         }
         let was = (self.seen.map(|(id, _)| id), tied.trouble.clone());
@@ -503,7 +524,7 @@ impl Joint {
             let is_told = std::mem::replace(&mut tied.loss, loss) == loss && from == session.path;
             said = loss.filter(|_| !is_first && !is_told).map(str::to_owned);
         }
-        doc_cells::keep_plain(session, &mut tied.waiting);
+        looks::keep_plain(session, &mut tied.waiting);
         said = said
             .or_else(|| tied.news(&self.places))
             .or_else(|| tied.left_news());
@@ -533,6 +554,47 @@ impl Joint {
         let tied = self.tied.get(&now.0);
         let at = at.map(|id| (now.0, id));
         self.told.tell(ctx, at, |id| tied?.told(id));
+    }
+
+    /// Once after each frame: selects the cell on the page that was clicked. For the word processor
+    /// a cell is a character, and a click on it only puts the caret on one of its sides.
+    pub(crate) fn click(&self, app: &mut WordApp, ctx: &egui::Context) -> Option<Clicked> {
+        let click = app.canvas.text_click.take()?;
+        if click.has_modifier || click.clicks > 2 {
+            return None;
+        }
+        let Marks { view, mut cells } = self.marks(app, ctx, app.active_viewport())?;
+        let under = cells.iter().rfind(|mark| mark.rect.contains(click.from))?;
+        let cell = under.cell.clone()?;
+        // From one line of it to another is a click too: part of a cell cannot be selected.
+        cells.retain(|mark| mark.cell.as_ref() == Some(&cell));
+        let (id, from) = cell;
+        // While a header is edited the text is out of reach, and the other way round.
+        let is_in_reach = app.session.sel.focus.story == from.story;
+        if !is_in_reach || !cells.iter().any(|mark| mark.rect.contains(click.to)) {
+            return None;
+        }
+        let mut to = from.clone();
+        to.off += doc_cells::MARK;
+        // The view goes to where the selection ends, and is not to move away from the mouse.
+        let last = cells.last();
+        let is_whole = last.is_some_and(|last| last.rect.bottom() <= view.bottom());
+        let (anchor, focus) = if is_whole { (from, to) } else { (to, from) };
+        app.session.set_selection(Selection { anchor, focus });
+        Some(if click.clicks == 2 {
+            let is_locked = self.here().is_some_and(|tied| tied.is_locked(&id));
+            Clicked::Twice { is_locked }
+        } else {
+            Clicked::Once
+        })
+    }
+
+    /// Where the cells are in the first window, in the order of the text.
+    #[cfg(test)]
+    pub(crate) fn rects(&self, app: &mut WordApp, ctx: &egui::Context) -> Vec<Rect> {
+        let marks = self.marks(app, ctx, ViewportId::ROOT);
+        let marks = marks.map_or_default(|marks| marks.cells);
+        marks.into_iter().map(|mark| mark.rect).collect()
     }
 
     /// Once after each frame: marks the cells on the page. Nothing of it is in the document.
@@ -648,6 +710,7 @@ impl Joint {
                     previous = Some(cells.len());
                     cells.push(Mark {
                         rect,
+                        cell: what.ok().map(|id| (id.clone(), from.clone())),
                         joins: [above, None],
                         fill,
                         border,
@@ -1102,6 +1165,7 @@ impl Tied {
         for cell in &mut bare.cells {
             cell.last = Held::default();
             cell.plain.clear();
+            cell.worn = None;
             cell.label.clear();
         }
         let followed = (session.document_id(), session.path.clone(), bare);
@@ -1254,7 +1318,7 @@ mod tests {
             gone_at: at.map(str::to_owned),
             hidden: false,
             missing: false,
-            color: None,
+            look: None,
         }
     }
 

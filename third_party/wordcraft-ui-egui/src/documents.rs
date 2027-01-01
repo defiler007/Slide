@@ -151,6 +151,27 @@ impl WordApp {
         self.run("file.open", json!({"path": path}))
     }
 
+    /// Open the file at `path` in the place of the document that the window shows: the user chose it with File › Open or
+    /// from the recent files there. What is not saved in that one is asked about first, and it stays if that is cancelled
+    /// or the file cannot be opened. A file that is open already comes forward in its own window, and a document that
+    /// another window shows too stays there, with the file in a window of its own. Added for Slide Reports.
+    pub fn open_here(&mut self, path: &str, into: Option<u64>) -> Result<Value, String> {
+        if let Some(id) = into
+            && id != self.session.document_id()
+            && self.session.is_open(id)
+        {
+            self.show_document(id)?;
+        }
+        let is_kept = !self.has_document()
+            || self.session.is_untouched_blank()
+            || self.other_window_on_document().is_some()
+            || self.session.find_open(std::path::Path::new(path)).is_some();
+        if is_kept {
+            return self.open_file(path, None);
+        }
+        self.run("file.open", json!({"path": path, "inPlaceOf": self.session.document_id()}))
+    }
+
     /// Open a file the platform hands the app: one named on the command line (a double-click in
     /// the file manager, the shell's Open verb) or sent by the Finder. A Word template (`.dotx`,
     /// `.dotm`, `.dot`) starts a new, untitled document based on it, as Word's default verb for a

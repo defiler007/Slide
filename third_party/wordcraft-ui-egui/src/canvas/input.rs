@@ -286,6 +286,8 @@ impl CanvasTool for PageTextTool<'_> {
         }
         let hf_zone = self.hf_zone(page, y);
         let hf_enter = enters_header_footer(self.app, story, hf_zone);
+        // For Slide Reports: see `TextClick`.
+        self.app.canvas.text_press = Some((pointer.pos, mods.any()));
         handle_primary_press(self.app, &pp, mods, hf_zone, hf_enter);
         // A press in the header or footer band keeps the gesture: its release decides a double-click there
         // (`handle_completed_click` enters the header or footer), and a tool that is done gets no release.
@@ -311,6 +313,7 @@ impl CanvasTool for PageTextTool<'_> {
     fn release(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
         let layout = self.layout.clone();
         let selected = self.app.canvas.dragging;
+        let pressed = self.app.canvas.text_press.take();
         if let Some(g) = self.app.canvas.object_gesture.take() {
             // `false`: a click on the text under a Behind Text object, finished as a text click below.
             if g.release(self.app, &layout, self.body, pointer, cx) {
@@ -321,6 +324,8 @@ impl CanvasTool for PageTextTool<'_> {
             }
         }
         if let Some((page, x, y, clicks)) = self.pointer_at(pointer.pos, pointer.clicks) {
+            self.app.canvas.text_click =
+                pressed.map(|(from, has_modifier)| super::TextClick { from, to: pointer.pos, clicks: pointer.clicks, has_modifier });
             let story = self.app.session.sel.focus.story;
             let pp = PagePointer { layout: &layout, page, x, y, story, clicks };
             let completed = handle_completed_click(self.app, &pp);
@@ -349,6 +354,7 @@ impl CanvasTool for PageTextTool<'_> {
         if let Some(g) = self.app.canvas.object_gesture.take() {
             g.cancel(self.app);
         }
+        self.app.canvas.text_press = None;
         self.app.canvas.dragging = false;
         self.app.canvas.column_drag = None;
         self.app.canvas.unit_drag = None;

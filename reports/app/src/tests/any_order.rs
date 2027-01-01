@@ -171,7 +171,7 @@ fn change_nothing(window: &mut Window, done: &[String]) {
     // What each cell is, without what it shows.
     let own = |window: &Window| {
         let cells = held(window).cells.into_iter();
-        let cells = cells.map(|cell: Cell| (cell.id, cell.kind, cell.shape, cell.colors));
+        let cells = cells.map(|cell: Cell| (cell.id, cell.kind, cell.shape, cell.looks));
         cells.collect::<Vec<_>>()
     };
     let before = own(window);

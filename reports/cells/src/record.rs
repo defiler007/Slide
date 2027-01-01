@@ -231,13 +231,16 @@ pub struct Cell {
     /// It must not stay empty.
     #[serde(default, skip_serializing_if = "is_false")]
     pub required: bool,
-    /// Its colors. The first whose condition holds is shown.
+    /// Its looks under conditions. The first whose condition holds is shown.
+    #[serde(default, rename = "colors", skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<LookRule>,
+    /// The look of its text at each of its places, in the words of the document, while one of
+    /// `looks` is there instead.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub colors: Vec<ColorRule>,
-    /// The color of its text at each of its places, in the words of the document, while one of
-    /// `colors` is there instead.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub plain: Vec<String>,
+    pub plain: Vec<serde_json::Value>,
+    /// The one of `looks` that is there now. It tells what someone chose meanwhile from that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worn: Option<Look>,
     /// What it showed last.
     #[serde(default)]
     pub last: Held,
@@ -253,19 +256,20 @@ impl Cell {
             shape: None,
             locked: false,
             required: false,
-            colors: Vec::new(),
+            looks: Vec::new(),
             plain: Vec::new(),
+            worn: None,
             last: Held::default(),
         }
     }
 
-    /// Its formula, and those of its colors.
+    /// Its formula, and those of its conditions.
     fn formulas(&self) -> impl Iterator<Item = &str> {
         let own = match &self.kind {
             Kind::Formula { formula } => Some(formula.as_str()),
             Kind::Link { .. } => None,
         };
-        let limits = self.colors.iter().map(|rule| rule.limit.as_str());
+        let limits = self.looks.iter().map(|rule| rule.limit.as_str());
         own.into_iter()
             .chain(limits.filter(|limit| is_formula(limit)))
     }
@@ -298,16 +302,57 @@ const fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// A color that the text of a cell has under a condition.
+/// How the text of a cell looks under a condition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is there or not, whatever the others are"
+)]
+pub struct Look {
+    /// The color of the text: red, green and blue.
+    pub color: [u8; 3],
+    /// The color behind it. Without one, that is as it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<[u8; 3]>,
+    /// It is bold. If not, this is as it was, and so are the others.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bold: bool,
+    /// It is italic.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub italic: bool,
+    /// It is underlined.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub underline: bool,
+    /// It is struck through.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub strike: bool,
+}
+
+impl Look {
+    /// Nothing but another color.
+    pub const fn of(color: [u8; 3]) -> Self {
+        Self {
+            color,
+            fill: None,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+        }
+    }
+}
+
+/// A look that the text of a cell has under a condition.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ColorRule {
+pub struct LookRule {
     /// How its value has to be to the limit.
     pub when: When,
     /// The limit, as [`read_limit`](crate::read_limit) returns it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub limit: String,
-    /// Red, green and blue.
-    pub color: [u8; 3],
+    /// What it looks like then.
+    #[serde(flatten)]
+    pub look: Look,
 }
 
 /// How a value is to a limit.

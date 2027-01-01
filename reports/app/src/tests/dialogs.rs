@@ -5,9 +5,12 @@
 //! The dialogs that make and change cells, from the button on the ribbon to the text of the report.
 
 use arke_project::{TableEdit, edit_table};
+use craft::color_ui::ui::{ColorPickerDialog, PickedColor};
+use craft::theme::Srgba;
 use egui::Key;
-use reports_cells::{DateOrder, Kind, NumberStyle, Report, Shape, When, link_to};
+use reports_cells::{DateOrder, Kind, Look, LookRule, NumberStyle, Report, Shape, When, link_to};
 use serde_json::json;
+use wordcraft_doc::Rgb;
 
 use crate::commands::PUT;
 use crate::dialogs::reading::hold;
@@ -319,7 +322,7 @@ fn properties_change_how_a_cell_looks_and_behaves() {
     let mut window = report_of(&client);
     window.link("2400");
     window.ask(PROPERTIES);
-    assert!(window.shows("Shows:") && window.shows("Color by condition"));
+    assert!(window.shows("Shows:") && window.shows("Style by condition"));
     assert!(window.is_on("As in the checklist"));
     // What it is called, and what it is linked to.
     assert!(window.shows("Cell ID:") && window.shows("R1") && window.shows("=LOA!B1"));
@@ -336,10 +339,13 @@ fn properties_change_how_a_cell_looks_and_behaves() {
     let cell = held(&window).cells.remove(0);
     assert_eq!(cell.shape, Some(Shape::Number(2)));
     assert!(cell.locked && cell.required);
-    let [rule] = cell.colors.as_slice() else {
-        panic!("{:?}", cell.colors)
+    let [rule] = cell.looks.as_slice() else {
+        panic!("{:?}", cell.looks)
     };
-    assert_eq!((rule.when, rule.color), (When::Below, [1, 119, 54]));
+    assert_eq!(
+        (rule.when, rule.look),
+        (When::Below, Look::of([1, 119, 54]))
+    );
     window.wait_for("2.400,00");
 
     // All of it is there the next time, as it was typed.
@@ -350,9 +356,103 @@ fn properties_change_how_a_cell_looks_and_behaves() {
     window.click("Percent");
     window.click("Change");
     let cell = held(&window).cells.remove(0);
-    assert!(cell.colors.is_empty());
+    assert!(cell.looks.is_empty());
     assert_eq!(cell.shape, Some(Shape::Percent(2)));
     window.wait_for("240.000,00%");
+}
+
+#[test]
+fn a_condition_can_have_a_style_of_its_own() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    window.link("2400");
+    window.ask(PROPERTIES);
+    window.click("Add condition");
+    window.click_field(0);
+    window.write_over("3000");
+    assert!(window.is_on("Red") && !window.has("Bold"));
+    window.click("Custom…");
+    assert!(!window.is_on("Red") && window.is_on("Custom…"));
+    window.click("Bold");
+    window.click("Underline");
+    // Any color at all, for the text and behind it.
+    window.click("Text color #C10103");
+    window.click("Black");
+    window.click("Fill color No Color");
+    window.click("More Colors…");
+    let ctx = window.ctx.clone();
+    let host = window.app.word.dialog_host_mut();
+    let picker = host.get_mut::<ColorPickerDialog>().unwrap();
+    picker.set_color(PickedColor::rgb(Srgba::rgb(1., 0.8, 0.)));
+    assert!(host.confirm::<ColorPickerDialog>(&ctx));
+    window.settle();
+    assert!(window.has("Fill color #FFCC00"));
+    assert_eq!(window.app.word.ui.recent_colors, ["FFCC00"]);
+    window.click("Change");
+    let look = Look {
+        fill: Some([255, 204, 0]),
+        bold: true,
+        underline: true,
+        ..Look::of([0, 0, 0])
+    };
+    assert_eq!(held(&window).cells[0].looks[0].look, look);
+    window.wait("the style", |window| {
+        held(window).cells[0].worn == Some(look)
+    });
+
+    // It is there the next time, and a color with a button takes its place.
+    window.ask(PROPERTIES);
+    assert!(window.is_on("Custom…") && window.is_on("Bold") && !window.is_on("Italic"));
+    window.click("Green");
+    assert!(window.is_on("Green") && !window.has("Bold"));
+    window.click("Change");
+    window.wait("the color", |window| {
+        held(window).cells[0].worn == Some(Look::of([1, 119, 54]))
+    });
+}
+
+#[test]
+fn a_style_is_kept_in_each_kind_of_file() {
+    let client = Client::new();
+    for name in ["Letter.slidereport", "Letter.docx", "Letter.odt"] {
+        let path = client.root.with_file_name(name);
+        let mut window = Window::new();
+        window.save_as(&client.report());
+        window.link("2400");
+        window.wait_for("2400");
+        let mut cell = held(&window).cells.remove(0);
+        let look = Look {
+            fill: Some([255, 204, 0]),
+            bold: true,
+            ..Look::of([10, 20, 30])
+        };
+        cell.looks = vec![LookRule {
+            when: When::Below,
+            limit: "3000".into(),
+            look,
+        }];
+        window.run(PUT, doc_cells::to_put(&cell, None, "2400", false));
+        window.wait("the style", |window| {
+            held(window).cells[0].worn == Some(look)
+        });
+        window.save_as(&path);
+        let mut window = window.again(&[&path]);
+        window.wait("the values", |window| window.overview().is_read);
+        let (_, at) = doc_cells::places(&window.app.word.session.doc).remove(0);
+        let look_of = |window: &Window| {
+            let para = window.app.word.session.doc.para_at(&at).unwrap();
+            para.props_of_char(at.off).clone()
+        };
+        let now = look_of(&window);
+        assert_eq!(now.shading, Some(Rgb(255, 204, 0)), "{name}");
+        assert_eq!(now.bold, Some(true), "{name}");
+        client.write("B1", "4000");
+        window.wait_for("4000");
+        let now = look_of(&window);
+        assert_eq!((now.color, now.shading), (None, None), "{name}");
+        assert_eq!(now.bold, None, "{name}");
+        client.write("B1", "2400");
+    }
 }
 
 #[test]
@@ -366,7 +466,7 @@ fn properties_can_be_chosen_before_the_project_is_read() {
     window.click_field(0);
     window.write_over(&format!("='{code}'!B1"));
     window.click("Change");
-    assert_eq!(held(&window).cells[0].colors.len(), 1);
+    assert_eq!(held(&window).cells[0].looks.len(), 1);
     // The cell of the condition goes, and another one is there now.
     let row = client.at("B1").row;
     let edits = [
@@ -400,7 +500,7 @@ fn properties_can_be_chosen_before_the_project_is_read() {
     window.click("Change");
     let cell = held(&window).cells.remove(0);
     assert!(cell.locked);
-    let limits: Vec<&str> = cell.colors.iter().map(|rule| rule.limit.as_str()).collect();
+    let limits: Vec<&str> = cell.looks.iter().map(|rule| rule.limit.as_str()).collect();
     let link = |place: &str| format!("=⟦{}⟧", link_to(&client.table, Some(&client.at(place))));
     assert_eq!(limits.len(), 2);
     assert!(
@@ -441,7 +541,7 @@ fn a_wrong_condition_is_said_and_stops_the_change() {
     window.click("Change");
     let cell = held(&window).cells.remove(0);
     let rules: Vec<_> = cell
-        .colors
+        .looks
         .iter()
         .map(|rule| (rule.when, rule.limit.as_str()))
         .collect();
@@ -461,7 +561,7 @@ fn a_limit_means_the_same_after_the_number_format_changed() {
     window.click_field(0);
     window.write_over("0,1");
     window.click("Change");
-    let limit = |window: &Window| held(window).cells[0].colors[0].limit.clone();
+    let limit = |window: &Window| held(window).cells[0].looks[0].limit.clone();
     assert_eq!(limit(&window), "0.1");
     window.ask(EDIT);
     window.click("12%");
@@ -649,5 +749,21 @@ fn there_is_something_to_edit_only_beside_a_cell() {
         assert!(done.is_err(), "{command}");
         window.settle();
         assert!(!window.has_dialog(), "{command}");
+    }
+}
+
+#[test]
+fn what_egui_draws_has_the_theme_of_the_window() {
+    let client = Client::new();
+    let mut window = report_of(&client);
+    for (theme, shown) in [
+        ("dark", egui::Theme::Dark),
+        ("light", egui::Theme::Light),
+        // The system of the tests has none.
+        ("system", egui::Theme::Light),
+    ] {
+        window.run("ui.theme", json!({"value": theme}));
+        window.settle();
+        assert_eq!(window.ctx.theme(), shown, "{theme}");
     }
 }

@@ -6,7 +6,7 @@
 
 use arke_project::{TableEdit, edit_table};
 use egui::{Event, Key, Modifiers};
-use reports_cells::{Shape, When};
+use reports_cells::{Look, Shape, When};
 use serde_json::json;
 
 use crate::doc_cells;
@@ -367,9 +367,9 @@ fn the_properties_are_changed_by_key() {
     let report = doc_cells::report(&window.app.word.session.doc).unwrap();
     let cell = &report.cells[0];
     assert_eq!((cell.shape, cell.locked), (Some(Shape::Number(2)), true));
-    let rule = &cell.colors[0];
+    let rule = &cell.looks[0];
     assert_eq!((rule.when, rule.limit.as_str()), (When::Above, "100"));
-    assert_eq!(rule.color, [1, 119, 54]);
+    assert_eq!(rule.look, Look::of([1, 119, 54]));
     assert_eq!(window.focused(), PAGE);
     window.write("!");
     window.wait_for("2.400,00!");

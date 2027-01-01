@@ -69,6 +69,14 @@ pub(super) fn set_caret(ctx: &Context, field: Id, at: usize) {
     state.store(ctx, field);
 }
 
+/// Selects all in a field.
+pub(super) fn select_all(ctx: &Context, field: Id, text: &str) {
+    let mut state = TextEdit::load_state(ctx, field).unwrap_or_default();
+    let all = CCursorRange::two(CCursor::new(0), CCursor::new(text.chars().count()));
+    state.cursor.set_char_range(Some(all));
+    state.store(ctx, field);
+}
+
 /// The text with `new` in place of some of its characters.
 pub(super) fn put_over(text: &str, at: Range<usize>, new: &str) -> String {
     let head: String = text.chars().take(at.start).collect();

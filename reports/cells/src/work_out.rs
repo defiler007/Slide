@@ -15,7 +15,7 @@ use arke_project::{
 use crate::links::{COLUMN, Piece, is_range, link_to, pieces, relinked, tags};
 use crate::names::{name_of, told};
 use crate::places::{Found, Standing, look_up, place_of_link};
-use crate::record::{Cell, ColorRule, Held, Kind, Report, Tag, Value, truth};
+use crate::record::{Cell, Held, Kind, Look, LookRule, Report, Tag, Value, truth};
 use crate::source::{Gone, Snapshot};
 use crate::tables::{list, literal, table};
 
@@ -44,8 +44,8 @@ pub struct Shown {
     pub hidden: bool,
     /// It must be filled in, and is not. What is hidden need not be.
     pub missing: bool,
-    /// The color of its text, if a condition for one holds.
-    pub color: Option<[u8; 3]>,
+    /// The look of its text, if a condition for one holds.
+    pub look: Option<Look>,
 }
 
 /// A cell of a checklist, or a few together, that is not there any more.
@@ -140,7 +140,7 @@ fn work_out_those(
             gone,
             hidden,
             missing: false,
-            color: None,
+            look: None,
         });
     }
     let book = with_tags(
@@ -162,7 +162,7 @@ fn work_out_those(
         let is_filled =
             !shown.held.value.is_blank() && !matches!(shown.held.value, Value::Fault(_));
         shown.missing = cell.required && !shown.hidden && !is_filled;
-        let holds = |(number, rule): &(usize, &ColorRule)| {
+        let holds = |(number, rule): &(usize, &LookRule)| {
             // Only formulas have results.
             let limit = if is_formula(&rule.limit) {
                 let limit = results.figure(HOST, &place(&limit_id(&cell.id, *number)));
@@ -172,8 +172,8 @@ fn work_out_those(
             };
             rule.when.holds(&shown.held.value, &limit)
         };
-        let rule = cell.colors.iter().enumerate().find(holds);
-        shown.color = rule.map(|(_, rule)| rule.color);
+        let rule = cell.looks.iter().enumerate().find(holds);
+        shown.look = rule.map(|(_, rule)| rule.look);
     }
     let old: Vec<_> = now
         .cells
@@ -347,7 +347,7 @@ fn steps(report: &Report, found: &[Found]) -> Vec<Step> {
         rows.push((cell.id.clone(), vec![held]));
     }
     for cell in &report.cells {
-        for (number, rule) in cell.colors.iter().enumerate() {
+        for (number, rule) in cell.looks.iter().enumerate() {
             let text = if is_formula(&rule.limit) {
                 tables.formula(&rule.limit)
             } else {
@@ -484,7 +484,7 @@ impl Report {
             }
             Kind::Link { .. } => {}
         }
-        for rule in &mut cell.colors {
+        for rule in &mut cell.looks {
             if is_formula(&rule.limit) {
                 rule.limit = relinked(&rule.limit, lost, &to.link);
             }

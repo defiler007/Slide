@@ -7,7 +7,7 @@ use std::sync::mpsc::channel;
 
 use arke_project::{TableEdit, edit_table};
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
-use reports_cells::{ColorRule, When, link_to};
+use reports_cells::{Look, LookRule, When, link_to};
 
 use super::*;
 use crate::commands::PUT;
@@ -444,10 +444,10 @@ fn an_old_report_is_shown_with_the_new_names_and_not_changed() {
         formula: formula.clone(),
     };
     let mut cell = Cell::new("old".into(), "=A1*2".into(), kind.clone());
-    cell.colors = vec![ColorRule {
+    cell.looks = vec![LookRule {
         when: When::Above,
         limit: "100".into(),
-        color: [193, 1, 3],
+        look: Look::of([193, 1, 3]),
     }];
     window.run(PUT, doc_cells::to_put(&cell, None, "4800", true));
     window.run("file.save", serde_json::json!({}));
@@ -457,7 +457,7 @@ fn an_old_report_is_shown_with_the_new_names_and_not_changed() {
     assert_eq!(window.text().trim_end(), "2400 5% 4800");
     assert!(!window.app.word.session.dirty);
     let after = held(&window).cells[2].clone();
-    assert_eq!((&after.kind, &after.colors), (&kind, &before.colors));
+    assert_eq!((&after.kind, &after.looks), (&kind, &before.looks));
     assert_eq!(after.label, "=R1*2");
     window.run("caret.docEnd", serde_json::json!({}));
     window.ask(EDIT);
@@ -622,7 +622,7 @@ fn a_condition_names_a_cell_of_a_checklist() {
     window.click("Change");
     let report = held(&window);
     assert_eq!(report.places.len(), 1);
-    assert!(report.cells[0].colors[0].limit.contains(&client.table));
+    assert!(report.cells[0].looks[0].limit.contains(&client.table));
     window.ask("slide.properties");
     assert_eq!(window.field(0), format!("={code}!B2*50000"));
 }

@@ -444,7 +444,8 @@ fn open_personal(app: &mut WordApp, path: &str) -> Result<(), String> {
 /// Open a file from the Recent list. A file that can't be opened (deleted, moved, unreadable)
 /// leaves File open so the list can say why, rather than closing it on a greyed-out window.
 pub(crate) fn open_recent(app: &mut WordApp, path: &str) -> Result<(), String> {
-    app.open_file(path, None)?;
+    // Changed for Slide Reports: it was `open_file`, which gives it a window of its own.
+    app.open_here(path, None)?;
     app.ui.backstage = false;
     Ok(())
 }

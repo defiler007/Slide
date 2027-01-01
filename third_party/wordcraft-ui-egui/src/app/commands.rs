@@ -457,6 +457,9 @@ impl WordApp {
             // Its HTML too when it has some (an equation as MathML, #816).
             crate::system_clipboard::put_result(self, ctx, v);
         }
+        if let Ok(v) = &r {
+            self.close_replaced(id, &params, v);
+        }
         // Another document is shown (not when Open only showed its picker): the window's state
         // for the one it showed is put aside.
         if self.session.document_id() != document {
@@ -598,6 +601,24 @@ impl WordApp {
             self.ui.backstage = false;
         }
         r
+    }
+
+    /// Closes the document that the file which `file.open` just opened takes the place of (see
+    /// [`WordApp::open_here`]), so that the window goes on with that file. Added for Slide Reports.
+    fn close_replaced(&mut self, id: &str, params: &Value, v: &Value) {
+        let Some(old) = params.get("inPlaceOf").and_then(Value::as_u64).filter(|_| id == "file.open") else { return };
+        let is_new = v.get("alreadyOpen").and_then(Value::as_bool) == Some(false) && old != self.session.document_id();
+        if !is_new || old != self.shown_document || !self.session.is_open(old) {
+            return;
+        }
+        // Don't Save says `force`. Without that, what nobody was asked about stays open.
+        let is_asked = params.get("force").and_then(Value::as_bool) == Some(true);
+        if !is_asked && (self.document_unsaved_by_id(old) || self.parked.get(&old).is_some_and(|p| panes::state_has_drafts(&p.comments))) {
+            return;
+        }
+        if let Err(e) = self.session.close_document(old) {
+            log::warn!("closing document {old}, which another took the place of: {e}");
+        }
     }
 
     /// Which file on disk the document is in, after `file.save`, `file.saveAs` or `file.open`.
@@ -1714,8 +1735,11 @@ fn flushes_comment_drafts(id: &str, params: &Value) -> bool {
 /// User commands that close the shown document: Close. New, Open, restoring a recovered copy,
 /// Envelopes, Labels, Finish & Merge and Print Documents open their document beside it (Open and restoring
 /// replace only an untouched blank document, which has nothing to lose).
+///
+/// Changed for Slide Reports: so does Open with `inPlaceOf` (see [`WordApp::open_here`]).
 pub(crate) fn discards_document(id: &str, params: &Value) -> bool {
     id == "file.close"
+        || (id == "file.open" && params.get("inPlaceOf").is_some())
         || (id == "ui.backstage"
             && params.get("page").and_then(Value::as_str) == Some("close")
             && params.get("value").and_then(Value::as_bool) != Some(false))

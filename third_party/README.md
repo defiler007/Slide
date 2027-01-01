@@ -1047,8 +1047,8 @@ are also in `reports/app/tests/long_cells.rs`. Not kept by `cargo xtask gpui-pat
 ## wordcraft-docx 0.22.0 and wordcraft-ui-egui 0.22.0
 
 The crate for Word files and the window of WordCraft, at the same revision and for the same program.
-Unchanged except for the menu of its cells, and its files, `.slidereport`, which are `.docx` files by
-another name:
+Unchanged except for what its cells need in the window, how a document is opened there, and its
+files, `.slidereport`, which are `.docx` files by another name:
 
 - `wordcraft-docx`: `src/lib.rs` `Flavor` is a type of its own, whose `from_ext` takes
   `slidereport` for a document. Saving and passwords go by it.
@@ -1064,6 +1064,14 @@ another name:
   them drawn for it: `icons/cellInsert.svg` and `icons/cellOptions.svg`.
 - `wordcraft-ui-egui`: the Formula window of a table suggests a sum over numbers with a decimal comma
   too (`src/dialogs/dialogs_layout/table.rs` `FormulaForm::read`).
+- `wordcraft-ui-egui`: it tells of a click on the text of a page (`src/canvas.rs` `TextClick`,
+  `src/canvas/input.rs`), so that one on a cell selects it and a double-click opens its dialog.
+- `wordcraft-ui-egui`: File › Open and the recent files open a document in the place of the one that
+  the window shows (`src/documents.rs` `open_here`, called in `src/file_dialogs.rs` and
+  `src/backstage.rs`; `src/app/commands.rs` `close_replaced`, `discards_document`). Upstream gives
+  each document a window of its own.
+- `wordcraft-ui-egui`: the program that embeds it can show a bar under the ribbon (`src/lib.rs`
+  `WordApp::under_ribbon`, `src/app.rs`, `src/app/frame.rs`, `src/window_ui.rs`): the formula bar.
 - `wordcraft-ui-egui`: `Cargo.toml` asks for zbus 5.19.3 (Linux only), as the 5.19.0 upstream names has
   known holes (RUSTSEC-2026-0740, RUSTSEC-2026-0741, RUSTSEC-2026-0752).
 - Where files lie: `wordcraft-ui-egui` has the fonts, the picture and the names of the contributors
@@ -1073,8 +1081,9 @@ What the engine lacks for them is in `reports/app/src/commands.rs` `save_with`. 
 `wordcraft-layout`: only `src` without its tests is kept, the revisions in `Cargo.toml` change with
 those in `reports/`, `patches/` has the changes against upstream's `crates/docx` and
 `crates/ui-egui`, and `cargo xtask gpui-patches` does not keep them. The tests are in
-`reports/app/src/tests/file_type.rs`, `reports/app/src/tests/keys.rs` and
-`reports/app/src/dialogs/moved/tests.rs`.
+`reports/app/src/tests/file_type.rs`, `reports/app/src/tests/keys.rs`,
+`reports/app/src/tests/cell_click.rs`, `reports/app/src/tests/open_here.rs`,
+`reports/app/src/tests/formula_bar.rs` and `reports/app/src/dialogs/moved/tests.rs`.
 
 ## gpui-pre 0.3.14
 

@@ -78,6 +78,19 @@ pub(crate) use story::{part_kind, text_box_host};
 /// Points on screen per document point at 100% (96 px per inch, like a word processor).
 pub const PX_PER_PT: f32 = SCREEN_POINTS_PER_POINT as f32;
 
+/// A press of the main button on the text of a page and its release, in points of the window. Added for Slide Reports.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextClick {
+    /// Where it was pressed.
+    pub from: Pos2,
+    /// Where it was let go.
+    pub to: Pos2,
+    /// 1 for a click, 2 for the second of a double-click.
+    pub clicks: u32,
+    /// A key such as Shift was held, so it does something else than put the caret there.
+    pub has_modifier: bool,
+}
+
 /// The pages the canvas showed in its last pass, for readers outside the pass (the control channel, the status bar,
 /// tests).
 #[derive(Clone, Debug)]
@@ -228,6 +241,11 @@ pub struct CanvasState {
     context_rows_went: Option<u64>,
     /// The right-click context menu is open (the mini toolbar stands down while it is).
     pub context_menu_open: bool,
+    /// The last press of the main button on the text of a page and its release, until someone takes it. For Slide
+    /// Reports, where a click on a cell selects all of it.
+    pub text_click: Option<TextClick>,
+    /// Where such a press is that is still held, and whether a modifier key was.
+    pub(crate) text_press: Option<(Pos2, bool)>,
     /// Where the open context menu is anchored: the framework keeps an anchor only for a context opening, and this menu opens by the app's one ask.
     pub(crate) context_menu_at: Option<Pos2>,
     /// Screen rect of the selection's first line, for the floating mini toolbar.
@@ -531,6 +549,8 @@ impl Default for CanvasState {
             context_basis: Default::default(),
             context_rows_went: None,
             context_menu_open: false,
+            text_click: None,
+            text_press: None,
             context_menu_at: None,
             mini_anchor: None,
             mini_dismissed: None,

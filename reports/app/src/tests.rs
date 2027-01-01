@@ -11,16 +11,19 @@
 )]
 
 mod any_order;
+mod cell_click;
 mod changed_file;
 mod dialogs;
 mod file_type;
 mod format_question;
 mod format_switch;
+mod formula_bar;
 mod further_starts;
 mod kept;
 mod keys;
 mod network;
 mod number_format;
+mod open_here;
 mod spoken;
 mod start;
 mod table_totals;

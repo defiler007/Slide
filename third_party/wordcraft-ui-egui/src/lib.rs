@@ -417,6 +417,9 @@ pub(crate) fn migrate_units(v: &mut Value) {
 /// The application.
 pub struct WordApp {
     pub session: Session,
+    /// Added for Slide Reports: what is shown in a bar under the ribbon of each window with a document, whose state is
+    /// the app's meanwhile. Without it there is no such bar.
+    pub under_ribbon: Option<std::rc::Rc<dyn Fn(&mut egui::Ui, &mut WordApp)>>,
     pub ui: prefs::Prefs,
     /// Shared like the recent list itself, so a change of agent access invalidates every window.
     pub(crate) recent_details: backstage::RecentDetails,

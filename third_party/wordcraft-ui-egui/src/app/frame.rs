@@ -133,6 +133,19 @@ impl WordApp {
             // As tall as the bar: a failure's line under the message puts Install below the first line, and a slot of
             // the default size (one options bar high) clips it, so a press on it reached nothing.
             .top(Slot::new("languagePack").size(SlotSize::Content).visible(language_packs::bar_offer(self)), |_| None, language_packs::pack_bar)
+            // Added for Slide Reports: a bar of the program that embeds this one. It has the default size, one options
+            // bar high, whatever is in it, so that the page stays where it is.
+            .top(
+                Slot::new("underRibbon").visible(self.under_ribbon.is_some() && self.has_document() && self.session.md_source.is_none()),
+                |_| None,
+                |ui, _cx, app: &mut WordApp| {
+                    if !stale(app)
+                        && let Some(show) = app.under_ribbon.clone()
+                    {
+                        show(ui, app);
+                    }
+                },
+            )
             .status(true, WordApp::status_bar_slot_version, chrome::status_bar::show)
             .body(|ui, cx, app: &mut WordApp| {
                 // The main window isn't moved or sized with the keyboard, so Alt+F7 and Alt+F8 pass on to Spelling and

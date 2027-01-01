@@ -19,10 +19,12 @@ mod gpu_limits;
 mod gpu_memory;
 mod joint;
 mod known;
+mod looks;
 mod network;
 mod numbers;
 mod opened;
 mod prefs;
+mod recent;
 mod region;
 mod running;
 mod spoken;
@@ -33,11 +35,14 @@ mod testing;
 mod tests;
 mod totals;
 
+use std::cell::RefCell;
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use craft::color_ui::ui::ColorPickerDialog;
 use craft::dialogs::service::{FilePanels, FileService};
 use craft::host::target::{Backend, ShellInfo};
 use craft::host::{Host, Wake};
@@ -52,19 +57,22 @@ use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed;
 use craft::window::restore::{self, Store};
 use craft::window::system::SystemWindows;
-use reports_cells::{NumberStyle, Snapshot, may_read};
+use reports_cells::{NumberStyle, ProjectRef, Report, Snapshot, may_read};
+use wordcraft_doc::Rgb;
 use wordcraft_engine::Session;
 use wordcraft_engine::io::file_stamp;
+use wordcraft_ui_egui::colors::{Palette, push_recent};
 use wordcraft_ui_egui::prefs::Prefs;
+use wordcraft_ui_egui::theme::Appearance;
 use wordcraft_ui_egui::{Services, WordApp};
 
 use brand::{About, NAME};
 use commands::Ask;
 use dialogs::{
-    ChecksDialog, Chosen, InsertDialog, Made, NumbersDialog, Overwrite, OverwriteDialog,
+    Bar, ChecksDialog, Chosen, Deed, InsertDialog, Made, NumbersDialog, Overwrite, OverwriteDialog,
     ProjectDialog, PropertiesDialog,
 };
-use joint::Joint;
+use joint::{Clicked, Joint};
 use running::Running;
 
 const APP_ID: &str = "slide.reports";
@@ -77,6 +85,8 @@ const QUIET: Duration = Duration::from_millis(1500);
 struct App {
     word: WordApp,
     joint: Joint,
+    /// The bar under the ribbon, which `word` shows in each of its windows.
+    bar: Rc<RefCell<Bar>>,
     about: About,
     style: NumberStyle,
     panels: FilePanels,
@@ -87,6 +97,15 @@ struct App {
     running: Option<Running>,
     /// When the last key was pressed.
     typed: Option<Instant>,
+}
+
+/// What a dialog for a cell has to know of the rest of the report.
+struct Around {
+    /// Where the report is, and its project was last.
+    near: Vec<PathBuf>,
+    style: NumberStyle,
+    /// The project that other cells are linked to.
+    tied: Option<ProjectRef>,
 }
 
 impl App {
@@ -119,6 +138,27 @@ impl App {
         }
     }
 
+    /// The dialogs and the bar are drawn by egui itself, which WordCraft tells nothing of the theme
+    /// that is chosen in its settings.
+    fn theme(&self, ctx: &egui::Context) {
+        let theme = match self.word.ui.theme {
+            Appearance::Light => egui::ThemePreference::Light,
+            Appearance::Dark => egui::ThemePreference::Dark,
+            Appearance::System => egui::ThemePreference::System,
+        };
+        let is_so = |options: &egui::Options| {
+            options.theme_preference == theme && options.fallback_theme == egui::Theme::Light
+        };
+        if !ctx.options(is_so) {
+            ctx.options_mut(|options| {
+                options.theme_preference = theme;
+                // As WordCraft does it where the system has none.
+                options.fallback_theme = egui::Theme::Light;
+            });
+            ctx.request_repaint();
+        }
+    }
+
     /// Opens the dialogs that were asked for, and does what they were answered.
     fn cells(&mut self, ctx: &egui::Context) {
         // Its settings can put the ribbon back as WordCraft has it, which knows no such tab.
@@ -136,6 +176,7 @@ impl App {
         self.about.step(&mut self.word);
         self.answered::<InsertDialog>();
         self.answered::<PropertiesDialog>();
+        self.any_color();
         self.numbers();
         let how = self.word.dialog_host_mut().take::<OverwriteDialog>();
         if let Some(DialogResult::Ok(how)) = how {
@@ -153,6 +194,22 @@ impl App {
             && let Some(dialog) = self.word.dialog_host_mut().get_mut::<ProjectDialog>()
         {
             dialog.say(why);
+        }
+    }
+
+    /// Shows all colors when they are wanted for a condition of a cell, and takes the chosen one.
+    fn any_color(&mut self) {
+        let host = self.word.dialog_host_mut();
+        let Some(dialog) = host.get_mut::<PropertiesDialog>() else {
+            return;
+        };
+        if let Some(picker) = dialog.take_picker() {
+            host.open(picker);
+        } else if let Some(DialogResult::Ok(result)) = host.take::<ColorPickerDialog>()
+            && let Some(dialog) = host.get_mut::<PropertiesDialog>()
+            && let Some([r, g, b]) = dialog.picked(&result)
+        {
+            push_recent(&mut self.word.ui.recent_colors, &Rgb(r, g, b).hex());
         }
     }
 
@@ -251,7 +308,7 @@ impl App {
                 let text = doc_cells::text_of(doc, cell);
                 (commands::PUT, doc_cells::to_put(held, None, text, false))
             }
-            Chosen::Moved(project) => {
+            Chosen::Moved(project) | Chosen::Tie(project) => {
                 let mut report = doc_cells::report(doc)?;
                 report.project = Some(project.clone());
                 (commands::TIE, serde_json::json!({"report": report}))
@@ -281,17 +338,14 @@ impl App {
             }
             return Ok(());
         }
-        let mut report = doc_cells::report(&session.doc)?;
-        report.order = Some(doc_cells::order(&session.doc, &report));
-        if let Some(tags) = self.joint.tags() {
-            report.tags = tags.to_vec();
-        }
+        let report = self.report()?;
         if ask == Ask::Project {
-            let dialog = ProjectDialog::new(self.joint.overview(&session.doc));
+            let overview = self.joint.overview(&session.doc);
+            let dialog = ProjectDialog::new(ctx, overview, session.path.clone());
             self.word.dialog_host_mut().open(dialog);
             return Ok(());
         }
-        let is_at = matches!(ask, Ask::Edit | Ask::Properties);
+        let is_at = matches!(ask, Ask::Edit | Ask::Formula | Ask::Properties);
         let held = is_at
             .then(|| doc_cells::at_caret(session))
             .flatten()
@@ -300,21 +354,20 @@ impl App {
         if is_at && held.is_none() {
             return Err("This cell has no source.".into());
         }
-        if ask == Ask::Edit && is_locked {
+        if matches!(ask, Ask::Edit | Ask::Formula) && is_locked {
             return Err(LOCKED.into());
         }
-        let mut near: Vec<PathBuf> = session.path.iter().cloned().collect();
-        if let Some(project) = &report.project
-            && may_read(&project.path, &near, &network::shares())
-        {
-            near.push(project.path.clone());
+        if ask == Ask::Formula {
+            self.bar.borrow_mut().go_to();
+            return Ok(());
         }
-        let style = report.style(&self.style);
         let id = held.as_ref().map(|cell| cell.id.as_str());
-        let tied = doc_cells::tied(&session.doc, &report, id).cloned();
+        let Around { near, style, tied } = self.around(&report, id);
         if let Some(id) = id.filter(|_| ask == Ask::Properties) {
+            let palette = Palette::of(&self.word);
+            let report = report.clone();
             let dialog =
-                PropertiesDialog::new(ctx, report.clone(), id, tied.as_ref(), &near, style);
+                PropertiesDialog::new(ctx, report, id, tied.as_ref(), &near, style, palette);
             let dialog = dialog.ok_or("This cell cannot be changed.")?;
             self.word.dialog_host_mut().open(dialog);
             return Ok(());
@@ -323,6 +376,90 @@ impl App {
         let dialog = dialog.ok_or("This cell cannot be edited.")?;
         self.word.dialog_host_mut().open(dialog);
         Ok(())
+    }
+
+    /// The cells of the document in use.
+    fn report(&self) -> Result<Report, String> {
+        let doc = &self.word.session.doc;
+        let mut report = doc_cells::report(doc)?;
+        report.order = Some(doc_cells::order(doc, &report));
+        if let Some(tags) = self.joint.tags() {
+            report.tags = tags.to_vec();
+        }
+        Ok(report)
+    }
+
+    /// What a dialog for the cell `id` has to know of the rest.
+    fn around(&self, report: &Report, id: Option<&str>) -> Around {
+        let session = &self.word.session;
+        let mut near: Vec<PathBuf> = session.path.iter().cloned().collect();
+        if let Some(project) = &report.project
+            && may_read(&project.path, &near, &network::shares())
+        {
+            near.push(project.path.clone());
+        }
+        Around {
+            near,
+            style: report.style(&self.style),
+            tied: doc_cells::tied(&session.doc, report, id).cloned(),
+        }
+    }
+
+    /// Does what the bar under the ribbon was used for.
+    fn bar(&mut self, ctx: &egui::Context) {
+        let deed = self.bar.borrow_mut().step(ctx, &self.word.session);
+        let done = match deed {
+            None => return,
+            Some(Deed::Begin(id)) => {
+                let editor = self.report().and_then(|report| {
+                    let Around { near, style, tied } = self.around(&report, Some(&id));
+                    Bar::editor(ctx, report, &id, tied.as_ref(), &near, style)
+                        .ok_or_else(|| "this cell is not there".to_owned())
+                });
+                self.bar.borrow_mut().begin(ctx, editor);
+                Ok(())
+            }
+            Some(Deed::Open(typed)) => self.ask(ctx, Ask::Edit).map(|()| {
+                let host = self.word.dialog_host_mut();
+                if let Some(typed) = typed
+                    && let Some(dialog) = host.get_mut::<InsertDialog>()
+                {
+                    dialog.type_over(typed);
+                }
+            }),
+            Some(Deed::Put(made, goes_to_page)) => {
+                if goes_to_page {
+                    self.word.canvas.focus_page(ctx);
+                }
+                self.put(&made)
+            }
+            Some(Deed::Leave) => {
+                self.word.canvas.focus_page(ctx);
+                Ok(())
+            }
+            Some(Deed::Say(why)) => Err(why),
+        };
+        if let Err(why) = done {
+            self.word.status_long(why);
+        }
+        ctx.request_repaint();
+    }
+
+    /// Selects a cell that was clicked, and opens its dialog at the second click.
+    fn click(&mut self, ctx: &egui::Context) {
+        let Some(Clicked::Twice { is_locked }) = self.joint.click(&mut self.word, ctx) else {
+            return;
+        };
+        // What can be changed of a locked one is there, and that it is locked.
+        let command = if is_locked {
+            commands::PROPERTIES
+        } else {
+            commands::EDIT
+        };
+        if let Err(why) = self.word.run(command, serde_json::json!({})) {
+            self.word.status_long(why);
+        }
+        ctx.request_repaint();
     }
 
     /// Saves a document whose file another program changed, as it was answered.
@@ -346,28 +483,34 @@ impl App {
         let session = &mut self.word.session;
         session.disk_stamp = session.path.as_deref().and_then(file_stamp);
         // What goes wrong is said by WordCraft.
-        let _ = self.word.run(command, params);
+        let saved = self.word.run(command, params);
+        // The File page waits there for a place to save in, as if the question was not answered.
+        if !is_closing && saved.is_ok_and(|saved| saved["saved"] == true) {
+            self.word.ui.backstage = false;
+        }
     }
 
     fn answered<D: StackDialog<Result = Option<Made>>>(&mut self) {
         let answer = self.word.dialog_host_mut().take::<D>();
-        let Some(DialogResult::Ok(Some(made))) = answer else {
-            return;
-        };
+        if let Some(DialogResult::Ok(Some(made))) = answer
+            && let Err(why) = self.put(&made)
+        {
+            self.word.status_long(why);
+        }
+    }
+
+    /// Puts a cell in the report, or changes it there.
+    fn put(&mut self, made: &Made) -> Result<(), String> {
         // A dialog only stops its own window, and the report may be in another too.
         if let Some(before) = &made.before
             && !doc_cells::is_unchanged(&self.word.session.doc, before)
         {
-            let why = "This cell was changed meanwhile. Open it again to change it.";
-            self.word.status_long(why);
-            return;
+            return Err("This cell was changed meanwhile. Open it again to change it.".into());
         }
         let project = made.project.as_ref();
         let params = doc_cells::to_put(&made.cell, project, &made.text, made.is_new);
         let params = doc_cells::with_named(params, &made.tags, &made.places);
-        if let Err(why) = self.word.run(commands::PUT, params) {
-            self.word.status_long(why);
-        }
+        self.word.run(commands::PUT, params).map(|_| ())
     }
 
     fn finish(&mut self) {
@@ -392,6 +535,7 @@ impl eframe::App for App {
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.word.logic(ctx);
+        self.theme(ctx);
         self.cells(ctx);
         self.joint.step(&mut self.word);
         self.ask_numbers(ctx);
@@ -409,6 +553,8 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         embed::before_ui(ui.ctx(), frame);
         self.word.ui(ui);
+        self.click(ui.ctx());
+        self.bar(ui.ctx());
         self.joint.mark(&mut self.word, ui);
         self.joint.tell(&self.word, ui.ctx());
         self.word.show_print_properties(ui.ctx());
@@ -490,12 +636,17 @@ fn settings_dir(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     if let Some(named) = path("SLIDE_REPORTS_DIR") {
         return Some(named);
     }
-    let base = if cfg!(windows) {
+    Some(settings_base(var)?.join(NAME))
+}
+
+/// The folder in which each program has its own one for settings.
+fn settings_base(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let path = |name| var(name).map(PathBuf::from);
+    if cfg!(windows) {
         path("APPDATA")
     } else {
         path("XDG_CONFIG_HOME").or_else(|| Some(path("HOME")?.join(".config")))
-    };
-    Some(base?.join(NAME))
+    }
 }
 
 /// The files named on the command line. One whose name is no text is not found, which is said, while
@@ -575,7 +726,7 @@ fn main() -> eframe::Result {
         log::warn!("preferences: {report:?}");
     }
     let system_theme = {
-        let follows = settings.lock().get().theme == wordcraft_ui_egui::theme::Appearance::System;
+        let follows = settings.lock().get().theme == Appearance::System;
         first_theme::FirstTheme::start(follows, waker(&window))
     };
     let (intake, sender) = FileIntake::new(Wake::new(waker(&window)));
@@ -694,10 +845,15 @@ impl Start {
             }
         }
         network::load();
+        recent::load();
         let joint = Joint::new(&ctx, self.style);
+        let bar = Rc::new(RefCell::new(Bar::new(self.style)));
+        let of_window = Rc::clone(&bar);
+        app.under_ribbon = Some(Rc::new(move |ui, app| of_window.borrow_mut().show(ui, app)));
         let mut app = App {
             word: app,
             joint,
+            bar,
             about: About::default(),
             style: self.style,
             panels,

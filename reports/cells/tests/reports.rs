@@ -35,9 +35,9 @@ use arke_project::{
     update_step,
 };
 use reports_cells::{
-    BadEntry, BadFormula, Cell, CellId, ColorRule, Figure, Gone, Kind, Live, Names, NumberStyle,
-    Place, ProjectRef, Report, Shape, Shown, Snapshot, Update, Value, When, find_project, link_to,
-    places_now, work_out,
+    BadEntry, BadFormula, Cell, CellId, Figure, Gone, Kind, Live, Look, LookRule, Names,
+    NumberStyle, Place, ProjectRef, Report, Shape, Shown, Snapshot, Update, Value, When,
+    find_project, link_to, places_now, work_out,
 };
 
 const GREEK: NumberStyle = NumberStyle {
@@ -592,8 +592,33 @@ const GREEN: [u8; 3] = [0, 128, 0];
 fn color(report: &mut Report, ix: usize, when: When, limit: &str, color: [u8; 3]) {
     let id = report.cells[ix].id.clone();
     let limit = names(report).read_limit(&id, limit).unwrap();
-    let rule = ColorRule { when, limit, color };
-    report.cells[ix].colors.push(rule);
+    let look = Look::of(color);
+    let rule = LookRule { when, limit, look };
+    report.cells[ix].looks.push(rule);
+}
+
+#[test]
+fn a_look_is_kept_with_its_condition() {
+    let look = Look {
+        fill: Some([255, 230, 0]),
+        bold: true,
+        ..Look::of(RED)
+    };
+    let rule = LookRule {
+        when: When::Below,
+        limit: "0".into(),
+        look,
+    };
+    let text = serde_json::to_string(&rule).unwrap();
+    assert_eq!(serde_json::from_str::<LookRule>(&text).unwrap(), rule);
+    // One that is only a color is short.
+    let rule = LookRule {
+        look: Look::of(RED),
+        ..rule
+    };
+    let text = r#"{"when":"below","limit":"0","color":[192,0,0]}"#;
+    assert_eq!(serde_json::to_string(&rule).unwrap(), text);
+    assert_eq!(serde_json::from_str::<LookRule>(text).unwrap(), rule);
 }
 
 #[test]
@@ -617,13 +642,16 @@ fn a_color_goes_by_its_limit() {
     let typed: Vec<_> = report
         .cells
         .iter()
-        .flat_map(|cell| cell.colors.iter().map(move |rule| (&cell.id, rule)))
+        .flat_map(|cell| cell.looks.iter().map(move |rule| (&cell.id, rule)))
         .map(|(id, rule)| names(&report).typed_limit(id, &rule.limit))
         .collect();
     assert_eq!(typed, ["0", "=R3", "9000,5", "=R2*1,5", "18001"]);
     let colors = |report: &Report| {
         let shown = work_out(report, Err(Gone::Project), &GREEK);
-        shown.iter().map(|cell| cell.color).collect::<Vec<_>>()
+        shown
+            .iter()
+            .map(|cell| cell.look.map(|look| look.color))
+            .collect::<Vec<_>>()
     };
     assert_eq!(
         colors(&report),
@@ -748,7 +776,7 @@ fn formulas_go_by_the_tags_of_the_project() {
     let shown = client.shown(&report);
     assert_eq!(texts(&shown), wanted);
     assert_eq!(shown[0].label, "=SUMTAG(\"Cash\")");
-    assert_eq!(shown[0].color, Some([1, 2, 3]));
+    assert_eq!(shown[0].look, Some(Look::of([1, 2, 3])));
     assert!(shown.iter().all(|cell| cell.gone.is_none()));
 
     // Without the project they stay as they were, and say why.
@@ -915,13 +943,13 @@ fn a_limit_for_a_percent_is_one_too() {
         };
         assert!((number(&again) - number(kept)).abs() < 1e-12, "{again}");
     }
-    report.cells[0].colors = vec![ColorRule {
+    report.cells[0].looks = vec![LookRule {
         when: When::Above,
         limit,
-        color: [1, 2, 3],
+        look: Look::of([1, 2, 3]),
     }];
     let shown = work_out(&report, Err(Gone::Project), &GREEK);
-    assert_eq!(shown[0].color, Some([1, 2, 3]));
+    assert_eq!(shown[0].look, Some(Look::of([1, 2, 3])));
     report.cells[0].shape = Some(Shape::Number(0));
     assert_eq!(names(&report).read_limit("a", "5").unwrap(), "5");
 }

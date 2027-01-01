@@ -19,7 +19,7 @@ use std::sync::mpsc::Receiver;
 use craft::ui::contract::ShowContainer as _;
 use craft::ui::dialog::{Dialog, DialogId, DialogResult, DialogStack, StackDialog, dialog_id};
 use craft::ui::runtime::focus::Initial;
-use egui::{Id, Key, Rect, RichText, Role, ScrollArea, Ui, Vec2};
+use egui::{Id, Key, Rect, Response, RichText, Role, ScrollArea, Ui, Vec2};
 use reports_cells::{
     Cell, Gone, Kind, ListChoice, Lost, Named, Names, NumberStyle, ProjectRef, Report, Shape,
     Shown, Tag, is_before_tag, link_to, places_now, work_out, work_out_one,
@@ -151,6 +151,20 @@ impl InsertDialog {
     /// random numbers for the id of a new one, or the cell is not there.
     pub(crate) fn new(
         ctx: &egui::Context,
+        report: Report,
+        id: Option<&str>,
+        tied: Option<&ProjectRef>,
+        near: &[PathBuf],
+        style: NumberStyle,
+    ) -> Option<Self> {
+        field::begin_anew(ctx);
+        Self::unseen(ctx, report, id, tied, near, style)
+    }
+
+    /// The same for the bar under the ribbon, which has a field of its own for the formula and does
+    /// not show the rest.
+    pub(super) fn unseen(
+        ctx: &egui::Context,
         mut report: Report,
         id: Option<&str>,
         tied: Option<&ProjectRef>,
@@ -180,7 +194,6 @@ impl InsertDialog {
                 Ok(Opened::new(source, report, &style))
             })
         };
-        field::begin_anew(ctx);
         // What the report knows by itself is there at once.
         let names = Names::new(&report, None, &style);
         let shown = work_out(&report, Err(Gone::Project), &style);
@@ -230,6 +243,28 @@ impl InsertDialog {
 
     pub(crate) const fn is_reading(&self) -> bool {
         self.reading.is_some()
+    }
+
+    /// What is typed now.
+    pub(super) fn typed(&self) -> &str {
+        &self.typed
+    }
+
+    /// Whether that is something else than it was.
+    pub(super) fn is_changed(&self) -> bool {
+        self.typed != self.held
+    }
+
+    /// Has this typed in the place of the formula.
+    pub(crate) fn type_over(&mut self, typed: String) {
+        self.typed = typed;
+    }
+
+    /// Takes the project, once it was read.
+    pub(super) fn read(&mut self, ctx: &egui::Context) {
+        if let Some(found) = Reading::take(&mut self.reading) {
+            self.arrived(ctx, found);
+        }
     }
 
     fn open(&mut self, ctx: &egui::Context, place: PathBuf) {
@@ -628,17 +663,8 @@ impl InsertDialog {
                 self.put(ui.ctx(), sign, "");
             }
         });
-        self.work();
-        let mut typed = std::mem::take(&mut self.typed);
-        let parts = self.worked.as_ref().map(|worked| {
-            let told = worked.told.iter();
-            let parts = told.map(|told| (told.at.clone(), told.stands));
-            (worked.typed.as_str(), parts.collect::<Vec<_>>())
-        });
-        let (was, parts) = parts.unwrap_or_default();
-        let edit = field::show(ui, Self::field(), &mut typed, (was, &parts));
+        let edit = self.show_field(ui, Self::field());
         call(&edit, "Formula");
-        self.typed = typed;
         if std::mem::take(&mut self.goes_on) {
             // Not before the field was there, which gives up the caret with a click beside it.
             edit.request_focus();
@@ -651,6 +677,21 @@ impl InsertDialog {
             self.relink(&lost);
         }
         self.result(ui);
+    }
+
+    /// The field that the formula is typed in.
+    pub(super) fn show_field(&mut self, ui: &mut Ui, id: egui::Id) -> Response {
+        self.work();
+        let mut typed = std::mem::take(&mut self.typed);
+        let parts = self.worked.as_ref().map(|worked| {
+            let told = worked.told.iter();
+            let parts = told.map(|told| (told.at.clone(), told.stands));
+            (worked.typed.as_str(), parts.collect::<Vec<_>>())
+        });
+        let (was, parts) = parts.unwrap_or_default();
+        let edit = field::show(ui, id, &mut typed, (was, &parts));
+        self.typed = typed;
+        edit
     }
 
     /// The signs that go in the formula. The one that was clicked.
@@ -741,7 +782,7 @@ impl InsertDialog {
             let named = Named::Checklist(lost.link.clone());
             let is_there = parts.iter().any(|part| part.names == named)
                 || self.report.cell(&self.id).is_some_and(|cell| {
-                    let mut limits = cell.colors.iter().map(|rule| &rule.limit);
+                    let mut limits = cell.looks.iter().map(|rule| &rule.limit);
                     limits.any(|limit| limit.contains(&lost.link))
                 });
             if is_there {
@@ -799,6 +840,30 @@ impl InsertDialog {
     }
 }
 
+impl InsertDialog {
+    /// The cell as it is typed, or what is wrong. That is empty if nothing is typed, or as long as
+    /// the project is read.
+    pub(super) fn answer(&self) -> Result<Made, String> {
+        let (cell, shown) = self.make()?;
+        let mut report = self.report.clone();
+        let place = report.cells.iter_mut().find(|held| held.id == cell.id);
+        place.ok_or("The cell is gone.")?.clone_from(&cell);
+        let source = self.source_of_cell();
+        let places = source.map(|source| places_now(&report, &source.snapshot));
+        Ok(Made {
+            project: source
+                .filter(|_| cell.is_of_project())
+                .map(|source| source.project.clone()),
+            cell,
+            tags: self.tags_of_cell().to_vec(),
+            places: places.unwrap_or(report.places),
+            text: shown.text,
+            before: self.before.clone(),
+            is_new: self.before.is_none(),
+        })
+    }
+}
+
 const fn kind_is_link(kind: &Kind) -> bool {
     matches!(kind, Kind::Link { .. })
 }
@@ -835,9 +900,7 @@ impl StackDialog for InsertDialog {
         } else {
             ("Edit Slide Cell", "Change")
         };
-        if let Some(found) = Reading::take(&mut self.reading) {
-            self.arrived(ui.ctx(), found);
-        }
+        self.read(ui.ctx());
         self.work();
         let is_good = self.made().is_some();
         let keys = Keys::new(ui.ctx());
@@ -856,25 +919,7 @@ impl StackDialog for InsertDialog {
             stack.is_top(self.id()),
             is_done,
         );
-        shown.output.result(|| {
-            let (cell, shown) = self.make().ok()?;
-            let mut report = self.report.clone();
-            let place = report.cells.iter().position(|held| held.id == cell.id)?;
-            report.cells[place].clone_from(&cell);
-            let source = self.source_of_cell();
-            let places = source.map(|source| places_now(&report, &source.snapshot));
-            Some(Made {
-                project: source
-                    .filter(|_| cell.is_of_project())
-                    .map(|source| source.project.clone()),
-                cell,
-                tags: self.tags_of_cell().to_vec(),
-                places: places.unwrap_or(report.places),
-                text: shown.text,
-                before: self.before.clone(),
-                is_new,
-            })
-        })
+        shown.output.result(|| self.answer().ok())
     }
 }
 

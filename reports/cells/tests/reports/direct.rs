@@ -213,10 +213,10 @@ fn what_is_gone_is_linked_to_what_stands_there_now() {
     report.cells[0].shape = Some(Shape::Percent(1));
     let names = Names::new(&report, Some(&source(&client)), &GREEK);
     let limit = names.read_limit("a", "=LOA!B2").unwrap();
-    report.cells[0].colors.push(ColorRule {
+    report.cells[0].looks.push(LookRule {
         when: When::Equal,
         limit,
-        color: RED,
+        look: Look::of(RED),
     });
     let report = seen(&client, &report);
     delete_row(&client, "B2");
@@ -233,7 +233,7 @@ fn what_is_gone_is_linked_to_what_stands_there_now() {
         ["8,0%", "0,15"],
         "only the one that was asked"
     );
-    assert_eq!((shown[0].gone, shown[0].color), (None, Some(RED)));
+    assert_eq!((shown[0].gone, shown[0].look), (None, Some(Look::of(RED))));
     assert_eq!(
         first.cells[0].kind,
         client.link("a", &client.table, Some(client.at("B2"))).kind
@@ -332,16 +332,16 @@ fn a_report_from_before_opens_as_it_was_and_can_be_linked_anew() {
         labels(&shown),
         ["Planning · LOA · B1", "=R1*2", "=SUM(R1:R2)"]
     );
-    assert_eq!(shown[1].color, Some(RED));
+    assert_eq!(shown[1].look, Some(Look::of(RED)));
     let names = Names::new(&report, Some(&source(&client)), &GREEK);
     assert_eq!(
-        names.typed_limit("b", &report.cells[1].colors[0].limit),
+        names.typed_limit("b", &report.cells[1].looks[0].limit),
         "=R1"
     );
     // Seeing it changes none of its formulas.
     let after = seen(&client, &report);
     for (cell, was) in after.cells.iter().zip(&report.cells) {
-        assert_eq!((&cell.kind, &cell.colors), (&was.kind, &was.colors));
+        assert_eq!((&cell.kind, &cell.looks), (&was.kind, &was.looks));
     }
     let text = serde_json::to_string(&after).unwrap();
     assert!(!text.contains("places") && !text.contains("order"));

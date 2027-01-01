@@ -15,12 +15,12 @@ use reports_cells::{Cell, Held, NumberStyle, Place, ProjectRef, Report, Shown, T
 use serde_json::{Value, json};
 use wordcraft_doc::{
     Block, Blocks, CharProps, ContentControl, ControlLock, Document, InlineObject, Paragraph, Pos,
-    RevisionKind, Rgb, StoryRef, TextColor,
+    RevisionKind, StoryRef,
 };
 use wordcraft_engine::cmd::{controls, delete_selection, new_revision};
 use wordcraft_engine::{CmdError, CmdResult, Session};
 
-use crate::numbers;
+use crate::{looks, numbers};
 
 /// The property with all cells.
 pub(crate) const RECORD: &str = "Slide.Cells";
@@ -210,7 +210,7 @@ pub(crate) fn show(
         return false;
     };
     let by_id: HashMap<&str, &Shown> = cells.iter().map(|cell| (cell.id.as_str(), cell)).collect();
-    let was_clean = !clean(&mut session.doc, &report);
+    let was_clean = !looks::clean(&mut session.doc, &report);
     // It only fails where there is no paragraph, and all of these were just found.
     let was_right = !fix_locks(session, &report).unwrap_or(true);
     let places = places(&session.doc);
@@ -228,12 +228,12 @@ pub(crate) fn show(
             continue;
         }
         let shown = by_id.get(cell.id.as_str());
-        if let Some(shown) = shown.filter(|shown| shown.color.is_some() || !cell.plain.is_empty()) {
+        if let Some(shown) = shown.filter(|shown| shown.look.is_some() || !cell.plain.is_empty()) {
             let here: Vec<&Pos> = places
                 .iter()
                 .filter_map(|(id, at)| (*id == cell.id).then_some(at))
                 .collect();
-            news |= paint(&mut session.doc, cell, shown.color, &here, &mut painted);
+            news |= looks::paint(&mut session.doc, cell, shown.look, &here, &mut painted);
         }
         if let Some(shown) = by_id.get(cell.id.as_str())
             && (cell.last != shown.held || cell.label != shown.label)
@@ -308,197 +308,6 @@ pub(crate) fn add_places(report: &mut Report, now: &[Place]) -> bool {
     all.sort_by(|a, b| a.link.cmp(&b.link));
     report.set_places(&all);
     report.places != before
-}
-
-/// The colors that a condition can give, with their names. They are a shade off the usual ones, so
-/// that nobody has chosen one: where a text has one of these, it is from here.
-pub(crate) const COLORS: [(&str, [u8; 3]); 5] = [
-    ("Red", [193, 1, 3]),
-    ("Amber", [185, 103, 1]),
-    ("Green", [1, 119, 54]),
-    ("Blue", [1, 83, 166]),
-    ("Gray", [119, 118, 117]),
-];
-
-fn is_ours(color: Option<TextColor>) -> bool {
-    let Some(TextColor::Rgb(Rgb(r, g, b))) = color else {
-        return false;
-    };
-    COLORS.iter().any(|(_, ours)| *ours == [r, g, b])
-}
-
-/// Takes the colors of conditions from all but the cells. New rows and paragraphs, and those that a
-/// cell was the last in, take the look of what was there. Whether there were any.
-fn clean(doc: &mut Document, report: &Report) -> bool {
-    let is_painted = |object: Option<&InlineObject>| {
-        let cell = object
-            .and_then(cell_of)
-            .and_then(|id| report.cell(id))
-            .filter(|cell| !cell.plain.is_empty());
-        cell.is_some()
-    };
-    // What the color was before is only known if there is one that it can have been.
-    let mut own = report.cells.iter().flat_map(|cell| &cell.plain);
-    let first = own.next();
-    let own = first.filter(|first| own.all(|other| other == *first));
-    let own = own.and_then(|name| TextColor::parse(name));
-    let mut any = false;
-    for story in stories(doc) {
-        for path in doc.para_paths(story) {
-            let Some(para) = doc.para(story, &path) else {
-                continue;
-            };
-            let is_mark = is_ours(para.mark.color);
-            let ours = para.run_ranges().filter(|(_, look)| is_ours(look.color));
-            let mut stray: Vec<(usize, usize)> = Vec::new();
-            for (range, _) in ours {
-                let mut from = range.start;
-                for off in para.object_offsets() {
-                    if range.contains(&off) && is_painted(para.object_at(off)) {
-                        stray.push((from, off));
-                        from = off + MARK;
-                    }
-                }
-                stray.push((from, range.end));
-            }
-            stray.retain(|(from, to)| from < to);
-            if !is_mark && stray.is_empty() {
-                continue;
-            }
-            let Ok(para) = doc.para_mut(story, &path) else {
-                continue;
-            };
-            for (from, to) in stray {
-                any |= para.format(from, to, &|look| look.color = own).is_ok();
-            }
-            if is_mark {
-                para.mark.color = own;
-                para.touch();
-                any = true;
-            }
-        }
-    }
-    any
-}
-
-/// The own color of a cell with that of a condition, at place `number` of `count`.
-fn plain_at(cell: &Cell, number: usize, count: usize) -> Option<&String> {
-    static NONE: String = String::new();
-    if cell.plain.len() == count {
-        return cell.plain.get(number);
-    }
-    // With a place more or less nobody knows which is which. White on a dark table must not get on
-    // the white page.
-    let first = cell.plain.first()?;
-    let is_same = cell.plain.iter().all(|other| other == first);
-    Some(if is_same { first } else { &NONE })
-}
-
-/// Gives the text of a cell at `places` the color of a condition, or the one it had before. Where
-/// that changed is added to `painted`. Whether there is something new to keep about the cell.
-fn paint(
-    doc: &mut Document,
-    cell: &mut Cell,
-    color: Option<[u8; 3]>,
-    places: &[&Pos],
-    painted: &mut Vec<Pos>,
-) -> bool {
-    let color = color.map(|[r, g, b]| Some(TextColor::Rgb(Rgb(r, g, b))));
-    // A cell that is cut may be pasted again.
-    if places.is_empty() || color.is_some_and(|color| !is_ours(color)) {
-        return false;
-    }
-    let mut plain = Vec::new();
-    for (number, at) in places.iter().enumerate() {
-        let Some(para) = doc.para(at.story, &at.path) else {
-            continue;
-        };
-        let now = para.props_of_char(at.off).color;
-        let held = plain_at(cell, number, places.len());
-        // A color that is of no condition was chosen by someone, even while there was one of those.
-        let own = held.filter(|_| is_ours(now)).cloned();
-        let own = own.unwrap_or_else(|| match now {
-            Some(TextColor::Rgb(color)) => color.hex(),
-            Some(TextColor::Auto) => "auto".into(),
-            // It has that of the paragraph.
-            None => String::new(),
-        });
-        let wanted = color.unwrap_or_else(|| TextColor::parse(&own));
-        plain.push(own);
-        let end = at.off + MARK;
-        let done = now != wanted
-            && doc.para_mut(at.story, &at.path).is_ok_and(|para| {
-                para.format(at.off, end, &|look| look.color = wanted)
-                    .is_ok()
-            });
-        if done {
-            painted.push((*at).clone());
-        }
-    }
-    if color.is_none() {
-        plain.clear();
-    }
-    let news = cell.plain != plain;
-    cell.plain = plain;
-    news
-}
-
-/// The own color of the cell at `at`, where a text of `color` has that from a condition of the cell.
-/// Without a color of its own that is `Some(None)`.
-#[expect(
-    clippy::option_option,
-    reason = "to have no color of its own is an answer"
-)]
-fn plain_of(doc: &Document, at: &Pos, color: Option<TextColor>) -> Option<Option<TextColor>> {
-    if !is_ours(color) {
-        return None;
-    }
-    let id = cell_of(doc.para_at(at)?.object_at(at.off)?)?;
-    let report = report(doc).ok()?;
-    let cell = report.cell(id)?;
-    if let [only] = cell.plain.as_slice() {
-        return Some(TextColor::parse(only));
-    }
-    let places: Vec<_> = places(doc)
-        .into_iter()
-        .filter(|(held, _)| held == id)
-        .collect();
-    let number = places.iter().position(|(_, held)| held == at)?;
-    let plain = plain_at(cell, number, places.len())?;
-    Some(TextColor::parse(plain))
-}
-
-/// The look of what is typed next, where it would have the color of the condition of a cell.
-fn plain_look(session: &Session) -> Option<CharProps> {
-    if session.waiting().is_some() {
-        return None;
-    }
-    let (mut from, _) = session.sel.ordered();
-    // It takes the look of the first that is selected, or else of what is before the caret.
-    let look = if session.sel.is_collapsed() {
-        from.off = from.off.saturating_sub(MARK);
-        session.caret_props()
-    } else {
-        session.typing_props()
-    };
-    let color = plain_of(&session.doc, &from, look.color)?;
-    Some(CharProps { color, ..look })
-}
-
-/// What is typed beside a cell, or in its place, must not take the color of its condition. `held` is
-/// what this did to the document last.
-pub(crate) fn keep_plain(session: &mut Session, held: &mut Option<CharProps>) {
-    // The caret may be elsewhere now. What someone chose meanwhile stays.
-    if held
-        .take()
-        .is_some_and(|held| session.pending.as_ref() == Some(&held))
-    {
-        session.pending = None;
-    }
-    if let Some(look) = plain_look(session) {
-        session.pending = Some(look.clone());
-        *held = Some(look);
-    }
 }
 
 /// The length of a cell in the text, which is that of any object.
@@ -638,11 +447,8 @@ fn fix_locks(session: &mut Session, report: &Report) -> Result<bool, CmdError> {
         used.extend(number);
         let para = session.doc.para_mut(at.story, &at.path)?;
         let mut look = para.props_of_char(at.off).clone();
-        if is_ours(look.color) {
-            // Only the cell itself has the color of its condition.
-            let plain = cell.plain.first();
-            look.color = plain.and_then(|name| TextColor::parse(name));
-        }
+        // Only the cell itself has the look of its condition.
+        looks::bare(&mut look, cell);
         let control = ContentControl {
             id: number,
             tag: format!("{BEGIN}{id}"),
@@ -707,6 +513,15 @@ pub(crate) fn at_caret(session: &Session) -> Option<String> {
         .map(|(_, id)| id.to_owned())
 }
 
+/// Where the cell ends that is selected, if nothing else is. So is one that was clicked.
+fn end_of_selected(session: &Session) -> Option<Pos> {
+    let (from, to) = session.sel.ordered();
+    let para = session.doc.para_at(&from)?;
+    let is_one = from.story == to.story && from.path == to.path && from.off + MARK == to.off;
+    cell_of(para.object_at(from.off)?).filter(|_| is_one)?;
+    Some(to)
+}
+
 /// Where cells are in what the document shows. A note whose number was deleted, or the header of a
 /// first page that is like the others, is still in it.
 pub(crate) fn shown_places(doc: &Document) -> Vec<(String, Pos)> {
@@ -758,6 +573,7 @@ pub(crate) fn is_unchanged(doc: &Document, before: &Cell) -> bool {
         let set = Cell {
             label: now.label.clone(),
             plain: now.plain.clone(),
+            worn: now.worn,
             last: now.last.clone(),
             ..before.clone()
         };
@@ -827,16 +643,21 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
     let is_shown = value["place"].as_bool().unwrap_or_default();
     let mut look = None;
     if is_shown {
+        // Who clicks a cell and then inserts one wants both.
+        if let Some(end) = end_of_selected(session) {
+            session.sel = wordcraft_engine::Selection::caret(end);
+        }
         // It looks like what it replaces.
-        look = plain_look(session).or_else(|| Some(session.typing_props()));
-        look = make_room(session)?.or(look);
+        let here = looks::look_here(session);
+        look = make_room(session)?.or(Some(here));
     }
     match report.cells.iter_mut().find(|held| held.id == id) {
         Some(held) => {
-            // The document has the color of a condition as before.
+            // The document has the look of a condition as before.
             let plain = std::mem::take(&mut held.plain);
             *held = Cell {
                 plain,
+                worn: held.worn,
                 ..cell.clone()
             };
         }
@@ -886,11 +707,15 @@ pub(crate) fn put(session: &mut Session, value: &Value) -> CmdResult {
 )]
 mod tests {
     use reports_cells::{
-        ColorRule, Gone, Kind, NumberStyle, Shape, Value as Figure, When, work_out,
+        Gone, Kind, Look, LookRule, NumberStyle, Shape, Value as Figure, When, work_out,
     };
+
+    use wordcraft_doc::props::{Highlight, Underline};
+    use wordcraft_doc::{Rgb, TextColor};
 
     use super::*;
     use crate::commands;
+    use crate::looks::{COLORS, keep_plain};
 
     fn session() -> Session {
         let mut session = Session::new(Document::from_text("Materiality is "));
@@ -1250,10 +1075,10 @@ mod tests {
     fn red() -> Session {
         let mut session = session();
         let mut cell = cell("a", -5.);
-        cell.colors.push(ColorRule {
+        cell.looks.push(LookRule {
             when: When::Below,
             limit: "0".into(),
-            color: COLORS[0].1,
+            look: Look::of(COLORS[0].1),
         });
         add(&mut session, &cell, "-5");
         let low = shown(&session, -5.);
@@ -1385,7 +1210,7 @@ mod tests {
         let mut session = red();
         let [_, _, (_, green), ..] = COLORS;
         let mut cell = report(&session.doc).unwrap().cells[0].clone();
-        cell.colors[0].color = green;
+        cell.looks[0].look = Look::of(green);
         change(&mut session, &cell);
         let now = shown(&session, -5.);
         show(&mut session, &now, None, None);
@@ -1417,6 +1242,148 @@ mod tests {
         assert_eq!(color(&session, 0), None);
     }
 
+    /// A document with a cell that has this look below 0, and the look that the cell has by itself.
+    fn styled(own: &CharProps, look: Look) -> Session {
+        let mut session = session();
+        let mut cell = cell("a", 1.);
+        add(&mut session, &cell, "1");
+        let at = places(&session.doc)[0].1.clone();
+        let para = session.doc.para_mut(at.story, &at.path).unwrap();
+        para.format(at.off, at.off + MARK, &|look| look.clone_from(own))
+            .unwrap();
+        cell.looks.push(LookRule {
+            when: When::Below,
+            limit: "0".into(),
+            look,
+        });
+        change(&mut session, &cell);
+        session
+    }
+
+    fn look_at(session: &Session, back: usize) -> CharProps {
+        let at = &places(&session.doc)[0].1;
+        let para = session.doc.para(at.story, &at.path).unwrap();
+        para.props_of_char(at.off + back).clone()
+    }
+
+    fn all_of(color: [u8; 3], fill: [u8; 3]) -> Look {
+        Look {
+            color,
+            fill: Some(fill),
+            bold: true,
+            italic: true,
+            underline: true,
+            strike: true,
+        }
+    }
+
+    #[test]
+    fn a_style_comes_and_goes_with_its_condition() {
+        let plain = CharProps::default();
+        let rich = CharProps {
+            size: Some(14.),
+            color: Some(TextColor::Rgb(Rgb(0, 0, 255))),
+            shading: Some(Rgb(230, 230, 230)),
+            highlight: Some(Highlight::Yellow),
+            bold: Some(true),
+            italic: Some(false),
+            underline: Some(Underline::Double),
+            ..plain.clone()
+        };
+        for own in [plain, rich] {
+            let mut session = styled(&own, all_of([255, 0, 0], [255, 230, 0]));
+            let low = shown(&session, -5.);
+            assert!(show(&mut session, &low, None, None));
+            let now = look_at(&session, 0);
+            // A shade off, so that it is told from a red that someone chose.
+            assert_eq!(now.color, Some(TextColor::Rgb(Rgb(253, 2, 3))));
+            assert_eq!(now.shading, Some(Rgb(255, 230, 0)));
+            assert_eq!((now.bold, now.italic), (Some(true), Some(true)));
+            assert_eq!(now.underline, Some(Underline::Single));
+            assert_eq!((now.strike, now.size), (Some(true), own.size));
+            assert_ne!(now.highlight, Some(Highlight::Yellow), "it hides the fill");
+            session.dirty = false;
+            assert!(!show(&mut session, &low, None, None), "nothing is new");
+            // What is typed beside it does not look so.
+            assert!(go_to(&mut session, "a"));
+            keep_plain(&mut session, &mut None);
+            write(&mut session, "x");
+            assert_eq!(look_at(&session, MARK), own);
+            let high = shown(&session, 5.);
+            assert!(show(&mut session, &high, None, None));
+            assert_eq!(look_at(&session, 0), own);
+            let kept = report(&session.doc).unwrap().cells.remove(0);
+            assert!(kept.plain.is_empty() && kept.worn.is_none());
+        }
+    }
+
+    #[test]
+    fn what_someone_chooses_meanwhile_is_the_own_look() {
+        let look = Look {
+            bold: true,
+            ..Look::of([255, 0, 0])
+        };
+        let mut session = styled(&CharProps::default(), look);
+        let low = shown(&session, -5.);
+        show(&mut session, &low, None, None);
+        let at = places(&session.doc)[0].1.clone();
+        let para = session.doc.para_mut(at.story, &at.path).unwrap();
+        let chosen = |look: &mut CharProps| {
+            look.italic = Some(true);
+            look.shading = Some(Rgb(1, 2, 3));
+        };
+        para.format(at.off, at.off + MARK, &chosen).unwrap();
+        show(&mut session, &low, None, None);
+        let now = look_at(&session, 0);
+        assert_eq!((now.bold, now.italic), (Some(true), Some(true)));
+        // Another style of the condition takes back what the first one set.
+        let mut cell = report(&session.doc).unwrap().cells.remove(0);
+        cell.looks[0].look = Look {
+            underline: true,
+            ..Look::of([255, 0, 0])
+        };
+        change(&mut session, &cell);
+        let low = shown(&session, -5.);
+        show(&mut session, &low, None, None);
+        let now = look_at(&session, 0);
+        assert_eq!((now.bold, now.italic), (None, Some(true)));
+        assert_eq!(now.underline, Some(Underline::Single));
+        let high = shown(&session, 5.);
+        show(&mut session, &high, None, None);
+        let mut wanted = CharProps::default();
+        chosen(&mut wanted);
+        assert_eq!(look_at(&session, 0), wanted);
+    }
+
+    #[test]
+    fn a_new_paragraph_behind_a_cell_is_not_in_its_style() {
+        let look = all_of([255, 0, 0], [255, 230, 0]);
+        let mut session = styled(&CharProps::default(), look);
+        let low = shown(&session, -5.);
+        show(&mut session, &low, None, None);
+        // The same red in the rest of the text is someone's own.
+        let own = Some(TextColor::Rgb(Rgb(255, 0, 0)));
+        let para = session
+            .doc
+            .para_mut(StoryRef::Body, &wordcraft_doc::Path::top(0))
+            .unwrap();
+        para.format(0, 3, &|look| look.color = own).unwrap();
+        assert!(go_to(&mut session, "a"));
+        assert!(run(&mut session, "text.newParagraph"));
+        let mark = |session: &Session| {
+            let para = session.doc.para_at(&session.sel.focus).unwrap();
+            para.mark.clone()
+        };
+        assert_eq!(mark(&session).bold, Some(true), "the engine does so");
+        show(&mut session, &low, None, None);
+        assert_eq!(mark(&session), CharProps::default());
+        let para = session
+            .doc
+            .para(StoryRef::Body, &wordcraft_doc::Path::top(0))
+            .unwrap();
+        assert_eq!(para.props_of_char(0).color, own);
+    }
+
     fn color(session: &Session, back: usize) -> Option<TextColor> {
         let at = &places(&session.doc)[0].1;
         let para = session.doc.para(at.story, &at.path).unwrap();
@@ -1431,10 +1398,10 @@ mod tests {
             let mut cell = cell("a", 1.);
             add(&mut session, &cell, "1");
             paint_place(&mut session, 0, own);
-            cell.colors.push(ColorRule {
+            cell.looks.push(LookRule {
                 when: When::Below,
                 limit: "0".into(),
-                color: COLORS[0].1,
+                look: Look::of(COLORS[0].1),
             });
             change(&mut session, &cell);
             session.dirty = false;

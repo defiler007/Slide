@@ -324,6 +324,13 @@ impl Window {
             .any(|painted| painted.text.contains(text))
     }
 
+    /// Whether who hears the screen finds a text with this value.
+    pub(crate) fn tells(&mut self, value: &str) -> bool {
+        let tree = self.tree();
+        let mut keys = tree.keys().into_iter();
+        keys.any(|key| tree.value_of(key) == Some(value))
+    }
+
     /// What can be clicked or is only off now, from the top to the bottom.
     fn all(&mut self) -> (AccessTree, Vec<NodeKey>) {
         let tree = self.tree();
@@ -400,6 +407,14 @@ impl Window {
         let mut fields = self.fields();
         let at = fields.len() - 1 - from_last;
         fields.swap_remove(at).1
+    }
+
+    /// What is in the field for text with this name.
+    pub(crate) fn field_called(&mut self, called: &str) -> String {
+        let Some((tree, key)) = self.control(called) else {
+            panic!("there is no {called:?} in {:?}", self.controls());
+        };
+        tree.value_of(key).unwrap_or_default().to_owned()
     }
 
     /// The control that has the keys, by its name, or by its role if it has none.
@@ -508,15 +523,38 @@ impl Window {
 
     pub(crate) fn click_at(&mut self, at: Pos2) {
         self.point_at(at);
-        for pressed in [true, false] {
-            self.step(vec![Event::PointerButton {
-                pos: at,
-                button: PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            }]);
+        self.button(at, true, Modifiers::NONE);
+        self.button(at, false, Modifiers::NONE);
+        self.settle();
+    }
+
+    pub(crate) fn double_click_at(&mut self, at: Pos2) {
+        self.point_at(at);
+        // A click right before would be counted with these.
+        for _ in 0..30 {
+            self.step(Vec::new());
+        }
+        for pressed in [true, false, true, false] {
+            self.button(at, pressed, Modifiers::NONE);
         }
         self.settle();
+    }
+
+    /// The main button of the mouse, without what comes of it later.
+    pub(crate) fn button(&mut self, at: Pos2, pressed: bool, modifiers: Modifiers) {
+        self.step(vec![Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers,
+        }]);
+    }
+
+    /// Where the cells are on the page.
+    pub(crate) fn cells(&mut self) -> Vec<Rect> {
+        self.settle();
+        let Self { app, ctx, .. } = self;
+        app.joint.rects(&mut app.word, ctx)
     }
 
     pub(crate) fn point_at(&mut self, at: Pos2) {

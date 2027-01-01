@@ -21,8 +21,10 @@ pub(crate) const TIE: &str = "slide.tie";
 /// Has the report write numbers and dates in another way.
 pub(crate) const NUMBERS: &str = "slide.numbers";
 const INSERT: &str = "slide.insert";
-const EDIT: &str = "slide.edit";
-const PROPERTIES: &str = "slide.properties";
+pub(crate) const EDIT: &str = "slide.edit";
+pub(crate) const PROPERTIES: &str = "slide.properties";
+/// Not `slide.formula`, which a tab from an earlier version may still have for something else.
+const FORMULA_BAR: &str = "slide.formulaBar";
 const PROJECT: &str = "slide.project";
 const ABOUT: &str = "slide.about";
 const SET_CODE: &str = "fields.setCode";
@@ -54,6 +56,8 @@ pub(crate) enum Ask {
     Insert,
     /// The cell at the caret.
     Edit,
+    /// The cell at the caret, in the bar under the ribbon.
+    Formula,
     /// How the cell at the caret looks and behaves.
     Properties,
     /// The project of the report.
@@ -227,6 +231,13 @@ pub(crate) fn add_to(session: &mut Session) {
         CommandSpec::new(EDIT, "Edit Cell", place, |_, _| ask(Ask::Edit))
             .pure()
             .when(no_cell),
+        // The key for it in a spreadsheet.
+        CommandSpec::new(FORMULA_BAR, "Edit in the Formula Bar", place, |_, _| {
+            ask(Ask::Formula)
+        })
+        .key("F2")
+        .pure()
+        .when(no_cell),
         CommandSpec::new(PROPERTIES, "Cell Properties", place, |_, _| {
             ask(Ask::Properties)
         })

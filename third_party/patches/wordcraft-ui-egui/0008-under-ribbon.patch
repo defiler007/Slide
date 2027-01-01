@@ -1,0 +1,66 @@
+A bar of the program that embeds this one, under the ribbon: the formula bar of Slide Reports.
+
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index dda40dc1f88de51be06e555d396422ea3302062c..f83ba46eb1443065d131e8b98857bb56c5bdb261 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -107,6 +107,8 @@ impl WordApp {
+             host: std::sync::Arc::new(craft::host::Host::builder(super::APP).i18n(i18n::catalogs()).lang(craft::i18n::Lang::EN).build()),
+             settings: None,
+             settings_notices: Default::default(),
++            // Added for Slide Reports.
++            under_ribbon: None,
+             recent_details: Default::default(),
+             command_catalog: None,
+             command_catalog_mac: cfg!(target_os = "macos"),
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index 9839c03ac2a66ae0c998ee7984ecd6fee609d145..ae27772f500c190f0b72b2bea3a3682236d2b5fb 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -133,6 +133,19 @@ impl WordApp {
+             // As tall as the bar: a failure's line under the message puts Install below the first line, and a slot of
+             // the default size (one options bar high) clips it, so a press on it reached nothing.
+             .top(Slot::new("languagePack").size(SlotSize::Content).visible(language_packs::bar_offer(self)), |_| None, language_packs::pack_bar)
++            // Added for Slide Reports: a bar of the program that embeds this one. It has the default size, one options
++            // bar high, whatever is in it, so that the page stays where it is.
++            .top(
++                Slot::new("underRibbon").visible(self.under_ribbon.is_some() && self.has_document() && self.session.md_source.is_none()),
++                |_| None,
++                |ui, _cx, app: &mut WordApp| {
++                    if !stale(app)
++                        && let Some(show) = app.under_ribbon.clone()
++                    {
++                        show(ui, app);
++                    }
++                },
++            )
+             .status(true, WordApp::status_bar_slot_version, chrome::status_bar::show)
+             .body(|ui, cx, app: &mut WordApp| {
+                 // The main window isn't moved or sized with the keyboard, so Alt+F7 and Alt+F8 pass on to Spelling and
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index d3e7a998a503a852305505b11f8e0ed669e2362e..4c5942ebc1800fc84d7410bac086981244e606fb 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -417,6 +417,9 @@ pub(crate) fn migrate_units(v: &mut Value) {
+ /// The application.
+ pub struct WordApp {
+     pub session: Session,
++    /// Added for Slide Reports: what is shown in a bar under the ribbon of each window with a document, whose state is
++    /// the app's meanwhile. Without it there is no such bar.
++    pub under_ribbon: Option<std::rc::Rc<dyn Fn(&mut egui::Ui, &mut WordApp)>>,
+     pub ui: prefs::Prefs,
+     /// Shared like the recent list itself, so a change of agent access invalidates every window.
+     pub(crate) recent_details: backstage::RecentDetails,
+diff --git a/crates/ui-egui/src/window_ui.rs b/crates/ui-egui/src/window_ui.rs
+index fe22673aa25a910621ac80e13f5e0e8642856dc4..935d09f6f9ea4ae9c2d478146d48d67ee51e900e 100644
+--- a/crates/ui-egui/src/window_ui.rs
++++ b/crates/ui-egui/src/window_ui.rs
+@@ -149,6 +149,8 @@ impl WordApp {
+             // A close operation walks every window's documents, so it outlives a window swap.
+             closing: _,
+             session: _,
++            // Added for Slide Reports: it is for all windows.
++            under_ribbon: _,
+             recent_details: _,
+             services: _,
+             host: _,
