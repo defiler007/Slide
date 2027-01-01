@@ -56,7 +56,7 @@ place.downloads:
   fr: "Téléchargements"
   ko: "다운로드"
   th: "ดาวน์โหลด"
-  vi: Tải xuống
+  vi: Tải xuống
   it: Download
   pl: Pobrane
   uk: Завантаження
@@ -783,7 +783,7 @@ scope.top_hits:
   it: Le prime %{count} corrispondenze
   pl: "Najlepsze dopasowania: %{count}"
   uk: "Найкращі збіги: %{count}"
-  el-GR: Κορυφαίες %{count} αντιστοιχίσεις
+  el-GR: Κορυφαίες %{count} αντιστοιχίες
   sk: "Najlepšie zhody: %{count}"
   cs: "Nejlepší shody: %{count}"
 scope.widen_computer:
@@ -893,7 +893,7 @@ filter.size:
   fr: "Taille"
   ko: "크기"
   th: "ขนาด"
-  vi: Kích cỡ
+  vi: Kích cỡ
   it: Dimensione
   pl: Rozmiar
   uk: Розмір
@@ -1429,7 +1429,7 @@ search.content_match:
   it: "Corrispondenza nel contenuto: %{line}"
   pl: "Dopasowanie zawartości: %{line}"
   uk: "Збіг у вмісті: %{line}"
-  el-GR: "Αντιστοίχιση περιεχομένου: %{line}"
+  el-GR: "Αντιστοιχία στο περιεχόμενο: %{line}"
   sk: "Zhoda v obsahu: %{line}"
   cs: "Shoda v obsahu: %{line}"
 filter.remove_named:
@@ -2098,7 +2098,7 @@ sel.open:
   fr: "Ouvrir"
   ko: "열기"
   th: "เปิด"
-  vi: Mở
+  vi: Mở
   it: Apri
   pl: Otwórz
   uk: Відкрити
@@ -2155,7 +2155,7 @@ sel.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
-  vi: Đổi tên
+  vi: Đổi tên
   it: Rinomina
   pl: Zmień nazwę
   uk: Перейменувати
@@ -2193,7 +2193,7 @@ sel.delete:
   fr: "Supprimer"
   ko: "삭제"
   th: "ลบ"
-  vi: Xóa bỏ
+  vi: Xóa bỏ
   it: Elimina
   pl: Usuń
   uk: Видалити
@@ -2216,7 +2216,7 @@ info.matched_one:
   it: 1 corrispondenza
   pl: 1 dopasowanie
   uk: 1 збіг
-  el-GR: 1 αντιστοίχιση
+  el-GR: 1 αντιστοιχία
   sk: 1 zhoda
   cs: 1 shoda
 info.matched_other:
@@ -2235,7 +2235,7 @@ info.matched_other:
   it: "%{count} corrispondenze"
   pl: "Dopasowania: %{count}"
   uk: "Збігів: %{count}"
-  el-GR: "%{count} αντιστοιχίσεις"
+  el-GR: "%{count} αντιστοιχίες"
   sk: "Zhody: %{count}"
   cs: "Shody: %{count}"
 info.showing_first:
@@ -2725,7 +2725,7 @@ group.this_week:
   fr: "Plus tôt cette semaine"
   ko: "이번 주 초"
   th: "ก่อนหน้านี้ในสัปดาห์นี้"
-  vi: Đầu tuần này
+  vi: Đầu tuần này
   it: Questa settimana
   pl: Wcześniej w tym tygodniu
   uk: Раніше цього тижня
@@ -2744,7 +2744,7 @@ group.last_week:
   fr: "La semaine dernière"
   ko: "지난주"
   th: "สัปดาห์ที่แล้ว"
-  vi: Tuần trước
+  vi: Tuần trước
   it: La settimana scorsa
   pl: Ostatni tydzień
   uk: Минулого тижня
@@ -3336,7 +3336,7 @@ col.size:
   fr: "Taille"
   ko: "크기"
   th: "ขนาด"
-  vi: Kích cỡ
+  vi: Kích cỡ
   it: Dimensione
   pl: Rozmiar
   uk: Розмір
@@ -3377,7 +3377,7 @@ col.attributes:
   vi: Thuộc tính
   it: Attributi
   pl: Atrybuty
-  uk: "Атрибути:"
+  uk: "Атрибути"
   el-GR: Χαρακτηριστικά
   sk: Atribúty
   cs: Atributy
@@ -3519,7 +3519,7 @@ archive.locked:
   en: Needs the password
   zh-TW: 需要密碼
   zh-CN: 需要密码
-  de: Passwort erforderlich
+  de: Kennwort erforderlich
   es: Necesita la contraseña
   pt-BR: Precisa da senha
   ja: パスワードが必要
@@ -3703,7 +3703,7 @@ list.similar_only:
   it: "Nessuna corrispondenza esatta: vengono mostrati risultati simili"
   pl: Brak dokładnych dopasowań; pokazano podobne wyniki
   uk: Точних збігів немає; показано схожі результати
-  el-GR: Δεν υπάρχουν ακριβείς αντιστοιχίσεις· εμφανίζονται παρόμοια αποτελέσματα
+  el-GR: Δεν υπάρχουν ακριβείς αντιστοιχίες· εμφανίζονται παρόμοια αποτελέσματα
   sk: Žiadne presné zhody; zobrazené sú podobné výsledky
   cs: Žádné přesné shody; zobrazeny podobné výsledky
 list.searching:
@@ -5089,7 +5089,7 @@ props.read_only:
   fr: "Lecture seule"
   ko: "읽기 전용"
   th: "อ่านอย่างเดียว"
-  vi: Chỉ đọc
+  vi: Chỉ đọc
   it: Sola lettura
   pl: Tylko do odczytu
   uk: Лише для читання
@@ -5108,7 +5108,7 @@ props.hidden:
   fr: "Masqué"
   ko: "숨김"
   th: "ซ่อน"
-  vi: Ẩn
+  vi: Ẩn
   it: Nascosto
   pl: Ukryte
   uk: Прихований
@@ -5374,7 +5374,7 @@ props.file_system:
   fr: "Système de fichiers"
   ko: "파일 시스템"
   th: "ระบบไฟล์"
-  vi: Hệ thống tệp
+  vi: Hệ thống tệp
   it: File system
   pl: System plików
   uk: Файлова система
@@ -5450,7 +5450,7 @@ props.act_open:
   fr: "Ouvrir"
   ko: "열기"
   th: "เปิด"
-  vi: Mở
+  vi: Mở
   it: Apri
   pl: Otwórz
   uk: Відкрити
@@ -7355,7 +7355,7 @@ preview.video_play:
   fr: "Lire"
   ko: "재생"
   th: "เล่น"
-  vi: Phát
+  vi: Phát
   it: Riproduci
   pl: Odtwórz
   uk: Відтворити
@@ -7377,7 +7377,7 @@ preview.video_pause:
   vi: Tạm dừng
   it: Pausa
   pl: Wstrzymaj
-  uk: Pause
+  uk: Призупинити
   el-GR: Παύση
   sk: Pozastaviť
   cs: Pozastavit
