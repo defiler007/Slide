@@ -372,6 +372,8 @@ pub(crate) struct ProjectPane {
     reload_applied: u64,
     /// The last time that only the checklists were read again.
     refresh_token: u64,
+    /// The open checklist whose file was not there, and whether that was looked at again.
+    gone: Option<(PathBuf, bool)>,
     /// Reloads up to this one began before the last save here, so their checklist is older.
     list_saved_at: u64,
     /// How many codes and texts of steps are being saved.
@@ -554,6 +556,9 @@ fn project_drag() -> &'static Mutex<Option<PathBuf>> {
 /// waited for.
 const COPY_WAIT: Duration = Duration::from_millis(200);
 const COPY_WAITS: usize = 8;
+
+/// How long the file of the open checklist may be away before it counts as gone.
+const BACK_IN: Duration = Duration::from_secs(2);
 
 /// The room a step's code and text keep beside its answer, which goes under them otherwise.
 const STEP_WORDS_WIDTH: f32 = 180.;
@@ -1779,6 +1784,7 @@ impl ProjectPane {
             reload_token: 0,
             reload_applied: 0,
             refresh_token: 0,
+            gone: None,
             list_saved_at: 0,
             wording_saves: 0,
             open_token: 0,
@@ -2125,9 +2131,12 @@ impl ProjectPane {
                 self.read_history(cx);
                 self.guard_library(window, cx);
                 if loaded.list_gone {
-                    self.open_list_gone(cx);
-                } else if let Some(error) = &loaded.list_error {
-                    self.say_unread(error_text(error));
+                    self.open_list_gone(window, cx);
+                } else {
+                    self.gone = None;
+                    if let Some(error) = &loaded.list_error {
+                        self.say_unread(error_text(error));
+                    }
                 }
                 if let Some((path, list)) = loaded.checklist {
                     if self.checklist_path.as_ref() == Some(&path)
@@ -2256,7 +2265,7 @@ impl ProjectPane {
     }
 
     /// The open checklist was moved or deleted elsewhere: follows it, or closes it and says so.
-    fn open_list_gone(&mut self, cx: &mut Context<Self>) {
+    fn open_list_gone(&mut self, window: &Window, cx: &mut Context<Self>) {
         let Some(path) = self.checklist_path.clone() else {
             if self.alone {
                 self.list_gone_error(&self.path.clone());
@@ -2270,17 +2279,43 @@ impl ProjectPane {
             .find(|(_, list)| Some(&list.id) == id.as_ref())
             .map(|(path, _)| path.clone());
         if let Some(next) = moved {
+            self.gone = None;
             self.follow_moved(&path, &next, cx);
             return;
         }
-        // There is no file left to save into, unless it is back in a moment, as a program that
-        // keeps folders the same on several computers does it.
+        // A program that keeps folders the same on several computers has it back in a moment.
+        if self.gone.as_ref() != Some(&(path.clone(), true)) {
+            self.look_again(path, window, cx);
+            return;
+        }
+        self.gone = None;
+        // There is no file left to save into, unless it is back later.
         if let Some(left) = self.save_before_closing(cx) {
             left.save_later(cx);
         }
         self.checklist = None;
         self.close_checklist(cx);
         self.list_gone_error(&path);
+    }
+
+    /// Looks once more in a moment whether the file of the open checklist is there.
+    fn look_again(&mut self, path: PathBuf, window: &Window, cx: &mut Context<Self>) {
+        if self.gone.as_ref().is_some_and(|(gone, _)| *gone == path) {
+            return;
+        }
+        self.gone = Some((path.clone(), false));
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(BACK_IN).await;
+            let _ = this.update_in(cx, |pane, window, cx| {
+                if let Some((gone, is_sure)) = &mut pane.gone
+                    && *gone == path
+                {
+                    *is_sure = true;
+                    pane.reload(window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn list_gone_error(&mut self, path: &Path) {

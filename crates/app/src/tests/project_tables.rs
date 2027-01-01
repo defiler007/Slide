@@ -952,6 +952,45 @@ fn a_change_of_a_table_waits_until_it_can_be_written(cx: &mut TestAppContext) {
     assert_eq!(sheet.text("B2"), "5");
 }
 
+/// A program that keeps folders the same on several computers takes a file away for a moment. One
+/// that stays away is closed.
+#[gpui::test]
+fn a_checklist_that_is_back_in_a_moment_stays_open(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    let cell = sheet.at("A1");
+    let read_again = |cx: &mut VisualTestContext, name: &str| {
+        let docs = arke_project::docs_dir(&sheet.project.root);
+        arke_project::create_checklist(&sheet.project.root, &docs, name, &project_actor()).unwrap();
+        let row = drawn(format!("project-row-{name}.list"));
+        keys(cx, "f5");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        // The clock stands still, so the file is not away for long.
+        while cx.debug_bounds(row).is_none() {
+            assert!(Instant::now() < deadline, "{row} is listed");
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    while_away(cx, &sheet.list, |cx| {
+        read_again(cx, "Second");
+        assert!(cx.debug_bounds(cell).is_some());
+    });
+    let_refresh(cx);
+    assert!(cx.debug_bounds(cell).is_some());
+    assert!(cx.debug_bounds("project-error").is_none());
+
+    while_away(cx, &sheet.list, |cx| {
+        read_again(cx, "Third");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while cx.debug_bounds(cell).is_some() {
+            assert!(Instant::now() < deadline, "it is closed");
+            let_refresh(cx);
+        }
+        assert!(cx.debug_bounds("project-error").is_some(), "it says so");
+    });
+}
+
 /// A change of what somebody else deleted can never be written: that is said, and the next one
 /// does not wait for it.
 #[gpui::test]
@@ -980,6 +1019,12 @@ fn a_change_that_waits_goes_along_when_the_checklist_moves(cx: &mut TestAppConte
     sheet.click(cx, "B2");
     write(cx, "5");
     while_away(cx, &sheet.list, |cx| keys(cx, "enter"));
+    // Where the project was read meanwhile, it is not listed at once.
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while cx.debug_bounds("project-row-Planning.list").is_none() {
+        assert!(Instant::now() < deadline, "it is listed again");
+        let_refresh(cx);
+    }
     right_click(cx, "project-row-Planning.list");
     press_drawn(cx, "project-menu-cut".into());
     right_click(cx, "project-row-Fieldwork");
