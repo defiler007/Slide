@@ -274,11 +274,42 @@ fn reason(report: &Report, shown: &[Shown], id: &str) -> Option<(Gone, String)> 
 /// The words of a value in the report.
 pub(crate) fn text(held: &Held, shape: Option<Shape>, style: &NumberStyle) -> String {
     match (&held.value, &held.words) {
-        (Value::Number(..), Some(words)) if shape.is_none() => words.clone(),
+        (Value::Number(number, own), Some(words)) if shape.is_none() => {
+            answer_text(words, &Figure::Number(*number, *own), style)
+        }
         (Value::Number(number, own), _) => Figure::Number(*number, *own).shown(shape, style),
         (Value::Text(text) | Value::Fault(text), _) => text.clone(),
         (Value::Truth(is), _) => truth(*is).to_owned(),
         (Value::Empty, _) => String::new(),
+    }
+}
+
+/// An answer that is the number `figure`, as it is written in `style`: with its words, if it can be
+/// written so, or else the number alone.
+fn answer_text(words: &str, figure: &Figure, style: &NumberStyle) -> String {
+    let (decimal, group) = if style.decimal == ',' {
+        ('.', ',')
+    } else {
+        (',', '.')
+    };
+    let other = NumberStyle {
+        decimal,
+        group,
+        ..*style
+    };
+    let is_it = |words: &str, style| Figure::answered_in(words, style) == *figure;
+    // Its value tells in which of them it was typed.
+    for was in [Some(&other), None] {
+        if is_it(words, was)
+            && let Some(text) = Figure::answer_rewritten(words, was, Some(style))
+        {
+            return text;
+        }
+    }
+    if is_it(words, Some(style)) {
+        words.to_owned()
+    } else {
+        figure.shown(None, style)
     }
 }
 

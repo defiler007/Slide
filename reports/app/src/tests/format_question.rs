@@ -142,16 +142,12 @@ fn an_answer_has_the_format_of_the_report() {
     window.save_as(&client.report());
     window.write("1,500.5 and ");
     window.ask("slide.insert");
-    window.pick("PLA-101  Name of the client  →  2.400");
+    window.pick("PLA-101  Name of the client  →  2,400");
     window.click("Insert");
     wait_asked(&mut window);
     window.click(NOT_NOW);
     window.wait("the cells", |window| window.overview().is_read);
-    assert_ne!(
-        window.text(),
-        "1,500.5 and 2.400",
-        "in this report that is 2.4"
-    );
+    assert_eq!(window.text(), "1,500.5 and 2,400");
 }
 
 /// Slide reads the answer `1,500` by the format of the project, and a report has to do the same.
