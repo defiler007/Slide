@@ -92,7 +92,8 @@ fn body(ui: &mut Ui, size: Vec2, show: impl FnOnce(&mut Ui)) {
             && !ui.ctx().text_edit_focused()
         {
             // It goes around a control at the edge too.
-            let painter = ui.painter().with_clip_rect(ui.clip_rect().expand(5.));
+            let mut painter = ui.painter().clone();
+            painter.set_clip_rect(ui.clip_rect().expand(5.));
             ring(&painter, ui.visuals(), at.interact_rect.expand(3.));
         }
     });
@@ -1037,5 +1038,31 @@ mod tests {
         }
         assert!(fold("Προσωπικό").contains(&fold("ΠΡΟΣ")));
         assert_eq!(fold("ΰΐ"), "υι");
+    }
+
+    #[test]
+    fn the_frame_around_a_control_at_the_edge_is_whole() {
+        let ctx = egui::Context::default();
+        let mut shown = |ui: &mut Ui| {
+            let edge = Rect::from_min_size(egui::pos2(50., 50.), Vec2::splat(200.));
+            let inside = egui::UiBuilder::new().max_rect(edge);
+            ui.scope_builder(inside, |ui| {
+                ui.set_clip_rect(edge);
+                body(ui, edge.size(), |ui| {
+                    ui.button("Close").request_focus();
+                });
+            });
+        };
+        let mut frame = || {
+            let mut done = ctx.run_ui(egui::RawInput::default(), &mut shown);
+            done.textures_delta.clear();
+            done.shapes
+        };
+        frame();
+        let shapes = frame();
+        let is_frame = |shape: &&egui::epaint::ClippedShape| matches!(&shape.shape, egui::Shape::Rect(held) if held.rect.min == egui::pos2(47., 47.));
+        let frame = shapes.iter().find(is_frame).expect("the frame");
+        let drawn = frame.shape.visual_bounding_rect();
+        assert!(frame.clip_rect.contains_rect(drawn), "{frame:?}");
     }
 }
