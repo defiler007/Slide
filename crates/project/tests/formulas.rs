@@ -974,3 +974,27 @@ fn a_formula_that_takes_too_much_is_a_fault_and_the_others_go_on() {
     write(&[&list], "LAR-001", &[("A1", "10")]);
     assert_eq!(shown(&[&list], "LAR-001", "B1"), "3628800");
 }
+
+#[test]
+fn true_that_is_typed_counts_as_true() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root(dir.path());
+    let list = list(&root, "Audit", &["A-1"]);
+    let lists = [&*list];
+    write(
+        &lists,
+        "A-1",
+        &[
+            ("A1", "TRUE"),
+            ("A2", "false"),
+            ("B1", "=AND(A1,A2)"),
+            ("B2", "=IF(A1,\"yes\",\"no\")"),
+            ("B3", "=COUNTIF(A1:A2,TRUE)"),
+        ],
+    );
+    assert_eq!(shown(&lists, "A-1", "B1"), "FALSE");
+    assert_eq!(shown(&lists, "A-1", "B2"), "yes");
+    assert_eq!(shown(&lists, "A-1", "B3"), "1");
+    // The cell itself stays as it was typed.
+    assert_eq!(shown(&lists, "A-1", "A2"), "false");
+}

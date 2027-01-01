@@ -1250,23 +1250,9 @@ impl Book {
                     } else if written.is_some() {
                         continue;
                     } else {
-                        match figure {
-                            Figure::Number(number, _) => Put::Number(*number),
-                            // Others go on with what the formula gave: TRUE is no text for them,
-                            // and a text without letters is not nothing.
-                            Figure::Text(text) if frozen.is_some() && is_truth(text) => {
-                                Put::Beside(format!("={text}"))
-                            }
-                            Figure::Empty if frozen.is_some() => Put::Text(String::new()),
-                            Figure::Text(text) => Put::Text(text.clone()),
-                            // One that cannot be read now has no sign that the engine knows.
-                            Figure::Fault(Fault::Waiting) if frozen.is_some() => {
-                                Put::Beside(format!("={}", Fault::NotAvailable.sign()))
-                            }
-                            Figure::Fault(fault) if frozen.is_some() => {
-                                Put::Beside(format!("={}", fault.sign()))
-                            }
-                            Figure::Empty | Figure::Fault(_) => continue,
+                        match Put::held(cell, figure, frozen.is_some()) {
+                            Some(held) => held,
+                            None => continue,
                         }
                     };
                     puts.push(((page, row, column), what));
@@ -1824,6 +1810,34 @@ pub(super) enum Put {
     Beside(String),
     Number(f64),
     Text(String),
+}
+
+impl Put {
+    /// What a cell without a formula at work has for the others.
+    fn held(cell: &GridCell, figure: &Figure, frozen: bool) -> Option<Self> {
+        Some(match figure {
+            Figure::Number(number, _) => Self::Number(*number),
+            // Others go on with what the formula gave: TRUE is no text for them, and a text without
+            // letters is not nothing.
+            Figure::Text(text) if frozen && is_truth(text) => Self::Beside(format!("={text}")),
+            Figure::Empty if frozen => Self::Text(String::new()),
+            // Nor is TRUE that was typed, unless the cell is for texts.
+            Figure::Text(text)
+                if is_truth(&text.to_uppercase())
+                    && !cell.text.starts_with('\'')
+                    && cell.setup.shape != Some(Shape::Text) =>
+            {
+                Self::Beside(format!("={text}"))
+            }
+            Figure::Text(text) => Self::Text(text.clone()),
+            // One that cannot be read now has no sign that the engine knows.
+            Figure::Fault(Fault::Waiting) if frozen => {
+                Self::Beside(format!("={}", Fault::NotAvailable.sign()))
+            }
+            Figure::Fault(fault) if frozen => Self::Beside(format!("={}", fault.sign())),
+            Figure::Empty | Figure::Fault(_) => return None,
+        })
+    }
 }
 
 /// All that the engine gets: the names of its sheets, and what is in their cells.
