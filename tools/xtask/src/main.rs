@@ -1112,8 +1112,8 @@ fn download_table(repo: &str, version: &str, linux: bool) -> String {
     };
     let mut table = format!(
         "| | x64 | ARM64 |\n| --- | --- | --- |\n{}\n{}",
-        row("Installer", setup_name),
-        row("Portable", exe_name)
+        row("Installer, with Slide Reports", setup_name),
+        row("Portable, Slide alone", exe_name)
     );
     if linux {
         let cells: Vec<String> = LINUX_ARCHES
@@ -2079,11 +2079,11 @@ mod tests {
         assert_eq!(
             lines[2],
             format!(
-                "| **Installer** | [slide-0.12.0-setup.exe]({base}/slide-0.12.0-setup.exe) | \
+                "| **Installer, with Slide Reports** | [slide-0.12.0-setup.exe]({base}/slide-0.12.0-setup.exe) | \
                  [slide-0.12.0-arm64-setup.exe]({base}/slide-0.12.0-arm64-setup.exe) |"
             )
         );
-        assert!(lines[3].starts_with("| **Portable** | [slide-0.12.0.exe]("));
+        assert!(lines[3].starts_with("| **Portable, Slide alone** | [slide-0.12.0.exe]("));
         assert!(lines[3].contains("[slide-0.12.0-arm64.exe]("));
         // A release with Linux files has a row for them.
         let table = download_table("defiler007/Slide", "0.12.0", true);
