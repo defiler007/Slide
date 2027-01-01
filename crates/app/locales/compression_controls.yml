@@ -154,7 +154,7 @@ compression_tip.cancel:
   el-GR: Απόρριψη αυτών των ρυθμίσεων χωρίς δημιουργία αρχειοθήκης. Τα αρχικά αρχεία μένουν αμετάβλητα.
 compression_tip.start:
   en: "Create the archive in the folder shown above. The originals stay in place. You can follow progress or cancel the job in the operation center."
-  zh-TW: "在上方顯示的資料夾中建立壓縮檔。原始檔案會留在原處。您可以在作業中心查看進度或取消作業。"
+  zh-TW: "在上方顯示的資料夾中建立壓縮檔。原始檔案會留在原處。你可以在作業中心查看進度或取消作業。"
   zh-CN: "在上方显示的文件夹中创建压缩包。原始文件保留在原处。你可以在操作中心查看进度或取消任务。"
   de: "Erstellt das Archiv im oben angezeigten Ordner. Die Originale bleiben an ihrem Ort. Im Vorgangscenter können Sie den Fortschritt verfolgen oder den Auftrag abbrechen."
   es: "Crea el archivo comprimido en la carpeta indicada arriba. Los originales se quedan donde están. Puedes seguir el progreso o cancelar la tarea en el centro de operaciones."

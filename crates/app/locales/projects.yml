@@ -37,7 +37,7 @@ project.text_answer:
   el-GR: Απάντηση
 project.changed_before_tick:
   en: "Someone else changed this step just before you marked it complete. Look at it again, then mark it."
-  zh-TW: "在您標記完成之前，其他人剛變更了此步驟。請再次查看後再標記。"
+  zh-TW: "在你標記完成之前，其他人剛變更了此步驟。請再次查看後再標記。"
   zh-CN: "在您标记完成之前，其他人刚更改了此步骤。请再次查看后再标记。"
   de: "Jemand anderes hat diesen Schritt geändert, kurz bevor Sie ihn als abgeschlossen markiert haben. Sehen Sie ihn sich noch einmal an und markieren Sie ihn dann."
   es: "Otra persona cambió este paso justo antes de que usted lo marcara como completado. Revíselo de nuevo y márquelo después."
@@ -666,7 +666,7 @@ settings.project_initials_desc:
   el-GR: Μοναδικά σε κάθε έργο· εμφανίζονται στα ολοκληρωμένα βήματα
 settings.project_libraries:
   en: Libraries folder
-  zh-TW: 程式庫資料夾
+  zh-TW: 資料庫資料夾
   zh-CN: 库文件夹
   de: Bibliotheksordner
   es: Carpeta de bibliotecas
@@ -683,7 +683,7 @@ settings.project_libraries:
   el-GR: Φάκελος βιβλιοθηκών
 settings.project_libraries_desc:
   en: Where checklist libraries are kept
-  zh-TW: 檢查清單程式庫的存放位置
+  zh-TW: 檢查清單資料庫的存放位置
   zh-CN: 检查清单库的存放位置
   de: Ort, an dem Checklisten-Bibliotheken liegen
   es: Dónde se guardan las bibliotecas de listas de comprobación
@@ -921,7 +921,7 @@ project.template_default:
   el-GR: Δείγματα φακέλων (Σχεδιασμός, Επιτόπια εργασία, Ολοκλήρωση)
 project.library_import:
   en: Library content
-  zh-TW: 程式庫內容
+  zh-TW: 資料庫內容
   zh-CN: 库内容
   de: Bibliotheksinhalt
   es: Contenido de la biblioteca
@@ -955,7 +955,7 @@ project.library_none:
   el-GR: Κανένα
 project.library_pick:
   en: Choose a library
-  zh-TW: 選擇程式庫
+  zh-TW: 選擇資料庫
   zh-CN: 选择库
   de: Bibliothek wählen
   es: Elegir una biblioteca
@@ -1754,7 +1754,7 @@ project.is_archived:
   el-GR: "Αυτό το έργο έχει αρχειοθετηθεί. Τίποτα σε αυτό δεν μπορεί να αλλάξει."
 project.own_role:
   en: "You can't change your own role. Another administrator has to do it."
-  zh-TW: "你無法變更自己的角色，必須由另一位管理員變更。"
+  zh-TW: "你無法變更自己的角色，必須由另一位系統管理員變更。"
   zh-CN: "你无法更改自己的角色，必须由另一位管理员更改。"
   de: "Sie können Ihre eigene Rolle nicht ändern. Das muss ein anderer Administrator tun."
   es: "No puede cambiar su propio rol. Debe hacerlo otro administrador."
@@ -2128,7 +2128,7 @@ project.setup_numbers_own:
   el-GR: "Όπως σε κάθε υπολογιστή"
 project.setup_numbers_desc:
   en: "Everyone in the project sees and types them like this, whatever their computer uses. A report of the project asks before it changes. Copies for a spreadsheet are written as on your computer."
-  zh-TW: "專案中的每個人都會以這種寫法檢視和輸入，不受各自電腦設定影響。專案的報告在變更前會先詢問。複製到試算表的內容則依您電腦的寫法。"
+  zh-TW: "專案中的每個人都會以這種寫法檢視和輸入，不受各自電腦設定影響。專案的報告在變更前會先詢問。複製到試算表的內容則依你電腦的寫法。"
   zh-CN: "项目中的每个人都以这种写法查看和输入，不受各自电脑设置影响。项目的报告在更改前会先询问。复制到电子表格的内容则按您电脑的写法。"
   de: "Alle im Projekt sehen und schreiben sie so, unabhängig vom eigenen Computer. Ein Bericht des Projekts fragt, bevor er sich ändert. Kopien für eine Tabellenkalkulation folgen Ihrem Computer."
   es: "Todos en el proyecto los ven y los escriben así, use lo que use su equipo. Un informe del proyecto pregunta antes de cambiar. Las copias para una hoja de cálculo se escriben como en su equipo."
@@ -2939,7 +2939,7 @@ project.menu_sign:
 
 project.sign_locked:
   en: "Your role cannot sign off items."
-  zh-TW: "您的角色無法簽核項目。"
+  zh-TW: "你的角色無法簽核項目。"
   zh-CN: "你的角色无法签核项目。"
   de: "Ihre Rolle darf keine Elemente abzeichnen."
   es: "Su rol no puede firmar elementos."
@@ -3149,7 +3149,7 @@ project.preview_members:
   el-GR: Μέλη
 project.preview_open_users:
   en: People in the file now
-  zh-TW: 目前在檔案中的人數
+  zh-TW: 目前開啟檔案的人
   zh-CN: 当前在文件中的人数
   de: Personen gerade in der Datei
   es: Personas ahora en el archivo
@@ -4136,7 +4136,7 @@ project.rule_tags:
 
 project.menu_sign_as:
   en: Sign as %{role}
-  zh-TW: 以%{role}簽署
+  zh-TW: 以%{role}簽核
   zh-CN: 以%{role}签署
   de: Als %{role} abzeichnen
   es: Firmar como %{role}
@@ -4154,7 +4154,7 @@ project.menu_sign_as:
 
 project.menu_unsign_as:
   en: Clear %{role} sign-off
-  zh-TW: 清除%{role}簽署
+  zh-TW: 清除%{role}簽核
   zh-CN: 清除%{role}签署
   de: "Abzeichnung als %{role} entfernen"
   es: Quitar la firma de %{role}
@@ -4172,7 +4172,7 @@ project.menu_unsign_as:
 
 project.status_signed_by:
   en: Signed by %{who}
-  zh-TW: 由%{who}簽署
+  zh-TW: 由%{who}簽核
   zh-CN: 由%{who}签署
   de: Abgezeichnet von %{who}
   es: Firmado por %{who}
@@ -4190,7 +4190,7 @@ project.status_signed_by:
 
 project.sign_rules:
   en: Sign-off rules
-  zh-TW: 簽署規則
+  zh-TW: 簽核規則
   zh-CN: 签署规则
   de: Abzeichnungsregeln
   es: Reglas de firma
@@ -4299,7 +4299,7 @@ project.sign_rules_import:
 
 project.sign_rules_exported:
   en: Sign-off rules saved to %{path}
-  zh-TW: 簽署規則已存到 %{path}
+  zh-TW: 簽核規則已存到 %{path}
   zh-CN: 签署规则已保存到 %{path}
   de: Abzeichnungsregeln gespeichert unter %{path}
   es: Reglas de firma guardadas en %{path}
@@ -4317,7 +4317,7 @@ project.sign_rules_exported:
 
 project.sign_rules_bad:
   en: That file is not a sign-off rule set.
-  zh-TW: 這個檔案不是簽署規則。
+  zh-TW: 這個檔案不是簽核規則。
   zh-CN: 这个文件不是签署规则。
   de: Diese Datei ist kein Satz von Abzeichnungsregeln.
   es: Ese archivo no es un conjunto de reglas de firma.
@@ -4606,7 +4606,7 @@ project.role_new:
 
 project.role_can:
   en: Who may sign as this role
-  zh-TW: 誰可以擔任此角色簽署
+  zh-TW: 誰可以擔任此角色簽核
   zh-CN: 谁可以担任此角色签署
   de: Wer in dieser Rolle abzeichnen darf
   es: Quién puede firmar con este rol
@@ -4930,7 +4930,7 @@ project.unlock_reason_needed:
   el-GR: Δώστε έναν λόγο για να ξεκλειδώσετε αυτή τη λίστα
 project.unlock_refused:
   en: Only an administrator or someone who signed this checklist can unlock it
-  zh-TW: 只有管理員或已簽核此檢查清單的人可以解除鎖定
+  zh-TW: 只有系統管理員或已簽核此檢查清單的人可以解除鎖定
   zh-CN: 只有管理员或已签核此检查清单的人可以解锁
   de: Nur ein Administrator oder jemand, der diese Checkliste abgezeichnet hat, kann sie entsperren
   es: Solo un administrador o alguien que firmó esta lista puede desbloquearla
@@ -4947,7 +4947,7 @@ project.unlock_refused:
   el-GR: Μόνο ένας διαχειριστής ή κάποιος που υπέγραψε αυτή τη λίστα μπορεί να την ξεκλειδώσει
 project.same_person:
   en: In this project, the same person cannot prepare and review an item
-  zh-TW: 在此專案中，同一人不能既編製又複核同一項目
+  zh-TW: 在此專案中，同一人不能既編製又覆核同一項目
   zh-CN: 在此项目中，同一人不能既编制又复核同一项目
   de: In diesem Projekt kann dieselbe Person ein Element nicht erstellen und prüfen
   es: En este proyecto, la misma persona no puede preparar y revisar un elemento
@@ -4964,7 +4964,7 @@ project.same_person:
   el-GR: Σε αυτό το έργο, το ίδιο άτομο δεν μπορεί να ετοιμάσει και να ελέγξει ένα στοιχείο
 project.preparer_first:
   en: The preparer must sign off this item, as it is now, before the reviewer
-  zh-TW: 編製者必須先簽核此項目的目前內容，複核者才能簽核
+  zh-TW: 編製者必須先簽核此項目的目前內容，覆核者才能簽核
   zh-CN: 编制者必须先签核此项目的当前内容，复核者才能签核
   de: Der Ersteller muss dieses Element im jetzigen Stand vor dem Prüfer abzeichnen
   es: El preparador debe firmar este elemento, tal como está ahora, antes que el revisor
@@ -5899,7 +5899,7 @@ project.codes_follow:
   el-GR: "Οι τύποι και οι κανόνες, και αυτοί σε άλλες λίστες, δείχνουν πάντα στα ίδια βήματα και εμφανίζουν τους νέους κωδικούς."
 project.codes_library:
   en: "Steps here came from a library. If a later version changes the same codes, the update asks which to keep."
-  zh-TW: "這裡的步驟來自程式庫。若之後的版本變更相同的代碼，更新時會詢問要保留哪一個。"
+  zh-TW: "這裡的步驟來自資料庫。若之後的版本變更相同的代碼，更新時會詢問要保留哪一個。"
   zh-CN: "这里的步骤来自库。如果以后的版本更改了相同的代码，更新时会询问保留哪一个。"
   de: "Schritte hier stammen aus einer Bibliothek. Ändert eine spätere Version dieselben Codes, fragt die Aktualisierung, welche bleiben."
   es: "Hay pasos que vienen de una biblioteca. Si una versión posterior cambia los mismos códigos, la actualización pregunta cuáles conservar."

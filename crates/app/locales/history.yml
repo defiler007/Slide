@@ -795,7 +795,7 @@ history.follow_table:
 
 history.add_from_library:
   en: "added items from a library"
-  zh-TW: "從程式庫新增項目"
+  zh-TW: "從資料庫新增項目"
   zh-CN: "从库中添加项目"
   de: "Elemente aus einer Bibliothek hinzugefügt"
   es: "elementos añadidos de una biblioteca"
@@ -813,7 +813,7 @@ history.add_from_library:
 
 history.library_update:
   en: "updated from the library"
-  zh-TW: "從程式庫更新"
+  zh-TW: "從資料庫更新"
   zh-CN: "从库更新"
   de: "Aus der Bibliothek aktualisiert"
   es: "actualizado desde la biblioteca"
@@ -831,7 +831,7 @@ history.library_update:
 
 history.link_library:
   en: "noted a library's checklists"
-  zh-TW: "記下程式庫的檢查清單"
+  zh-TW: "記下資料庫的檢查清單"
   zh-CN: "记下库的检查清单"
   de: "Checklisten einer Bibliothek vermerkt"
   es: "listas de una biblioteca anotadas"
@@ -849,7 +849,7 @@ history.link_library:
 
 history.create_library:
   en: "created the library"
-  zh-TW: "建立程式庫"
+  zh-TW: "建立資料庫"
   zh-CN: "创建库"
   de: "Bibliothek erstellt"
   es: "biblioteca creada"
@@ -867,7 +867,7 @@ history.create_library:
 
 history.library_info:
   en: "changed the library's details"
-  zh-TW: "變更程式庫的詳細資料"
+  zh-TW: "變更資料庫的詳細資料"
   zh-CN: "更改库的详细信息"
   de: "Details der Bibliothek geändert"
   es: "datos de la biblioteca cambiados"
@@ -885,7 +885,7 @@ history.library_info:
 
 history.rename_library:
   en: "renamed the library"
-  zh-TW: "重新命名程式庫"
+  zh-TW: "重新命名資料庫"
   zh-CN: "重命名库"
   de: "Bibliothek umbenannt"
   es: "biblioteca renombrada"
@@ -903,7 +903,7 @@ history.rename_library:
 
 history.publish_library:
   en: "published a version"
-  zh-TW: "發佈版本"
+  zh-TW: "發布版本"
   zh-CN: "发布版本"
   de: "Version veröffentlicht"
   es: "versión publicada"

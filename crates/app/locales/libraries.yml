@@ -525,7 +525,7 @@ library.published:
 
 library.unmarked:
   en: "Slide keeps the version of these files in its own records only, because they are signed, locked or open: %{names}"
-  zh-TW: "這些檔案已簽章、鎖定或開啟中，因此其版本只保存在 Slide 自己的記錄中：%{names}"
+  zh-TW: "這些檔案已簽核、鎖定或開啟中，因此其版本只保存在 Slide 自己的記錄中：%{names}"
   zh-CN: "这些文件已签名、锁定或正在打开，因此其版本只保存在 Slide 自己的记录中：%{names}"
   de: "Die Version dieser Dateien steht nur in Slides eigenen Aufzeichnungen, weil sie abgezeichnet, gesperrt oder geöffnet sind: %{names}"
   es: "Slide guarda la versión de estos archivos solo en sus propios registros porque están firmados, bloqueados o abiertos: %{names}"
@@ -1084,7 +1084,7 @@ library.protected:
 
 library.admin_only:
   en: "Only an administrator can do this."
-  zh-TW: "只有管理員可以執行此操作。"
+  zh-TW: "只有系統管理員可以執行此操作。"
   zh-CN: "只有管理员可以执行此操作。"
   de: "Das kann nur ein Administrator."
   es: "Solo un administrador puede hacer esto."
@@ -1426,7 +1426,7 @@ library.update_from_unknown:
 
 library.update_pick:
   en: "Choose what to take. Your own changes, answers and comments are kept."
-  zh-TW: "選擇要採用的內容。您自己的變更、答案和註解會保留。"
+  zh-TW: "選擇要採用的內容。你自己的變更、答案和註解會保留。"
   zh-CN: "选择要采用的内容。您自己的更改、答案和批注会保留。"
   de: "Wählen Sie, was übernommen wird. Eigene Änderungen, Antworten und Kommentare bleiben erhalten."
   es: "Elija qué tomar. Sus cambios, respuestas y comentarios se conservan."
@@ -1516,7 +1516,7 @@ library.update_was:
 
 library.update_mine:
   en: "Yours: %{text}"
-  zh-TW: "您的：%{text}"
+  zh-TW: "你的：%{text}"
   zh-CN: "您的：%{text}"
   de: "Ihre: %{text}"
   es: "Suyo: %{text}"
@@ -1624,7 +1624,7 @@ library.update_empty:
 
 library.update_conflict:
   en: "You and the library both changed this."
-  zh-TW: "您和資料庫都變更了此項。"
+  zh-TW: "你和資料庫都變更了此項。"
   zh-CN: "您和库都更改了此项。"
   de: "Sie und die Bibliothek haben dies geändert."
   es: "Usted y la biblioteca cambiaron esto."
@@ -1732,7 +1732,7 @@ library.update_complete:
 
 library.update_worked:
   en: "No longer in the library. It stays here because you worked on it."
-  zh-TW: "資料庫中已沒有此項。因為您處理過，所以會保留。"
+  zh-TW: "資料庫中已沒有此項。因為你處理過，所以會保留。"
   zh-CN: "库中已没有此项。因为您处理过，所以会保留。"
   de: "Nicht mehr in der Bibliothek. Bleibt hier, weil Sie daran gearbeitet haben."
   es: "Ya no está en la biblioteca. Se queda aquí porque trabajó en ello."
@@ -1768,7 +1768,7 @@ library.update_in_use:
 
 library.update_type_kept:
   en: "The answer type stays: your answer does not fit the new one."
-  zh-TW: "答案類型不變：您的答案不符合新的類型。"
+  zh-TW: "答案類型不變：你的答案不符合新的類型。"
   zh-CN: "答案类型不变：您的答案不符合新的类型。"
   de: "Der Antworttyp bleibt: Ihre Antwort passt nicht zum neuen."
   es: "El tipo de respuesta se mantiene: su respuesta no encaja en el nuevo."
@@ -1876,7 +1876,7 @@ library.update_outside:
 
 library.update_locked:
   en: "Your role cannot update from a library."
-  zh-TW: "您的角色無法從資料庫更新。"
+  zh-TW: "你的角色無法從資料庫更新。"
   zh-CN: "您的角色无法从库更新。"
   de: "Ihre Rolle darf nicht aus einer Bibliothek aktualisieren."
   es: "Su rol no puede actualizar desde una biblioteca."
@@ -2002,7 +2002,7 @@ library.issue_never:
 
 library.issue_opposed:
   en: "Your rule and the library's in %{from} together always hide the same thing. Yours: %{own}. Library: %{library}"
-  zh-TW: "%{from} 中您的規則與資料庫的規則合起來會永遠隱藏同一項目。您的：%{own}。資料庫：%{library}"
+  zh-TW: "%{from} 中你的規則與資料庫的規則合起來會永遠隱藏同一項目。你的：%{own}。資料庫：%{library}"
   zh-CN: "%{from} 中您的规则与库的规则合起来会永远隐藏同一项目。您的：%{own}。库：%{library}"
   de: "Ihre Regel und die der Bibliothek in %{from} blenden zusammen immer dasselbe aus. Ihre: %{own}. Bibliothek: %{library}"
   es: "Su regla y la de la biblioteca en %{from} juntas siempre ocultan lo mismo. Suya: %{own}. Biblioteca: %{library}"
@@ -2020,7 +2020,7 @@ library.issue_opposed:
 
 library.issue_both:
   en: "You and the library changed the same rule of %{from}. Yours: %{own}. Library: %{library}"
-  zh-TW: "您和資料庫變更了 %{from} 的同一條規則。您的：%{own}。資料庫：%{library}"
+  zh-TW: "你和資料庫變更了 %{from} 的同一條規則。你的：%{own}。資料庫：%{library}"
   zh-CN: "您和库更改了 %{from} 的同一条规则。您的：%{own}。库：%{library}"
   de: "Sie und die Bibliothek haben dieselbe Regel von %{from} geändert. Ihre: %{own}. Bibliothek: %{library}"
   es: "Usted y la biblioteca cambiaron la misma regla de %{from}. Suya: %{own}. Biblioteca: %{library}"
@@ -2038,7 +2038,7 @@ library.issue_both:
 
 library.issue_result_mine:
   en: "Yours stays."
-  zh-TW: "保留您的。"
+  zh-TW: "保留你的。"
   zh-CN: "保留您的。"
   de: "Ihre bleibt."
   es: "Se queda la suya."

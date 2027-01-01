@@ -290,7 +290,7 @@ props_tip.hash:
   el-GR: Συγκρίνετε αυτό το αποτύπωμα SHA-256 με εκείνο ενός γνωστού αντιγράφου για να ελέγξετε ότι τα περιεχόμενα ταιριάζουν. Το Slide διαβάζει ολόκληρο το αρχείο για να το υπολογίσει.
 props_tip.unblock:
   en: "Removing the download mark may stop the system from showing warnings. Only unblock files you trust."
-  zh-TW: "移除下載標記後，系統可能不再顯示警告。請只解除封鎖您信任的檔案。"
+  zh-TW: "移除下載標記後，系統可能不再顯示警告。請只解除封鎖你信任的檔案。"
   zh-CN: "移除下载标记后，系统可能不再显示警告。请仅对信任的文件解除锁定。"
   de: "Wenn Sie die Downloadmarkierung entfernen, zeigt das System möglicherweise keine Warnungen mehr an. Geben Sie nur Dateien frei, denen Sie vertrauen."
   es: "Si quita la marca de descarga, el sistema podría dejar de mostrar advertencias. Desbloquee solo archivos de confianza."
@@ -324,7 +324,7 @@ props_tip.unreadable:
   el-GR: Το Slide δεν μπόρεσε να αποκτήσει πρόσβαση σε ορισμένα στοιχεία, οπότε τα σύνολα μπορεί να είναι ελλιπή.
 props_tip.sharing:
   en: "Whether other people on the network can open this folder. Share opens the Windows window where you choose them."
-  zh-TW: "網路上的其他人是否能開啟此資料夾。按「共用」會開啟 Windows 視窗，讓您選擇對象。"
+  zh-TW: "網路上的其他人是否能開啟此資料夾。按「共用」會開啟 Windows 視窗，讓你選擇對象。"
   zh-CN: "网络上的其他人能否打开此文件夹。点击“共享”会打开 Windows 窗口，供您选择对象。"
   de: "Ob andere im Netzwerk diesen Ordner öffnen können. „Freigeben“ öffnet das Windows-Fenster, in dem Sie die Personen auswählen."
   es: "Indica si otras personas de la red pueden abrir esta carpeta. «Compartir» abre la ventana de Windows para elegirlas."
