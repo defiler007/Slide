@@ -1295,6 +1295,12 @@ pub fn mark_text(color: Rgba) -> Rgba {
     seen_on_page(color, 4.5)
 }
 
+/// [`mark_text`] for a sign, which needs less: it stays nearer to what was picked, and so apart
+/// from the others.
+pub fn mark_sign(color: Rgba) -> Rgba {
+    seen_on_page(color, 3.)
+}
+
 fn seen_on_page(color: Rgba, least: f32) -> Rgba {
     type Asked = (u32, u32, [u32; 11]);
     thread_local! {
@@ -2885,7 +2891,38 @@ mod tests {
             for rgb in PICKED {
                 for under in behind_marks() {
                     let text = contrast(mark_text(hex(rgb)), under);
+                    let sign = contrast(mark_sign(hex(rgb)), under);
                     assert!(text >= 4.5, "{look}: text {rgb:06x} has {text:.2}");
+                    assert!(sign >= 3., "{look}: sign {rgb:06x} has {sign:.2}");
+                }
+            }
+        });
+    }
+
+    /// Who signed is told by color: what makes a color seen leaves it apart from the others.
+    #[test]
+    fn the_signs_of_roles_stay_apart() {
+        let place = |rgb: u32| {
+            let (light, chroma, hue) = to_oklch(mark_sign(hex(rgb)));
+            let (sin, cos) = hue.to_radians().sin_cos();
+            [light, chroma * cos, chroma * sin]
+        };
+        in_every_look(|look| {
+            for (ix, one) in PICKED.iter().enumerate() {
+                for other in &PICKED[ix + 1..] {
+                    let pairs = place(*one).into_iter().zip(place(*other));
+                    let far = pairs.map(|(a, b)| (a - b).powi(2)).sum::<f32>().sqrt();
+                    // The three that a project begins with are far apart; red and orange are never.
+                    let begins = [0xc6_2828, 0x2e_7d32, 0x15_65c0];
+                    let least = if begins.contains(one) && begins.contains(other) {
+                        0.2
+                    } else {
+                        0.04
+                    };
+                    assert!(
+                        far >= least,
+                        "{look}: {one:06x} and {other:06x} are {far:.3} apart"
+                    );
                 }
             }
         });

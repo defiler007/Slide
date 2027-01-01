@@ -4719,7 +4719,7 @@ impl ProjectPane {
                             gpui::svg()
                                 .path(Icon::Signature.path())
                                 .size(theme::scaled_px(16.))
-                                .text_color(tag_color(shown)),
+                                .text_color(sign_ink(shown)),
                         )
                         .child(grown_project_field(input, false, 200., 360., window, cx))
                         .child(
@@ -7511,7 +7511,7 @@ impl ProjectPane {
             let role = sign_name(&rules, mark);
             who.push(format!("{} ({role})", mark.name));
         }
-        let color = blend_sign_colors(&colors).map_or_else(theme::text, tag_color);
+        let color = blend_sign_colors(&colors).map_or_else(theme::text, sign_ink);
         (
             "✓".into(),
             color,
@@ -10996,7 +10996,7 @@ impl ProjectPane {
                     gpui::svg()
                         .path(Icon::Signature.path())
                         .size(theme::scaled_px(16.))
-                        .text_color(tag_color(color)),
+                        .text_color(sign_ink(color)),
                 )
                 .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
                     if let Some(path) = target_click.clone() {
@@ -14819,6 +14819,11 @@ fn parse_hex(raw: &str) -> Option<u32> {
 /// The color of a tag as its name and its mark have it, which are read in any theme.
 fn tag_ink(rgb: u32) -> gpui::Rgba {
     theme::mark_text(tag_color(rgb))
+}
+
+/// The color of a role that signs, as its tick has it.
+fn sign_ink(rgb: u32) -> gpui::Rgba {
+    theme::mark_sign(tag_color(rgb))
 }
 
 fn tag_color(rgb: u32) -> gpui::Rgba {

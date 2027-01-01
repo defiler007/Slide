@@ -160,3 +160,24 @@ fn the_names_of_tags_are_read_in_any_color(cx: &mut TestAppContext) {
         is_seen_in_the_tree(eye, cx, (2, 4.5), is_tag);
     });
 }
+
+#[gpui::test]
+fn the_tick_of_who_signed_is_seen(cx: &mut TestAppContext) {
+    Eye::open(cx, |eye, cx| {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ready_project(dir.path(), "Ticked");
+        let (root, me) = (&project.root, project_actor());
+        let file = arke_project::docs_dir(root).join("marked.txt");
+        std::fs::write(&file, b"marked").unwrap();
+        arke_project::set_sign_mark(root, &file, &me, "preparer", true).unwrap();
+        let (_ws, _view, _shell, cx) = open_ready_project(cx, dir.path(), &project);
+        cx.simulate_scale_factor_change(1.);
+        cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(900.)));
+        wait_for_row(cx, "project-row-marked.txt");
+        let_refresh(cx);
+        let is_tick = |what: &What| matches!(what, What::Letter('✓'));
+        is_seen_in_the_tree(eye, cx, (1, 3.), is_tick);
+        press_drawn(cx, "project-row-marked.txt".into());
+        is_seen_in_the_tree(eye, cx, (1, 3.), is_tick);
+    });
+}
