@@ -617,9 +617,17 @@ impl NumberStyle {
                     let marks = || text.rfind(['.', ',']);
                     stored.contains('.').then(marks).flatten()
                 });
+                // A space that was typed is a usual one, whatever is between groups here.
+                let is_digit = |c: char| c.is_ascii_digit();
+                let is_space = |at: usize, c: char| {
+                    self.group.is_whitespace()
+                        && c.is_whitespace()
+                        && text[..at].ends_with(is_digit)
+                        && text[at + c.len_utf8()..].starts_with(is_digit)
+                };
                 let signs = text.char_indices().map(|(at, c)| match c {
                     _ if Some(at) == decimals => next.decimal,
-                    _ if self.is_group(c) => next.group,
+                    _ if self.is_group(c) || is_space(at, c) => next.group,
                     _ => c,
                 });
                 signs.collect()
