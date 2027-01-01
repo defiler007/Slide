@@ -444,6 +444,36 @@ fn a_cell_says_what_is_wanted_and_what_is_wrong(cx: &mut TestAppContext) {
     assert!(!other.contains(&*t!("table.required")), "{other}");
 }
 
+/// The text of a line that is no control.
+fn says(screen: &Screen, text: &str) -> bool {
+    let mut labels = screen.with_role("Label");
+    labels.any(|label| label.value() == text)
+}
+
+#[gpui::test]
+fn a_step_says_its_tags_and_what_is_to_fill_in(cx: &mut TestAppContext) {
+    let sheet = Sheet::new();
+    let who = super::projects::project_actor();
+    let root = &sheet.project.root;
+    for name in ["Cash", "Tax"] {
+        arke_project::save_project_tag(root, &who, None, name, "*", 0).unwrap();
+    }
+    let tags = vec![(sheet.step.clone(), vec![1, 2])];
+    arke_project::set_step_tags(&sheet.list, &tags, None, &who).unwrap();
+    sheet.edit(&[TableEdit::Set(
+        Part::Cells(vec![sheet.id("B2")]),
+        Change::Required(true),
+    )]);
+    let (_ws, _view, _shell, cx) = sheet.open(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(1000.)));
+    screen::connect(cx);
+    let_refresh(cx);
+    let screen = read(cx, "a step with tags");
+    let tags = t!("project.col_tags");
+    assert!(says(&screen, &format!("{tags}: Cash, Tax")));
+    assert!(says(&screen, &t!("table.cells_left", count = 1)));
+}
+
 #[gpui::test]
 fn the_looks_of_cells_and_the_size_of_a_table_are_read(cx: &mut TestAppContext) {
     let sheet = Sheet::new();

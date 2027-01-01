@@ -1300,7 +1300,8 @@ impl ProjectPane {
         };
         let selector = format!("project-table-open-{}", step.id);
         (open > 0).then(|| {
-            div()
+            let text = t!("table.cells_left", count = open).into_owned();
+            let line = div()
                 .debug_selector(move || selector)
                 .flex_none()
                 .text_size(theme::fs_12())
@@ -1309,8 +1310,8 @@ impl ProjectPane {
                 } else {
                     theme::text_muted()
                 })
-                .child(t!("table.cells_left", count = open).into_owned())
-                .into_any_element()
+                .child(text.clone());
+            spoken::text_line(format!("step-open-{}", step.id), line, text)
         })
     }
 }
