@@ -93,6 +93,7 @@ AppVerName=Slide {#AppVersion}
 AppPublisher=Slide contributors
 AppPublisherURL=https://igtoolbox.com
 AppSupportURL=https://igtoolbox.com
+AppContact=support@igtoolbox.com
 AppUpdatesURL=https://github.com/defiler007/Slide/releases
 VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)}
 VersionInfoProductName=Slide
@@ -257,6 +258,8 @@ Name: "cs"; MessagesFile: "compiler:Languages\Czech.isl"
 #endif
 
 [Messages]
+; Where Slide is from and who helps with it, at the bottom of every page, in every language.
+BeveledLabel=igtoolbox.com  |  support@igtoolbox.com
 ; The tasks page starts the install (no Ready page), and its button says so.
 en.SelectTasksLabel2=Select the additional tasks you would like Setup to perform while installing [name], then click Install.
 #if Arch == "arm64"
