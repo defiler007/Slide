@@ -11,11 +11,11 @@ use std::path::{Path, PathBuf};
 use std::thread;
 
 use arke_project::{
-    Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies,
+    Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, Role,
     StepPatch, adopt_dropped_lists, copy_item, create_checklist, create_file, create_project,
     docs_dir, import_items, load_checklist, load_project, load_signoffs, name_stem, note_deleted,
-    rename_item, restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity,
-    set_file_tags, set_sign_mark, stamp_new_files,
+    rename_item, request_role, restore_deleted, save_answers, save_project_tag, save_setup,
+    scan_integrity, set_file_tags, set_sign_mark, stamp_new_files,
 };
 
 struct Held {
@@ -345,4 +345,21 @@ fn a_report_keeps_both_parts_of_its_extension() {
     let marks = scan_integrity(root);
     let mark = marks.iter().find(|(key, _)| key.contains("v1.2")).unwrap();
     assert_eq!(*mark.1, ItemIntegrity::Clean);
+}
+
+#[test]
+fn a_project_that_is_away_is_not_begun_anew_in_its_old_place() {
+    let held = held();
+    let away = held.dir.path().join("Moved");
+    fs::rename(&held.root, &away).unwrap();
+    let (root, me) = (&held.root, &held.me);
+    assert!(save_setup(root, me, ProjectPolicies::default()).is_err());
+    assert!(request_role(root, me, Role::Author).is_err());
+    assert!(create_checklist(root, &held.docs, "New", me).is_err());
+    assert!(comment(&held.list, "Late", false, me).is_err());
+    assert!(arke_project::mark_list_open(&held.list, me).is_err());
+    stamp_new_files(root, me);
+    assert!(!root.exists());
+    fs::rename(&away, root).unwrap();
+    comment(&held.list, "Back", false, me).unwrap();
 }

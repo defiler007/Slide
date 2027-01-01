@@ -5269,6 +5269,15 @@ fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
+/// Makes the folder `dir` of Slide itself, but not the one it belongs in: a project that was moved,
+/// or is away for now, must not be begun anew in its old place.
+pub(crate) fn make_inside(dir: &Path) -> Result<(), Error> {
+    match fs::create_dir(dir) {
+        Err(_) if dir.is_dir() => Ok(()),
+        made => made.map_err(|e| Error::io(dir, e)),
+    }
+}
+
 fn append_history(
     root: &Path,
     actor: &Actor,
@@ -5277,7 +5286,7 @@ fn append_history(
     detail: &str,
 ) -> Result<(), Error> {
     let dir = root.join(DATA_DIR).join(HISTORY_DIR);
-    fs::create_dir_all(&dir).map_err(|e| Error::io(&dir, e))?;
+    make_inside(&dir)?;
     let event = HistoryEvent {
         at: unix_now(),
         account: actor.account.clone(),
