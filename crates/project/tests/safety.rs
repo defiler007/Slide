@@ -12,11 +12,11 @@ use std::thread;
 
 use arke_project::{
     Actor, AnswerValue, DATA_DIR, Error, ImportInto, ItemIntegrity, Pick, ProjectPolicies, Role,
-    StepPatch, add_file, adopt_dropped_lists, clear_leftovers, copy_item, create_checklist,
-    create_file, create_library, create_project, docs_dir, import_items, late_history,
-    load_checklist, load_history, load_project, load_signoffs, move_item, name_stem, note_deleted,
-    rename_item, request_role, restore_deleted, save_answers, save_project_tag, save_setup,
-    scan_integrity, set_file_tags, set_sign_mark, stamp_new_files, write_late_history,
+    StepPatch, add_file, adopt_dropped_lists, copy_item, create_checklist, create_file,
+    create_library, create_project, docs_dir, import_items, late_history, load_checklist,
+    load_history, load_project, load_signoffs, move_item, name_stem, note_deleted, rename_item,
+    request_role, restore_deleted, save_answers, save_project_tag, save_setup, scan_integrity,
+    set_file_tags, set_sign_mark, stamp_new_files, write_late_history,
 };
 
 struct Held {
@@ -620,10 +620,11 @@ fn what_saves_left_behind_goes_after_a_day_and_nothing_else_does() {
     fs::write(&new, "a save that goes on").unwrap();
     age(&mixed);
     // An update that goes on now has files of any age.
-    assert_eq!(clear_leftovers(&held.root, &held.me).unwrap(), 4);
+    let clear = |who: &Actor| arke_project::clear_leftovers(&held.root, who);
+    assert_eq!(clear(&held.me).unwrap(), 4);
     assert!(update.join("0").exists());
     age(&update);
-    assert_eq!(clear_leftovers(&held.root, &held.me).unwrap(), 1);
+    assert_eq!(clear(&held.me).unwrap(), 1);
     assert!(!update.exists() && !old.iter().any(|path| path.exists()));
     assert!(stays.iter().all(|path| path.exists()) && new.exists());
 
@@ -633,5 +634,5 @@ fn what_saves_left_behind_goes_after_a_day_and_nothing_else_does() {
         account: "OFFICE\\guest".into(),
         ..held.me.clone()
     };
-    assert!(clear_leftovers(&held.root, &guest).is_err() && new.exists());
+    assert!(clear(&guest).is_err() && new.exists());
 }
