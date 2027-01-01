@@ -4911,6 +4911,23 @@ project.list_signed:
   pl: Ta lista jest podpisana. Odblokuj ją, aby wprowadzić zmiany.
   uk: Цей список підписано. Розблокуйте його, щоб вносити зміни.
   el-GR: Αυτή η λίστα έχει υπογραφεί. Ξεκλειδώστε τη για να κάνετε αλλαγές.
+project.signed_stays:
+  en: "%{name} is signed off, and sign-offs stay with their project. Copy it instead of moving it, or clear its sign-offs first."
+  zh-TW: "%{name} 已簽核，而簽核會留在原專案中。請改用複製，或先清除其簽核。"
+  zh-CN: "%{name} 已签核，而签核会留在原项目中。请改用复制，或先清除其签核。"
+  de: "%{name} ist abgezeichnet, und Abzeichnungen bleiben in ihrem Projekt. Kopieren Sie es, statt es zu verschieben, oder entfernen Sie zuerst die Abzeichnungen."
+  es: "%{name} está firmado y las firmas se quedan en su proyecto. Cópielo en lugar de moverlo, o quite antes sus firmas."
+  pt-BR: "%{name} está assinado, e as assinaturas ficam no projeto. Copie em vez de mover, ou remova antes as assinaturas."
+  ja: "%{name} は承認済みで、承認は元のプロジェクトに残ります。移動せずにコピーするか、先に承認を取り消してください。"
+  ru: "%{name}: подписано, а подписи остаются в своём проекте. Скопируйте вместо перемещения или сначала снимите подписи."
+  fr: "%{name} est signé, et les signatures restent dans leur projet. Copiez-le au lieu de le déplacer, ou retirez d’abord ses signatures."
+  ko: "%{name}은(는) 서명되었으며, 서명은 해당 프로젝트에 남습니다. 이동하지 말고 복사하거나 먼저 서명을 지우세요."
+  th: "%{name} ลงนามแล้ว และการลงนามจะอยู่กับโปรเจกต์เดิม ให้คัดลอกแทนการย้าย หรือล้างการลงนามก่อน"
+  vi: "%{name} đã được ký, và chữ ký ở lại với dự án của nó. Hãy sao chép thay vì di chuyển, hoặc xóa chữ ký trước."
+  it: "%{name} è firmato e le firme restano nel loro progetto. Copialo invece di spostarlo, oppure togli prima le firme."
+  pl: "%{name}: podpisano, a podpisy zostają w swoim projekcie. Skopiuj zamiast przenosić albo najpierw usuń podpisy."
+  uk: "%{name}: підписано, а підписи залишаються у своєму проєкті. Скопіюйте замість переміщення або спершу зніміть підписи."
+  el-GR: "Το %{name} έχει υπογραφεί και οι υπογραφές μένουν στο έργο τους. Αντιγράψτε το αντί να το μετακινήσετε ή αφαιρέστε πρώτα τις υπογραφές του."
 project.unlock:
   en: Unlock
   zh-TW: 解除鎖定

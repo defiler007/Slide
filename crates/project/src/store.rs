@@ -547,7 +547,8 @@ pub fn save_details(
     Ok(project.state)
 }
 
-/// Asks to join with `role`. The creator is already admin; anyone else stays pending.
+/// Asks to join with `role`. The creator is already admin; anyone else stays pending. Nothing changes
+/// for who is in already.
 ///
 /// # Errors
 ///
@@ -566,12 +567,12 @@ pub fn request_role(root: &Path, actor: &Actor, role: Role) -> Result<ProjectSta
         .iter_mut()
         .find(|member| member.account.eq_ignore_ascii_case(&actor.account))
     {
-        member.name.clone_from(&actor.name);
-        actor.initials.trim().clone_into(&mut member.initials);
+        // What they did is under the name and the initials they came in with.
         if member.status == MemberStatus::Approved {
-            write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
             return Ok(project.state);
         }
+        member.name.clone_from(&actor.name);
+        actor.initials.trim().clone_into(&mut member.initials);
         member.role = role;
     } else {
         project.state.members.push(Member {
@@ -616,34 +617,6 @@ pub fn approve_member(root: &Path, admin: &Actor, account: &str) -> Result<Proje
     write_told(&project_state_path(root), &project.state, || {
         append_history(root, admin, "approve_member", account, &detail)
     })?;
-    Ok(project.state)
-}
-
-/// Updates a member's initials if they are still unique.
-///
-/// # Errors
-///
-/// Fails when identity is missing, initials clash, or the account is not a member.
-pub fn set_member_initials(root: &Path, actor: &Actor) -> Result<ProjectState, Error> {
-    require_identity(actor)?;
-    let lock_path = root.join(DATA_DIR).join(LOCKS_DIR).join("project.lock");
-    let _lock = FileLock::acquire(&lock_path)?;
-    let mut project = load_project(root)?;
-    if !project
-        .state
-        .initials_free(&actor.initials, Some(&actor.account))
-    {
-        return Err(Error::InitialsTaken);
-    }
-    let member = project
-        .state
-        .members
-        .iter_mut()
-        .find(|member| member.account.eq_ignore_ascii_case(&actor.account))
-        .ok_or(Error::NotMember)?;
-    member.name.clone_from(&actor.name);
-    actor.initials.trim().clone_into(&mut member.initials);
-    write_json(&root.join(DATA_DIR).join(PROJECT_STATE), &project.state)?;
     Ok(project.state)
 }
 
@@ -839,8 +812,18 @@ fn relieved_steps(
 ///
 /// # Errors
 ///
-/// Fails when the source cannot be read or the destination cannot be written.
+/// Fails when the source cannot be read, the role cannot change the structure there, the name is
+/// taken or the destination cannot be written.
 pub fn copy_checklist(source: &Path, dest: &Path, actor: &Actor) -> Result<Checklist, Error> {
+    if let Some(root) = find_project_root(dest) {
+        require_structure(&root, actor)?;
+    }
+    if dest.exists() {
+        return Err(Error::Format {
+            path: dest.to_path_buf(),
+            message: "that name is already used".into(),
+        });
+    }
     let mut list = load_checklist(source)?;
     let old_id = list.id.clone();
     list.id = new_id();
@@ -1838,7 +1821,7 @@ pub fn check_delete(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error
 ///
 /// # Errors
 ///
-/// As [`check_delete`], and fails when a checklist there is signed.
+/// As [`check_delete`], and fails when something there is signed.
 pub fn check_leaving(root: &Path, path: &Path, actor: &Actor) -> Result<(), Error> {
     check_delete(root, path, actor)?;
     let mut lists = Vec::new();
@@ -1848,7 +1831,26 @@ pub fn check_leaving(root: &Path, path: &Path, actor: &Actor) -> Result<(), Erro
     if lists.iter().any(signed) {
         return Err(Error::SignedLocked);
     }
-    Ok(())
+    let held = |key: &String| {
+        let place = place_in(root, key).filter(|place| place.starts_with(path))?;
+        (!is_list_path(&place)).then_some(place)
+    };
+    match read_signoffs(root)?.items.keys().find_map(held) {
+        Some(signed) => Err(Error::SignedStays(signed)),
+        None => Ok(()),
+    }
+}
+
+/// Whether `actor` works in the project, which takes changes: what else they may do was asked before
+/// what they did.
+fn require_worker(root: &Path, actor: &Actor) -> Result<(), Error> {
+    let state = load_writable(root)?.state;
+    match state.member(&actor.account) {
+        None => Err(Error::NotMember),
+        Some(member) if member.status != MemberStatus::Approved => Err(Error::RolePending),
+        Some(member) if member.role == Role::Viewer => Err(Error::StructureLocked),
+        Some(_) => Ok(()),
+    }
 }
 
 /// What the project knew about an item that was deleted, for [`restore_deleted`].
@@ -1866,9 +1868,17 @@ pub struct DeletedMarks {
 ///
 /// # Errors
 ///
-/// Fails when what the project holds about the item cannot be written. All of it is then still
+/// Fails when the item is still there, `actor` does not work in the project, or what the project
+/// holds about the item cannot be written. All of it is then still
 /// there: for the item, should it come back, but not for another that takes its name.
 pub fn note_deleted(root: &Path, path: &Path, actor: &Actor) -> Result<DeletedMarks, Error> {
+    require_worker(root, actor)?;
+    if !matches!(path.try_exists(), Ok(false)) {
+        return Err(Error::Format {
+            path: path.to_path_buf(),
+            message: "this item was not deleted".into(),
+        });
+    }
     let marks = Records::hold(root)?.relocate(path, None)?;
     // They are nowhere else by now: a history that cannot be written must not lose them.
     let _ = append_history(root, actor, "delete", &key_name(path), "deleted an item");
@@ -1879,8 +1889,9 @@ pub fn note_deleted(root: &Path, path: &Path, actor: &Actor) -> Result<DeletedMa
 ///
 /// # Errors
 ///
-/// Fails when the project's files cannot be read or written.
+/// Fails when `actor` does not work in the project or its files cannot be read or written.
 pub fn restore_deleted(root: &Path, marks: &DeletedMarks, actor: &Actor) -> Result<(), Error> {
+    require_worker(root, actor)?;
     if !marks.signoffs.is_empty() {
         let _lock = lock_shared(root, SIGNOFF_LOCK)?;
         let mut file = read_signoffs(root)?;
@@ -5114,7 +5125,9 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
     let _lock = lock_shared(root, ADOPT_LOCK)?.kept();
     collect_list_paths(&docs_dir(root), &mut lists);
     first_come(root, &mut lists);
-    let (stamps, _) = read_checksums(root);
+    let (stamps, whole) = read_checksums(root);
+    // Without the whole record of the files, those that were here all along are not known either.
+    let whole = whole && stamps.inventoried;
     let known = |path: &Path| stamps.items.contains_key(&signoff_key(root, path));
     // One that cannot be written, such as a read-only file, does not keep the others back.
     let mut failed = None;
@@ -5138,7 +5151,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
                 }
             }
             let answered = state.library.is_some() && library::holds_answers(&list);
-            let foreign = !known(&path) && is_done_elsewhere(root, &list);
+            let foreign = whole && !known(&path) && is_done_elsewhere(root, &list);
             if foreign {
                 unmark(&mut list);
             }
@@ -5170,7 +5183,7 @@ fn adopt_all_lists(root: &Path) -> Result<(), Error> {
         }
     }
     for paths in together.into_values() {
-        let new = paths.iter().filter(|path| !known(path));
+        let new = paths.iter().filter(|path| whole && !known(path));
         let new: Vec<String> = new.map(|path| signoff_key(root, path)).collect();
         match copies::reidentify_all(root, paths, Some(root), None) {
             Ok(()) => checks::note_found(root, &new, &Actor::nobody()),

@@ -53,9 +53,8 @@ pub use store::{
     reseal_project_open, reseal_project_opens, restore_deleted, restore_steps, save_answers,
     save_details, save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
     scan_integrity_counted, scan_integrity_progress, set_checklist_title, set_file_tags,
-    set_group_rules, set_group_tags, set_member_initials, set_member_role, set_password,
-    set_sign_mark, set_signoff, set_step_rules, set_step_tags, slide_file, stamp_new_files,
-    steps_in, tag_uses, update_step,
+    set_group_rules, set_group_tags, set_member_role, set_password, set_sign_mark, set_signoff,
+    set_step_rules, set_step_tags, slide_file, stamp_new_files, steps_in, tag_uses, update_step,
 };
 pub use store::{
     ChangeKind, ItemKind, ItemVersion, LibraryChange, LibrarySummary, MarkFile, MarkRefused,

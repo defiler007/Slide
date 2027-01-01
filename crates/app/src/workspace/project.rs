@@ -13704,6 +13704,9 @@ fn error_text(error: &arke_project::Error) -> String {
         }
         Error::ProjectExists(_) => t!("project.exists").to_string(),
         Error::SignedLocked => t!("project.list_signed").to_string(),
+        Error::SignedStays(path) => {
+            t!("project.signed_stays", name = item_name(path)).into_owned()
+        }
         Error::UnlockRefused => t!("project.unlock_refused").to_string(),
         Error::ReasonRequired => t!("project.unlock_reason_needed").to_string(),
         Error::SamePerson => t!("project.same_person").to_string(),

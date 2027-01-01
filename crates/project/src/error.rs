@@ -112,6 +112,9 @@ pub enum Error {
     /// A signed checklist cannot be changed until it is unlocked.
     #[error("this checklist is signed off; unlock it before changing it")]
     SignedLocked,
+    /// Sign-offs stay with their project, and so does what they are on.
+    #[error("{0} is signed off, so it stays in this project")]
+    SignedStays(PathBuf),
     /// This person may not unlock the checklist.
     #[error("only an administrator or someone who signed it can unlock this checklist")]
     UnlockRefused,

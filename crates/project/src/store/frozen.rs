@@ -338,8 +338,9 @@ pub(super) fn before_write(
 ///
 /// # Errors
 ///
-/// Fails when the project's files cannot be read or written.
+/// Fails when `actor` does not work in the project or its files cannot be read or written.
 pub fn keep_before_delete(root: &Path, paths: &[PathBuf], actor: &Actor) -> Result<(), Error> {
+    super::require_worker(root, actor)?;
     if locked_lists(root)?.is_empty() {
         return Ok(());
     }

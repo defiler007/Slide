@@ -19,10 +19,10 @@ use arke_project::{
     Actor, AnswerType, AnswerValue, Book, CellId, Checklist, DATA_DIR, Error, HISTORY_DIR, Hidden,
     HistoryEvent, HowChanged, ItemIntegrity, NumberStyle, ProjectPolicies, Role, Step, StepPatch,
     TableEdit, add_step, add_table_step, adopt_dropped_lists, approve_member, archive_project,
-    check_leaving, copy_checklist, create_checklist, create_file, create_project, delete_item,
-    docs_dir, edit_table, list_checklists, list_is_locked, load_checklist, load_project, move_item,
-    note_deleted, note_project_open, read_list, rename_item, request_role, reseal_project_opens,
-    save_answers, save_setup, save_sign_rules, scan_integrity, set_member_initials,
+    check_leaving, copy_checklist, create_checklist, create_file, create_folder, create_project,
+    delete_item, docs_dir, edit_table, list_checklists, list_is_locked, load_checklist,
+    load_project, move_item, note_deleted, note_project_open, read_list, rename_item, request_role,
+    reseal_project_opens, save_answers, save_setup, save_sign_rules, scan_integrity,
     set_member_role, set_sign_mark, stamp_new_files, unlock_checklist, update_step,
 };
 
@@ -382,6 +382,7 @@ fn a_file_put_in_with_explorer_is_in_the_history() {
 #[test]
 fn a_checklist_put_in_from_another_project_brings_no_completion_marks() {
     let (held, other) = (held(), held());
+    let _ = scan_integrity(&held.root);
     let step = load_checklist(&other.list).unwrap().groups[0].steps[0]
         .id
         .clone();
@@ -404,6 +405,7 @@ fn a_checklist_put_in_from_another_project_brings_no_completion_marks() {
 #[test]
 fn a_checklist_moved_or_copied_in_explorer_is_told_from_one_of_another_project() {
     let held = held();
+    let _ = scan_integrity(&held.root);
     let first = |path: &Path| load_checklist(path).unwrap().groups[0].steps[0].clone();
     answer(&held.list, &first(&held.list).id, true, true, &held.maria);
     let moved = held.docs.join("Moved.list");
@@ -616,10 +618,19 @@ fn a_signed_document_does_not_leave_its_project() {
     assert!(
         matches!(
             check_leaving(&held.root, &path, &held.eleni),
-            Err(Error::SignedLocked)
+            Err(Error::SignedStays(_))
         ),
         "its sign-off stays behind and is lost"
     );
+    let folder = create_folder(&held.root, &held.docs, "Bank", &held.maria).unwrap();
+    let path = move_item(&held.root, &path, &folder, &held.maria).unwrap();
+    let leaves = |path: &Path| check_leaving(&held.root, path, &held.eleni);
+    assert!(leaves(&folder).is_err());
+    set_sign_mark(&held.root, &path, &held.maria, "preparer", false).unwrap();
+    leaves(&folder).unwrap();
+    held.sign(&folder, &held.maria, "preparer").unwrap();
+    assert!(leaves(&folder).is_err());
+    leaves(&path).unwrap();
 }
 
 #[test]
@@ -655,7 +666,6 @@ fn an_archived_project_keeps_the_names_of_its_members() {
         initials: "SE".into(),
         ..held.eleni.clone()
     };
-    let _ = set_member_initials(&held.root, &other);
     let _ = request_role(&held.root, &other, Role::Reviewer);
     let state = load_project(&held.root).unwrap().state;
     assert_eq!(state.member(&held.eleni.account).unwrap().name, "eleni");
