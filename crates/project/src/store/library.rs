@@ -1097,6 +1097,29 @@ pub(super) fn relocate_items(root: &Path, from: &Path, to: Option<&Path>) {
     }
 }
 
+/// Gives each item of a library the path that `now` has for it, if it has one.
+pub(super) fn follow_names(root: &Path, now: impl Fn(&str) -> Option<String>) {
+    if !record_path(root).exists() {
+        return;
+    }
+    let Ok(_lock) = lock_shared(root, LIBRARY_LOCK) else {
+        return;
+    };
+    let Ok(mut record) = read_record(root) else {
+        return;
+    };
+    let mut changed = false;
+    for item in record.items.values_mut().filter(|item| !item.gone) {
+        if let Some(now) = now(&item.path) {
+            item.path = now;
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = write_json(&record_path(root), &record);
+    }
+}
+
 /// As [`relocate_items`], for whoever has [`lock_items`].
 pub(super) fn relocate_held(root: &Path, from: &Path, to: Option<&Path>) {
     if !record_path(root).exists() {

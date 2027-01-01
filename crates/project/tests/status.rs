@@ -1426,3 +1426,130 @@ fn a_step_is_complete_only_with_an_answer() {
     assert!(matches!(save(blank, true), Err(Error::AnswerMissing)));
     save(Some(AnswerValue::Text("Done".into())), true).unwrap();
 }
+
+// Capitals that change outside of Slide
+
+/// Gives `path` another name with no more than other capitals, as the Explorer does.
+#[cfg(windows)]
+fn recase(path: &Path, name: &str) -> PathBuf {
+    let now = path.with_file_name(name);
+    fs::rename(path, &now).unwrap();
+    now
+}
+
+#[cfg(windows)]
+#[test]
+fn what_is_signed_stays_signed_when_its_capitals_change_outside_slide() {
+    let held = held();
+    let path = file(&held, "a.txt", "here");
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    assert!(signed(&held, &path) && signed(&held, &held.list));
+    // Back and forth: each time counts.
+    for (file_name, list_name) in [
+        ("A.TXT", "PLANNING.list"),
+        ("a.txt", "Planning.list"),
+        ("A.TXT", "planning.list"),
+    ] {
+        let path = recase(&path, file_name);
+        let list = recase(&held.list, list_name);
+        adopt_dropped_lists(&held.root).unwrap();
+        arke_project::stamp_new_files(&held.root, &held.other);
+        assert!(signed(&held, &path), "{file_name}");
+        assert!(signed(&held, &list), "{list_name}");
+        let signs = load_signoffs(&held.root);
+        assert_eq!(signs.len(), 2);
+        assert!(signs.contains_key(&key(&held.root, &path)));
+        assert!(
+            locked_lists(&held.root)
+                .unwrap()
+                .contains(&key(&held.root, &list))
+        );
+    }
+    assert!(missing_files(&held.root).is_empty());
+    let history = load_history(&held.root).unwrap();
+    let told = |action: &str, target: &str| {
+        let is_it = |event: &&arke_project::HistoryEvent| {
+            event.action == action && event.target == key(&held.root, &held.docs.join(target))
+        };
+        history.iter().filter(is_it).count()
+    };
+    assert_eq!(told("rename", "A.TXT"), 2);
+    assert_eq!(told("found", "A.TXT"), 0, "it is no new file");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_scan_follows_other_capitals_of_a_folder_with_all_that_is_known_of_it() {
+    let held = held();
+    save_project_tag(&held.root, &held.me, None, "Late", "", 0).unwrap();
+    let tag = load_project(&held.root).unwrap().state.tags[0].id;
+    let folder = held.docs.join("Planning");
+    let (b, a) = (folder.join("b.txt"), folder.join("a.txt"));
+    fs::write(&a, "a").unwrap();
+    fs::write(&b, "b").unwrap();
+    arke_project::stamp_new_files(&held.root, &held.me);
+    place_item(&held.root, &b, &folder, Some(&a), &held.me).unwrap();
+    set_file_tags(&held.root, &b, &[tag], None, &held.me).unwrap();
+    set_sign_mark(&held.root, &held.list, &held.me, "preparer", true).unwrap();
+    set_sign_mark(&held.root, &folder, &held.me, "preparer", true).unwrap();
+    unlock_checklist(&held.list, "again", &held.me).unwrap();
+
+    let folder = recase(&folder, "PLANNING");
+    let list = folder.join("Planning.list");
+    let now = scan_integrity(&held.root);
+    assert!(now.contains_key(&key(&held.root, &list)));
+    let signs = load_signoffs(&held.root);
+    assert!(signs.contains_key(&key(&held.root, &list)));
+    assert!(signs.contains_key(&key(&held.root, &folder)));
+    assert!(!list_is_locked(&held.root, &list), "it was unlocked");
+    let state = load_project(&held.root).unwrap().state;
+    let tags = state.file_tags.get(&key(&held.root, &folder.join("b.txt")));
+    assert_eq!(tags, Some(&vec![tag]));
+    let tree = list_tree(&held.root).unwrap();
+    let planning = tree.children.iter().find(|item| item.name == "PLANNING");
+    let names: Vec<String> = planning
+        .unwrap()
+        .children
+        .iter()
+        .map(|item| item.name.clone())
+        .collect();
+    assert_eq!(names, ["Planning.list", "b.txt", "a.txt"]);
+    let history = load_history(&held.root).unwrap();
+    let renamed: Vec<_> = history
+        .iter()
+        .filter(|event| event.action == "rename")
+        .collect();
+    assert_eq!(renamed.len(), 1, "the folder once: {renamed:?}");
+    assert_eq!(renamed[0].target, key(&held.root, &folder));
+}
+
+#[cfg(windows)]
+#[test]
+fn signs_under_both_names_are_all_kept() {
+    let held = held();
+    let path = file(&held, "a.txt", "here");
+    set_sign_mark(&held.root, &path, &held.me, "preparer", true).unwrap();
+    let file = held.root.join(DATA_DIR).join("signoff.json");
+    let text = fs::read_to_string(&file).unwrap();
+    let mut signs: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let was = key(&held.root, &path);
+    let path = recase(&path, "A.txt");
+    let mut mine = signs["items"][&was].clone();
+    let mark = if mine.is_array() {
+        &mut mine[0]
+    } else {
+        &mut mine
+    };
+    mark["account"] = held.other.account.clone().into();
+    signs["items"][key(&held.root, &path)] = mine;
+    fs::write(&file, signs.to_string()).unwrap();
+    adopt_dropped_lists(&held.root).unwrap();
+    let signs = load_signoffs(&held.root);
+    assert_eq!(signs.len(), 1);
+    let accounts: Vec<_> = signs[&key(&held.root, &path)]
+        .iter()
+        .map(|mark| mark.account.clone())
+        .collect();
+    assert_eq!(accounts, [held.other.account, held.me.account]);
+}

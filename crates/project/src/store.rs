@@ -33,6 +33,7 @@ use crate::{
     PROJECT_STATE, SIGN_RULES_FILE, SIGNOFFS_FILE,
 };
 
+mod capitals;
 mod checks;
 mod codes;
 mod copies;
@@ -61,6 +62,7 @@ mod trial;
 mod undo;
 mod updates;
 
+pub use capitals::follow_capitals;
 use checks::{Record, missing_but, note_checks_kept, read_record};
 pub use checks::{checks_lost, forget_missing, missing_files, rebuild_checks};
 pub use codes::{
@@ -3645,8 +3647,9 @@ pub fn scan_integrity_counted(
 pub fn scan_documents(root: &Path, progress: &mut dyn FnMut(u64, u64)) -> DocumentScan {
     let _ = ensure_docs(root);
     late_stamps::catch_up(root);
-    let (mut file, trusted) = read_checksums(root);
     let mut documents = collect_documents(root);
+    capitals::follow(root, documents.iter().map(|(path, _)| path.as_path()));
+    let (mut file, trusted) = read_checksums(root);
     let fingerprint = fingerprint_of(root, &mut documents);
     let scan_bytes: u64 = documents.iter().map(|(_, facts)| facts.size).sum();
     let inventory_bytes = if trusted && !file.inventoried {
@@ -5267,6 +5270,8 @@ pub fn stamp_new_files(root: &Path, actor: &Actor) {
 ///
 /// Fails when a checklist cannot be read or written.
 pub fn adopt_dropped_lists(root: &Path) -> Result<(), Error> {
+    // Under another name it would be taken for a new one.
+    follow_capitals(root);
     if settled::is_settled(root) {
         return Ok(());
     }

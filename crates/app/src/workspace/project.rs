@@ -13494,6 +13494,7 @@ fn load_pane(
             Err(error) => read_only = Some(error),
         }
     }
+    arke_project::follow_capitals(&project.root);
     let tree = arke_project::list_tree(&project.root).ok();
     let signoffs = arke_project::load_signoffs(&project.root);
     let read = tree.as_ref().map(arke_project::checklists_with_results);
