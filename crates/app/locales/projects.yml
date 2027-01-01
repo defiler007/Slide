@@ -2462,7 +2462,7 @@ project.list_open:
   ko: "다른 사용자가 이 체크리스트를 열어 두었습니다. 닫은 뒤에 이름을 바꾸세요."
   th: "มีผู้อื่นเปิดเช็คลิสต์นี้อยู่ เปลี่ยนชื่อได้เมื่อปิดแล้ว"
   vi: "Người khác đang mở danh sách này. Hãy đổi tên sau khi họ đóng."
-  it: "Un’altra persona ha aperto questa lista. Rinominarla quando sarà chiusa."
+  it: "Un’altra persona ha aperto questa checklist. Rinominala quando sarà chiusa."
   pl: "Ktoś inny ma otwartą tę listę. Zmień jej nazwę, gdy zostanie zamknięta."
   uk: "Цей контрольний список відкрито в іншого користувача. Перейменуйте його, коли його буде закрито."
   el-GR: "Κάποιος άλλος έχει ανοιχτή αυτή τη λίστα. Μετονομάστε την όταν την κλείσει."
@@ -2479,7 +2479,7 @@ project.list_open_delete:
   ko: "이 체크리스트가 열려 있습니다. 닫은 뒤에 삭제하세요."
   th: "เช็คลิสต์นี้เปิดอยู่ ปิดก่อนลบ"
   vi: "Danh sách này đang mở. Hãy đóng trước khi xóa."
-  it: "Questa lista è aperta. Chiuderla prima di eliminarla."
+  it: "Questa checklist è aperta. Chiudila prima di eliminarla."
   pl: "Ta lista jest otwarta. Zamknij ją przed usunięciem."
   uk: "Цей контрольний список відкрито. Закрийте його перед видаленням."
   el-GR: "Αυτή η λίστα είναι ανοιχτή. Κλείστε την πριν τη διαγράψετε."
@@ -4873,7 +4873,7 @@ project.list_signed:
   ko: 이 체크리스트는 서명되었습니다. 변경하려면 잠금을 해제하세요.
   th: รายการตรวจสอบนี้ลงนามแล้ว ปลดล็อกเพื่อแก้ไข
   vi: Danh sách này đã được ký duyệt. Hãy mở khóa để thay đổi.
-  it: Questa lista è firmata. Sbloccala per modificarla.
+  it: Questa checklist è firmata. Sbloccala per modificarla.
   pl: Ta lista jest podpisana. Odblokuj ją, aby wprowadzić zmiany.
   uk: Цей список підписано. Розблокуйте його, щоб вносити зміни.
   el-GR: Αυτή η λίστα έχει υπογραφεί. Ξεκλειδώστε τη για να κάνετε αλλαγές.
@@ -4924,7 +4924,7 @@ project.unlock_reason_needed:
   ko: 이 체크리스트의 잠금을 해제하는 이유를 입력하세요
   th: ระบุเหตุผลเพื่อปลดล็อกรายการตรวจสอบนี้
   vi: Hãy nêu lý do để mở khóa danh sách này
-  it: Indica un motivo per sbloccare questa lista
+  it: Indica un motivo per sbloccare questa checklist
   pl: Podaj powód odblokowania tej listy
   uk: Укажіть причину розблокування цього списку
   el-GR: Δώστε έναν λόγο για να ξεκλειδώσετε αυτή τη λίστα
@@ -4941,7 +4941,7 @@ project.unlock_refused:
   ko: 관리자 또는 이 체크리스트에 서명한 사람만 잠금을 해제할 수 있습니다
   th: เฉพาะผู้ดูแลระบบหรือผู้ที่ลงนามในรายการนี้เท่านั้นที่ปลดล็อกได้
   vi: Chỉ quản trị viên hoặc người đã ký danh sách này mới có thể mở khóa
-  it: Solo un amministratore o chi ha firmato questa lista può sbloccarla
+  it: Solo un amministratore o chi ha firmato questa checklist può sbloccarla
   pl: Tę listę może odblokować tylko administrator lub osoba, która ją podpisała
   uk: Розблокувати цей список може лише адміністратор або той, хто його підписав
   el-GR: Μόνο ένας διαχειριστής ή κάποιος που υπέγραψε αυτή τη λίστα μπορεί να την ξεκλειδώσει
@@ -4992,7 +4992,7 @@ project.library_empty:
   ko: "%{name}에 체크리스트가 없습니다"
   th: "%{name} ไม่มีรายการตรวจสอบ"
   vi: "%{name} không có danh sách nào"
-  it: "%{name} non contiene liste"
+  it: "%{name} non contiene checklist"
   pl: "%{name} nie zawiera list"
   uk: "У %{name} немає списків"
   el-GR: "Το %{name} δεν έχει λίστες"
@@ -5145,7 +5145,7 @@ project.rule_find:
   ko: "단계, 그룹 또는 체크리스트 찾기"
   th: "ค้นหาขั้นตอน กลุ่ม หรือรายการตรวจสอบ"
   vi: "Tìm bước, nhóm hoặc danh sách"
-  it: "Trova un passaggio, un gruppo o una lista"
+  it: "Trova un passaggio, un gruppo o una checklist"
   pl: "Znajdź krok, grupę lub listę"
   uk: "Знайти крок, групу або список"
   el-GR: "Εύρεση βήματος, ομάδας ή λίστας"
@@ -5587,7 +5587,7 @@ project.signs_unread:
   ko: "서명을 읽을 수 없어 읽을 수 있을 때까지 모든 체크리스트가 잠깁니다: %{why}"
   th: "อ่านการลงนามไม่ได้ รายการตรวจสอบทั้งหมดจึงถูกล็อกไว้จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các chữ ký, nên mọi danh sách kiểm tra bị khóa cho đến khi đọc được: %{why}"
-  it: "Impossibile leggere le approvazioni: tutte le liste restano bloccate fino ad allora: %{why}"
+  it: "Impossibile leggere le firme: tutte le checklist restano bloccate fino ad allora: %{why}"
   pl: "Nie można odczytać zatwierdzeń, więc do tego czasu wszystkie listy są zablokowane: %{why}"
   uk: "Не вдається прочитати підписи, тому доти всі контрольні списки заблоковано: %{why}"
   el-GR: "Δεν είναι δυνατή η ανάγνωση των υπογραφών, οπότε έως τότε όλες οι λίστες είναι κλειδωμένες: %{why}"
@@ -5604,7 +5604,7 @@ project.signs_unknown:
   ko: "프로젝트의 서명을 읽을 수 없어 이 체크리스트가 잠겼습니다."
   th: "รายการตรวจสอบนี้ถูกล็อกเพราะอ่านการลงนามของโปรเจกต์ไม่ได้"
   vi: "Danh sách kiểm tra này bị khóa vì không đọc được các chữ ký của dự án."
-  it: "Questa lista è bloccata perché non è possibile leggere le approvazioni del progetto."
+  it: "Questa checklist è bloccata perché non è possibile leggere le firme del progetto."
   pl: "Ta lista jest zablokowana, bo nie można odczytać zatwierdzeń projektu."
   uk: "Цей контрольний список заблоковано, бо не вдається прочитати підписи проєкту."
   el-GR: "Αυτή η λίστα είναι κλειδωμένη, επειδή δεν είναι δυνατή η ανάγνωση των υπογραφών του έργου."
@@ -5621,7 +5621,7 @@ project.results_unread:
   ko: "서명된 체크리스트가 보관하는 결과를 읽을 수 없어, 읽을 수 있을 때까지 해당 수식에 결과가 표시되지 않습니다: %{why}"
   th: "อ่านผลลัพธ์ที่รายการตรวจสอบที่ลงนามแล้วเก็บไว้ไม่ได้ สูตรในรายการเหล่านั้นจึงไม่แสดงผลลัพธ์จนกว่าจะอ่านได้: %{why}"
   vi: "Không đọc được các kết quả mà danh sách kiểm tra đã ký lưu giữ, nên công thức của chúng không hiện kết quả cho đến khi đọc được: %{why}"
-  it: "Impossibile leggere i risultati conservati dalle liste firmate: fino ad allora le loro formule non ne mostrano: %{why}"
+  it: "Impossibile leggere i risultati conservati dalle checklist firmate: fino ad allora le loro formule non ne mostrano: %{why}"
   pl: "Nie można odczytać wyników zachowanych w podpisanych listach, więc do tego czasu ich formuły nie pokazują żadnych: %{why}"
   uk: "Не вдається прочитати результати, збережені в підписаних контрольних списках, тому доти їхні формули нічого не показують: %{why}"
   el-GR: "Δεν είναι δυνατή η ανάγνωση των αποτελεσμάτων που κρατούν οι υπογεγραμμένες λίστες, οπότε έως τότε οι τύποι τους δεν δείχνουν κανένα: %{why}"
@@ -5638,7 +5638,7 @@ project.library_unread:
   ko: "라이브러리의 다음 체크리스트는 읽을 수 없어 제외했습니다: %{names}"
   th: "อ่านรายการตรวจสอบเหล่านี้ของไลบรารีไม่ได้ จึงข้ามไป: %{names}"
   vi: "Không đọc được các danh sách kiểm tra này của thư viện nên đã bỏ qua: %{names}"
-  it: "Queste liste della libreria non sono leggibili e sono state escluse: %{names}"
+  it: "Queste checklist della libreria non sono leggibili e sono state escluse: %{names}"
   pl: "Tych list z biblioteki nie można odczytać, więc je pominięto: %{names}"
   uk: "Ці контрольні списки бібліотеки не вдалося прочитати, їх пропущено: %{names}"
   el-GR: "Αυτές οι λίστες της βιβλιοθήκης δεν διαβάζονται και παραλείφθηκαν: %{names}"
@@ -5791,7 +5791,7 @@ project.codes_is_recommended:
   ko: "이 체크리스트 제목에 따른 권장 값"
   th: "แนะนำตามชื่อของรายการตรวจสอบนี้"
   vi: "Đề xuất theo tiêu đề danh sách này"
-  it: "Consigliato in base al titolo di questa lista"
+  it: "Consigliato in base al titolo di questa checklist"
   pl: "Zalecane według tytułu tej listy"
   uk: "Рекомендовано за назвою цього списку"
   el-GR: "Προτείνεται από τον τίτλο αυτής της λίστας"
@@ -5893,7 +5893,7 @@ project.codes_follow:
   ko: "수식과 규칙은 다른 체크리스트에 있는 것도 계속 같은 단계를 가리키며 새 코드를 표시합니다."
   th: "สูตรและกฎ รวมถึงที่อยู่ในรายการอื่น ยังชี้ไปที่ขั้นตอนเดิมและแสดงรหัสใหม่"
   vi: "Công thức và quy tắc, kể cả trong danh sách khác, vẫn trỏ đến đúng các bước đó và hiện mã mới."
-  it: "Formule e regole, anche quelle di altre liste, indicano ancora gli stessi passaggi e mostrano i nuovi codici."
+  it: "Formule e regole, anche quelle di altre checklist, indicano ancora gli stessi passaggi e mostrano i nuovi codici."
   pl: "Formuły i reguły, także z innych list, nadal wskazują te same kroki i pokazują nowe kody."
   uk: "Формули та правила, також в інших списках, і далі вказують на ті самі кроки й показують нові коди."
   el-GR: "Οι τύποι και οι κανόνες, και αυτοί σε άλλες λίστες, δείχνουν πάντα στα ίδια βήματα και εμφανίζουν τους νέους κωδικούς."
