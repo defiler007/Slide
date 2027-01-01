@@ -343,3 +343,5 @@ les versions de [defiler007/Slide](https://github.com/defiler007/Slide/releases)
 partir de l'étiquette Git correspondante ici. Si vous redistribuez des binaires, conservez `LICENSE`,
 `NOTICE` et `THIRD_PARTY_*.md`, et proposez le code source correspondant de cette compilation
 (l'étiquette suffit lorsque ce dépôt est public).
+
+Slide n'est pas affilié à Microsoft. Windows est une marque du groupe de sociétés Microsoft.

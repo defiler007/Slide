@@ -326,3 +326,5 @@ releases from [defiler007/Slide](https://github.com/defiler007/Slide/releases) a
 matching Git tag here. If you redistribute binaries, keep `LICENSE`, `NOTICE`, and
 `THIRD_PARTY_*.md`, and offer corresponding source for that build (the tag is enough when this
 repository is public).
+
+Slide is not affiliated with Microsoft. Windows is a trademark of the Microsoft group of companies.
