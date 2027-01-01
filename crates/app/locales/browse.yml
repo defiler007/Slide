@@ -3377,7 +3377,7 @@ col.attributes:
   vi: Thuộc tính
   it: Attributi
   pl: Atrybuty
-  uk: "Атрибути:"
+  uk: "Атрибути"
   el-GR: Χαρακτηριστικά
   sk: Atribúty
   cs: Atributy
@@ -7377,7 +7377,7 @@ preview.video_pause:
   vi: Tạm dừng
   it: Pausa
   pl: Wstrzymaj
-  uk: Pause
+  uk: Призупинити
   el-GR: Παύση
   sk: Pozastaviť
   cs: Pozastavit

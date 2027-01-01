@@ -5311,7 +5311,7 @@ ops.pause:
   vi: Tạm dừng
   it: Pausa
   pl: Wstrzymaj
-  uk: Pause
+  uk: Призупинити
   el-GR: Παύση
   sk: Pozastaviť
   cs: Pozastavit
@@ -5655,7 +5655,7 @@ cloud.syncing:
   vi: Đang đồng bộ hóa
   it: In sincronizzazione
   pl: Synchronizowanie
-  uk: Синхронізація…
+  uk: Синхронізація
   el-GR: Συγχρονισμός
   sk: Synchronizuje sa
   cs: Synchronizace

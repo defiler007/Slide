@@ -84,7 +84,7 @@ project.need_identity:
   vi: Đặt tên và chữ viết tắt trong Cài đặt › Dự án Slide trước khi mở dự án.
   it: Imposta nome e iniziali in Impostazioni › Progetti Slide prima di aprire un progetto.
   pl: Przed otwarciem projektu ustaw imię i inicjały w Ustawienia › Projekty Slide.
-  uk: Перед відкриттям проєкту вкажіть ім’я та ініціали в Параметри › Проєкти Slide.
+  uk: Перед відкриттям проєкту вкажіть ім’я та ініціали у розділі Налаштування › Проєкти Slide.
   el-GR: Ορίστε όνομα και αρχικά στις Ρυθμίσεις › Έργα Slide πριν ανοίξετε ένα έργο.
 project.role_pending:
   en: Your role is waiting for an administrator to approve it.
@@ -186,7 +186,7 @@ project.initials_taken:
   vi: "Người khác trong dự án này đã dùng chữ viết tắt này. Chọn chữ khác trong Cài đặt › Dự án Slide."
   it: "Un'altra persona in questo progetto usa già queste iniziali. Scegline altre in Impostazioni › Progetti Slide."
   pl: "Inna osoba w tym projekcie używa już tych inicjałów. Wybierz inne w Ustawienia › Projekty Slide."
-  uk: "Ці ініціали вже використовує інший учасник проєкту. Виберіть інші в Параметри › Проєкти Slide."
+  uk: "Ці ініціали вже використовує інший учасник проєкту. Виберіть інші у розділі Налаштування › Проєкти Slide."
   el-GR: "Κάποιος άλλος σε αυτό το έργο έχει ήδη αυτά τα αρχικά. Επιλέξτε άλλα στις Ρυθμίσεις › Έργα Slide."
 project.role_preparer:
   en: Preparer
@@ -1036,7 +1036,7 @@ project.setup_order:
   vi: Người lập phải ký trước người soát xét
   it: Il preparatore deve firmare prima del revisore
   pl: Przygotowujący musi podpisać przed sprawdzającym
-  uk: Виконавець має затвердити раніше за перевіряльника
+  uk: Виконавець має підписати раніше за перевіряльника
   el-GR: Ο προετοιμαστής πρέπει να εγκρίνει πριν από τον ελεγκτή
 project.setup_warn:
   en: A change after sign-off shows a warning
@@ -1053,7 +1053,7 @@ project.setup_warn:
   vi: Thay đổi sau khi ký sẽ hiện cảnh báo
   it: Una modifica dopo la firma mostra un avviso
   pl: Zmiana po podpisaniu pokazuje ostrzeżenie
-  uk: Зміна після затвердження показує попередження
+  uk: Зміна після підписання показує попередження
   el-GR: Μια αλλαγή μετά την έγκριση εμφανίζει προειδοποίηση
 project.setup_unlock:
   en: Anyone may unlock a signed checklist
@@ -1070,7 +1070,7 @@ project.setup_unlock:
   vi: Bất kỳ ai cũng có thể mở khóa danh sách đã ký
   it: Chiunque può sbloccare una checklist firmata
   pl: Każdy może odblokować podpisaną listę
-  uk: Будь-хто може розблокувати затверджений список
+  uk: Будь-хто може розблокувати підписаний список
   el-GR: Οποιοσδήποτε μπορεί να ξεκλειδώσει μια εγκεκριμένη λίστα
 project.setup_reason:
   en: Unlocking needs a reason
@@ -1206,7 +1206,7 @@ project.setup_order_desc:
   vi: Người soát xét không thể ký cho đến khi người lập đã ký.
   it: Chi revisiona non può firmare prima di chi prepara.
   pl: Sprawdzający nie może podpisać, zanim nie podpisze przygotowujący.
-  uk: Перевіряючий не може підписати, доки не підпише той, хто готував.
+  uk: Перевіряльник не може підписати, доки не підпише виконавець.
   el-GR: Ο ελεγκτής δεν μπορεί να υπογράψει πριν τον προετοιμαστή.
 project.setup_warn_desc:
   en: A change after sign-off warns you and keeps the earlier sign-off visible.
@@ -1393,7 +1393,7 @@ project.setup_role_preparer_desc:
   vi: Người lập có thể đổi cây khi cấu trúc bị khóa.
   it: Chi prepara può cambiare l'albero mentre la struttura è bloccata.
   pl: Przygotowujący mogą zmieniać drzewo, gdy struktura jest zablokowana.
-  uk: Ті, хто готує, можуть змінювати дерево, коли структуру заблоковано.
+  uk: Виконавці можуть змінювати дерево, коли структуру заблоковано.
   el-GR: Οι προετοιμαστές μπορούν να αλλάζουν το δέντρο όσο η δομή είναι κλειδωμένη.
 project.setup_role_reviewer_desc:
   en: Reviewers may change the tree while the structure is locked.
@@ -1410,7 +1410,7 @@ project.setup_role_reviewer_desc:
   vi: Người soát xét có thể đổi cây khi cấu trúc bị khóa.
   it: Chi revisiona può cambiare l'albero mentre la struttura è bloccata.
   pl: Sprawdzający mogą zmieniać drzewo, gdy struktura jest zablokowana.
-  uk: Перевіряючі можуть змінювати дерево, коли структуру заблоковано.
+  uk: Перевіряльники можуть змінювати дерево, коли структуру заблоковано.
   el-GR: Οι ελεγκτές μπορούν να αλλάζουν το δέντρο όσο η δομή είναι κλειδωμένη.
 project.empty_title:
   en: Set up this project from the tree
@@ -1869,7 +1869,7 @@ project.open_list_move:
   vi: "Không thể di chuyển checklist đang mở. Hãy đóng rồi mới di chuyển."
   it: "Una checklist aperta non può essere spostata. Chiudila e poi spostala."
   pl: "Otwartej listy kontrolnej nie można przenieść. Zamknij ją, a potem przenieś."
-  uk: "Відкритий чекліст не можна перемістити. Закрийте його, а потім перемістіть."
+  uk: "Відкритий контрольний список не можна перемістити. Закрийте його, а потім перемістіть."
   el-GR: "Μια ανοιχτή λίστα ελέγχου δεν μπορεί να μετακινηθεί. Κλείστε την και μετά μετακινήστε την."
 project.close_checklist:
   en: "Close checklist"
@@ -1886,7 +1886,7 @@ project.close_checklist:
   vi: "Đóng checklist"
   it: "Chiudi checklist"
   pl: "Zamknij listę"
-  uk: "Закрити чекліст"
+  uk: "Закрити контрольний список"
   el-GR: "Κλείσιμο λίστας"
 project.close_project:
   en: "Close project"
@@ -2226,7 +2226,7 @@ project.setup_library_author_desc:
   vi: "Tác giả có thể thêm checklist thư viện."
   it: "Gli autori possono aggiungere checklist dalla libreria."
   pl: "Autorzy mogą dodawać listy z biblioteki."
-  uk: "Автори можуть додавати чеклісти з бібліотеки."
+  uk: "Автори можуть додавати контрольні списки з бібліотеки."
   el-GR: "Οι συντάκτες μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.setup_library_preparer_desc:
   en: "Preparers can add library checklists."
@@ -2243,7 +2243,7 @@ project.setup_library_preparer_desc:
   vi: "Người lập có thể thêm checklist thư viện."
   it: "I preparatori possono aggiungere checklist dalla libreria."
   pl: "Przygotowujący mogą dodawać listy z biblioteki."
-  uk: "Підготовлювачі можуть додавати чеклісти з бібліотеки."
+  uk: "Виконавці можуть додавати контрольні списки з бібліотеки."
   el-GR: "Οι προετοιμαστές μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.setup_library_reviewer_desc:
   en: "Reviewers can add library checklists."
@@ -2260,7 +2260,7 @@ project.setup_library_reviewer_desc:
   vi: "Người duyệt có thể thêm checklist thư viện."
   it: "I revisori possono aggiungere checklist dalla libreria."
   pl: "Sprawdzający mogą dodawać listy z biblioteki."
-  uk: "Рецензенти можуть додавати чеклісти з бібліотеки."
+  uk: "Перевіряльники можуть додавати контрольні списки з бібліотеки."
   el-GR: "Οι ελεγκτές μπορούν να προσθέτουν λίστες βιβλιοθήκης."
 project.menu_copy:
   en: "Copy"
@@ -2396,7 +2396,7 @@ project.checklist_locked:
   vi: "Vai trò của bạn không thể sửa checklist này."
   it: "Il tuo ruolo non può modificare questa checklist."
   pl: "Twoja rola nie może edytować tej listy."
-  uk: "Ваша роль не може редагувати цей чекліст."
+  uk: "Ваша роль не може редагувати цей контрольний список."
   el-GR: "Ο ρόλος σας δεν μπορεί να επεξεργαστεί αυτή τη λίστα."
 project.library_locked:
   en: "Your role cannot use the project library."
@@ -2430,7 +2430,7 @@ project.library_unset:
   vi: "Đặt thư mục thư viện trong Cài đặt › Dự án Slide."
   it: "Imposta una cartella libreria in Impostazioni › Progetti Slide."
   pl: "Ustaw folder biblioteki w Ustawienia › Projekty Slide."
-  uk: "Вкажіть теку бібліотеки в Параметри › Проєкти Slide."
+  uk: "Вкажіть папку бібліотеки у розділі Налаштування › Проєкти Slide."
   el-GR: "Ορίστε φάκελο βιβλιοθήκης στις Ρυθμίσεις › Έργα Slide."
 project.exists:
   en: "That folder already holds a project. Choose another name or location."
@@ -2719,7 +2719,7 @@ project.folder_empty:
   vi: "Thư mục này trống."
   it: "Questa cartella è vuota."
   pl: "Ten folder jest pusty."
-  uk: "Ця тека порожня."
+  uk: "Ця папка порожня."
   el-GR: "Αυτός ο φάκελος είναι άδειος."
 
 
@@ -4654,7 +4654,7 @@ project.author_mode_needed:
   vi: "Bật chế độ tác giả để thay đổi checklist này."
   it: "Attiva la modalità autore per modificare questa checklist."
   pl: "Włącz tryb autora, aby zmienić tę listę."
-  uk: "Увімкніть режим автора, щоб змінити цей чекліст."
+  uk: "Увімкніть режим автора, щоб змінити цей контрольний список."
   el-GR: "Ενεργοποιήστε τη λειτουργία συντάκτη για να αλλάξετε αυτή τη λίστα."
 project.answer_locked:
   en: "Your role cannot answer steps in this project."
@@ -4705,7 +4705,7 @@ project.rights_title:
   vi: "Mỗi vai trò có thể làm gì trong checklist"
   it: "Cosa può fare ogni ruolo nelle checklist"
   pl: "Co każda rola może robić na listach"
-  uk: "Що кожна роль може робити в чеклістах"
+  uk: "Що кожна роль може робити в контрольних списках"
   el-GR: "Τι μπορεί να κάνει κάθε ρόλος στις λίστες"
 project.rights_desc:
   en: "Administrators can do everything. The indented permissions work only in author mode."

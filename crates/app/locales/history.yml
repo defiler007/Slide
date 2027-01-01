@@ -592,7 +592,7 @@ history.set_group_tags:
   vi: "đã gắn thẻ một nhóm"
   it: "tag di un gruppo modificati"
   pl: "oznaczono grupę tagami"
-  uk: "змінено теги групи"
+  uk: "змінено мітки групи"
   el-GR: "ετικέτες σε ομάδα"
 
 history.save_tag:
@@ -610,7 +610,7 @@ history.save_tag:
   vi: "đã lưu một thẻ của dự án"
   it: "tag del progetto salvato"
   pl: "zapisano tag projektu"
-  uk: "збережено тег проєкту"
+  uk: "збережено мітку проєкту"
   el-GR: "αποθήκευση ετικέτας έργου"
 
 history.delete_tag:
@@ -628,7 +628,7 @@ history.delete_tag:
   vi: "đã xóa một thẻ của dự án"
   it: "tag del progetto eliminato"
   pl: "usunięto tag projektu"
-  uk: "видалено тег проєкту"
+  uk: "видалено мітку проєкту"
   el-GR: "διαγραφή ετικέτας έργου"
 
 history.set_file_tags:
@@ -646,7 +646,7 @@ history.set_file_tags:
   vi: "đã gắn thẻ một mục"
   it: "tag di un elemento modificati"
   pl: "oznaczono element tagami"
-  uk: "змінено теги елемента"
+  uk: "змінено мітки елемента"
   el-GR: "ετικέτες σε στοιχείο"
 
 history.set_step_tags:
@@ -664,7 +664,7 @@ history.set_step_tags:
   vi: "đã gắn thẻ một bước"
   it: "tag di un passaggio modificati"
   pl: "oznaczono krok tagami"
-  uk: "змінено теги кроку"
+  uk: "змінено мітки кроку"
   el-GR: "ετικέτες σε βήμα"
 
 history.set_cell_tags:
@@ -682,7 +682,7 @@ history.set_cell_tags:
   vi: "đã gắn thẻ các ô của bảng"
   it: "tag di celle di tabella modificati"
   pl: "oznaczono komórki tabeli tagami"
-  uk: "змінено теги клітинок таблиці"
+  uk: "змінено мітки клітинок таблиці"
   el-GR: "ετικέτες σε κελιά πίνακα"
 
 history.edit_table:

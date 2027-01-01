@@ -737,7 +737,7 @@ library.folder_away:
   vi: "Không thể truy cập thư mục thư viện: %{path}. Hãy kiểm tra ổ đĩa hoặc mạng đã được kết nối."
   it: "La cartella libreria non è raggiungibile: %{path}. Verifica che l'unità o la rete sia connessa."
   pl: "Folder biblioteki jest niedostępny: %{path}. Sprawdź, czy dysk lub sieć jest podłączona."
-  uk: "Тека бібліотеки недоступна: %{path}. Перевірте, чи підключено диск або мережу."
+  uk: "Папка бібліотеки недоступна: %{path}. Перевірте, чи підключено диск або мережу."
   el-GR: "Δεν είναι δυνατή η πρόσβαση στον φάκελο βιβλιοθήκης: %{path}. Ελέγξτε ότι ο δίσκος ή το δίκτυο είναι συνδεδεμένα."
 
 library.not_library:
@@ -1493,7 +1493,7 @@ library.update_itself:
   vi: "Chính checklist"
   it: "La checklist stessa"
   pl: "Sama lista"
-  uk: "Сам чекліст"
+  uk: "Сам контрольний список"
   el-GR: "Η ίδια η λίστα"
 
 library.update_was:
@@ -1907,7 +1907,7 @@ library.match_ask:
   vi: "Các checklist này trùng tên với trong %{name}. Chúng được lấy từ đó phải không?"
   it: "Queste checklist hanno gli stessi nomi di quelle in %{name}. Sono state prese da lì?"
   pl: "Te listy mają takie same nazwy jak w %{name}. Czy pochodzą stamtąd?"
-  uk: "Ці чеклісти мають ті самі назви, що й у %{name}. Їх узято звідти?"
+  uk: "Ці контрольні списки мають ті самі назви, що й у %{name}. Їх узято звідти?"
   el-GR: "Αυτές οι λίστες έχουν τα ίδια ονόματα με της %{name}. Προέρχονται από εκεί;"
 
 library.match_link:

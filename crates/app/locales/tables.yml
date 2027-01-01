@@ -3256,7 +3256,7 @@ table.frozen_tag:
   vi: "%{from}: đã gỡ thẻ “%{tag}”"
   it: "%{from}: il tag “%{tag}” è stato rimosso"
   pl: "%{from}: usunięto tag „%{tag}”"
-  uk: "%{from}: тег «%{tag}» знято"
+  uk: "%{from}: мітку «%{tag}» знято"
   el-GR: "%{from}: αφαιρέθηκε η ετικέτα «%{tag}»"
 
 table.frozen_tag_cells:
@@ -3274,7 +3274,7 @@ table.frozen_tag_cells:
   vi: "%{from}: đã gỡ thẻ “%{tag}” khỏi %{which}"
   it: "%{from}: il tag “%{tag}” è stato rimosso da %{which}"
   pl: "%{from}: usunięto tag „%{tag}” z %{which}"
-  uk: "%{from}: тег «%{tag}» знято з %{which}"
+  uk: "%{from}: мітку «%{tag}» знято з %{which}"
   el-GR: "%{from}: αφαιρέθηκε η ετικέτα «%{tag}» από %{which}"
 
 table.frozen_until:
