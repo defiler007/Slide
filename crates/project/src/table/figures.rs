@@ -10,8 +10,15 @@
 use super::Fault;
 use serde::{Deserialize, Serialize};
 
-/// How the person at this computer writes numbers and dates.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How numbers and dates are written: by the people of a project, or by the one at this computer.
+#[cfg_attr(
+    windows,
+    expect(
+        clippy::unsafe_derive_deserialize,
+        reason = "asking Windows needs no sound fields"
+    )
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct NumberStyle {
     /// Before the decimals.
     pub decimal: char,
@@ -24,7 +31,8 @@ pub struct NumberStyle {
 }
 
 /// The order of day, month and year.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DateOrder {
     /// 31/12/2026.
     DayMonthYear,
@@ -45,7 +53,32 @@ impl Default for NumberStyle {
     }
 }
 
+/// A style from a file, if numbers and dates can be told by it.
+pub(crate) fn sound_style<'de, D>(from: D) -> Result<Option<NumberStyle>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let style = Option::<NumberStyle>::deserialize(from)?;
+    Ok(style.filter(NumberStyle::is_sound))
+}
+
 impl NumberStyle {
+    /// Whether everyone can write like this. The regional settings of Windows take any signs.
+    #[must_use]
+    pub fn is_sound(&self) -> bool {
+        matches!(self.decimal, '.' | ',')
+            && self.group != self.decimal
+            && (matches!(self.group, '.' | ',' | '\'' | '’') || self.group.is_whitespace())
+            && matches!(self.date, '/' | '.' | '-')
+    }
+
+    /// A number and a date, to show what it is like.
+    #[must_use]
+    pub fn sample(&self) -> String {
+        let number = self.number(1234.5, Shape::Number(2));
+        format!("{number}  {}", self.date_text(2026, 12, 31))
+    }
+
     /// As the regional settings of Windows have it. Elsewhere it is as by default.
     #[must_use]
     pub fn of_system() -> Self {
@@ -217,6 +250,20 @@ impl Figure {
             return Self::read(text);
         }
         answered_number(text).unwrap_or_else(|| Self::Text(text.to_owned()))
+    }
+
+    /// As [`Self::answered`], where everyone writes like `style`. Only what makes no sense like that
+    /// is read as well as it can be.
+    #[must_use]
+    pub fn answered_in(text: &str, style: Option<&NumberStyle>) -> Self {
+        let own = text.trim();
+        let Some(style) = style.filter(|_| !own.starts_with(['=', '\''])) else {
+            return Self::answered(text);
+        };
+        match Self::read(&style.stored(&own.replace('¥', ""), None)) {
+            Self::Text(_) | Self::Empty | Self::Fault(_) => Self::answered(text),
+            number @ Self::Number(..) => number,
+        }
     }
 
     /// What is stored in a cell.

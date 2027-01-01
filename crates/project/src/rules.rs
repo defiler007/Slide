@@ -1194,6 +1194,7 @@ mod tests {
             taken: Vec::new(),
             code_begin: String::new(),
             frozen: Vec::new(),
+            numbers: None,
         }
     }
 

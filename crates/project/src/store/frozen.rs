@@ -111,13 +111,23 @@ fn read_frozen(root: &Path) -> Result<FrozenFile, Error> {
     }
 }
 
-/// Gives the signed ones among the checklists of the project at `root` the results that they keep.
+/// Gives the signed ones among the checklists of the project at `root` the results that they keep,
+/// and all of them how the project writes numbers.
 ///
 /// # Errors
 ///
 /// Fails when nobody can tell now which results these are. The formulas in the signed ones then
-/// have none: see [`FrozenCell::is_unread`].
+/// have none: see [`FrozenCell::is_unread`]. Also if the project cannot be read.
 pub fn attach_signed(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(), Error> {
+    attach_results(root, lists)?;
+    let numbers = super::load_project(root)?.state.numbers;
+    for (_, list) in lists {
+        list.numbers = numbers;
+    }
+    Ok(())
+}
+
+fn attach_results(root: &Path, lists: &mut [(PathBuf, Checklist)]) -> Result<(), Error> {
     let file = match read_frozen(root) {
         Ok(file) => file,
         Err(error) => {
@@ -274,6 +284,7 @@ pub(super) fn before_write(
     let lists = list_checklists(root);
     // As the project writes its path: this one can have other capitals.
     let held = lists.iter().find(|(_, list)| list.id == was.id);
+    now.numbers = held.and_then(|(_, list)| list.numbers);
     let path = held.map_or(path, |(path, _)| path);
     let changes = [(path.to_path_buf(), Some(now))];
     keep_results(root, &changes, actor, &lists)
@@ -648,9 +659,9 @@ fn rewrite<T>(
     Ok(made)
 }
 
-/// The checklist at `path` with the results that it keeps.
+/// The checklist at `path` with what [`attach_signed`] gives it.
 pub(super) fn attach_one(path: &Path, list: Checklist) -> Checklist {
-    let Some(root) = find_project_root(path).filter(|root| frozen_path(root).exists()) else {
+    let Some(root) = find_project_root(path) else {
         return list;
     };
     let mut lists = [(path.to_path_buf(), list)];

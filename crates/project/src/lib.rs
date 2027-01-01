@@ -41,15 +41,15 @@ pub use store::{
     can_change_structure, can_edit_checklist, can_use_library, check_delete, check_leaving,
     check_password, checklists_in, checklists_with_results, clear_list_open, clear_open_for_pid,
     copy_checklist, copy_item, copy_items, create_checklist, create_file, create_folder,
-    create_project, delete_group, delete_item, delete_project_tag, delete_steps, docs_dir,
-    docs_fingerprint, find_project_root, first_come, hold_list, is_list_path, is_slide_path,
-    item_is_busy, landing_index, list_checklists, list_held, list_is_open, list_is_open_elsewhere,
-    list_libraries, list_tree, load_checklist, load_history, load_project, load_signoffs,
-    mark_list_open, move_group, move_item, move_step, name_stem, note_deleted, note_project_open,
-    open_project, place_arrived, place_group, place_item, place_step, project_steps, read_list,
-    release_list, rename_group, rename_item, request_role, reseal_project_open,
-    reseal_project_opens, restore_deleted, restore_steps, save_answers, save_details,
-    save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
+    create_project, create_project_with, delete_group, delete_item, delete_project_tag,
+    delete_steps, docs_dir, docs_fingerprint, find_project_root, first_come, hold_list,
+    is_list_path, is_slide_path, item_is_busy, landing_index, list_checklists, list_held,
+    list_is_open, list_is_open_elsewhere, list_libraries, list_tree, load_checklist, load_history,
+    load_project, load_signoffs, mark_list_open, move_group, move_item, move_step, name_stem,
+    note_deleted, note_project_open, open_project, place_arrived, place_group, place_item,
+    place_step, project_steps, read_list, release_list, rename_group, rename_item, request_role,
+    reseal_project_open, reseal_project_opens, restore_deleted, restore_steps, save_answers,
+    save_details, save_project_tag, save_setup, save_sign_rules, scan_documents, scan_integrity,
     scan_integrity_counted, scan_integrity_progress, set_checklist_title, set_file_tags,
     set_group_rules, set_group_tags, set_member_initials, set_member_role, set_password,
     set_sign_mark, set_signoff, set_step_rules, set_step_tags, slide_file, stamp_new_files,
@@ -81,6 +81,7 @@ pub use store::{ListChange, recorded, take_back};
 pub use store::{
     NewCode, Renumber, clean_code_begin, code_begin, new_codes, recommended_code, renumber_steps,
 };
+pub use store::{OtherNumber, other_numbers, save_numbers};
 pub use table::{
     ANSWER, AddedRow, Align, BadFormula, Book, Brought, CellId, CellKind, Change, CopiedSheet,
     DateOrder, Fault, Figure, FrozenCell, Gone, Grid, GridCell, GridColumn, GridRow, Hidden, Leaf,

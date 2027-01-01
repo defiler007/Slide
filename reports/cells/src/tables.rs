@@ -75,6 +75,7 @@ pub(crate) fn list(id: &str, steps: Vec<Step>) -> Checklist {
         taken: Vec::new(),
         code_begin: String::new(),
         frozen: Vec::new(),
+        numbers: None,
     }
 }
 

@@ -571,7 +571,9 @@ impl Sheet {
     /// The answer of a step without a table, as the one cell of a table.
     fn of_answer(leaf: &Leaf<'_>) -> Self {
         let id = answer_cell();
-        let figure = leaf.value.map_or(Figure::Empty, answer_figure);
+        let style = leaf.list.numbers.as_ref();
+        let figure = leaf.value;
+        let figure = figure.map_or(Figure::Empty, |value| answer_figure(value, style));
         let row = RowAt {
             id: id.row.clone(),
             added: false,
@@ -732,9 +734,9 @@ pub fn answer_cell() -> CellId {
 
 /// What the answer of a step without a table is in formulas: a number if it is one. The choices
 /// are the same words for all people of a project, whatever their language is.
-fn answer_figure(value: &AnswerValue) -> Figure {
+pub(crate) fn answer_figure(value: &AnswerValue, style: Option<&NumberStyle>) -> Figure {
     match value {
-        AnswerValue::Text(text) => Figure::answered(text),
+        AnswerValue::Text(text) => Figure::answered_in(text, style),
         AnswerValue::Choice(choice) => {
             let word = choice_word(choice);
             Figure::Text(word.map_or_else(|| choice.clone(), str::to_owned))

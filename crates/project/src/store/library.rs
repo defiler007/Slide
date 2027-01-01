@@ -290,6 +290,7 @@ fn found(root: &Path, name: &str, actor: &Actor) -> Result<(), Error> {
         password: None,
         origins: crate::Origins::default(),
         notes_origins: false,
+        numbers: None,
     };
     write_project_state(root, &state)?;
     let slide = ProjectFile {

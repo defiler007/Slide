@@ -32,9 +32,11 @@ use serde::{Deserialize, Serialize};
 pub use copied::{Brought, CopiedSheet};
 pub use edits::{Change, Part, TableEdit};
 pub use entries::{AddedRow, Pasted, TableEntries};
+pub(crate) use figures::sound_style;
 pub use figures::{DateOrder, Figure, NumberStyle, Shape, clipboard_cells, clipboard_text};
 
 pub use formula::Moved;
+pub(crate) use formula::answer_figure;
 pub use formula::{
     ANSWER, BadFormula, Book, Fault, Leaf, Results, answer_cell, choice_word, goes_by_time,
     in_latin, is_truth,

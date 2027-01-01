@@ -29,8 +29,8 @@ use crate::table::Table;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    DATA_DIR, DOCS_DIR, Error, FROZEN_FILE, HISTORY_DIR, LOCKS_DIR, OPEN_DIR, PROJECT_STATE,
-    SIGN_RULES_FILE, SIGNOFFS_FILE,
+    DATA_DIR, DOCS_DIR, Error, FROZEN_FILE, HISTORY_DIR, LOCKS_DIR, NumberStyle, OPEN_DIR,
+    PROJECT_STATE, SIGN_RULES_FILE, SIGNOFFS_FILE,
 };
 
 mod checks;
@@ -45,6 +45,7 @@ mod limits;
 mod links;
 mod members;
 mod merge;
+mod numbers;
 mod password;
 mod places;
 mod settled;
@@ -87,6 +88,7 @@ pub use signing::{
 
 pub use members::set_member_role;
 pub use merge::{Field, FieldNews, Value};
+pub use numbers::{OtherNumber, other_numbers, save_numbers};
 pub use password::{check_password, set_password};
 pub use tables::{Edited, edit_table, replace_table, set_cell_tags, set_table};
 pub use tags::{TagUses, delete_project_tag, tag_uses};
@@ -285,6 +287,21 @@ fn slide_file_in(dir: &Path) -> Option<PathBuf> {
 /// Fails when identity is missing, the name is empty, the folder already holds a project, or the
 /// disk cannot be written.
 pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenProject, Error> {
+    create_project_with(parent, name, actor, None)
+}
+
+/// As [`create_project`], for a project that writes `numbers` like this. A style that not everyone
+/// can write in is left out.
+///
+/// # Errors
+///
+/// As [`create_project`].
+pub fn create_project_with(
+    parent: &Path,
+    name: &str,
+    actor: &Actor,
+    numbers: Option<NumberStyle>,
+) -> Result<OpenProject, Error> {
     require_identity(actor)?;
     let name = clean_name(name)?;
     let name = name.as_str();
@@ -337,6 +354,7 @@ pub fn create_project(parent: &Path, name: &str, actor: &Actor) -> Result<OpenPr
         password: None,
         origins: crate::Origins::default(),
         notes_origins: true,
+        numbers: numbers.filter(NumberStyle::is_sound),
     };
     write_json(&root.join(format!("{name}.slide")), &slide)?;
     write_json(&data.join(PROJECT_STATE), &state)?;
@@ -390,6 +408,7 @@ fn sample_checklist() -> Checklist {
         taken: Vec::new(),
         code_begin: String::new(),
         frozen: Vec::new(),
+        numbers: None,
     }
 }
 
@@ -1551,6 +1570,7 @@ pub fn create_checklist(
         taken: Vec::new(),
         code_begin: String::new(),
         frozen: Vec::new(),
+        numbers: None,
     };
     write_json(&path, &list)?;
     stamp_path(root, &path, actor);

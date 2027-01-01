@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::Version;
-use crate::table::{CellId, FrozenCell, Grid, Hidden, Spot, Table, TableEntries};
+use crate::table::{CellId, FrozenCell, Grid, Hidden, NumberStyle, Spot, Table, TableEntries};
 
 /// Format version written in every project and checklist file.
 pub const FORMAT_VERSION: u32 = 1;
@@ -86,6 +86,14 @@ pub struct ProjectState {
     /// It has noted what comes from a library since it was made. Slide up to 0.15 did not.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub notes_origins: bool,
+    /// How everyone in the project writes numbers and dates. Without it each does as on their own
+    /// computer.
+    #[serde(
+        default,
+        deserialize_with = "crate::table::sound_style",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub numbers: Option<NumberStyle>,
 }
 
 /// Which items of a project came from which library. Checklists say so themselves, in
@@ -717,6 +725,10 @@ pub struct Checklist {
     /// Results in it that stay as they were, for it is signed. They are not in its file.
     #[serde(skip)]
     pub frozen: Vec<FrozenCell>,
+    /// How its project writes numbers, which says what the texts in its answers are. It is not in
+    /// its file.
+    #[serde(skip)]
+    pub numbers: Option<NumberStyle>,
 }
 
 /// Which version of a library's checklist this is.
