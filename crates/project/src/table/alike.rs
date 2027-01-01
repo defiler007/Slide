@@ -6,8 +6,8 @@
 //!
 //! The engine has faults that say nothing: `COUNTIF(A1:A9,"<>Yes")` left out all cells with numbers,
 //! and `VLOOKUP` by the nearest value took an empty row below the list. Once it has read a formula,
-//! such a part is replaced by one that it works out as Excel does. The formula in the table stays
-//! as it was written.
+//! such a part is replaced by one that it works out as Excel does, or gets a copy of its list: see
+//! `held`. The formula in the table stays as it was written.
 //!
 //! `tests/excel.rs` compares with what Excel says. After an update of the engine it also shows what
 //! is not needed here any more.
@@ -16,11 +16,13 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use ironcalc_base::expressions::parser::Node;
-use ironcalc_base::expressions::token::{Error, OpSum};
+use ironcalc_base::expressions::token::{Error, OpProduct, OpSum, OpUnary};
 use parking_lot::Mutex;
 
 use super::criteria::by_criteria;
-use super::guarded::{filled, function, parts, parts_mut, read};
+use super::finding::{found, one_place};
+use super::guarded::{filled, function, let_be, parts, parts_mut, read, variable};
+use super::held::{Cells, Copied, Held, KINDS, OTHER, can_copy};
 
 /// Functions that work on one value. Where they get many, each is done by itself: with the place of
 /// that value.
@@ -160,12 +162,89 @@ const TEXTS: &[&str] = &[
     "UPPER",
 ];
 
+/// Functions that get a place or a length, and where. Excel takes one that is nearly the next whole
+/// number for that: the 8th letter, asked for as (0.1+0.7)*10, was the 7th. MID, SMALL and EDATE cut
+/// off their places in Excel too.
+const PLACES: &[(&str, &[usize])] = &[
+    ("DATE", &[0, 1, 2]),
+    ("LEFT", &[1]),
+    ("REPLACE", &[1, 2]),
+    ("RIGHT", &[1]),
+    ("ROUND", &[1]),
+];
+
+/// Functions that take a date, and take a text for one.
+const DATES: &[&str] = &[
+    "DATEDIF",
+    "DATEVALUE",
+    "DAY",
+    "DAYS",
+    "EDATE",
+    "EOMONTH",
+    "MONTH",
+    "NETWORKDAYS",
+    "VALUE",
+    "WEEKDAY",
+    "WEEKNUM",
+    "WORKDAY",
+    "YEAR",
+    "YEARFRAC",
+];
+
+/// Functions that give whole numbers.
+const WHOLE_NUMBERS: &[&str] = &[
+    "COLUMN",
+    "COLUMNS",
+    "COUNT",
+    "COUNTA",
+    "COUNTBLANK",
+    "COUNTIF",
+    "COUNTIFS",
+    "DATE",
+    "DAY",
+    "EDATE",
+    "EOMONTH",
+    "FIND",
+    "INT",
+    "LEN",
+    "MATCH",
+    "MONTH",
+    "ROW",
+    "ROWS",
+    "SEARCH",
+    "TODAY",
+    "WEEKDAY",
+    "WEEKNUM",
+    "WORKDAY",
+    "XMATCH",
+    "YEAR",
+];
+
+/// Functions that come to no error, whatever they get.
+const NEVER_WRONG: &[&str] = &[
+    "COUNT",
+    "COUNTA",
+    "COUNTBLANK",
+    "ISBLANK",
+    "ISERR",
+    "ISERROR",
+    "ISLOGICAL",
+    "ISNA",
+    "ISNONTEXT",
+    "ISNUMBER",
+    "ISTEXT",
+    "TODAY",
+];
+
 /// A number with the digits that spreadsheets keep.
-const KEPT: &str = "LET(_xl_v,\"{0}\",IF(ISNUMBER(_xl_v),IF(SIGN(_xl_v)=0,0,\
+pub(super) const KEPT: &str = "LET(_xl_v,\"{0}\",IF(ISNUMBER(_xl_v),IF(SIGN(_xl_v)=0,0,\
      ROUND(_xl_v,14-INT(LOG10(ABS(_xl_v))))),_xl_v))";
-/// 434.99999999999994 is 435, and no less.
-const WHOLE: &str =
-    "LET(_xl_v,\"{0}\"+0,IF(SIGN(_xl_v)=0,0,INT(ROUND(_xl_v,14-INT(LOG10(ABS(_xl_v)))))))";
+/// A place as Excel reads it.
+const PLACE: &str = "LET(_xl_v,\"{0}\",IF(ISNUMBER(_xl_v),LET(_xl_b,ROUND(_xl_v,0),\
+     IF(AND(SIGN(_xl_b-_xl_v)=1,_xl_b-_xl_v<2E-7),_xl_b,_xl_v)),_xl_v))";
+/// 434.99999999999994 is 435, and no less. The engine compares by 15 digits.
+const WHOLE: &str = "LET(_xl_v,\"{0}\"+0,_xl_b,ROUND(_xl_v,0),\
+     IF(AND(_xl_b=_xl_v,SIGN(_xl_b)<>0),_xl_b,INT(_xl_v)))";
 /// What is left of two numbers that are the same but for the last bits is nothing, as in a list of
 /// differences where COUNTIF looks for those that are not 0. A formula that adds or takes away last
 /// comes to this: a result that begins 50 bits behind its last number is 0.
@@ -175,15 +254,6 @@ const ADDED: &str = "LET(_xl_a,\"{0}\",_xl_b,\"{1}\",_xl_s,_xl_a+_xl_b,IF(ISNUMB
 const TAKEN: &str = "LET(_xl_a,\"{0}\",_xl_b,\"{1}\",_xl_s,_xl_a-_xl_b,IF(ISNUMBER(_xl_s),\
      IF(SIGN(_xl_s)*SIGN(_xl_b)=0,_xl_s+0,IF(INT(ROUND(LOG(ABS(_xl_s),2),9))<\
      INT(ROUND(LOG(ABS(_xl_b),2),9))-49,0,_xl_s)),_xl_s))";
-/// Where the last value is that is not more (or not less) than `{0}`, among those of its kind:
-/// empty cells are none, nor is a title over numbers.
-const NOT_MORE: &str = "LET(_xl_x,\"{0}\",XMATCH(1,(\"{1}\"<=_xl_x)*(\"{1}\"<>\"\")\
-     *IF(ISNUMBER(_xl_x),\"{1}\"&\"\"<>\"{1}\",\"{1}\"&\"\"=\"{1}\"),0,-1))";
-const NOT_LESS: &str = "LET(_xl_x,\"{0}\",XMATCH(1,(\"{1}\">=_xl_x)*(\"{1}\"<>\"\")\
-     *IF(ISNUMBER(_xl_x),\"{1}\"&\"\"<>\"{1}\",\"{1}\"&\"\"=\"{1}\"),0,-1))";
-/// A place of 0 is a whole row or column, which one cell has no room for.
-const ONE_PLACE: &str = "LET(_xl_p,\"{0}\",IF(_xl_p<1,#VALUE!,_xl_p))";
-
 /// `text` as the engine reads it. Each is read once.
 pub(super) fn pattern(text: &'static str) -> Node {
     static READ: LazyLock<Mutex<HashMap<&'static str, Node>>> = LazyLock::new(Mutex::default);
@@ -214,10 +284,12 @@ pub(super) fn text(text: &str) -> Node {
 pub(super) const WRONG: Node = Node::ErrorKind(Error::VALUE);
 
 /// Replaces in a formula what the engine makes something else of than Excel.
-pub(super) fn as_excel(formula: &mut Node) {
-    replace(formula, true);
+pub(super) fn as_excel(formula: &mut Node, cells: &Cells<'_>) {
+    replace(formula, true, cells);
     let next = match &*formula {
-        Node::OpSumKind { kind, left, right } if !is_many(left) && !is_many(right) => {
+        Node::OpSumKind { kind, left, right }
+            if !is_many(left) && !is_many(right) && !is_whole(formula, cells) =>
+        {
             let pattern = match kind {
                 OpSum::Add => pattern(ADDED),
                 OpSum::Minus => pattern(TAKEN),
@@ -231,7 +303,7 @@ pub(super) fn as_excel(formula: &mut Node) {
 
 /// Goes through a part of a formula, the smallest first. `single` says that it has to come to one
 /// value.
-fn replace(node: &mut Node, single: bool) {
+fn replace(node: &mut Node, single: bool, cells: &Cells<'_>) {
     let name = function(node);
     let passes = match node {
         Node::FunctionKind { .. } => {
@@ -241,15 +313,22 @@ fn replace(node: &mut Node, single: bool) {
         _ => true,
     };
     for part in parts_mut(node) {
-        replace(part, single && passes);
+        replace(part, single && passes, cells);
     }
     match node {
         Node::OpConcatenateKind { left, right } => {
-            keep_digits(left);
-            keep_digits(right);
+            keep_digits(left, cells);
+            keep_digits(right, cells);
         }
+        Node::OpSumKind { left, right, .. }
+        | Node::OpProductKind { left, right, .. }
+        | Node::OpPowerKind { left, right } => {
+            no_date(left, cells);
+            no_date(right, cells);
+        }
+        Node::UnaryKind { right, .. } => no_date(right, cells),
         Node::FunctionKind { .. } => {
-            if let Some(next) = replaced(node, &name, single) {
+            if let Some(next) = replaced(node, &name, single, cells) {
                 *node = next;
             }
         }
@@ -258,7 +337,7 @@ fn replace(node: &mut Node, single: bool) {
 }
 
 /// What a function becomes, once its values are done.
-fn replaced(node: &mut Node, name: &str, single: bool) -> Option<Node> {
+fn replaced(node: &mut Node, name: &str, single: bool, cells: &Cells<'_>) -> Option<Node> {
     let Node::FunctionKind { args, .. } = node else {
         return None;
     };
@@ -277,36 +356,44 @@ fn replaced(node: &mut Node, name: &str, single: bool) -> Option<Node> {
     if let Some((_, place)) = ONE_BY_ONE.iter().find(|(held, _)| *held == name)
         && args.get(*place).is_some_and(is_many)
     {
-        return one_by_one(node, name, *place, single);
+        if let [list @ Node::RangeKind { .. }] = &args[..]
+            && let Some(kind) = KINDS.iter().position(|kind| *kind == name)
+            && let copy = cells.copy(Copied::Kind(kind), list)
+            && copy != *list
+        {
+            return Some(copy);
+        }
+        return one_by_one(node, name, *place, single, cells);
     }
     if let Some((_, place)) = AS_TEXT.iter().find(|(held, _)| *held == name)
         && let Some(arg) = args.get_mut(*place)
     {
-        keep_digits(arg);
+        keep_digits(arg, cells);
+    }
+    if let Some((_, places)) = PLACES.iter().find(|(held, _)| *held == name) {
+        for place in *places {
+            if let Some(arg) = args.get_mut(*place).filter(|arg| !is_many(arg)) {
+                as_place(arg, cells);
+            }
+        }
+    }
+    if DATES.contains(&name) {
+        for arg in &mut *args {
+            no_date(arg, cells);
+        }
+    }
+    if NUMBERS_ONLY.contains(&name) {
+        for arg in args.iter_mut().filter(|arg| is_many(arg) && !is_range(arg)) {
+            let only = "MAP(\"{0}\",LAMBDA(_xl_v,IF(ISNUMBER(_xl_v),_xl_v,IF(ISERROR(_xl_v),_xl_v,\"\"))))";
+            *arg = filled(&pattern(only), std::slice::from_ref(arg));
+        }
+        return None;
     }
     match name {
-        "INT" if args.len() == 1 && !matches!(args[0], Node::NumberKind(_)) => {
-            Some(filled(&pattern(WHOLE), args))
+        "INT" if args.len() == 1 => {
+            (!is_whole(&args[0], cells)).then(|| filled(&pattern(WHOLE), args))
         }
-        "CONCAT" | "CONCATENATE" => {
-            args.iter_mut().for_each(keep_digits);
-            None
-        }
-        "TEXTJOIN" => {
-            // An empty text that is written in the formula is left out as well.
-            if args.get(1).is_some_and(is_on) {
-                let mut place = 0;
-                args.retain(|arg| {
-                    place += 1;
-                    place < 3 || !matches!(arg, Node::StringKind(text) if text.is_empty())
-                });
-                if args.len() == 2 {
-                    args.push(text(""));
-                }
-            }
-            args.iter_mut().skip(2).for_each(keep_digits);
-            None
-        }
+        "CONCAT" | "CONCATENATE" | "TEXTJOIN" => joined(args, name, cells),
         "TEXT" if args.len() == 2 => {
             round_for_text(args);
             None
@@ -314,6 +401,15 @@ fn replaced(node: &mut Node, name: &str, single: bool) -> Option<Node> {
         "FIXED" | "DOLLAR" if !args.is_empty() && !is_many(&args[0]) => {
             let digits = args.get(1).cloned().unwrap_or(Node::NumberKind(2.));
             args[0] = call("ROUND", vec![args[0].clone(), digits]);
+            None
+        }
+        "AND" | "OR" => decided(args, name, cells),
+        "LARGE" => {
+            // The second for 1.5.
+            if let Some(place) = args.get_mut(1).filter(|place| !is_whole(place, cells)) {
+                keep(place, cells);
+                *place = call("ROUNDUP", vec![place.clone(), Node::NumberKind(0.)]);
+            }
             None
         }
         "COUNT" if args.iter().any(|arg| is_many(arg) && !is_range(arg)) => {
@@ -324,29 +420,151 @@ fn replaced(node: &mut Node, name: &str, single: bool) -> Option<Node> {
                 WRONG
             })
         }
-        // It was nothing. No formula gives that year by year for values that are worked out.
-        "NPV"
-            if args
-                .iter()
-                .skip(1)
-                .any(|arg| is_many(arg) && !is_range(arg)) =>
-        {
-            Some(WRONG)
-        }
-        _ if NUMBERS_ONLY.contains(&name) => {
-            for arg in args.iter_mut().filter(|arg| is_many(arg) && !is_range(arg)) {
-                let only = "MAP(\"{0}\",LAMBDA(_xl_v,IF(ISNUMBER(_xl_v),_xl_v,IF(ISERROR(_xl_v),_xl_v,\"\"))))";
-                *arg = filled(&pattern(only), std::slice::from_ref(arg));
-            }
-            None
-        }
-        "MATCH" | "VLOOKUP" | "HLOOKUP" | "LOOKUP" => found(args, name),
+        "NPV" => year_by_year(args),
         "INDEX" if single => {
-            one_place(args);
+            one_place(args, cells);
             None
         }
-        _ => by_criteria(args, name),
+        _ => found(args, name, cells).or_else(|| by_criteria(args, name, cells)),
     }
+}
+
+/// The values of NPV. The engine left out those that are written in the formula and are no numbers.
+fn year_by_year(args: &mut [Node]) -> Option<Node> {
+    for arg in args.iter_mut().skip(1) {
+        match arg {
+            Node::BooleanKind(on) => *arg = Node::NumberKind(f64::from(u8::from(*on))),
+            Node::StringKind(text) => {
+                let bare = text.trim();
+                let number = bare.strip_suffix('%').map_or_else(
+                    || bare.parse::<f64>(),
+                    |digits| format!("{}e-2", digits.trim_end()).parse(),
+                );
+                *arg = number
+                    .ok()
+                    .filter(|number| number.is_finite())
+                    .map_or(WRONG, Node::NumberKind);
+            }
+            // It was nothing. No formula gives that year by year for values that are worked out.
+            arg if is_many(arg) && !is_range(arg) => return Some(WRONG),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// AND or OR, with an error that is behind the value that decides.
+fn decided(args: &mut [Node], name: &str, cells: &Cells<'_>) -> Option<Node> {
+    let fails: Vec<bool> = args.iter().map(|arg| may_fail(arg, cells)).collect();
+    let is_hidden = match &args[..] {
+        [] => false,
+        [first, ..] => fails.iter().skip(1).any(|fails| *fails) || fails[0] && is_range(first),
+    };
+    if !is_hidden {
+        return None;
+    }
+    // Each value is worked out once.
+    let mut names = Vec::new();
+    for ((arg, fails), ix) in args.iter_mut().zip(fails).zip(0..) {
+        let is_simple = matches!(arg, Node::RangeKind { .. } | Node::ReferenceKind { .. });
+        if fails && !is_simple && !is_many(arg) {
+            let name = format!("_xl_o{ix}");
+            let value = std::mem::replace(arg, variable(&name));
+            names.push((name, value));
+        }
+    }
+    // The engine goes through all values for XOR.
+    let all = call("XOR", args.to_vec());
+    let name = if name == "AND" { "AND" } else { "OR" };
+    let mut out = filled(
+        &pattern("LET(_xl_e,\"{0}\",IF(ISERROR(_xl_e),_xl_e,\"{1}\"))"),
+        &[all, call(name, args.to_vec())],
+    );
+    for (name, value) in names.into_iter().rev() {
+        let_be(&mut out, name, value);
+    }
+    Some(out)
+}
+
+/// Whether a part of a formula can come to an error.
+fn may_fail(node: &Node, cells: &Cells<'_>) -> bool {
+    match node {
+        Node::RangeKind { .. } => cells.kinds(node).formulas,
+        Node::CompareKind { left, right, .. } | Node::OpConcatenateKind { left, right } => {
+            may_fail(left, cells) || may_fail(right, cells)
+        }
+        Node::FunctionKind { args, .. } => {
+            let name = function(node);
+            let name = name.as_str();
+            let passes = ["AND", "IF", "LEN", "LOWER", "NOT", "OR", "TRIM", "UPPER"];
+            if passes.contains(&name) {
+                args.iter().any(|arg| may_fail(arg, cells))
+            } else {
+                !NEVER_WRONG.contains(&name)
+            }
+        }
+        Node::EmptyArgKind => false,
+        _ => cells.known(node) == Held::Formula,
+    }
+}
+
+/// Texts that are put together. Numbers have no more digits than they have, and TEXTJOIN leaves out
+/// what is an empty text as well.
+fn joined(args: &mut Vec<Node>, name: &str, cells: &Cells<'_>) -> Option<Node> {
+    let from = if name == "TEXTJOIN" { 2 } else { 0 };
+    let leaves_out = name == "TEXTJOIN" && args.get(1).is_some_and(is_on);
+    if leaves_out {
+        let mut place = 0;
+        args.retain(|arg| {
+            place += 1;
+            place < 3 || !matches!(arg, Node::StringKind(text) if text.is_empty())
+        });
+        if args.len() == 2 {
+            args.push(text(""));
+        }
+        let is_empty = |arg: &Node| {
+            is_range(arg) && {
+                let kinds = cells.kinds(arg);
+                kinds.formulas || kinds.empty_texts
+            }
+        };
+        let can_copy = |arg: &Node| !is_range(arg) || can_copy(arg);
+        let mut values = args.iter().skip(2);
+        if values.clone().any(is_empty) && values.all(can_copy) && !is_many(&args[0]) {
+            return Some(joined_by_sign(args, cells));
+        }
+    }
+    for arg in args.iter_mut().skip(from) {
+        if is_range(arg) {
+            *arg = cells.copy(Copied::Kept, arg);
+            continue;
+        }
+        keep_digits(arg, cells);
+        let may_be_empty = !is_many(arg) && matches!(cells.known(arg), Held::Formula);
+        if leaves_out && may_be_empty && !is_whole(arg, cells) {
+            let left_out =
+                "LET(_xl_v,\"{0}\",IF(ISTEXT(_xl_v),IF(_xl_v=\"\",$AZ$2000,_xl_v),_xl_v))";
+            *arg = filled(&pattern(left_out), std::slice::from_ref(arg));
+        }
+    }
+    None
+}
+
+/// TEXTJOIN without what is empty: each text comes with a sign before it, which then becomes what
+/// is between them.
+fn joined_by_sign(args: &[Node], cells: &Cells<'_>) -> Node {
+    let values = args.iter().skip(2).map(|arg| {
+        if is_range(arg) {
+            return cells.copy(Copied::Joined, arg);
+        }
+        let mut arg = arg.clone();
+        keep_digits(&mut arg, cells);
+        let signed = "LET(_xl_v,\"{0}\",IF(_xl_v=\"\",\"\",\"{1}\"&_xl_v))";
+        filled(&pattern(signed), &[arg, text(OTHER)])
+    });
+    let all = call("CONCAT", values.collect());
+    let out = "LET(_xl_s,\"{0}\",SUBSTITUTE(MID(_xl_s,2,LEN(_xl_s)),\"{1}\",\"{2}\"))";
+    filled(&pattern(out), &[all, text(OTHER), args[0].clone()])
 }
 
 /// One of many values.
@@ -370,16 +588,22 @@ pub(super) fn for_each(many: Node, inside: Node) -> Node {
 }
 
 /// Does a function for each of the many values in one of its places.
-fn one_by_one(node: &mut Node, name: &str, place: usize, single: bool) -> Option<Node> {
+fn one_by_one(
+    node: &mut Node,
+    name: &str,
+    place: usize,
+    single: bool,
+    cells: &Cells<'_>,
+) -> Option<Node> {
     let Node::FunctionKind { args, .. } = node else {
         return None;
     };
     let many = std::mem::replace(args.get_mut(place)?, each());
-    let inside = replaced(node, name, single).unwrap_or_else(|| node.clone());
+    let inside = replaced(node, name, single, cells).unwrap_or_else(|| node.clone());
     Some(for_each(many, inside))
 }
 
-fn is_range(node: &Node) -> bool {
+pub(super) fn is_range(node: &Node) -> bool {
     matches!(node, Node::RangeKind { .. })
 }
 
@@ -476,7 +700,7 @@ pub(super) fn as_cell(node: &mut Node) {
 }
 
 /// Has a number that becomes a text be written with no more digits than it has.
-fn keep_digits(node: &mut Node) {
+fn keep_digits(node: &mut Node, cells: &Cells<'_>) {
     let is_computed = match node {
         Node::ReferenceKind { .. }
         | Node::OpSumKind { .. }
@@ -488,12 +712,67 @@ fn keep_digits(node: &mut Node) {
         _ => false,
     };
     if is_computed && !is_many(node) {
+        keep(node, cells);
+    }
+}
+
+/// Rounds off the last bits of a number, if it may have some.
+pub(super) fn keep(node: &mut Node, cells: &Cells<'_>) {
+    if !is_whole(node, cells) && cells.known(node) == Held::Formula {
         *node = filled(&pattern(KEPT), std::slice::from_ref(node));
     }
 }
 
+/// Has a place that is worked out be read as Excel does.
+pub(super) fn as_place(node: &mut Node, cells: &Cells<'_>) {
+    if !is_whole(node, cells) && cells.known(node) == Held::Formula {
+        *node = filled(&pattern(PLACE), std::slice::from_ref(node));
+    }
+}
+
+/// Whether a number is a whole one for sure.
+pub(super) fn is_whole(node: &Node, cells: &Cells<'_>) -> bool {
+    match node {
+        Node::FunctionKind { args, .. } => {
+            let name = function(node);
+            WHOLE_NUMBERS.contains(&&*name)
+                || name == "IF"
+                    && args.len() == 3
+                    && args.iter().skip(1).all(|arg| is_whole(arg, cells))
+        }
+        Node::OpSumKind { left, right, .. }
+        | Node::OpProductKind {
+            kind: OpProduct::Times,
+            left,
+            right,
+        } => is_whole(left, cells) && is_whole(right, cells),
+        Node::UnaryKind {
+            kind: OpUnary::Minus,
+            right,
+        } => is_whole(right, cells),
+        _ => matches!(cells.known(node), Held::Number(number) if number.fract() == 0.),
+    }
+}
+
+/// Has a text like 1/2/2026 in a cell come to an error where a number is needed: the engine takes
+/// the month first, and nobody knows what was meant.
+fn no_date(node: &mut Node, cells: &Cells<'_>) {
+    let is_date = |text: &str| {
+        let parts: Vec<&str> = text.trim().split(['/', '-', '.']).collect();
+        let digits = |part: &&str| {
+            (1..=4).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
+        };
+        parts.len() == 3 && parts.iter().all(digits) && parts[0].len() < 3
+    };
+    if matches!(node, Node::ReferenceKind { .. })
+        && matches!(cells.known(node), Held::Text(text) if is_date(text))
+    {
+        *node = WRONG;
+    }
+}
+
 /// Whether a value that is written in a formula is TRUE.
-fn is_on(node: &Node) -> bool {
+pub(super) fn is_on(node: &Node) -> bool {
     match node {
         Node::BooleanKind(on) => *on,
         Node::NumberKind(number) => *number != 0.,
@@ -522,113 +801,4 @@ fn round_for_text(args: &mut [Node]) {
     let decimals = Node::NumberKind(f64::from(u32::try_from(decimals).unwrap_or(0)));
     let rounded = "LET(_xl_v,\"{0}\",IF(ISNUMBER(_xl_v),ROUND(_xl_v,\"{1}\"),_xl_v))";
     *value = filled(&pattern(rounded), &[value.clone(), decimals]);
-}
-
-/// How a list is searched: for the last value that is not more or not less, or for the same one.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Way {
-    NotMore,
-    NotLess,
-    Same,
-}
-
-/// A search in a list. The engine took empty cells for 0, and stopped at any of those that are
-/// alike where Excel gives the last.
-fn found(args: &mut [Node], name: &str) -> Option<Node> {
-    let way = match (name, args.get(if name == "MATCH" { 2 } else { 3 })) {
-        ("LOOKUP", _) | (_, None) => Way::NotMore,
-        ("MATCH", Some(Node::UnaryKind { .. })) => Way::NotLess,
-        ("MATCH", Some(Node::NumberKind(number))) if *number < 0. => Way::NotLess,
-        (_, Some(node)) if is_on(node) => Way::NotMore,
-        (_, Some(Node::BooleanKind(_) | Node::NumberKind(_) | Node::EmptyArgKind)) => Way::Same,
-        // Only the cell that says how has the answer.
-        _ => return None,
-    };
-    let (value, list) = (args.first()?.clone(), args.get(1)?.clone());
-    match name {
-        "MATCH" => (way != Way::Same).then(|| place_of(&value, list, way)),
-        "LOOKUP" => {
-            let mut list = list;
-            as_range(&mut list);
-            let mut results = args.get(2).unwrap_or(&list).clone();
-            as_range(&mut results);
-            if args.len() == 2
-                && let Some((rows, columns)) = size(&list)
-            {
-                // The longer side is searched, and the other end has the results.
-                list = edge(&list, columns <= rows, false)?;
-                results = edge(&results, columns <= rows, true)?;
-            }
-            let is_line = size(&results).is_some_and(|(rows, columns)| rows == 1 || columns == 1);
-            is_line.then(|| call("INDEX", vec![results, place_of(&value, list, way)]))
-        }
-        _ => {
-            let other = args.get(2).filter(|other| !is_many(other))?;
-            let other = filled(&pattern(ONE_PLACE), std::slice::from_ref(other));
-            let upright = name == "VLOOKUP";
-            let at = place_of(&value, edge(&list, upright, false)?, way);
-            let [row, column] = if upright { [at, other] } else { [other, at] };
-            Some(call("INDEX", vec![list, row, column]))
-        }
-    }
-}
-
-/// Where a value is in a list.
-fn place_of(value: &Node, list: Node, way: Way) -> Node {
-    // Nothing is looked for as 0.
-    let value = if matches!(value, Node::ReferenceKind { .. }) {
-        filled(
-            &pattern("IF(ISBLANK(\"{0}\"),0,\"{0}\")"),
-            std::slice::from_ref(value),
-        )
-    } else {
-        value.clone()
-    };
-    match way {
-        Way::NotMore => filled(&pattern(NOT_MORE), &[value, list]),
-        Way::NotLess => filled(&pattern(NOT_LESS), &[value, list]),
-        Way::Same => call("MATCH", vec![value, list, Node::NumberKind(0.)]),
-    }
-}
-
-/// The first or the `last` column of a range, or row if it is not `upright`.
-fn edge(range: &Node, upright: bool, last: bool) -> Option<Node> {
-    size(range)?;
-    let mut out = range.clone();
-    let Node::RangeKind {
-        row1,
-        column1,
-        row2,
-        column2,
-        ..
-    } = &mut out
-    else {
-        return None;
-    };
-    match (upright, last) {
-        (true, false) => *column2 = *column1,
-        (true, true) => *column1 = *column2,
-        (false, false) => *row2 = *row1,
-        (false, true) => *row1 = *row2,
-    }
-    Some(out)
-}
-
-/// Has INDEX come to an error, and not to a whole row or column, where the place it gets from a
-/// cell is 0 or nothing.
-fn one_place(args: &mut [Node]) {
-    let Some((rows, columns)) = args.first().and_then(size) else {
-        return;
-    };
-    let many = if args.len() == 2 {
-        [rows.max(columns), 1]
-    } else {
-        [rows, columns]
-    };
-    for (arg, many) in args.iter_mut().skip(1).zip(many) {
-        let is_written = matches!(arg, Node::NumberKind(_) | Node::EmptyArgKind);
-        if many > 1 && !is_written && !is_many(arg) {
-            *arg = filled(&pattern(ONE_PLACE), std::slice::from_ref(arg));
-        }
-    }
 }
